@@ -69,12 +69,75 @@ index 0000000000..9fefdc389e
 +- TADMS16d: whether a need is "open for more than a day" (`lookAgainAt`) is reckoned at the last look the customer asked for.
 +
 +Lines for autobuild/FINDINGS.md: none.
+diff --git a/autobuild/reports/TADMS16d.review.md b/autobuild/reports/TADMS16d.review.md
+new file mode 100644
+index 0000000000..cb4afa9e76
+--- /dev/null
++++ b/autobuild/reports/TADMS16d.review.md
+@@ -0,0 +1,57 @@
++# TADMS16d · review
++
++Five problems found and mended in the working tree, each with a test; one belongs to later steps. Reviewed in lane 5, before the join. No full `pnpm verify` was run.
++
++## Problems
++
++1. **High. `use` without any proof.** `accessStep` answered `use` when a Page was granted after a request of ours, though nobody had proved whose it is; the very next read of the same facts said `prove`. Three ways led there: (a) a Page that was open or pending before we asked (`page_check`), then a pressed request, or Meta's 3944, which means that we had access already: the question to staff was gone; (b) a Page withdrawn, another Page named, the first one named again, and its new owner agrees to our request; (c) an owner agrees to a request for a Page the customer only claimed. The caller is to end the stop on `use`, so (b) would have opened an account on a sold Page. Now `use` needs a proof, or staff's `allow` for a Page that was never withdrawn. An accepted request alone is `prove`.
++2. **High if a caller got it wrong. The order of the facts.** Only a paragraph in the builder's report said that the proof is asked of the row after `noteAccess` and the rest of the row before. The other order opens a sold Page on a proof from while it was closed. This is not safe to leave to a caller. New function `takeAccess` in `identity-store.ts` takes the row itself, writes the answer and gives back the step. The tests go through it; before, the right order stood only in a test helper.
++3. **Medium. The "small known gap" harms more than a delay.** A Page that was only found closed read as "was ours" after any later change of the row. The window is not one hour: at TikTok nobody can be asked, and an unpaid account asks nobody, so it stays open for weeks. Another tenant that names the same Page then made it `withdrawn` (stop and `lost_access`) and after 30 days `lost` (the Page cleared). No new column was needed: a Page that was looked at and never was ours is `asked`, and `none` with a look is left to a withdrawn one. `wasGranted` reads two columns instead of four.
++4. **Medium. An old `allow`.** The test helper took any `identity_staff_at` as staff's answer, also one from before another tenant named the same Page: `use`, while the row itself said `asked`. `takeAccess` counts only an answer later than `identity_changed_at`; otherwise `page_check` comes again.
++5. **Low. A clock that went back.** `identity_changed_at` could be earlier than the proofs it has to end. It is now never earlier than they are, as `afterChange` of TADMS16c does it.
++
++## The questions of the prompt
++
++- **Tenant A on a Page of B:** after the changes no order of calls I tried gives `use` without a proof or an `allow` later than the last change. The store holds no route: two tenants can each have the same Page in their own row, and both then get `page_check`. That only one of them keeps it is the route `page` (TADMS16a).
++- **Withdrawn and granted again:** `prove`, also after our own second request, after `pending`, after A, B and A again, and with a proof made while it was closed. What stays is in the spec: one single `none`, then no readable answer for days, then `granted`, is no withdrawal, because Q41.1232 wants two reads. An `allow` of staff (180 days) goes on counting then.
++- **Locks and the real `deleteTenant`:** the functions lock one row, the tenant's own request, and nothing of the platform. Both orders were run with a scratch test, taken out again: six deletions with three writers each, and one deletion started while our transaction held the row. No deadlock; every deletion ended; a writer that came later got "the tenant has no request there"; no row was left.
++- **Writes, audit, events:** the functions take the caller's transaction and write no audit row, event, task or log line, so nothing leaks here; the audit row and the event are the caller's. In `src` only `identity-store.ts` imports `write` of `request.ts`.
++- **A request with a lost answer counts as asked:** right, against the letter of the brief. The owner may have the request; the other way he is asked twice.
++- **The same Page named again clears nothing:** right, with one exception that the code now names: when the route had gone meanwhile (staff's release, "Lost" half done), the hold has ended, and whoever claims the route anew calls `clearIdentity` first. A test holds that nothing old is left then.
++- **`noteAccess` writes `identity_state` and `identity_changed_at`:** right, no other function may.
++
++## Tests that were changed, and why
++
++- `identity-rules.test.ts`: the table's line "granted because we asked" expects `prove` instead of `use` (problem 1); "staff allow" now covers asked and not asked; the test of `wasGranted` follows its two columns.
++- `identity-store.test.ts`: `look` calls `takeAccess`; one expected state is `asked` instead of `none` (problem 3). Seven tests are new.
++
++## For the steps after this one
++
++- **TADMS16a:** use `takeAccess` with `proved: (row) => proofOf(row, now) !== null`. It replaces "The order for one answer" in the builder's report. On `prove` nothing starts and the proof is asked for, also at the first use.
++- **TADMS16a:** `ask_once` is the answer to every look until the request is noted. Two workers that look at the same moment would both ask, so one job at a time per tenant must be held there, with a test.
++- **TADMS16a, 16b:** the same Page named again after its route had gone: `clearIdentity`, then `setIdentity`.
++- **All readers:** `identity_state` `asked` does not say that we sent a request; `identity_asked_at` does.
++- **Contract section 7**, `identity-store.ts`, gets one name more: `takeAccess(tx, { platform, identityId, access, askedAt, now, proved }): Promise<AccessStep | null>`; null: the answer is dropped.
++
++Lines for docs/DECISIONS.md: beside the builder's lines, which stay right:
++
++- TADMS16d (review): an owner who agrees to our request proves nothing; `accessStep` says `use` only with a proof or staff's `allow` for a Page that was never withdrawn.
++- TADMS16d (review): a Page that was looked at and never was ours has `identity_state` `asked`, whether or not we asked; `none` with `identity_looked_at` means withdrawn.
++
++In the builder's report no longer true: "The first read after our own request was accepted says `use` without a proof", "A known gap, small", and "`none`" as the state of a Page only found closed.
++
++Changed after the full run: no full run was made yet; changed by this review: packages/server/src/advertising/managed/identity-rules.ts, packages/server/src/advertising/managed/identity-store.ts, packages/server/test/advertising/managed/identity-rules.test.ts, packages/server/test/advertising/managed/identity-store.test.ts
++
++Frozen files: none changed. Copied files: none, so no row in `THIRD_PARTY.md`.
++
++Ran: all in lane 5, on the code as it stands now
++
++- the two test files of the step: 88 tests, pass; `request.test.ts`, `free-half.test.ts` and `tasks.test.ts`: 149 tests, pass
++- `phases.sh`: typecheck, lint and check exit 0; `needs tadh`, `apart`, `contract`, `scope TADMS16d`, `report TADMS16d 'Rule 14:' 'Provides:'`: ok
++- the scratch test against the real `deleteTenant`, and two tenants naming and reading one Page at once: 3 tests, pass
++- 17 planted faults, one at a time, 17 caught by a test, all taken out (the hashes of both files are as before): an allow opens a withdrawn Page, an agreed request is a proof, no question for a Page open before us, a withdrawal forgotten, one read is a withdrawal, another Business Center, another Page keeps the columns, an answer for another Page, late answers, back is no change, the clock back, a closed Page stays `none`, the proof before the answer, an old allow, two `none` keep the proofs, open means ours, a request not noted
++
++Read: the brief, TADM-contract sections 1 to 4, 6 (points 10, 17, 18, 22, 27, 29, 34), 7 and 8, Q41.1230 to Q41.1234, the builder's report
++
++- in full: `identity-rules.ts`, `identity-store.ts`, `request.ts`, `look-times.ts`, both test files, `support.ts`, the briefs of TADMS16a; `ads-tasks-races.test.ts`; `page-proof-rules.ts` of lane 7
++- in part: `4120_ads_managed.sql` (the columns and checks of the Page), `attacks/pages.json` (M3-1 to M3-8), the briefs of TADMS16b, 16c and 16e, the notes of the wires of Meta and LinkedIn on `requestIdentity`; every use of the new names and of `identity_state` in the repository, by search
 diff --git a/packages/server/src/advertising/managed/identity-rules.ts b/packages/server/src/advertising/managed/identity-rules.ts
 new file mode 100644
-index 0000000000..43efedd3b1
+index 0000000000..068ce165b1
 --- /dev/null
 +++ b/packages/server/src/advertising/managed/identity-rules.ts
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,132 @@
 +// The Page of a request (Q41.1230 to Q41.1233; TADM contract section 6, points 27 and 34): which
 +// identity a managed account may have, the text of its route, and what follows from an answer about
 +// our access. Pure: asking the platform, the route, the tasks and the stop are the caller's, and
@@ -132,25 +195,13 @@ index 0000000000..43efedd3b1
 +
 +/**
 + * Whether we ever had access to the Page that stands in the row, also when it was withdrawn since:
-+ * the fact `wasGranted`. It reads what `noteAccess` writes. `none` is the state of a Page that was
-+ * only looked at and found closed, and of one that was withdrawn. The second kind changed an hour
-+ * or more after its first `none`, or was answered `pending` since: no first `none` stands there any
-+ * more, while a Page that never was ours is `asked` after that answer.
++ * the fact `wasGranted`. It reads what `noteAccess` writes: a Page that was looked at is `none` only
++ * when it was withdrawn. One that never was ours is `asked` from its first answer on, whoever asked
++ * for it; that this round did stands in `identity_asked_at` alone.
 + */
-+export function wasGranted(
-+  row: Pick<
-+    RequestRow,
-+    'identityState' | 'identityLookedAt' | 'identityNoneAt' | 'identityChangedAt'
-+  >,
-+): boolean {
-+  if (row.identityState !== 'none') return row.identityState === 'granted';
-+  if (row.identityLookedAt === null) return false;
-+  if (row.identityNoneAt === null) return true;
-+  return (
-+    row.identityChangedAt !== null &&
-+    millis(row.identityChangedAt) - millis(row.identityNoneAt) >= WITHDRAWN_MS
-+  );
-+}
++export const wasGranted = (row: Pick<RequestRow, 'identityState' | 'identityLookedAt'>): boolean =>
++  row.identityState === 'granted' ||
++  (row.identityState === 'none' && row.identityLookedAt !== null);
 +
 +export type AccessStep =
 +  /** `requestIdentity`, then the customer's task `page_access`. */
@@ -170,9 +221,10 @@ index 0000000000..43efedd3b1
 +  | 'nothing';
 +
 +/**
-+ * What follows from one answer about our access. `now` is the instant given to `noteAccess` too. All
-+ * facts but one are those of the locked row before `noteAccess` writes this answer; `provedNow` is
-+ * asked of the row after it, because access that goes or comes back is itself a change of the Page.
++ * What follows from one answer about our access. `use` needs a proof or the word of staff: that an
++ * owner agreed to our request says that the Page is open to us, never whose it is. The facts are
++ * taken from the row by `takeAccess` (`identity-store.ts`), partly before the answer is written and
++ * partly after it; no other caller puts them together.
 + */
 +export function accessStep(facts: {
 +  access: Access;
@@ -185,15 +237,14 @@ index 0000000000..43efedd3b1
 +  now: string;
 +  /** `proofOf` has a proof, one later than `identity_changed_at` as this answer leaves it. */
 +  provedNow: boolean;
-+  /** Staff answered `allow` for this very Page. It ends the question, and is no newer proof. */
++  /** Staff answered `allow` for this very Page and nothing changed since. */
 +  staffAllowed: boolean;
 +}): AccessStep {
 +  const { access, noneAt, provedNow } = facts;
 +  const unexplained = facts.askedAt === null && !provedNow && !facts.staffAllowed;
 +  if (access === 'granted') {
-+    if (provedNow) return 'use';
-+    if (facts.wasGranted) return 'prove';
-+    return unexplained ? 'page_check' : 'use';
++    if (provedNow || (facts.staffAllowed && !facts.wasGranted)) return 'use';
++    return unexplained && !facts.wasGranted ? 'page_check' : 'prove';
 +  }
 +  if (access === 'pending') return unexplained ? 'page_check' : 'wait';
 +  if (access !== 'none') return 'nothing';
@@ -221,17 +272,17 @@ index 0000000000..43efedd3b1
 +}
 diff --git a/packages/server/src/advertising/managed/identity-store.ts b/packages/server/src/advertising/managed/identity-store.ts
 new file mode 100644
-index 0000000000..676c4f2d6b
+index 0000000000..9a39e82f03
 --- /dev/null
 +++ b/packages/server/src/advertising/managed/identity-store.ts
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,204 @@
 +// The columns of a request's Page (TADM contract section 6, points 10 and 18), written here and by a
 +// new round (`beginAgain`) alone: a Page is set, replaced or cleared with everything that was known of
 +// the one before, so nothing of one Page is ever read for another. Every function works in the
 +// caller's transaction and locks the row of the caller's own tenant first. The route, the audit row
 +// and the event are the caller's; a new Page passes `identityAllowed` before it comes here.
 +import type { TenantWriteTx } from '@erp/db';
-+import { type Access, accessStep, wasGranted } from './identity-rules.ts';
++import { type Access, type AccessStep, accessStep, wasGranted } from './identity-rules.ts';
 +import { instant } from './look-times.ts';
 +import { lockRequest, noIdentity, type RequestRow, write } from './request.ts';
 +import type { ManagedPlatform } from './rules.ts';
@@ -245,7 +296,8 @@ index 0000000000..676c4f2d6b
 +/**
 + * Sets the Page, or puts it in the place of another. The Page that stands there already is no
 + * change: what is known of it stays, whether its owner was asked above all, and only the better way
-+ * it was named is noted (`signed_in` over `staff`).
++ * it was named is noted (`signed_in` over `staff`). When its route had gone meanwhile, the hold has
++ * ended: whoever claims the route anew for the same Page calls `clearIdentity` first.
 + */
 +export async function setIdentity(
 +  tx: TenantWriteTx,
@@ -295,8 +347,12 @@ index 0000000000..676c4f2d6b
 +): Partial<RequestRow> {
 +  const had = wasGranted(row);
 +  // Whoever gives us access again may be another owner. So the proofs from before count no more, once
-+  // when it goes and once more when it comes back.
-+  const gone = { identityState: 'none', identityChangedAt: now } as const;
++  // when it goes and once more when it comes back; also when the clock went back since they were made.
++  const changedAt = [row.identitySignedAt, row.identityStaffAt].reduce<string>(
++    (last, at) => (at !== null && at > last ? at : last),
++    now,
++  );
++  const gone = { identityState: 'none', identityChangedAt: changedAt } as const;
 +  if (access === 'none') {
 +    const step = accessStep({
 +      access,
@@ -310,6 +366,8 @@ index 0000000000..676c4f2d6b
 +    const twice = step === 'withdrawn' || step === 'lost';
 +    return {
 +      identityNoneAt: row.identityNoneAt ?? now,
++      // `none` is left to the Page that was withdrawn (`wasGranted`).
++      ...(had ? {} : { identityState: 'asked' }),
 +      ...(twice && row.identityState === 'granted' ? gone : {}),
 +    };
 +  }
@@ -324,7 +382,7 @@ index 0000000000..676c4f2d6b
 +  return {
 +    identityNoneAt: null,
 +    identityState: ours ? 'granted' : 'asked',
-+    ...(back ? { identityChangedAt: now } : {}),
++    ...(back ? { identityChangedAt: changedAt } : {}),
 +  };
 +}
 +
@@ -377,6 +435,43 @@ index 0000000000..676c4f2d6b
 +  return true;
 +}
 +
++/**
++ * Notes one answer of a look and says what follows from it. Null: the answer is not about the Page as
++ * it stands, so nothing follows. Whether the Page was ours is read before the answer is written, and
++ * its proof after it, because access that goes or comes back is itself a change: judged the other way
++ * round, a proof from while it was closed would open the account for a new owner.
++ *
++ * `ask_once` is the answer to every look until the request is noted (`noteAccess` with `askedByUs`):
++ * that only one worker at a time asks for a tenant is the caller's to see to.
++ */
++export async function takeAccess(
++  tx: TenantWriteTx,
++  input: {
++    platform: ManagedPlatform;
++    identityId: string;
++    access: Access;
++    askedAt: string;
++    now: string;
++    /** `proofOf(row, now) !== null`. */
++    proved: (row: RequestRow) => boolean;
++  },
++): Promise<AccessStep | null> {
++  const { proved, ...answer } = input;
++  const before = await lockRequest(tx, input.platform);
++  if (before === null || !(await noteAccess(tx, { ...answer, askedByUs: false }))) return null;
++  const row = await locked(tx, input.platform);
++  const { identityStaffAt: allowed, identityChangedAt: changed } = row;
++  return accessStep({
++    access: input.access,
++    askedAt: before.identityAskedAt,
++    wasGranted: wasGranted(before),
++    noneAt: before.identityNoneAt,
++    now: input.now,
++    provedNow: proved(row),
++    staffAllowed: allowed !== null && (changed === null || allowed > changed),
++  });
++}
++
 +/** The customer asked for a fresh look. It is about the platform: no other Page changes it. */
 +export async function noteLookAsked(
 +  tx: TenantWriteTx,
@@ -405,10 +500,10 @@ index 4dbf2628bb..8b8c1fd873 100644
    patch: Partial<RequestRow>,
 diff --git a/packages/server/test/advertising/managed/identity-rules.test.ts b/packages/server/test/advertising/managed/identity-rules.test.ts
 new file mode 100644
-index 0000000000..41e4220483
+index 0000000000..4fbad0ac51
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/identity-rules.test.ts
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,283 @@
 +// The rules about a request's Page (Q41.1230 to Q41.1233; TADM contract section 6, points 27 and 34):
 +// the table of answers walked whole, one route for two spellings, which identities are refused, and
 +// when a customer may ask for a look again.
@@ -503,13 +598,13 @@ index 0000000000..41e4220483
 +  ['granted, and proved', { access: 'granted', proved: true }, 'use'],
 +  ['granted again, not proved again', { access: 'granted', proved: false, had: true }, 'prove'],
 +  [
-+    'granted because we asked',
-+    { access: 'granted', proved: false, had: false, asked: true },
-+    'use',
++    'granted because we asked: the first use needs a proof too (Q41.1234)',
++    { access: 'granted', proved: false, had: false, asked: true, allowed: false },
++    'prove',
 +  ],
 +  [
-+    'granted before we asked, staff allow',
-+    { access: 'granted', proved: false, had: false, asked: false, allowed: true },
++    'granted for the first time, staff allow',
++    { access: 'granted', proved: false, had: false, allowed: true },
 +    'use',
 +  ],
 +  [
@@ -566,22 +661,13 @@ index 0000000000..41e4220483
 +});
 +
 +describe('wasGranted', () => {
-+  const row = {
-+    identityState: 'none',
-+    identityLookedAt: NOW,
-+    identityNoneAt: NOW,
-+    identityChangedAt: ago(5),
-+  } as const;
-+
 +  it('tells a Page that was withdrawn from one that never was ours', () => {
-+    expect(wasGranted(row)).toBe(false);
-+    expect(wasGranted({ ...row, identityState: 'granted' })).toBe(true);
-+    expect(wasGranted({ ...row, identityState: 'asked', identityNoneAt: null })).toBe(false);
-+    expect(wasGranted({ ...row, identityLookedAt: null, identityNoneAt: null })).toBe(false);
-+    expect(wasGranted({ ...row, identityNoneAt: null })).toBe(true);
-+    expect(wasGranted({ ...row, identityChangedAt: later(60) })).toBe(true);
-+    // Another tenant named the Page meanwhile: a change, and no withdrawal.
-+    expect(wasGranted({ ...row, identityChangedAt: later(59) })).toBe(false);
++    for (const identityLookedAt of [null, NOW]) {
++      expect(wasGranted({ identityState: 'granted', identityLookedAt })).toBe(true);
++      expect(wasGranted({ identityState: 'asked', identityLookedAt })).toBe(false);
++    }
++    expect(wasGranted({ identityState: 'none', identityLookedAt: null })).toBe(false);
++    expect(wasGranted({ identityState: 'none', identityLookedAt: NOW })).toBe(true);
 +  });
 +});
 +
@@ -703,19 +789,18 @@ index 0000000000..41e4220483
 +});
 diff --git a/packages/server/test/advertising/managed/identity-store.test.ts b/packages/server/test/advertising/managed/identity-store.test.ts
 new file mode 100644
-index 0000000000..a69f530f1e
+index 0000000000..468a06f826
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/identity-store.test.ts
-@@ -0,0 +1,543 @@
+@@ -0,0 +1,619 @@
 +// The columns of a request's Page (TADM contract section 6, points 10 and 18) on a real row: nothing
 +// of one Page is left when another takes its place, late answers write nothing, and a stranger is
-+// asked once. `look` below does what the job does with an answer: the row, the note, the step.
++// asked once. `look` below is what the job does with an answer.
 +import { newId } from '@erp/db/id';
 +import { afterAll, describe, expect, it } from 'vitest';
 +import {
 +  type Access,
 +  type AccessStep,
-+  accessStep,
 +  wasGranted,
 +} from '../../../src/advertising/managed/identity-rules.ts';
 +import {
@@ -723,6 +808,7 @@ index 0000000000..a69f530f1e
 +  noteAccess,
 +  noteLookAsked,
 +  setIdentity,
++  takeAccess,
 +} from '../../../src/advertising/managed/identity-store.ts';
 +import {
 +  beginAgain,
@@ -831,18 +917,11 @@ index 0000000000..a69f530f1e
 +
 +/** One answer as the job takes it. */
 +async function look(t: ManagedTenant, access: Access, now: string): Promise<AccessStep> {
-+  const before = await rowOf(t);
-+  expect(await note(t, access, now, { identityId: before.identityId ?? '' })).toBe(true);
-+  const after = await rowOf(t);
-+  return accessStep({
-+    access,
-+    askedAt: before.identityAskedAt,
-+    wasGranted: wasGranted(before),
-+    noneAt: before.identityNoneAt,
-+    now,
-+    provedNow: proved(after),
-+    staffAllowed: after.identityStaffAt !== null,
-+  });
++  const identityId = (await rowOf(t)).identityId ?? '';
++  const answer = { platform: 'meta', identityId, access, askedAt: now, now, proved } as const;
++  const step = await inTx(t.db, (tx) => takeAccess(tx, answer));
++  if (step === null) throw new Error('the answer was dropped');
++  return step;
 +}
 +/** The same, and what `ask_once` asks for: our request goes out and is noted. */
 +async function job(t: ManagedTenant, access: Access, now: string): Promise<AccessStep> {
@@ -901,6 +980,21 @@ index 0000000000..a69f530f1e
 +    expect((await set(t, PAGE, NOW, 'staff')).identityProof).toBe('signed_in');
 +  });
 +
++  it('cleared and named again, as after its route had gone, is a new hold', async () => {
++    const t = await withRequest(FULL);
++    await inTx(t.db, async (tx) => {
++      await clearIdentity(tx, { platform: 'meta', now: NOW });
++      await setIdentity(tx, { platform: 'meta', identityId: PAGE, proof: 'staff', now: NOW });
++    });
++    expect(await t.raw('meta')).toMatchObject({
++      identity_id: PAGE,
++      identity_state: 'none',
++      identity_staff_at: null,
++      identity_proved_from: null,
++    });
++    expect(await look(t, 'granted', later(1))).toBe('page_check');
++  });
++
 +  it('cleared twice went once', async () => {
 +    const t = await withRequest(FULL);
 +    await clear(t);
@@ -945,7 +1039,7 @@ index 0000000000..a69f530f1e
 +    expect(await note(t, 'none', later(5))).toBe(true);
 +    expect(await slow(true)).toBe(false);
 +    expect(await note(t, 'granted', later(4), { now: later(6) })).toBe(false);
-+    expect(await rowOf(t)).toMatchObject({ identityLookedAt: later(5), identityState: 'none' });
++    expect(await rowOf(t)).toMatchObject({ identityLookedAt: later(5), identityState: 'asked' });
 +  });
 +
 +  it('that cannot be read writes nothing, and does not begin the two reads anew', async () => {
@@ -1011,6 +1105,22 @@ index 0000000000..a69f530f1e
 +    }
 +  });
 +
++  it('nor when the clock went back since the proof', async () => {
++    const t = await withRequest({
++      identity_id: PAGE,
++      identity_state: 'granted',
++      identity_staff_at: later(500),
++    });
++    for (const [access, minutes] of [
++      ['none', 0],
++      ['none', 60],
++    ] as const) {
++      await look(t, access, later(minutes));
++    }
++    expect((await rowOf(t)).identityChangedAt).toBe(later(500));
++    expect(await look(t, 'granted', later(600))).toBe('prove');
++  });
++
 +  it('nor when we asked again and the new owner agreed', async () => {
 +    const t = await withdrawn();
 +    for (const lost of ['unreadable', 'pending'] as const) {
@@ -1044,7 +1154,59 @@ index 0000000000..a69f530f1e
 +  });
 +});
 +
++describe('a Page that never was ours', () => {
++  it('is no withdrawn one when something else changed', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    expect(await look(t, 'none', later(1))).toBe('ask_once');
++    // The request could not go out (unpaid, or TikTok, where nobody can be asked), and another tenant
++    // names the same Page two hours later.
++    await inTx(t.db, (tx) => write(tx, 'meta', { identityChangedAt: later(120) }));
++    for (const minutes of [121, 200, 31 * DAY]) {
++      expect(await look(t, 'none', later(minutes))).toBe('ask_once');
++    }
++    expect((await rowOf(t)).identityChangedAt).toBe(later(120));
++  });
++
++  it('is not used because its owner agreed to our request: that proves nobody', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    expect(await job(t, 'none', later(1))).toBe('ask_once');
++    for (const minutes of [60, 120]) expect(await look(t, 'granted', later(minutes))).toBe('prove');
++    await staffSay(t, later(130));
++    expect(await look(t, 'granted', later(180))).toBe('use');
++  });
++
++  it('withdrawn, another one named and this one again: the new owner agrees, and it is not used', async () => {
++    const t = await withRequest(FULL);
++    await look(t, 'none', NOW);
++    await look(t, 'none', later(60));
++    await set(t, OTHER, later(70));
++    await set(t, PAGE, later(80));
++    expect(await job(t, 'none', later(90))).toBe('ask_once');
++    expect(await look(t, 'granted', later(100))).toBe('prove');
++  });
++});
++
 +describe('a Page that was open to us before we asked', () => {
++  it('is not used because somebody pressed for a request of ours meanwhile', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    expect(await look(t, 'pending', later(1))).toBe('page_check');
++    await note(t, 'pending', later(5), { askedByUs: true });
++    expect(await look(t, 'granted', later(60))).toBe('prove');
++  });
++
++  it('an allow from before another tenant named the Page ends no question', async () => {
++    const t = await withRequest({});
++    await set(t, PAGE);
++    await staffSay(t, later(5));
++    await inTx(t.db, (tx) => write(tx, 'meta', { identityChangedAt: later(10) }));
++    expect(await look(t, 'granted', later(20))).toBe('page_check');
++    await staffSay(t, later(30));
++    expect(await look(t, 'granted', later(40))).toBe('use');
++  });
++
 +  it('an allow ends the question', async () => {
 +    const t = await withRequest({});
 +    await set(t, PAGE);

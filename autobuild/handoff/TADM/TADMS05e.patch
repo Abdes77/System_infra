@@ -1,6 +1,6 @@
 diff --git a/autobuild/reports/TADMS05e.md b/autobuild/reports/TADMS05e.md
 new file mode 100644
-index 000000000..c6fbc18f8
+index 0000000000..c6fbc18f84
 --- /dev/null
 +++ b/autobuild/reports/TADMS05e.md
 @@ -0,0 +1,52 @@
@@ -58,7 +58,7 @@ index 000000000..c6fbc18f8
 +- TADMS05e (not of this track): two tests ran over their 5 s while another run went beside them, and pass alone: `packages/server-admin/test/export-delete/export-delete.test.ts`, "archives the record table of the tenant’s layout only" (2 of 6 runs over; alone 3.5 s, 2.6 s with the code from before this step), and `packages/db/test/migrate/migrate.test.ts`, "builds an index concurrently while a second runner waits" (1 of 2 runs over).
 diff --git a/autobuild/reports/TADMS05e.review.md b/autobuild/reports/TADMS05e.review.md
 new file mode 100644
-index 000000000..09a7e8afe
+index 0000000000..09a7e8afe4
 --- /dev/null
 +++ b/autobuild/reports/TADMS05e.review.md
 @@ -0,0 +1,78 @@
@@ -141,7 +141,7 @@ index 000000000..09a7e8afe
 +- migrations 4120, 4121 and 4126 (the parts used here), Q41.1202, Q41.1253, the lines of TADMS23b on the deletion
 +- every caller of `deleteTenant`, `createDeleteRunner`, `tableShape`, `purgeTenantBatch` and `purge_tenant`
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 5577d13e8..440bd7787 100644
+index 5577d13e81..440bd77872 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -11572,7 +11572,18 @@ where the platform counts on). `ads_slot_take` counts under a lock per platform:
@@ -177,7 +177,7 @@ index 5577d13e8..440bd7787 100644
 +leaving, no daily look, no staff procedure and no tenant procedure. Each has its step in `autobuild/plan.json`. What is there and not
 +used yet: the door to a platform (TADH's `sendManager`), the wires' extra calls (TADT) and the feature key `advertising.managed`.
 diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
-index 404442f2c..768bb8172 100644
+index 404442f2c1..768bb8172e 100644
 --- a/docs/RUNBOOK.md
 +++ b/docs/RUNBOOK.md
 @@ -1825,6 +1825,22 @@ for the owner's mockups); until then read the alert through `alerts.list`.
@@ -234,7 +234,7 @@ index 404442f2c..768bb8172 100644
  - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
  
 diff --git a/packages/db/test/ads-managed-tables.test.ts b/packages/db/test/ads-managed-tables.test.ts
-index a17be8f0c..b46ec0854 100644
+index a17be8f0c6..b46ec08544 100644
 --- a/packages/db/test/ads-managed-tables.test.ts
 +++ b/packages/db/test/ads-managed-tables.test.ts
 @@ -17,11 +17,16 @@ const TABLES = ['ads_account_requests', 'ads_advertisers', 'ads_balances', 'ads_
@@ -257,7 +257,7 @@ index a17be8f0c..b46ec0854 100644
  /** 'ok', the name of the constraint that refused the statement, or the SQLSTATE without one. */
  async function tried(c: SqlRunner, text: string, params: readonly unknown[] = []) {
 diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
-index 7d0e937e9..6a0371146 100644
+index 7d0e937e9b..6a0371146f 100644
 --- a/packages/db/test/tenant-rows.ts
 +++ b/packages/db/test/tenant-rows.ts
 @@ -1016,7 +1016,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
@@ -289,7 +289,7 @@ index 7d0e937e9..6a0371146 100644
    }),
    // A file given to the assistant (TAS9, migration 4630), not read yet.
 diff --git a/packages/server-admin/src/lifecycle/alert-rules.ts b/packages/server-admin/src/lifecycle/alert-rules.ts
-index 04ca7cf3a..cc019a23c 100644
+index 04ca7cf3ae..cc019a23c1 100644
 --- a/packages/server-admin/src/lifecycle/alert-rules.ts
 +++ b/packages/server-admin/src/lifecycle/alert-rules.ts
 @@ -44,6 +44,7 @@ export const DELETION_DUE_DAYS = 7;
@@ -301,7 +301,7 @@ index 04ca7cf3a..cc019a23c 100644
    'no_store',
    'cursor_lost',
 diff --git a/packages/server-admin/src/lifecycle/delete.ts b/packages/server-admin/src/lifecycle/delete.ts
-index ce817506a..770bb4fdf 100644
+index ce817506ad..770bb4fdfc 100644
 --- a/packages/server-admin/src/lifecycle/delete.ts
 +++ b/packages/server-admin/src/lifecycle/delete.ts
 @@ -10,9 +10,13 @@
@@ -454,7 +454,7 @@ index ce817506a..770bb4fdf 100644
            if (!store) return { failed: 'no_store' };
            if (c.filesRemoved === null) {
 diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
-index 1526dec86..c8b0fba6a 100644
+index 1526dec861..c8b0fba6af 100644
 --- a/packages/server-admin/src/lifecycle/export.ts
 +++ b/packages/server-admin/src/lifecycle/export.ts
 @@ -27,8 +27,9 @@
@@ -515,7 +515,7 @@ index 1526dec86..c8b0fba6a 100644
            await append(
              tarEntry(
 diff --git a/packages/server-admin/test/export-delete/ads-lifecycle.test.ts b/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
-index 5ef9c8691..672ed93c4 100644
+index 5ef9c86911..672ed93c46 100644
 --- a/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
 +++ b/packages/server-admin/test/export-delete/ads-lifecycle.test.ts
 @@ -4,24 +4,35 @@
@@ -818,7 +818,7 @@ index 5ef9c8691..672ed93c4 100644
 +  expect(all).not.toContain(`note-${RUN}`);
 +});
 diff --git a/packages/server-admin/test/lifecycle/delete.test.ts b/packages/server-admin/test/lifecycle/delete.test.ts
-index 59ababaf7..07e86e3b8 100644
+index 59ababaf72..07e86e3b86 100644
 --- a/packages/server-admin/test/lifecycle/delete.test.ts
 +++ b/packages/server-admin/test/lifecycle/delete.test.ts
 @@ -4,7 +4,8 @@
@@ -907,7 +907,7 @@ index 59ababaf7..07e86e3b8 100644
      expect(restoreGuards().map(([name]) => name)).toContain(LIFECYCLE_RESTORE_GUARD);
      const guard = restoreGuards().find(([name]) => name === LIFECYCLE_RESTORE_GUARD)?.[1];
 diff --git a/packages/server-admin/test/lifecycle/export-support.ts b/packages/server-admin/test/lifecycle/export-support.ts
-index c21de9b82..8a5b5d97e 100644
+index c21de9b82f..8a5b5d97e9 100644
 --- a/packages/server-admin/test/lifecycle/export-support.ts
 +++ b/packages/server-admin/test/lifecycle/export-support.ts
 @@ -44,6 +44,7 @@ export interface Manifest {
@@ -919,7 +919,7 @@ index c21de9b82..8a5b5d97e 100644
  
  /** A file of the export read back: its entries by name (and in order) and its manifest. */
 diff --git a/packages/server-admin/test/lifecycle/export.test.ts b/packages/server-admin/test/lifecycle/export.test.ts
-index a1227b537..63c5d2bfc 100644
+index a1227b5371..63c5d2bfc1 100644
 --- a/packages/server-admin/test/lifecycle/export.test.ts
 +++ b/packages/server-admin/test/lifecycle/export.test.ts
 @@ -4,7 +4,8 @@
@@ -983,7 +983,7 @@ index a1227b537..63c5d2bfc 100644
      const through = await createOperation(a.tenantId, 'export', { notBefore: START });
      expect((await runExport(through.id, { runner: runner(), start: START })).state).toBe('done');
 diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
-index d52deb3bd..5285ecf21 100644
+index d52deb3bd8..5285ecf21d 100644
 --- a/packages/server-admin/test/tenant-access/logged.test.ts
 +++ b/packages/server-admin/test/tenant-access/logged.test.ts
 @@ -134,6 +134,12 @@ const ENTRIES: readonly Entry[] = [
