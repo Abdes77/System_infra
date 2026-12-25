@@ -963,3 +963,66 @@ describe('40: a picture is read once', () => {
     expect(detector.frames).toHaveLength(11);
   });
 });
+
+// Row 6 of the table of TIP10S10, with readers that do not know that nobody waits any more; how the
+// component asks for it is in `component-rare.test.tsx`.
+describe('S10, 6: another reader for the same camera', () => {
+  it('one that comes late is closed and reads nothing', async () => {
+    const answers: ((one: PretendDetector) => void)[] = [];
+    const signals: AbortSignal[] = [];
+    make({
+      openDetector: (signal) => {
+        signals.push(signal);
+        return new Promise((resolve) => answers.push(resolve));
+      },
+    });
+    const track = await open();
+    camera.reopen();
+    expect(signals.map((one) => one.aborted)).toEqual([true, false]);
+    const [late, mine] = [new PretendDetector([CODE]), new PretendDetector()];
+    answers[0]?.(late);
+    await settle();
+    expect(late.closed).toBe(1);
+    expect(views.at(-1)?.ready).toBe(false);
+    answers[1]?.(mine);
+    await time.pass(300);
+    expect(views.at(-1)).toMatchObject({ state: 'on', ready: true });
+    expect(late.frames).toHaveLength(0);
+    expect(mine.frames.length).toBeGreaterThan(0);
+    expect(onCodes).not.toHaveBeenCalled();
+    expect(track.stops).toBe(0);
+    camera.letGo();
+    camera.reopen();
+    expect(answers).toHaveLength(2);
+  });
+
+  it('what the old one answers late, and a frame made for it, go nowhere', async () => {
+    const readers = Array.from({ length: 3 }, () => new PretendDetector());
+    for (const one of readers) one.failsWhenClosed = false;
+    const [first, second, third] = readers as [PretendDetector, PretendDetector, PretendDetector];
+    first.held = true;
+    const waiting = [...readers];
+    make({ openDetector: async () => waiting.shift() as PretendDetector });
+    await open();
+    expect(first.frames).toHaveLength(1);
+    camera.reopen();
+    first.answer([CODE]);
+    await settle();
+    expect(onCodes).not.toHaveBeenCalled();
+    let bring = () => {};
+    frames.wait = new Promise((resolve) => {
+      bring = resolve;
+    });
+    await time.pass(150);
+    const read = second.frames.length;
+    camera.reopen();
+    frames.wait = null;
+    bring();
+    await settle();
+    expect(second.frames).toHaveLength(read);
+    await time.pass(300);
+    expect(third.frames.length).toBeGreaterThan(0);
+    expect(readers.map((one) => one.closed)).toEqual([1, 1, 0]);
+    expect(state()).toBe('on');
+  });
+});

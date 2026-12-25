@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:50:05Z",
   "runner": "016RdqYjjaQxgH3BgHzgpWfJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP10S10",
+    "phase": "build",
+    "attempt": 1,
+    "base": "29ee75d56fa3a4091fff3907a151d3ca84a62bb4",
+    "issued": true,
+    "issued_at": "2026-12-25T19:56:39Z"
+  },
   "steps": {
     "TIP10S01": {
       "status": "done",
@@ -68,7 +75,7 @@
     },
     "TIP10S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
@@ -84,6 +91,5 @@
     "TIP10S08"
   ],
   "watchdog": "trig_01XtvLA3w94x48GwmDWYNhNM",
-  "runner_started_at": "2026-12-24T23:50:09Z",
-  "reason": "merge main before S10"
+  "runner_started_at": "2026-12-24T23:50:09Z"
 }

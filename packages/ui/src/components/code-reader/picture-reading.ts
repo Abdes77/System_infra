@@ -7,6 +7,7 @@ import { refusalOf } from './refused.ts';
 import type { PictureState } from './ScanDialog.tsx';
 import { acceptCode } from './text.ts';
 import type { CodeDetector, CodeFormat, FoundCode } from './types.ts';
+import { contentOf } from './wanted.ts';
 
 export type PictureAnswer =
   | { ok: true; code: FoundCode }
@@ -16,6 +17,10 @@ interface Run {
   /** Aborted when nobody wants the answer any more: also a way that is only being opened ends. */
   over: AbortController;
   detector?: CodeDetector;
+  /** Reads the same picture again, for other formats. */
+  again(formats: readonly CodeFormat[]): void;
+  /** What it reads for. */
+  wanted: string;
 }
 
 async function answerOf(file: Blob, detector: CodeDetector): Promise<PictureAnswer> {
@@ -42,7 +47,11 @@ function createReading() {
     answer: (result: PictureAnswer) => void,
   ) {
     cancel();
-    const mine: Run = { over: new AbortController() };
+    const mine: Run = {
+      over: new AbortController(),
+      again: (others) => void read(file, others, answer),
+      wanted: contentOf(formats),
+    };
     run = mine;
     let result: PictureAnswer;
     try {
@@ -68,7 +77,12 @@ function createReading() {
     }
   }
 
-  return { read, cancel };
+  /** Other formats are wanted: a code of the old ones must not come any more. */
+  function renew(formats: readonly CodeFormat[]) {
+    if (run && run.wanted !== contentOf(formats)) run.again(formats);
+  }
+
+  return { read, cancel, renew };
 }
 
 /** `answer` is the one of the last drawing. Unmounting ends the reading. */
@@ -82,6 +96,7 @@ export function usePictureReading(
     latest.current = answer;
   });
   useLayoutEffect(() => reading.cancel, [reading]);
+  useLayoutEffect(() => reading.renew(formats));
   return {
     cancel: reading.cancel,
     read: (file: Blob) => void reading.read(file, formats, (result) => latest.current(result)),

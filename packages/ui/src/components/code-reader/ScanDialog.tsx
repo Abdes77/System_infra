@@ -24,6 +24,7 @@ import { createRefusals } from './refused.ts';
 import { SaidSentence, useSaid } from './said.tsx';
 import { TARGET } from './target.ts';
 import type { CodeFormat, CodeOrigin, FoundCode } from './types.ts';
+import { contentOf } from './wanted.ts';
 
 /** How a chosen picture, or a code of it or of the camera, stands; `CameraState` is the camera's. */
 export type PictureState =
@@ -51,7 +52,8 @@ export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void
   const { t } = useTranslation('common');
   const content = useRef<HTMLDivElement>(null);
   return (
-    <Dialog open={scan.open} onOpenChange={(open) => !open && scan.onClose()}>
+    // In the same step, as after a code: nothing can be typed in a dialog that is being closed.
+    <Dialog open={scan.open} onOpenChange={(open) => !open && flushSync(() => scan.onClose())}>
       <DialogContent
         ref={content}
         showCloseButton={false}
@@ -114,6 +116,8 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
   const field = useRef<HTMLInputElement>(null);
   const camera = useRef<Camera | null>(null);
   const buttons = useRef<HTMLDivElement>(null);
+  /** The formats the reader of the frames was opened for. */
+  const openedFor = useRef('');
   /** The button that had the focus last. */
   const held = useRef<Element | null>(null);
   const [view, setView] = useState(CLOSED);
@@ -124,6 +128,8 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
   });
 
   function take(text: string, format: CodeOrigin) {
+    // Closed, and still on the page: it takes nothing any more.
+    if (!open) return;
     picture.cancel();
     if (format !== 'typed') onSound();
     if (continuous) {
@@ -145,9 +151,10 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
     camera.current?.start();
   }
 
-  const openReader = useEffectEvent((signal: AbortSignal) =>
-    openDetector(formats, WAYS, { signal }),
-  );
+  const openReader = useEffectEvent((signal: AbortSignal) => {
+    openedFor.current = contentOf(formats);
+    return openDetector(formats, WAYS, { signal });
+  });
   const takeRead = useEffectEvent((code: FoundCode) => take(code.text, code.format));
   const sayRead = useEffectEvent(say);
   const clearSaid = useEffectEvent(clear);
@@ -195,6 +202,12 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
       camera.current = null;
     };
   }, [open]);
+
+  // After the start above, which has the new formats already. The camera itself is not asked for
+  // again, and what counted stays known.
+  useLayoutEffect(() => {
+    if (openedFor.current !== contentOf(formats)) camera.current?.reopen();
+  });
 
   useLayoutEffect(() => {
     const row = buttons.current;

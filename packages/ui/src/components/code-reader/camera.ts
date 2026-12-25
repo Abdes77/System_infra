@@ -41,7 +41,7 @@ export interface CameraOptions {
   video: HTMLVideoElement;
   /**
    * Opens the reader of the frames; a rejection means that no way of reading is left. `signal`
-   * says that the camera was let go while it was being opened.
+   * says that nobody wants it any more: the camera was let go, or another reader is opened.
    */
   openDetector(signal: AbortSignal): Promise<CodeDetector>;
   /** What one frame holds, with the time the frame was taken by the steady clock. It must not throw. */
@@ -63,18 +63,26 @@ export interface Camera {
   /** Goes on to the next camera. */
   change(): void;
   setTorch(on: boolean): void;
+  /** Opens the reader anew, for other formats. The camera and its 60 s go on. */
+  reopen(): void;
   /** Counts the 60 s anew. */
   extend(): void;
   /** Ends everything in this call. It may be called again. */
   letGo(): void;
 }
 
+/** The reader of the frames, also while it is being opened. */
+interface Reader {
+  detector?: CodeDetector;
+  /** Aborted when nobody wants it any more. */
+  over: AbortController;
+}
+
 interface Run {
   stream?: MediaStream;
   track?: MediaStreamTrack;
-  detector?: CodeDetector;
-  /** Aborted when the run is over. */
-  over: AbortController;
+  /** What an older one answers is dropped; none when the run is over. */
+  reader?: Reader;
   /** The number of the next frame. */
   attempt: number;
   /** How many frames in a row the browser refused. */
@@ -140,8 +148,40 @@ export function createCamera(options: CameraOptions): Camera {
     last.dropTick?.();
     last.dropMuted?.();
     for (const undo of last.undo) undo();
-    last.over.abort();
-    last.detector?.close();
+    closeReader(last);
+  }
+
+  function closeReader(me: Run) {
+    const last = me.reader;
+    me.reader = undefined;
+    last?.over.abort();
+    last?.detector?.close();
+  }
+
+  /** The old one is closed first: there are never two. */
+  function openReader(me: Run) {
+    closeReader(me);
+    const mine: Reader = { over: new AbortController() };
+    me.reader = mine;
+    openDetector(mine.over.signal).then(
+      (detector) => {
+        if (me.reader !== mine) {
+          detector.close();
+          return;
+        }
+        mine.detector = detector;
+        tell({ ready: true });
+      },
+      () => {
+        if (me.reader === mine) letGo('readerFailed');
+      },
+    );
+  }
+
+  function reopen() {
+    if (!run) return;
+    openReader(run);
+    tell({ ready: false });
   }
 
   function letGo(state: CameraState = 'off') {
@@ -188,7 +228,6 @@ export function createCamera(options: CameraOptions): Camera {
       return;
     }
     const me: Run = {
-      over: new AbortController(),
       attempt: 0,
       refused: 0,
       fresh: null,
@@ -206,19 +245,7 @@ export function createCamera(options: CameraOptions): Camera {
     extend();
     tell({ ...OFF, state: 'opening', canChange: cameras.length > 1 });
 
-    openDetector(me.over.signal).then(
-      (detector) => {
-        if (run !== me) {
-          detector.close();
-          return;
-        }
-        me.detector = detector;
-        tell({ ready: true });
-      },
-      () => {
-        if (run === me) letGo('readerFailed');
-      },
-    );
+    openReader(me);
     // Inside a promise: a browser that throws at once is a refusal like any other.
     new Promise<MediaStream>((answer) => answer(devices.getUserMedia(wanted(deviceId))))
       .then((stream) => {
@@ -293,7 +320,7 @@ export function createCamera(options: CameraOptions): Camera {
         if (!(presentationTime <= me.takenAt)) me.fresh = true;
         ask();
         // The first one comes a moment after `play()`: the loop does not wait a beat for it.
-        if (me.detector && me.takenAt === Number.NEGATIVE_INFINITY && me.dropTick) {
+        if (me.reader?.detector && me.takenAt === Number.NEGATIVE_INFINITY && me.dropTick) {
           me.dropTick();
           void look(me);
         }
@@ -310,7 +337,8 @@ export function createCamera(options: CameraOptions): Camera {
       return;
     }
     const at = time.steady();
-    if (me.detector && hasNewPicture(me)) await readFrame(me, me.detector, at);
+    const { reader } = me;
+    if (reader?.detector && hasNewPicture(me)) await readFrame(me, reader, reader.detector, at);
     if (run !== me) return;
     me.dropTick = time.after(Math.max(0, at + FRAME_MS - time.steady()), () => void look(me));
   }
@@ -320,7 +348,7 @@ export function createCamera(options: CameraOptions): Camera {
     return isThere && !me.track?.muted && me.fresh !== false;
   }
 
-  async function readFrame(me: Run, detector: CodeDetector, at: number) {
+  async function readFrame(me: Run, reader: Reader, detector: CodeDetector, at: number) {
     const { breaks, fresh } = me;
     let frame: ImageBitmap;
     try {
@@ -337,7 +365,7 @@ export function createCamera(options: CameraOptions): Camera {
       if (me.refused === MOST_REFUSED) letGo('failed');
       return;
     }
-    if (run !== me || me.breaks !== breaks) {
+    if (me.reader !== reader || me.breaks !== breaks) {
       frame.close();
       return;
     }
@@ -347,10 +375,10 @@ export function createCamera(options: CameraOptions): Camera {
       codes = await detector.detect(frame, { kind: 'camera', attempt: me.attempt++ });
     } catch {
       frame.close();
-      if (run === me) letGo('readerFailed');
+      if (me.reader === reader) letGo('readerFailed');
       return;
     }
-    if (run !== me) return;
+    if (me.reader !== reader) return;
     // The device may have slept while the frame was read: a code from before does not go on counting.
     if (isOver(me)) letGo('ended');
     else if (me.breaks !== breaks) return;
@@ -408,7 +436,7 @@ export function createCamera(options: CameraOptions): Camera {
     );
   }
 
-  return { start: () => start(), change, setTorch, extend, letGo: () => letGo() };
+  return { start: () => start(), change, setTorch, reopen, extend, letGo: () => letGo() };
 }
 
 /** Never the sound. The camera at the back, or the one that was chosen. */
