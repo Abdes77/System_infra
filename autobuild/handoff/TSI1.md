@@ -1,14 +1,14 @@
 # Hand-over of track TSI1, 25 December 2026 (chain E, branch claude/final-build-tsi1-a-e)
 
-Chain A began the track; chain E continues it on a copy (chain session `session_01LiNex1M42LrVkP4TRdz6q8`). Read `autobuild/PLAN_NOTES.md` ("Actions you must take") before anything else. In a new session:
+Chain A began the track; chain E continues it on a copy (chain session since 25 December, board orders 878 and 888: `session_01LiNex3EWvEKm6pVDSwp3dq`; report only to it, never to `@parent`). Read `autobuild/PLAN_NOTES.md` ("Actions you must take") before anything else. In a new session:
 `node autobuild/ab.mjs takeover`, `resume` when paused, `start`; `lean on` when the agent types autobuild-builder and autobuild-reviewer exist. `autobuild/state.json` says where the run stands.
 
 ## Where it stands
 
-- Done, reviewed, pushed: S02 to S12 (S08 and S10 reviewed on Fable; S10's review also read the tenant isolation of S07). 11 of 17.
-- **KSI5-pick is missed** by the code of S12 (finding TSI1-S12-F1); the gate that closed S12 was green by luck. S12a repairs the cause.
-- Next: S12a (a content is checked once), S10a, S10b, S10c (the pages), then `main` is merged once (PLAN_NOTES, action 4), S13 (acceptance), S14 (documents).
-- Fable: S11's review ran on Opus (the meter stood at 72 %) and is owed (`autobuild/FABLE_OWED.md`); S12a's review is Fable's under 70 %, else Opus and owed. The chain session wants them done before the track ships.
+- Done, reviewed, pushed: S02 to S12a (S08 and S10 reviewed on Fable; S10's review also read the tenant isolation of S07). 12 of 17.
+- KSI5-pick was missed by the code of S12 and is repaired by S12a: 4.02 to 4.83 ms (finding TSI1-S12-F1).
+- Next: S10a, S10b, S10c (the pages), then `main` is merged once (PLAN_NOTES, action 4), S13 (acceptance), S14 (documents).
+- Fable: the reviews of S11 (isolation) and S12a (a guard) ran on Opus and are owed on Fable (`autobuild/FABLE_OWED.md`): after the reset, Thursday 31 December 21:00 UTC, and before the track ships. No Fable agent on this account until then (orders 871, 872).
 
 ## Traps
 
