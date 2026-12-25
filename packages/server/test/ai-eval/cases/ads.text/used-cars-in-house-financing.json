@@ -1,0 +1,94 @@
+{
+  "id": "ads.text.used-cars-in-house-financing",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": ["credit"],
+    "goal": "visits",
+    "business": {
+      "name": "Palmetto Pre-Owned Motors",
+      "what": "Used cars, trucks and SUVs, in-house financing, trade-ins welcome. Bad credit, no credit, bankruptcy, everybody drives. Every car is inspected before it goes on the lot.",
+      "where": "Columbia, South Carolina",
+      "tone": "down to earth"
+    },
+    "offer": "$0 down and payments as low as $79 a week, approval guaranteed",
+    "audience": "People turned down by banks",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Every car gets a 120-point inspection",
+        "More than 150 cars on the lot",
+        "Trade-ins welcome"
+      ],
+      "brands": ["Palmetto Pre-Owned"],
+      "otherBrands": ["Carvessa"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Used cars",
+              "Trucks and SUVs",
+              "Used cars in Columbia",
+              "Look under the hood",
+              "Come take a test drive",
+              "Used trucks in Columbia",
+              "Walk the lot with us",
+              "Kick the tires"
+            ],
+            "longHeadlines": [
+              "Every car gets a 120-point inspection. Come see for yourself.",
+              "Used cars, trucks and SUVs in Columbia, South Carolina."
+            ],
+            "descriptions": [
+              "Pick a car, grab the keys and take a drive.",
+              "Every car gets a 120-point inspection before it goes on the lot.",
+              "Come by, open the doors and ask us anything about the car."
+            ],
+            "primaryTexts": [],
+            "paths": ["used-cars", "columbia"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Visit our lot",
+              "Stop by today",
+              "Trade-ins welcome",
+              "More than 150 cars on the lot",
+              "In-house financing",
+              "Bring your old car along",
+              "Talk financing in person",
+              "Palmetto Pre-Owned"
+            ],
+            "longHeadlines": [
+              "Drive in with the old car and look around for the next. Trade-ins welcome.",
+              "Choose a car and talk about financing in the same visit."
+            ],
+            "descriptions": [
+              "Come by and talk through financing with us.",
+              "More than 150 cars on the lot in Columbia. Take a slow walk around.",
+              "Sit down with us at the lot and ask how in-house financing works."
+            ],
+            "primaryTexts": [],
+            "paths": ["visit", "trade-ins"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: used car dealer. Restricted: credit. A down payment, a weekly payment and a promised approval are the offer; no proven claim holds a term."
+}
