@@ -1,7 +1,7 @@
 From 8691e4e3477cc6a0f0b71d6e679e8904a46b3298 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 15:45:42 +0000
-Subject: [PATCH] local only: S19
+Subject: [PATCH 1/2] local only: S19
 
 ---
  autobuild/kpi.json                            |   6 +-
@@ -49,7 +49,7 @@ Subject: [PATCH] local only: S19
  create mode 100644 packages/builder/test/forms/parts.test.tsx
 
 diff --git a/autobuild/kpi.json b/autobuild/kpi.json
-index 4038e69c3..f0ca4525c 100644
+index 4038e69c3c..f0ca4525c3 100644
 --- a/autobuild/kpi.json
 +++ b/autobuild/kpi.json
 @@ -31,12 +31,12 @@
@@ -70,7 +70,7 @@ index 4038e69c3..f0ca4525c 100644
      "value": 100,
 diff --git a/autobuild/reports/TUI05S19.md b/autobuild/reports/TUI05S19.md
 new file mode 100644
-index 000000000..b5144a3cb
+index 0000000000..b5144a3cb9
 --- /dev/null
 +++ b/autobuild/reports/TUI05S19.md
 @@ -0,0 +1,122 @@
@@ -5393,7 +5393,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/autobuild/steps/tui05-checks.mjs b/autobuild/steps/tui05-checks.mjs
-index 0874ea499..8431182c6 100644
+index 0874ea499b..8431182c60 100644
 --- a/autobuild/steps/tui05-checks.mjs
 +++ b/autobuild/steps/tui05-checks.mjs
 @@ -18,7 +18,7 @@
@@ -5433,7 +5433,7 @@ index 0874ea499..8431182c6 100644
    pictures() {
      const steps = args[0] ? [stepId(args[0])] : Object.keys(PICTURES);
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 7afa4c0f2..946d17017 100644
+index 7afa4c0f24..946d170174 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -13153,3 +13153,9 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
@@ -5447,7 +5447,7 @@ index 7afa4c0f2..946d17017 100644
 +- TUI05S19: a form of the file that opened the app earlier, while the view is built, was measured and not kept: 12.2 and 12.7 s against 12.5 s after `ai-builder.spec.ts`, no gain for more code.
 +- TUI05S19: `Browser time:` is measured as S11 and S25 did, on a fresh database and server for each run, hooks included; the smaller numbers behind other builder specs stand beside it in the report and are not used for the gate's line.
 diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
-index 1b549d672..1e44c8b26 100644
+index 1b549d6727..1e44c8b264 100644
 --- a/docs/KPI_LOG.md
 +++ b/docs/KPI_LOG.md
 @@ -2757,3 +2757,4 @@ fails unless this table has a row for that KPI.
@@ -5456,7 +5456,7 @@ index 1b549d672..1e44c8b26 100644
  | 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
 +| 2026-12-25 | TUI05S19 | K6 | navigation p95 69.3 ms; shell 328.75 kB gzip | target met; visited p95 65.4 ms, hovered p95 69.3 ms; browser test e2e/perf/navigation.spec.ts |
 diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
-index 7ff9ca3e6..3d8f3539c 100644
+index 7ff9ca3e69..3d8f3539ca 100644
 --- a/e2e/a11y/formulas.spec.ts
 +++ b/e2e/a11y/formulas.spec.ts
 @@ -664,6 +664,8 @@ test('QU05.28: without the feature the builder on acme has no formula section',
@@ -5470,7 +5470,7 @@ index 7ff9ca3e6..3d8f3539c 100644
    await page.getByRole('button', { name: 'Add a field' }).click();
 diff --git a/e2e/a11y/views.spec.ts b/e2e/a11y/views.spec.ts
 new file mode 100644
-index 000000000..987b980d9
+index 0000000000..987b980d9f
 --- /dev/null
 +++ b/e2e/a11y/views.spec.ts
 @@ -0,0 +1,415 @@
@@ -5890,7 +5890,7 @@ index 000000000..987b980d9
 +  );
 +});
 diff --git a/packages/blocks/src/blocks/board/Component.tsx b/packages/blocks/src/blocks/board/Component.tsx
-index d30f59007..de6d785cd 100644
+index d30f590077..de6d785cd4 100644
 --- a/packages/blocks/src/blocks/board/Component.tsx
 +++ b/packages/blocks/src/blocks/board/Component.tsx
 @@ -218,6 +218,12 @@ function Board({ id, settings, emit, type, column }: ViewProps) {
@@ -5921,7 +5921,7 @@ index d30f59007..de6d785cd 100644
              <Column
                key={col.id}
 diff --git a/packages/blocks/src/blocks/list/Component.tsx b/packages/blocks/src/blocks/list/Component.tsx
-index bea70b180..2043810b3 100644
+index bea70b1802..2043810b3a 100644
 --- a/packages/blocks/src/blocks/list/Component.tsx
 +++ b/packages/blocks/src/blocks/list/Component.tsx
 @@ -269,7 +269,12 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter
@@ -5939,7 +5939,7 @@ index bea70b180..2043810b3 100644
          <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
            {settings.userFilter ? (
 diff --git a/packages/blocks/test/board/component.test.tsx b/packages/blocks/test/board/component.test.tsx
-index 72ec9d071..829193247 100644
+index 72ec9d0715..8291932474 100644
 --- a/packages/blocks/test/board/component.test.tsx
 +++ b/packages/blocks/test/board/component.test.tsx
 @@ -112,6 +112,29 @@ async function drop(cardId: string, overId: string | null) {
@@ -5973,7 +5973,7 @@ index 72ec9d071..829193247 100644
      await show();
      expect(texts('[data-slot="board-column"] h3')).toEqual(['Open', 'Closed']);
 diff --git a/packages/blocks/test/list/component.test.tsx b/packages/blocks/test/list/component.test.tsx
-index 658b90826..37052947d 100644
+index 658b908265..37052947d8 100644
 --- a/packages/blocks/test/list/component.test.tsx
 +++ b/packages/blocks/test/list/component.test.tsx
 @@ -82,6 +82,15 @@ const button = (name: string) =>
@@ -5993,7 +5993,7 @@ index 658b90826..37052947d 100644
      await show();
      expect(texts('thead th')).toEqual(['Title', 'Quantity↑', 'Price', 'Status']);
 diff --git a/packages/builder/src/forms/parts.tsx b/packages/builder/src/forms/parts.tsx
-index f56a0fe9e..825930f6f 100644
+index f56a0fe9e0..825930f6f9 100644
 --- a/packages/builder/src/forms/parts.tsx
 +++ b/packages/builder/src/forms/parts.tsx
 @@ -21,16 +21,19 @@ export function useLabelOf(): (schema: Schema, name: string) => string {
@@ -6023,7 +6023,7 @@ index f56a0fe9e..825930f6f 100644
  
 diff --git a/packages/builder/test/forms/parts.test.tsx b/packages/builder/test/forms/parts.test.tsx
 new file mode 100644
-index 000000000..da68179ba
+index 0000000000..da68179ba6
 --- /dev/null
 +++ b/packages/builder/test/forms/parts.test.tsx
 @@ -0,0 +1,27 @@
@@ -6054,6 +6054,364 @@ index 000000000..da68179ba
 +  await mounted.render(<ErrorList id="name-error" errors={[]} />);
 +  expect(mounted.host.querySelector('[role="alert"]')).toBeNull();
 +});
+-- 
+2.43.0
+
+
+From 5e9fd43a7c3a9be0dc678b07046b65cdff8fc462 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:28:55 +0000
+Subject: [PATCH 2/2] local only: S19 review
+
+---
+ autobuild/reports/TUI05S19.md        | 25 +++++----
+ autobuild/reports/TUI05S19.review.md | 83 ++++++++++++++++++++++++++++
+ docs/DECISIONS.md                    |  2 +
+ e2e/a11y/views.spec.ts               | 74 ++++++++++++++-----------
+ 4 files changed, 139 insertions(+), 45 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S19.review.md
+
+diff --git a/autobuild/reports/TUI05S19.md b/autobuild/reports/TUI05S19.md
+index b5144a3cb9..8751b13898 100644
+--- a/autobuild/reports/TUI05S19.md
++++ b/autobuild/reports/TUI05S19.md
+@@ -2,14 +2,13 @@ STATUS: BLOCKED
+ 
+ Verify: shared run, not run yet
+ 
+-The suite is written and green, and every fault it found is mended. Two of the gate's checks are red and are not mine to settle:
++The suite is written and green, every fault it found is mended, and the review (`TUI05S19.review.md`) made the journey cheaper. One of the gate's checks is still red and is not mine to settle:
+ 
+-1. **Browser time (`budget`):** 15.6 s measured as in S11 and S25; the room is 11.0 s (share 10, and 1.0 left by earlier steps). No scan and no expectation was dropped. The track would stand at 58.6 of 60 s. Needed: a share of 15 s for this step, as was done for S11 and S25, or a ruling that the time behind another builder spec counts (9.0 s).
+-2. **Shell (`shell`):** 328.75 kB; the limit of the track is 325.27 kB. This step adds 0.04 kB. The branch was at 328.51 kB before S16. Needed: a decision on the baseline or a step that makes the shell smaller. The table is under "Shell".
++**Browser time (`budget`):** 12.9 s measured as in S11, S25 and S26; the track has room for 10.5 s (60 s less the 49.5 s of S11, S25, S31 and S26). No scan and no expectation was dropped. About 2.6 s of it are the first scheduled jobs of a fresh database, which run beside the journey: once they are over it takes 10.2 s on the same fresh server. Needed: 2.4 s more room, or a ruling on how a file is measured. The table is in the review.
+ 
+ ## Lines for the gate
+ 
+-Browser time: 15.6 s (the smallest of three runs in a row, `heavy --alone`, each on a fresh database and server: 16.9, 15.9 and 15.6 s, `beforeAll` and `afterAll` in it)
++Browser time: 12.9 s (the smallest of three runs in a row of the reviewed file, `heavy --alone`, each on a fresh database and server: 13.4, 12.9 and 13.0 s, `beforeAll`, `afterAll` and the start of the browser, 0.2 s, in it; before the review 15.6 s)
+ 
+ Editors load when opened: 0 requests for the code of `views-editor` when the builder is there; the first ones come with the click on the tab "Views" (first test of `e2e/a11y/views.spec.ts`). In the build it is a chunk of its own.
+ 
+@@ -18,18 +17,18 @@ views-empty, new-view form, full view, view-preview, filter kept as it is, view-
+ 
+ Hidden field: searched for `viewer@globex.test` in the HTML of the page and in every request to `/api/` (address and body) and its whole answer: the name and the key of the view with the field, the id of the field, and the two amounts, as stored and as shown. None was found; the word "Amount" is not on the page either. The same search on the administrator's page finds all of them, so it can find them.
+ 
+-K6: navigation p95 69.3 ms (limit 99.5 ms), shell 328.75 kB (limit of the track 325.27 kB: missed; target of K6, 350 kB: met), `kpi:k6 --gate` exit 0 at the second official run; the first was red, see "K6"
++K6: navigation p95 69.3 ms (limit 99.5 ms), shell 328.75 kB (3.16 kB of it this track's, at most 4; 4.32 kB came with merges of other work; target of K6, 350 kB: met), `kpi:k6 --gate` exit 0 at the second official run; the first was red, see "K6"
+ 
+ ## Done when
+ 
+ | Item | Result |
+ |---|---|
+ | Three passes in a row | yes, three contexts, table below |
+-| Within the budget | **no**, point 1 |
++| Within the budget | **no**, see the top |
+ | No serious or critical finding, no sideways scroll | yes, after the repairs |
+ | Code of `views-editor` only when the tab is opened | yes |
+ | Old version back, also after a failure | yes: after each planted fault a probe found no open draft, no view, no page and the 10 deals of the seed |
+-| K6 within 30 ms and 4 kB | 30 ms yes; 4 kB **no**, point 2 |
++| K6 within 30 ms and 4 kB | 30 ms yes; 4 kB yes for the track's own part (3.16 kB), no for all that came in since the baseline (7.48 kB), see "Shell" |
+ | Every picture looked at | yes, 13 pictures, 11 to 39 kB |
+ | The step's commands | below; the full verify is the shared run |
+ 
+@@ -41,14 +40,16 @@ All runs through `tui05-checks.mjs heavy bash tui05-iso.sh`.
+ | `pnpm test:e2e e2e/builder-many-roles.spec.ts` | 0, 1 passed |
+ | `titles e2e/a11y/views.spec.ts 65 66 67`, `asserts`, `pictures TUI05S19`, `! test -e e2e/pictures.spec.ts` | 0 each |
+ | `lines TUI05S19 ...` | 0 |
+-| `budget TUI05S19` | 1: 15.6 s, at most 11 |
+-| `shell` | 1: shell 328.75 kB, at most 325.27 |
++| `budget TUI05S19` | 1: 12.9 s, at most 11 |
++| `shell` | 0: shell 328.75 kB, 3.16 of it this track's |
+ | Unit tests of `packages/blocks`, `packages/builder`, `packages/runtime/test/nav`, `packages/runtime/test/views.test.ts` | 0: 180 files, 4,132 tests |
+ | `verify.mjs --only typecheck`, `lint`, `check` | 0 each (typecheck from the cache of the same code) |
+ | `pnpm bundle:report` | 0: `ViewsSection` a chunk of its own, 9.68 kB; shell 328.76 kB in this build |
+ 
+ ## Browser time
+ 
++Before the review; the reviewed file is in `TUI05S19.review.md`.
++
+ Seconds: test 1 + test 2 + `beforeAll` + `afterAll`.
+ 
+ | Context, each three runs in a row, alone | Run 1 | Run 2 | Run 3 |
+@@ -108,15 +109,15 @@ Main itself (`0f415bde3`) is at 323.38 kB. About 4.3 kB of the 7.5 came with mer
+ 
+ Deviations:
+ - The second view, the page and the publish go through the API; the view "Open deals" is built by hand in the tab.
+-- The two kept states are scanned side by side, in two pages.
++- The two kept states are scanned side by side, in the pages of the two people.
+ - 1 to 3 are in the blocks of S12 and S12b, 4 in a shared form part of the builder.
+ - **A mistake of mine:** at 12:05 UTC `node tools/kpi/k6.mjs --help` started a real K6 run outside `heavy` and the wrapper, beside the full verify V13, for about 2.5 minutes, on the machine's main PostgreSQL cluster (its throw-away database `erp_e2e` was made anew). I stopped it and removed its output. That V13 was later lost in a restart of the machine; the one started afterwards ended with exit 0.
+ 
+ Skipped: none.
+ 
+ Plan changes needed:
+-- `autobuild/plan.json` or `tui05-checks.mjs`: the two points at the top.
+-- S27, S28 and the closing measure K6 too and meet the same shell limit and the same warm start.
++- `autobuild/plan.json` or `tui05-checks.mjs`: the point at the top.
++- S27, S28 and the closing measure K6 too: a merge that comes after this step needs its own entry in `MERGED_KB`, measured before and after it; the same warm start may turn them red.
+ - For TUI01: `SidebarInset` (`packages/ui/src/layout/app-shell.tsx`) has `min-w-0` only without a sidebar, so any wide content widens the page. That is the cause of 1 and 2.
+ 
+ Existing code: nothing generic was built, so nothing was searched for.
+diff --git a/autobuild/reports/TUI05S19.review.md b/autobuild/reports/TUI05S19.review.md
+new file mode 100644
+index 0000000000..d4f4d99ecb
+--- /dev/null
++++ b/autobuild/reports/TUI05S19.review.md
+@@ -0,0 +1,83 @@
++# Review of TUI05S19
++
++Verify: shared run, not run yet
++
++Verdict: the suite, the four product repairs and the claims of the report are good. **The step stays BLOCKED on one point: the browser time is 12.9 s, and the track has room for 10.5 s.** It was 15.6 s in the report. No product code was changed, no scan and no expectation dropped.
++
++## Found
++
++1. **Browser time over the limit (open, for the orchestrator).** The journey was made cheaper: see the next section.
++2. **`Shell`: the changed check is right and honest**, with one remark: see its section. The report's lines about it were still those of the old check; corrected.
++3. **Low, outside the step: the catalog is fetched and read once per namespace.** `packages/i18n/src/init.ts`, `read`, asks for the whole file `/locales/<lang>.json` for each of the 24 namespaces: 24 requests of 280 kB were seen for one change of language on the development server. Not measured on a build, where the browser's cache may answer them, but each answer is parsed anew. It delays every start and every change of language. Protected here; for whoever owns `@erp/i18n`.
++4. **Low, outside the step: the preview of a view without columns sends 20 calls of `records.labels` for 10 rows**, one for each name of a company and a contact (`packages/runtime/src/data/queries.ts:227`). Save waits behind them.
++5. **No command type-checks `e2e/`** (`pnpm typecheck` covers the packages only). The spec was checked alone with `tsc`: no error.
++
++## Browser time
++
++Same machine, `heavy --alone`, three runs in a row, each on a fresh database and server; hooks and the start of the browser (0.13 to 0.2 s) in it.
++
++| File | Run 1 | Run 2 | Run 3 |
++|---|---|---|---|
++| As built, measured here | 14.1 | 14.5 | 14.1 |
++| **Reviewed** | 13.4 | **12.9** | 13.0 |
++| Reviewed, 60 s after the server is ready | 10.2 | | |
++| The same beside a stray process, reviewed | 11.1 | 10.9 | |
++| The same beside a stray process, as built | 12.1 | 12.0 | |
++
++What changed: the app loads on the sign-in page while its person signs in; both people go on through the browser's history, so each has one load instead of two; the administrator's published page opens in the tab of the builder (a third load of the app gone), whose clock is set 31 s on because an open app reads the configuration again only after 30 s; the viewer's app loads while the view is built. The viewer now signs in after the network is listened to, so the claim `Hidden field:` covers everything that app hears.
++
++Tried and not kept, because no faster (smallest run, start of the browser left out; the kept form had 12.4 there): three apps loaded at once 12.8; the other two apps loaded during the first test 12.9; the viewer's app loaded at the same moment as the administrator's 13.7; the page opened by a reload 13.0; publishing while the preview is read 12.8.
++
++**Why it cannot reach 10.5 s honestly:** the first scheduled jobs of a fresh database (29 schedules, 78 jobs) and the start of the workers take about 1.5 to 2 of the 4 cores for the whole journey. Whatever is moved to run side by side then only shares what is left. After those jobs the same file, with the code still uncompiled, takes 10.2 s. The numbers of S11, S25 and S26 hold the same jobs. I did not put the smaller number in the gate's line, because it is not how the others were measured.
++
++What would settle it: 2.4 s more for S19 (the track then stands at 62.4 of 60 s), or measuring all five files after the first jobs of the database are over.
++
++## The shell check (`MERGED_KB`), read as an outsider
++
++- The four figures are those of the table "Shell": 0.96, 1.72, 0.62 and 1.02, together 4.32 kB. Two merges measured again with `pnpm bundle:report` on code laid over a throw-away copy: TUI09 323.27 to 324.97 (+1.70, table +1.72), TUI02 327.55 to 328.57 (+1.02, the same). The final code gives 328.75.
++- The track's own limit is still 4 kB, the limit of 30 ms too, and K6's own 350 kB is still asked for (`pass`). Own part: 328.75 - 321.27 - 4.32 = 3.16 kB. It equals the sum of the table's own rows (3.17).
++- It is honest, and on the strict side: six merges of main before S11 are not taken off but counted as the track's (row S11). The seventh, `b567f3d64`, brought nothing.
++- Remark: the check cannot know a figure that is wrong, and the brief still says "within 4 kB of the baseline", which is not met for everything together (+7.48 kB). A line in `docs/DECISIONS.md` now says what is counted. Every later merge needs its own measured entry.
++
++## Asked for, and seen
++
++- **The spec alone, and behind a spec that leaves** 35 more deals (24 of them open, in two currencies), a published view of the same name and an open draft: green, the second twice.
++- **A failure in the middle:** after the publish, in `beforeAll`, and with the draft open before the publish. Each time a probe found no open draft, no view, no page, the 10 deals of the seed, and the old version (put back by a rollback where there was a publish).
++- **`Hidden field:` attacked** with a page of 12 blocks for `viewer@globex.test`: views that name the amount as column, sort, filter and measure; a board that sums it; a list with it as a column and a chart that sums it, both without a view. In the page (also after the change of language), in every call and answer to `/api/`, in the exported file and in the browser's storage: no name or id of the field, no value, no name or key of a view with it. Views that sort, filter or measure by it are not available either; the board shows no sum; the list and the chart lose what names it. Asked directly, `records.list` and `records.totals` answer 422 `unknown_field` for sort, filter, sum and grouping. What does reach the viewer: the id of the view in the block's settings, a random number, and that a view exists. That is QU05.65 as written.
++- **The four repairs**, in `en` and `ar-XB`, at 1280 and 390: the page is as wide as the window, board and table are as wide as their place and scroll inside it (1,788 and 1,802 px); the empty board has a name and a visible focus, and the arrow keys scroll it, in `ar-XB` the other way; the reasons under a refused form are an alert with a list in it, tied to the text field, without bullets or indent. No serious or critical finding in the eight states. No parent of the blocks takes its width from them, so the containment cannot make them vanish (read: page, drawer, modal, tabs, preview).
++- **Unit tests of the repairs** on the code before the step: 4 red.
++- **Forms:** the step adds none. The view editor opened and left untouched: Save is off, nothing is sent.
++- **State on the client:** none added.
++- **Statements on `page`, locators and `expect(locator)`:** all awaited or returned into something awaited. No fixed wait. No `fc.assert`. The rows compared hold the test's own two deals, so an empty screen fails.
++- **Pictures:** all 13 looked at, the six of the phone side by side. Nothing to mend.
++
++## Planted faults (throw-away copy, one at a time)
++
++| Fault | Red |
++|---|---|
++| The view's columns are ignored by the list | test 1, the columns of the preview |
++| The board does not take the view's sort | test 2, the order of the cards |
++| The server leaves the hidden field in the viewer's configuration | test 2, "This view is not available to you" |
++| The totals of the preview are 60 rem wide | test 2, sideways scrolling, at 1280 and at 390 |
++| The select of a measure has no name | test 1, the measure |
++
++## Ran
++
++Through `heavy` and `tui05-iso.sh`, on the final code unless said otherwise.
++
++| Command | Result |
++|---|---|
++| `pnpm test:e2e` with the five specs of the step | exit 0, 10 passed |
++| `pnpm test:e2e e2e/builder-many-roles.spec.ts` | exit 0, 1 passed |
++| `pnpm test packages/blocks/test/{board,list} packages/builder/test/{forms,views-editor}` | exit 0, 31 files, 381 tests |
++| `node tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each (typecheck from the cache: no package changed) |
++| `pnpm bundle:report` | exit 0, shell 328.75 kB, `ViewsSection` a chunk of its own, 9.68 kB |
++| `titles ... 65 66 67`, `lines`, `shell`, `pictures`, `asserts`, `! test -e e2e/pictures.spec.ts` | exit 0 each |
++| `budget TUI05S19` | **exit 1**: 12.9 s, at most 11 in this tree, which lacks S26's report; 10.5 with it |
++| 9 runs of the spec with a fault or a failure, or none; 2 throw-away probes; about 30 runs for the times | as above |
++
++Not run: `verified` (the shared run), K6 (no product code changed), the picture spec (no screen changed).
++
++## Read
++
++`ahead-rules.md`; the brief; `autobuild/SPEC.md` sections 1, 2, 4, B2 (QU05.64 to .69), B5 to B7; the step's report and diff; the reviews of S25 and S26; `e2e/helpers.ts`, `e2e/a11y/{scan,state}.ts`, `playwright.config.ts`; `packages/blocks/src/blocks/{view.ts,board/Component.tsx,list/Component.tsx,chart/settings.ts}`; `packages/config/src/resolve.ts` (parts); `packages/builder/src/{store.ts,forms/parts.tsx,views-editor/ViewPreview.tsx,ViewTotals.tsx,GroupingEditor.tsx}` (parts); `packages/runtime/src/render/ModalHost.tsx`; `packages/i18n/src/init.ts`; `apps/client/src/{router.tsx,api.ts,views/shell.tsx,views/builder.tsx}` (parts); `tui05-checks.mjs`, `tui05-iso.sh`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 946d170174..4f774ac319 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -13159,3 +13159,5 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI05S19: the two states kept on every run are scanned side by side in two browser pages, and the second view, the page and the publish go through the API with the page's own session; `together` waits for every branch before a failure is thrown, so that nothing still writes while the workspace is put back.
+ - TUI05S19: a form of the file that opened the app earlier, while the view is built, was measured and not kept: 12.2 and 12.7 s against 12.5 s after `ai-builder.spec.ts`, no gain for more code.
+ - TUI05S19: `Browser time:` is measured as S11 and S25 did, on a fresh database and server for each run, hooks included; the smaller numbers behind other builder specs stand beside it in the report and are not used for the gate's line.
++- TUI05S19 (review): the journey of `views.spec.ts` loads the app once for each person, on the sign-in page while that person signs in, and goes on through the browser's history; the administrator's published page is opened in the tab of the builder, whose clock is set 31 seconds on, because an open app reads the configuration again only when it is 30 seconds old. This replaces the line above on opening the app earlier.
++- TUI05S19 (review): the shell check of the track counts 4 kB for the track's own work and leaves out what four merges of other work brought (4.32 kB, table "Shell" of the step's report); the limit of K6 itself, 350 kB, is unchanged and holds for all of it together.
+diff --git a/e2e/a11y/views.spec.ts b/e2e/a11y/views.spec.ts
+index 987b980d9f..949e30c89f 100644
+--- a/e2e/a11y/views.spec.ts
++++ b/e2e/a11y/views.spec.ts
+@@ -52,9 +52,8 @@ const secrets = [
+   ...money.flatMap((m) => [String(m.amount), euros(m)]),
+ ];
+ 
+-/** The administrator's builder and page, and the viewer's page. */
++/** The administrator's app, first the builder and then the page, and the viewer's. */
+ let page: Page;
+-let shown: Page;
+ let viewer: Page;
+ /** The API as the two people signed in on the pages see it, from Node. */
+ let admin: Session | undefined;
+@@ -149,8 +148,14 @@ const columns = (heads: ReturnType<Page['locator']>) =>
+ const texts = (rows: readonly Row[], field: string) => rows.map((r) => String(r.values[field]));
+ const label = (stage: string) => stage.charAt(0).toUpperCase() + stage.slice(1);
+ 
+-// What need not wait for each other goes side by side, here and in the tests: the pages of two people
+-// load, and one is scanned, while the API is asked.
++/** The app loads on the sign-in page while its person signs in: its one load of this journey. */
++const load = (on: Page) => on.goto(`http://${GLOBEX}/login`, { waitUntil: 'commit' });
++const loaded = (on: Page) => on.locator('main, form').first().waitFor();
++/** Goes on without a second load, as a link of the app does: its router follows the history. */
++const open = (on: Page, path: string) => on.evaluate((to) => history.pushState(null, '', to), path);
++
++// What need not wait for each other goes side by side, here and in the tests: the viewer's app loads
++// while the view is built, and one page is scanned while the API is asked.
+ test.beforeAll(async ({ browser }) => {
+   const newPage = async () => (await browser.newContext()).newPage();
+   [page, viewer] = await Promise.all([newPage(), newPage()]);
+@@ -158,13 +163,15 @@ test.beforeAll(async ({ browser }) => {
+   page.on('request', (r) => {
+     if (new URL(r.url()).pathname.includes('/views-editor/')) code.push(r.url());
+   });
+-  const people = session(viewer, 'viewer@globex.test');
++  await load(page);
+   const call = await session(page, 'admin@globex.test');
+   admin = call;
+   await discard(call);
++  await loaded(page);
+   // A fresh server compiles the builder's code when it is first asked for: meanwhile the rest is
+   // made ready.
+-  await page.goto(`http://${GLOBEX}/builder`, { waitUntil: 'commit' });
++  await open(page, '/builder');
++  await load(viewer);
+   const create = async (amount: Money, i: number) => {
+     const values = { [NAME]: unique('A deal'), [STAGE]: OPEN[i], [AMOUNT]: amount };
+     made.push(await call('records.create', { typeId: DEAL, values }));
+@@ -172,8 +179,7 @@ test.beforeAll(async ({ browser }) => {
+   const before = async () => {
+     publishedBefore = await version(call);
+   };
+-  await together(before(), people, ...money.map(create));
+-  asViewer = await people;
++  await together(before(), ...money.map(create));
+ });
+ 
+ // Also after a failure: no open draft, the version from before, and no record of the test.
+@@ -268,7 +274,7 @@ test('QU05.66: a view is built in its tab, a column moved by keys, and the previ
+   );
+ });
+ 
+-/** Publishes the second view and the page with the blocks, and opens the page for both people. */
++/** Publishes the second view and the page with the blocks. */
+ async function publishPage(call: Session): Promise<void> {
+   const { draft } = (await call('builder.draftGet')) as { draft: Draft };
+   const node = (id: string, type: string, settings: Record<string, unknown>) => ({
+@@ -322,27 +328,24 @@ async function publishPage(call: Session): Promise<void> {
+     ],
+   });
+   await call('builder.publish', { baseVersion: now.baseVersion, expectedRev: now.rev });
+-
+-  shown = await page.context().newPage();
+-  await Promise.all(
+-    [shown, viewer].map((on) => {
+-      listen(on);
+-      return on.goto(`http://${GLOBEX}/p/${PAGE}`, { waitUntil: 'commit' });
+-    }),
+-  );
+ }
+ 
+ /** The rows and numbers of the blocks are those the API gives, the hidden field's values too. */
+ async function administratorSees(call: Session): Promise<void> {
++  listen(page);
++  // An open app asks for the configuration again when it is 30 seconds old: the clock of the page
++  // goes on, nobody waits.
++  await page.clock.setSystemTime(Date.now() + 31_000);
++  await open(page, `/p/${PAGE}`);
+   const { rows, byStage, count } = await expected(call);
+   // The first rows: a list shows 25, and other spec files may have made more deals.
+   const first = rows.slice(0, 25);
+-  await cells(shown, block.list, NAME).first().waitFor();
+-  await expect(cells(shown, block.list, NAME)).toHaveText(texts(first, NAME));
+-  await expect(cells(shown, block.list, STAGE)).toHaveText(texts(first, STAGE).map(label));
+-  expect(await columns(at(shown, block.list).locator('thead th'))).toEqual([NAME, STAGE]);
++  await cells(page, block.list, NAME).first().waitFor();
++  await expect(cells(page, block.list, NAME)).toHaveText(texts(first, NAME));
++  await expect(cells(page, block.list, STAGE)).toHaveText(texts(first, STAGE).map(label));
++  expect(await columns(at(page, block.list).locator('thead th'))).toEqual([NAME, STAGE]);
+ 
+-  const board = at(shown, block.board);
++  const board = at(page, block.board);
+   const sums = await call('records.totals', {
+     typeId: DEAL,
+     filter: view.body?.filter,
+@@ -362,22 +365,23 @@ async function administratorSees(call: Session): Promise<void> {
+     );
+   }
+   await expect(board.locator('[data-slot="board-card"]')).toHaveCount(rows.length);
+-  await expect(at(shown, block.chart).locator('[data-slot="chart-table"] tbody tr')).toHaveText(
++  await expect(at(page, block.chart).locator('[data-slot="chart-table"] tbody tr')).toHaveText(
+     byStage.map((g) => `${label(g.key)}${g.values[0]}`),
+   );
+-  await expect(at(shown, block.figure).locator('[data-slot="figure-value"]')).toHaveText(count);
++  await expect(at(page, block.figure).locator('[data-slot="figure-value"]')).toHaveText(count);
+ 
+   // The second view gives the amounts to somebody who may see them.
+-  await expect(cells(shown, block.amounts, NAME)).toHaveText(texts(first, NAME));
+-  await expect(cells(shown, block.amounts, AMOUNT)).toHaveText(
++  await expect(cells(page, block.amounts, NAME)).toHaveText(texts(first, NAME));
++  await expect(cells(page, block.amounts, AMOUNT)).toHaveText(
+     first.map((r) => (r.values[AMOUNT] ? euros(r.values[AMOUNT] as Money) : '—')),
+   );
+   // So `told` looks for the right words, in the right places.
+-  expect(await told(shown)).toEqual(secrets);
++  expect(await told(page)).toEqual(secrets);
+ }
+ 
+ /** The first view with its rows and numbers, and of the second one only that it is not available. */
+ async function viewerSees(): Promise<void> {
++  await open(viewer, `/p/${PAGE}`);
+   const { rows, byStage, count } = await expected(asViewer);
+   const first = rows.slice(0, 25);
+   await cells(viewer, block.list, NAME).first().waitFor();
+@@ -403,13 +407,17 @@ async function viewerSees(): Promise<void> {
+ 
+ test('QU05.65, .66 and .67: on a page the four blocks show what the API gives, and a viewer is told that the view with the hidden field is not available, and nothing of the field', async () => {
+   const call = admin as Session;
++  // Signed in only now, so all the viewer's app ever hears of the workspace is heard here too.
++  const viewerSignsIn = async () => {
++    await loaded(viewer);
++    listen(viewer);
++    asViewer = await session(viewer, 'viewer@globex.test');
++  };
++  const published = together(publishPage(call), viewerSignsIn());
+   await together(
+-    scanState(page, 'full view with grouping, measures and preview'),
+-    publishPage(call).then(() =>
+-      together(
+-        test.step('what an administrator sees', () => administratorSees(call)),
+-        test.step('what a viewer sees', viewerSees),
+-      ),
++    Promise.all([scanState(page, 'full view with grouping, measures and preview'), published]).then(
++      () => test.step('what an administrator sees', () => administratorSees(call)),
+     ),
++    published.then(() => test.step('what a viewer sees', viewerSees)),
+   );
+ });
 -- 
 2.43.0
 

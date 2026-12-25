@@ -23,7 +23,7 @@ Subject: [PATCH 1/2] local only: S26
  create mode 100644 e2e/a11y/template-assist.spec.ts
 
 diff --git a/apps/admin/src/routes/templates/edit.tsx b/apps/admin/src/routes/templates/edit.tsx
-index 3572d526d..57c6a8e92 100644
+index 3572d526d3..57c6a8e923 100644
 --- a/apps/admin/src/routes/templates/edit.tsx
 +++ b/apps/admin/src/routes/templates/edit.tsx
 @@ -79,6 +79,11 @@ export function EditPage({ templateId }: { templateId: string }) {
@@ -39,7 +39,7 @@ index 3572d526d..57c6a8e92 100644
        </Suspense>
      </div>
 diff --git a/apps/admin/src/routes/templates/source.ts b/apps/admin/src/routes/templates/source.ts
-index b536e55c0..643e02e71 100644
+index b536e55c04..643e02e710 100644
 --- a/apps/admin/src/routes/templates/source.ts
 +++ b/apps/admin/src/routes/templates/source.ts
 @@ -18,6 +18,7 @@ import {
@@ -74,7 +74,7 @@ index b536e55c0..643e02e71 100644
  
    const me = async (): Promise<Me> => {
 diff --git a/apps/admin/test/template-source.test.ts b/apps/admin/test/template-source.test.ts
-index cf3b1e8a9..2abbcbb8c 100644
+index cf3b1e8a97..2abbcbb8cc 100644
 --- a/apps/admin/test/template-source.test.ts
 +++ b/apps/admin/test/template-source.test.ts
 @@ -1,7 +1,9 @@
@@ -197,7 +197,7 @@ index cf3b1e8a9..2abbcbb8c 100644
 +});
 diff --git a/autobuild/reports/TUI05S26.md b/autobuild/reports/TUI05S26.md
 new file mode 100644
-index 000000000..e37d2f30c
+index 0000000000..e37d2f30ce
 --- /dev/null
 +++ b/autobuild/reports/TUI05S26.md
 @@ -0,0 +1,52 @@
@@ -2169,7 +2169,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 7afa4c0f2..30ca57303 100644
+index 7afa4c0f24..30ca573033 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -13153,3 +13153,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
@@ -2182,7 +2182,7 @@ index 7afa4c0f2..30ca57303 100644
 +- TUI05S26: the staff's drawer is scanned once with its picture looked at, and only the two pictures the gate names per state are kept, in 64 colours.
 diff --git a/e2e/a11y/template-assist.spec.ts b/e2e/a11y/template-assist.spec.ts
 new file mode 100644
-index 000000000..0bd8a6cc2
+index 0000000000..0bd8a6cc2b
 --- /dev/null
 +++ b/e2e/a11y/template-assist.spec.ts
 @@ -0,0 +1,147 @@
@@ -2354,7 +2354,7 @@ Subject: [PATCH 2/2] local only: S26 review
 
 diff --git a/apps/admin/test/template-edit.test.tsx b/apps/admin/test/template-edit.test.tsx
 new file mode 100644
-index 000000000..acc32f3d0
+index 0000000000..acc32f3d04
 --- /dev/null
 +++ b/apps/admin/test/template-edit.test.tsx
 @@ -0,0 +1,103 @@
@@ -2462,7 +2462,7 @@ index 000000000..acc32f3d0
 +  });
 +});
 diff --git a/autobuild/reports/TUI05S26.md b/autobuild/reports/TUI05S26.md
-index e37d2f30c..0d4029f88 100644
+index e37d2f30ce..0d4029f88f 100644
 --- a/autobuild/reports/TUI05S26.md
 +++ b/autobuild/reports/TUI05S26.md
 @@ -1,8 +1,8 @@
@@ -2508,7 +2508,7 @@ index e37d2f30c..0d4029f88 100644
  Deviations: none from the brief. No fault found in `packages/builder`.
 diff --git a/autobuild/reports/TUI05S26.review.md b/autobuild/reports/TUI05S26.review.md
 new file mode 100644
-index 000000000..e917b71d3
+index 0000000000..e917b71d3d
 --- /dev/null
 +++ b/autobuild/reports/TUI05S26.review.md
 @@ -0,0 +1,70 @@
@@ -2583,7 +2583,7 @@ index 000000000..e917b71d3
 +
 +`ahead-rules.md`; the brief; `autobuild/SPEC.md` sections 2, 4, B5, C2, C4, C5, C6; the step's report and diff; `apps/admin/src/routes/templates/{source.ts,edit.tsx,detail.tsx,queries.ts}`, `apps/admin/src/{api.ts,router.tsx,staff-session.ts}`, `apps/admin/src/views/login.tsx`; `packages/builder/src/{source.ts,store.ts,Builder.tsx}`, `assist/{apply,ProposedPage,AssistPanel}.tsx`, `views-editor/ViewsSection.tsx` (parts); `resolveProposed` in `packages/config/src/resolve.ts`; `packages/workflow/src/canonical.ts`; `packages/server-admin/src/config/template-store.ts` and `procedures/templates.ts`; `e2e/{helpers,assist,ui,db}.ts`, `e2e/a11y/{state,scan}.ts`, `e2e/a11y/ai-builder.spec.ts`, `e2e/admin/{helpers,templates.spec}.ts`; `tui05-checks.mjs`, `tui05-iso.sh`.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 30ca57303..caf80d99d 100644
+index 30ca573033..caf80d99d4 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -13157,3 +13157,5 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
@@ -2593,7 +2593,7 @@ index 30ca57303..caf80d99d 100644
 +- TUI05S26 (review): the browser journey deletes its template in `afterAll` as `erp_migrator`, because the staff API removes none and the rows of a never published template may go; the audit rows stay.
 +- TUI05S26 (review): the journey loads the staff app once, on the sign-in page while the owner signs in, and goes to the editor through the browser's history, which the app's router follows: 1.6 s less than a sign-in on an empty page and a load afterwards.
 diff --git a/e2e/a11y/template-assist.spec.ts b/e2e/a11y/template-assist.spec.ts
-index 0bd8a6cc2..3d57e3b89 100644
+index 0bd8a6cc2b..3d57e3b892 100644
 --- a/e2e/a11y/template-assist.spec.ts
 +++ b/e2e/a11y/template-assist.spec.ts
 @@ -1,9 +1,10 @@
