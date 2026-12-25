@@ -2,7 +2,7 @@
 // request is named in CREATE_NOTES, so that nobody believes it was set.
 import { faultOf, holdsNothing, partialErrors, unreadable } from './errors.ts';
 import { toVendorLanguages } from './languages.ts';
-import { toVendor } from './money.ts';
+import { toVendor, withCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
 import { checkMarker } from './objects.ts';
 import {
@@ -114,7 +114,7 @@ export function createdId(response: WireResponse, member: string): WireAnswer<{ 
 
 // ---------- operations ----------
 
-export const createCampaign: WireOperations['createCampaign'] = {
+export const createCampaign: WireOperations['createCampaign'] = withCurrency({
   effect: 'change',
   build(ctx, input) {
     checkKind(input.kind, 'kind');
@@ -143,7 +143,7 @@ export const createCampaign: WireOperations['createCampaign'] = {
     });
   },
   parse: (_ctx, _input, response) => createdId(response, 'CampaignIds'),
-};
+});
 
 export const createAdGroup: WireOperations['createAdGroup'] = {
   effect: 'change',
@@ -178,13 +178,27 @@ export const createAdGroup: WireOperations['createAdGroup'] = {
   parse: (_ctx, _input, response) => createdId(response, 'AdGroupIds'),
 };
 
+/**
+ * Not `URL.canParse`: that of our Node (22.24.0) says no to every host with an umlaut, for good, after
+ * some 5,000 calls in one process.
+ */
+function isAddress(text: string): boolean {
+  try {
+    return new URL(text).href !== '';
+  } catch {
+    return false;
+  }
+}
+
 export const createAd: WireOperations['createAd'] = {
   effect: 'change',
   build(ctx, input) {
     const { finalUrl, headlines, descriptions, paths } = input;
     checkKind(input.campaignKind, 'campaignKind');
-    // A host begins with a letter or a digit: `https://?m=…` has none.
-    if (!/^https?:\/\/[\p{L}\p{N}]\S*$/u.test(finalUrl)) {
+    // A host begins with a letter or a digit: `https://?m=…` has none. A URL parser drops some control
+    // characters without a word, so none is let through. What it cannot read is no address. It is only
+    // asked: the address goes out as it was given.
+    if (!/^https?:\/\/[\p{L}\p{N}][^\s\p{Cc}]*$/u.test(finalUrl) || !isAddress(finalUrl)) {
       refuse('bad_url', 'finalUrl', 'The address must be a whole http:// or https:// address.');
     }
     checkMarked(finalUrl, input.marker, 'finalUrl');
@@ -281,7 +295,10 @@ export const CREATE_NOTES: Record<string, WireNote> = {
       'Refused: another campaignKind than search, fewer than 3 or more than 15 headlines, fewer than 2 or ' +
       'more than 4 descriptions, more than 2 paths, a brace in one of these texts or in finalUrl ' +
       '(Microsoft would put a text of its own there), a finalUrl without its marker (12 characters, ' +
-      'no white space), over 2,048 characters or no whole http:// or https:// address. The length of a text is not checked, because ' +
+      'no white space), over 2,048 characters or no whole http:// or https:// address, one ' +
+      'with white space or a control character or one that no URL parser reads too. It is sent exactly as ' +
+      'given: invisible characters in it (a soft hyphen in the host, which a browser passes over) are ' +
+      'not looked at. The length of a text is not checked, because ' +
       'wide characters count double: the text checker does it, and Microsoft refuses. Every status but ' +
       `active is sent as Paused. Equal ads are allowed, so a repeat makes a second one. ${DOUBT}`,
   },

@@ -6,6 +6,7 @@
 import type { TenantContract } from '@erp/api-contract';
 import { DEFAULT_DESIGN_PACK_KEY, isDesignPackKey } from '@erp/config/design';
 import {
+  endOwnWork,
   followOwner,
   leaveTo,
   onOtherUser,
@@ -278,8 +279,10 @@ async function bounded<T>(work: Promise<T>): Promise<T | undefined> {
 }
 
 // A refused session: the copy was sealed under it and is of no use to anyone now. Unsent changes
-// stay, sealed, for the same user's next sign-in.
+// stay, sealed, for the same user's next sign-in. What a screen of that session still does is given
+// up: the next to sign in here may be somebody else.
 onAppEvent('unauthenticated', () => {
+  endOwnWork();
   void bounded(wipeOnUnauthenticated());
 });
 
@@ -410,6 +413,8 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   const limit = setTimeout(() => late.abort(), SIGN_OUT_LIMIT_MS);
   try {
     await post('/api/auth/sign-out', {}, late.signal);
+    // Not without an answer: the user stays on the page then, perhaps still signed in.
+    endOwnWork();
   } finally {
     clearTimeout(limit);
     queryClient.clear();

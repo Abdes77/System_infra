@@ -7,11 +7,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { gunzipSync } from 'node:zlib';
-import { type DbTarget, getTenantDb, platformApi } from '@erp/db';
+import { type DbTarget, getTenantDb, platformApi, type RevenueRowInput } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,7 +19,6 @@ import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
-import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import {
@@ -29,6 +27,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { exportFile, lines, tableEntries, tableLines, untar } from './archive.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -65,6 +64,8 @@ const STAGE = ['restore_stage'];
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
+const SPEAKERS_OWN = ['voice_recordings'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -272,70 +273,6 @@ async function storeFiles(
   return { live, deleted };
 }
 
-/**
- * The file of an export operation run to its end through the tick's inline run with `runner`
- * (default: the tick's own), read from the ops store.
- */
-async function exportFile(
-  operationId: string,
-  runner?: ReturnType<typeof createExportRunner>,
-): Promise<Buffer> {
-  let state: string | null = null;
-  for (let i = 0; i < 20 && state !== 'done'; i++) {
-    state = await runOperationInline(
-      operationId,
-      20_000,
-      runner ? { seams: { runners: { export: runner } } } : {},
-    );
-    expect(state, 'the export ends done').not.toMatch(/failed|cancelled/);
-  }
-  expect(state).toBe('done');
-  const [row] = await withConn('migrator', 'platform', (c) =>
-    c.query<{ key: string }>(
-      `select result->>'key' as key from platform.tenant_operations where id = $1::uuid`,
-      [operationId],
-    ),
-  );
-  const bytes = await opsStore()?.read(row?.key as string);
-  expect(bytes, 'the file of the export').toBeTruthy();
-  return Buffer.from(bytes as Uint8Array);
-}
-
-/** The entries of a gzip-compressed tar archive: name to bytes. */
-function untar(archive: Buffer): Map<string, Buffer> {
-  const tar = gunzipSync(archive);
-  const entries = new Map<string, Buffer>();
-  let at = 0;
-  while (at + 512 <= tar.length) {
-    const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const text = (from: number, to: number) =>
-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
-    const name = text(0, 100);
-    const size = Number.parseInt(text(124, 136), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
-  (entry?.toString('utf8') ?? '')
-    .split('\n')
-    .filter((l) => l !== '')
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
-/** The entries of a tenant table (`tenant/<table>/<00001>.jsonl`, …), in order. */
-const tableEntries = (entries: Map<string, Buffer>, table: string): string[] =>
-  [...entries.keys()].filter((k) => k.startsWith(`tenant/${table}/`)).sort();
-
-/** The lines of every entry of a tenant table, in order. */
-const tableLines = (entries: Map<string, Buffer>, table: string): Record<string, unknown>[] =>
-  tableEntries(entries, table).flatMap((name) => lines(entries.get(name)));
-
 describe('tenant export and deletion', () => {
   let owner: StaffTestSession;
   let support: StaffTestSession;
@@ -472,7 +409,7 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, ...SPEAKERS_OWN, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
@@ -1090,6 +1027,282 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
+  });
+
+  it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
+    const subdomain = unique('xa');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const account = (owner: string, label: string) => `${label}_${owner.replaceAll('-', '')}`;
+    const plant = (owner: string, label: string, state: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.payment_accounts
+             (tenant_id, provider, account_id, state, checked_at)
+           values ($1::uuid, 'stripe', $2, $3, now())`,
+          [owner, account(owner, label), state],
+        ),
+      );
+    const ownerOf = async (owner: string, label: string) =>
+      (await platformApi().payment_account_find(account(owner, label)))?.tenantId ?? null;
+    await plant(tenantId, 'old', 'closed');
+    await plant(tenantId, 'new', 'ready');
+    await plant(b.tenantId, 'old', 'closed');
+    await plant(b.tenantId, 'new', 'ready');
+    for (const label of ['old', 'new']) expect(await ownerOf(tenantId, label)).toBe(tenantId);
+    const accountsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.payment_accounts x where x.tenant_id = $1::uuid
+           order by 1`,
+          [b.tenantId],
+        ),
+      );
+    const before = await accountsOfB();
+    expect(before).toHaveLength(2);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    // The ids are free, so the events route ignores a late event of either account.
+    for (const label of ['old', 'new']) {
+      expect(await ownerOf(tenantId, label)).toBeNull();
+      expect(await ownerOf(b.tenantId, label)).toBe(b.tenantId);
+    }
+    expect(await accountsOfB()).toEqual(before);
+  });
+
+  it('leaves no payment account that was stored while the tenant was deleted (TWS9, closing merge)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xp'),
+        plan: 'standard',
+        users: [`${unique('p')}@example.test`],
+      });
+    const accountsOf = (tenantId: string) =>
+      platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // An account that is being stored when the deletion begins: the deletion waits, then sees it.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(`select platform_api.payment_account_put($1::uuid, 'stripe', $2)`, [
+        tenantId,
+        `under_way_${tenantId.replaceAll('-', '')}`,
+      ]);
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await accountsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').payment_account_put(
+        next,
+        'stripe',
+        `late_${next.replaceAll('-', '')}`,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await accountsOf(next)).toBe(0);
+  });
+
+  // What a company paid (TAB2S02a, `platform.revenue_entries`): the rows stay without its id.
+  describe('what a company paid', () => {
+    const SIGNED_UP = new Date('2026-01-01T02:03:04Z');
+    /** A tenant whose subscription and oldest signup `revenue_put` finds. */
+    async function payingTenant() {
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xm'),
+        plan: 'standard',
+        users: [`${unique('m')}@example.test`],
+      });
+      const [userId, subscription] = [newId(), `sub_${unique('xm')}`];
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+           values ($1::uuid, 'standard', $2::uuid, $3, 'active')`,
+          [newId(), tenantId, subscription],
+        );
+        await c.query(
+          `insert into platform.signups (id, email, user_id, company_name, subdomain, plan_key,
+             seats, status, tenant_id, created_at)
+           values ($1::uuid, 'm@example.test', $2::uuid, 'Paid', $3, 'standard', 1, 'provisioned',
+                   $4::uuid, $5::timestamptz)`,
+          [newId(), userId, unique('xm'), tenantId, SIGNED_UP.toISOString()],
+        );
+      });
+      const entry = (
+        source: RevenueRowInput['source'],
+        invoice: string,
+        sourceId = invoice,
+      ): RevenueRowInput => ({
+        source,
+        sourceId,
+        line: 'il_1',
+        invoice,
+        subscription,
+        amountMinor: source === 'invoice' ? 4900 : -4900,
+        currency: 'EUR',
+        paidAt: '2026-01-10T00:00:00Z',
+        periodFrom: '2026-01-10T00:00:00Z',
+        periodTo: '2026-02-10T00:00:00Z',
+      });
+      return { tenantId, userId, entry };
+    }
+    /** The stored rows of these invoices and refunds, by their id. */
+    const entriesOf = (...sourceIds: string[]) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select source_id, tenant_id, user_id, signed_up_at from platform.revenue_entries
+            where source_id = any($1::text[]) order by source_id`,
+          [sourceIds],
+        ),
+      );
+    const kept = (sourceId: string, userId: string) => ({
+      source_id: sourceId,
+      tenant_id: null,
+      user_id: userId,
+      signed_up_at: SIGNED_UP,
+    });
+    const PUT = 'select * from platform_api.revenue_put($1::text::jsonb)';
+    const asJson = (rows: RevenueRowInput[]): string =>
+      JSON.stringify(
+        rows.map((r) => ({
+          source: r.source,
+          source_id: r.sourceId,
+          line: r.line,
+          invoice: r.invoice,
+          subscription: r.subscription,
+          amount_minor: r.amountMinor,
+          currency: r.currency,
+          paid_at: r.paidAt,
+          period_from: r.periodFrom,
+          period_to: r.periodTo,
+        })),
+      );
+    /** Waits until some backend waits for a lock the backend `pid` holds. */
+    const blocks = (pid: unknown) =>
+      pollUntil(async () => {
+        const [row] = await withConn('migrator', 'platform', (c) =>
+          c.query(
+            `select exists (select 1 from pg_stat_activity x
+                             where $1::int = any(pg_blocking_pids(x.pid))) as waits`,
+            [pid],
+          ),
+        );
+        return row?.waits === true;
+      });
+
+    it('a deleted company keeps what it paid', async () => {
+      const x = await payingTenant();
+      const y = await payingTenant();
+      const [invoice, other] = [`in_${unique('xm')}`, `in_${unique('xm')}`];
+      const put = platformApi('client').revenue_put;
+      expect(await put([x.entry('invoice', invoice), y.entry('invoice', other)])).toEqual({
+        added: 2,
+        unknown: 0,
+      });
+      const [before] = await entriesOf(invoice);
+      expect(before).toEqual({ ...kept(invoice, x.userId), tenant_id: x.tenantId });
+
+      await deleteTenant(x.tenantId);
+      expect(await platformCount('platform.signups where tenant_id = $1::uuid', x.tenantId)).toBe(
+        0,
+      );
+      expect(await entriesOf(invoice)).toEqual([kept(invoice, x.userId)]);
+      expect(await entriesOf(other)).toEqual([{ ...kept(other, y.userId), tenant_id: y.tenantId }]);
+
+      // A late refund still finds its person; a late invoice finds no company.
+      const [refund, late] = [`re_${unique('xm')}`, `in_${unique('xm')}`];
+      expect(await put([x.entry('refund', invoice, refund), x.entry('invoice', late)])).toEqual({
+        added: 1,
+        unknown: 1,
+      });
+      expect(await entriesOf(refund, late)).toEqual([kept(refund, x.userId)]);
+      const admin = platformApi('admin');
+      expect(await admin.revenue_of([x.userId], [x.tenantId])).toHaveLength(2);
+      expect(await admin.revenue_of([], [x.tenantId])).toEqual([]);
+      expect(await admin.revenue_workspaces_of([x.userId])).toEqual([
+        { userId: x.userId, signedUpAt: SIGNED_UP.toISOString() },
+      ]);
+    });
+
+    it('rows written while the company is being deleted: the deletion waits for them and empties their id', async () => {
+      const x = await payingTenant();
+      const invoice = `in_${unique('xm')}`;
+      await withConn('client', 'platform', async (c) => {
+        const [me] = await c.query('select pg_backend_pid() as pid');
+        await c.query('begin');
+        const answer = await c.query(PUT, [asJson([x.entry('invoice', invoice)])]);
+        expect(answer).toEqual([{ added: 1, unknown: 0 }]);
+        const deleting = deleteTenant(x.tenantId);
+        // Reported by the `await` below; without this an earlier refusal would be unhandled.
+        deleting.catch(() => {});
+        try {
+          await blocks(me?.pid);
+        } finally {
+          await c.query('commit');
+        }
+        await deleting;
+      });
+      expect(await platformCount('platform.tenants where id = $1::uuid', x.tenantId)).toBe(0);
+      expect(await entriesOf(invoice)).toEqual([kept(invoice, x.userId)]);
+    });
+
+    it('rows that come while the company is being deleted wait for it: the refund without its id, the invoice not at all', async () => {
+      const x = await payingTenant();
+      const [invoice, next, refund] = ['in', 'in', 're'].map((k) => `${k}_${unique('xm')}`) as [
+        string,
+        string,
+        string,
+      ];
+      const put = platformApi('client').revenue_put;
+      await put([x.entry('invoice', invoice)]);
+      let late: Promise<{ added: number; unknown: number }> | undefined;
+      // `beforeCommit` runs when every row of the tenant is gone and nothing is committed yet.
+      await deleteTenant(x.tenantId, async (tx) => {
+        const [me] = await tx.query('select pg_backend_pid() as pid');
+        late = put([x.entry('refund', invoice, refund), x.entry('invoice', next)]);
+        late.catch(() => {});
+        await blocks(me?.pid);
+      });
+      expect(await late).toEqual({ added: 1, unknown: 1 });
+      expect(await entriesOf(invoice, next, refund)).toEqual([
+        kept(invoice, x.userId),
+        kept(refund, x.userId),
+      ]);
+    });
   });
 
   it('deletes the test index and the off switch of the tenant (TAB1S03) and keeps those of B', async () => {
