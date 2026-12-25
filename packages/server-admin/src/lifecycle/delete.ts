@@ -60,7 +60,6 @@ import { cancelSubscription, createStripeClient, type StripeClient } from '@erp/
 import { objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
-import { lockTenant } from '../tenant-lock.ts';
 import {
   type RevenueOutcome,
   type RevenueReading,
@@ -69,6 +68,7 @@ import {
   unfinished,
 } from '../revenue/before-delete.ts';
 import { keepDeletedSignups } from '../revenue/deleted-signups.ts';
+import { lockTenant } from '../tenant-lock.ts';
 import {
   type ClaimedOperation,
   LifecycleError,
