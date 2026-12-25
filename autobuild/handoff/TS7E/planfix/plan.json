@@ -205,24 +205,17 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
           "timeout_s": 900
         },
+        "test -s packages/db/test/regions/queue-functions.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions",
+          "cmd": "pnpm test:contract packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db/test/security",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02a.review.md\"",
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02a.md",
+        "grep -qx \"Full verify: owed by batch B\" autobuild/reports/TS7ES02a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES02a.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -243,7 +236,8 @@
       "protect": [
         "packages/db/test/contract",
         "packages/server/test/contract",
-        "packages/db/migrations/platform/3120_region_sync.sql"
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -266,32 +260,17 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
           "timeout_s": 900
         },
+        "test -s packages/db/test/regions/snapshot-functions.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions/snapshot-functions.test.ts",
+          "cmd": "pnpm test:contract packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db/test/security",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02b.review.md\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02b.md",
+        "grep -qx \"Full verify: owed by batch B\" autobuild/reports/TS7ES02b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES02b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -313,7 +292,8 @@
         "packages/db/test/contract",
         "packages/server/test/contract",
         "packages/db/migrations/platform/3120_region_sync.sql",
-        "packages/db/migrations/platform/3122_region_queue_functions.sql"
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -337,88 +317,17 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
           "timeout_s": 900
         },
+        "test -s packages/db/test/regions/report-functions.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions/report-functions.test.ts",
+          "cmd": "pnpm test:contract packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db/test/security",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES02c.review.md\"",
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES02c.md",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "fable",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations/platform/3120_region_sync.sql",
-        "packages/db/migrations/platform/3122_region_queue_functions.sql",
-        "packages/db/migrations/platform/3123_region_snapshot_functions.sql"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TS7ES03a",
-      "title": "The region store: the tables, and applying a delivery",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The copies sign-in will be checked against, written in any order by repeated messages: the hardest rules of the track are in one SQL function; Fable review: isolation and sign-in.",
-      "depends_on": [
-        "TS7ES02b",
-        "TS7ES02c"
-      ],
-      "covers": [
-        "Q31.62"
-      ],
-      "checks": [
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db/test/regions/store.test.ts packages/db/test/regions/store-catalog.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts packages/db/test/security packages/db/test/tenant-tables.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
-        },
-        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES03a.review.md\"",
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03a.md",
+        "grep -qx \"Full verify: owed by batch B\" autobuild/reports/TS7ES02c.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES02c.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -442,7 +351,106 @@
         "packages/db/migrations/platform/3120_region_sync.sql",
         "packages/db/migrations/platform/3122_region_queue_functions.sql",
         "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
-        "packages/db/migrations/platform/3124_region_report_functions.sql"
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ES03a",
+      "title": "The region store: the tables, and applying a delivery",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The copies sign-in will be checked against, written in any order by repeated messages: the hardest rules of the track are in one SQL function; Fable review: isolation and sign-in.",
+      "depends_on": [
+        "TS7ES02b",
+        "TS7ES02c"
+      ],
+      "covers": [
+        "Q31.62"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        "test -s packages/db/test/regions/store.test.ts && test -s packages/db/test/regions/store-catalog.test.ts",
+        {
+          "cmd": "pnpm test:contract packages/db/test packages/server-admin/test tools/standby/test/tables.test.ts packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract",
+          "timeout_s": 2100
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES03a.review.md\"",
+        "grep -qx \"Full verify: owed by batch B\" autobuild/reports/TS7ES03a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES03a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVB",
+      "title": "Batch B: one full verify for TS7ES02a to TS7ES03a",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One full run proves four steps (ruling of 25 December 2026); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES02a",
+        "TS7ES02b",
+        "TS7ES02c",
+        "TS7ES03a"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check B",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "packages/db/migrations/tenant/3121_region_store.sql",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -455,7 +463,8 @@
       "effort": "high",
       "why": "Quotas and billed usage are counted from two sides here, and what a region owes must survive a cut at any point; Fable review: tenant isolation.",
       "depends_on": [
-        "TS7ES03a"
+        "TS7ES03a",
+        "TS7ESVB"
       ],
       "covers": [
         "Q31.62",
@@ -466,12 +475,9 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
           "timeout_s": 900
         },
+        "test -s packages/db/test/regions/store-usage.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts packages/db/test/security packages/db/test/tenant-tables.test.ts",
+          "cmd": "pnpm test:contract packages/db/test packages/server-admin/test/restore/outside.test.ts tools/standby/test/tables.test.ts packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
@@ -482,7 +488,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TS7ES03b pnpm kpi:k4 --gate",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03b.md",
+        "grep -qx \"Full verify: owed by batch C\" autobuild/reports/TS7ES03b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES03b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -508,7 +514,8 @@
         "packages/db/migrations/platform/3122_region_queue_functions.sql",
         "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
         "packages/db/migrations/platform/3124_region_report_functions.sql",
-        "packages/db/migrations/tenant/3121_region_store.sql"
+        "packages/db/migrations/tenant/3121_region_store.sql",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -521,22 +528,24 @@
       "effort": "high",
       "why": "Opens a tenant database by a new way and repeats the billing rules in TypeScript, on which locking a tenant depends; Fable review: tenant isolation.",
       "depends_on": [
-        "TS7ES03b"
+        "TS7ES03b",
+        "TS7ESVB"
       ],
       "covers": [
         "Q31.62",
         "Q31.66"
       ],
       "checks": [
+        "test -s packages/db/test/regions/region-store.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions packages/db/test/write-path",
+          "cmd": "pnpm test:contract packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES03c.md",
+        "grep -qx \"Full verify: owed by batch C\" autobuild/reports/TS7ES03c.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES03c.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -558,7 +567,8 @@
         "packages/db/test/contract",
         "packages/server/test/contract",
         "docs/contracts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -571,17 +581,23 @@
       "effort": "high",
       "why": "Concurrent delivery with leases, back-off and a time budget across three packages, proven at 5,000 tenants; no right is decided here, so an Opus review.",
       "depends_on": [
-        "TS7ES02b"
+        "TS7ES02b",
+        "TS7ESVB"
       ],
       "covers": [
         "Q31.63"
       ],
       "checks": [
+        "test -s packages/server/test/regions/sender.test.ts && test -s packages/server/test/regions/sender-scale.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/regions packages/server-admin/test/tenants packages/server-admin/test/lifecycle",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/background packages/server/test/jobs packages/server/test/usage-sweep packages/server/test/domains packages/server/test/billing packages/server/test/webhooks packages/server/test/feed packages/server-admin/test packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract",
+          "timeout_s": 2100
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES04.md",
+        {
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        "grep -qx \"Full verify: owed by batch C\" autobuild/reports/TS7ES04.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES04.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -605,7 +621,8 @@
         "docs/contracts",
         "packages/regions",
         "packages/db/migrations",
-        "packages/server/test/regions/eu-statements.test.ts"
+        "packages/server/test/regions/eu-statements.test.ts",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -619,21 +636,23 @@
       "why": "An open route that takes orders about sessions, members and tenants from outside; Fable review: isolation and sign-in.",
       "depends_on": [
         "TS7ES03c",
-        "TS7ES04"
+        "TS7ES04",
+        "TS7ESVB"
       ],
       "covers": [
         "Q31.64"
       ],
       "checks": [
+        "test -s packages/server/test/regions/apply-route.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/regions/apply-route.test.ts",
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/request-path packages/server/test/front-door packages/server/test/routes packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts packages/server/test/request-path/route-limiter.test.ts",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES05.md",
+        "grep -qx \"Full verify: owed by batch C\" autobuild/reports/TS7ES05.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES05.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -656,7 +675,44 @@
         "packages/server/test/contract",
         "docs/contracts",
         "packages/regions",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVC",
+      "title": "Batch C: one full verify for TS7ES03b to TS7ES05",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One full run proves four steps (ruling of 25 December 2026); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES03b",
+        "TS7ES03c",
+        "TS7ES04",
+        "TS7ES05"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check C",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -669,25 +725,23 @@
       "effort": "high",
       "why": "Takes the signup of every customer apart without changing it, in sign-in hooks, the audit log and the grant of the owner’s admin role; Fable review: sign-in and permissions.",
       "depends_on": [
-        "TS7ES01"
+        "TS7ES01",
+        "TS7ESVC"
       ],
       "covers": [
         "Q31.65"
       ],
       "checks": [
+        "test -s packages/server/test/provision-tenant.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/provision-tenant.test.ts",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/provision-tenant.test.ts packages/server/test/auth packages/server/test/signup packages/server/test/regions packages/server/test/scim packages/server/test/sso packages/server/test/tenant-domain packages/server-admin/test/tenants packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/regions packages/server/test/signup packages/server-admin/test/tenants",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
-        {
-          "cmd": "pnpm test:contract packages/server/test/contract",
-          "timeout_s": 600
-        },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES06a.md",
+        "grep -qx \"Full verify: owed by batch D\" autobuild/reports/TS7ES06a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES06a.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -711,7 +765,8 @@
         "docs/contracts",
         "packages/db/migrations",
         "packages/server/test/regions/provision.test.ts",
-        "packages/server/test/signup"
+        "packages/server/test/signup",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -726,36 +781,29 @@
       "depends_on": [
         "TS7ES04",
         "TS7ES05",
-        "TS7ES06a"
+        "TS7ES06a",
+        "TS7ESVC"
       ],
       "covers": [
         "Q31.65",
         "Q31.64"
       ],
       "checks": [
+        {
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/signup packages/server/test/billing packages/server/test/scim packages/server/test/tenant-domain packages/server/test/provision-tenant.test.ts packages/db/test packages/server-admin/test tools/dev/test/regions-stack.test.ts packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract",
+          "timeout_s": 2400
+        },
         "test ! -e packages/db/src/region-scope.ts",
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/regions packages/db/test/regions packages/server-admin/test/tenants packages/server/test/signup tools/dev/test/regions-stack.test.ts packages/server/test/billing",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test:contract packages/server/test/contract",
-          "timeout_s": 600
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES06b.review.md\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES06b.md",
+        "grep -qx \"Full verify: owed by batch D\" autobuild/reports/TS7ES06b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES06b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -777,7 +825,8 @@
         "packages/db/test/contract",
         "packages/server/test/contract",
         "packages/regions",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -790,26 +839,24 @@
       "effort": "high",
       "why": "Changes where every caller of platformApi gets tenant state, with a switch per tenant and two frozen clauses; Fable review: tenant isolation.",
       "depends_on": [
-        "TS7ES03c"
+        "TS7ES03c",
+        "TS7ESVC"
       ],
       "covers": [
         "Q31.66"
       ],
       "checks": [
+        "test -s packages/db/test/regions/region-reads.test.ts && test -s packages/server/test/regions/copies-state.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions/region-reads.test.ts",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/request-path packages/server/test/tenant-domain packages/server/test/limits packages/server/test/billing packages/server/test/usage-sweep packages/db/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/regions packages/server/test/request-path packages/server/test/tenant-domain packages/server/test/limits",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES07a.review.md\"",
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07a.md",
+        "grep -qx \"Full verify: owed by batch D\" autobuild/reports/TS7ES07a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES07a.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -833,7 +880,8 @@
         "packages/db/migrations",
         "packages/db/src/tenant-db.ts",
         "packages/db/src/registry.ts",
-        "packages/server/test/regions/eu-statements.test.ts"
+        "packages/server/test/regions/eu-statements.test.ts",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -847,18 +895,24 @@
       "why": "A command that decides when a region trusts its copies, and shared data kept and renewed there; no right of a person is decided, so an Opus review.",
       "depends_on": [
         "TS7ES07a",
-        "TS7ES04"
+        "TS7ES04",
+        "TS7ESVC"
       ],
       "covers": [
         "Q31.66",
         "Q31.63"
       ],
       "checks": [
+        "test -s packages/db/test/regions/shared-reads.test.ts && test -s tools/regions/test/switch.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/regions packages/server/test/regions tools/regions/test",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/regions packages/db/test tools/regions/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1200
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07b.md",
+        {
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        "grep -qx \"Full verify: owed by batch D\" autobuild/reports/TS7ES07b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES07b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -881,7 +935,44 @@
         "packages/server/test/contract",
         "docs/contracts",
         "packages/server/test/regions/eu-statements.test.ts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVD",
+      "title": "Batch D: one full verify for TS7ES06a to TS7ES07b",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One full run proves four steps (ruling of 25 December 2026); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES06a",
+        "TS7ES06b",
+        "TS7ES07a",
+        "TS7ES07b"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check D",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -895,26 +986,24 @@
       "why": "Decides which database a client process opens and what the role check may pass over; Fable review: tenant isolation.",
       "depends_on": [
         "TS7ES07a",
-        "TS7ES05"
+        "TS7ES05",
+        "TS7ESVD"
       ],
       "covers": [
         "Q31.66",
         "Q31.69"
       ],
       "checks": [
+        "test -s packages/db/test/regions/home-only.test.ts && test -s packages/server/test/regions/health-home.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/registry packages/db/test/regions packages/db/test/hosting packages/db/test/role-safety packages/jobs/test tools/standby/test/hosting.test.ts",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/signup packages/server/test/health packages/server/test/request-path packages/db/test packages/jobs/test tools/standby/test/hosting.test.ts packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1500
         },
         {
-          "cmd": "pnpm test packages/server/test/regions packages/server/test/signup",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
-        {
-          "cmd": "pnpm test:contract packages/db/test/contract",
-          "timeout_s": 600
-        },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES07c.md",
+        "grep -qx \"Full verify: owed by batch E\" autobuild/reports/TS7ES07c.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES07c.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -937,7 +1026,8 @@
         "packages/server/test/contract",
         "docs/contracts",
         "packages/server/test/regions/eu-statements.test.ts",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -951,30 +1041,28 @@
       "why": "A second way to accept a session cookie must refuse everything the first refuses; Fable review: sign-in.",
       "depends_on": [
         "TS7ES07c",
-        "TS7ES05"
+        "TS7ES05",
+        "TS7ESVD"
       ],
       "covers": [
         "Q31.67"
       ],
       "checks": [
+        "test -s packages/server/test/regions/session.test.ts && test -s packages/server/test/regions/session-parity.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/regions/session.test.ts packages/server/test/regions/session-parity.test.ts",
+          "cmd": "pnpm test:contract packages/server/test/auth packages/server/test/regions packages/server/test/request-path packages/server/test/network packages/server/test/portal packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/auth packages/server/test/request-path",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/server/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
         "grep \"^- CONTRACT\" docs/DECISIONS.md | grep -q \"autobuild/reports/TS7ES08a.review.md\"",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
           "timeout_s": 600
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08a.md",
+        "grep -qx \"Full verify: owed by batch E\" autobuild/reports/TS7ES08a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES08a.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -997,7 +1085,8 @@
         "packages/server/test/contract",
         "packages/server/test/auth",
         "packages/db/migrations",
-        "packages/server/test/regions/eu-statements.test.ts"
+        "packages/server/test/regions/eu-statements.test.ts",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1010,19 +1099,17 @@
       "effort": "high",
       "why": "Touches each place where a session or a membership begins or ends, and decides when a sign-in fails; Fable review: sign-in and permissions.",
       "depends_on": [
-        "TS7ES08a"
+        "TS7ES08a",
+        "TS7ESVD"
       ],
       "covers": [
         "Q31.67"
       ],
       "checks": [
+        "test -s packages/server/test/regions/copies.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/auth packages/server/test/regions packages/server/test/handoff.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:contract packages/server/test/contract",
-          "timeout_s": 600
+          "cmd": "pnpm test:contract packages/server/test/auth packages/server/test/regions packages/server/test/background packages/server/test/domains packages/server/test/network packages/server/test/notifications packages/server/test/portal packages/server/test/procedures packages/server/test/scim packages/server/test/sso packages/server/test/handoff.test.ts packages/server/test/custom-domains-safety.test.ts packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 2400
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
@@ -1032,7 +1119,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
           "timeout_s": 600
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08b.md",
+        "grep -qx \"Full verify: owed by batch E\" autobuild/reports/TS7ES08b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES08b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1056,7 +1143,8 @@
         "docs/contracts",
         "packages/server/test/regions/eu-statements.test.ts",
         "packages/server/test/auth",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1070,26 +1158,24 @@
       "why": "Time limits on every platform connection of a region and the last platform reads of a request (KRG6); sign-in runs over the same connections, so a Fable review.",
       "depends_on": [
         "TS7ES08b",
-        "TS7ES07b"
+        "TS7ES07b",
+        "TS7ESVD"
       ],
       "covers": [
         "Q31.66",
         "Q31.70"
       ],
       "checks": [
+        "test -s packages/server/test/regions/no-platform-reads.test.ts && test -s packages/server/test/regions/platform-away.test.ts && test -s tools/regions/test/tcp-gate.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/regions/no-platform-reads.test.ts",
-          "timeout_s": 600
+          "cmd": "pnpm test:contract packages/server/test/auth packages/server/test/regions packages/server/test/limits packages/server/test/request-path packages/db/test tools/regions/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1500
         },
         {
-          "cmd": "pnpm test packages/server/test/auth packages/server/test/regions packages/db/test/regions tools/regions/test",
-          "timeout_s": 900
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
-        {
-          "cmd": "pnpm test:contract packages/server/test/contract",
-          "timeout_s": 600
-        },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES08c.md",
+        "grep -qx \"Full verify: owed by batch E\" autobuild/reports/TS7ES08c.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES08c.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1113,7 +1199,44 @@
         "docs/contracts",
         "packages/server/test/regions/eu-statements.test.ts",
         "packages/server/test/auth",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVE",
+      "title": "Batch E: one full verify for TS7ES07c to TS7ES08c",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One full run proves four steps (ruling of 25 December 2026); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES07c",
+        "TS7ES08a",
+        "TS7ES08b",
+        "TS7ES08c"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check E",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1128,26 +1251,24 @@
       "depends_on": [
         "TS7ES05",
         "TS7ES07b",
-        "TS7ES08c"
+        "TS7ES08c",
+        "TS7ESVE"
       ],
       "covers": [
         "Q31.68",
         "Q31.69"
       ],
       "checks": [
+        "test -s packages/server/test/regions/push.test.ts && test -s packages/server/test/regions/regional-cron.test.ts",
         {
-          "cmd": "pnpm test packages/server/test/regions/push.test.ts packages/server/test/regions/regional-cron.test.ts",
-          "timeout_s": 900
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/request-path packages/server/test/background packages/server/test/jobs packages/server/test/usage-sweep packages/server/test/domains packages/server/test/webhooks packages/jobs/test packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts packages/server/test/request-path/route-limiter.test.ts",
-          "timeout_s": 600
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
-        {
-          "cmd": "pnpm test packages/jobs/test packages/server/test/background",
-          "timeout_s": 900
-        },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES09.md",
+        "grep -qx \"Full verify: owed by batch F\" autobuild/reports/TS7ES09.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES09.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1171,7 +1292,8 @@
         "docs/contracts",
         "packages/db/migrations",
         "packages/regions",
-        "packages/server/test/regions/eu-statements.test.ts"
+        "packages/server/test/regions/eu-statements.test.ts",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1186,21 +1308,27 @@
       "depends_on": [
         "TS7ES06b",
         "TS7ES08c",
-        "TS7ES09"
+        "TS7ES09",
+        "TS7ESVE"
       ],
       "covers": [
         "Q31.70"
       ],
       "checks": [
+        "test -s tools/kpi/test/regions.test.ts && test -s tools/regions/test/status.test.ts",
         {
-          "cmd": "pnpm test tools/kpi/test/regions.test.ts tools/regions/test",
+          "cmd": "pnpm test:contract tools/kpi/test/regions.test.ts tools/regions/test packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:regions --gate --quick",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES10a.md",
+        "grep -qx \"Full verify: owed by batch F\" autobuild/reports/TS7ES10a.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES10a.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1224,7 +1352,8 @@
         "docs/contracts",
         "packages",
         "apps",
-        "tools/accept"
+        "tools/accept",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1237,21 +1366,26 @@
       "effort": "high",
       "why": "The whole as a customer meets it, on real processes with a browser; seams need judgment, no right is decided, so an Opus review.",
       "depends_on": [
-        "TS7ES10a"
+        "TS7ES10a",
+        "TS7ESVE"
       ],
       "covers": [
         "Q31.70"
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e:regions",
+          "cmd": "pnpm test:contract tools/checks/test/e2e-gate tools/dev/test/regions-stack.test.ts packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test tools/checks/test/e2e-gate tools/dev/test/regions-stack.test.ts",
+          "cmd": "pnpm test packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e:regions",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES10b.md",
+        "grep -qx \"Full verify: owed by batch F\" autobuild/reports/TS7ES10b.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES10b.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1275,7 +1409,8 @@
         "docs/contracts",
         "packages",
         "apps",
-        "tools/accept"
+        "tools/accept",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1288,21 +1423,18 @@
       "effort": "high",
       "why": "Attacks that must really attack, and the one review that reads an order and a request from end to end (REQUIREMENTS section 12); Fable review: isolation, sign-in, permissions.",
       "depends_on": [
-        "TS7ES10b"
+        "TS7ES10b",
+        "TS7ESVE"
       ],
       "covers": [
         "Q31.71"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
-          "timeout_s": 600
+          "cmd": "pnpm test:contract packages/server/test/regions packages/server/test/auth packages/server/test/request-path packages/db/test packages/server-admin/test packages/jobs/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract",
+          "timeout_s": 2400
         },
         "for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do grep -q \"regions: case $n \" packages/server/test/isolation/regions.test.ts || { echo \"case $n is missing\"; exit 1; }; done",
-        {
-          "cmd": "pnpm test packages/db/test/regions packages/server/test/regions packages/server-admin/test/tenants packages/jobs/test",
-          "timeout_s": 900
-        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1323,7 +1455,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:regions --gate --quick",
           "timeout_s": 900
         },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES11.md",
+        "grep -qx \"Full verify: owed by batch F\" autobuild/reports/TS7ES11.md && ! grep -q \"^Verify:\" autobuild/reports/TS7ES11.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1349,7 +1481,49 @@
         "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
         "packages/db/migrations/platform/3124_region_report_functions.sql",
         "packages/db/migrations/tenant/3121_region_store.sql",
-        "packages/db/migrations/tenant/3125_region_store_functions.sql"
+        "packages/db/migrations/tenant/3125_region_store_functions.sql",
+        "autobuild/steps/ts7e-batch.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7ESVF",
+      "title": "Batch F: one full verify for TS7ES09 to TS7ES11",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One full run proves four steps (ruling of 25 December 2026); a break of the joined work needs judgment to repair by its cause. No standing review: the gate asks for one on opus at high when code was repaired.",
+      "depends_on": [
+        "TS7ES09",
+        "TS7ES10a",
+        "TS7ES10b",
+        "TS7ES11"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/ts7e-batch.mjs check F",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/platform/3120_region_sync.sql",
+        "packages/db/migrations/platform/3122_region_queue_functions.sql",
+        "packages/db/migrations/platform/3123_region_snapshot_functions.sql",
+        "packages/db/migrations/platform/3124_region_report_functions.sql",
+        "packages/db/migrations/tenant/3121_region_store.sql",
+        "packages/db/migrations/tenant/3125_region_store_functions.sql",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "autobuild/steps/ts7e-batch.mjs"
       ],
       "skip_verify": true
     },
@@ -1360,9 +1534,9 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records and computes every changed timeout and KPI against main, so no review.",
+      "why": "Runs commands and records readings, repairs nothing; the gate computes every changed timeout and KPI. Reviewed on Opus because the step may change the list of extras in a test.",
       "depends_on": [
-        "TS7ES11"
+        "TS7ESVF"
       ],
       "covers": [
         "Q31.60",
@@ -1382,7 +1556,8 @@
         "grep -q \"^Verify: exit 0\" autobuild/reports/TS7ES12.md",
         "node -e \"const j=require('./.tmp/verify/vitest.json');process.exit(j.success&&j.testResults.length>1200?0:1)\"",
         "node -e \"const t=1e3*require('child_process').execSync('git log -1 --format=%ct');const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup regions-messages registry hosting test:replica standby rehearse:standby test:pwa kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');const b=n.filter(i=>!o.some(s=>s.id===i&&Date.parse(s.at)>t&&s.result==='pass'));if(b.length){console.error('not pass: '+b.join(', '));process.exit(1)}\"",
-        "node -e \"const x=require('child_process').execSync,f=p=>JSON.parse(require('fs').readFileSync(p)),n=f('tools/accept/suites.json').suites,w=JSON.parse(x('git show HEAD:tools/accept/suites.json')).suites,m=f('docs/acceptance/suites.json'),b=[];if(n.length!==w.length)b.push('suites added or removed');for(const s of n){const o=w.find(o=>o.id===s.id),k=m.find(k=>k.id===s.id);if(!o||s.minPassed!==o.minPassed||s.command!==o.command||s.extras!==o.extras){b.push(s.id+' changed');continue}if(o.timeout===s.timeout)continue;if(s.timeout>o.timeout&&s.id!=='regions-guard')b.push(s.id+' raised');if(!k||k.result!=='pass'||s.timeout<1.5*k.seconds)b.push(s.id+' under 1.5 x measured')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
+        "node -e \"const c=require('child_process'),fs=require('fs'),x=s=>String(c.execSync(s,{maxBuffer:1e9})),q='docs/acceptance/suites.json',f=p=>JSON.parse(fs.readFileSync(p)),n=f('tools/accept/suites.json').suites,w=JSON.parse(x('git show HEAD:tools/accept/suites.json')).suites,m=f(q),r=fs.readFileSync('autobuild/reports/TS7ES12.md','utf8'),b=[];let a;const slow=id=>{a=a||[m].concat(x('git log --full-history --format=%H -- '+q).trim().split('\\n').flatMap(h=>{try{return [JSON.parse(x('git show '+h+':'+q))]}catch{return []}}));return Math.max(0,...a.flatMap(l=>l.filter(k=>k.id===id&&['pass','missed'].includes(k.result)).map(k=>k.seconds||0)))};if(n.length!==w.length)b.push('suites added or removed');for(const s of n){const o=w.find(o=>o.id===s.id),k=m.find(k=>k.id===s.id);if(!o||s.minPassed!==o.minPassed||s.command!==o.command){b.push(s.id+' changed');continue}if(s.extras!==o.extras&&!(s.extras===true&&['workflow-format','blocks:chat'].includes(s.id)&&r.includes('Outside the core list: '+s.id)&&k&&k.result==='pass'))b.push(s.id+' left or joined the core list');if(o.timeout===s.timeout)continue;if(s.timeout>o.timeout&&s.id!=='regions-guard')b.push(s.id+' raised');if(!k||k.result!=='pass'||s.timeout<1.5*slow(s.id))b.push(s.id+' under 1.5 x its slowest recorded run')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
+        "[ -z \"$(git status --porcelain -- tools/accept/test | grep -v ' tools/accept/test/accept.test.ts$')\" ] && ! git diff HEAD -- tools/accept/test | grep -E '^[-+]' | grep -vE \"^(\\+\\+\\+|---) |^[-+] *(//|it\\('has extras entries|new Set\\(\\[|('[A-Za-z0-9]+',? ?)+$|\\]\\),?$)\" | grep .",
         "node -e \"const x=require('child_process').execSync,r=p=>require('fs').readFileSync(p,'utf8'),n=JSON.parse(r('autobuild/kpi.json')),w=JSON.parse(x('git show origin/main:autobuild/kpi.json')),t=r('autobuild/reports/TS7ES12.md'),b=[];for(const k of ['K3','K5','K6','K7']){const l=t.split('\\n').find(l=>l.startsWith(k+': '));if(!l){b.push(k+' has no line in the report');continue}if(l.includes('not measured'))continue;const a=n[k],o=w[k];if(!a||!a.pass)b.push(k+' misses its target');else if(k==='K7'?a.value<o.value:k==='K6'?a.value.navP95Ms>o.value.navP95Ms*1.25+5||a.value.shellKb>o.value.shellKb+0.5:a.value>o.value*1.25+0.5)b.push(k+' is worse than main')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
         "grep -q \"^Test time: \" autobuild/reports/TS7ES12.md",
         "node tools/accept/run.mjs --floor",
@@ -1408,7 +1583,10 @@
           "timeout_s": 900
         }
       ],
-      "review": null,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
       "protect": [
         "packages",
         "apps",
@@ -1419,7 +1597,6 @@
         "tools/kpi",
         "tools/checks",
         "tools/accept/run.mjs",
-        "tools/accept/test",
         "package.json",
         "playwright.config.ts",
         "docs/contracts"

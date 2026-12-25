@@ -6,7 +6,7 @@ The eleven attacks of the design are tried and refused, the findings the reviews
 ## Read
 - autobuild/SPEC.md "Corrections" C19, C27, C28; docs/design/part-31.md 5.5
 - autobuild/reports/TS7ES*.review.md (what they left open); packages/server/test/isolation/regions.test.ts
-- docs/THREAT_MODEL.md, the rows of S7
+- docs/THREAT_MODEL.md, the rows of S7; the line `For THREAT_MODEL:` of autobuild/reports/TS7ES01.md
 
 ## Owns
 - packages/server/test/isolation/regions.test.ts; repairs in the files of TS7ES01 to TS7ES10b by their cause (a migration that is committed is repaired by a new file 3126 to 3129); docs/THREAT_MODEL.md (added lines)
@@ -32,18 +32,18 @@ Where two or three guards refuse the same attack, one request proves none of the
 - The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
 
 ## Done when
-- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- The checks of a step inside a batch, each once, nothing heavy beside it, output in `.tmp/`: `pnpm test:contract packages/server/test/regions packages/server/test/auth packages/server/test/request-path packages/db/test packages/server-admin/test packages/jobs/test packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/blocks/test/contract`, `pnpm kpi:k1 --gate` (the isolation suite, all of it), `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0. A folder of these that is named again below needs no second run. The full `pnpm verify` is owed by batch F and proven by TS7ESVF: do not run it (this stands in place of builder rule 7). The report has the line `Full verify: owed by batch F` and no line that starts `Verify:`. A failing test your change cannot touch: run its file alone, note it under `Flaky:` with both results, then run the red command once more; when it is red again, stop and report BLOCKED
 - the fifteen cases pass, and each layer above; each was seen to fail with its own rule taken out (the report has the table: case, layer, rule removed, result)
 - every finding of the reviews has a line in the report: repaired (test) or left (why, and where it is written down)
-- `pnpm kpi:k1 --gate` with 0 leaks, the new routes, functions and tables covered; `pnpm kpi:k2 --gate` 100 %
+- `pnpm kpi:k1 --gate` with 0 leaks, the new routes, functions and tables covered (the fingerprint's own check, packages/server/test/isolation/whole.ts, finds tables of the schemas `tenant`, `platform` and `auth` only: for those of schema `region` the report names what covers them); `pnpm kpi:k2 --gate` 100 %
 - `node tools/checks/frozen.mjs --reviewed` exits 0
 - `pnpm test packages/db/test/regions packages/server/test/regions packages/server-admin/test/tenants packages/jobs/test` and `pnpm kpi:regions --gate --quick` exit 0
-- docs/THREAT_MODEL.md: forged and replayed orders, a stolen region key, a stolen control plane key, and what the client role can do with `region.apply` (forge a copy in its own region, a support session among them, until the next round), `state_set`, `template_put`, `push_done`, `region_snapshot`, `region_pending_done` and `region_report`; copies served without a limit of age while the EU is away; a policy tightened, or a single sign-on connection switched off, in the region while the EU is away: stored, but it ends no session until the EU is back (`applied: false`, then the outbox); a person's sessions in other tenants after a password reset end within a minute, not at once; the copies of a Canadian tenant's members and sessions in the region's database in the United States; each with its verdict
+- docs/THREAT_MODEL.md: forged and replayed orders, a stolen region key, a stolen control plane key, and what the client role can do with `region.apply` (forge a copy in its own region, a support session among them, until the next round), `state_set`, `template_put`, `push_done`, `region_snapshot`, `region_pending_done` and `region_report`; copies served without a limit of age while the EU is away; a policy tightened, or a single sign-on connection switched off, in the region while the EU is away: stored, but it ends no session until the EU is back (`applied: false`, then the outbox); a person's sessions in other tenants after a password reset end within a minute, not at once; the copies of a Canadian tenant's members and sessions in the region's database in the United States; `erp.region_quiet` (3120) is a plain setting, so any SQL run as `erp_client` or `erp_admin` can set it and change what a region copies without leaving a mark, also end a session without a revocation, until the hourly round: judge whether the round is enough for an ended session, also one with an open touch, which a complete set leaves out (TS7ES03a, rule 2); each with its verdict
 
 ## Out of scope
 New features; the full measures (TS7ES12).
 
 ## For the reviewer
-- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- You did not see the work. Run the step's own test files and those your corrections touch, not the folders of the first "Done when" line, a `kpi:` command or the full `pnpm verify` (the gate runs the first two again after you, the batch's last step the third); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 - You are the security review of the whole track (docs/REQUIREMENTS.md section 12). Read two routes from end to end: an order, from the trigger through the sender and `verifyEnvelope` to `region.apply`; a request, from the cookie to the copy to the tenant's database. Then the way back: the push. Compare with the EU path for each refusal.
 - Write each finding with severity, the way in, and the test that proves it. Repair what is small; say plainly what needs a step of its own.

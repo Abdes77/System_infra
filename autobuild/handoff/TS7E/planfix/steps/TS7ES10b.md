@@ -15,7 +15,7 @@ A browser shows what a customer in North America sees: signed in, the platform d
 - packages/**, apps/**; the other browser tests; tools/accept/**
 
 ## Interfaces
-- There is no Playwright project `regions` in the code (TS7B proved its signup over HTTP). It gets a configuration of its own, as `pwa` and `perf` have, so `pnpm test:e2e`, which has 2,141 of its 2,400 s in use, grows by nothing.
+- There is no Playwright project `regions` in the code (TS7B proved its signup over HTTP). It gets a configuration of its own, as `pwa` and `perf` have, so `pnpm test:e2e`, which has at most 2,264 of its 2,400 s in use (its slowest recorded run; 1,961 s with 199 tests on 24 December), grows by nothing.
 - The gate for browser tests grows, it is not loosened: `IGNORE` becomes exactly `['pwa/**', 'perf/**', 'regions/**']`, and the gate demands that playwright.regions.config.ts exists, runs the folder `e2e/regions`, has `retries: 0` and no filter, so a folder left out of the main suite is always run by a configuration of its own. The line in docs/DECISIONS.md says so.
 - `pnpm test:e2e:regions`: at most 5 minutes including the build of the web app; one worker, no retry.
 - One test: a member signs in at the workspace address, the gate is cut, they reload the company list, make a company, reload and see it; the members page says that it is not available at the moment; the gate opens and the members page works.
@@ -28,7 +28,7 @@ A browser shows what a customer in North America sees: signed in, the platform d
 - The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
 
 ## Done when
-- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- The checks of a step inside a batch, each once, nothing heavy beside it, output in `.tmp/`: `pnpm test:contract tools/checks/test/e2e-gate tools/dev/test/regions-stack.test.ts packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract`, `pnpm test packages/server/test/isolation`, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0. A folder of these that is named again below needs no second run. The full `pnpm verify` is owed by batch F and proven by TS7ESVF: do not run it (this stands in place of builder rule 7). The report has the line `Full verify: owed by batch F` and no line that starts `Verify:`. A failing test your change cannot touch: run its file alone, note it under `Flaky:` with both results, then run the red command once more; when it is red again, stop and report BLOCKED
 - `pnpm test:e2e:regions` exits 0 twice in a row, and leaves no process
 - `npx playwright test --list` counts the same tests as before this step
 - `node tools/checks/e2e-gate.mjs` and `pnpm test tools/checks/test/e2e-gate` exit 0; a case each: the new configuration missing, its folder another one, a fourth entry in `testIgnore`; every earlier case stands unchanged but for the third entry
@@ -38,5 +38,5 @@ A browser shows what a customer in North America sees: signed in, the platform d
 New screens or texts: when the members page shows a raw error, that is a finding for TS7ES11, not a new design here.
 
 ## For the reviewer
-- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- You did not see the work. Run the step's own test files and those your corrections touch, not the folders of the first "Done when" line, a `kpi:` command or the full `pnpm verify` (the gate runs the first two again after you, the batch's last step the third); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 - Is `regions/**` the only entry added to the gate, and does the gate fail when the new configuration is taken away? Would the test fail if the request path read the platform? Prove it with `REGION_READS=platform`. Look at the screenshots.

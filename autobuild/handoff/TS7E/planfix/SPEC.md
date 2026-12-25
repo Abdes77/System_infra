@@ -170,9 +170,10 @@ deployment).
 
 ## Step outline
 
-**Replaced by `autobuild/plan.json`** (23 steps: 02, 03, 07 and 08 are split in a, b and c, 06 and 10 in a and b).
+**Replaced by `autobuild/plan.json`** (28 steps: 02, 03, 07 and 08 are split in a, b and c, 06 and 10 in a and b; TS7ESVB to TS7ESVF each prove a batch).
 Tier and effort are suggestions. "Review" is the step's independent review by an agent that did
-not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
+not see the work. No step builds on Fable. A full `pnpm verify` with exit 0 proves up to four
+steps together (batches B to F, steps/ORCHESTRATOR_NOTES.md); TS7ES01 and TS7ES12 have one of their own.
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -255,7 +256,9 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   The one browser test gets a configuration of its own (`pnpm test:e2e:regions`), so the browser suite
   does not grow. `tools/regions/tcp-gate.mjs` is needed: the two proxies in the code speak HTTP only.
   No acceptance suite is added: the new tests lie in folders of `regions-guard`; `kpi:regions` runs in the
-  gates and once in full in TS7ES12.
+  gates and once in full in TS7ES12. A suite that does not fit under the caps at 1.5 times its slowest recorded
+  run stands outside the core list, with its own command and reading, said openly; never an isolation suite
+  while another fits.
 - **C19. Restore manifest.** `TENANT_TABLES` holds schema `tenant` only. The new tables of `platform` and
   `region` that name a tenant are classified in `RESTORE_OUTSIDE` (packages/server-admin/src/restore/outside.ts).
 - **C20. Marks are only inserted.** An upsert holds its row until the transaction ends, so two of them could
@@ -317,9 +320,11 @@ reading of the design and from the three critics (`autobuild/PLAN_REVIEW.md`).
   the registry would wait for itself; reads then stay on the platform.
 - **C39. Repairs of 3120 in 3122.** A tenant that moves takes its waiting setup along; what a region reported is
   kept per region; a region in use keeps its serving region. A fold always moves `marked_at` on, because a
-  mark carries the time of its insert and may be committed after a newer one. The report takes its locks in the
+  mark carries the time of its insert and may be committed after a newer one. The report locks the
+  rows of its tenants first, as main's `lockTenant` and `deleteTenant` do since 8a8fd3a7b, then the rest in the
   order of `deleteTenant`.
 - **Migrations**: platform 3120 (marks), 3122 (queue), 3123 (snapshot), 3124 (reports), tenant 3121 (tables and
   `apply`), 3125 (usage, push, shared data). A repair takes 3126 to 3129 in either folder.
 - **Known limit, not repaired here**: the customer portal's host lookup, the counting of API key calls,
-  and the route tables of email and inbox still ask the platform; they stop while it is away.
+  the route tables of email and inbox, and the shelf of learned import profiles (`intake_profile_*`, finding
+  TS7E-F6) still ask the platform; they stop while it is away.

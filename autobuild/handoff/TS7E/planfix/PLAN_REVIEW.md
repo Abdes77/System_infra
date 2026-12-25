@@ -152,3 +152,36 @@ Five points about 3120 as written, which stays as it is. All hold; each repair l
 | 5: the report's locks against `deleteTenant` | Holds. The order of `deleteTenant` 02c:19; two sessions can still cross, so the repeat is tested as well 02c:39 | 02c, 09 |
 
 Names of 02a to 02c compared with 3120: columns and functions agree. Corrected: a definer function may not lie in schema `platform` (CF-1), so shared helpers there are plain ones 02a:34, 02c:20; the fold's order includes the region 02a:23; `database_endpoint` is in 3000, not 3113 02b:8. marks.test.ts counts ten functions named `region_mark…` or `region_of_tenant`: new ones take other names.
+
+## Compared with main 8a8fd3a7b
+
+Read on 25 December 2026 against 1e510a2c65 (main merged) and 49632d1a57, with TS7ES01 as built, and the uncommitted repair of the merge review in the working tree (`regions-guard` back in the core list, `check:selftest` an extra). For every step from TS7ES02a to TS7ES13: each path, function, signature, test, list, command, variable and migration number. No test was run; the two changed gate lines of TS7ES12 were tried in a copy, right and wrong cases. TS7ES01's brief and entry are untouched.
+
+| Difference in the code | Change | Step |
+| --- | --- | --- |
+| `deleteTenant` locks the tenant's row first (`lockTenant`, packages/server-admin/src/tenant-lock.ts), and a new `usage_daily` row asks for that row by its foreign key: the order "events, touches, ended, usage" alone now deadlocks | The report locks the rows of its tenants first (`for key share`, order of the id). The case has a usage day without a row and is red without that lock; the crossing that is left (sessions of another tenant whose active organization is the deleted one) keeps the repeat after `40P01`. TS7ES09's rule stays true as written | 02c, SPEC C39 |
+| `deleteTenant` can throw `SHELF_BUSY` and undo everything | Such a deletion calls no delivery | 04 |
+| Four new methods `intake_profile_*` on `PlatformApi` (finding TS7E-F6 of the merge review) | Named among what stays on the platform, never a regional copy | 07a, SPEC known limit |
+| The reading of a quota has its own limit of 5 s with a plain error (`QUOTA_READ_LIMIT_MS`) | For a tenant switched back to the platform it must end as `503`, not `500`; quota.ts owned for it, a case | 08c |
+| `pnpm test:e2e`: 199 tests, slowest recorded run 2,264 s | The figure (was 2,141) | 10b |
+| The isolation fingerprint's catalog check (whole.ts) finds tables of `tenant`, `platform` and `auth`, none of schema `region` | The report names what covers them | 11 |
+| TS7ES01's report: any SQL of the application roles can set `erp.region_quiet` | In the list for docs/THREAT_MODEL.md, with the question whether the hourly round is enough for an ended session; TS7ES13 checks that it stands there | 11, 13 |
+| TS7ES01's report, `For docs` | The rule for a new table or column under a trigger (HOWTO), the six tables and triggers (ARCHITECTURE) | 13 |
+| Acceptance limits: core 12,590 of 12,600 s, all 15,915 of 16,200 s; the keeper's table says the whole does not fit | The rule is 1.5 times the slowest recorded run, not the last. What does not fit stands outside the core list with its command and reading, said openly, and never an isolation suite while another fits (`workflow-format`, then `blocks:chat`). accept.test.ts may get that step's name in its list of extras, nothing else | 12, notes, SPEC C18 |
+| The gate of TS7ES12 compared with the last reading only and refused every change of `extras` | It takes the slowest reading of every version of docs/acceptance/suites.json, allows only the two suites named, and only when the report says so; a new line refuses any other change in tools/accept/test, which is no longer in `protect` | plan.json, TS7ES12 |
+| CACC-1 (docs/OPEN_QUESTIONS.md): K1 and K2 that are only too slow are "not met on time" | What the orchestrator does then. The gate still asks for `pass` | notes |
+| 3120 exists, 3121 to 3129 are free | Said beside "prints nothing" | notes |
+
+Compared and the same: every other path (those missing are made by a step), function and signature; the migration numbers; `billing_state` (0641), `usage_now` (0620), `signin_session_touch` (0501), `database_endpoint` (3000); the lists `SURFACE`, `ACROSS_TENANTS` and the extras; the headings named in HOWTO, RUNBOOK and CHAIN; the commands and variables; regions-stack.mjs, which sets `TENANT_SECRETS_KEYS` itself and is not touched by main's `secretsEnv`. No change was needed in 02a, 02b, 03a, 03b, 03c, 05, 06a, 06b, 07b, 07c, 08a, 08b, 09 and 10a.
+
+## One full verify for up to four steps
+
+Built in on 25 December 2026 after the chain session's ruling of that day (09:56 UTC, with its correction; text in steps/ORCHESTRATOR_NOTES.md, "For docs/DECISIONS.md"). The plan has 28 steps now: TS7ESVB to TS7ESVF are new, each after its four steps. What is required of a step did not change, only when the full run is made.
+
+| Point | How |
+| --- | --- |
+| Borders | As ordered; every dependency lies in the same or an earlier batch, so none was moved. Each step also depends on the proof before it |
+| A step's gate | No full verify; one command for the test folders of what it changes and all folders `test/contract`, one for isolation (or K1, which runs the same files), then typecheck, lint, check; its new test files must exist, since a folder is green without them. Timeouts are three times the time on this machine, reckoned from the last full run's log |
+| A batch's gate | `autobuild/steps/ts7e-batch.mjs check`: exit code 0, vitest report with success and 0 failed, the whole suite, the same files as now, the exact line in every report, every run told, a review when code was repaired |
+| Reds that are only time | No pass: fresh database, nothing beside it, repair, else BLOCKED and another machine. The first "Done when" line of every step in a batch, TS7ESVB to VF and the notes say the same |
+| Against the ruling's words | "the test folders of the packages it changes": for packages/server the folders of the changed code, not all of packages/server/test. `pnpm test:contract` with the contract folders: without a path it is a whole run |

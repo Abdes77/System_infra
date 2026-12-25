@@ -35,7 +35,7 @@ One command measures delivery, removals, work without the control plane, 5,000 t
 - The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
 
 ## Done when
-- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- The checks of a step inside a batch, each once, nothing heavy beside it, output in `.tmp/`: `pnpm test:contract tools/kpi/test/regions.test.ts tools/regions/test packages/db/test/contract packages/server/test/contract packages/records/test/contract packages/permissions/test/contract packages/config/test/contract packages/server-admin/test/contract packages/blocks/test/contract`, `pnpm test packages/server/test/isolation`, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0. A folder of these that is named again below needs no second run. The full `pnpm verify` is owed by batch F and proven by TS7ESVF: do not run it (this stands in place of builder rule 7). The report has the line `Full verify: owed by batch F` and no line that starts `Verify:`. A failing test your change cannot touch: run its file alone, note it under `Flaky:` with both results, then run the red command once more; when it is red again, stop and report BLOCKED
 - `pnpm kpi:regions --gate --quick` exits 0; the report has its lines
 - each KPI can fail: with one fault each (sender off, a removed trigger, reads on `platform` with the gate cut, a platform statement without its limit with the gate stalled, one delivery at a time for KRG10, one statement more for KRG11), tools/kpi/test/regions.test.ts sees exit 1 on the verdict function
 - status.test.ts passes, with the right counts of copies for two tenants, also with nothing waiting and with a region that never answered
@@ -45,5 +45,5 @@ One command measures delivery, removals, work without the control plane, 5,000 t
 The full run with `--log` (TS7ES12); a browser (TS7ES10b).
 
 ## For the reviewer
-- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- You did not see the work. Run the step's own test files and those your corrections touch, not the folders of the first "Done when" line, a `kpi:` command or the full `pnpm verify` (the gate runs the first two again after you, the batch's last step the third); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 - Does each number measure what its name says? KRG5 must be made of real saves through the API by a member whose session is in the copy, and count a slow answer over 10 s as failed.

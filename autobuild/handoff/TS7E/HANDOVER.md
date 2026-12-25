@@ -1,25 +1,27 @@
-# TS7E: hand-over, 25 December 2026, 04:52 UTC
+# TS7E: hand-over, 25 December 2026, 10:15 UTC
 
-The account of chain F stops at its weekly limit. This says where the track is and what comes next.
+The track moves to another machine: this container became too slow for a full `pnpm verify` (2,552 s on 24 December; then 4,317, 5,014 and 5,791 s, red on time limits alone).
 
 ## Done
-- TS7B's reviewed head b0c04a8bf is merged in, reviewed (autobuild/reports/TS7E-merge-ts7b.md and .review.md): full `pnpm verify` exit 0, K1 0 leaks, K2 100 %.
-- The plan (23 steps) is committed, the run is started (0 of 23 done). The check-in is trig_0122hnGUrDW5GUFXR9AauhZh.
-- TS7ES01 is written, and saved in the commit that adds this file. That commit is NOT a closed step: its gate and its formal review (fable, high) have not run. The step's base stays the one in autobuild/state.json.
+- TS7B's reviewed head b0c04a8bf is merged in and reviewed (autobuild/reports/TS7E-merge-ts7b.md, .review.md).
+- `main` 8a8fd3a7b is merged in (1e510a2c65) and independently reviewed: PASS (autobuild/reports/TS7E-merge-main-1.md, .review.md).
+- TS7ES01 is written and committed. Its own checks pass; an independent reading found nothing that must change (readings/s01-reading.md). It is NOT closed: no full verify has ended with exit 0, so no gate and no formal review yet. Its report is autobuild/reports/TS7ES01.md (STATUS: BLOCKED for that reason alone).
+- The run is started: 0 of 23 steps done in autobuild/state.json; the plan there is the old one. The corrected plan, 28 steps, is in planfix/.
 
-## Open for TS7ES01
-- The builder has reported (autobuild/reports/TS7ES01.md, STATUS: BLOCKED): all its own checks pass; one full verify ended with exit 1 on packages/server/test/inbox/ai/kpi.test.ts alone. After that run the keeper's reviewed repair of that file (66ed8d51b, order 453) was put in, with a DECISIONS line. No full verify has run since.
-- Next: do NOT run the gate on that report (it would open a rescue). Start one builder (opus, high) with: "Finish step TS7ES01 (autobuild/steps/TS7ES01.md); its work is committed and its report says BLOCKED only for want of a full verify. Run one full `pnpm verify` with nothing beside it; if it exits 0, bring the report up to date (STATUS: DONE, the line `Verify: exit 0`, all runs told truly); if not, repair the cause." Then `node autobuild/ab.mjs gate --wait 540`, then the formal review (fable, high) the gate prints.
-- For the reviewer and docs/THREAT_MODEL.md (TS7ES11): SQL run as `erp_client` or `erp_admin` can set `erp.region_quiet` and so leave no mark.
-- An independent reading of its code found nothing that must change (readings/s01-reading.md); its points are in the corrected brief of TS7ES02a.
+## First, in the new session
+1. `pg_ctlcluster 16 main start`; `git fetch --unshallow origin` if shallow; `pnpm install`; `pnpm db:setup`; `pnpm db:migrate`. A check-in of its own (autobuild/CHAIN_F.md, difference 4); `node autobuild/ab.mjs takeover`, `watchdog <its id>`, `lean on`.
+2. How fast is the machine: `node -e 't=Date.now();let x=0;for(let i=0;i<1e9;i++)x+=i%7;console.log(Date.now()-t)'` took 6,400 ms idle on the slow one. If it is no better, say so to the chain session before anything else.
+3. One full `pnpm verify` with nothing beside it. If exit 0: a builder (opus, high) brings autobuild/reports/TS7ES01.md up to date (STATUS: DONE, a line that starts `Verify: exit 0`, all earlier runs left told), then `node autobuild/ab.mjs gate --wait 540`, then the formal review the gate prints (fable, high, while the account's Fable usage is under 70 %). Never run the gate on the BLOCKED report: it would open a rescue. A builder that `next` prints finds the work already committed: tell it so.
+4. When TS7ES01 has passed its review: `cp -r autobuild/handoff/TS7E/planfix/. autobuild/`, `node autobuild/ab.mjs replan`; put the text "For docs/DECISIONS.md" of steps/ORCHESTRATOR_NOTES.md into docs/DECISIONS.md, with the chain session's second answer (below); delete planfix/ here. If the review changed `region_mark_tenants()` or `region_usage_seen` in 3120, compare the brief of TS7ES02a first.
+5. Merge `main` in the same place (pull request 220, TS6C, is in it: 25691b4a5d, platform 3020 to 3023), reviewed independently, proven by batch B's full verify.
 
-## Between TS7ES01 and TS7ES02a, before the next build is started
-1. Copy the corrected briefs in: `cp -r autobuild/handoff/TS7E/planfix/. autobuild/`, then `node autobuild/ab.mjs replan` (it validates). They hold the corrections of five readings (readings/), found after the plan was committed. If the review changed `region_mark_tenants()` or `region_usage_seen` in 3120, compare the brief of TS7ES02a first.
-2. Acceptance limits: not a change now, but before TS7ES12 and at the next merge of `main`. By the keeper's table (`git show b12938695:autobuild/reports/keeper-budget-table.md`) and order 676, five limits the merge lowered are under 1.5 times the slowest recorded run: test:replica 52 (62.8 s, needs 95), access-delegation 62 (48.1 s, 73), logs:slow 30 (27.8 s by the chain session, 42), records:index-plan 76 (60.1 s, 91), hosting 40 (28.6 s, 43); standby 120 has 89.5 s (a red run). Pull request 220 lands first with its own figures: take `main`'s for these suites at the merge, never the lower side, and put them into the brief of TS7ES12. What then does not fit under the cap stands outside the core list with its own command and reading, said openly in the closing report. The limits bite only in acceptance runs; `pnpm verify` checks the total alone.
-3. Finding TS7E-F5 (readings/webhook-finding.md): written and proven by a run (red as predicted). Chain D's TUI08 or chain F's repairs repair it, not this track.
-4. Delete autobuild/handoff/TS7E/planfix once it is copied in.
+## Rulings of the chain session, 25 December 2026
+- 09:56 UTC: one full verify may prove up to four steps, not one per milestone. Only a run that ended with exit 0 counts; a red by time alone is no exception. Nothing heavy runs beside a full verify. No step is reported, and no next batch is begun, before its batch's run is exit 0.
+- 10:03 UTC: inside a batch, in packages/server only the test folders of the code the step changes, plus the isolation tests whole, `test:contract` with the named contract folders, and every other changed package whole.
 
 ## Rules that are easy to miss
-- TS7E lands only after pull request 192 (TS7B, held until 29 December).
-- F3 and F4 of this track are with the keeper: leave them alone.
-- A full `pnpm verify` takes about 42 minutes here, alone.
+- TS7E lands only after pull request 192 (TS7B, held until 29 December). No pull request is opened before the closing, no work waits on GitHub's runners (order 675).
+- `ab.mjs` counts a step as done before its batch is proven: say "built, full verify owed by batch X". If a batch step (TS7ESVB to TS7ESVF) repaired code, start an Opus high reviewer before its gate.
+- No step is built on Fable: `replan` in place of `retry`.
+- F3, F4 of this track are with the keeper, F5 (Stripe webhook, proven by a run) with TUI08 or chain F's repairs: leave them alone. F6 is a note for TIMPL1 and TS7ES07.
+- The acceptance limits were corrected in the merge of `main`; the rule and the figures are in the brief of TS7ES12.
