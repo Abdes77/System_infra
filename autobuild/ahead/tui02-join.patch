@@ -1,0 +1,191 @@
+diff --git a/packages/builder/src/forms/ExprEditor.tsx b/packages/builder/src/forms/ExprEditor.tsx
+index db26e0396..f20a91a85 100644
+--- a/packages/builder/src/forms/ExprEditor.tsx
++++ b/packages/builder/src/forms/ExprEditor.tsx
+@@ -27,6 +27,8 @@ export interface ExprEditorProps {
+   typeId?: string | undefined;
+   label?: string | undefined;
+   errors?: readonly string[];
++  /** Ids of fields that are not offered. Keep it the same object while its content is. */
++  omit?: ReadonlySet<string> | undefined;
+ }
+ 
+ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
+@@ -34,11 +36,15 @@ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
+ /** A filter offers what its own conversion reads; a new yes or no stands at "no", as before. */
+ const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
+ 
+-export function ExprEditor({ value, onChange, typeId, label, errors = [] }: ExprEditorProps) {
++export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
+   const { t } = useTranslation('builder');
+   const { recordTypes } = useLookups();
+   const scope = useTypeScope();
+-  const type = recordTypes.find((r) => r.id === (typeId ?? scope));
++  const found = recordTypes.find((r) => r.id === (typeId ?? scope));
++  const type = useMemo(
++    () => found && { ...found, fields: found.fields.filter((f) => !omit?.has(f.id)) },
++    [found, omit],
++  );
+ 
+   const ruleFields: RuleField[] = useMemo(
+     () =>
+diff --git a/tools/seed/index.mjs b/tools/seed/index.mjs
+index 43500b288..d71a9c774 100644
+--- a/tools/seed/index.mjs
++++ b/tools/seed/index.mjs
+@@ -8,6 +8,9 @@
+ //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
+ //                 of that name, ten records per record type; acme also has sales2@acme.test
+ //                 (for tests that change roles) and branding (logo and two colours)
++//   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
++//                 `core` and `org.units`, not public) without an override: the browser tests that
++//                 need a workspace without a feature sign in here (e2e/README.md)
+ //   nordic        as acme, users admin@, sales@, viewer@ and branch@ (role sales), with the keys of
+ //                 NORDIC_FEATURES by override, for the browser tests of units, roles, access,
+ //                 network and the audit log
+@@ -188,6 +191,9 @@ export function valueFor(field, type, i, ctx) {
+     case 'orgUnit':
+       // A unit id must name a live unit of the tenant; the seed makes none.
+       return null;
++    case 'legalEntity':
++      // An entity id must name a legal entity of the tenant; the seed gives none.
++      return null;
+     case 'user':
+       return ctx.ownerId;
+     case 'email':
+@@ -249,7 +255,7 @@ async function main({ storage, target }) {
+   const { loadDbEnv } = await import('../../packages/db/src/env.ts');
+   const db = await import('../../packages/db/src/index.ts');
+   const { newId } = await import('../../packages/db/src/id.ts');
+-  const { seedPlatform } = await import('./platform.mjs');
++  const { BASIC_PLAN, seedPlan, seedPlatform } = await import('./platform.mjs');
+   const { seedTemplate, templateFolders } = await import('./templates.mjs');
+   const server = await import('../../packages/server/src/auth/index.ts');
+   const { instanceOf } = await import('../../packages/server/src/auth/instance.ts');
+@@ -267,7 +273,8 @@ async function main({ storage, target }) {
+   const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+   try {
+     const r = await seedPlatform(sql);
+-    console.log(`seed: ${r.features} features, plan ${r.plan}`);
++    await sql.begin((tx) => seedPlan(tx, BASIC_PLAN));
++    console.log(`seed: ${r.features} features, plans ${r.plan} and ${BASIC_PLAN.key}`);
+     const conn = {
+       query: async (text, params = []) => (await sql.unsafe(text, params)).map((x) => ({ ...x })),
+     };
+@@ -306,7 +313,7 @@ async function main({ storage, target }) {
+     return id;
+   }
+ 
+-  async function ensureTenant(name, ownerId) {
++  async function ensureTenant(name, ownerId, planKey = PLAN) {
+     const host = hostOf(name);
+     const found = await platform.resolve_host(host);
+     if (found) return found.tenantId;
+@@ -316,7 +323,7 @@ async function main({ storage, target }) {
+       userId: ownerId,
+       companyName: cap(name),
+       subdomain: name,
+-      planKey: PLAN,
++      planKey,
+       seats: SEATS,
+     });
+     return (await provision(signup.id, { domain: tenantHostDomain(), configStorage: storage }))
+@@ -394,9 +401,9 @@ async function main({ storage, target }) {
+     return made;
+   }
+ 
+-  async function seedCrmTenant(name, extraUsers) {
++  async function seedCrmTenant(name, extraUsers, planKey = PLAN) {
+     const ownerId = await user(`admin@${name}.test`);
+-    const tenantId = await ensureTenant(name, ownerId);
++    const tenantId = await ensureTenant(name, ownerId, planKey);
+     await server.provisionOrganization(tenantId, cap(name), ownerId, undefined, hostOf(name));
+     await ensureConfig(tenantId, ownerId);
+     const people = [
+@@ -415,6 +422,7 @@ async function main({ storage, target }) {
+ 
+   const acme = await seedCrmTenant('acme', [['sales2@acme.test', 'sales']]);
+   const globex = await seedCrmTenant('globex', []);
++  await seedCrmTenant('basic', [], BASIC_PLAN.key);
+ 
+   // acme's branding: a logo stored through storeFile and two colours, as branding.get reads them.
+   const acmeRef = await platform.resolve_host(hostOf('acme'));
+@@ -470,6 +478,17 @@ async function main({ storage, target }) {
+       console.log(
+         'seed: acme and globex have builder.role_preview, builder.role_apps and builder.theme',
+       );
++      // Saved views, calculated fields and the builder's AI help: globex only, so that acme shows
++      // each screen without them. No plan has them.
++      await sql.unsafe(
++        `insert into platform.tenant_overrides (tenant_id, features)
++         values ($1::uuid, '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb)
++         on conflict (tenant_id) do update
++           set features = platform.tenant_overrides.features
++             || '{"views.core": true, "records.formulas": true, "ai.builder": true}'::jsonb`,
++        [globex.tenantId],
++      );
++      console.log('seed: globex has views.core, records.formulas and ai.builder');
+     } finally {
+       await sql.end({ timeout: 5 });
+     }
+@@ -498,18 +517,20 @@ async function main({ storage, target }) {
+     const tenantId = await ensureTenant('gallery', ownerId);
+     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
+     await ensureConfig(tenantId, ownerId);
+-    // The gallery shows the calendar block by override: no plan has `calendar.view`.
++    // The gallery shows the calendar block and has the pages Settings, Navigation and Settings,
++    // Design by override: no plan has `calendar.view`, `settings.module` or `design.packs`.
+     {
+       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
+       try {
+         await sql.unsafe(
+           `insert into platform.tenant_overrides (tenant_id, features)
+-           values ($1::uuid, '{"calendar.view": true}'::jsonb)
++           values ($1::uuid, '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb)
+            on conflict (tenant_id) do update
+-             set features = platform.tenant_overrides.features || '{"calendar.view": true}'::jsonb`,
++             set features = platform.tenant_overrides.features
++               || '{"calendar.view": true, "settings.module": true, "design.packs": true}'::jsonb`,
+           [tenantId],
+         );
+-        console.log('seed: gallery has calendar.view');
++        console.log('seed: gallery has calendar.view, settings.module and design.packs');
+       } finally {
+         await sql.end({ timeout: 5 });
+       }
+diff --git a/e2e/README.md b/e2e/README.md
+index aa2cb4def..8d6a62d06 100644
+--- a/e2e/README.md
++++ b/e2e/README.md
+@@ -3,7 +3,10 @@
+ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size.
+ 
+ - Each run starts from a fresh `erp_e2e` (dropped, migrated and seeded), with its own servers.
+-- A test never relies on rows a previous test changed; any test can run on its own.
++- A test never relies on rows a previous test changed; any test can run on its own. GitHub runs the
++  files in three parts, each on a fresh database (`tools/e2e/shard.mjs`): a file that needs one
++  of another part fails there; one that needs a file of its own part fails only when a new file moves
++  the borders, so read the rule above, do not trust the run.
+ - A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
+ - Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
+   sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.
+@@ -23,13 +26,16 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
+ | --- | --- | --- |
+ | acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+ | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
++| basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
+ | nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
+-| gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
++| gallery (CRM + `item`, 30 items, has `calendar.view`, `settings.module` and `design.packs`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
+ | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
+ 
+-acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
++acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them. globex alone also has `views.core` (saved views), `records.formulas` (calculated fields) and `ai.builder` (the builder's AI help) by override, so acme shows every screen without them; no plan has them either.
+ 
+-Ten records per record type in acme, globex and nordic. The gallery has one page per file in
++basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.units`: not public, so no sign-up and no workspace is offered it, and no override. The staff form "Create tenant" does offer it, and starts on it (the first plan by key): a test that creates a tenant there chooses its plan. The plan is there because the server keeps a workspace's plan for up to 30 s: a test that moves a workspace to another plan (`withPlan` in `e2e/plan.ts`) waits for that twice, there and back, up to a minute. A test that needs a workspace without a feature, or with `org.units`, signs in on basic instead, and first expects `me.get` to list exactly the three features, so a change of the plan or an override turns it red. (`e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` still move globex: track TUI02 changes them.) `settings.module` and `design.packs` are on in the gallery by override for the same reason: `navigation.spec.ts` and `design-pickers.spec.ts` need them on and put back the values they set, never the features. Never change basic's plan, features or overrides in a test, and add no feature to its plan. `withPlan` is for a test that needs the change itself or another set of features.
++
++Ten records per record type in acme, globex, basic and nordic. The gallery has one page per file in
+ `e2e/fixtures/gallery/`; see the README there.
+ 
+ `picture(page, name)` of `e2e/pictures.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. It does not replace the command `test:pictures` that track TUI01 brings.

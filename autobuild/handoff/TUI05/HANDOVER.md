@@ -2,11 +2,11 @@
 
 Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file. Plan: autobuild/plan.json (35 steps, order as listed), briefs autobuild/steps/, spec autobuild/SPEC.md. Chain session D: `session_01Mqro95Ett8VU4D2ZEMwCTN`.
 
-## Where it stands (23:25 UTC)
-- Closed (gated, reviewed, pushed; 19 of 37): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14, S12b, S11, S11b. The run is PAUSED. Main 60cd040ec is merged in.
-- Built and reviewed: S15, S21 (wt-V8, full verify V8 running), S22 (wt-V9). In review: S11c (wt-S11c), S22b (wt-V9, last commit). In the build: S24 (wt-S24).
+## Where it stands (00:50 UTC, 25 December)
+- Closed (gated, reviewed, pushed; 21 of 37): S00, S01, S04, S06, S03, S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12, S14, S12b, S11, S11b, S15, S21. The run is PAUSED. Main 3ba862cac is merged in.
+- Built and reviewed: S22, S22b (wt-V9). In review: S11c (wt-S11c). In the build: S24 (wt-S24).
 - Not begun: S15, S21, S22, S22b, S24, S25, S30, S31, S13, S16-S19, S26-S29.
-- Then: gates of V8 (close.sh), V9 (S11c, S22), V10 (S22b), V11 (S24); `kpi:k1 --gate` once S11c is in; S15, S22, S22b, S24 share Builder.tsx, so each needs a verify of its own.
+- Then: V9 (S11c, S22), V10 (S22b), V11 (S24); `kpi:k1 --gate` once S11c is in; S22, S22b, S24 share Builder.tsx, so each needs a verify of its own.
 
 ## Where the unfinished work lies: autobuild/ahead/
 `<step>.patch` = its local commits (built, each review) for `git am -3`; made on main 6eb2b25d1 and later; `<step>.open.patch` = uncommitted work of a running agent. Reports lie in the patches. `tools.tar.gz` = scripts and all notes (`todo-between-steps.md`: read it), newest briefs (`plan-draft`). Order to apply: S01b, S20, S05, S08, S10, S07, S09, S23, S07b, S12.
@@ -34,3 +34,4 @@ Track TUI05, part 59 (formulas, rules, saved views, AI help in the builder). Bra
 - The shared dialog right to left is repaired in main; never repair it here.
 - `pnpm kpi:k1` only with `--gate`; `node tools/checks/report.mjs` red on `kpi:k1:selftest` was main's own. Rebuild erp_test in the main checkout before a full verify.
 - Closing: CHAIN.md step 6: archive, remove autobuild/ahead and autobuild/handoff/TUI05, merge main, full verify, KPIs, pictures, pull request "Final build, TUI05: ...", message "ready"; then nothing until "at the head, merge main". Never merge your own pull request.
+- TUI02's condition editor (for S13, S16 to S19, S26): merge the commit the chain session names (chain E adds the two repairs asked on 25 Dec 00:25), not 82f69065b. The resolution of the second try: `autobuild/ahead/tui02-join.patch` (against 82f69065b: ExprEditor = TUI02's + our prop `omit`; seed, e2e/README), en.json and ar-XB.json key by key three-way, PLAN_REVIEW/SPEC/plan/state = ours.
