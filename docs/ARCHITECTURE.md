@@ -7633,6 +7633,64 @@ The staff worker runs it in a loop of its own (`startPlaybookRunner`, `playbooks
 
 `tradeSegment` makes the trade a slug and maps the other names of a built-in trade to its slug ("roofers" is `roofing`, "electrician" is `electrical`). A name that makes no valid slug ("Heating & cooling") has no segment, so the workspace stays on a built-in placeholder.
 
+## One way to read the knowledge base (track TWS5)
+
+Track TWS5 (design part 45, section 6) gives every automation one function to read what the platform knows about a business: facts, profile, pictures and website. It knows who hears the text and whether it goes to an AI provider. Code: `packages/server/src/knowledge/` (`read.ts`, `readers.ts`, `may-leave.ts`, `profile.ts`, `settings.ts`, `extract-gate.ts`, `restore.ts`). No new feature key (`knowledge.core`), no new package, no screen.
+
+**The function.** `readKnowledge(db, reader, ask)` takes the handle of the turn's tenant, never a tenant id from an input. The contract other tracks build on:
+
+```ts
+export interface KnowledgeReader { key: string; speaksTo: 'public' | 'members'; toModel: boolean }
+export function defineKnowledgeReader(r: KnowledgeReader): KnowledgeReader;
+export interface KnowledgeAsk { core?: boolean; categories?: readonly string[]; query?: string; limit?: number; profile?: boolean; images?: boolean; website?: boolean }
+export interface KnowledgeAnswer {
+  facts: readonly { id: string; category: string; title: string; content: string; origin: string; byPerson: boolean; pinned: boolean; sourceUrl: string | null; takenAt: string | null }[];
+  profile: BusinessProfile | null; images: readonly KnowledgeImage[];
+  website: { url: string; host: string } | null; pages: readonly { url: string }[];
+  withheld: number;      // how many facts were left out, never which
+  revision: string;
+}
+export function readKnowledge(db: TenantDb, reader: KnowledgeReader, ask: KnowledgeAsk): Promise<KnowledgeAnswer>;
+```
+
+What is not asked for is empty or null. At most 60 core facts, 20 found by a search (default 8), 500 of asked categories, 200 pages and 100 pictures. With `knowledge.core` off the answer is empty. Archived facts and hidden pictures are never selected, and the audience is a condition of the SQL, so a fact a reader may not have takes no place in a limit or a rank. Facts of the same standing are ordered by origin: what the company gave itself (`manual`, `answer`, `import`, `file`), then `website`, then `public`.
+
+**Readers** are a closed list in `readers.ts`. A reader counts because it is that object (identity), not because it has the right shape: no request, setting or row can add, copy or change one, there is no look-up by key, the list closes when the file has loaded, and anything else throws `UnknownKnowledgeReaderError` before a read.
+
+| Reader | Speaks to | To a model |
+| --- | --- | --- |
+| `websiteReader`, `replyReader`, `advertisingReader`, `finderReader`, `extractReader` | the public | yes |
+| `assistantReader` | members | yes |
+| `searchReader` | members (a person's screen) | no |
+
+**Who is given what.** Two tables, decided in `may-leave.ts` (`mayLeave(db, reader)` answers `nothing`, `public` or `all`) and nowhere else. First, who hears the text: a public reader gets facts of audience `public`, the profile and the pictures; a members' reader may also get `internal` facts. Second, the setting `ai.sends` of the module `knowledge` (the tenant's administrator sets it with `settings.module.set`; default `public`):
+
+| `ai.sends` | Reader with `toModel: true` | Reader with `toModel: false` |
+| --- | --- | --- |
+| `off` | nothing | by who it speaks to |
+| `public` | facts of audience `public`, also for members | by who it speaks to |
+| `all` | `internal` facts too when it speaks to members | by who it speaks to |
+
+A stored value that is none of the three is `off`, with a warning in the log: when it is not clear what may leave, nothing leaves. There is no preset for the key, since its only scope is the tenant. The setting covers facts and the website, not the playbook sections a workspace wrote.
+
+**Queries.** One read transaction with at most three statements: the state, always first (the setting, the counts and digests, the profile and the website; it also brings the pages when they are asked for); the facts, when facts are asked for; the pictures, when asked for. A change between two statements leaves an old revision beside newer facts, so a caller reads again.
+
+**`revision` and `withheld`.** `revision` changes when something the reader could see changes and does not depend on the ask. For a public reader it is made of public facts only, so a change to an internal fact does not move it. `withheld` is the number of facts left out by audience or setting, the same for every question; it never says which, and it never goes into a text for the public.
+
+**Profile and pictures.** `tenant.knowledge_profile` is one row per tenant, each field `{ value, from, url, at }`; `tenant.knowledge_images` holds what a picture is and where its file lies. `saveProfile(db, actor, fields)` is the only writer of the profile and keeps the order of origins: `person` replaces anything; `answer` replaces anything but `person`; `website` and `public` replace only each other. A field a person cleared stays empty. Audit rows and events carry field names and origins, never a value. Procedures: `knowledge.profile.get` and `.update` (feature `knowledge.core`, grant `customize`); `knowledge.items.create` and `.update` take `audience`.
+
+**Extraction.** The handler of `knowledge.extract` is `runKnowledgeExtractIfAllowed` (`extract-gate.ts`): at `off` the page is marked `ai_off`, no model is called and no request is counted, and a website read at `off` ends `ready` with the code `ai_off`. The titles sent as already known are those of public facts only. A proposed fact whose quote overlaps the quote of an internal fact of the same site is not stored, and an internal website fact is left alone.
+
+**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. It reads the audit log from 60 s before the restore point.
+
+**Migrations.** Tenant 4540 (`audience`, `taken_at`, three more origins; the checks `not valid`), 4541 (profile), 4542 (pictures), 4543 (validates the checks of 4540). 4544 is not used and there is no new index.
+
+**The check.** `tools/checks/knowledge-door.mjs`, part of `pnpm check`, fails on a way to the facts beside `readKnowledge`: the reading functions or tables outside the folder (also through a name a `package.json` gives to a file), `searchReader` and `assistantReader` outside their listed files, and a reader defined elsewhere. Exceptions stand with a reason in `tools/checks/knowledge-door-allow.json`; the check's header says what a text check cannot see.
+
+**Old names.** `coreFacts` and `retrieveKnowledge` read as `replyReader`; `lookUpFactsTool` reads as `replyReader` unless its option `reader` names another one with `toModel: true` (another is refused while the tool is built); `knowledge.search` reads as `searchReader`.
+
+**What TKNW2's section above says, as it is now.** `readKnowledge` replaced it: the inbox no longer reads `coreFacts(tenantId)` itself but `readKnowledge` with `replyReader`, `lookUpFactsTool` stands on `readKnowledge` and not on `retrieveKnowledge`, and a module without a model loop calls `readKnowledge` with its own reader, not those two names. The section under "Knowledge base (track TKNW)" likewise: both functions are now thin callers, and `origin` has six values.
+
 ## Dated audit log and outbox (track T11A)
 
 The audit log and the outbox are written by every save, so their tables only grow. Track T11A

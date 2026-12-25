@@ -223,6 +223,12 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 7. After a release, run `pnpm contract:export` on main and commit the three files
    (`contracts/<date>-<build id>.json`, `-admin.json`, `-public.json`). `pnpm check:contract` keeps
    public procedures for 365 days from that export.
+8. (track TWS5) Deploy the job workers before the web apps. An old worker knows neither the audience of a
+   fact nor `ai.sends`: it would send what an administrator has just held back.
+9. (track TWS5) Before a rollback to a build older than TWS5, switch off `knowledge.core` and `knowledge.crawl` for
+   the tenants that have an internal fact or a setting other than `public` (the old extraction runs under
+   `knowledge.crawl` alone), or archive the internal facts: the old code treats every fact as public. Archiving
+   does not help a tenant whose setting is not `public`: the old code does not know the setting.
 
 ## Extend a tenant's grace period
 
@@ -1922,6 +1928,7 @@ Read the source: `knowledge.sources.list` gives `status`, `lastErrorCode`, `last
 | `knowledge_ai_limit` | page | The workspace's daily AI allowance was used up; the page is read again by the next crawl, tomorrow or after the limit is raised. |
 | `knowledge_spend_paused` | page | The workspace's billing stage is `restricted` or `shut`; extraction resumes when it is back to normal, on the next crawl. |
 | `knowledge_extract_failed` | page | The model call failed on its last attempt; try the crawl again, and look at the model adapter's logs if every page fails. |
+| `ai_off` | page and source | No fault: an administrator set "What the AI may be sent" (`ai.sends` of the module `knowledge`) to off, or the stored value is not one of `off`, `public`, `all` and counts as off (log `knowledge.ai_sends.invalid`). The website is read, no model is called; the source stays `ready`. To get facts again, set the setting to `public` or `all`, then press "Read the site now": the marked pages are read and turned into facts. |
 
 `knowledge_crawl_limit` is not a failure: 3 crawls of one site in a UTC day; tell the tenant to wait for the next day. A site that forbids `VanyreBot` in robots.txt has its pages in state `disallowed`; this is correct and is not worked around.
 

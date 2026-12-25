@@ -9640,3 +9640,14 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TWS5S14 (independent review of the track): the check `knowledge-door` follows the names that `exports` and `imports` of the workspace's package.json files give to files (F-4542), since this track itself added such a name (`@erp/server/knowledge/restore`). A file of a test folder that product code loads, and a bundler's alias, stay named in the check's list of what a review has to see: no product file loads a test file today.
 - TWS5S14a: facts are put in order by origin as own (`manual`, `answer`, `import`, `file`), then `website`, then `public` (what a company says itself stands before what others write about it; asked by TWS11, finding TWS11-S05a-1). The SQL takes it from one constant of `read.ts`. `docs/HOWTO.md` "Read the knowledge base" says nothing about order, so it got no sentence.
 - TWS5S15 (chain E, 24 December 2026): the acceptance suites `kpi:k1` (240 s) and `kpi:k2` (100 s) are stopped on their time limits; the time is the keeper's repair on main, and no limit is changed in this track. The step's gate therefore reads K1 and K2 from `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` (same cases, same targets); the two suites are still run, stay recorded as they end and are never called passed. The step was replaced by TWS5S15a (a test that a random id could fail) and TWS5S15b.
+- TWS5S16: a fact is `public` unless it is marked `internal`, the facts that existed before included: they are used in replies to leads today.
+- TWS5S16: members see internal facts, as they saw all facts in `knowledge.search` before.
+- TWS5S16: contact details inside facts are the business's own and are not masked.
+- TWS5S16: both old functions, `coreFacts` and `retrieveKnowledge`, read as `replyReader`, the reader with the least rights, since their callers write to leads through a model.
+- TWS5S16: a reader counts by identity, not by its shape: nothing from a request, a setting or a row can make one.
+- TWS5S16: `withheld` does not depend on the question, so asking many questions tells nothing about the facts left out.
+- TWS5S16: a change to an internal fact does not change the `revision` a public reader gets.
+- TWS5S16: a stored `ai.sends` that is not one of the three words is `off`.
+- TWS5S16: `ai.sends` has no preset: only the tenant decides what leaves it.
+- TWS5S16: beside TSI1, which rewrites `extract.ts`, the track keeps its rule there small: the handler of the job stands in front of it (`extract-gate.ts`), and inside it only public facts are sent or outrank the website, and the quote of an internal fact is not stored again (TWS5S07, TWS5S14).
+- TWS5S16: a tenant restore keeps the stricter side of a fact's audience and of `ai.sends`.

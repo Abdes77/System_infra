@@ -99,6 +99,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:k2 | `pnpm kpi:k2` | fail | 100.1 | reading of `docs/acceptance/suites.json` of 2026-12-24T21:52:10Z, the acceptance of TWS5 (row added by TWS5S16): stopped on the runner's 100 s limit, not passed; run directly with `--gate` right after, 19,584 of 19,584 in 138 s ("Final build, track TWS5") |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
@@ -6144,3 +6145,33 @@ way while it is parsed (section 6k, "Limits for a server"); and nine accepted de
 section of `autobuild/archive/TIMPR/steps/TIMPR-DETAILS.md`). At the closing, before `main` was merged: `pnpm verify`
 exit 0 in 1,210 s (63,327 tests), `pnpm test:e2e` exit 0 in 2,012 s (190 tests), K6 navigation p95 54.8 ms, shell 319.71 kB.
 
+
+## Final build, track TWS5
+
+Track TWS5 (design part 45, section 6) built one way to read the knowledge base, `readKnowledge`, with a closed list of seven readers. **Targets and time limits, plainly:** in the acceptance step the suites `kpi:k1` (240 s) and `kpi:k2` (100 s) were stopped on their time limits and are not passed (run directly right after, `pnpm kpi:k1 --gate` took 339 s with 0 leaks and `pnpm kpi:k2 --gate` 138 s with 100 %); the first run of `kpi:k3` was stopped at 600 s without a reading while it built its data set. The speed target TWS5-SPEED (20 ms p95) was missed at first (21.5 and 22.8 ms, TWS5S12) and read 20.5 ms once more (TWS5S14a); the statements were repaired after the first miss, the second was not reproduced, and the reading of the acceptance is 19.4 ms, met with little room. The full `pnpm verify` took 2,533 s, far over the 1,000 s limit of the accept suite `verify`, which was not run under the runner.
+
+**Built.** Migrations 4540 to 4543 (audience and time of a fact, three origins, the business profile, its pictures; no 4544, no new index); `readKnowledge`, the readers and the setting `ai.sends` (`off`, `public`, `all`); the profile and its procedures `knowledge.profile.get|update`; `audience` on `knowledge.items.create|update`; the old names (`coreFacts`, `retrieveKnowledge`, `lookUpFactsTool`, `knowledge.search`) as thin callers; the gate before the extraction; the repair after a tenant restore; the check `knowledge-door`; the measurements KWS14, KWS15 and TWS5-SPEED. Description: `docs/ARCHITECTURE.md`, "One way to read the knowledge base (track TWS5)"; use: `docs/HOWTO.md`, "Read the knowledge base".
+
+**Readings of TWS5S15b** (24 and 25 December 2026, idle 4-core machine; `docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KWS14 who gets what | 0 (70 cases) | 0 | met |
+| KWS15 what leaves | 0 (27 cases) | 0 | met |
+| TWS5-SPEED | 19.4 ms p95, at most 3 queries | 20 ms | met |
+| K1, direct run | 0 leaks, 3,391 cases; tables 125 of 125, procedures 293 of 293, jobs 65 of 65 | 0 leaks | met; the suite `kpi:k1` not passed |
+| K2, direct run | 19,584 of 19,584 | 100 % | met; the suite `kpi:k2` not passed |
+| K3 (second run) | list 44.3 ms, grouped total 641.7 ms | 300 ms, 1,000 ms | met |
+| K4 | 0 failed of 5,108; jobs 0 lost, 0 twice; 4540 to 4543 applied under load | 0 of at least 5,000 | met |
+| K5 | signup 6.75 s, provisioning 3.23 s | 60 s, 5 s | met; provisioning above `main`'s recorded 1.38 s (one reading) |
+| K6 | navigation p95 70.8 ms, shell 331.46 kB | 150 ms, 350 kB | met; shell 12 kB above `main`'s latest reading, 0.2 kB above the merge base's |
+| K7 | 70 of 70 | 100 % | met |
+| Browser suite | 191 passed in 2,241 s of a 2,400 s limit; no new browser test | pass | met, 159 s left |
+
+**Not verified.** No live model: what leaves was measured on the requests a stand-in caught. No real website. No screen exists (`autobuild/UI_DEFERRED.md`). The readers of TADA and TLFP are not on the branch, so their bodies were not swapped. A text check cannot see a table name put together at run time or the choice of the wrong reader.
+
+**Reviews.** Built on Sonnet: TWS5S01, S04, S06, S10, S11, S14a, S15a, S15b and these documents (S16); on Opus: TWS5S02, S03, S05, S07, S08, S09, S12, S13, S14. TWS5S01 to TWS5S14, TWS5S14a and TWS5S15a were each reviewed by another agent, on Opus at `high` (`autobuild/reports/TWS5S*.review.md`); the reviewer of TWS5S14 opened that step's report before its diff, against its brief, and says so. The whole track was reviewed on Fable at `high` (`autobuild/reports/TWS5-fable.review.md`). TWS5S15b (readings and rows only) had no reviewer of its own: it is in the brief of the review of this document step. Findings F-4540 and F-4541 (medium: the quote of an internal fact could come back as a public fact) and F-4542 and F-4543 (low: a way past the check, a window in the restore) are closed with tests.
+
+**Deviations from the spec.** `extract.ts` and `crawl-job.ts` were changed and `extract-gate.ts` added although TSI1 is not merged (the spec foresaw one call, or a hand-over); the repair after a restore, the order of facts by origin (TWS5S14a) and the order of pictures (logo first, then the largest) were added; migration 4544 is not used; TADA and TLFP were not swapped.
+
+**Open, low** (`autobuild/FINDINGS.md`): a restore to before a website fact existed loses its mark `internal` (TWS5-TWS5S14-3); `knowledge_images.hidden` is not kept by the restore hook, and nothing writes the table yet (TWS5-TWS5S14-4); a `public` fact would outrank the company's own website fact, and none exists yet (TWS5-TWS5S14a-2); `test:e2e` and TWS5-SPEED have little room.

@@ -417,3 +417,13 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rul
 | TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
 
 The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).
+
+### Track TWS5 (one way to read the knowledge base), added by TWS5S16
+
+The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWS5 | TWS5S16 | On the knowledge page, beside each fact: its audience (public, or internal for members only), to see and to change, also when a fact is added | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update` |
+| TWS5 | TWS5S16 | Business profile, field by field (names, legal name, register number, VAT number, address, phone, e-mail, opening hours, languages, colours, logo, social addresses): the value, where it came from (a person, an answer, the website, a public page), its address and time; change and clear; say which fields a save left as they were | `knowledge.profile.get`, `knowledge.profile.update` |
+| TWS5 | TWS5S16 | What goes to the AI, in plain words: facts for everyone (default), internal facts too, or nothing. With nothing: no fact, profile or website text is sent, a website is still read but not turned into facts, automations that need a model get no facts; customers' messages and playbook sections still go. Show the issue when the stored value is not valid | `settings.module.get`, `settings.module.set` (module `knowledge`, key `ai.sends`; `.reset` for the default) |
