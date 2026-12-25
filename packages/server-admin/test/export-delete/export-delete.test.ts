@@ -600,7 +600,6 @@ describe('tenant export and deletion', () => {
     }
   });
 
-
   /** The ids of the tenant's rows in one of the two record tables, in order. */
   const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
     withConn('migrator', TARGET, async (conn) => {
