@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SUPPORTED_FORMATS } from '../../src/components/code-reader/index.ts';
 import { openNativeDetector } from '../../src/components/code-reader/native-detector.ts';
 import { openDetector, WAYS } from '../../src/components/code-reader/open-detector.ts';
+import { openPackageDetector } from '../../src/components/code-reader/package/package-detector.ts';
 import type { CodeDetector, FoundCode } from '../../src/components/code-reader/types.ts';
 import { PretendDetector, PretendFrame, settle } from './pretend-camera.ts';
 
@@ -75,8 +76,8 @@ describe('the reader of the browser', () => {
 });
 
 describe('one way after the other', () => {
-  it('has the reader of the browser as its first way', async () => {
-    expect(WAYS[0]).toBe(openNativeDetector);
+  it('has the reader of the browser first and the package after it', async () => {
+    expect(WAYS).toEqual([openNativeDetector, openPackageDetector]);
   });
 
   it('passes over a way that is not there and one that fails at opening', async () => {

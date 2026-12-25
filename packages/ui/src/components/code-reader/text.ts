@@ -7,7 +7,8 @@ const MAX_SHOWN = 80;
 
 // NUL and lone surrogates (with the `u` flag a whole pair is not \p{Cs}): the database refuses both.
 const UNUSABLE = /[\0\p{Cs}]/u;
-const UNSEEN = /[\p{Cc}\p{Cf}\u2028\u2029]/gu;
+// With what is drawn as nothing though it is no control: fillers, selectors, the empty Braille sign.
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029\u2800]/gu;
 const STAND_IN = '\uFFFD';
 const HALF_AT_END = /\p{Cs}$/u;
 

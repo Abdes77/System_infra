@@ -48,7 +48,7 @@
       "failed": "The camera could not be started. Type the code or choose a picture.",
       "readerFailed": "The reader could not be loaded. Check the connection and try again, or type the code.",
       "noCode": "No code was found in this picture. Try a sharper one, or type the code.",
-      "tooLarge": "This picture is too large. Choose one of at most 20 MB.",
+      "tooLarge": "This picture is too large. Choose a smaller one, of at most 20 MB.",
       "wrongFile": "This file is not a picture that can be read here.",
       "tooLong": "This code is longer than 2,000 characters and cannot be used.",
       "unusable": "This code holds characters that cannot be used."

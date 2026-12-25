@@ -78,7 +78,7 @@ const enter = (text: string) =>
   });
 
 describe('CodeReader, the field to type in', () => {
-  it('ties the label and the hint to the field and shows its two buttons', () => {
+  it('ties the label and the hint to the field and shows its buttons', () => {
     mount();
     expect(host.querySelector('label')?.htmlFor).toBe(field().id);
     expect(host.querySelector('label')?.textContent).toBe('Serial number');
@@ -90,6 +90,7 @@ describe('CodeReader, the field to type in', () => {
     expect([...host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
       texts.use,
       texts.scan,
+      texts.choosePicture,
     ]);
     expect(host.querySelector('form')).toBeNull();
   });

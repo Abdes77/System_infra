@@ -1,16 +1,39 @@
 // The dialog with the picture of the camera. What the camera does is in `camera.ts`, when a code
 // counts is in `confirm.ts`; here are the sentences, the buttons and the order at a found code:
-// first the camera off, then the dialog closed, then the caller.
+// first the camera off, then the dialog closed, then the caller. A chosen picture ends the camera.
 import { useTranslation } from '@erp/i18n';
-import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { XIcon } from 'lucide-react';
+import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button } from '../ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
-import { CodeField, FoundSentence } from './CodeField.tsx';
-import { type Camera, type CameraState, type CameraView, createCamera } from './camera.ts';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../ui/dialog';
+import { CodeField } from './CodeField.tsx';
+import { type Camera, type CameraView, createCamera } from './camera.ts';
 import { createConfirm } from './confirm.ts';
 import { openDetector } from './open-detector.ts';
+import { PictureButton } from './PictureButton.tsx';
+import { usePictureReading } from './picture-reading.ts';
+import { createRefusals } from './refused.ts';
+import { SaidSentence, useSaid } from './said.tsx';
+import { TARGET } from './target.ts';
 import type { CodeFormat, CodeOrigin, FoundCode } from './types.ts';
+
+/** How a chosen picture, or a code of it or of the camera, stands; `CameraState` is the camera's. */
+export type PictureState =
+  | 'readingPicture'
+  | 'noCode'
+  | 'tooLarge'
+  | 'wrongFile'
+  | 'tooLong'
+  | 'unusable'
+  | 'readerFailed';
 
 interface ScanProps {
   open: boolean;
@@ -21,7 +44,7 @@ interface ScanProps {
   onSound(): void;
   onCode(text: string, format: CodeOrigin): void;
   /** Closes the dialog, with the code when one ended it. */
-  onClose(code?: string): void;
+  onClose(code?: string, format?: CodeOrigin): void;
 }
 
 export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void }) {
@@ -31,9 +54,9 @@ export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void
     <Dialog open={scan.open} onOpenChange={(open) => !open && scan.onClose()}>
       <DialogContent
         ref={content}
-        closeLabel={t('close')}
+        showCloseButton={false}
         className="overflow-y-auto"
-        style={{ maxBlockSize: 'calc(100dvh - 2rem)' }}
+        style={dialogStyle()}
         onOpenAutoFocus={(event) => {
           // The dialog itself, not its field: that would open the phone's keyboard over the camera.
           event.preventDefault();
@@ -44,54 +67,101 @@ export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void
           onClosed();
         }}
       >
-        <DialogHeader>
+        <DialogHeader style={{ paddingInline: '2rem' }}>
           <DialogTitle>{t('codeReader.title')}</DialogTitle>
           <DialogDescription>{t('codeReader.aim')}</DialogDescription>
         </DialogHeader>
         <Scan {...scan} />
+        {/* Last, so the field comes first by keyboard. Its own: the dialog's is 16 pixels high. */}
+        <DialogClose asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute end-2"
+            style={{ ...TARGET, minInlineSize: TARGET.minBlockSize, insetBlockStart: '0.5rem' }}
+          >
+            <XIcon />
+            <span className="sr-only">{t('close')}</span>
+          </Button>
+        </DialogClose>
       </DialogContent>
     </Dialog>
   );
 }
 
-const CLOSED: CameraView = { state: 'off', ready: false, torch: null, canChange: false };
-/** The states with the camera's picture; every other one is a sentence. */
-const WITH_PICTURE: ReadonlySet<CameraState> = new Set(['off', 'opening', 'on']);
+/**
+ * At the top of the window, not in its middle: the phone's keyboard covers the lower part, and the
+ * field and the close button must stay in sight. Nothing zooms for who asked for no motion.
+ */
+function dialogStyle(): CSSProperties {
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  return {
+    maxBlockSize: 'calc(100dvh - 2rem)',
+    insetBlockStart: '1rem',
+    ...({ '--tw-translate-y': '0' } as CSSProperties),
+    ...(still ? { animation: 'none' } : {}),
+  };
+}
 
+const CLOSED: CameraView = { state: 'off', ready: false, torch: null, canChange: false };
 /** Drawn on while the dialog fades out, so the camera goes by `open` and not by the unmounting. */
 function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: ScanProps) {
   const { t } = useTranslation('common');
   const video = useRef<HTMLVideoElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const camera = useRef<Camera | null>(null);
+  const buttons = useRef<HTMLDivElement>(null);
+  /** The button that had the focus last. */
+  const held = useRef<Element | null>(null);
   const [view, setView] = useState(CLOSED);
-  const [found, setFound] = useState<{ code: string; count: number } | null>(null);
+  const { said, say, clear, clearFailure } = useSaid();
+  const picture = usePictureReading(formats, (result) => {
+    if (result.ok) take(result.code.text, result.code.format);
+    else say({ problem: result.problem });
+  });
 
   function take(text: string, format: CodeOrigin) {
+    picture.cancel();
     if (format !== 'typed') onSound();
     if (continuous) {
       camera.current?.extend();
-      setFound((last) => ({ code: text, count: (last?.count ?? 0) + 1 }));
+      say({ code: text });
     } else {
       camera.current?.letGo();
       // Closed before the caller hears of the code, so that it may move the focus.
-      flushSync(() => onClose(text));
+      flushSync(() => onClose(text, format));
     }
     onCode(text, format);
   }
 
+  function startCamera() {
+    picture.cancel();
+    camera.current?.start();
+  }
+
   const openReader = useEffectEvent(() => openDetector(formats));
   const takeRead = useEffectEvent((code: FoundCode) => take(code.text, code.format));
+  const sayRead = useEffectEvent(say);
+  const clearSaid = useEffectEvent(clear);
+  const endReading = useEffectEvent(picture.cancel);
 
   // A layout effect: its cleanup runs in the same step in which the dialog closes or goes away.
   useLayoutEffect(() => {
     if (!open || !video.current) return;
     const confirm = createConfirm();
+    const refusals = createRefusals();
     const mine = createCamera({
       video: video.current,
       openDetector: () => openReader(),
       onCodes(codes, at) {
+        const refusal = refusals.judge(codes, at);
         const code = confirm(codes, at);
-        if (!code) return;
+        if (!code) {
+          if (refusal) sayRead({ problem: refusal });
+          return;
+        }
+        refusals.forget();
         try {
           takeRead(code);
         } catch (error) {
@@ -101,22 +171,54 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
       },
       onView(next) {
         setView(next);
-        // The sentence of a new state takes the place of the last code.
-        if (next.state !== 'on') setFound(null);
+        // The sentence of a new state takes the place of the last message.
+        if (next.state !== 'on') clearSaid();
       },
     });
     camera.current = mine;
     mine.start();
     return () => {
+      endReading();
       mine.letGo();
       camera.current = null;
     };
   }, [open]);
 
+  useLayoutEffect(() => {
+    const row = buttons.current;
+    const hold = (event: FocusEvent) => {
+      held.current = event.target as Element;
+    };
+    row?.addEventListener('focusin', hold);
+    return () => row?.removeEventListener('focusin', hold);
+  }, []);
+
+  // A button that goes away takes the focus with it: it goes to the field.
+  useLayoutEffect(() => {
+    const button = held.current;
+    if (!open || !button || button.isConnected) return;
+    held.current = null;
+    const at = document.activeElement;
+    if (!at || at === document.body || at === button) field.current?.focus();
+  });
+
   const { state } = view;
-  const withPicture = WITH_PICTURE.has(state);
+  // A camera that is off has `again` and no empty box; while the dialog fades it stays as it was.
+  const off = open && state === 'off';
+  const withPicture = !off && (state === 'off' || state === 'opening' || state === 'on');
   return (
     <>
+      <div className="grid gap-2">
+        <CodeField
+          label={label}
+          inputRef={field}
+          onRefused={() => {
+            picture.cancel();
+            clear();
+          }}
+          onTake={(text) => take(text, 'typed')}
+        />
+      </div>
       <div
         aria-hidden="true"
         data-slot="code-reader-picture"
@@ -145,38 +247,45 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
         )}
       </div>
       <p role="status" className="text-sm">
-        {found ? (
-          <FoundSentence key={found.count} code={found.code} />
-        ) : (
-          <StateSentence {...view} />
-        )}
+        {said ? <SaidSentence key={said.count} said={said} /> : <StateSentence {...view} />}
       </p>
-      <div className="grid gap-2">
-        <CodeField
-          label={label}
-          onRefused={() => setFound(null)}
-          onTake={(text) => take(text, 'typed')}
-        />
-      </div>
-      <div className="flex flex-wrap gap-2">
+      <div ref={buttons} className="flex flex-wrap gap-2">
         {view.torch !== null && (
           <Button
             type="button"
             variant="outline"
+            style={TARGET}
             onClick={() => camera.current?.setTorch(!view.torch)}
           >
             {t(view.torch ? 'codeReader.torchOff' : 'codeReader.torchOn')}
           </Button>
         )}
         {view.canChange && (
-          <Button type="button" variant="outline" onClick={() => camera.current?.change()}>
+          <Button
+            type="button"
+            variant="outline"
+            style={TARGET}
+            onClick={() => camera.current?.change()}
+          >
             {t('codeReader.changeCamera')}
           </Button>
         )}
-        {!withPicture && state !== 'noCamera' && (
-          <Button type="button" onClick={() => camera.current?.start()}>
+        {(off || (!withPicture && state !== 'noCamera')) && (
+          <Button type="button" style={TARGET} onClick={startCamera}>
             {t('codeReader.again')}
           </Button>
+        )}
+        {state !== 'readerFailed' && (
+          <PictureButton
+            onPress={() => {
+              camera.current?.letGo();
+              clearFailure();
+            }}
+            onFile={(file) => {
+              say({ problem: 'readingPicture' });
+              picture.read(file);
+            }}
+          />
         )}
       </div>
     </>

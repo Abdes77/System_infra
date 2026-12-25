@@ -1,9 +1,17 @@
 // The field to type a code in, which a hand scanner uses too: beside the button and in the dialog.
 import { useTranslation } from '@erp/i18n';
-import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import {
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type RefObject,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { TARGET } from './target.ts';
 import { acceptCode, shownCode } from './text.ts';
 
 /** Stands for the code in the sentence of the catalog, so the code itself never goes through i18next. */
@@ -20,7 +28,7 @@ export function FoundSentence({ code }: { code: string }) {
   return (
     <span>
       {before}
-      <bdi dir="ltr" className="break-all">
+      <bdi dir="ltr" className="break-all whitespace-pre-wrap">
         {shownCode(code)}
       </bdi>
       {after}
@@ -32,12 +40,15 @@ export interface CodeFieldProps {
   label: string;
   onTake(text: string): void;
   onRefused(): void;
+  /** The input, for who moves the focus there. */
+  inputRef?: RefObject<HTMLInputElement | null>;
 }
 
-export function CodeField({ label, onTake, onRefused }: CodeFieldProps) {
+export function CodeField({ label, onTake, onRefused, inputRef }: CodeFieldProps) {
   const { t } = useTranslation('common');
   const id = useId();
-  const field = useRef<HTMLInputElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const field = inputRef ?? own;
   const [refused, setRefused] = useState<'too_long' | 'unusable' | null>(null);
 
   /** Reads the field itself, not a state: a hand scanner is faster than the drawing. */
@@ -61,11 +72,37 @@ export function CodeField({ label, onTake, onRefused }: CodeFieldProps) {
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    // A hand scanner may send U+001D, which separates the fields of a GS1 code, as Ctrl+]. With
+    // Alt it is how a German keyboard types "]".
+    if (
+      event.key === ']' &&
+      event.ctrlKey &&
+      !event.altKey &&
+      !event.metaKey &&
+      !inComposition(event.nativeEvent)
+    ) {
+      event.preventDefault();
+      const input = event.currentTarget;
+      const end = input.value.length;
+      input.setRangeText('\u001D', input.selectionStart ?? end, input.selectionEnd ?? end, 'end');
+      // It sends no `input` event, so the refusal is taken away here.
+      setRefused(null);
+      return;
+    }
     if (event.key !== 'Enter' || inComposition(event.nativeEvent)) return;
     // A form around the reader is not sent by the Enter of a scanner.
     event.preventDefault();
     event.stopPropagation();
     takeTyped();
+  }
+
+  /** A one-line field would join the lines of a pasted text, which makes another code. */
+  function onPaste(event: ClipboardEvent<HTMLInputElement>) {
+    const lines = event.clipboardData.getData('text').replace(/^[\r\n]+|[\r\n]+$/g, '');
+    if (!/[\r\n]/.test(lines)) return;
+    event.preventDefault();
+    setRefused('unusable');
+    onRefused();
   }
 
   return (
@@ -74,6 +111,7 @@ export function CodeField({ label, onTake, onRefused }: CodeFieldProps) {
       <div className="flex gap-2">
         <Input
           ref={field}
+          style={TARGET}
           id={id}
           type="text"
           // In an Arabic page "123-ABC" would otherwise be drawn as "ABC-123", another code.
@@ -86,8 +124,9 @@ export function CodeField({ label, onTake, onRefused }: CodeFieldProps) {
           aria-describedby={refused ? `${id}-hint ${id}-refused` : `${id}-hint`}
           onChange={() => setRefused(null)}
           onKeyDown={onKeyDown}
+          onPaste={onPaste}
         />
-        <Button type="button" variant="outline" onClick={takeTyped}>
+        <Button type="button" variant="outline" style={TARGET} onClick={takeTyped}>
           {t('codeReader.use')}
         </Button>
       </div>

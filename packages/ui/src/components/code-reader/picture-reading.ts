@@ -1,0 +1,86 @@
+// The reading of a chosen picture, one at a time. What ends it (closing, unmounting, another
+// picture, the camera, a typed code) takes its token away: a late answer goes nowhere.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { openDetector } from './open-detector.ts';
+import { readPicture } from './picture.ts';
+import { refusalOf } from './refused.ts';
+import type { PictureState } from './ScanDialog.tsx';
+import { acceptCode } from './text.ts';
+import type { CodeDetector, CodeFormat, FoundCode } from './types.ts';
+
+export type PictureAnswer =
+  | { ok: true; code: FoundCode }
+  | { ok: false; problem: Exclude<PictureState, 'readingPicture'> };
+
+interface Run {
+  detector?: CodeDetector;
+}
+
+async function answerOf(file: Blob, detector: CodeDetector): Promise<PictureAnswer> {
+  const read = await readPicture(file, detector);
+  if (!read.ok) return { ok: false, problem: read.reason };
+  const judged = acceptCode(read.code.text);
+  if (judged.ok) return { ok: true, code: read.code };
+  return { ok: false, problem: refusalOf(judged.reason) ?? 'noCode' };
+}
+
+function createReading() {
+  let run: Run | null = null;
+
+  function cancel() {
+    const last = run;
+    run = null;
+    last?.detector?.close();
+  }
+
+  async function read(
+    file: Blob,
+    formats: readonly CodeFormat[],
+    answer: (result: PictureAnswer) => void,
+  ) {
+    cancel();
+    const mine: Run = {};
+    run = mine;
+    let result: PictureAnswer;
+    try {
+      const detector = await openDetector(formats);
+      // It gave no handle before now: one that is not wanted any more is closed here.
+      if (run !== mine) {
+        detector.close();
+        return;
+      }
+      mine.detector = detector;
+      result = await answerOf(file, detector);
+    } catch {
+      // The reader itself failed, which is not "no code".
+      result = { ok: false, problem: 'readerFailed' };
+    }
+    if (run !== mine) return;
+    cancel();
+    try {
+      answer(result);
+    } catch (error) {
+      // The caller's own exception, reported as one from the field is.
+      reportError(error);
+    }
+  }
+
+  return { read, cancel };
+}
+
+/** `answer` is the one of the last drawing. Unmounting ends the reading. */
+export function usePictureReading(
+  formats: readonly CodeFormat[],
+  answer: (result: PictureAnswer) => void,
+) {
+  const [reading] = useState(createReading);
+  const latest = useRef(answer);
+  useEffect(() => {
+    latest.current = answer;
+  });
+  useLayoutEffect(() => reading.cancel, [reading]);
+  return {
+    cancel: reading.cancel,
+    read: (file: Blob) => void reading.read(file, formats, (result) => latest.current(result)),
+  };
+}

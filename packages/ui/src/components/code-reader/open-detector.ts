@@ -1,10 +1,11 @@
 // The ways of reading, one after the other. A way that is there can still fail at its first frame
 // (Chrome without its shape detection service): that is a problem of the way, not "no code".
 import { openNativeDetector } from './native-detector.ts';
+import { openPackageDetector } from './package/package-detector.ts';
 import type { CodeDetector, CodeFormat, OpenDetector } from './types.ts';
 
 /** In the order they are tried. */
-export const WAYS: readonly OpenDetector[] = [openNativeDetector];
+export const WAYS: readonly OpenDetector[] = [openNativeDetector, openPackageDetector];
 
 /**
  * Opens the first way that works. When its `detect` rejects, the next way gets the same frame; when

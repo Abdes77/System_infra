@@ -177,7 +177,9 @@ describe('the dialog with the camera', () => {
     expect(buttons().map((one) => one.textContent)).toEqual([
       texts.use,
       texts.scan,
+      texts.choosePicture,
       texts.use,
+      texts.choosePicture,
       catalog.common.close,
     ]);
   });
