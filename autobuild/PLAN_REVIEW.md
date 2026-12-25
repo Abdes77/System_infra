@@ -165,3 +165,10 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | The live tool's function could not see `--yes` | S13: `args`, and no default for `send` |
 | Hiding the account's own comment at Instagram proves nothing | S13: at Facebook alone |
 | The check script did not run from the archive | `root` by git; S15 names the test instead |
+
+| Two readers of S08 as built, 25 December 2026: each point run again on the code | New step S08c, opus at high, before S09 to S11, which build on these files |
+| A removal answered -2/2207020 was booked as done; a visitor's copy could pass for ours | S08c, rules 1 and 2 (`from{id}`, documented for the feed); S14: two planted faults |
+| 400 kB of marks in a caption: 16 s; 1 MiB of small values: 0.6 s | S08c, rules 3 and 4; prototype: 35 ms and 20 ms |
+| What counts as found, *send it again*, an old container: 60,000 simulated histories, doubled by a person's press 108, with one more look 60, and none while it cannot be read 15 | S08c: six lines for TPO2; S12, S14, S15 name them |
+| `keptUntil` drops nothing: not for pictures at Facebook, which nobody can ask about | S08c: they are uploaded anew |
+| S08c, S10 and S11 against the guard of S08b as built: two old tests of the guard would fail on the new lists | S10 and S11 name the tests and what may change; floors for the guard's tests |
