@@ -11241,3 +11241,100 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Large record types: the staff side (track TS10S)
+
+Staff see the moves of very large record types to their own table, set the switching rule and ask
+for a move through the admin API group `recordTypeMoves` (design `docs/design/part-33.md` 2.13 and
+4.2; contract `packages/api-contract-admin/src/record-type-moves.ts`; handlers
+`packages/server-admin/src/procedures/record-type-moves.ts` over `src/record-type-moves/`). There is
+no page yet (track TUI20). Staff only write requests: no procedure opens a tenant database, and the
+tenant's job, which track TS10B builds, answers a request. The tables and functions are those of
+`## Generated tables (track TS10A)`.
+
+### The seven procedures
+
+`recordTypeMoves.read` is held by `owner` and `support`, `recordTypeMoves.manage` by `owner` alone.
+Without the permission a call is refused with 403.
+
+| Procedure | Permission | Input | Output | Refusals |
+| --- | --- | --- | --- | --- |
+| `recordTypeMoves.list` | read | `states?` (1 to 12), `tenantId?`, `cursor?`, `limit?` (1 to 200, default 50) | `{ items, next }`, last changed first | `VALIDATION` for a malformed id or cursor |
+| `recordTypeMoves.settings` | read | none | `autoSwitch`, `quietFrom`, `quietTo`, `maxTablesPerDatabase`, `updatedAt`, `updatedBy` | none of its own |
+| `recordTypeMoves.settingsSet` | manage | `autoSwitch`, `quietFrom` and `quietTo` (0 to 23), `maxTablesPerDatabase` (1 to 1000) | the settings | `VALIDATION` outside the bounds |
+| `recordTypeMoves.prepare` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.confirm` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.cancel` | manage | `tenantId`, `typeId` | the item | the three below |
+| `recordTypeMoves.retry` | manage | `tenantId`, `typeId` | the item | the three below |
+
+The four requests refuse a malformed id (`VALIDATION`), a tenant that does not exist or is not
+active (`NOT_FOUND`) and a state that does not allow the request (`VALIDATION`, path `state`, code
+`invalid_state`). `confirm`, `cancel` and `retry` for a type with no row are `invalid_state`.
+
+An item holds `tenantId`, `tenantName`, `typeId`, `typeKey`, `state`, `liveCount`, `countedAt`,
+`copied`, `total`, `ddlPending`, `lastError` (a code and ids only), `windowMs`, `movedAt`,
+`cleanedAt`, `requestedAt`, `confirmedAt`, `cancelRequestedAt`, `retryRequestedAt` and `updatedAt`.
+`cancelRequestedAt` and `retryRequestedAt` differ from design 4.2: a cancel waits while
+`cancelRequestedAt` is set and the state still allows a cancel; `retryRequestedAt` is only the time
+of the last click and stays after a second failure.
+
+### The four requests
+
+| Request | Allowed in | Writes | Also clears |
+| --- | --- | --- | --- |
+| `prepare` | no row, `cancelled`, `reverted` | state `requested`, `requested_at`, `requested_by` | time and staff id of confirm, cancel and retry |
+| `confirm` | `ready` | `confirmed_at`, `confirmed_by` | nothing |
+| `cancel` | `requested`, `flagged`, `planned`, `created`, `copying`, `ready`, `failed` | `cancel_requested_at`, `cancel_requested_by` | nothing |
+| `retry` | `failed` | `retry_requested_at`, `retry_requested_by` | time and staff id of the confirm |
+
+- Each request is one statement that carries both conditions, the state and the active workspace.
+  The tenant row is taken `for share`, so a closing that runs at the same moment is waited for and
+  seen. A read after a refused write only chooses between `NOT_FOUND` and `invalid_state`.
+- Only `prepare` writes `state`. Because a `retry` leads to a new `ready`, and `prepare` starts a
+  new round, both need a new confirmation.
+- A cancel wins over a later confirm or retry: neither clears it, and the job (TS10B) acts on the
+  cancel first. To go on, wait for `cancelled` and `prepare` again. A cancel that comes once the
+  switch has begun does not stop it; the row ends `moved`.
+- A workspace that is closed refuses all four. A request made before it was closed stays, and is
+  acted on if the workspace is opened again.
+- A request in a workspace that is not in the split record layout (`recordStorage.tenant`,
+  `records` is not `split`) stays `requested` without an error until it is; it can be cancelled.
+- The times of the requests and of the settings come from `clock_timestamp()`, so a write that
+  waited for a lock is not stamped earlier than what it waited for.
+- The five changes set `lock_timeout` to 3 s: a row held by a report, or a tenant row being
+  changed, ends the call in an error with nothing written, and the platform pool is not held up.
+
+### The settings
+
+Automatic switch off, quiet hours 2 to 5 UTC, at most 200 generated tables per database, until
+staff change them. Quiet hours run from the start hour up to, not including, the end hour, also
+across midnight; the same start and end mean "never switch", not "all day", even with the automatic
+switch on. A staff confirm does not wait for quiet hours. The switching itself is TS10B's.
+
+`tablesInDatabase` of `platform_api.record_type_moves_for` counts reported rows, not tables (states
+`created` to `reverted`, `failed` and `cancelled` included, so also a refused request). It is never
+shown to staff as the number of tables: `pnpm db:typemoves status` gives that number, and the jobs
+of TS10B hold the cap against the real tables.
+
+### Audit, paging, privileges
+
+- Each of the five changes leaves a `platform.staff_audit` row in its own transaction, action
+  `recordTypeMoves.<name>`, so a refused or failed one leaves neither. The target of a request is
+  `tenant:<id>` in lower case (`detail.input` keeps both ids as sent); of `settingsSet` it is
+  `record_type_move_settings`. `list` and `settings` are read-only procedures.
+- The list is a keyset on `(updated_at desc, tenant_id, type_id)`. The cursor is base64url JSON of
+  the last row's `updated_at` to the microsecond and its two ids; anything else is refused before a
+  query. Every report sets `updatedAt`, so rows move while the list is paged.
+- `erp_admin` reads and writes both platform tables through the default privileges of migration
+  `0001`; `erp_client` has none.
+- Migration `3310_record_type_moves_staff_permissions.sql` adds `recordTypeMoves.read` to the
+  `support` role. Staff roles are rows and the seed never changes a row that exists, so only a
+  migration reaches an existing database.
+
+### What TS10B's job must do
+
+It reads the requests through `platform_api.record_type_moves_for` and acts on one newer than the
+state it answers. For a cancelled row in `requested` or `flagged`, and for a request it refuses, it
+must report state `cancelled` (with `lastError` where there is one) even when the type has no
+placement: staff requests never write `state` except `prepare`, so without that report the row
+stays as it is for ever.

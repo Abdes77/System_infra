@@ -952,3 +952,17 @@ name differs, the step uses the merged name and keeps the behaviour described he
 - **5.2 and 9 (TS10S), 22 December 2026**: K2 does not run the staff matrix, so the rows are
   `packages/permissions/test/matrix/part-33.test.ts`; and `support` gets `recordTypeMoves.read` through the
   additive platform migration `3310`, since staff roles are rows (`docs/HOWTO.md`, "Add a staff permission").
+
+- **2.13, 3.1 and 4.2 (TS10S as built), 25 December 2026**: quiet hours are UTC, start included,
+  end not, also across midnight; the same start and end mean "never switch"; a staff confirm does
+  not wait for them. In a workspace whose `recordStorage.tenant` has `records` other than `split` a
+  request stays `requested` without an error; it can be cancelled. `tablesInDatabase` counts
+  reported rows (`created` to `reverted`), not tables: never shown to staff as a number of tables;
+  `pnpm db:typemoves status` gives it, and TS10B's jobs hold the cap against the real tables. A
+  cancel wins over a later confirm or retry (the job acts on it first; then wait for `cancelled`
+  and `prepare` again); after the switch has begun it does nothing. `prepare` clears the old
+  confirm, cancel and retry, `retry` the confirmation. All four requests answer `NOT_FOUND` for a
+  workspace that is not active; an earlier request stays and is acted on if it is opened again.
+  The item adds `cancelRequestedAt` (a cancel waits while it is set and the state allows one) and
+  `retryRequestedAt` (only the last click; stays after a second failure). `confirm`, `cancel` or
+  `retry` without a row is `invalid_state`.

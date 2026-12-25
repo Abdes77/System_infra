@@ -6963,6 +6963,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TS10SS05: the audit target of a request is `tenant:<id>` with the id as stored (lower case), because the log is searched by target; `detail.input` keeps the ids as they were sent. The target of `settingsSet` is `record_type_move_settings`.
 - TS10SS05: two staff members who confirm one after the other while the state is `ready` both succeed, each with an audit row, and the time and id of the last one stay (design 4.2: "only in `ready`"). The same holds for `cancel` and `retry`.
 - TS10SS06: K1 and K2 at 40 more matrix cases, on a 4-CPU machine with nothing beside them: `kpi:k1` in `accept:run` was stopped at 240 s of 240 (limit), then `pnpm kpi:k1 --gate` to its end took 260 s of the 240 s limit with 0 leaks in 3843 cases: missed on time, complete run passed (board orders 327 and 402). `kpi:k2` is at the edge of its limit: it passed in `accept:run` in 90.6 s of 100 (builder) and 98.3 s (review), and was stopped at 100 s in the gate's run between them, whose complete run then passed: 100 % of 23870 cases each time, missed on time, complete run passed. The review read `kpi:k1` the same way: stopped at 240 s, complete run 282 s, 0 leaks in 3843 cases. No limit or check changed; the K1 and K2 entries of `docs/acceptance/suites.json` stay as the last run wrote them.
+- TS10SS08: these lines stand at the end of the track's section as the brief asks, not at the end of the file, where the TS10SS07 lines are.
+- TS10SS08: finding `TS10S-05-1` is not repaired, so the RUNBOOK tells staff to look at the list after a 503.
 
 ## Final build, track T21C
 

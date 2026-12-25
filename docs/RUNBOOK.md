@@ -3271,3 +3271,76 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Large record types: prepare, confirm, cancel, retry (track TS10S)
+
+A very large record type can be moved to a table of its own. Staff handle this through the admin
+API (`recordTypeMoves.*`, `docs/ARCHITECTURE.md`, "Large record types: the staff side"); there is no
+page yet. **A request is only recorded until the jobs of track TS10B are in place.** Afterwards it
+starts within about 10 minutes (the refusal of an unknown or small type can take an hour). What the
+rows do after a click, described below, is those jobs' work.
+
+**Who.** `owner` and `support` can look (`recordTypeMoves.list`, `recordTypeMoves.settings`). Only
+`owner` can change anything. A change without the permission is refused with 403.
+
+**See what is flagged.** `recordTypeMoves.list`, with `states: ["flagged"]`, `["ready"]`,
+`["failed"]` or a `tenantId`. It shows at most 50 rows a page (up to 200 with `limit`), last changed
+first; pass `next` back as `cursor`. The list moves while you page it, because every report sets
+`updatedAt`, so filter by state or workspace.
+
+**Ask for and steer a move.** Each takes `{ tenantId, typeId }`.
+
+- `recordTypeMoves.prepare`: asks for the move of one type. Allowed when the type has no row, or
+  its row is `cancelled` or `reverted`. The table itself is made by the generated migrations, which
+  run every hour.
+- `recordTypeMoves.confirm`: in `ready`, switches the type. It does not wait for quiet hours.
+- `recordTypeMoves.cancel`: stops a move that has not switched.
+- `recordTypeMoves.retry`: tries a `failed` move again. The type has to be confirmed again when it
+  is `ready`.
+
+A wrong state answers `invalid_state` (also `confirm`, `cancel` or `retry` for a type with no row).
+
+**What you see, and what to do.**
+
+- *The row did not change after your click.* The job answers later. After a request the row also
+  shows the old `lastError` and counts until the next report.
+- *A cancel is waiting* (`cancelRequestedAt` set, state still one that allows a cancel). The cancel
+  wins: a later confirm or retry does not undo it. Wait for `cancelled`, then `prepare` again.
+- *You cancelled and the row ends `moved`.* The switch had already begun; a cancel cannot stop it.
+- *`retryRequestedAt` is set on a row that is `failed` again.* It is only the time of the last
+  click. Fix the cause and click `retry` again.
+- *After `prepare` or `retry`, `confirmedAt` is empty.* The old confirmation no longer counts;
+  confirm again when the row is `ready`. `prepare` also clears the old cancel and retry.
+- *A row stays `requested` with no error.* The workspace is not in the split record layout yet
+  (`recordStorage.tenant`, `records` is not `split`; see `pnpm db:storage status`). It waits until
+  it is, or `cancel` it.
+- *`NOT_FOUND`.* The workspace does not exist or is not active. All four requests are refused. A
+  request made before it was closed stays, and is acted on if the workspace is opened again.
+- *An error after about 3 seconds.* The row was held by a report, or the workspace was being
+  changed. Nothing was changed: click again.
+- *A 503 ("try again").* Look at the list first: the change may have been made (finding
+  `TS10S-05-1` in `autobuild/FINDINGS.md`).
+
+**`lastError` codes.**
+
+| Code | What it means | What to do |
+| --- | --- | --- |
+| `value_not_castable` | A value of the record and field named does not fit its column; nothing was changed or dropped | Have that value corrected in the workspace, then `retry` |
+| `check_failed` | The copy could not be made to match (full check, or a third abandoned switch) | `retry`; if it fails again, a developer has to look at the job's log |
+| `index_failed` | An index build failed three times; the table works without the index | `docs/RUNBOOK.md`, "Generated tables of large record types", "An index request is `failed`" |
+| `table_cap` | The database already holds the most generated tables allowed; the row stays `flagged` | Raise `maxTablesPerDatabase` with `recordTypeMoves.settingsSet` |
+| `too_small` | A staff request for a type with fewer than 25,000 records | Nothing; `prepare` again when it has grown |
+| `unknown_type` | The workspace has no such type | Check the type id and `prepare` again |
+
+**The settings** (`recordTypeMoves.settings`, changed with `recordTypeMoves.settingsSet`, all four
+values together).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `autoSwitch` | off | A `ready` type switches by itself in the quiet hours, without a confirm |
+| `quietFrom`, `quietTo` | 2 and 5 | Hours in **UTC**, from the start hour up to, not including, the end hour, also across midnight. The same start and end mean **never switch**, not all day |
+| `maxTablesPerDatabase` | 200 | Most generated tables per database (1 to 1000) |
+
+For the number of generated tables use `pnpm db:typemoves status`. The `tablesInDatabase` that
+`platform_api.record_type_moves_for` returns counts reported rows, refused requests included, not
+tables.
