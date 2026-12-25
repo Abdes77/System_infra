@@ -6614,7 +6614,7 @@ Built:
   It is null too for everything but an incoming e-mail whose sender was judged.
 - Reading ahead on a hovered menu entry (`BlockDefinition.ahead`).
 
-Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/reports/TUI17S20a.md`):
+Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/archive/TUI17/reports/TUI17S20a.md`):
 
 | Measure | Reading | Verdict |
 | --- | --- | --- |
@@ -6622,7 +6622,7 @@ Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `aut
 | K1, time (limit 240 s in the runner) | stopped at 240, 240.1 and 240.1 s; without the cut 324, 243, 264 and 277 s; main alone 252 s | **not met on time** |
 | K2 (limit 100 s) | 100 % (22,543 of 22,543); stopped twice at 100.1 s, then passed in 83.1 s; without the cut 117 and 88 s; main alone 98 s | met, close to its limit |
 | K6 | navigation p95 85 ms; shell 321.99 kB gzip (at most 323.62) | met |
-| K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/reports/TUI17S19b.md`) | repaired |
+| K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/archive/TUI17/reports/TUI17S19b.md`) | repaired |
 | K6, a hovered page in TUI17S20a | p95 59.3 ms | met |
 | KU17.1 (reads a minute, without and with the feed) | list 2 and 1, one lead 2 and 1, meetings 2 and 1, 0 in a hidden tab | met |
 | KU17.2 (doubled messages) | 0 in 200 sends with a lost answer, 0 in 200 answered 500 after the effect | met |
