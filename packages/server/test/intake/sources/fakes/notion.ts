@@ -14,8 +14,11 @@ const HOST = 'api.notion.com';
 const VERSION = '2026-12-01';
 export const NOTION_TOKEN = 'notion-token-planted-4e8b1c77d2a94f06b3';
 
-/** How many links or people a row holds before the vendor cuts. */
+/** How many links or people, or mentions in a text, a row holds before the vendor cuts. */
 const ROW_CUT = 25;
+
+/** How many properties one query may name; the vendor says it of the same parameter of a page. */
+const MOST_NAMED = 100;
 
 // ---------- the form of the data ----------
 
@@ -542,6 +545,7 @@ function filterOf(value: unknown, depth = 0): Filter {
     const word = 'and' in value ? 'and' : 'or';
     const list = only(value, [word], 'filter')[word];
     if (!Array.isArray(list)) return invalid(`filter.${word} should be an array`);
+    if (list.length === 0) return invalid(`filter.${word} should not be empty`);
     if (depth >= 2) return invalid('filters nest two levels deep at most');
     const parts = list.map((part) => filterOf(part, depth + 1));
     return word === 'and'
@@ -591,7 +595,7 @@ interface Query {
 function queryBody(body: unknown): Query {
   const names = ['sorts', 'filter', 'start_cursor', 'page_size', 'archive_status', 'result_type'];
   const given = only(body, names, 'body');
-  const sorts = given.sorts ?? [];
+  const sorts = given.sorts === undefined ? [] : given.sorts;
   if (!Array.isArray(sorts)) return invalid('sorts should be an array');
   return {
     sorts: sorts.map((sort) => {
@@ -711,6 +715,14 @@ const emptyOf = (type: string): Json => {
   return null;
 };
 
+/** The member of the schema of a column that was just given this type; left out: `{}`. */
+const NEW_CONFIG: Record<string, JsonObject> = {
+  select: { options: [] },
+  multi_select: { options: [] },
+  status: { options: [], groups: [] },
+  number: { format: 'number' },
+};
+
 const LISTED = ['title', 'rich_text', 'people', 'relation', 'rollup'];
 
 interface Row {
@@ -754,6 +766,8 @@ function notionWorld(
     rows: [],
   }));
   const cursors = new Map<string, { scope: string; key: Key }>();
+  /** By cursor of a query: whether its ties go by the property list, whatever is set later. */
+  const tied = new Map<string, boolean>();
   let generation = 0;
   let made = 0;
 
@@ -832,6 +846,16 @@ function notionWorld(
   };
   const visible = (table: Table) => table.columns.filter((column) => !hidden(column));
 
+  /** A text without its mentions past the cut; nothing in the row says that some are gone. */
+  function withFewMentions(pieces: readonly JsonObject[]): JsonObject[] {
+    let mentions = 0;
+    return pieces.filter((piece) => {
+      if (piece.type !== 'mention') return true;
+      mentions += 1;
+      return mentions <= ROW_CUT;
+    });
+  }
+
   function valueIn(row: Row, column: FakeColumn): JsonObject {
     const value = row.values.has(column.id)
       ? (row.values.get(column.id) as Json)
@@ -840,6 +864,9 @@ function notionWorld(
     if (column.type === 'relation') {
       const all = value as Json[];
       return { ...head, relation: all.slice(0, ROW_CUT), has_more: all.length > ROW_CUT };
+    }
+    if (column.type === 'title' || column.type === 'rich_text') {
+      return { ...head, [column.type]: withFewMentions(value as JsonObject[]) };
     }
     if (column.type === 'people') return { ...head, people: (value as Json[]).slice(0, ROW_CUT) };
     return { ...head, [column.type]: value };
@@ -947,10 +974,14 @@ function notionWorld(
 
   async function query(table: Table, named: string[], body: unknown): Promise<TestReply> {
     const q = queryBody(body);
+    if (named.length > MOST_NAMED) return invalid('filter_properties names too many properties');
     const chosen = new Set<FakeColumn>();
+    const known = visible(table);
     for (const raw of named) {
       const name = decoded(raw);
-      const column = visible(table).find((c) => decoded(c.id) === name || c.name === name);
+      // An id goes before a name: a column may be called as another one's id.
+      const column =
+        known.find((c) => decoded(c.id) === name) ?? known.find((c) => c.name === name);
       if (column !== undefined) chosen.add(column);
       else if (!(settings.deletedNamed === 'left_out' && table.deleted.has(name))) {
         return invalid(`Could not find property with name or id: ${name}`);
@@ -959,7 +990,7 @@ function notionWorld(
     const columns =
       named.length === 0
         ? table.columns.filter((c) => c.type === 'title')
-        : visible(table).filter((c) => chosen.has(c));
+        : known.filter((c) => chosen.has(c));
     if (settings.unavailableOver !== null && q.size > settings.unavailableOver) {
       throw new Refusal(503, 'service_unavailable', 'The query took too long', {
         retry_guidance: 'Retry with backoff and a smaller page_size.',
@@ -968,7 +999,8 @@ function notionWorld(
     if (settings.msPerRow > 0) {
       await new Promise((resolve) => setTimeout(resolve, settings.msPerRow * q.size));
     }
-    const tie = settings.tiesByProperties ? `${named.join('&')}/` : '';
+    const byProperties = tied.get(q.cursor ?? '') ?? settings.tiesByProperties;
+    const tie = byProperties ? `${named.join('&')}/` : '';
     const entries: Entry<Row>[] = [];
     for (const row of table.rows) {
       if (row.trashed || q.result === 'data_source') continue;
@@ -996,6 +1028,7 @@ function notionWorld(
     ]);
     const kept = entries.slice(0, settings.queryLimit);
     const { results, next } = paginate(kept, scope, q.cursor, q.size);
+    if (next !== null) tied.set(next, byProperties);
     const incomplete = capped && !(settings.incompleteOnLastPage && next !== null);
     const status: JsonObject | null = incomplete
       ? { type: 'incomplete', incomplete_reason: 'query_result_limit_reached' }
@@ -1104,6 +1137,9 @@ function notionWorld(
         : invalid('the path holds no id');
     const post = (): Json => {
       if (req.method !== 'POST') return invalid(`${req.method} is not a method of this path`);
+      if (!/^application\/json(;|$)/.test(req.headers['content-type'] ?? '')) {
+        return invalid('the Content-Type of a body should be application/json');
+      }
       const body = parsed(req.body);
       if (!body.ok) throw new Refusal(400, 'invalid_json', 'The body is not JSON');
       return body.value;
@@ -1275,7 +1311,7 @@ function notionWorld(
     retype(table, column, type) {
       const found = columnOf(tableOf(table), column);
       found.type = type;
-      found.config = type === 'select' || type === 'multi_select' ? { options: [] } : {};
+      found.config = structuredClone(NEW_CONFIG[type] ?? {});
       for (const row of tableOf(table).rows) row.values.delete(found.id);
     },
     deleteColumn(table, column) {
@@ -1347,6 +1383,16 @@ function objectOf(table: FakeTable): FakeObject {
 }
 
 const QUERY_PATH = /^\/v1\/data_sources\/[^/]+\/query$/;
+
+/** The paths of the GETs; the POSTs are in `posts`, and a GET there reads nothing. */
+const UUID = '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const GETS = [
+  `databases/${UUID}`,
+  `data_sources/${UUID}`,
+  `pages/${UUID}/properties/[^/]+`,
+  'users',
+  'users/me',
+].map((path) => new RegExp(`^/v1/${path}$`));
 
 /** A page as the kit changes it: `id` and the title's `text` at the top. */
 function edited(page: JsonObject, change: (row: JsonObject) => JsonObject): JsonObject {
@@ -1435,15 +1481,7 @@ export function makeNotionFake(options: NotionOptions = {}): NotionFake {
       import_values: [{ page, property: first.columns[0]?.id ?? 'title', cursor: 'abc' }],
       import_users: [{ cursor: 'abc' }],
     },
-    paths: [
-      /^\/v1\/search$/,
-      /^\/v1\/databases\/[^/]+$/,
-      /^\/v1\/data_sources\/[^/]+$/,
-      /^\/v1\/data_sources\/[^/]+\/query$/,
-      /^\/v1\/pages\/[^/]+\/properties\/[^/]+$/,
-      /^\/v1\/users$/,
-      /^\/v1\/users\/me$/,
-    ],
+    paths: GETS,
     posts: [
       { path: '/v1/search', allows: allows(searchBody) },
       ...tables.map((table) => ({

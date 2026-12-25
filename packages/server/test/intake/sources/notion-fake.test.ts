@@ -28,6 +28,7 @@ interface Sent {
   raw?: string;
   token?: string | null;
   version?: string | null;
+  contentType?: string | null;
 }
 
 interface Answer {
@@ -39,6 +40,7 @@ function request(sent: Sent): RecordedRequest {
   const { url, method = sent.body === undefined ? 'GET' : 'POST' } = sent;
   const token = sent.token === undefined ? NOTION_TOKEN : sent.token;
   const version = sent.version === undefined ? '2026-12-01' : sent.version;
+  const type = sent.contentType === undefined ? 'application/json' : sent.contentType;
   return {
     method,
     url,
@@ -47,6 +49,7 @@ function request(sent: Sent): RecordedRequest {
     headers: {
       ...(token !== null && { authorization: `Bearer ${token}` }),
       ...(version !== null && { 'notion-version': version }),
+      ...(type !== null && method === 'POST' && { 'content-type': type }),
     },
     body: sent.raw ?? (sent.body === undefined ? '' : JSON.stringify(sent.body)),
   };
@@ -316,6 +319,13 @@ describe('query', () => {
     }
   });
 
+  it('takes an id before a name, when a column is called as the id of another', async () => {
+    const { world } = open();
+    world.rename(BERTHS, 'Kind', 'fr/ee');
+    const page = await query(world, {}, BERTHS, ['fr%2Fee']);
+    expect(Object.keys(propertiesOf(results(page)[0]))).toEqual(['Free']);
+  });
+
   it('writes a row in the shape of the vendor', async () => {
     const { world } = open();
     const page = await query(world, {}, BERTHS, ['title', '%3AUP%3C']);
@@ -392,6 +402,7 @@ describe('shape', () => {
       body({ archive_status: true }),
       body({ result_type: 'row' }),
       body({ sorts: {} }),
+      body({ sorts: null }),
       body({ sorts: [{ timestamp: 'created_time' }] }),
       body({ sorts: [{ property: 'title', direction: 'ascending' }] }),
       body({ sorts: [{ ...BY_CREATED[0], more: 1 }] }),
@@ -404,6 +415,10 @@ describe('shape', () => {
       filter({ property: 'title', title: { equals: 'a' } }),
       filter(deep),
       filter({ and: {} }),
+      filter({ and: [] }),
+      { url: queryUrl(BERTH_LOG), body: {}, contentType: null },
+      { url: '/v1/search', body: {}, contentType: 'text/plain' },
+      { url: queryUrl(BERTHS, Array(101).fill('title')), body: {} },
       { url: queryUrl(BERTH_LOG), method: 'POST', raw: '[1]' },
     ];
     for (const sent of wrong) {
@@ -423,6 +438,28 @@ describe('shape', () => {
     }
     expect(searching?.allows('{"page_size":100,"query":"a"}')).toBe(true);
     expect(searching?.allows('{"sorts":[]}')).toBe(false);
+  });
+
+  it('names the paths of its GETs only, with whole ids', () => {
+    const reads = (path: string) => notionFake.paths.some((one) => one.test(path));
+    for (const path of [
+      `/v1/databases/${BERTHS_DATABASE}`,
+      `/v1/data_sources/${BERTHS}`,
+      `/v1/pages/${berthRow(1)}/properties/%3AUP%3C`,
+      '/v1/users',
+      '/v1/users/me',
+    ]) {
+      expect([path, reads(path)]).toEqual([path, true]);
+    }
+    for (const path of [
+      '/v1/search',
+      queryUrl(BERTHS),
+      '/v1/databases/x',
+      `/v1/pages/${berthRow(1)}`,
+      `/v1/pages/${berthRow(1)}/properties/a/b`,
+    ]) {
+      expect([path, reads(path)]).toEqual([path, false]);
+    }
   });
 
   it('says of every object what the kit needs', async () => {
@@ -589,6 +626,24 @@ describe('values', () => {
     expect(row.People).not.toHaveProperty('has_more');
   });
 
+  it('cuts a text at 25 mentions in the row without a sign, never by its length', async () => {
+    const pieces: JsonObject[] = Array.from({ length: 27 }, (_, i) => [
+      { type: 'mention', plain_text: `@${i}`, href: null },
+      ...richText(' and '),
+    ]).flat();
+    const row = { id: ROW, created: '2026-03-02T08:00:00.000Z' };
+    const table = { ...VALUES, rows: [{ ...row, values: { Name: pieces } }] };
+    const other = open({ tables: [table] }).world;
+    const page = await query(other, {}, LINKED);
+    const title = propertiesOf(results(page)[0]).Name as JsonObject;
+    expect(Object.keys(title)).toEqual(['id', 'type', 'title']);
+    const kept = title.title as JsonObject[];
+    expect(kept.filter((piece) => piece.type === 'mention')).toHaveLength(25);
+    expect(kept.filter((piece) => piece.type === 'text')).toHaveLength(27);
+    const whole = await ask(other, { url: `/v1/pages/${ROW}/properties/title` });
+    expect(results(whole).map((one) => one.title)).toEqual(pieces);
+  });
+
   it('gives the whole of a list in pages, with property_item beside it', async () => {
     const pages = await list('links', 30);
     expect(pages.flatMap(results).map((one) => one.relation)).toEqual(forty);
@@ -725,6 +780,21 @@ describe('switches', () => {
     expect(await read('title')).toEqual(await read('title'));
   });
 
+  it('keeps the order of a chain of cursors when the ties change between two pages', async () => {
+    const { world } = open({ queryLimit: 460 });
+    const first = await query(world);
+    world.set({ tiesByProperties: true });
+    const rest: string[] = [];
+    let cursor: string | null = cursorOf(first);
+    while (cursor !== null) {
+      const page: Answer = await query(world, { start_cursor: cursor });
+      rest.push(...ids(page));
+      cursor = page.body.next_cursor as string | null;
+    }
+    expect(rest).toHaveLength(360);
+    expect(new Set([...ids(first), ...rest]).size).toBe(460);
+  });
+
   it('is unavailable above a page size', async () => {
     const { world } = open({ unavailableOver: 50 });
     const over = await query(world, { page_size: 51 });
@@ -785,6 +855,8 @@ describe('switches', () => {
       type: 'rich_text',
       rich_text: [],
     });
+    world.retype(BERTHS, 'Kind', 'number');
+    expect((await schema(world)).Kind?.number).toEqual({ format: 'number' });
   });
 
   it('deletes a property, refused or left out when named afterwards', async () => {
