@@ -1,6 +1,7 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device`, the pages of `views/settings/data-in-pages.tsx` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` and `/settings/scheduling` (lazy chunks of their own), `/settings/device`, the pages of `views/settings/data-in-pages.tsx` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import {
@@ -295,6 +296,23 @@ const currenciesRoute = createRoute({
 
 const importsRoute = createRoute({ getParentRoute: () => authRoute, ...importsPage.route });
 
+// Settings, Scheduling: its pending view, its chunk and its route stand together here, so they move
+// in one piece to a file of the shell's (TUI17, SPEC section 11).
+const SchedulingPending = chunkPending('meetings', 'loading');
+const SchedulingPage = pageChunk(
+  () => import('./views/settings/scheduling'),
+  (m) => m.SchedulingPage,
+);
+const schedulingRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/settings/scheduling',
+  // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+  gcTime: 0,
+  loader: () => SchedulingPage.load(),
+  pendingComponent: SchedulingPending,
+  component: () => (isAppHost() ? <NotFound /> : <SchedulingPage />),
+});
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -366,6 +384,7 @@ export const router = createRouter({
       entitiesRoute,
       currenciesRoute,
       importsRoute,
+      schedulingRoute,
       deviceRoute,
       billingRoute,
     ]),

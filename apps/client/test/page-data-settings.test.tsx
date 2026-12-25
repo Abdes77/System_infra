@@ -122,6 +122,30 @@ const ANSWERS: Record<string, unknown> = {
     missing: ['NOK'],
   },
   'money.rates.list': { rates: [], nextCursor: null },
+  'schedule.settings.get': {
+    rules: {
+      timeZone: 'Europe/Stockholm',
+      weekly: {
+        monday: [{ open: '09:00', close: '16:00' }],
+        tuesday: [],
+        wednesday: [],
+        thursday: [],
+        friday: [],
+        saturday: [],
+        sunday: [],
+      },
+      meetingMinutes: 45,
+      slotStepMinutes: 30,
+      bufferBeforeMinutes: 0,
+      bufferAfterMinutes: 30,
+      minLeadHours: 24,
+      maxDaysAhead: 14,
+      maxPerDay: null,
+    },
+    version: 1,
+    binding: { bound: true, issues: [] },
+    calendly: { connected: false, connectionId: null, syncedAt: null, errorCode: null },
+  },
   'billing.status': {
     plan: { key: 'gold', name: PLAN },
     seats: { used: 2, limit: 5 },
@@ -214,6 +238,7 @@ const meOf = (over: Record<string, unknown> = {}) => ({
   grants: GRANTS,
   features: [
     'core',
+    'schedule.core',
     'org.units',
     'device.copy',
     'money.entities',
@@ -241,6 +266,7 @@ const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as 
     currencies: { loading: string; loadFailed: string };
   };
   imports: { loading: string; loadFailed: string };
+  meetings: { loading: string; loadFailed: string };
 };
 
 type PageSpec = {
@@ -329,6 +355,17 @@ const PAGES: PageSpec[] = [
     failed: en.imports.loadFailed,
     pending: { role: null, className: 'text-sm text-muted-foreground' },
   },
+  {
+    name: 'scheduling',
+    path: '/settings/scheduling',
+    call: 'schedule.settings.get',
+    page: (host) => host.querySelector('section[aria-labelledby="scheduling-title"]'),
+    hasData: (host) =>
+      host.querySelector<HTMLInputElement>('[id="scheduling-meetingMinutes"]')?.value === '45',
+    loading: en.meetings.loading,
+    failed: en.meetings.loadFailed,
+    pending: { role: null, className: 'text-sm text-muted-foreground' },
+  },
 ];
 const CALLS = PAGES.map((p) => p.call);
 
@@ -410,6 +447,9 @@ async function mountApp(path: string, spec: PageSpec = PAGES[0] as PageSpec) {
   const { createRoot } = await import('react-dom/client');
   const { queryClient, emitAppEvent } = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
+  // Settings, Scheduling is a chunk of its own: taken in here, as the other pages' code comes with
+  // the router. The wait for such a chunk is page-data-chunks.test.tsx's to prove.
+  await import('../src/views/settings/scheduling.tsx');
   goOn();
   fake.emit = () => emitAppEvent('unauthenticated');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
