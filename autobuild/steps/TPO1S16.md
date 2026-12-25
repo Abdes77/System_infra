@@ -13,7 +13,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 ## Owns
 
-- apps/client/src/views/settings/post-channels.tsx and post-channels/; apps/client/test/post-channels-states.test.tsx; e2e/posts-channels.spec.ts, e2e/a11y/posts.spec.ts (added); `posts:` texts it needs
+- apps/client/src/views/settings/post-channels.tsx and post-channels/; apps/client/test/post-channels-states.test.tsx; e2e/posts-channels.spec.ts, e2e/a11y/posts.spec.ts, e2e/pictures/tpo1.shots.ts (added); `posts:` texts it needs
 
 ## Do not change
 
@@ -34,18 +34,17 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - A change that arrives by itself is said once in a polite live region. Phone, keyboard, focus, direction, catalog and tokens as in TPO1S15.
 - **A save that writes its answer or a rollback into a query cache** does so through `ownCache(queryClient)` of `@erp/runtime`, taken in `onMutate` before anything else (models: `views/settings/members.tsx` line 92, `device.tsx` line 61): an answer that comes after somebody else signed in lands nowhere. A test does that with a held answer.
 - The browser file grows by: lose the sign-in, sign in again, remove, in the same session and page as the flow of TPO1S15.
-- **Browser time**: `pnpm test:e2e` has little room: 2,180 s for 216 tests on 25 December 2026 of the 2,400 its suite allows, and one suite differs by 200 s between two containers. This step adds **at most 30 s**, measured: the line `Browser seconds:` in the report. It goes on in the
-  session and page of TPO1S15; states belong into the component test. **One scan for the states**: the pretended networks give one page with channels in the different states side by side; it is scanned twice, desktop in English and phone in `ar-XB`, and so is the dialog *Remove*. What gives first: *Pause* and the branches
+- **Browser time**: In one piece the browser suite took 2,180 and 2,292 s for 216 tests on 25 December 2026, of 2,400, and `main` has five more since. So until chain F's "repairs 23" are in `main` it is accepted in the three parts GitHub uses (`tools/e2e/shard.mjs`, a file stands in one by a hash of its path), each within 1,800 s. The room is still small, and no limit is raised. This step adds **at most 30 s**, measured: the line `Browser seconds:` in the report. It goes on in the
+  session and page of TPO1S15; states belong into the component test. **One scan for the states**: the pretended networks give one page with channels in the different states side by side; it is scanned twice, desktop in English and phone in `ar-XB`, and so is the dialog *Remove*, both with `scan` of e2e/a11y/scan.ts (it also checks the place of windows and of the knobs of switches, right to left). What gives first: *Pause* and the branches
   are proven in the component test alone. Never the flow.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S16.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S16.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S16.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S16 >> .tmp/verify-TPO1S16.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S16.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S16.md`, alone on its line.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S16: <choice and why>`.
@@ -54,9 +53,9 @@ An administrator sees the state of each channel in words, signs in again, sets i
 
 ## For the reviewer
 
-- You have not seen the work. Read the diff against this brief. Open the page yourself in each state (as in TPO1S15). Is anything said by colour alone? Does every sentence say what to do next?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S16.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+- You have not seen the work. Read the diff against this brief. Open the page yourself in each state (as in TPO1S15). Ask the form of branches and switches the three questions of docs/HOWTO.md, "For whoever reviews a form". Is anything said by colour alone? Does every sentence say what to do next?
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S16.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S16.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
@@ -67,7 +66,7 @@ An administrator sees the state of each channel in words, signs in again, sets i
 - a channel whose only branch is archived: saving something else sends no `orgUnitIds`, the branch stays; whose only branch is gone, or whose last one is unticked: *Save* is off until a choice is made, and no request ever holds an empty list
 - every state has its component test; the page with the states side by side and the dialog have 0 serious findings, in English and `ar-XB`
 - a support sign-in and a company in `restricted` see no button that changes anything, and why
-- pictures lie in `.tmp/screens/TPO1S16/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 30)
+- `pnpm test:pictures tpo1` draws the states side by side and the dialog too, into `.tmp/pictures/TPO1/`; the report has the lines `Pictures:` and `Browser seconds:` (at most 30)
 
 ## Out of scope
 

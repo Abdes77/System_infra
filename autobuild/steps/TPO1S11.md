@@ -7,7 +7,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 ## Read
 
 - autobuild/SPEC.md Q58.110; docs/design/part-58.md section 8 "Costs", 14.3 screen 8
-- packages/posts/src/rules.ts around line 142 (`price`), rules/x.json; packages/server/src/posts/transport.ts; 5804 (all of it, its comments too), packages/db/test/{post-costs.test,post-costs-lock}.ts
+- packages/posts/src/rules.ts around line 146 (`price`), rules/x.json; packages/server/src/posts/transport.ts; 5804 (all of it, its comments too), packages/db/test/{post-costs.test,post-costs-lock}.ts
 - packages/server/src/connectors/send/index.ts: `beforeAttempt`, `afterAttempt` (TPO1S01) and their `purpose` (TPO1S01b); docs/HOWTO.md, "Add an alert rule"; packages/server-admin/src/experiments/figures.ts (`figuresMissingRule`: a rule that stands outside fleet/)
 
 ## Owns
@@ -45,12 +45,11 @@ Nothing that costs the owner's company money leaves without a reservation under 
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S11.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S11.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S11.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S11 >> .tmp/verify-TPO1S11.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S11.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S11.md`, alone on its line.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S11: <choice and why>`.
@@ -60,8 +59,8 @@ Nothing that costs the owner's company money leaves without a reservation under 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This limits money. Find a request to a network with a price that leaves without a reservation, a way to settle less than was spent, and two calls that pass together. **5804 is yours too**: when TPO1S04b was reviewed nothing called it yet. Read its commits (`git log --oneline --grep '^TPO1S04b'`) and try the ceiling with a script of your own: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S11.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S11.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S11.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 

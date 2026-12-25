@@ -37,19 +37,18 @@ so it is treated like a secret, and no caller ever sees it.
   and as `name*=`; the boundary of the content type stands in them only: **bytes that hold `--<boundary>` are refused**, since a wire is pure, its boundary can be guessed, and a customer's file could add a member to the form.
 - **The larger body.** Above 262,144 bytes the gate wants `maxRequestBytes` in its policy, and `max-request-bytes.test.ts` allows that word under `advertising/` and in `adapters/egress.ts` only. `uploads.ts` alone reads it from the wire's request and gives `transport.ts` the `bodyLimit` and the `bodyPolicy`, only for a request with `bodyOf`, at most 6,291,456.
   **This is no weakening** (DECISIONS line, and in both reports): the test is there so that no code raises the gate's limit that does not check whose request it is. It allows one more file by name, behind the door's checks, no folder and no pattern. Its planted cases stay, and `posts/transport.ts`, `posts/uploads/other.ts` and `posts/fake/wire.ts` join them as offenders.
-- **401 without a token** (`answers.ts`, TPO1S07d): at `prepare` `refused`, `address_gone`; at `publish` `lost`. Never `sign_in`.
+- **401 without a token** (`answers.ts`, TPO1S07d), by its status alone, also when the wire says `unclear`: at `prepare` `refused`, `address_gone`; at `publish` `lost`. Never `sign_in`.
 - No log line, error, report or row holds the address or its path, also not through `EgressError.call.path`.
 - Tests that send bytes through the seam use `vendor: 'linkedin'`: at `meta` the sender reads every body as JSON, and no wire of Meta sends bytes.
 - `Plan changes needed:` has a line for TPO2: the claim (`sending`) is committed before `publish` is called, which this step cannot see to; `address_gone` begins that file anew; `lost` at `publish` is `unsure`; `status` is for `post_attempts` (5814). And one for TPO8, TPO10 to TPO12 and the tracks of TikTok, X and YouTube: an address stands in `addresses` and nowhere else.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07b.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07b.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S07b >> .tmp/verify-TPO1S07b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07b.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S07b.md`, alone on its line.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S07b: <choice and why>`.
@@ -59,8 +58,8 @@ so it is treated like a secret, and no caller ever sees it.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Try to send bytes, or a token, to a host of your choice: through the box, the key, the copy of the request, a redirect.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S07b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S07b.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S07b.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 

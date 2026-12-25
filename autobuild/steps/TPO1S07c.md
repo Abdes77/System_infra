@@ -9,14 +9,14 @@ everything else (state, session, grant, tenant, door) is the real code. In produ
 
 - autobuild/SPEC.md Q58.114; packages/posts/src/stand-in/{index,network,wire}.ts (options, faults, `save`, `load`, `endToken`-like calls)
 - packages/server/src/adapters/egress.ts (the file fake); packages/server/src/adapters/pdf.ts and push.ts lines 80 to 95 (the rule for "not in production")
-- packages/server/src/advertising/transport/fake.ts (stays a seam of its own); tools/dev/stack.mjs lines 40 to 85, .env.e2e; `secretsEnv` in tools/dev/lib.mjs line 46: it alone gives `TENANT_SECRETS_KEYS`, to the client API, the worker and the seed. Set that key nowhere else, and leave the two `env:` lines of stack.mjs as they are (tools/dev/secrets-env.test.ts reads them)
+- packages/server/src/advertising/transport/fake.ts (stays a seam of its own); tools/dev/stack.mjs lines 40 to 87, .env.e2e; `secretsEnv` in tools/dev/lib.mjs line 46: it alone gives `TENANT_SECRETS_KEYS`, to the client API, the worker and the seed. Set that key nowhere else, and leave the two `env:` lines of stack.mjs as they are (tools/dev/secrets-env.test.ts reads them)
 - what TPO1S05, TPO1S07 and TPO1S14 reported under "Plan changes needed" or open points
 
 ## Owns
 
 - packages/server/src/posts/fake/** ; its one line in posts/wires.ts and where the gate is chosen; .env.e2e, .env.example, tools/dev/stack.mjs (its variables)
 - packages/server/src/posts/channels/networks.ts and posts/upload-box.ts (only what they need to take the fake's hosts and rows); tools/e2e/reset.mjs (one line: it throws the state files away)
-- tools/seed/gallery.mjs (`GALLERY_FEATURES`, and its comment, which says that `connectors.oauth` is left out) and the list in tools/seed/gallery.test.ts, which holds it key by key; the row of `gallery` in e2e/README.md. tools/seed/index.mjs takes the list as it is
+- tools/seed/gallery.mjs (`GALLERY_FEATURES`, and its comment, which says that `connectors.oauth` is left out) and the list in tools/seed/gallery.test.ts, which holds it key by key; what e2e/README.md says of `gallery` (its features `assistant.voice` and `settings.module` come from `galleryFeatures()` of tools/e2e/reset.mjs, after the seed, and stay there). tools/seed/index.mjs takes the list as it is
 - packages/server/test/posts/fake.test.ts; e2e/posts-networks.ts (new)
 
 ## Do not change
@@ -52,12 +52,11 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S07c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07c.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S07c.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S07c >> .tmp/verify-TPO1S07c.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S07c.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S07c.md`, alone on its line.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S07c: <choice and why>`.
@@ -67,8 +66,8 @@ This step joins TPO1S05, S07, S07b and S14 for the first time: run a whole sign-
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Try to switch it on with every combination of the three variables that is not allowed. Is there an address or a header a browser can send that reaches the pretended side?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S07c.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S07c.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S07c.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 

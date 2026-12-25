@@ -12,7 +12,7 @@ The app can call what the steps before built: `posts.channels.*`, each with its 
 
 ## Owns
 
-- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json (last, after `imports`), then `pnpm i18n:test-language`; **`'posts'` in `NAMESPACES` of packages/i18n/src/init.ts** and in the pinned list of packages/i18n/test/i18n.test.ts, both last, after `imports`. This is the first step that writes texts there; no test notices a namespace missing in `NAMESPACES`, only the screen
+- packages/api-contract/src/contract/posts.ts and its line in contract/index.ts; packages/server/src/procedures/posts.ts and its line in procedures/index.ts; the texts `posts:` in packages/i18n/locales/en.json (last, after `assistant`), then `pnpm i18n:test-language`; **`'posts'` in `NAMESPACES` of packages/i18n/src/init.ts** and in the pinned list of packages/i18n/test/i18n.test.ts, both last, after `assistant`. This is the first step that writes texts there; no test notices a namespace missing in `NAMESPACES`, only the screen
 - the question for `customize` in packages/server/src/procedures/connections.ts; packages/server/test/procedures/posts-connections.test.ts
 - packages/server/test/procedures/posts-channels.test.ts; packages/server/test/isolation-inputs/posts.ts; packages/permissions/test/matrix/part-58.test.ts; lists of procedures that tests pin (packages/server/test/billing-stage/matrix.test.ts among them, `docs/HOWTO.md`, "Set `effect` on a new procedure")
 
@@ -46,12 +46,11 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S13.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S13.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S13.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S13 >> .tmp/verify-TPO1S13.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S13.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S13.md`, alone on its line.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S13: <choice and why>`.
@@ -61,8 +60,8 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. Call every procedure as each kind of session with another company's ids. Is there a difference between what `can` says and what the procedure answers?
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S13.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
+- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 80 to 120 minutes here). If you changed something, run this step's commands and the tests of the packages you
+  touched, and write one line into `autobuild/reports/TPO1S13.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S13.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
   `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
@@ -78,4 +77,4 @@ This step closes the milestone: run connect, found, add, list, set, pause, test,
 
 ## Out of scope
 
-- Screens (TPO1S15, TPO1S16); `posts.settings.*`, `posts.list` (TPO2).
+- Screens (TPO1S15, TPO1S16) and the entry in Settings (`registerShellEntries`, TPO1S15): without its page it would lead to nothing; `posts.settings.*`, `posts.list` (TPO2).

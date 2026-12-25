@@ -38,13 +38,12 @@ whole branch as an attacker before it is merged (`docs/REQUIREMENTS.md` section 
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
-  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
-  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S18.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S18.log`. Wait with foreground commands of under ten minutes until the last line
-  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S18.md`.
+- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole takes 80 to 120 minutes here with two test workers (an estimate), and a background command lasts 120 at most.
+  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S18 >> .tmp/verify-TPO1S18.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S18.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes until the last line starts with `exit`.
+  **Only a run that was cut off goes on** (time limit, restart, signal): start the same command again. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S18.md`, alone on its line.
 - A new file in `packages/server/test/isolation` asks for `pnpm kpi:k1:selftest --whole` once (`docs/HOWTO.md`; 20 to 35 minutes, alone, in the background as above): every planted leak must turn the suite red. When it exits 0, write `K1 selftest: exit 0`, alone on its line, into your report.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S18: <choice and why>`.
@@ -75,7 +74,7 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
 - Q14 (S07c, S07) Are `POSTS_FAKE` or the test seams reachable in production, or anything of them from a browser?
 
 Repair what you find, with a test; what you change, TPO1S19b reads. A finding that needs a new design is `STATUS: BLOCKED`. Then: did the step test the code or its own stand-ins? Break the product code in one line
-for three of the cases and see the test fail; put it back. If you changed code, run the tests of what you touched and write `Verify: not run, <the commands>`, or `Verify: exit 0` after a full run. **Name every changed frozen file of the track by its full path, with your verdict
+for three of the cases and see the test fail; put it back. If you changed code, run the tests of what you touched and write `Verify: not run, <the commands>`, or the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S18.review`, by the builder's rules). **Name every changed frozen file of the track by its full path, with your verdict
 on its clause**: `node tools/checks/frozen.mjs --reviewed` looks for it.
 - When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S18 and its commits.
 
