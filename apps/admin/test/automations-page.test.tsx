@@ -291,8 +291,13 @@ describe('the states of the page', () => {
     await press('Enter');
     const every = host.querySelector('[data-tenant-switch=""]');
     expect(every?.textContent).toContain(tx('automations.switch.base.isOn'));
-    expect(host.querySelector(`[data-tenant-switch="${KNOWN}"]`)?.textContent).toContain(
-      tx('automations.switch.base.isOff'),
+    // Its own switch is off, but a wider one holds: that is said beside it.
+    const known = host.querySelector(`[data-tenant-switch="${KNOWN}"]`);
+    expect(known?.querySelector('[data-switch="base"]')?.textContent).toBe(
+      `${tx('automations.switch.base.isOff')} ${tx('automations.wider.tenant')}`,
+    );
+    expect(known?.querySelector('[data-switch="freeze"]')?.textContent).toBe(
+      `${tx('automations.switch.freeze.isOff')} ${tx('automations.wider.all')}`,
     );
     expect(fake.change).not.toHaveBeenCalled();
   });
@@ -440,10 +445,37 @@ describe('the switches for all', () => {
     const host = await draw();
     stored.set('all/', { ...off, base: true, rev: 4 });
     await click(toggle(allCard(host), 'freeze'));
-    expect(allCard(host).textContent).toContain(tx('pageParts.issue.stale'));
+    expect(allCard(host).textContent).toContain(tx('automations.staleAll'));
     expect(toggle(allCard(host), 'base').getAttribute('aria-checked')).toBe('true');
     await click(toggle(allCard(host), 'freeze'));
     expect(sent()[1]).toEqual({ scope: 'all', freeze: true, rev: 4 });
+  });
+});
+
+describe('the question while another switch is still being saved', () => {
+  it('stays open when that change is done, and can then be answered', async () => {
+    const answer = fake.change.getMockImplementation() as (sent: Sent) => Promise<unknown>;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    fake.change.mockImplementationOnce(async (input: Sent) => {
+      await held;
+      return answer(input);
+    });
+    const host = await draw();
+    await click(toggle(allCard(host), 'freeze'));
+    await click(toggle(allCard(host), 'base'));
+    expect(dialogs()).toBe(1);
+    release();
+    await settle();
+    expect(dialogs()).toBe(1);
+    await click(button(dialog(), tx('automations.confirmBase.confirm')));
+    expect(sent()).toEqual([
+      { scope: 'all', freeze: true, rev: 0 },
+      { scope: 'all', base: true, rev: 1 },
+    ]);
+    expect(dialogs()).toBe(0);
   });
 });
 
@@ -563,6 +595,22 @@ describe('the switches of one tenant', () => {
     ]);
     expect(dialogs()).toBe(0);
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('says that more tenants match than are listed', async () => {
+    fake.tenants.mockImplementation(async ({ search }: { search: string }) => ({
+      tenants: [{ id: TENANT, name: 'Acme', subdomain: 'acme' }],
+      nextCursor: search === 'A' ? 'next' : null,
+    }));
+    const host = await draw();
+    await click(button(allCard(host), tx('automations.forTenant')));
+    const search = field(dialog(), tx('automations.tenant.search'));
+    await type(search, 'A');
+    await settle();
+    expect(dialog().textContent).toContain(tx('automations.tenant.more'));
+    await type(search, 'Ac');
+    await settle();
+    expect(dialog().textContent).not.toContain(tx('automations.tenant.more'));
   });
 
   it('says at the field that there is no such tenant', async () => {

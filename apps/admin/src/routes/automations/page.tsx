@@ -70,7 +70,7 @@ function Automations({ onSaid }: { onSaid: (said: string) => void }) {
             onTenant={() => show({ kind: 'tenant', key: '' })}
           />
           <List items={items} mayManage={mayManage} onSwitches={show} />
-          {mayManage ? null : <TenantCard keys={items.map((item) => item.key)} />}
+          {mayManage ? null : <TenantCard all={all} items={items} />}
           <Events />
           {drawer ? (
             <SwitchDrawer

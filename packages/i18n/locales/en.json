@@ -2329,7 +2329,7 @@
     "automations": {
       "nav": "Automations",
       "title": "Automations",
-      "intro": "What the platform does by itself, which version each automation uses, and how to stop one.",
+      "intro": "What the platform does by itself, which version each automation uses, and the switches that take it back to the version of the code.",
       "loading": "Loading the automations",
       "failed": "The automations could not be loaded.",
       "empty": "No automation yet",
@@ -2347,7 +2347,7 @@
       "switch": {
         "freeze": {
           "name": "Nothing new is tried",
-          "help": "No new version is tried; runs keep the version in use.",
+          "help": "No new version is tried out in runs. The automation goes on working, and a release of the platform can still bring a new version of the code.",
           "isOn": "Nothing new is tried: on.",
           "isOff": "Nothing new is tried: off."
         },
@@ -2365,6 +2365,7 @@
       },
       "saved": "Saved for {{target}}, from the next run on. {{freeze}} {{base}}",
       "unchanged": "Nothing was changed.",
+      "staleAll": "Someone else changed these switches just now, so yours was not saved. They now show what holds; switch again if it is still needed.",
       "tenantTarget": "{{automation}} of {{tenant}}",
       "wider": {
         "all": "It is already on for all automations.",
@@ -2386,6 +2387,7 @@
         "results": "Tenants found",
         "result": "{{name}} ({{subdomain}})",
         "none": "No open tenant has this name.",
+        "more": "More tenants match. Type more of the name.",
         "loading": "Looking for the tenant",
         "searchFailed": "The tenants could not be searched. Type the name again.",
         "failed": "The tenant could not be loaded. Try again.",

@@ -18,6 +18,7 @@ import { errorCode, tenantsQuery } from '../../api';
 import {
   ChoiceRow,
   ConfirmDialog,
+  conflictReason,
   Field,
   FormDrawer,
   issueText,
@@ -30,14 +31,37 @@ const FIELDS = ['freeze', 'base'] as const;
 type SwitchField = (typeof FIELDS)[number];
 type Values = Record<SwitchField, boolean>;
 
-/** Both switches as words. */
-function SwitchWords({ values }: { values: Values }) {
+type Notes = Partial<Record<SwitchField, string>>;
+
+/** Which wider switches hold a switch on anyway: that of all, of the automation, of the tenant. */
+function useWiderNotes() {
+  const { t } = useTranslation('admin');
+  return (
+    all: Values,
+    automation?: Values | undefined,
+    tenant?: Values | undefined,
+  ): Record<SwitchField, string> => {
+    const note = (field: SwitchField) =>
+      [
+        all[field] ? t('automations.wider.all') : '',
+        automation?.[field] ? t('automations.wider.automation') : '',
+        tenant?.[field] ? t('automations.wider.tenant') : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+    return { freeze: note('freeze'), base: note('base') };
+  };
+}
+
+/** Both switches as words; `notes` says what holds anyway through a wider switch. */
+function SwitchWords({ values, notes }: { values: Values; notes?: Notes }) {
   const { t } = useTranslation('admin');
   return (
     <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
       {FIELDS.map((field) => (
         <li key={field} data-switch={field}>
           {t(`automations.switch.${field}.${values[field] ? 'isOn' : 'isOff'}`)}
+          {notes?.[field] ? ` ${notes[field]}` : ''}
         </li>
       ))}
     </ul>
@@ -51,7 +75,7 @@ function SwitchRows({
   onChange,
 }: {
   values: Values;
-  notes?: Partial<Record<SwitchField, string>>;
+  notes?: Notes;
   onChange: (field: SwitchField, on: boolean) => void;
 }) {
   const { t } = useTranslation('admin');
@@ -148,11 +172,17 @@ export function AllSwitches({
       { scope: 'all', [field]: on, rev: all.rev },
       {
         onSuccess: (now) => onSaid(said(target, now)),
-        onSettled: () => setAsking(false),
+        // Only the question this change was asked in: another may have been opened since.
+        onSettled: () => (field === 'base' && on ? setAsking(false) : undefined),
       },
     );
   };
-  const problem = change.isError ? issueText('automations', change.error).problem : null;
+  // Here nothing typed is kept: after `stale` the switches show what somebody else has set.
+  const problem = change.isError
+    ? conflictReason(change.error) === 'stale'
+      ? 'automations.staleAll'
+      : issueText('automations', change.error).problem
+    : null;
   return (
     <section
       aria-labelledby="automations-all"
@@ -363,26 +393,31 @@ function TenantPicker({
               {t('automations.tenant.none')}
             </p>
           ) : (
-            <ul
-              aria-label={t('automations.tenant.results')}
-              className="m-0 flex list-none flex-col gap-1 p-0"
-            >
-              {found.data.tenants.map((tenant) => (
-                <li key={tenant.id}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-auto min-h-9 w-full justify-start text-start whitespace-normal"
-                    onClick={() => choose(tenant.id)}
-                  >
-                    {t('automations.tenant.result', {
-                      name: tenant.name,
-                      subdomain: tenant.subdomain,
-                    })}
-                  </Button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul
+                aria-label={t('automations.tenant.results')}
+                className="m-0 flex list-none flex-col gap-1 p-0"
+              >
+                {found.data.tenants.map((tenant) => (
+                  <li key={tenant.id}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-auto min-h-9 w-full justify-start text-start whitespace-normal"
+                      onClick={() => choose(tenant.id)}
+                    >
+                      {t('automations.tenant.result', {
+                        name: tenant.name,
+                        subdomain: tenant.subdomain,
+                      })}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              {found.data.nextCursor === null ? null : (
+                <p className="m-0 text-sm text-muted-foreground">{t('automations.tenant.more')}</p>
+              )}
+            </>
           )
         ) : found.isError ? (
           <p role="alert" className="m-0 text-sm text-destructive">
@@ -398,12 +433,14 @@ function TenantPicker({
   );
 }
 
-/** What is stored for a tenant, for who may only read. */
-export function TenantCard({ keys }: { keys: string[] }) {
+/** The switches of a tenant and what holds anyway, for who may only read. */
+export function TenantCard({ all, items }: { all: AutomationSwitch; items: AutomationSummary[] }) {
   const { t } = useTranslation('admin');
   const names = useAutomationNames();
+  const wider = useWiderNotes();
   const [tenantId, setTenantId] = useState('');
   const held = useQuery({ ...tenantSwitchesQuery(tenantId), enabled: tenantId !== '' });
+  const stored = (key: string) => held.data?.items.find((item) => item.key === key);
   return (
     <section
       aria-labelledby="automations-tenant"
@@ -415,17 +452,21 @@ export function TenantCard({ keys }: { keys: string[] }) {
       </h2>
       <TenantPicker chosen={tenantId} onChoose={setTenantId} />
       {held.data
-        ? ['', ...keys].map((key) => {
-            const row = held.data.items.find((item) => item.key === key);
-            return (
-              <div key={key} data-tenant-switch={key}>
-                <h3 className="m-0 text-sm font-semibold">
-                  {key === '' ? t('automations.all') : names.name(key)}
-                </h3>
-                <SwitchWords values={row ?? { freeze: false, base: false }} />
-              </div>
-            );
-          })
+        ? ['', ...items.map((item) => item.key)].map((key) => (
+            <div key={key} data-tenant-switch={key}>
+              <h3 className="m-0 text-sm font-semibold">
+                {key === '' ? t('automations.all') : names.name(key)}
+              </h3>
+              <SwitchWords
+                values={stored(key) ?? { freeze: false, base: false }}
+                notes={wider(
+                  all,
+                  items.find((item) => item.key === key)?.switch,
+                  key === '' ? undefined : stored(''),
+                )}
+              />
+            </div>
+          ))
         : null}
     </section>
   );
@@ -450,6 +491,7 @@ export function SwitchDrawer({
   const { t } = useTranslation('admin');
   const names = useAutomationNames();
   const said = useSaid();
+  const wider = useWiderNotes();
   const change = useSwitchChange();
   const forTenant = target.kind === 'tenant';
   const [tenantId, setTenantId] = useState('');
@@ -474,18 +516,10 @@ export function SwitchDrawer({
     ? t('automations.tenantTarget', { automation, tenant: held.data?.tenant.name ?? '' })
     : automation;
 
-  /** Which wider switches hold this one on anyway. */
-  const note = (field: SwitchField): string => {
-    const wider: string[] = [];
-    if (all[field]) wider.push(t('automations.wider.all'));
-    if (forTenant) {
-      if (own?.switch[field]) wider.push(t('automations.wider.automation'));
-      if (key !== '' && held.data?.items.find((item) => item.key === '')?.[field]) {
-        wider.push(t('automations.wider.tenant'));
-      }
-    }
-    return wider.join(' ');
-  };
+  const everyOfTenant = held.data?.items.find((item) => item.key === '');
+  const notes = forTenant
+    ? wider(all, own?.switch, key === '' ? undefined : everyOfTenant)
+    : wider(all);
 
   const send = () => {
     const input: SwitchInput = {
@@ -565,7 +599,7 @@ export function SwitchDrawer({
       {ready ? (
         <SwitchRows
           values={values}
-          notes={{ freeze: note('freeze'), base: note('base') }}
+          notes={notes}
           onChange={(field, on) => setTyped((now) => ({ ...now, [field]: on }))}
         />
       ) : null}
