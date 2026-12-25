@@ -17,7 +17,7 @@
 // to it, runs once more on the database itself, under the place it already holds.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
-import { markInTransaction } from './connection-failure.ts';
+import { markHeldUp, markInTransaction } from './connection-failure.ts';
 import type {
   DatabaseKind,
   DbRole,
@@ -916,6 +916,8 @@ async function transactionOn<T>(
       logTransaction(event, { tenantId, role, mode, ms, limitMs });
     }
   };
+  // True while a write waits for the tenant's locks: nothing of `fn` has run yet.
+  let waiting = false;
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
   // The state `fn` and what it starts see; ended with the transaction. A refused attempt has its
@@ -1053,10 +1055,12 @@ async function transactionOn<T>(
             // exclusively, and reads the tenant's hosting row after that wait.
             const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
             await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
+            waiting = true;
             await entering(`select hosting.enter($1::uuid, $2, true), ${sharedRecordsLock(1)}`, [
               tenantId,
               databaseId,
             ]);
+            waiting = false;
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
@@ -1101,6 +1105,11 @@ async function transactionOn<T>(
     // a connection failure a client may simply retry (`isDbUnavailable`, design part 31,
     // 2.10). Before it, nothing of the transaction ran.
     if (ended.startedAt !== null) markInTransaction(failure);
+    if (waiting) {
+      const code = (failure as { code?: unknown } | null)?.code;
+      if (ended.timedOut) markHeldUp(ended.timedOut);
+      else if (code === '57014' || code === '55P03') markHeldUp(failure);
+    }
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;

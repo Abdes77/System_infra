@@ -59,6 +59,9 @@ import {
   liveRows,
   onTenant,
   snapshotRows,
+  takeEmptySettings,
+  VERSIONED,
+  versionsOf,
 } from './swap-support.ts';
 
 const SPLIT = process.env.ERP_TEST_ENV === 'split';
@@ -235,6 +238,8 @@ async function strayStaffRows(then: Fingerprint): Promise<string[]> {
 function restoreCompare(newVersion: number | null): Record<string, Compare> {
   const out: Record<string, Compare> = {};
   for (const table of RESTORE_TABLES) out[table] = {};
+  // The built-in step `records.versions.raise` gives these rows a version of its own.
+  for (const table of VERSIONED) out[table] = { leaveOut: ['version'] };
   if (newVersion !== null) {
     out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
     out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
@@ -246,13 +251,22 @@ function restoreCompare(newVersion: number | null): Record<string, Compare> {
 }
 
 /** KR2: every restore table of A equals the capture's, table by table. */
-async function expectRestored(run: RestoreRun): Promise<void> {
+async function expectRestored(run: RestoreRun, changes: number): Promise<void> {
   const applied = (await appliedEntries(a.tenantId, run.id))[0] as JsonObject | undefined;
   const config = applied?.config as JsonObject | null | undefined;
   const version = config && typeof config.version === 'number' ? config.version : null;
   const cmp = restoreCompare(version);
+  // Every row of such a table has the one version the entry names.
+  const given = applied?.versions as Record<string, number>;
+  for (const [table, seen] of Object.entries(await versionsOf(a.tenantId))) {
+    if (given[table] !== undefined)
+      expect([table, seen]).toEqual([table, { top: given[table], one: true }]);
+  }
+  expect(Object.keys(given).length).toBeGreaterThanOrEqual(VERSIONED.length - 1);
   const live = await liveRows(a.tenantId, cmp);
   const snap = await snapshotRows(a.tenantId, await captureOf(a.tenantId, captures), cmp);
+  // Each change of A after the capture made one more setting.
+  expect(await takeEmptySettings(a.tenantId, live, snap)).toHaveLength(changes);
   for (const table of RESTORE_TABLES) expect([table, live[table]]).toEqual([table, snap[table]]);
 }
 
@@ -371,13 +385,13 @@ async function changeA(): Promise<void> {
 }
 
 /** After a real run: KR1 against the fingerprint, KR2, and the sign-in rows of the shared users. */
-async function expectOnlyARestored(real: RestoreRun): Promise<void> {
+async function expectOnlyARestored(real: RestoreRun, changes: number): Promise<void> {
   const { violations, allowed } = compare(before, fingerprint());
   expect(violations).toEqual([]);
   expect(Object.keys(allowed).every((t) => ALLOWED_NOT_A.includes(t))).toBe(true);
   expect(allowed['platform.staff_audit'] ?? 0).toBeGreaterThan(0);
   expect(await strayStaffRows(before)).toEqual([]);
-  await expectRestored(real);
+  await expectRestored(real, changes);
   // The member added to both after the point lost A only; the shared user keeps both.
   expect(await membershipsOf(newcomerId)).toEqual([b.tenantId]);
   expect(await membershipsOf(sharedId)).toEqual([a.tenantId, b.tenantId].sort());
@@ -495,7 +509,7 @@ describe('a restore of A leaves every other row alone and A at its point', () =>
       const real = await drive((start.data as { runId: string }).runId);
       expect([real.state, real.errorCode, real.dryRun]).toEqual(['done', null, false]);
       expect(real.swappedAt).not.toBeNull();
-      await expectOnlyARestored(real);
+      await expectOnlyARestored(real, 1);
     },
     CASE_MS,
   );
@@ -544,7 +558,7 @@ describe('a restore of A leaves every other row alone and A at its point', () =>
         false,
         'command',
       ]);
-      await expectOnlyARestored(real);
+      await expectOnlyARestored(real, 2);
     },
     CASE_MS,
   );
