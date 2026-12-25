@@ -109,6 +109,7 @@ the truth than the old one. Planted, old against new: ingest standing still 3 s 
 (old red, new green at 7,603 ms: slightly lenient at the border) and 3 s slower (both red), lost answers (both red), a second wait of 60 s and
 slow answers on a busy machine (both green, wrongly). The last two are red since the repair the reviewer had tried itself.
 
+- **The repair itself (077916319)** was read afterwards, not run by the reviewer: equivalent to its own, no conversation read twice.
 - **Left:** a delayed run that the queue loses is not seen by this test, before or now.
 - **Not proven:** the count of double replies; the planted second reply ended the test in another way.
 - **Not judged:** the form with 200 conversations.

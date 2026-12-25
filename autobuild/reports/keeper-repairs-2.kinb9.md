@@ -167,7 +167,8 @@ readings had: when a batch lasts longer than 5 s, the delayed runs come due in t
 ## No reply job is lost in the queue (KR6-F5 of keeper's repairs 6)
 
 They saw 6 of 10 first runs answer `again` and 450 jobs in a batch that has 454, and asked whether four jobs never left the queue. They did, late: a first run that
-comes after the customer's 5 s answers at once (`done`), and so has no delayed second run. Each late one makes the batch one job shorter. Their dump by this
+comes after the customer's 5 s answers at once (`done`), and so has no delayed second run. Each late one makes the batch one job shorter, as long as the batch lasts more than 5 s, so that
+the second runs of the others come due inside it; in a shorter batch they, their sends and their record jobs are all absent. Their dump by this
 count: replies 6 + 4 + 6 + 10 of the batch before = 26, of them 20 `done`, sends 10 + 10 = 20, jobs 454 - 4 = 450: each figure as they saw it.
 Shown here with the old test and the queue of the second batch started late:
 
@@ -177,5 +178,6 @@ Shown here with the old test and the queue of the second batch started late:
 | 3.3 s | 3 | 7 | 306 | 10 | 0 |
 | 3.6 and 6 s | 0 | 10 | 303 | 10 | 0 |
 
-So it is the cause repaired in 66ed8d51b, not a lost job: no pointer was left, every conversation had its reply. Why their queue was late with nothing beside it is
+In these runs no job was lost: no pointer was left, every conversation had its reply. Their figures fit the same count exactly, which is strong but still an
+inference; their batches also carry the runs and sends of the batch before, so this table does not repeat their 454. 66ed8d51b repaired this cause. Why their queue was late with nothing beside it is
 not known; they ran 200 conversations, which was not repeated here.
