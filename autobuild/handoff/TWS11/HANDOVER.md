@@ -6,10 +6,10 @@ At the first wake after any stop of more than two hours, before any work:
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
 3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 25 December 2026, 06:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 07:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
-- Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
+- Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **S06b is issued (07:20 UTC), its builder runs.**
 - S07b closed 04:40 UTC. Full verify on the merged tree: exit 0 in 3,498 s, 112,970 passed (975e2a4a8); it proves S06 too. Its review then repaired `people.ts` (six kinds of private facts that were stored, missed writings of personal numbers) and its tests; the gate's checks ran on that. **The repairs of S07b's review are not yet proven by a full run**: S06b's run does it.
 - **Main is merged**: 6d5ba172d (3ba862cac) and 268a83246 (fccd63fb6). Decided by hand: `docs/DECISIONS.md`, section "merge of main 3ba862cac". S07b's reviewer read the points decided by hand (export with six planted faults, one of them "bytes by `object_key`"; the two tests of main's; the door list; the CONTRACT line) and found them right; not every resolved file.
 
@@ -29,12 +29,12 @@ Written 25 December 2026, 06:20 UTC. Branch `claude/final-build-tws11`; everythi
 
 ## Merges of main
 - The first is done (above). Next: before the screens (TUI18 in main) and at closing. For each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side. Lists keep both sides; `fingerprint` in `world.ts` is main's whole.
-- Keeper's repairs 3 (orders 334, 362, 365) are NOT in main fccd63fb6: when they are, the restore's hooks have a step `before`; move the knowledge hook's part there as its row in FINDINGS says, keep a test of both orders (TWS11-S05d-1), tell the chain session. Until then change nothing in `restore.ts`.
+- Third merge 7fa008bda (main 9d38f8b31, 07:20 UTC): the hook `knowledge.audience` reads in `before` now (TWS11-S05d-1 repaired; TWS5's `restore.ts` changed for it, chain E's `STRADDLE_MS` on its branch must give way at the next join); `knowledge_profile` in `EMPTY_FORMS`; the AI quota of the month in `extract.ts`. An independent review of the hook runs (`.tmp/session/HOOK_REVIEW.md`). No full verify on this merge yet: S06b's is it. K1 again at closing.
 - No table of ours needs an entry in `readFingerprint` (tenant tables come from the catalogue; `door_marks` names no tenant). TKNW2 is in main and works in the same folder: compare the briefs from S08 on with it; is migration 4549 still free (S08)?
 - K1 on the merged code (25 December, 04:47 UTC): `pnpm kpi:k1 --gate` exit 0 in 351 s; tenants after 177, 0 leaks in 3,869 cases, tables 132 of 132. Again at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
 - After S06b the special case of the pictures in `lifecycle/export.ts` and `storedPictureIds` go away: take main's file again.
 
-- Next merge takes main 3709b473e or later. Order 799: a model caller asks the month's quota through `packages/server/src/ai/allowance.ts` (`refuseAiCall`, `writeAiUsage`; our extraction too: check); a new tenant table with a version is added to `packages/server-admin/src/restore/versions.ts` (S08's; `knowledge_images` too?); `test:e2e` floor is 199. Order 807: TWS18's code is final on `claude/final-build-tws18-e` 49014a774. Order 705: a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
+- `test:e2e` floor is 199. Order 807: TWS18's code is final on `claude/final-build-tws18-e` 49014a774. Order 705: a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
 
 ## Owed
 - The stronger-model reviews (Fable row below).

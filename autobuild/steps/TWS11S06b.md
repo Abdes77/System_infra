@@ -32,7 +32,8 @@ No migration: `4549` is S08's, and none is needed.
 8. **The alternative text is text about people too** (TWS11-S07b-8): `altOf` in `packages/knowledge/src/profile/brand-pictures.ts` judges it with `personalFact` as a fact of category `team` and keeps null when it is refused ("Anna Berg, 070-…"). A picture without its text is still a picture. Nothing is deployed, so no stored row needs a repair.
 9. **A private fact about a person in every category** (ruling of the chain session, 25 December 2026, 04:43 UTC, closes TWS11-S07b-9): the model chooses the category, so the category must not decide. `personalFact` (`packages/knowledge/src/profile/people.ts`) applies `sensitive` and `private_details` in EVERY category whenever a person is named or can be told from the text; "Anna Berg has diabetes" under `other` is refused like under `team`. A fact about the business that names no person stays: its telephone number, its address, "we help people with dementia". `team_elsewhere` stays for `team` only. Names are found by form and by what stands beside them, with no list of names; what is not found stands in the report. The 5 ms limit stays; the call in `extract.ts` does not change.
    **Membership of a trade union** (TWS11-S07b-10, same ruling: stays refused): it is a special kind of personal data in European law, so "member of the plumbers' union" about a person goes. A company's own membership of a trade body ("the firm is a member of the plumbers' guild") names no person and stays stored.
-10. Audit rows and events carry ids and states, never an address, a text or a key.
+10. **A restore and the versions** (main since 9d38f8b31, `packages/server-admin/src/restore/versions.ts`, KR3-1 to KR3-18): a restore gives every row a version above all the tenant ever had. A row deleted for good must leave its last version in the audit entry `REMOVALS` names, one action a table; `record-version.test.ts` searches the code for such deletes. Pictures that are cleared away are deleted in changes of other actions (a stored picture, a removed website): find the way that is true for all of them, for example the greatest version of the cleared rows in an entry the restore can read, or no delete at all but a row that counts as gone. Never `HARMLESS_KEYS` or a changed test to get green. Say in the report what was chosen.
+11. Audit rows and events carry ids and states, never an address, a text or a key.
 
 ## Read
 
@@ -40,6 +41,7 @@ No migration: `4549` is S08's, and none is needed.
 
 ## Owns
 
+- one entry in `packages/server-admin/src/restore/versions.ts` and its test's lists, if item 10 needs it;
 - `people.ts` of `packages/knowledge/src/profile` and its test (item 9);
 - `brand-pictures.ts` of the server and `altOf` in that of `packages/knowledge/src/profile`, with a test; new `packages/server/src/knowledge/pictures.ts` (list, hide, remove, clear); the pictures' part of `sources.ts`; a job in `jobs.ts`; contract, handlers, isolation inputs, isolation jobs, matrix; `packages/server-admin/src/lifecycle/export.ts` (back to main's); a row in `knowledge-door-allow.json`; catalog text of the new code; tests; the sentences in `docs/{ARCHITECTURE,HOWTO,RUNBOOK}.md` and `docs/DECISIONS.md`; the five rows in `autobuild/FINDINGS.md` (S06-1, S06-5, S07b-8, S07b-9, S07b-10)
 
