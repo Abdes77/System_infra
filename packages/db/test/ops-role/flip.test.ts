@@ -249,6 +249,13 @@ describe('a refusal changes nothing', () => {
       reason: /holds beyond erp_admin: DELETE on table tenant\.audit_log/,
     },
     {
+      // Both roles lack it, so they hold the same: a flip would lose it for good (no way back).
+      title: 'erp_admin without usage on tenant, and erp_ops alike',
+      make: 'revoke usage on schema tenant from erp_admin, erp_ops',
+      undo: 'grant usage on schema tenant to erp_admin, erp_ops',
+      reason: /^erp_admin has no usage on schema tenant, and its rights are the truth in state A/,
+    },
+    {
       title: 'a right of erp_admin through PUBLIC',
       make: 'grant select on lifecycle.settings to public',
       undo: 'revoke select on lifecycle.settings from public',

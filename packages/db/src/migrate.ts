@@ -756,17 +756,18 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
   }
   const result: MigrateResult = { applied: [], retries: 0 };
   const mode = options.generated ?? 'also';
-  if (mode !== 'only') {
-    try {
+  try {
+    if (mode !== 'only') {
       for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
-    } catch (error) {
-      // The next run does not apply those files again, so it would not name them.
-      tellNamedAdmin(result, s);
-      throw error;
+      s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
     }
-    s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+    if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
+  } catch (error) {
+    // The next run does not apply those files again, so it would not name them: a run that fails
+    // at a later file or in the generated phase names them before it ends.
+    tellNamedAdmin(result, s);
+    throw error;
   }
-  if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
   tellNamedAdmin(result, s);
   const problems: string[] = [];
   for (const { line, state, lost, unsafe } of await reachStates(s.target, tenantUrls)) {

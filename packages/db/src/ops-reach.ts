@@ -17,7 +17,9 @@
 //
 // State B: a right that `erp_ops` lost although the list holds it is never given again by a run, only
 // reported, because it may be what somebody took away; a role made anew (another oid) lost everything
-// at once and is given the whole list (`readyInStateB`).
+// at once and is given the whole list (`readyInStateB`). There too a right through a membership is
+// no grant: while either role is a member of a role or a superuser (`holdsMore`) a run moves nothing
+// from `erp_admin` to `erp_ops`, and the list takes in nothing of what `erp_ops` holds meanwhile.
 //
 // `scratchTemplateName` (testing.ts) hashes this file and what it imports: a scratch database of a
 // test must hold the rights this code gives.
@@ -270,6 +272,32 @@ async function missingRoles(sql: ISql): Promise<string[]> {
       where not exists (select from pg_catalog.pg_roles where rolname = name)`,
   );
   return rows.map((row) => String(row.name));
+}
+
+/** How a role comes to hold in effect more than it was granted, as a line says it. */
+const HOLDS_MORE = {
+  superuser: 'holds every right as a superuser',
+  'member-of-role': 'holds rights through a membership',
+} as const;
+
+/**
+ * Whether `role` holds in effect (`has_*_privilege`) more than it was granted: a superuser, or a
+ * member of any role. Not `plainRoleProblem`, which names the first problem of a role alone: one with
+ * CREATEDB and a membership reads `createdb` there, and CREATEDB by itself gives no right on a table.
+ */
+async function holdsMore(
+  sql: ISql,
+  role: 'erp_admin' | 'erp_ops',
+): Promise<keyof typeof HOLDS_MORE | 'no-role' | null> {
+  const [r] = await sql.unsafe(
+    `select r.rolsuper as superuser,
+            exists (select from pg_catalog.pg_auth_members m where m.member = r.oid) as member
+       from pg_catalog.pg_roles r where r.rolname = $1::pg_catalog.name`,
+    [role],
+  );
+  if (!r) return 'no-role';
+  if (r.superuser) return 'superuser';
+  return r.member ? 'member-of-role' : null;
 }
 
 /**
@@ -1049,6 +1077,9 @@ export function lostRights(tx: Tx): Promise<LostRights> {
  * `lostRights`) and still lacks. Of a lost policy the entry of the list stays unless it changed since.
  */
 async function writeList(tx: Tx, before: ReachList, lost: LostRights): Promise<void> {
+  // What the role holds in effect is then more than it was granted, or it is gone and holds nothing:
+  // the list, which is the truth, stays as it is until a run can read the role's grants again.
+  if ((await holdsMore(tx, 'erp_ops')) !== null) return;
   const held = await holdings(tx, before);
   const has = new Set(held.rights.filter((r) => r.ops).map(keyOf));
   const still = await lacking(
@@ -1088,10 +1119,28 @@ const strayRights = (held: Holdings): HeldRight[] => held.rights.filter((r) => r
 const strayPolicies = (held: Holdings): HeldPolicy[] => held.policies.filter((p) => p.admin);
 
 /**
+ * Why no right moves from `erp_admin` to `erp_ops` in state B, or null. What a role holds through a
+ * membership (`pg_read_all_data`, say) or as a superuser is a right in effect but no grant: of
+ * `erp_admin` it would become a standing grant of `erp_ops` and an entry of its list, and no revoke
+ * takes it; of `erp_ops` it hides what that role lacks. As in state A (`reasonNotToGive`).
+ */
+async function reasonNotToMove(sql: ISql): Promise<string | null> {
+  const admin = await holdsMore(sql, 'erp_admin');
+  // Without the role there is nothing to move.
+  if (admin !== null && admin !== 'no-role') return `erp_admin ${HOLDS_MORE[admin]}`;
+  const ops = await holdsMore(sql, 'erp_ops');
+  if (ops === 'no-role') return 'the role erp_ops does not exist';
+  return ops ? `erp_ops ${HOLDS_MORE[ops]}` : null;
+}
+
+/**
  * Takes from `erp_admin` what it may not hold in state B, policies aside, and gives `erp_ops` what of
  * it that role lacks. Answers what was taken. What stays (a right of PUBLIC) is for the caller.
+ * Nothing is taken or given while either role holds more than its grants (`reasonNotToMove`): what a
+ * file gave `erp_admin` by name stays with it until a run finds neither a member of a role.
  */
 async function takeRights(tx: Tx): Promise<Right[]> {
+  if ((await reasonNotToMove(tx)) !== null) return [];
   const taken = new Map<string, Right>();
   let last = '';
   for (let round = 0; round < ROUNDS; round++) {
@@ -1254,10 +1303,20 @@ function passInStateB(tx: Tx): Promise<{ notes: string[]; warnings: string[] }> 
       notes.push(`erp_admin: ${moved} right(s) taken, which are of erp_ops in state B`);
     const lines = lostLines(lost);
     const more = lines.length - LOST_LINES;
+    const unmoved = await reasonNotToMove(tx);
     return {
       notes,
       warnings: [
-        ...strayLines(await holdings(tx)).map((line) => `${line}, and this run cannot take it`),
+        // One line for the cause, not one for each right the role holds through it.
+        ...(unmoved
+          ? [
+              `${unmoved}, which are no grants: nothing was moved from erp_admin to erp_ops` +
+                (unmoved.startsWith('erp_ops')
+                  ? ', and the list of its rights stays as it is'
+                  : '') +
+                '; pnpm db:ops-reach --check names what erp_admin holds',
+            ]
+          : strayLines(await holdings(tx)).map((line) => `${line}, and this run cannot take it`)),
         ...lines.slice(0, LOST_LINES),
         ...(more > 0 ? [`erp_ops lacks ${more} more: pnpm db:ops-reach --check names all`] : []),
       ],
@@ -1352,8 +1411,15 @@ export async function stateBProblems(sql: postgres.Sql): Promise<StateBProblems>
       if (!role) lost.unshift('the role erp_ops does not exist');
       else if (remade)
         lost.unshift('the role erp_ops was made anew: the next migrate gives it its list');
+      const admin = await holdsMore(tx, 'erp_admin');
       return {
-        admin: strayLines(held),
+        admin: [
+          // The cause of what follows: no run takes a right it holds that way.
+          ...(admin !== null && admin !== 'no-role'
+            ? [`erp_admin ${HOLDS_MORE[admin]}, which no run takes`]
+            : []),
+          ...strayLines(held),
+        ],
         lost,
         platform: role ? (await compare(tx, false)).map(formatReachDifference) : [],
       };
@@ -1413,10 +1479,13 @@ async function changeState(
   databaseId: string,
   options: ChangeStateOptions,
   to: ReachState,
-  work: (tx: Tx) => Promise<string[]>,
+  work: (tx: Tx) => Promise<{ administrators: string[]; notes?: string[] }>,
 ): Promise<ChangedState> {
   const { log = () => {}, forMs = 60_000, pauseMs = 500 } = options;
+  /** What the change told, written once it is committed. */
+  let notes: string[] = [];
   const once = async (tx: Tx, lockHolder: number): Promise<ChangedState> => {
+    notes = [];
     const [backend] = await tx.unsafe('select pg_catalog.pg_backend_pid() as id');
     assertLockHolder(lockHolder, backend?.id);
     const state = await lockReach(tx);
@@ -1433,8 +1502,9 @@ async function changeState(
     }
     if (state === to) return { state, changed: false, administrators: [] };
     await tx.unsafe(`set local lock_timeout = '1s'`);
-    const administrators = await onCatalogPath(tx, () => work(tx));
-    return { state: to, changed: true, administrators };
+    const done = await onCatalogPath(tx, () => work(tx));
+    notes = done.notes ?? [];
+    return { state: to, changed: true, administrators: done.administrators };
   };
   return withTryLock(
     sql,
@@ -1443,7 +1513,9 @@ async function changeState(
       const started = Date.now();
       for (;;) {
         try {
-          return (await sql.begin((tx) => once(tx, lockHolder))) as ChangedState;
+          const changed = (await sql.begin((tx) => once(tx, lockHolder))) as ChangedState;
+          for (const line of notes) log(line);
+          return changed;
         } catch (error) {
           if (!isBusy(error)) throw error;
           if (Date.now() - started + pauseMs > forMs) {
@@ -1473,6 +1545,12 @@ async function reasonNotToFlip(tx: Tx): Promise<string | null> {
   // What it holds through a membership has no entry that a revoke could remove.
   const admin = await plainRoleProblem(tx, 'erp_admin');
   if (admin) return `erp_admin is not a plain role (${admin})`;
+  // A state A that is broken (`ReachBrokenError`): two roles that both lack it would count as equal,
+  // the list would lack it for good, and `giveBack` refuses to lead back from there.
+  const lost = await lostByAdmin(tx);
+  if (lost.length > 0) {
+    return `erp_admin has no usage on schema ${lost.join(', ')}, and its rights are the truth in state A`;
+  }
   const differences = (await compare(tx, true)).map(formatReachDifference);
   return differences.length === 0
     ? null
@@ -1484,7 +1562,8 @@ async function reasonNotToFlip(tx: Tx): Promise<string | null> {
  * `erp_admin` loses everything in the tenant schemas but `staff_reach.state()` and, where the
  * database has the platform side as well, the bookkeeping of the migrate runs. Refuses with
  * `ReachRefusedError`, nothing changed, when `erp_ops` is not a safe role or not complete, when
- * `erp_admin` is not a plain role or would keep a right (one of PUBLIC, say), when the database is
+ * `erp_admin` is not a plain role, lacks usage on `tenant` or `tenant_fn` (a broken state A, which
+ * `giveBack` could not restore) or would keep a right (one of PUBLIC, say), when the database is
  * another than `databaseId`, or when a table of a policy stays in use for a minute.
  */
 export function flipToOps(
@@ -1523,16 +1602,17 @@ export function flipToOps(
               ops_oid = (select oid from pg_catalog.pg_roles where rolname = 'erp_ops')`,
       [databaseId, JSON.stringify(list)],
     );
-    return administrators;
+    return { administrators };
   });
 }
 
 /**
  * State B to state A: `erp_admin` gets every right of the list whose object exists and what `erp_ops`
- * holds beyond it now (generated tables); `erp_ops` keeps what it holds, and may have lost anything or
- * be gone. Refuses with `ReachRefusedError`, nothing changed, when `erp_admin` would not hold all of
- * it, usage on `tenant` first of all, when the database is another than `databaseId`, or when a table
- * of a policy stays in use for a minute.
+ * holds beyond it now (generated tables; the list alone while `erp_ops` is a member of a role, which
+ * `log` is told); `erp_ops` keeps what it holds, and may have lost anything or be gone. Refuses with
+ * `ReachRefusedError`, nothing changed, when `erp_admin` would not hold all of it, usage on `tenant`
+ * first of all, when the database is another than `databaseId`, or when a table of a policy stays in
+ * use for a minute.
  */
 export function giveBack(
   sql: postgres.Sql,
@@ -1546,7 +1626,18 @@ export function giveBack(
     }
     const { list } = await readRecord(tx);
     const held = await holdings(tx, list);
-    const wanted = new Map([...rightsOfList(list), ...listed(held)].map((r) => [keyOf(r), r]));
+    // What `erp_ops` holds through a membership is no grant: beyond the list `erp_admin` gets only
+    // what an `erp_ops` holds whose rights in effect are its grants.
+    const ops = await holdsMore(tx, 'erp_ops');
+    const notes =
+      ops !== null && ops !== 'no-role'
+        ? [
+            `erp_ops ${HOLDS_MORE[ops]}, which are no grants: erp_admin gets the list alone, not ` +
+              'what erp_ops holds beyond it',
+          ]
+        : [];
+    const beyond = ops === null ? listed(held) : [];
+    const wanted = new Map([...rightsOfList(list), ...beyond].map((r) => [keyOf(r), r]));
     // What a role with powers holds in effect may go with them: it gets each right by name.
     const rights = await lacking(tx, 'erp_admin', [...wanted.values()], problem !== null);
 
@@ -1599,7 +1690,7 @@ export function giveBack(
           set state = 'A', since = pg_catalog.now(), rights = null, ops_oid = null, database_id = $1`,
       [databaseId],
     );
-    return [];
+    return { administrators: [], notes };
   });
 }
 

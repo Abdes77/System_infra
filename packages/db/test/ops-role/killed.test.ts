@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { checkLines } from '../../../../tools/db/ops-reach.mjs';
-import { findBinDir } from '../../../../tools/standby/pg-local.mjs';
+import { envOf, findBinDir } from '../../../../tools/standby/pg-local.mjs';
 import { generatedTableName } from '../../src/generated/plan.ts';
 import { commitChange } from '../../src/index.ts';
 import { reachStates } from '../../src/migrate.ts';
@@ -63,6 +63,20 @@ it(
     ).rejects.toMatchObject({ code: '42P01' });
     // The second run applies that file no more, so the failed one names it.
     expect(failed.at(-1)).toMatch(/^migrate: tenant\/9499_names\.sql names erp_admin, and /);
+    // A run that fails after its files, in the generated phase, names its file as well.
+    const late: string[] = [];
+    await expect(
+      run(db.env, {
+        extraFiles: files({ '9498_names.sql': 'revoke delete on tenant.records from erp_admin;' }),
+        generated: 'also',
+        generatedTenantIds: ['not-a-tenant-id'],
+        log: (line) => late.push(line),
+      }),
+    ).rejects.toMatchObject({ code: 'tenant_id_invalid' });
+    expect(late.slice(-2)).toEqual([
+      'migrate: ok, 1 file(s) applied',
+      expect.stringMatching(/^migrate: tenant\/9498_names\.sql names erp_admin, and /),
+    ]);
     await on(tenantUrl(db.env), async (sql) => {
       const narrowed = async (role: string) => {
         const held = await reachOf(sql, role);
@@ -286,6 +300,116 @@ describe('the role that holds the rights', () => {
         'erp_ops is not a safe role (createdb)',
       ]);
       await own().sql('drop database plain', 'drop role erp_ops');
+    },
+    SCRATCH_TIMEOUT_MS,
+  );
+
+  it(
+    'a role with a membership: no run makes what it holds through it a grant or an entry of the list',
+    async () => {
+      const env = await flipped('member');
+      const url = tenantUrl(env);
+      await run(env, {
+        extraFiles: files({
+          '9540_narrows.sql': `do $do$ begin
+            execute format('revoke select on tenant.records from %I', staff_reach.staff_role());
+          end $do$;`,
+        }),
+      });
+      const before = await on(url, (sql) => reachOf(sql, 'erp_ops'));
+      expect(before).not.toContain('SELECT on tenant.records');
+      const list = () =>
+        on(url, async (sql) => {
+          const [row] = await sql.unsafe('select rights::text as rights from staff_reach.record');
+          return String(row?.rights);
+        });
+      const kept = await list();
+      const direct = (role: string, table: string) =>
+        on(url, async (sql) => {
+          const rows = await sql.unsafe(
+            `select a.privilege_type::text as verb from pg_class c, aclexplode(c.relacl) a
+              where c.oid = $1::regclass and a.grantee = $2::regrole order by 1`,
+            [table, role],
+          );
+          return rows.map((r) => r.verb);
+        });
+
+      // erp_admin reads everything through the membership: none of it may reach erp_ops.
+      await own().sql('grant pg_read_all_data to erp_admin');
+      const first = await run(env, {
+        extraFiles: files({
+          '9541_names.sql': `create table tenant.member_a (a int);
+            revoke all on tenant.member_a from erp_ops;
+            grant select on tenant.member_a to erp_admin;`,
+        }),
+      });
+      expect(first.lines.filter((l) => l.includes('warning'))).toEqual([
+        expect.stringMatching(
+          /^migrate: reach member: warning: erp_admin holds rights through a membership, which are no grants: nothing was moved from erp_admin to erp_ops/,
+        ),
+      ]);
+      expect(await on(url, (sql) => reachOf(sql, 'erp_ops'))).toEqual(before);
+      expect(await list()).toBe(kept);
+      expect(await direct('erp_admin', 'tenant.member_a')).toEqual(['SELECT']);
+      expect(await on(url, checkLines)).toContain(
+        'erp_admin holds rights through a membership, which no run takes',
+      );
+
+      // A plain role again: what the file gave it by name moves, and nothing else.
+      await own().sql('revoke pg_read_all_data from erp_admin');
+      await run(env);
+      expect(await direct('erp_admin', 'tenant.member_a')).toEqual([]);
+      const moved = [...before, 'SELECT on tenant.member_a'].sort();
+      expect((await on(url, (sql) => reachOf(sql, 'erp_ops'))).sort()).toEqual(moved);
+      expect(await on(url, cleanState)).toBe('B');
+      const listed = await list();
+
+      // erp_ops reads everything through a membership: the list does not take it in, and the way back
+      // does not give it to erp_admin.
+      await own().sql('grant pg_read_all_data to erp_ops');
+      await expect(
+        run(env, {
+          extraFiles: files({
+            '9542_names.sql': `create table tenant.member_b (a int);
+              grant references on tenant.member_b to erp_admin;`,
+          }),
+        }),
+      ).rejects.toThrow(/erp_ops is not a safe role \(member-of-role\)/);
+      expect(await list()).toBe(listed);
+      expect(await direct('erp_admin', 'tenant.member_b')).toEqual(['REFERENCES']);
+      await own().sql(
+        'create database member_back template member owner erp_migrator',
+        `update pg_database set datacl = (select datacl from pg_database where datname = 'member')
+          where datname = 'member_back'`,
+      );
+      const copy = envOf(own().cluster, 'member_back') as Env;
+      const lines: string[] = [];
+      await on(tenantUrl(copy), (sql) => giveBack(sql, 'main', { log: (l) => lines.push(l) }));
+      expect(lines).toEqual([
+        expect.stringMatching(
+          /^erp_ops holds rights through a membership, which are no grants: erp_admin gets the list alone/,
+        ),
+      ]);
+
+      await own().sql('revoke pg_read_all_data from erp_ops');
+      expect(
+        (await on(tenantUrl(copy), (sql) => reachOf(sql, 'erp_admin'))).filter((r) =>
+          /tenant\.records$|tenant_part|pgboss/.test(r),
+        ),
+      ).toEqual(before.filter((r) => /tenant\.records$|tenant_part|pgboss/.test(r)));
+      const last = await run(env);
+      expect(last.lines.at(-1)).toBe('env main: B');
+      expect(await direct('erp_admin', 'tenant.member_b')).toEqual([]);
+      expect((await on(url, (sql) => reachOf(sql, 'erp_ops'))).sort()).toEqual(
+        [
+          ...moved,
+          ...['DELETE', 'INSERT', 'REFERENCES', 'SELECT', 'UPDATE'].map(
+            (v) => `${v} on tenant.member_b`,
+          ),
+        ].sort(),
+      );
+      expect(await on(url, cleanState)).toBe('B');
+      await own().sql('drop database member_back', 'drop database member', 'drop role erp_ops');
     },
     SCRATCH_TIMEOUT_MS,
   );
