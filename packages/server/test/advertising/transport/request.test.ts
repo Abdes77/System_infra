@@ -238,7 +238,8 @@ describe('the placeholders', () => {
     ])
       expect(to(path), path).toBe('a secret for this path');
     const bare = { url: 'https://www.linkedin.com/feed', headers: {}, secrets: [] };
-    expect(refusal(s, { ...bare, method: 'GET', body: undefined })).toBe('');
+    // No upload: the versions have to be there, and no wire builds such a request.
+    expect(refusal(s, { ...bare, method: 'GET', body: undefined })).toBe('version');
   });
 
   it('do not stand in a body, as text or as bytes', () => {
@@ -276,6 +277,11 @@ describe('headers, methods and sizes', () => {
         expect(refusal(s, { headers: { ...others, [name]: value } }), value).toBe('version');
         expect(refusal(upload, { headers: uploading(value) }), value).toBe('version');
       }
+    }
+    // Only an upload may have none, not every address of its host.
+    for (const path of ['/rest/adAccounts/511111111', '/', '/dms-uploads', '/DMS-uploads/x']) {
+      const bare = { url: `https://www.linkedin.com${path}`, headers: {}, secrets: [] };
+      expect(refusal(s, { ...bare, method: 'GET', body: undefined }), path).toBe('version');
     }
     // The other platforms have no such header, and nobody looks for one there.
     expect(refusal(find('google', 'getAccount'))).toBe('');

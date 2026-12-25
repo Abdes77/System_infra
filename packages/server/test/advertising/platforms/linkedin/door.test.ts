@@ -736,6 +736,22 @@ describe('a list in the address', () => {
         expect(look(get(creatives(list)), origin, ids), list).toBe('unreadable');
   });
 
+  it('is found through every layer of encoding, whoever the member is', () => {
+    const others = (list: string) => `${figures(`List(${own})`)}&others=${list}`;
+    /** Every sign as `%xx`, so the letters and digits as well. */
+    const whole = (text: string) =>
+      [...text].map((sign) => `%${sign.charCodeAt(0).toString(16)}`).join('');
+    const layers = ['List(7)'];
+    for (let n = 0; n < 8; n += 1)
+      layers.push((n < 3 ? whole : encodeURIComponent)(layers.at(-1) ?? ''));
+    const mixed = ['List%2525%2532%25387%2525%2532%2539', '%254Cist%25287%2529'];
+    // What cannot be decoded to its end is not read either.
+    for (const list of [...layers.slice(1), ...mixed, 'List%25287%2529%25zz'])
+      for (const at of [creatives, others])
+        for (const origin of ORIGINS)
+          expect(look(get(at(list)), origin, ids), list).toBe('unreadable');
+  });
+
   it('is held to the same rule in a path', () => {
     const at = (list: string) => get(`/rest/adAccounts/${list}`);
     for (const list of [`List(${own},7)`, `List(${own},)`, `List(${own}%2C7)`, 'List(7)'])
@@ -768,9 +784,43 @@ describe('a list in the address', () => {
       for (const origin of ORIGINS) expect(look(request, origin, [])).toBe('ok');
       expect(discoveryLook(request)).toBe('ok');
     }
+    // The mark of a page is a text of LinkedIn's own: it goes back as it came.
+    const page = of('listObjects').find(({ request }) => request.url.includes('pageToken='));
+    if (page === undefined) throw new Error('no next page');
+    const cursor = 'List(7),%28';
+    const next = build('listObjects', page.ctx, { ...page.input, cursor } as BuildFixture['input']);
+    expect(next.url).toContain('pageToken=List%287%29%2C%2528');
+    for (const origin of ORIGINS) expect(atRow(next, origin, vouched(page.request))).toBe('ok');
     const plain =
       '/rest/adTargetingEntities?q=typeahead&facet=urn%3Ali%3AadTargetingFacet%3Alocations';
-    for (const origin of ORIGINS)
-      expect(look(get(`${plain}&query=List(7)`), origin, [])).toBe('unreadable');
+    for (const list of ['List(7)', `(${own},7)`])
+      for (const origin of ORIGINS)
+        expect(look(get(`${plain}&query=${list}`), origin, [ACCOUNT])).toBe('unreadable');
+  });
+
+  it('or not: where ids stand a plain number is an id of any length', () => {
+    const inside = `/rest/adAccounts/${ACCOUNT}`;
+    const at = (id: string) => [
+      `${inside}/adCampaigns/${id}`,
+      `${inside}/creatives/${id}`,
+      creatives(id),
+      creatives(`${campaign},${id}`),
+      search(id),
+      batch(id),
+      `${figures(own)}&campaigns=${id}`,
+      `/rest/leadForms?q=owner&owner=(sponsoredAccount:${own},campaign:${id})`,
+    ];
+    for (const id of ['7', '07', '1337'])
+      for (const path of at(id))
+        for (const origin of ORIGINS) {
+          expect(look(get(path), origin, ids), path).toBe('other_object');
+          expect(look(get(path), origin, [...ids, id]), path).toBe('ok');
+        }
+    for (const path of ['/rest/adAccounts/7', figures('7'), `${figures(own)}&account=7`])
+      for (const origin of ORIGINS)
+        expect(look(get(path), origin, ids), path).toBe('other_account');
+    // A count, a start, a day or an amount names nothing.
+    const plain = `${figures(own)}&count=100&start=7&dateRange=(start:(year:2026,month:12,day:1))`;
+    for (const origin of ORIGINS) expect(look(get(plain), origin, [])).toBe('ok');
   });
 });

@@ -154,8 +154,8 @@ export function checkRequest(
   if (!hosts.some((host) => within(at.host, host))) refuse('host');
 
   checkHeaders(platform, request);
-  if (platform === 'linkedin') checkLinkedinHeaders(at, request);
   checkPlaceholders(platform, at, request);
+  if (platform === 'linkedin') checkLinkedinHeaders(at, request);
   if (platform === 'meta') checkMetaMembers(at, request.body);
   // No wire writes a query for Google, whose servers also read system parameters there.
   if (platform === 'google' && at.query !== null) refuse('query');
@@ -204,7 +204,7 @@ function checkLinkedinHeaders(at: AddressParts, { headers }: WireRequest): void 
   const sent = new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
   for (const [name, right] of Object.entries(LINKEDIN_HEADERS)) {
     const value = sent.get(name);
-    if (value === undefined ? at.host !== UPLOAD_HOST : value !== right) refuse('version');
+    if (value === undefined ? !isUpload(at) : value !== right) refuse('version');
   }
 }
 

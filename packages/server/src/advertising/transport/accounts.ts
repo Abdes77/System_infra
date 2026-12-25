@@ -145,6 +145,8 @@ const LISTED_WORD = /^[A-Z]+(?:_[A-Z]+)*$/;
 
 /** Five digits or more in a row: an id where nothing else is expected. */
 const DIGITS = /\d{5}/;
+/** LinkedIn: a whole part of an address, which is an id of any length where ids stand. */
+const NUMBER = /^\d+$/;
 
 // ---------------------------------------------------------------------------------------------
 // Reading
@@ -215,7 +217,8 @@ class Look {
       // The URNs of the segment are its ids.
     } else if (this.platform === 'linkedin' && before === 'adaccounts') {
       this.add('account', segment);
-    } else if (DIGITS.test(segment)) this.add('object', segment);
+    } else if (DIGITS.test(segment) || (this.platform === 'linkedin' && NUMBER.test(segment)))
+      this.add('object', segment);
   }
 
   private readQuery(query: string | null): void {
@@ -243,14 +246,16 @@ class Look {
     if (/urn%/i.test(value)) throw new Unreadable();
     const found = this.readUrns(value);
     const role = MEMBERS.linkedin.get(name);
-    if (role === undefined || (role === 'account' && found)) return;
+    if (role === undefined) return;
     const rest = value.replace(URN, '');
-    if (role === 'account') this.add('account', value);
+    if (role === 'account' && !found) this.add('account', value);
     else if (name === 'ids')
       for (const id of rest.replace(/^List\(|\)$/g, '').split(',')) {
         if (id !== '') this.add('object', id);
       }
     else if (DIGITS.test(rest)) this.add('object', rest);
+    else
+      for (const part of rest.split(/[(),:\s]+/)) if (NUMBER.test(part)) this.add('object', part);
   }
 
   /** Reads every URN of a text, and a number left beside one; false when there is none. */
@@ -394,6 +399,17 @@ class Look {
   }
 }
 
+/** A value without any layer of encoding. One that has more than a few, or a broken one, is not read. */
+function bare(raw: string): string {
+  let text = raw;
+  for (let layer = 0; layer < 5; layer += 1) {
+    const next = decoded(text);
+    if (next === text) return text;
+    text = next;
+  }
+  throw new Unreadable();
+}
+
 /**
  * Holds every list in a value of a LinkedIn address to the way its wire writes one (`restli.ts` of
  * `@erp/ads-wire-linkedin`). Where ids stand each entry is a whole URN, or in `ids` itself each a
@@ -402,10 +418,10 @@ class Look {
  * read. Other values with brackets (a projection) hold neither, and `reach.ts` looks at them.
  */
 function checkLists(member: string, raw: string): void {
-  const plain = decoded(raw);
-  const isText = LINKEDIN_TEXTS.has(member);
-  if (!(isText ? /[()]/.test(raw) : /[()]|%(?:25)*2[89]/.test(plain))) return;
-  if (!MEMBERS.linkedin.has(member) && !/list|urn[:%]/i.test(plain)) return;
+  if (LINKEDIN_TEXTS.has(member) && !/[()]/.test(raw)) return;
+  const plain = bare(raw);
+  if (!/[()]/.test(plain)) return;
+  if (!MEMBERS.linkedin.has(member) && !/list|urn:/i.test(plain)) return;
   let rest = raw;
   const take = (form: RegExp): string => {
     const hit = form.exec(rest)?.[0];
@@ -762,8 +778,7 @@ const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: stri
  * The one form in which a `DELETE` may leave for LinkedIn: one campaign group, LinkedIn campaign or
  * creative below an account, named as the wire names it (TADL2 Q41.1586, `deleteDraft`). A server
  * may read any other address as that of the account itself, which only our manager closes, by a
- * `POST`; or it holds an id that is not read here (fewer than five digits) and was compared with
- * nothing.
+ * `POST`. An id of fewer than five digits is refused here whoever vouched for it.
  */
 export const LINKEDIN_DRAFT =
   /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
