@@ -58,9 +58,11 @@ describe('parsePattern accepts the grammar', () => {
   });
 
   it('pattern ok: the answer is frozen plain data without a function', () => {
-    const pattern = compiled(SWEDISH);
-    deepFrozen(pattern);
-    expect(JSON.parse(JSON.stringify(pattern))).toEqual(pattern);
+    for (const text of [SWEDISH, 'A', 'Å{0,2}7']) {
+      const pattern = compiled(text);
+      deepFrozen(pattern);
+      expect(JSON.parse(JSON.stringify(pattern))).toEqual(pattern);
+    }
   });
 });
 

@@ -47,11 +47,13 @@ const isLiteral = (c: string): boolean => DIGIT.test(c) || UPPER.test(c);
 const point = (c: string): number => c.codePointAt(0) as number;
 const within = (c: string, from: string, to: string): boolean => c >= from && c <= to;
 
+const rangeOf = (from: string, to: string): Range => Object.freeze([point(from), point(to)]);
+
 /** One atom at `at`: its ranges and the index after it. */
 function readAtom(chars: readonly string[], at: number): { ranges: Range[]; end: number } | null {
   const first = chars[at] as string;
   if (first !== '[') {
-    return isLiteral(first) ? { ranges: [[point(first), point(first)]], end: at + 1 } : null;
+    return isLiteral(first) ? { ranges: [rangeOf(first, first)], end: at + 1 } : null;
   }
   const ranges: Range[] = [];
   let i = at + 1;
@@ -69,7 +71,7 @@ function readAtom(chars: readonly string[], at: number): { ranges: Range[]; end:
     } else {
       i += 1;
     }
-    ranges.push(Object.freeze([point(from), point(to)] as const) as Range);
+    ranges.push(rangeOf(from, to));
   }
   if (chars[i] !== ']' || ranges.length === 0) return null;
   return { ranges, end: i + 1 };
@@ -139,11 +141,14 @@ function skipOptional(places: readonly PatternPlace[], reached: Uint8Array): voi
 }
 
 /**
- * `matchesPattern`, counting into `work.steps` each place it looks at; only tests pass `work`.
+ * `matchesPattern`, counting into `work.steps` each place and each range it looks at; only tests
+ * pass `work`.
  *
  * `reached[i]` says that the characters read so far can end just before place i (i = the number of
  * places: the pattern is at its end). Work per character of the value is bounded by two passes
- * over the places, so it does not depend on the value, and the whole is linear in its length.
+ * over the places, one of which looks at most once at each range of each place. That is a number
+ * of the pattern alone (at most 100 ranges in an item, 64 places for each item), so the whole is
+ * linear in the length of the value.
  */
 export function matchCounted(
   pattern: CompiledPattern,
@@ -166,6 +171,7 @@ export function matchCounted(
       if (work !== undefined) work.steps += 1;
       if (reached[i] !== 1) continue;
       for (const [from, to] of (places[i] as PatternPlace).ranges) {
+        if (work !== undefined) work.steps += 1;
         if (code >= from && code <= to) {
           next[i + 1] = 1;
           alive = true;

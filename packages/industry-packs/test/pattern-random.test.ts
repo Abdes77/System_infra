@@ -202,14 +202,16 @@ describe('random patterns', () => {
   });
 
   it('random pattern: the work grows with the value and no faster', () => {
-    const worst = [
-      'A{0,64}'.repeat(14),
-      '[AAAAAAAA]{0,64}'.repeat(6),
-      'A{1,64}'.repeat(14),
-      `${'[A-Z]{0,64}'.repeat(8)}[A-Z]{1,64}`,
+    // With n: 4n characters still fit. The last two look at every range of a class before `A`.
+    const worst: [string, number][] = [
+      ['A{0,64}'.repeat(14), 90],
+      ['[AAAAAAAA]{0,64}'.repeat(6), 90],
+      ['A{1,64}'.repeat(14), 90],
+      [`${'[A-Z]{0,64}'.repeat(8)}[A-Z]{1,64}`, 90],
+      [`[${'B'.repeat(7)}A]{0,64}`.repeat(6), 90],
+      [`[${'B'.repeat(91)}A]{0,64}`, 16],
     ];
-    const n = 90;
-    for (const text of worst) {
+    for (const [text, n] of worst) {
       const pattern = parsePattern(text);
       if (pattern === null) throw new Error(`refused: ${text}`);
       const small = { steps: 0 };
@@ -218,7 +220,9 @@ describe('random patterns', () => {
       expect(matchCounted(pattern, 'A'.repeat(4 * n), large), text).toBe(true);
       expect(small.steps).toBeGreaterThan(0);
       expect(large.steps).toBeLessThanOrEqual(5 * small.steps);
-      expect(large.steps).toBeLessThanOrEqual(4 * n * pattern.places.length);
+      // The bound the comment of the matcher names: each place and each of its ranges once.
+      const perCharacter = pattern.places.reduce((sum, p) => sum + 1 + p.ranges.length, 0);
+      expect(large.steps).toBeLessThanOrEqual(4 * n * perCharacter);
       // Longer than the longest possible: no work at all.
       const beyond = { steps: 0 };
       expect(matchCounted(pattern, 'A'.repeat(1_000_000), beyond)).toBe(false);
