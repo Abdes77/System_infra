@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T14:54:47.519Z",
+   "beat": "2026-12-25T15:11:53.201Z",
    "slots": 26,
-   "read": 920
+   "read": 924
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -8104,6 +8104,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 58 percent at 15:09 UTC (5 an hour), Fable 46 percent. CHAIN F: 27 of 27 places busy; keeper since 15:05."
+  },
+  {
+   "n": 924,
+   "at": "2026-12-25T15:11:53.201Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 15:13 UTC: 250's one re-run is red in the same tests of time and chance only (inbox-admin 5,020 ms; lock-order, a stranger counted; ads-pace, its seed slow since 250's own migration 0670); everything else is green, browser suite included. 250 IS NOT RUN AGAIN BY ITSELF: 256 (TUI01) HOLDS ALL OF IT and the repair of ads-pace; head 78168d3d6b runs on GitHub since 15:09. Green there on verify and e2e: 256 lands and brings 250 with it (as 222 brought 227). 252 follows on 256's head; then repairs 13 (lock-order, inbox-admin, TUI02-F3). CHAIN F, keeper since 15:05: please hold bundle 2 behind 256, and take both test repairs from main or from repairs 13; whoever runs GitHub before them can meet the two reds."
   }
  ],
  "parts": {
