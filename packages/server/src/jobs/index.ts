@@ -4,6 +4,7 @@
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
 import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
+import { registerBusinessProfileJobs } from '../advertising/business-profile/jobs.ts';
 import { outboxHandlers } from '../cron.ts';
 import { registerExperimentsTenantTickJob } from '../experiments/tenant-tick.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
@@ -93,6 +94,7 @@ export function registerServerJobs(): void {
   registerWorkflowJobs();
   registerInboxJobs();
   registerScheduleJobs();
+  registerBusinessProfileJobs();
   registerKnowledgeJobs();
   registerCommentsNotifyJob();
   registerFormulaReconcileJob();

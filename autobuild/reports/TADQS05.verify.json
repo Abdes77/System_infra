@@ -1,0 +1,21 @@
+{
+ "step": "TADQS05",
+ "at": "2026-12-25T10:33:13.715Z",
+ "exit": 0,
+ "seconds": 2881,
+ "files": 2497,
+ "tests": 106667,
+ "failed": 0,
+ "head": "30f213ba707c1072b315b364479a460e4f8153c2",
+ "code": {
+  "packages/server/src/advertising/business-profile/jobs.ts": "0a746f0a6f2d8f17225e4c03b5b2794be247df80e5619582a0c197b29ae8f486",
+  "packages/server/src/advertising/business-profile/read-job.ts": "a4eb34757b605c510a170a7dcacf871399a7b6b793b868223daa519dcd27765d",
+  "packages/server/src/advertising/business-profile/states.ts": "cfef6dbfb2992bb67edef4483c428546d6beb285e2540e1f68fcc2928bc5ac03",
+  "packages/server/src/advertising/business-profile/store.ts": "7c7b5699f617b3e258569c9447020a4be2579b504047c396f5ad87f5af3dbab7",
+  "packages/server/src/jobs/index.ts": "089a3ec9eb15bfedc1ba7e33d0921b18521828f09e88de6b1180f4f8b1bb0318",
+  "packages/server/test/advertising/business-profile/read-job.test.ts": "37c9b47c2bda020a3c4423cfbc32e6c8f094501dc469cd726ee031e122c4d058",
+  "packages/server/test/advertising/business-profile/states.test.ts": "8fd8c92f1476ffab3dc96ceabcfb4e9074e9c1cc0b8d38e6f98f0e7972b92fe2",
+  "packages/server/test/advertising/business-profile/support.ts": "c9f8609a0626dbc8d273f4ffb2f840f3bf90ad2ba4a96a9e398b29a0c29f872c",
+  "packages/server/test/isolation-jobs/advertising-business-profile.ts": "26492b8ad6790179c247fcb093555e42f8e614d6a1d6e6d05241ef7e2cc47e78"
+ }
+}
