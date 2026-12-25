@@ -138,3 +138,10 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
 - 25 December 2026: plan review, round 2: five MUST, all taken (claim of running ones, `mayDelete` for
   later operations, one definition of paused, `not_before` on the database's clock, no plan-level key
   now). By the reviewer's word no third round is needed. S1 starts.
+- 25 December 2026, 01:10 UTC, chain D's answer (order 575): TUI08 writes nothing into
+  `lifecycle/delete.ts`; it waits for the reviewed commit of `beginRemoval` and `removalBegun` and then sets
+  its column there or drops it. Its reopen ends a waiting automatic deletion and refuses once
+  `removalBegun` is true. So S2 is pushed as soon as it is reviewed, before S3, and its commit goes to the
+  chain session at once.
+- At the merge of main: pull request 189 (TIMPL1) adds one call near the end of `deleteTenant` in
+  `lifecycle/delete.ts` (it leaves the shelf of import profiles). Keep it.
