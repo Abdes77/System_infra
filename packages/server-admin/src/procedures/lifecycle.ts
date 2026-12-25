@@ -14,7 +14,7 @@
 //                 15 minutes (`signGet`), the file's size and name. `CONFLICT` `not_ready` while the
 //                 export is queued or running, `CONFLICT` `export_failed` (its code in `fields`)
 //                 once it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was
-//                 removed (`exportExpiry`, 7 days) or is missing; `NOT_FOUND` for an id that is no
+//                 removed (`exportExpiry`, 7 days) , is missing or follows another rule (`EXPORT_RULE`); `NOT_FOUND` for an id that is no
 //                 export. Audited: the link opens record data, so the tenant's own log gets its
 //                 `staff_access.export` row first (`logLink`), each time a link is made.
 //   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
@@ -39,6 +39,7 @@ import { authDb, type SqlRunner } from '@erp/db';
 import { DEFAULT_CLOSED_KEEP_DAYS, DELETE_AT_SQL, EXTENDED } from '../lifecycle/auto.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../lifecycle/delete.ts';
 import { exportKeyOf } from '../lifecycle/export.ts';
+import { EXPORT_RULE } from '../lifecycle/export-columns.ts';
 import {
   cancelOperation,
   getOperation,
@@ -273,8 +274,10 @@ export const lifecycleExportLink = impl.lifecycle.exportLink.handler(
     const key = result.key;
     const fileName = result.fileName;
     const expired = () => errors.NOT_FOUND({ message: 'export_expired' });
-    // Only the operation's own file is linked: a noted key of anything else opens nothing.
+    // Only the operation's own file is linked: a noted key of anything else opens nothing. A file of
+    // another rule may hold what an archive holds no more (secrets' hashes): it is to be made again.
     if (
+      result.rule !== EXPORT_RULE ||
       result.removedAt !== undefined ||
       key !== exportKeyOf(operation) ||
       typeof fileName !== 'string'

@@ -1236,7 +1236,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
 5. Name its columns for the export of a workspace, which goes to the customer: one line in
    `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`), and one in
-   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff. The same
+   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff; a column with the id of a
+   staff member is named and gets a line in `REPLACED_VALUES`. Raise `EXPORT_RULE` there when
+   something that was in the archive is taken out. The same
    for a new column of a table that exists. Until then it is in no export, and
    `packages/server/test/export/export-secrets.test.ts` is red.
 
