@@ -340,9 +340,11 @@ describe('an answer that comes after somebody else signed in', () => {
   describe.each(PLACES)('$what', ({ start, name, answer, key, second }) => {
     /** The first person's call is on its way and the second person is signed in. */
     const left = async () => {
-      if (name !== 'inbox.ai.settings.get') fake.answers[name] = holding;
+      // The reading after a conflict has the name of the page's own first reading: one more call.
+      const again = name === 'inbox.ai.settings.get';
+      if (!again) fake.answers[name] = holding;
       await start();
-      expect(callsOf(name).length).toBeGreaterThan(0);
+      expect(callsOf(name).length).toBeGreaterThan(again ? 1 : 0);
       await leave();
       expect(queryClient.getQueryData(key)).toBeUndefined();
     };
