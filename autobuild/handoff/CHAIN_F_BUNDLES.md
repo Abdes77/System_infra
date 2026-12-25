@@ -49,3 +49,4 @@ Deploy lines so far:
 - Repairs 14 (payments) are approved at a795397c23 and land by themselves AFTER 232, as branch claude/chain-f-repairs-14b, with three more repairs.
 - Repairs 3 (sign-in: codes, J-3, Google with tenant migration 1221) comes after bundle 2 if it is not ready in time.
 - Hosting token: the secret is called RELEASE_VERCEL_TOKEN once repairs 18 is in main; nobody adds one called VERCEL_TOKEN.
+- 11:10 UTC. Fable only for the one required review per change (orders 871, 874, 877). Repairs 21 (branch claude/chain-f-repairs-21, from bundle 2: deletion of a closed workspace that stops half way, the button "test connection", notices to more than 200 administrators) is being built. Repairs 22, to be built after bundle 2 is in main: after a restore of the platform database a workspace deleted since the backup stands there again and its certificate is gone; code or at least a step in RUNBOOK (order of 11:10).
