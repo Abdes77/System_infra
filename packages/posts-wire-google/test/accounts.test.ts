@@ -359,3 +359,109 @@ describe('one place by its name', () => {
     },
   );
 });
+
+const TWO_OPEN = stepText(['accounts/7', 'accounts/8'], null, null);
+
+describe('an empty page may carry a token: it is a page, not an end', () => {
+  it.each([
+    ['no list', { nextPageToken: 'p2' }],
+    ['an empty list', { locations: [], nextPageToken: 'p2' }],
+  ])('asks the same account on, with %s of places', (_name, body) => {
+    const first = read(body, TWO_OPEN);
+    expect(first).toStrictEqual({
+      ok: true,
+      value: { items: [], next: stepText(['accounts/7', 'accounts/8'], 'p2', null) },
+    });
+    const next = (first as { value: { next: string } }).value.next;
+    expect(accounts(next).url).toBe(listOf('accounts/7', 'p2'));
+  });
+
+  it('asks on with the token of an empty page of accounts', () => {
+    const first = read({ accounts: [], nextPageToken: 'a2' }, null);
+    expect(first).toStrictEqual({
+      ok: true,
+      value: { items: [], next: stepText([], null, 'a2') },
+    });
+    expect(accounts(stepText([], null, 'a2')).url).toBe(`${ACCOUNTS}?pageSize=20&pageToken=a2`);
+  });
+
+  it.each([
+    ['a number', 7],
+    ['a list', ['p']],
+    ['an object', { token: 'p' }],
+  ])('is unclear for a token that is %s, on both levels', (_name, nextPageToken) => {
+    expect(read({ locations: [location(5)], nextPageToken })).toStrictEqual(UNCLEAR);
+    expect(read({ accounts: names(1), nextPageToken }, null)).toStrictEqual(UNCLEAR);
+  });
+
+  it.each([
+    ['without addressLines', { postalCode: '100' }, '100'],
+    ['with null for addressLines', { addressLines: null, locality: 'Town' }, 'Town'],
+    ['with a text for addressLines', { addressLines: 'A 1', locality: 'Town' }, 'Town'],
+    ['that is null', null, null],
+  ])('reads an address %s without a throw', (_name, storefrontAddress, detail) => {
+    expect(read({ locations: [location(5, { storefrontAddress })] })).toMatchObject({
+      ok: true,
+      value: { items: [{ detail }] },
+    });
+  });
+});
+
+describe('a walk that would lose accounts or places', () => {
+  it('keeps the token of the accounts after an account with one page of places', () => {
+    const walked = walkWith({
+      [`${ACCOUNTS}?pageSize=20`]: { accounts: names(1, 2), nextPageToken: 'a2' },
+      [`${ACCOUNTS}?pageSize=20&pageToken=a2`]: { accounts: names(3) },
+      [listOf('accounts/1')]: { locations: [location(10)] },
+      [listOf('accounts/2')]: { locations: [location(20)] },
+      [listOf('accounts/3')]: { locations: [location(30)] },
+    });
+    expect(walked.error).toBeNull();
+    expect(walked.items.map((one) => one.externalId)).toEqual([
+      'locations/10',
+      'locations/20',
+      'locations/30',
+    ]);
+  });
+
+  it('reads 20 accounts with a token, walks all of them, then the next page', () => {
+    const ids = Array.from({ length: 20 }, (_, i) => i + 1);
+    const all = [...ids, 21];
+    const walked = walkWith({
+      [`${ACCOUNTS}?pageSize=20`]: { accounts: names(...ids), nextPageToken: 'a2' },
+      [`${ACCOUNTS}?pageSize=20&pageToken=a2`]: { accounts: names(21) },
+      ...Object.fromEntries(
+        all.map((a) => [listOf(`accounts/${a}`), { locations: [location(a * 10)] }]),
+      ),
+    });
+    expect(walked.error).toBeNull();
+    expect(walked.items.map((one) => one.externalId)).toEqual(
+      all.map((a) => `locations/${a * 10}`),
+    );
+    expect(walked.asked).toHaveLength(23);
+  });
+
+  it('is not_verified although canOperateLocalPost is true', () => {
+    const metadata = { canOperateLocalPost: true };
+    expect(read({ locations: [location(5, { metadata })] })).toMatchObject({
+      value: { items: [{ blocked: 'not_verified' }] },
+    });
+  });
+
+  it('keeps postal code and town of a place without address lines', () => {
+    const storefrontAddress = { postalCode: '100', locality: 'Town' };
+    expect(read({ locations: [location(5, { storefrontAddress })] })).toMatchObject({
+      value: { items: [{ detail: '100, Town' }] },
+    });
+  });
+
+  it('takes a name in another case for another place', () => {
+    const place = { ...PLACE, externalId: 'locations/Ab' };
+    expect(readFacts(json(200, good({ name: 'locations/aB' })), place)).toStrictEqual(UNCLEAR);
+    expect(readFacts(json(200, good({ name: 'locations/Ab' })), place)).toMatchObject({ ok: true });
+  });
+
+  it.each([' ', '   ', '\t', '\u00a0'])('makes the page unclear for the title %j', (title) => {
+    expect(read({ locations: [location(4), location(5, { title })] })).toStrictEqual(UNCLEAR);
+  });
+});

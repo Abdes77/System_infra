@@ -10,11 +10,28 @@ import { ACCOUNTS_HOST, PLACES_HOST, POSTS_HOST } from './constants.ts';
 import { hasHalfCharacter } from './json.ts';
 import { ID } from './read.ts';
 
-/** Each host and the paths of docs/research/posting-google.md it is asked with, anchored at both ends. */
-const PATHS: ReadonlyMap<string, RegExp> = new Map([
-  [POSTS_HOST, new RegExp(`^/v4/accounts/${ID}/locations/${ID}/localPosts(?:/${ID})?$`)],
-  [ACCOUNTS_HOST, /^\/v1\/accounts$/],
-  [PLACES_HOST, new RegExp(`^/v1/(?:accounts/${ID}/locations|locations/${ID})$`)],
+type Method = WireRequest['method'];
+
+interface Row {
+  form: RegExp;
+  methods: readonly Method[];
+}
+
+const row = (path: string, methods: readonly Method[]): Row => ({
+  form: new RegExp(`^${path}$`),
+  methods,
+});
+
+const POSTS = `/v4/accounts/${ID}/locations/${ID}/localPosts`;
+
+/**
+ * Each host, the paths of docs/research/posting-google.md it is asked with, anchored at both ends, and the
+ * methods of each. A method is part of the path: a place that is read is never changed or deleted here.
+ */
+const PATHS: ReadonlyMap<string, readonly Row[]> = new Map([
+  [POSTS_HOST, [row(POSTS, ['GET', 'POST']), row(`${POSTS}/${ID}`, ['GET', 'PATCH', 'DELETE'])]],
+  [ACCOUNTS_HOST, [row('/v1/accounts', ['GET'])]],
+  [PLACES_HOST, [row(`/v1/(?:accounts/${ID}/locations|locations/${ID})`, ['GET'])]],
 ]);
 const NAMES: ReadonlySet<string> = new Set(['pageSize', 'pageToken', 'readMask', 'updateMask']);
 /** The contract's limit for a body that names no other. */
@@ -42,15 +59,40 @@ function queryPart(name: string, value: string | number): string {
   return `${name}=${encodeURIComponent(text)}`;
 }
 
+/**
+ * The members of a query, read once. Anything but a plain object would be written as no query (a `Map`,
+ * a list, a number), and a page token would vanish.
+ */
+function membersOf(query: unknown): [string, string | number | null | undefined][] {
+  let members: [string, string | number | null | undefined][] | null = null;
+  try {
+    if (typeof query === 'object' && query !== null) {
+      const prototype = Object.getPrototypeOf(query);
+      if (prototype === Object.prototype || prototype === null) {
+        members = Object.entries(query as Query);
+      }
+    }
+  } catch {
+    // A getter or a `Proxy` that throws: its words may be a customer's.
+    throw new TypeError('the query of a request cannot be read');
+  }
+  if (members === null) throw new TypeError('the query of a request must be a plain object');
+  return members;
+}
+
 /** Only ids and known words stand in a path, so nothing in it needs encoding. */
-function address(host: string, path: string, query: Query): string {
-  const paths = PATHS.get(host);
-  if (paths === undefined) throw new TypeError('the host of a request must be one of Google');
+function address(method: Method, host: string, path: string, query: Query): string {
+  const rows = PATHS.get(host);
+  if (rows === undefined) throw new TypeError('the host of a request must be one of Google');
   // A text alone: what is checked here is what is written below, not what an object says twice.
-  if (typeof path !== 'string' || !paths.test(path)) {
+  const found = typeof path === 'string' ? rows.find(({ form }) => form.test(path)) : undefined;
+  if (found === undefined) {
     throw new TypeError('the path of a request must be a version, words of Google and ids');
   }
-  const members = Object.entries(query).flatMap(([name, value]) =>
+  if (!found.methods.includes(method)) {
+    throw new TypeError('the method of a request does not belong to its path');
+  }
+  const members = membersOf(query).flatMap(([name, value]) =>
     value === null || value === undefined ? [] : [queryPart(name, value)],
   );
   const written = members.join('&');
@@ -77,16 +119,25 @@ function checkBody(value: unknown, depth: number): void {
   }
 }
 
-/** NaN and the infinities would be written as null. */
-function finite(_name: string, value: unknown): unknown {
+/**
+ * Refuses what would be written as null without being it: NaN and the infinities, a date that is none, and
+ * in a list what an object would leave out.
+ */
+function asHandedIn(this: unknown, name: string, value: unknown): unknown {
   const isNumber = typeof value === 'number' || value instanceof Number;
   if (isNumber && !Number.isFinite(Number(value))) throw new TypeError(NOT_PLAIN);
+  // `value` is what `toJSON` made of the member: a date that is none says null.
+  if (value === null && (this as Record<string, unknown>)[name] !== null) {
+    throw new TypeError(NOT_PLAIN);
+  }
+  const isLeftOut = ['undefined', 'function', 'symbol'].includes(typeof value);
+  if (isLeftOut && Array.isArray(this)) throw new TypeError(NOT_PLAIN);
   return value;
 }
 
 function jsonOf(body: object): string | undefined {
   try {
-    return JSON.stringify(body, finite);
+    return JSON.stringify(body, asHandedIn);
   } catch {
     // A loop, a bigint, a nesting the engine cannot write, or a `toJSON` that throws, whose words may
     // be a customer's: one sentence, without the cause.
@@ -112,7 +163,7 @@ function written(
   query: Query,
   body: object | null,
 ): WireRequest {
-  const url = address(host, path, query);
+  const url = address(method, host, path, query);
   const headers = {
     authorization: 'Bearer {{secret:oauthAccessToken}}',
     // Asks for the details of an error, where the quota of 0 stands.
@@ -133,11 +184,17 @@ function written(
 export const get = (host: string, path: string, query: Query): WireRequest =>
   written('GET', host, path, query, null);
 
+/** A body must be there: a change that names a member and holds none may empty it. */
+function bodied(body: object): object {
+  if (typeof body !== 'object' || body === null) throw new TypeError('a body must be an object');
+  return body;
+}
+
 export const post = (host: string, path: string, body: object): WireRequest =>
-  written('POST', host, path, {}, body);
+  written('POST', host, path, {}, bodied(body));
 
 export const patch = (host: string, path: string, query: Query, body: object): WireRequest =>
-  written('PATCH', host, path, query, body);
+  written('PATCH', host, path, query, bodied(body));
 
 export const del = (host: string, path: string): WireRequest =>
   written('DELETE', host, path, {}, null);

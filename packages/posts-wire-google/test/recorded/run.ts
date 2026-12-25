@@ -297,6 +297,45 @@ function without(text: string, path: string): string {
   return JSON.stringify(json);
 }
 
+type Path = readonly (string | number)[];
+
+/** The path of every member of `x`, at every depth and in every list. */
+function pathsIn(x: unknown, above: Path = []): Path[] {
+  const inner: [string | number, unknown][] = Array.isArray(x)
+    ? x.map((one, index) => [index, one])
+    : isMembers(x)
+      ? Object.entries(x)
+      : [];
+  return inner.flatMap(([name, one]) => [[...above, name], ...pathsIn(one, [...above, name])]);
+}
+
+/** What a member is turned into; `undefined`: it is taken out. */
+const OTHER_KINDS: readonly unknown[] = [undefined, null, 0, 'x', [], {}, true];
+
+/** The JSON of `text` with the member at `path` changed to `value`. */
+function changedAt(text: string, path: Path, value: unknown): string {
+  const json = readExact(text);
+  let holder = json as Record<string | number, unknown>;
+  for (const name of path.slice(0, -1)) holder = holder[name] as Record<string | number, unknown>;
+  const last = path.at(-1) as string | number;
+  if (value !== undefined) holder[last] = value;
+  else if (Array.isArray(holder)) holder.splice(Number(last), 1);
+  else Reflect.deleteProperty(holder, last);
+  return JSON.stringify(json);
+}
+
+/** The rows of the table of `src/errors.ts`, written out once more: a run that imports them sees nothing. */
+const GOOGLE_ERRORS = [
+  [401, 'UNAUTHENTICATED'],
+  [403, 'PERMISSION_DENIED'],
+  [404, 'NOT_FOUND'],
+  [429, 'RESOURCE_EXHAUSTED'],
+  [400, 'INVALID_ARGUMENT'],
+  [400, 'FAILED_PRECONDITION'],
+] as const;
+/** Stands for what Google or a customer wrote; it may reach no result, in any spelling. */
+const THEIR_WORDS = 'CUSTOMER_WORDS';
+
 /** The first half of the bytes: never whole JSON, for that ends with the bracket it began with. */
 const half = (text: string): Uint8Array<ArrayBuffer> => {
   const bytes = encoder.encode(text.trim());
@@ -441,6 +480,47 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
   add('a status 400 with a page of HTML is unclear', () => {
     const headers = { 'content-type': 'text/html' };
     checkUnclear(entry.read(response({ status: 400, headers, text: HTML })), '400');
+  });
+  // A throw of a reader would read as "nothing was sent", and a post that stands there is sent again.
+  add('no member of another kind makes it throw', () => {
+    for (const name of good) {
+      const answer = sent(name);
+      for (const path of pathsIn(readExact(answer.text))) {
+        for (const value of OTHER_KINDS) {
+          const text = changedAt(answer.text, path, value);
+          const where = `${name}: ${path.join('.')} as ${value === undefined ? 'gone' : JSON.stringify(value)}`;
+          let read: WireAnswer<unknown>;
+          try {
+            read = entry.read(response({ ...answer, text }));
+          } catch {
+            throw new Error(`${where}: the reader threw`);
+          }
+          check(read.ok === true || read.ok === false, `${where}: neither good nor an error`);
+          if (read.ok === false) checkError(read.error, where);
+        }
+      }
+    }
+  });
+  add("Google's own errors are errors", () => {
+    for (const [status, word] of GOOGLE_ERRORS) {
+      const detail = {
+        reason: THEIR_WORDS,
+        metadata: { [THEIR_WORDS]: THEIR_WORDS, service: THEIR_WORDS },
+      };
+      const error = { code: status, status: word, message: THEIR_WORDS, details: [detail] };
+      const text = JSON.stringify({ error });
+      const where = `${status} ${word}`;
+      const read = entry.read(response({ status, headers: {}, text }));
+      check(read.ok === false, `${where}: read as a good answer`);
+      checkError(read.error, where);
+      const said = JSON.stringify(read)
+        .toLowerCase()
+        .replace(/[^a-z]/g, '');
+      check(
+        !said.includes(THEIR_WORDS.toLowerCase().replace('_', '')),
+        `${where}: holds words of Google`,
+      );
+    }
   });
   return cases;
 }

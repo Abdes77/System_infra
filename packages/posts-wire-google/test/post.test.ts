@@ -516,3 +516,168 @@ describe('the rules of Google (Q58.1203, Q58.1206)', () => {
     expect(rulesOf('google_business').figures).toEqual([]);
   });
 });
+
+describe('a picture that was lost on the way', () => {
+  const lost = undefined as unknown as SendMedia;
+  const hole = new Array<SendMedia>(1);
+  const sparse = new Array<SendMedia>(2);
+  sparse[1] = picture();
+
+  it.each([
+    ['undefined before a picture', [lost, picture()]],
+    ['a hole before a picture', sparse],
+    ['a hole alone', hole],
+    ['undefined alone', [lost]],
+    ['null alone', [null as unknown as SendMedia]],
+    ['a text', ['p' as unknown as SendMedia]],
+  ])('is refused: %s', (_name, media) => {
+    expect(() => publish(plan({ media }))).toThrowError(TypeError);
+    expect(() => prepare(plan({ media }), NOTHING_PREPARED)).toThrowError(TypeError);
+  });
+
+  it('a list without one is a post without a picture', () => {
+    expect(bodyOf({ media: [] })).not.toHaveProperty('media');
+  });
+});
+
+describe('the year 0000', () => {
+  it.each([
+    ['the first day', '0000-01-01', '2027-01-09'],
+    ['both days', '0000-01-01', '0000-01-01'],
+  ])('is refused as %s', (_name, from, to) => {
+    const t = plan({ options: { ...EVENT, from, to } });
+    expect(() => publish(t)).toThrow(TypeError);
+    expect(() => prepare(t, NOTHING_PREPARED)).toThrow(TypeError);
+  });
+
+  it('is named before the offer is over, with fixed words', () => {
+    const t = plan({ options: { ...EVENT, from: '0000-01-01', to: '2027-01-09' } });
+    expect(() => publish(t)).toThrowError(new TypeError('a day needs a year'));
+  });
+});
+
+describe('an answer without a searchUrl', () => {
+  it.each([
+    ['none', {}],
+    ['one that is no address', { searchUrl: 'not an address' }],
+  ])('is published, url null, with %s', (_name, more) => {
+    expect(read(made({ state: 'LIVE', ...more }))).toStrictEqual({
+      ok: true,
+      value: { state: 'published', externalId: NAME, url: null },
+    });
+  });
+});
+
+describe('what must not get through', () => {
+  it.each([
+    'accounts/72/locations/7/localPosts/73',
+    'accounts/72/locations/711/localPosts/73',
+    'accounts/72/locations/171/localPosts/73',
+    'accounts/72/Locations/71/localPosts/73',
+  ])('%s is unclear for the place 71', (name) => {
+    expect(read({ name, state: 'LIVE' })).toStrictEqual(UNCLEAR);
+  });
+
+  const media = [picture()];
+  const sent = [{ mediaFormat: 'PHOTO', sourceUrl: PICTURE }];
+  const base = { languageCode: 'en', summary: 'Hello' };
+  const event = { title: 'Sale', schedule: SCHEDULE };
+
+  it('writes the whole body of an offer with a picture', () => {
+    expect(bodyOf({ options: { ...OFFER, code: 'C1' }, media })).toStrictEqual({
+      ...base,
+      topicType: 'OFFER',
+      event,
+      offer: { couponCode: 'C1' },
+      media: sent,
+    });
+  });
+
+  it('writes the whole body of an event with a picture', () => {
+    expect(bodyOf({ options: EVENT, media })).toStrictEqual({
+      ...base,
+      topicType: 'EVENT',
+      event,
+      media: sent,
+    });
+  });
+
+  it('writes the whole body of an event with the button to call', () => {
+    expect(bodyOf({ options: { ...EVENT, button: 'call' } })).toStrictEqual({
+      ...base,
+      topicType: 'EVENT',
+      event,
+      callToAction: { actionType: 'CALL' },
+    });
+  });
+
+  it('writes the whole body of an event without a button', () => {
+    expect(bodyOf({ options: EVENT })).toStrictEqual({ ...base, topicType: 'EVENT', event });
+  });
+
+  it.each([
+    'https://Shop.Example.com',
+    'https://shop.example.com/a/../b',
+    'https://shop.example.com',
+  ])('sends %s sign for sign, and adds nothing for a link code', (url) => {
+    const more = { linkCode: 'zq9', media: [picture({ url })] };
+    const post = bodyOf({ ...more, link: link(url) });
+    expect(post.callToAction.url).toBe(url);
+    expect(post.media[0].sourceUrl).toBe(url);
+    const offer = bodyOf({ ...more, options: { ...OFFER, redeem_at: url } });
+    expect(offer.offer.redeemOnlineUrl).toBe(url);
+    expect(offer.media[0].sourceUrl).toBe(url);
+  });
+
+  it('sends words as handed in: not composed, not cut, with their language', () => {
+    const text = '  Cafe\u0301 ';
+    const code = ' C1 ';
+    const body = bodyOf({ text, language: 'pt-BR', options: { ...OFFER, code } });
+    expect(body.summary).toBe(text);
+    expect(body.offer.couponCode).toBe(code);
+    expect(body.languageCode).toBe('pt-BR');
+  });
+
+  it.each([
+    ['heading', { heading: ' ' }],
+    ['terms', { terms: ' ' }],
+  ])('refuses a blank %s', (_name, more) => {
+    expect(() => publish(plan(options({ ...OFFER, ...more })))).toThrowError(
+      new TypeError('an option is blank'),
+    );
+  });
+
+  const word = 'Zq9Planted';
+  it.each([
+    ['the text', { text: word, options: { topic: 'Zz' } }],
+    ['heading', options({ ...EVENT, heading: word, to: '2027-02-30' })],
+    ['code', options({ ...EVENT, code: word })],
+    ['terms', options({ ...EVENT, terms: word })],
+    ['the first day', options({ ...EVENT, from: word })],
+    ['the last day', options({ ...EVENT, to: word })],
+    ['alt', { media: [picture({ alt: word }), picture({ alt: word })] }],
+    ['text with a video', { text: word, media: [picture({ kind: 'video', alt: word })] }],
+    ['text with a lost picture', { text: word, media: [undefined as unknown as SendMedia] }],
+    ['text with a lost redeem_at', { text: word, ...options({ ...OFFER, redeem_at: word }) }],
+  ])('throws nothing that holds what stands in %s', (_name, more) => {
+    const error = thrown(() => publish(plan(more)));
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error.message).not.toContain(word);
+    expect(error.cause).toBeUndefined();
+  });
+
+  it('sends an offer that began last week and ends next week', () => {
+    const running = { ...OFFER, from: '2026-12-28', to: '2027-01-11' };
+    expect(bodyOf({ options: running, now: '2027-01-04T09:00:00.000Z' }).topicType).toBe('OFFER');
+  });
+
+  it('keeps a 403 with the quota of 0 as not_approved', () => {
+    const details = [{ metadata: { quota_limit_value: '0' } }];
+    expect(read({ error: { code: 403, status: 'PERMISSION_DENIED', details } }, 403)).toStrictEqual(
+      {
+        ok: false,
+        error: { class: 'refused', code: 'not_approved', retryAfterMs: null },
+      },
+    );
+  });
+});

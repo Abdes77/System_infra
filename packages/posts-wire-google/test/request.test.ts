@@ -227,7 +227,7 @@ describe('a query that is refused', () => {
     ['a number that lost digits', { pageSize: 1e17 }, /whole number/],
   ])('%s', (_name, query, text) => {
     expect(refusal(() => get(POSTS_HOST, POSTS, query))).toMatch(text);
-    expect(refusal(() => patch(POSTS_HOST, POSTS, query, {}))).toMatch(text);
+    expect(refusal(() => patch(POSTS_HOST, `${POSTS}/3001`, query, {}))).toMatch(text);
   });
 });
 
@@ -245,7 +245,7 @@ describe('a query value', () => {
     const query = { pageToken: value as unknown as string };
     for (const run of [
       () => get(POSTS_HOST, POSTS, query),
-      () => patch(POSTS_HOST, POSTS, query, {}),
+      () => patch(POSTS_HOST, `${POSTS}/3001`, query, {}),
     ]) {
       expect(refusal(run)).toBe('pageToken must be a text or a whole number');
     }
@@ -286,7 +286,7 @@ describe('the limits of an address', () => {
 describe('a body that is refused', () => {
   const sends = (body: object) => [
     () => post(POSTS_HOST, POSTS, body),
-    () => patch(POSTS_HOST, POSTS, {}, body),
+    () => patch(POSTS_HOST, `${POSTS}/3001`, {}, body),
   ];
   const deep = (inner: unknown) => ({ summary: 'x', list: [{ a: inner }] });
 
@@ -359,7 +359,7 @@ describe('a body that is no plain JSON', () => {
   ])('%s', (_name, body) => {
     for (const send of [
       () => post(POSTS_HOST, POSTS, body),
-      () => patch(POSTS_HOST, POSTS, {}, body),
+      () => patch(POSTS_HOST, `${POSTS}/3001`, {}, body),
     ]) {
       const text = refusal(send);
       expect(text).toBe(sentence);
@@ -381,5 +381,140 @@ describe('a placeholder in a body', () => {
     const { headers, ...sent } = post(POSTS_HOST, POSTS, body);
     expect(sent.body).toBe(JSON.stringify(body));
     expect(headers).toEqual(JSON_HEADERS);
+  });
+});
+
+const METHOD_REFUSED = 'the method of a request does not belong to its path';
+const ASKED = {
+  GET: (host: string, path: string) => get(host, path, {}),
+  POST: (host: string, path: string) => post(host, path, {}),
+  PATCH: (host: string, path: string) => patch(host, path, {}, {}),
+  DELETE: del,
+};
+const MAP = [
+  [ACCOUNTS_HOST, '/v1/accounts', ['GET']],
+  [PLACES_HOST, '/v1/accounts/1001/locations', ['GET']],
+  [PLACES_HOST, '/v1/locations/2002', ['GET']],
+  [POSTS_HOST, POSTS, ['GET', 'POST']],
+  [POSTS_HOST, `${POSTS}/3001`, ['GET', 'PATCH', 'DELETE']],
+] as const;
+
+describe('the method belongs to the path', () => {
+  const pairs = MAP.flatMap(([host, path, methods]) =>
+    (['GET', 'POST', 'PATCH', 'DELETE'] as const).map(
+      (method) => [method, path, host, (methods as readonly string[]).includes(method)] as const,
+    ),
+  );
+
+  it.each(pairs.filter((pair) => pair[3]))('%s of %s is written', (method, path, host) => {
+    expect(ASKED[method](host, path)).toMatchObject({ method, url: `https://${host}${path}` });
+  });
+
+  it.each(pairs.filter((pair) => !pair[3]))('%s of %s is refused', (method, path, host) => {
+    expect(refusal(() => ASKED[method](host, path))).toBe(METHOD_REFUSED);
+  });
+
+  it('the profile of a place is never deleted', () => {
+    expect(refusal(() => del(PLACES_HOST, '/v1/locations/2002'))).toBe(METHOD_REFUSED);
+  });
+});
+
+const PLANTED = 'PLANTED customer words';
+const boom = (): never => {
+  throw new Error(PLANTED);
+};
+const ONE = `${POSTS}/3001`;
+/** The refusal holds nothing of the input. */
+function fixed(run: () => unknown, words: string): void {
+  const text = refusal(run);
+  expect(text).toBe(words);
+  expect(text).not.toContain('PLANTED');
+}
+
+describe('callers past the types', () => {
+  it.each([
+    ['null', null],
+    ['undefined', undefined],
+    ['a number', 1],
+    ['a text', PLANTED],
+    ['true', true],
+  ])('post and patch refuse a body that is %s', (_name, body) => {
+    const past = body as unknown as object;
+    for (const run of [
+      () => post(POSTS_HOST, POSTS, past),
+      () => patch(POSTS_HOST, ONE, { updateMask: 'summary' }, past),
+    ]) {
+      fixed(run, 'a body must be an object');
+    }
+  });
+
+  it.each([
+    ['a Map', new Map([['pageToken', PLANTED]])],
+    ['URLSearchParams', new URLSearchParams({ pageToken: PLANTED })],
+    ['a list', [PLANTED]],
+    ['an empty text', ''],
+    ['a text', PLANTED],
+    ['a number', 7],
+    ['null', null],
+    ['undefined', undefined],
+    [
+      'an object of a class',
+      new (class Words {
+        pageToken = PLANTED;
+      })(),
+    ],
+  ])('refuses a query that is %s', (_name, query) => {
+    const past = query as unknown as Parameters<typeof get>[2];
+    for (const run of [
+      () => get(POSTS_HOST, POSTS, past),
+      () => patch(POSTS_HOST, ONE, past, {}),
+    ]) {
+      fixed(run, 'the query of a request must be a plain object');
+    }
+  });
+
+  it('takes a query without a prototype', () => {
+    const query = Object.assign(Object.create(null), { pageSize: 2 });
+    expect(get(POSTS_HOST, POSTS, query).url).toContain('?pageSize=2');
+  });
+
+  it.each([
+    [
+      'a getter',
+      {
+        get pageToken(): string {
+          return boom();
+        },
+      },
+    ],
+    ['a Proxy that throws at a member', new Proxy({ pageToken: 'a' }, { get: boom })],
+    ['a Proxy that throws at its members', new Proxy({}, { ownKeys: boom })],
+    ['a Proxy that throws at its prototype', new Proxy({}, { getPrototypeOf: boom })],
+  ])('refuses a query with %s in one fixed sentence', (_name, query) => {
+    fixed(() => get(POSTS_HOST, POSTS, query), 'the query of a request cannot be read');
+    fixed(() => patch(POSTS_HOST, ONE, query, {}), 'the query of a request cannot be read');
+  });
+
+  const notPlain = 'a body must be plain JSON of finite numbers, at most 20 deep';
+  const noDate = new Date(Number.NaN);
+
+  it.each([
+    ['undefined in a list', { list: [PLANTED, undefined] }],
+    ['a function in a list', { list: [() => PLANTED] }],
+    ['a symbol in a list', { list: [Symbol(PLANTED)] }],
+    ['a hole in a list', { list: new Array(1) }],
+    ['a list in a list with undefined', { list: [[undefined]] }],
+    ['a date that is none', { from: noDate, words: PLANTED }],
+    ['a date that is none in a list', { days: [noDate] }],
+  ])('refuses %s, which would be written as null', (_name, body) => {
+    fixed(() => post(POSTS_HOST, POSTS, body), notPlain);
+    fixed(() => patch(POSTS_HOST, ONE, {}, body), notPlain);
+  });
+
+  it('leaves out a member of an object that is undefined, and writes null and a real date', () => {
+    const body = { a: undefined, b: null, c: [null], d: new Date(0), e: () => 1 };
+    expect(post(POSTS_HOST, POSTS, body).body).toBe(
+      '{"b":null,"c":[null],"d":"1970-01-01T00:00:00.000Z"}',
+    );
   });
 });

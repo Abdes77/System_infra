@@ -194,3 +194,21 @@ describe('2,000 generated addresses', () => {
     expect(named).toBeGreaterThan(100);
   });
 });
+
+describe('what the address could also be read as is nobody', () => {
+  const before = (part: string) => POSTS.replace('accounts/A1', part);
+  it.each([
+    ['the host in another case', POSTS.replace('mybusiness', 'MyBusiness')],
+    ['accounts in another case', POSTS.replace('/accounts/', '/Accounts/')],
+    ['locations in another case', POSTS.replace('/locations/', '/Locations/')],
+    ['localPosts in another case', POSTS.replace('localPosts', 'localposts')],
+    ['all accounts before a good place', before('accounts/-')],
+    ['two dots before a good place', before('accounts/..')],
+    ['an encoded slash before a good place', before('accounts/x%2Fy')],
+    ['all places', POSTS.replace(HERE, 'locations/-')],
+    ['lower-case hex in the query', `${POSTS}?pageToken=a%2fb`],
+    ['a plus in the query', `${POSTS}?pageToken=a+b`],
+  ])('%s', (_name, url) => {
+    for (const method of ['GET', 'POST', 'PATCH', 'DELETE']) expect(of(method, url)).toBeNull();
+  });
+});

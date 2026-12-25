@@ -77,6 +77,8 @@ function eventOf({ options, now }: SendPlan) {
     return refuse('an offer or an event needs a heading and two days');
   }
   const [startDate, endDate] = [dayOf(from), dayOf(to)];
+  // Google reads the year 0 as a date without a year, which is another thing.
+  if (startDate.year === 0 || endDate.year === 0) refuse('a day needs a year');
   if (to < from) refuse('the last day is before the first one');
   if (isOver(to, now)) refuse('the offer or the event is over');
   return {
@@ -121,9 +123,11 @@ function actionOf({ options, link }: SendPlan) {
 
 /** The one picture; null: none. */
 function mediaOf({ media }: SendPlan) {
-  const [one, ...more] = media;
-  if (one === undefined) return null;
-  if (more.length > 0) refuse('a post takes one picture');
+  if (media.length === 0) return null;
+  if (media.length > 1) refuse('a post takes one picture');
+  // A hole or an `undefined` is a picture that was lost on the way, not a post without one.
+  const one = media[0];
+  if (typeof one !== 'object' || one === null) return refuse('a picture of the post is missing');
   if (one.kind !== 'picture') refuse('a post takes no video');
   return [{ mediaFormat: 'PHOTO', sourceUrl: addressOf(one.url, MAX_PICTURE_ADDRESS) }];
 }

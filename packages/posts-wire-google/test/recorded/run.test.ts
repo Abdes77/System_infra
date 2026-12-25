@@ -123,6 +123,8 @@ const ELSEWHERE = "Google's error under another status is unclear";
 const SCALAR = 'a 200 that is no object is unclear';
 const WORD = 'a word nobody named is unclear';
 const PAGE_400 = 'a status 400 with a page of HTML is unclear';
+const KINDS = 'no member of another kind makes it throw';
+const OWN_ERRORS = "Google's own errors are errors";
 /** The plants that change what is recorded in `error-invalid.json` alone. */
 const isRecordedError = (json: unknown) => at(json, 'error', 'message') === 'Invalid argument';
 
@@ -156,6 +158,8 @@ it('passes when all is right, with more than ten cases of different names', () =
       'a 200 that is no object is unclear',
       'a word nobody named is unclear',
       'a status 400 with a page of HTML is unclear',
+      'no member of another kind makes it throw',
+      "Google's own errors are errors",
     ].map((name) => `[made.up] ${name}`),
   );
 });
@@ -811,7 +815,7 @@ describe('a removal, whose answer is the empty object', () => {
     ],
     [
       '[foreign word as code] falls at a word nobody named and at one of another status',
-      [ELSEWHERE, WORD],
+      [ELSEWHERE, WORD, OWN_ERRORS],
       planted((r, json) => {
         const name = word(r, json);
         return name === null ? null : no('unclear', name.toLowerCase());
@@ -834,6 +838,7 @@ describe('a removal, whose answer is the empty object', () => {
       SCALAR,
       WORD,
       PAGE_400,
+      OWN_ERRORS,
     ]);
   });
 });
@@ -989,5 +994,60 @@ describe('a code that is not in CODES', () => {
       () => ({ ok: false, error: error as WireError }),
     );
     expect(failing(entry, all)).toEqual([factsOf('error-invalid.json')]);
+  });
+});
+
+describe('a reader that throws or takes an error of Google for done', () => {
+  /** `answer.json` with a member that the value does not use, so that a plant can stumble over it alone. */
+  const withUrl = changed('answer.json', {
+    answer: { ...ANSWER, body: { ...good('done'), url: 'https://local.google.com/x' } },
+  });
+  const boom = (): never => {
+    throw new TypeError('broken');
+  };
+
+  it('the right reader passes with the member', () => {
+    expect(failing(right, withUrl)).toEqual([]);
+  });
+
+  it('[throws at a missing member] falls', () => {
+    const entry = reader(
+      (r, json) => r.status === 200 && at(json, 'state') === 'done' && !at(json, 'url'),
+      boom,
+    );
+    expect(failing(entry, withUrl)).toEqual([KINDS]);
+  });
+
+  it('[throws at another kind] falls', () => {
+    const entry = reader((r, json) => {
+      const url = at(json, 'url');
+      return r.status === 200 && url !== undefined && typeof url !== 'string';
+    }, boom);
+    expect(failing(entry, withUrl)).toEqual([KINDS]);
+  });
+
+  const reasonOf = (json: unknown) => at(json, 'error', 'details', 0, 'reason');
+
+  it.each([
+    ['as it came', (word: string) => word],
+    ['in small letters', (word: string) => word.toLowerCase()],
+    ['without its sign', (word: string) => word.toLowerCase().replace('_', '')],
+  ])('[reason as code] falls, %s', (_name, spell) => {
+    const entry = reader(
+      (_r, json) => typeof reasonOf(json) === 'string',
+      (r) => no('refused', spell(reasonOf(readJson(r.body)) as string)),
+    );
+    expect(failing(entry)).toEqual([OWN_ERRORS]);
+  });
+
+  it("[gone at any 404] falls: Google's 404 is taken for done", () => {
+    const entry = reader(
+      (r, json) =>
+        r.status === 404 &&
+        at(json, 'error', 'code') === 404 &&
+        at(json, 'error', 'status') === 'NOT_FOUND',
+      () => ({ ok: true, value: null }),
+    );
+    expect(failing(entry)).toEqual([OWN_ERRORS]);
   });
 });

@@ -108,7 +108,8 @@ function detailOf(address: unknown): string | null {
 function placeOf(entry: unknown, account: string): FoundAccount | null {
   const externalId = placeName(at(entry, 'name'));
   const name = textOf(at(entry, 'title'));
-  if (externalId === null || name === null) return null;
+  // A title of blanks alone says as little as an empty one.
+  if (externalId === null || name === null || name.trim() === '') return null;
   return {
     network: 'google_business',
     externalId,
