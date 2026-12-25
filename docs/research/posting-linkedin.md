@@ -713,7 +713,7 @@ The most special row counts: a name or words of LinkedIn's first (`400/EXPIRED_U
 | `403` | "If the access token does not have the correct permissions, a 403 Access Denied error is returned."; ACCESS_DENIED "Insufficient permissions to perform the requested action."; "Not enough permissions to access: POST {endpoint}"; for comments "Unpermitted fields present in REQUEST_BODY" | refused | `no_right` | errors, posts, ugc, images, videos, comments, notices, lookup | 2026-12-25 | "LinkedIn checks if the access token has permission to access the API": the check comes before the act, so nothing was done, and a second try does not help |
 | `403/picture_upload` | FORBIDDEN "The authenticated user doesn't have permission to perform this action." | unclear | `unclear` | vector | 2026-12-25 | Only the older Assets API has a table of errors for uploads, and this sentence does not speak of the file. Careful value; an upload is no post |
 | `403/part_upload` | as `403/picture_upload` | unclear | `unclear` | vector | 2026-12-25 | As `403/picture_upload`; a part carries no token whose rights could be missing |
-| `404` | "This error occurs when your application tries to call an API or fetch an entity that does not exist."; NOT_FOUND "The requested post was not found."; for a person id of another application "result in a 404 error" | not_found | `gone` | errors, posts, profile | 2026-12-25 | For `look`, `comment_one` and `read`: what was asked for is not there, and a question does nothing. **To a look it never says that the sending did nothing** |
+| `404` | "This error occurs when your application tries to call an API or fetch an entity that does not exist."; NOT_FOUND "The requested post was not found."; for a person id of another application "result in a 404 error" | not_found | `gone` | errors, posts, profile | 2026-12-25 | For `look`, `comment_one` and `read`: what was asked for is not there, and a question does nothing. **To a look it never says that the sending did nothing.** As it may also be "a restricted API", a 404 to `read` says nothing about an account or a post, and one to `comment_one` proves that the comment is gone only once `comment_one_activity` is answered with "yes" or the thread asked is a share or ugcPost |
 | `404/post` | "The requested post was not found." | unclear | `maybe_there` | posts | 2026-12-25 | The sentence is about a post one asks for. No page says what a 404 to the making of a post means, or that nothing was done |
 | `404/answer` | "tries to call an API or fetch an entity that does not exist" | unclear | `maybe_there` | errors | 2026-12-25 | The comment pages name no 404 for a new comment; it would be an answer in public |
 | `404/edit` | "The requested post was not found. Verify that the URN provided in the request is correct." | refused | `gone_or_no_right` | posts | 2026-12-25 | The post named was not found, so its text was not changed; it may be gone or not ours to see |
@@ -721,8 +721,8 @@ The most special row counts: a name or words of LinkedIn's first (`400/EXPIRED_U
 | `404/start` | "In some cases (Ads, for example), a 404 error is returned when attempting to access a restricted API." | refused | `no_right` | errors | 2026-12-25 | The request names nothing that could be missing but the API itself; nothing was begun, and no post |
 | `404/picture_upload` | NOT_FOUND "The requested resource doesn't exist." | unclear | `unclear` | vector | 2026-12-25 | A page of the older Assets API, and no word about an upload address. Careful value |
 | `404/part_upload` | as `404/picture_upload` | unclear | `unclear` | vector | 2026-12-25 | As `404/picture_upload`: the videos page tells an expired address by 401 and 400, never by 404 |
-| `404/part_finish` | "Could not find entity" | not_found | `upload_gone` | videos | 2026-12-25 | The video named is not there; it is begun anew, and nobody has seen anything |
-| `404/file_state` | "Could not find entity" | not_found | `upload_gone` | videos | 2026-12-25 | As `404/part_finish`; a question does nothing |
+| `404/part_finish` | "Could not find entity" (shown for an entry of a batch of videos alone); "fetch an entity that does not exist" | not_found | `upload_gone` | videos, errors | 2026-12-25 | The video named is not there; it is begun anew, and nobody has seen anything |
+| `404/file_state` | as `404/part_finish` | not_found | `upload_gone` | videos, errors | 2026-12-25 | As `404/part_finish`; a question does nothing |
 | `404/account_one` | "Requested Organization/Organization is either inactive or not available."; "a 404 error is returned when attempting to access a restricted API" | unclear | `maybe_there` | lookup, errors | 2026-12-25 | To the whole request it can mean the API as well as the organisation. Only the entry of the number says anything (below) |
 | `404/comments` | "If no comments or likes are available for a share, a request to fetch comments or shares returns 404 - Not Found." | empty | none | actions | 2026-12-25 | Only a readable one, to the first page of the comments of the post itself: the reader makes an empty list of it. `classify` itself says `unclear`, and so it stays below a comment and on a later page, where no page says it and an own lost answer is looked for |
 | `405` | "the HTTP protocol methods in your request are not supported" | refused | `invalid` | errors | 2026-12-25 | A method that is not supported is not carried out; our mistake |
@@ -783,6 +783,8 @@ in neither place or in both `results` and `errors`, is `unclear`.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `accounts.facts` | status 404 | "Organization xxxx is inactive": "either inactive or not available" | not_found | `gone` | lookup | 2026-12-25 | LinkedIn's own word about this one number. That a batch tells it so is not shown: `lookup_unknown_404`, `lookup_inactive_404` |
 | `accounts.facts` | status 403 | "Viewer don't have permission to the ADMIN_ONLY VisibilityReduction" | refused | `no_right` | lookup | 2026-12-25 | Shown for `organizations`, not for `organizationsLookup`, which "doesn't require administrator access" |
+| `accounts.names` | status 404 | as `accounts.facts`, 404 | none | none | lookup | 2026-12-25 | No error of the whole answer: the organisation is listed as `blocked`, `not_available`, for one closed organisation must not keep a person from the others. Every other entry makes the answer `unclear` |
+| `names.organizations`, `names.people` | any, or in neither place | not shown | none | none | lookup, profile | 2026-12-25 | No error of the whole answer: this author has no name, the others keep theirs |
 | `image.status` | any | not shown for pictures; for videos status 404, "Could not find entity" | unclear | `strange_answer` | images, videos | 2026-12-25 | No page shows a picture in `errors`; the post has not gone out, so nothing is lost by it |
 
 ### Where a page speaks against the table of TPO11S03
@@ -1424,7 +1426,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 - **The form of `etag`.** `videos`: the sample of a header has no quotation marks, the table of fields writes `ETag: "e4383924336106965d6cd2a111beaceb"`. Built: marks around it are taken off, the rest is kept sign for sign. Question `etag_without_marks`.
 - **The largest video.** `videos`: "File size: Between 75kb and 500MB." and, at `fileSizeBytes`, "Maximum allowed Videos size is 5GB." Built: nothing in the wire; the stricter 500 MB belongs into the rule file.
 - **A token for an upload.** `vector`: an image upload "requires a valid OAuth token", a video upload "shouldn't include an OAuth token". `images` and `videos` themselves say nothing; the sample of `videos` sends none. Built: with the token for a picture, without for a part. Question `picture_upload_put`.
-- **A picture that is missing.** `images`: 400 `NOT_FOUND`. `videos`: in a batch 404 with the code `NOT_FOUND`. Built: both `not_found`, `upload_gone`, when a file is asked for.
+- **A picture that is missing.** `images`: 400 `NOT_FOUND`. `videos`: in a batch 404 with the code `NOT_FOUND`. Built: a 400 `NOT_FOUND` or a 404 to the whole question is `not_found`, `upload_gone`; an entry in `errors` of a batch of pictures, which no page shows, is `unclear` ("Entries of a batch answer"). A video is asked for alone, never in a batch.
 - **Waiting for a picture.** `images` does not say whether a post must wait for `AVAILABLE`. `vector`: "It's required that image upload completes successfully before creating a UGC Post or Share.", else "the post won't be visible to members." Built: it waits. Question `picture_not_available`.
 
 ### Accounts and rights
@@ -1455,7 +1457,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
 
 What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11), in this order, when LinkedIn has approved our
 application; `(by hand)`: needs a second person, a public webhook or weeks of waiting. "yes" is the answer that lets what is built stand
-as it is, unless the line under a group says otherwise. After a "no": `docs/HOWTO.md` (TPO11S13) says how a fact is corrected.
+as it is, unless the lines at the head of a group say otherwise. After a "no": `docs/HOWTO.md` (TPO11S13) says how a fact is corrected.
 
 Errors in general. The first two are read off the errors that the run meets anyway, such as a look at an image with an invalid id.
 
@@ -1473,6 +1475,8 @@ Text.
 - link_unshortened: Does a link in the text come back unshortened? (live tool)
 
 Pictures and videos. `picture_not_available` with "yes" would allow not to wait; with either answer the waiting does no harm.
+`expired_picture_401` with "yes" means a change: a 401 to `picture_upload` is `sign_in` today, so a person whose sign-in lives would be asked
+to sign in again; then a 401 after `uploadUrlExpiresAt` has to be `not_found`, `upload_gone`.
 
 - picture_upload_put: Does the upload address of the Images API take a PUT with the token and answer 201? (live tool)
 - picture_not_available: Is a post with a picture that is not yet `AVAILABLE` taken with 201? (live tool)
@@ -1494,7 +1498,9 @@ Posts. The states: "no" at any of them proves that `accepted` is needed for that
 - deleted_look_404: Does a look by its id at a deleted post answer 404? (live tool)
 - share_view_address: Does the address `https://www.linkedin.com/feed/update/<urn>/` open a post whose URN is a `urn:li:share:`? (by hand)
 
-Comments.
+Comments. `no_answers_404` with "yes" means a change: a 404 below a comment is `unclear` today, so every comment without answers would read as
+a failure, and an own lost answer could never be told from none. `comment_one_activity` with "no" means one too: then a 404 to `comments.one`
+under an `activity` is no proof that the comment is gone, and `comments.list` of the post is asked instead.
 
 - no_comments_404: Does the list of comments of a post without comments answer 404? (live tool)
 - no_answers_404: Does the list below a comment without answers answer 404? (live tool)
