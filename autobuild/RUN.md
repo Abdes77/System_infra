@@ -1,12 +1,16 @@
-# Track TAS5: where the run stands (25 December 2026, 12:45 UTC, chain F)
+# Track TAS5: where the run stands (25 December 2026, 21:10 UTC, chain F)
 
-Chain F builds this track on `claude/final-build-tas5-f`. 14 of 29 steps are done and reviewed (S12r is the last).
-Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Next: TAS5S21.
+Chain F builds this track on `claude/final-build-tas5-f`. 19 of 29 steps are done and reviewed (S24 is the last).
+Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Next: the merge of main c235e15c79 (or newer; asked for by the chain session: TAS8 and T15D are in it), then TAS5S27.
 
-- Order of the rest: S21, S22, S23, S26, S24, S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
+**The run is paused for this merge.** No step is open. Order: merge by an agent, own commit, report `autobuild/reports/merge-main-<commit>.md`; rule rows of the assistant for `screens.share` and `screens.sharedRevoke` (`always`), `screens.sharedList` and `screens.sharedGet` (`read`), `docs/HOWTO.md`; independent review (Opus); one full `pnpm verify`; briefs of the open steps checked against the new main; then `node autobuild/ab.mjs resume` and `next`. If a merge stands half done in a new container, start it again from the pushed head.
+
+- Order of the rest: S27, S13r, S18, S19, S28, S20, S25, S14r (independent review), S16r, S17r.
 - The plan change of 25 December (S26 to S28) was reviewed three times by an agent that did not write it: `autobuild/PLAN_REVIEW.md`.
 - For TAS5S14r to judge (low, from the review of the merge of b0f3c081f): `noteOpening` swallows every error, so a link opened while a restore swaps rows
   answers without an audit row, and only after the write's time limit.
+- For TAS5S14r, Q8 (minor, from the review of S24): `evil.test./login`, `1.2.3.4/login` and `evil.test\a` count as no web address, so such a title stays in the subject; whether a mail program makes a link of them is not known.
+- Models (orders 871, 874, 877): Fable only for the one independent review of S14r; everything else Opus or Sonnet as the plan says.
 - Findings outside the steps: F-TAS5-1 to F-TAS5-13 in `autobuild/FINDINGS.md`.
 - Check-in: `trig_01K5ouqBah5roK3tsKCYxYvF`, minute 6.
 
