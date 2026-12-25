@@ -498,7 +498,11 @@ function retention() {
   const said = (track) => lines('docs/DECISIONS.md').some((l) => l.startsWith(`- T15IS17: owed to ${track}:`));
   const kept = 'packages/server-admin/src/lifecycle/retained.ts';
   if (existsSync(join(root, kept))) {
-    if (!holds(kept, /invoicing_payments/)) why.push(`${kept} does not keep invoicing_payments`);
+    // Only the list itself counts, not a comment that names a table.
+    const list = /RETAINED_ON_DELETION[^=]*=([\s\S]*?)\];/.exec(text(kept))?.[1] ?? '';
+    for (const table of ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax', 'invoicing_payments', 'document_renders', 'period_locks']) {
+      if (!new RegExp(`table: '${table}'`).test(list)) why.push(`${kept} does not keep ${table}`);
+    }
   } else if (!said('T11F')) why.push('T11F is not merged: docs/DECISIONS.md needs the line "- T15IS17: owed to T11F: ..."');
   if (inTree('retainOnErasure', 'packages/config/src')) {
     for (const t of ['invoice', 'invoice_line', 'invoice_tax']) {
