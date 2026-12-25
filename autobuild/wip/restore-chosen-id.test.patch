@@ -1,0 +1,55 @@
+diff --git a/packages/server-admin/test/restore/record-version.test.ts b/packages/server-admin/test/restore/record-version.test.ts
+index d31d46df2..a355293d6 100644
+--- a/packages/server-admin/test/restore/record-version.test.ts
++++ b/packages/server-admin/test/restore/record-version.test.ts
+@@ -647,6 +647,39 @@ describe('a save with a version read before a tenant restore', () => {
+     2 * RUN_CASE_MS,
+   );
+ 
++  it(
++    'a record made again under the id its caller chose refuses the version from before the restore',
++    async () => {
++      const store = createRecordStore({
++        db: getTenantDb(s.tenantId),
++        schema,
++        policy: systemPolicy(),
++        actor: { userId: s.ownerId, staffId: null, requestId: newId() },
++      });
++      const id = newId();
++      const make = async (text: string) => {
++        await store.create(type.id, { id, values: { [TEXT]: 'made' } });
++        return store.update(type.id, id, { expectedVersion: 1, values: { [TEXT]: text } });
++      };
++      const held = await make('read by the client');
++      await restoreTo(s, point);
++      expect(await store.get(type.id, id)).toBeNull();
++      const again = await store.create(type.id, { id, values: { [TEXT]: 'made again' } });
++      const theirs = await store.update(type.id, id, {
++        expectedVersion: again.version,
++        values: { [TEXT]: 'by somebody else' },
++      });
++      await expect(
++        store.update(type.id, id, {
++          expectedVersion: held.version,
++          values: { [TEXT]: 'by the client' },
++        }),
++      ).rejects.toBeInstanceOf(ConflictError);
++      expect((await store.get(type.id, id))?.values[TEXT]).toBe(theirs.values[TEXT]);
++    },
++    RUN_CASE_MS,
++  );
++
+   it('a website source removed by an entry that names no version comes back above every version it had', async () => {
+     // It had versions 1 to 4; its five entries are the most it can have had.
+     const rows = await onTenant(s.tenantId, (q) =>
+@@ -656,8 +689,8 @@ describe('a save with a version read before a tenant restore', () => {
+         [s.tenantId, oldSource],
+       ),
+     );
+-    // The first of S's two restores gave 6, the second 7.
+-    expect(rows).toEqual([{ version: 7 }]);
++    // The first of S's three restores gave 6, the last 8.
++    expect(rows).toEqual([{ version: 8 }]);
+   });
+ 
+   it('every restored table with a version and a fixed key has an empty form or a reason why not', async () => {
