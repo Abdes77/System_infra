@@ -5,8 +5,8 @@ import { newId as sharedNewId } from '../../src/id.ts';
 // The generator under test is an instance of its own (a module's query makes a second one). It
 // never goes back in time, so after the cases below it would give ids of the year 2103 to every
 // later file of this worker, which share the module `../../src/id.ts` (`isolate: false`).
-const OWN = '../../src/id.ts?own';
-const { newId } = (await import(OWN)) as typeof import('../../src/id.ts');
+// @ts-expect-error TypeScript knows no path with a query
+const { newId }: typeof import('../../src/id.ts') = await import('../../src/id.ts?own');
 
 const at = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
 /** Where the shared generator stood before this file; an earlier file may have moved it ahead. */

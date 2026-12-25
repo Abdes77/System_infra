@@ -190,3 +190,5 @@ Reviewed at 6b8aee76d against 059ff2e65, without sight of the work. **Verdict: s
 | An earlier file moves the shared generator to 2050 | green in every order |
 
 Proved by running: the table; typecheck of `packages/db` and lint of the file; 79 files that move a clock, one without an undo (`packages/db/test/dated/uuid7.test.ts`, isolated). Only read: whether the two files that set the clock ahead in a shared worker make an id meanwhile was not checked; `packages/runtime` and `apps/*` were not looked at.
+
+After this review one line changed, by the author and not looked at again: the own instance is loaded with a literal path (`import('../../src/id.ts?own')`) instead of a variable, which the check `no-eval` refuses (K1 was red by it). Run again by the author: `pnpm check`, typecheck, lint, seeds 1 to 4 green, and the leak planted back is red.
