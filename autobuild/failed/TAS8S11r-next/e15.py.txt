@@ -1,0 +1,24 @@
+N='/tmp/claude-0/s/558872763876/scratchpad/next/'
+P=N+'packages/server/src/assistant/permit.ts'; s=open(P).read()
+a="/^https?:\\/\\/(?:(?![0-9])\\P{N}|[0-9])*(?<=[\\p{L}0-9/])$/u"; assert s.count(a)==1
+s=s.replace(a,"/^https?:\\/\\/(?:[^\\s<>\\p{N}]|[0-9])*(?<=[\\p{L}0-9/])$/u"); open(P,'w').write(s)
+R=N+'packages/server/src/assistant/resolve.ts'; r=open(R).read()
+def rsub(a,b,c=1):
+    global r
+    assert r.count(a)==c,(r.count(a),a[:80]); r=r.replace(a,b)
+rsub("(await listEntitiesFor(moneyCall(ctx))).map((entity) =>\n            entityName(entity, ctx.tenant.name),\n          )","(await listEntities(ctx.db)).map((entity) => entityName(entity, ctx.tenant.name))")
+rsub("import type { ExprNode } from '@erp/records';\n","import { listOrgUnits } from '@erp/permissions/server';\nimport type { ExprNode } from '@erp/records';\nimport { listEntities } from '@erp/records/entities';\n")
+rsub("import {\n  findPeople,","import { entityName } from '../money/entity-names.ts';\nimport {\n  findPeople,")
+rsub("wanted.length > NAME_MAX) return UNCLEAR;","wanted.length > NAME_MAX || isOdd(wanted)) return UNCLEAR;")
+rsub("wanted.length > PEOPLE_QUERY_MAX) return UNCLEAR;","wanted.length > PEOPLE_QUERY_MAX || isOdd(wanted)) return UNCLEAR;")
+rsub("return more.length === 0 && !isOdd(name) && foldName","return more.length === 0 && foldName")
+i=r.index("        await (of === 'person'"); j=r.index(",\n",i)
+r=r[:i]+"        await answerFor(ctx, of, name)"+r[j:]
+rsub("/** The answers for the names of `namesIn`","""const answerFor = (ctx: TenantContext, of: string, name: string): Promise<NameResult> => {
+  if (of === 'person') return resolvePerson(ctx, name);
+  if (of === 'orgUnit' || of === 'legalEntity') return resolvePlace(ctx, of, name);
+  return resolveName(ctx, of, name);
+};
+
+/** The answers for the names of `namesIn`""")
+open(R,'w').write(r)

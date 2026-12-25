@@ -14,3 +14,7 @@ Branch `claude/final-build-tas8-f`; check-in trig_01YVza2RqCD1yYZyfhfKqSNb (minu
 
 ## After a stop
 If the builder is gone: `node autobuild/ab.mjs takeover --lean`, `start`, and start the builder it prints; it finds the notes. Never `ab.mjs retry` while fable is in `models`.
+
+## State at 04:43 UTC (wins over the lines above)
+- The third hostile reading is in `autobuild/reports/TAS8S11r.reading-permit-3.md`: the closed forms hold; H1 to H11 (second meanings not looked up) are being repaired by the builder of TAS8S11r. While the full verify runs it writes them in copies under `.tmp`; the copies as they stood are in `autobuild/failed/TAS8S11r-next/` (each `.txt` is a source or test file of `assistant/`; unfinished; delete the folder when they are in place).
+- After them: the four test paths, `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`, the three `--only` phases, one full `pnpm verify`, the report, the gate.
