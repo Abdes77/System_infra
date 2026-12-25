@@ -1,7 +1,7 @@
 STATUS: BLOCKED
 # main (f91b68c12) merged into TS7E
 
-The merge is made and proven by parts (below). The independent review (`TS7E-merge-main-2.review.md`) asked for changes; they are made (last section). Missing before it counts: a review of the changed region guard, and a full `pnpm verify`, which this step was told not to run. Not pushed.
+The merge is made and proven by parts (below). Both independent reviews are in: the first (`TS7E-merge-main-2.review.md`) asked for changes, which are made (last section), and the second (`TS7E-merge-main-2b.review.md`) passed them, the changed region guard included. Only a full `pnpm verify` is missing, which this step was told not to run. Not pushed.
 
 Commits: `7ff1a1ae6` the merge (1e8676ba1 with f91b68c12); `13ec69582`, `b7086bc75`, `ee0c79ada`, `1f1c6251c` tests and their record in docs/DECISIONS.md; then the commit of this report (finding TS7E-F7, two comments broken into lines).
 
@@ -67,8 +67,9 @@ New: db `regions/queue-databases.test.ts`; four cases in jobs `region-databases.
 - Two real workers of two regions side by side: the tests change the region of one process.
 
 ## For an independent reviewer
+As it was handed to the first review; both reviews are in.
 - The product lines above, first queue.ts:809-935, and whether every caller of `openQueue` takes its id from them: `openQueue` opens what it is given, in any region.
-- `databaseRegion` (packages/db/src/registry.ts), the repaired guard: nobody but its author has read it as a change of the guard.
+- `databaseRegion` (packages/db/src/registry.ts), the repaired guard: read by the second review.
 - The staff cursor that is not split.
 - Never reviewed, from the merge before: `fb1edec915` (one case of `export-delete.test.ts` in three) and in `80e664de5e` `check:selftest` as an extra of the acceptance list.
 - docs/contracts/tenancy.md against both sides, and the rewritten record line.
@@ -95,4 +96,4 @@ Taken out once and put back, red cases: no SQLSTATE condition 5 (`guard.test.ts`
 | `pnpm test` server-admin lifecycle and export-delete | 0 | 19 files, 305 passed |
 | `pnpm test:contract` db contract, regions, registry; server isolation | 0 | 109 files, 5,900 passed |
 
-Still to do: an independent review of repair 1, as the review itself asks; the full verify.
+The second review passed with three low findings. Its finding 3 is repaired in the texts (DECISIONS, ARCHITECTURE, two comments of registry.ts), finding 2 is added to TS7B-F6, finding 1 is the new TS7E-F8. Still to do: the full verify.

@@ -12,8 +12,9 @@
 // keyed by the key ring that opened it (TS6AS09): a lookup under another DATABASE_SECRET_KEYS, or
 // none, opens the sealed value itself and so fails when its key is not in that ring.
 //
-// What a database never changes, its kind and its region, is remembered without an expiry once a
-// list named it: the region guard of tenant-db.ts asks `databaseRegion` (TS7BS12).
+// What a database never changes is remembered without an expiry: its kind once a list named it, its
+// region once a list named it or its row was asked. The region guard of tenant-db.ts asks
+// `databaseRegion` (TS7BS12).
 //
 // No URL and no password leaves this file but the return value of `databaseUrl`: errors are
 // scrubbed, the one log line names ids and the role only.
@@ -78,8 +79,9 @@ const credentials = new Map<string, Entry<string | null>>();
  */
 const kinds = new Map<string, DatabaseKind>();
 /**
- * The region of each database the lists named, by platform URL and id; kept without an expiry (the
- * trigger `databases_region_fixed`), so a list that cannot be read later stops no known database.
+ * The region of each database a list named or whose row was asked, by platform URL and id; kept
+ * without an expiry (the trigger `databases_region_fixed`), so a list that cannot be read later
+ * stops no known database.
  */
 const regions = new Map<string, string>();
 /** The `dispatch` credentials that could not be used, and until when that is remembered. */
