@@ -1,0 +1,2040 @@
+diff --git a/autobuild/reports/TADMS18d.md b/autobuild/reports/TADMS18d.md
+new file mode 100644
+index 0000000000..cb92ddf128
+--- /dev/null
++++ b/autobuild/reports/TADMS18d.md
+@@ -0,0 +1,149 @@
++STATUS: BLOCKED
++
++parked, not finished
++
++Parked on the coordinator's word on 25 December 2026, 14:36 UTC. Nothing blocks the step itself: the code and the tests are written; what is
++missing is one clean run of all checks on the final test file, and the review. Nothing is committed; the work lies in lane 1.
++
++## What is built
++
++- `packages/server/src/advertising/managed/deposit-store.ts` (new, 816 lines), the one reader and writer of `tenant.ads_deposits` and
++  `tenant.ads_balances`: `readAccount`, `blindSince`, `moneyOf`, `noteReading`, `noteUnreadable`, `claimRow`, `entryColumns`, `endRow`, `giveEntry`,
++  `insertRow`, `lowerBase` with the signatures of contract section 7, and `balanceWithRows`, which the contract does not have.
++  Every write goes through the inner `lock`: the balance row first (made when there is none, so that the first two writers meet too), then the
++  deposits by id, then one fresh read. `seen_minor` and `out_minor` follow from the last reading and the times of the rows (`sinceReading`,
++  `rowsAt`), not from who wrote first.
++- `packages/server/test/advertising/managed/deposit-store.test.ts` (new, 1,044 lines).
++- `packages/server/src/advertising/managed/deposit-amount.ts`: the word `export` before `sizeOf`.
++
++## The orders of a reading, a claim and an end
++
++Example: 100.00 in before, the reading says 90.00 there and 10.00 spent, then 50.00 more in, or 50.00 back. The deposit ends as `done`.
++"asked" is when the balance was asked for, "stored" when `noteReading` ran.
++
++| Direction | Happened | Stored in the order | `seen` | `out` | dated |
++| --- | --- | --- | --- | --- | --- |
++| in | asked, claimed, ended | any of the three | 150.00 | 10.00 | yes |
++| in | claimed, asked, ended | reading before or after the end | 100.00 | 10.00 | yes |
++| in | claimed, ended, asked (140.00 there) | one | 150.00 | 10.00 | yes |
++| back | asked, claimed, ended | reading before the claim | 50.00 | 10.00 | yes |
++| back | asked, claimed, ended | reading after the claim, before or after the end | 100.00 | 10.00 | **no** |
++| back | claimed, asked, ended (40.00 there) | reading before or after the end | 50.00 | 10.00 | yes |
++
++The fifth line is the only one in which the order of claim and reading shows, see the first point under "Deviations".
++
++## What is tested, and on which state
++
++**Run A, 13:19 to 13:21 UTC, one script, all exit 0.** `deposit-store.ts` and `deposit-amount.ts` were then exactly as they are now. The test file was an
++older one, without the three additions below.
++
++| Check | Result |
++| --- | --- |
++| `tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-store.test.ts` | exit 0, 67 passed |
++| `tadm-checks.mjs tests packages/server/test/advertising/managed` (whole folder) | exit 0, 22 files, 816 passed |
++| `tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
++| `tadm-checks.mjs needs tadh`, `apart`, `contract` | exit 0 each |
++
++**Added to the test file after run A:** (1) `has every column of the balance`; (2) in `money back: gone when the balance certainly had it …` the list
++`outs` (5,000, 4,900, 4,900); (3) one line in `money-4 by moneyOf`: `seenMinor` is null from the first moment of a suspension.
++**These have had no clean run.** They ran only beside planted faults, where nothing but the tests hit by the fault failed: (1) and (2) also in the run in
++which no test failed at all (the fault that was not caught), (3) in the later runs. The final test file has had no typecheck, lint, `check` or `biome`.
++`scope TADMS18d` was never run. No `save` and no full verify, as the lane's rule says.
++
++Where each "Done when" item is tested:
++- First reading of a month, overlaps, `balance_since_minor`, `ended_at`: `the first reading of a month copies …`; the block `a reading, a claim and an end
++  in every order`; `keeps the highest balance for money in, the lowest for money back`; `a reading while the row is ready leaves it null`; `writes
++  ended_at with every end, and done to done leaves it`.
++- `entryColumns` (7 entries and their mirror as new rows, 7 more and their mirror given to a deposit, each on the real table) and `giveEntry`: the block
++  `what an entry writes`.
++- Older, suspended, overlapping, claimed again: `an older reading that arrives later changes nothing`; `suspended on the last day of a month and read
++  three times …`; `money back: gone when …`; `takes the row that is ready and begins its doubt anew`.
++- `tax that lowers the balance frees nothing`; `money-4 by moneyOf …`; `old-gap-of-tax: …`; `money back that is found later lowers …`.
++- Attack cases: the block of that name; `two connections at once: one open deposit, 50 rounds`; `a second open deposit that no lock saw …`. No case of
++  `attacks/*.json` names this step. One writer only: `no other file writes the two tables`.
++
++## Planted faults, and that none is left
++
++23 were planted by `.tmp/mut.py`, one after the other, each with one run of the step's test file. **22 were caught:** an older reading is stored; claims
++since the reading are forgotten; a claim adds nothing to `seen`; money back taken off although the balance may lack it; money back taken off by its end;
++an overlapping reading is dated; `out` counts what ended since; money back of an overlap counts as there in `out`; no look at the losses; the losses
++without `blindSince`; the losses with the bare balance; the last suspension stays; an earlier balance ends the suspension; the base follows the new number;
++`balance_since_minor` of a ready row; the claim keeps the doubt; `done` to `done` moves `ended_at`; no lock; an entry of another sign is believed; an unclear
++entry becomes a transfer; the `outside` row keeps its entry; `lowerBase` takes the base of later money.
++**1 was not caught:** `seen_minor` counts while the account is suspended (the test looked only after 7 days). Addition (3) is meant to catch it; that was
++**not proven**, the second planting (`.tmp/mut1.py`) never started.
++
++**None is left in a file.** At 14:36 UTC I ended my three waiting processes (the check, the second planting, my wait loop); none of them had started its
++work, and none is left. `cmp` of `deposit-store.ts` with `.tmp/store.orig`, the copy made at 13:22 right after run A and before the first fault: identical,
++sha256 `55e2854e5625b3dfb1691e454a66457a678b4c1746e7f21662b4ada509d514e0`; a search for the texts of the faults found nothing. No fault was planted in any other file:
++`git diff` shows one word in `deposit-amount.ts` (sha256 `c0b5f6bd…`); the test file is `40dcb42a…`.
++
++## What is owed, in this order
++
++1. `/home/user/System_infra/autobuild/steps/lane.sh run 1 .tmp/check.sh` (about 3 minutes once it has the lock): formats the two new files, then every check of run A.
++   Read `.tmp/c-exit`, logs `.tmp/c-*.log`. The script lies in `.tmp`, which git ignores: if it is gone, run the commands of the table above.
++2. `lane.sh run 1 python3 .tmp/mut1.py`: the one fault again; it must say `caught`. Then `cmp packages/server/src/advertising/managed/deposit-store.ts .tmp/store.orig`.
++   Not beside another run in this lane, it changes the source while it runs. By hand: in `moneyOf` replace `balance?.suspendedSince !== null` by `false`.
++3. `node autobuild/steps/tadm-checks.mjs scope TADMS18d`, and this report with `STATUS: DONE`.
++4. The review on Fable (contract sections 1 and 3), then the join and the full verify by the orchestrator.
++
++## Known doubts, for the reviewer first
++
++- The first deviation below: is the strict side right for money back that overlaps a reading, though the brief asks for the same numbers in either order?
++- The second one departs from the letter of Q41.1240.
++- Money in that was claimed before a balance was asked for and is still in doubt is not added to `seen_minor` (the letter of Q41.1240). While it is
++  in doubt, money put in by hand can hide behind it in `putIn`, up to its amount.
++- An `outside` deposit in that is found after a reading leaves `out_minor` too low until the next one (the strict side).
++- `giveEntry` does not compare the amounts of the two rows; `maySettle` of TADMS20d has to.
++
++Rule 14: nothing generic was built, so nothing was searched for; used are `localDay` of `@erp/money` (day of a zone) and the rules of
++`deposit-amount.ts`, `deposit-loss.ts` and `look-times.ts`.
++
++Provides: `packages/server/src/advertising/managed/deposit-store.ts`: `BalanceRow`, `StoredAccount`, `readAccount`, `blindSince`, `moneyOf`, `noteReading`, `noteUnreadable`, `claimRow`, `entryColumns`, `endRow`, `giveEntry`, `insertRow`, `lowerBase`, all with the signatures of contract section 7; the input types `ReadingInput`, `ClaimInput`, `EndInput`, `InsertInput`; and one name the contract does not have, `balanceWithRows(rows: readonly DepositFact[], asked: { askedAt: string; balanceMinor: number }): number`.
++
++Deviations:
++- **Money back claimed while a balance was on its way.** The brief wants the same numbers in either order. For money in that holds. For money
++  back it cannot hold together with "never more out than paid in": when the reading is stored after the claim, nobody knows whether its balance
++  has the money. I took the strict side: `seen_minor` stays higher by that amount and `out_minor` is lower by it until the next reading, and
++  the reading is not dated (that part is the brief's). When it is stored before the claim, the balance certainly had the money and both are
++  exact. Whether the end comes before or after the reading changes nothing. Cost: a customer's money is held until the next reading of that
++  account, and `unexplained` can name it until then.
++- **Money back claimed before a balance was asked for, and ended after it**, does not lower `seen_minor`, though Q41.1240 says "less those back that
++  became `done` since". The usual case is a transfer without an answer that the list finds later: the balance lacked the money already, it
++  would be taken off twice, and that would hide money put in by hand (test `money nobody explains is not hidden …`).
++- A deposit back in `sending` at a reading, which then goes back to `ready`, leaves `out_minor` lower by its amount until the next reading; when it
++  went back first, not. Lower is the strict side.
++- `noteReading` judges the losses with the balance *with every deposit of the rows in it* (`balanceWithRows`): money in that was done after the balance was
++  asked for is added. With the bare balance that money hid a loss that has to be reversed.
++- `noteReading` throws when `day` or `month` is not the one of `askedAt` in `timeZone`: a wrong day would lead to a wrong write-off.
++- A balance asked for before the suspension but arriving after it is stored, and the mark stays; likewise `unreadable_since`, when the failed
++  look came later than the balance was asked for. The first suspended reading is the first by the time it was asked for.
++- Two readings asked for in the same millisecond: the one stored last stands, because neither is older.
++- `giveEntry`: `<id>` in `given:<id>` is the entry's id; the row's own id when the entry's would be too long for the column.
++- `insertRow` of `outside` takes the amount from `entryColumns` and not from `deltaMinor`, and throws for an entry that moved nothing.
++- `endRow` and `giveEntry` throw for a step the spec does not know (a doubt back to `ready`, a certain refusal that is found, a second entry for a row).
++- `readAccount(…, 'for update')` makes an empty balance row for an account that has none. That the id is the tenant's account is the caller's to check.
++- Size: about 1,850 lines instead of 770, more than half of it tests; there is no clean cut, because one lock and one rule of time serve all.
++
++For the next steps:
++- **TADMS20d, `applyReading`**: pass `balanceWithRows(rows, { askedAt, balanceMinor })` to `correctLosses`, not the bare balance, or `noteReading` throws when a
++  deposit in was done while the balance was on its way.
++- **TADMS20d, `applyTransfers`**: contract section 7 gives no function that writes `transfers_read_at` and `transfers_long_read_at`, and no other file may write the
++  table. The step needs one in `deposit-store.ts`, which its brief does not own; the plan's owner should name it. The same holds for `reads`, `last_complete_at`, `looked_at` and
++  `paused_seconds` (TADMS19b, 20c), `small_since`, `back_since`, `back_asked_*` (TADMS21, 27), `closed_at` and `closed_by_hand_at` (TADMS23b).
++- **Whoever closes an account**: `blindSince` counts staff's word (`closed_by_hand_at`) only with `closed_at` set, as the contract says "for a closed account".
++
++Also changed: packages/server/src/advertising/managed/deposit-amount.ts (`sizeOf` is exported now, one word: `seen_minor` counts a deposit with the same amount as `putIn`, so the rule stands once)
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS18d: a reading of the balance that was asked for before money back was claimed and stored after it takes the strict side until the next reading: `seen_minor` keeps the amount, `out_minor` counts it as gone, and it is no dated reading. Reason: nobody knows whether that balance has the money. Stored before the claim, the numbers are exact; so for money back, and only for it, the order of claim and reading shows.
++- TADMS18d: `seen_minor` deviates from the letter of Q41.1240 ("less those back that became `done` since"): money back is taken off only when it was claimed after the last reading. Claimed before it and found later, the balance lacked it already; taken off twice it would hide money put in by hand.
++- TADMS18d: `out_minor` counts the rows as they were when the balance was asked for: what ended since then was in doubt.
++- TADMS18d: `noteReading` judges the losses with the balance plus the deposits in that were done since it was asked for (`balanceWithRows`), and refuses a day or month that is not the one of the instant.
++- TADMS18d: the id of an `outside` row whose entry was given away is `given:` and the entry's id.
++
++Lines for autobuild/FINDINGS.md:
++- TADMS18d (open, for the plan's owner before TADMS20d is built): contract section 7 names no function for writing `transfers_read_at` and `transfers_long_read_at`, though no file but `deposit-store.ts` may write `ads_balances`, and TADMS20d does not own that file.
++- TADMS18d (open, for TADMS20d): `correctLosses` inside `applyReading` needs the balance of `balanceWithRows`, not the bare one; else `noteReading` refuses the reading when a deposit in was done while the balance was on its way.
+diff --git a/packages/server/src/advertising/managed/deposit-amount.ts b/packages/server/src/advertising/managed/deposit-amount.ts
+index 339c343f93..0b33bdedf3 100644
+--- a/packages/server/src/advertising/managed/deposit-amount.ts
++++ b/packages/server/src/advertising/managed/deposit-amount.ts
+@@ -74,7 +74,7 @@ const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
+  * until then, and for an entry that says that nothing arrived, the higher of what was asked for and what was
+  * taken. Money back: the smallest of all that is known.
+  */
+-function sizeOf(row: DepositFact): bigint {
++export function sizeOf(row: DepositFact): bigint {
+   const delta = big(row.deltaMinor);
+   const moved = row.movedMinor === null ? delta : big(row.movedMinor);
+   const net = row.netMinor === null ? null : big(row.netMinor);
+diff --git a/packages/server/src/advertising/managed/deposit-store.ts b/packages/server/src/advertising/managed/deposit-store.ts
+new file mode 100644
+index 0000000000..b2d20c6079
+--- /dev/null
++++ b/packages/server/src/advertising/managed/deposit-store.ts
+@@ -0,0 +1,816 @@
++// The store of the deposits and of the last look at each balance (Q41.1201, Q41.1240; TADM contract
++// sections 6, points 10, 14 and 17, and 7, `deposit-store`): the only file that reads and writes
++// `tenant.ads_deposits` and `tenant.ads_balances`. Everything works inside the caller's transaction and
++// takes `now`. No row is ever deleted.
++//
++// Locks: the balance of the account first, then its deposits by id. Every write goes through `lock`, which
++// makes the balance row when there is none, so two writers of one account always go one after the other and
++// each one reads what the other left.
++//
++// A reading, a claim and the end of a deposit may overlap: a balance is asked for, money is sent, and only
++// then the balance arrives. So nothing here follows from who writes first. `balance_read_at` is when the
++// balance was ASKED FOR, and what came after that instant is told by the times of the rows. Where nobody can
++// know whether the balance held the money already, the numbers take the side on which less may be sent.
++import type { TenantReadTx, TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { localDay } from '@erp/money';
++import {
++  type AccountMoney,
++  big,
++  type DepositFact,
++  nextBase,
++  num,
++  outAtReading,
++  seenAtReading,
++  sizeOf,
++} from './deposit-amount.ts';
++import type { DatedReading } from './deposit-gap.ts';
++import { lossToReverse } from './deposit-loss.ts';
++import type { TransferEntry } from './deposit-match.ts';
++import { DAY_MS, instant, millis } from './look-times.ts';
++
++/** A row of `tenant.ads_balances`. Money in whole minor units, instants as ISO texts in UTC. */
++export interface BalanceRow {
++  tenantId: string;
++  accountId: string;
++  balanceMinor: number | null;
++  /** When the balance was asked for. */
++  balanceReadAt: string | null;
++  seenMinor: number | null;
++  minInMinor: number | null;
++  maxBackMinor: number | null;
++  outMinor: number | null;
++  baseMonth: string | null;
++  baseMinor: number | null;
++  transfersReadAt: string | null;
++  transfersLongReadAt: string | null;
++  smallSince: string | null;
++  backSince: string | null;
++  backAskedAt: string | null;
++  backAskedMinor: number | null;
++  /** The last reading of each day, the newest `KEPT_DAYS`, oldest first; without the marked entry. */
++  readings: DatedReading[];
++  /** The marked entry of `readings`: the first reading that found the account suspended. */
++  suspendedSince: { day: string; at: string } | null;
++  unreadableSince: string | null;
++  closedByHandAt: string | null;
++  closedAt: string | null;
++  createdAt: string;
++  updatedAt: string;
++}
++
++export interface StoredAccount {
++  accountId: string;
++  /** Of its deposits; null: it has none. */
++  currency: string | null;
++  /** By id, which is the order in which they were made. */
++  rows: DepositFact[];
++  balance: BalanceRow | null;
++}
++
++type Tx = Pick<TenantWriteTx, 'query' | 'tenantId'>;
++type DbRow = Record<string, unknown>;
++type SqlType = 'text' | 'uuid' | 'bigint' | 'timestamptz' | 'jsonb' | 'boolean' | 'int';
++
++const BALANCE: Readonly<Record<keyof Omit<BalanceRow, 'suspendedSince'>, [string, SqlType]>> = {
++  tenantId: ['tenant_id', 'uuid'],
++  accountId: ['account_id', 'uuid'],
++  balanceMinor: ['balance_minor', 'bigint'],
++  balanceReadAt: ['balance_read_at', 'timestamptz'],
++  seenMinor: ['seen_minor', 'bigint'],
++  minInMinor: ['min_in_minor', 'bigint'],
++  maxBackMinor: ['max_back_minor', 'bigint'],
++  outMinor: ['out_minor', 'bigint'],
++  baseMonth: ['base_month', 'text'],
++  baseMinor: ['base_minor', 'bigint'],
++  transfersReadAt: ['transfers_read_at', 'timestamptz'],
++  transfersLongReadAt: ['transfers_long_read_at', 'timestamptz'],
++  smallSince: ['small_since', 'timestamptz'],
++  backSince: ['back_since', 'timestamptz'],
++  backAskedAt: ['back_asked_at', 'timestamptz'],
++  backAskedMinor: ['back_asked_minor', 'bigint'],
++  readings: ['readings', 'jsonb'],
++  unreadableSince: ['unreadable_since', 'timestamptz'],
++  closedByHandAt: ['closed_by_hand_at', 'timestamptz'],
++  closedAt: ['closed_at', 'timestamptz'],
++  createdAt: ['created_at', 'timestamptz'],
++  updatedAt: ['updated_at', 'timestamptz'],
++};
++
++const DEPOSIT = {
++  id: ['id', 'uuid'],
++  deltaMinor: ['delta_minor', 'bigint'],
++  movedMinor: ['moved_minor', 'bigint'],
++  cause: ['cause', 'text'],
++  state: ['state', 'text'],
++  failedHow: ['failed_how', 'text'],
++  sentAt: ['sent_at', 'timestamptz'],
++  transactionId: ['transaction_id', 'text'],
++  transfer: ['is_transfer', 'boolean'],
++  netMinor: ['net_minor', 'bigint'],
++  endedAt: ['ended_at', 'timestamptz'],
++} as const satisfies Record<keyof DepositFact, [string, SqlType]>;
++/** What a write may set beside the members of a fact. */
++const MORE = {
++  accountId: ['account_id', 'uuid'],
++  currency: ['currency', 'text'],
++  requestId: ['request_id', 'text'],
++  balanceMinor: ['balance_minor', 'bigint'],
++  balanceSinceMinor: ['balance_since_minor', 'bigint'],
++  reads: ['reads', 'int'],
++  lastCompleteAt: ['last_complete_at', 'timestamptz'],
++  lookedAt: ['looked_at', 'timestamptz'],
++  pausedSeconds: ['paused_seconds', 'int'],
++  nextAt: ['next_at', 'timestamptz'],
++  note: ['note', 'text'],
++} as const satisfies Record<string, [string, SqlType]>;
++const WRITTEN: Readonly<Record<string, readonly [string, SqlType]>> = { ...DEPOSIT, ...MORE };
++type DepositPatch = Partial<
++  Omit<DepositFact, 'id'> & Record<keyof typeof MORE, string | number | null>
++>;
++
++/** A bigint comes as a text. One beyond the safe integers throws: a wrong amount is worse than none. */
++function fromDb(value: unknown, type: SqlType): unknown {
++  if (value === null || value === undefined) return null;
++  if (type === 'bigint') return num(BigInt(value as string));
++  return value instanceof Date ? value.toISOString() : value;
++}
++
++const factOf = (row: DbRow, prefix = ''): DepositFact =>
++  Object.fromEntries(
++    Object.entries(DEPOSIT).map(([key, [name, type]]) => [key, fromDb(row[prefix + name], type)]),
++  ) as unknown as DepositFact;
++
++type StoredReading = DatedReading & { suspended?: boolean };
++
++function balanceOf(row: DbRow): BalanceRow {
++  const all = Object.fromEntries(
++    Object.entries(BALANCE).map(([key, [name, type]]) => [key, fromDb(row[`b_${name}`], type)]),
++  ) as unknown as Omit<BalanceRow, 'suspendedSince'>;
++  const readings: DatedReading[] = [];
++  let suspendedSince: BalanceRow['suspendedSince'] = null;
++  for (const one of all.readings as StoredReading[]) {
++    const { day } = one;
++    const askedAt = instant(one.askedAt);
++    if (one.suspended === true) suspendedSince = { day, at: askedAt };
++    else readings.push({ day, askedAt, balanceMinor: num(big(one.balanceMinor)) });
++  }
++  return { ...all, readings, suspendedSince };
++}
++
++const SELECT = [
++  ...Object.values(BALANCE).map(([name]) => `b.${name} as b_${name}`),
++  ...[...Object.values(DEPOSIT), MORE.currency, MORE.balanceSinceMinor].map(
++    ([name]) => `d.${name} as d_${name}`,
++  ),
++].join(', ');
++
++interface Loaded extends StoredAccount {
++  /** `balance_since_minor` by the id of the deposit. */
++  since: Map<string, number | null>;
++}
++
++/** In one statement: a claim between two would show its row without what it adds to `seen_minor`. */
++async function load(tx: Tx, accountId: string): Promise<Loaded> {
++  const found = await tx.query<DbRow>(
++    `select ${SELECT} from (select $1::uuid as tenant_id, $2::uuid as account_id) a
++       left join tenant.ads_balances b
++         on b.tenant_id = a.tenant_id and b.account_id = a.account_id
++       left join tenant.ads_deposits d
++         on d.tenant_id = a.tenant_id and d.account_id = a.account_id
++      order by d.id`,
++    [tx.tenantId, accountId],
++  );
++  const deposits = found.filter((row) => row.d_id !== null);
++  const currencies = new Set(deposits.map((row) => row.d_currency as string));
++  if (currencies.size > 1) throw new Error('the deposits of one account are of two currencies');
++  return {
++    accountId,
++    currency: [...currencies][0] ?? null,
++    rows: deposits.map((row) => factOf(row, 'd_')),
++    balance: found[0] && found[0].b_account_id !== null ? balanceOf(found[0]) : null,
++    since: new Map(
++      deposits.map((row) => [
++        row.d_id as string,
++        fromDb(row.d_balance_since_minor, 'bigint') as number | null,
++      ]),
++    ),
++  };
++}
++
++/** The account, locked until the caller's transaction ends: its balance row, then its deposits by id. */
++async function lock(tx: Tx, accountId: string): Promise<Loaded & { balance: BalanceRow }> {
++  const key = [tx.tenantId, accountId];
++  await tx.query(
++    `insert into tenant.ads_balances (tenant_id, account_id) values ($1::uuid, $2::uuid)
++     on conflict (tenant_id, account_id) do nothing`,
++    key,
++  );
++  const mine = 'where tenant_id = $1::uuid and account_id = $2::uuid';
++  await tx.query(`select 1 from tenant.ads_balances ${mine} for update`, key);
++  await tx.query(`select 1 from tenant.ads_deposits ${mine} order by id for update`, key);
++  const account = await load(tx, accountId);
++  const { balance } = account;
++  if (balance === null) throw new Error('the locked balance is gone');
++  return { ...account, balance };
++}
++
++/** A lock makes the balance row when there is none, or the first two callers of an account would not meet. */
++export async function readAccount(
++  tx: TenantReadTx | TenantWriteTx,
++  accountId: string,
++  how?: 'for update',
++): Promise<StoredAccount> {
++  const { since: _, ...account } =
++    how === 'for update' ? await lock(tx, accountId) : await load(tx, accountId);
++  return account;
++}
++
++/** `$3, $4, …` with their columns and types, for the values of a patch. */
++function columnsOf(
++  patch: Readonly<Record<string, unknown>>,
++  known: Readonly<Record<string, readonly [string, SqlType]>>,
++) {
++  const params: unknown[] = [];
++  const columns = Object.entries(patch).map(([key, value]) => {
++    const column = known[key];
++    if (column === undefined) throw new Error(`no column for ${key}`);
++    const [name, type] = column;
++    params.push(type === 'jsonb' ? JSON.stringify(value) : value);
++    // The text first: a driver may encode a text given as jsonb once more, into a JSON string.
++    const cast = type === 'jsonb' ? 'text::jsonb' : type;
++    return { name, value: `$${params.length + 2}::${cast}` };
++  });
++  return { params, columns, set: columns.map((c) => `${c.name} = ${c.value}`).join(', ') };
++}
++
++async function writeBalance(
++  tx: Tx,
++  accountId: string,
++  patch: Partial<Omit<BalanceRow, 'readings' | 'suspendedSince'>> & { readings?: StoredReading[] },
++): Promise<void> {
++  const { params, set } = columnsOf(patch, BALANCE);
++  await tx.query(
++    `update tenant.ads_balances set ${set}, updated_at = now()
++      where tenant_id = $1::uuid and account_id = $2::uuid`,
++    [tx.tenantId, accountId, ...params],
++  );
++}
++
++const RETURNED = Object.values(DEPOSIT)
++  .map(([name]) => name)
++  .join(', ');
++
++async function writeRow(tx: Tx, id: string, patch: DepositPatch): Promise<DepositFact> {
++  const { params, set } = columnsOf(patch, WRITTEN);
++  const [row] = await tx.query<DbRow>(
++    `update tenant.ads_deposits set ${set}, updated_at = now()
++      where tenant_id = $1::uuid and id = $2::uuid returning ${RETURNED}`,
++    [tx.tenantId, id, ...params],
++  );
++  if (!row) throw new Error('the locked deposit is gone');
++  return factOf(row);
++}
++
++/** Null: the account has an open deposit already, whoever made it. */
++async function makeRow(tx: Tx, patch: DepositPatch): Promise<DepositFact | null> {
++  const { params, columns } = columnsOf(patch, WRITTEN);
++  const [row] = await tx.query<DbRow>(
++    `insert into tenant.ads_deposits (tenant_id, id, ${columns.map((c) => c.name).join(', ')})
++     values ($1::uuid, $2::uuid, ${columns.map((c) => c.value).join(', ')})
++     on conflict (tenant_id, account_id) where state in ('ready', 'sending', 'unknown') do nothing
++     returning ${RETURNED}`,
++    [tx.tenantId, newId(), ...params],
++  );
++  return row ? factOf(row) : null;
++}
++
++/** A deposit of ours: no loss, and none that only the list told us of. */
++const isOwn = (row: DepositFact) => row.cause !== 'loss' && row.cause !== 'outside';
++const isOpen = (row: DepositFact) => row.state === 'sending' || row.state === 'unknown';
++
++// ---------- what a balance says, and what it cannot ----------
++
++/** A balance and when it was asked for. */
++type Asked = { askedAt: string; balanceMinor: number };
++
++/** Its end, or for an entry of the list its movement, does not lie before the balance was asked for. */
++function endedSince(row: DepositFact, askedAt: string): boolean {
++  if (row.cause === 'loss' || row.state === 'ready') return false;
++  if (row.cause === 'outside') return row.state === 'done' && (row.sentAt ?? askedAt) >= askedAt;
++  return row.endedAt !== null && row.endedAt >= askedAt;
++}
++
++/**
++ * The rows as they were when the balance was asked for: what ended since was in doubt then. So `out_minor` is
++ * the same whether the end or the reading is written first, and never too high: money in that arrived after
++ * the balance was asked for may be missing in it.
++ */
++const rowsAt = (rows: readonly DepositFact[], askedAt: string): DepositFact[] =>
++  rows.map((row) =>
++    endedSince(row, askedAt) ? { ...row, state: 'sending', failedHow: null, endedAt: null } : row,
++  );
++
++/**
++ * The balance with every deposit of the rows in it, as `lossToReverse` and `correctLosses` want it: money in
++ * that was done after the balance was asked for is added. Without it that money would look like a loss.
++ */
++export function balanceWithRows(rows: readonly DepositFact[], asked: Asked): number {
++  const askedAt = instant(asked.askedAt);
++  let balance = big(asked.balanceMinor);
++  for (const row of rows) {
++    const counts = row.deltaMinor > 0 && row.state === 'done' && endedSince(row, askedAt);
++    if (counts) balance += sizeOf(row);
++  }
++  return num(balance);
++}
++
++/**
++ * Whether money back was claimed at or after that instant: then the balance may lack it, and nothing says so.
++ * Also when it was refused since: when a reading is written, that may not be known yet.
++ */
++const overlapsBack = (rows: readonly DepositFact[], askedAt: string): boolean =>
++  rows.some(
++    (row) => isOwn(row) && row.deltaMinor < 0 && row.sentAt !== null && row.sentAt >= askedAt,
++  );
++
++/**
++ * What a deposit of ours adds to `seen_minor` beside the last reading; a pure function of the row, so the
++ * order of the writes says nothing. Money in that was claimed since then counts until it certainly never
++ * arrived. Money back counts as gone when it is done and the balance certainly still had it: it was claimed
++ * after a dated reading, one that no claim of money back overlaps. Else the balance may lack it already, and
++ * it would be taken off twice; the next reading puts that right.
++ */
++function sinceReading(row: DepositFact, last: { askedAt: string | null; dated: boolean }): bigint {
++  const { askedAt, dated } = last;
++  if (askedAt === null || !isOwn(row) || row.sentAt === null || row.sentAt < askedAt) return 0n;
++  if (row.deltaMinor < 0) return row.state === 'done' && dated ? -sizeOf(row) : 0n;
++  const never = row.state === 'ready' || (row.state === 'failed' && row.failedHow !== 'silence');
++  return never ? 0n : sizeOf(row);
++}
++
++/** Moves `seen_minor` with a row, in the transaction that changes the row. `before` null: it is new. */
++async function followSeen(
++  tx: Tx,
++  balance: BalanceRow,
++  before: DepositFact | null,
++  after: DepositFact,
++): Promise<void> {
++  const { seenMinor, balanceReadAt: askedAt } = balance;
++  if (seenMinor === null) return;
++  const last = { askedAt, dated: balance.readings.some((one) => one.askedAt === askedAt) };
++  const change = sinceReading(after, last) - (before ? sinceReading(before, last) : 0n);
++  if (change === 0n) return;
++  await writeBalance(tx, balance.accountId, { seenMinor: num(big(seenMinor) + change) });
++}
++
++/**
++ * Since when the balance counts as 0 because nobody can read it: the earliest of the suspension and, for a
++ * closed account, of `unreadable_since` and a `closed_by_hand_at` with no reading after it. Null: it is read,
++ * or an open account only fails to answer.
++ */
++export function blindSince(
++  balance: BalanceRow | null,
++  timeZone: string,
++): { day: string; at: string } | null {
++  if (balance === null) return null;
++  const { suspendedSince, unreadableSince, closedByHandAt, balanceReadAt } = balance;
++  const since = suspendedSince === null ? [] : [suspendedSince];
++  if (balance.closedAt !== null) {
++    const readAfter = closedByHandAt !== null && (balanceReadAt ?? '') > closedByHandAt;
++    for (const at of [unreadableSince, readAfter ? null : closedByHandAt]) {
++      if (at !== null) since.push({ day: localDay(new Date(millis(at)), timeZone), at });
++    }
++  }
++  return since.sort((a, b) => millis(a.at) - millis(b.at))[0] ?? null;
++}
++
++/** How long a closed account must have been unreadable before its last reading says nothing any more. */
++const BLIND_MS = 7 * DAY_MS;
++
++/**
++ * What the rules of money get of a stored account. `seenMinor` is left out while the account is suspended,
++ * and once nobody could read a closed one for 7 days: else a write-off would free nothing (Q41.1243).
++ */
++export function moneyOf(
++  account: StoredAccount,
++  at: { spentMinor: number; timeZone: string; now: string },
++): AccountMoney {
++  const { rows, balance } = account;
++  const blind = blindSince(balance, at.timeZone);
++  const leftOut =
++    blind !== null &&
++    (balance?.suspendedSince !== null || millis(at.now) - millis(blind.at) >= BLIND_MS);
++  return {
++    rows,
++    spentMinor: at.spentMinor,
++    seenMinor: leftOut ? null : (balance?.seenMinor ?? null),
++  };
++}
++
++// ---------- the readings ----------
++
++/** A write-off needs a reading that is 7 days old and a list read 5 days after it; 21 leave room for both. */
++const KEPT_DAYS = 21;
++
++const stored = (readings: readonly DatedReading[], mark: BalanceRow['suspendedSince']) => [
++  ...readings,
++  ...(mark ? [{ day: mark.day, askedAt: mark.at, balanceMinor: 0, suspended: true }] : []),
++];
++
++export interface ReadingInput {
++  accountId: string;
++  balanceMinor: number;
++  minInMinor: number | null;
++  maxBackMinor: number | null;
++  /** The known spending at this reading. */
++  spentMinor: number;
++  timeZone: string;
++  /** The day and the month of the account's zone at `askedAt`. */
++  day: string;
++  month: string;
++  askedAt: string;
++  suspended: boolean;
++  now: string;
++}
++
++/**
++ * Stores a reading of the balance. False: it is older than the one that stands, and nothing is written.
++ * Called by `applyReading` (deposit-settle.ts) alone; throws while a loss is still to be reversed by this
++ * reading, because `out_minor` and with it the base of the next month would be too high. `suspended`: the 0
++ * of such an account says nothing, so only the mark is written, and the first one stays.
++ */
++export async function noteReading(tx: TenantWriteTx, input: ReadingInput): Promise<boolean> {
++  const { accountId, balanceMinor, spentMinor, timeZone, day, month } = input;
++  const askedAt = instant(input.askedAt);
++  if (localDay(new Date(askedAt), timeZone) !== day || month !== day.slice(0, 7)) {
++    throw new RangeError('the day of a reading is not the one of its instant');
++  }
++  const { rows, balance, since } = await lock(tx, accountId);
++  if (balance.balanceReadAt !== null && askedAt < balance.balanceReadAt) return false;
++  const mark = balance.suspendedSince;
++  if (input.suspended) {
++    // The first one by the time it was asked for, whichever arrives first.
++    if (mark === null || askedAt < mark.at) {
++      const readings = stored(balance.readings, { day, at: askedAt });
++      await writeBalance(tx, accountId, { readings });
++    }
++    return true;
++  }
++
++  const lies = balanceWithRows(rows, { askedAt, balanceMinor });
++  const known = { rows, spentMinor, seenMinor: null };
++  if (lossToReverse(known, lies, blindSince(balance, timeZone)?.at) > 0) {
++    throw new Error('a loss has to be reversed before this reading is stored');
++  }
++
++  const dated = !overlapsBack(rows, askedAt);
++  const seen = rows.reduce(
++    (sum, row) => sum + sinceReading(row, { askedAt, dated }),
++    big(seenAtReading({ spentMinor, balanceMinor })),
++  );
++  const base = nextBase(
++    { month: balance.baseMonth, baseMinor: balance.baseMinor, outMinor: balance.outMinor },
++    { month, outMinor: outAtReading({ ...known, rows: rowsAt(rows, askedAt) }, balanceMinor) },
++  );
++  const readings = dated
++    ? [...balance.readings.filter((one) => one.day !== day), { day, askedAt, balanceMinor }].slice(
++        -KEPT_DAYS,
++      )
++    : balance.readings.filter((one) => one.askedAt !== askedAt);
++  // A suspension, or a failed look, that came after this balance was asked for goes on.
++  const goesOn = (at: string | null | undefined) => at != null && at > askedAt;
++  await writeBalance(tx, accountId, {
++    balanceMinor,
++    balanceReadAt: askedAt,
++    seenMinor: num(seen),
++    minInMinor: input.minInMinor,
++    maxBackMinor: input.maxBackMinor,
++    outMinor: base.outMinor,
++    baseMonth: base.month,
++    baseMinor: base.baseMinor,
++    readings: stored(readings, goesOn(mark?.at) ? mark : null),
++    unreadableSince: goesOn(balance.unreadableSince) ? balance.unreadableSince : null,
++  });
++
++  // The highest balance since money in was sent, the lowest since money back was. One that ended after the
++  // balance was asked for was in doubt then.
++  for (const row of rows) {
++    if (!isOwn(row) || row.sentAt === null || row.sentAt > askedAt) continue;
++    if (!isOpen(row) && !endedSince(row, askedAt)) continue;
++    const before = since.get(row.id) ?? balanceMinor;
++    const further = row.deltaMinor > 0 ? Math.max : Math.min;
++    await writeRow(tx, row.id, { balanceSinceMinor: further(before, balanceMinor) });
++  }
++  return true;
++}
++
++/** The balance could not be read. The first time stays, until a reading that was asked for later succeeds. */
++export async function noteUnreadable(
++  tx: TenantWriteTx,
++  input: { accountId: string; now: string },
++): Promise<void> {
++  const now = instant(input.now);
++  const { balance } = await lock(tx, input.accountId);
++  if (balance.balanceReadAt !== null && now < balance.balanceReadAt) return;
++  if (balance.unreadableSince !== null && balance.unreadableSince <= now) return;
++  await writeBalance(tx, input.accountId, { unreadableSince: now });
++}
++
++/**
++ * Lowers `out_minor` and `base_minor` by `byMinor`; below 0 raises them; null stays null. `moved`: when the
++ * money moved, null for a loss or a proven tax, which lower both. Money that moved in the month of the base or
++ * later leaves the base alone; money that moved after the last reading leaves `out_minor` alone too.
++ */
++export async function lowerBase(
++  tx: TenantWriteTx,
++  input: { accountId: string; byMinor: number; moved: { month: string; at: string } | null },
++): Promise<void> {
++  const { accountId, moved } = input;
++  const by = big(input.byMinor);
++  const { balance } = await lock(tx, accountId);
++  const { baseMonth, balanceReadAt } = balance;
++  const inBase = moved === null || baseMonth === null || moved.month < baseMonth;
++  const inOut = moved === null || balanceReadAt === null || instant(moved.at) <= balanceReadAt;
++  const lowered = (amount: number | null) => (amount === null ? null : num(big(amount) - by));
++  await writeBalance(tx, accountId, {
++    outMinor: inOut ? lowered(balance.outMinor) : balance.outMinor,
++    baseMinor: inBase ? lowered(balance.baseMinor) : balance.baseMinor,
++  });
++}
++
++// ---------- the deposits ----------
++
++function sameCurrency(account: StoredAccount, currency: string): void {
++  if (account.currency !== null && account.currency !== currency) {
++    throw new Error('the account has deposits of another currency');
++  }
++}
++
++export interface ClaimInput {
++  accountId: string;
++  deltaMinor: number;
++  currency: string;
++  cause: DepositFact['cause'];
++  requestId: string;
++  /** The balance that was read before. */
++  balanceMinor: number;
++  now: string;
++}
++
++/**
++ * The claim of a deposit, before its call: makes the row, or takes the one that is `ready`, and sets it
++ * `sending`; its doubt begins anew (contract section 6, point 17). Null: another one is open.
++ */
++export async function claimRow(tx: TenantWriteTx, input: ClaimInput): Promise<DepositFact | null> {
++  const { accountId } = input;
++  const account = await lock(tx, accountId);
++  sameCurrency(account, input.currency);
++  if (account.rows.some(isOpen)) return null;
++  const ready = account.rows.find((row) => row.state === 'ready');
++  const patch: DepositPatch = {
++    accountId,
++    deltaMinor: num(big(input.deltaMinor)),
++    currency: input.currency,
++    cause: input.cause,
++    state: 'sending',
++    requestId: input.requestId,
++    sentAt: instant(input.now),
++    balanceMinor: num(big(input.balanceMinor)),
++    balanceSinceMinor: null,
++    reads: 0,
++    pausedSeconds: 0,
++    lastCompleteAt: null,
++    lookedAt: null,
++  };
++  const claimed = ready ? await writeRow(tx, ready.id, patch) : await makeRow(tx, patch);
++  if (claimed !== null) await followSeen(tx, account.balance, ready ?? null, claimed);
++  return claimed;
++}
++
++/**
++ * What an entry of TikTok's list writes, so that none can break the table's checks and with them every read of
++ * the list. `rowDeltaMinor`: of the row it is given to; null: a new `outside` row. `netMinor`: what the entry
++ * proves as the amount without tax (`matchTransfers`). `transfer` is for a new row alone. Null: nothing moved.
++ */
++export function entryColumns(
++  entry: TransferEntry,
++  netMinor: number | null,
++  rowDeltaMinor: number | null,
++): {
++  deltaMinor: number;
++  movedMinor: number | null;
++  netMinor: number | null;
++  transfer: boolean;
++} | null {
++  const whole = num(big(entry.outOfCenterMinor));
++  const untaxed = num(big(entry.deltaMinor));
++  if (whole === 0 && untaxed === 0) return null;
++  const sign = Math.sign(rowDeltaMinor ?? (whole || untaxed));
++  const hasSign = (amount: number) => Math.sign(amount) === sign;
++  const within = (amount: number, most: number) => Math.abs(amount) <= Math.abs(most);
++  let moved: number | null = null;
++  for (const amount of [whole, untaxed]) {
++    if (hasSign(amount) && (moved === null || !within(amount, moved))) moved = amount;
++  }
++  const proven =
++    netMinor !== null && moved !== null && hasSign(netMinor) && within(netMinor, moved);
++  const own = hasSign(untaxed) && (whole === 0 || within(untaxed, whole));
++  return {
++    deltaMinor: rowDeltaMinor ?? (own ? untaxed : whole),
++    movedMinor: moved,
++    netMinor: proven ? netMinor : null,
++    transfer: entry.transfer && Math.sign(whole) * Math.sign(untaxed) >= 0,
++  };
++}
++
++/** The account that a deposit of this tenant belongs to; it never changes. */
++async function accountOf(tx: Tx, depositId: string): Promise<string | null> {
++  const [row] = await tx.query<{ account_id: string }>(
++    `select account_id from tenant.ads_deposits where tenant_id = $1::uuid and id = $2::uuid`,
++    [tx.tenantId, depositId],
++  );
++  return row?.account_id ?? null;
++}
++
++/** What an entry writes into a row of ours. One that moved nothing only leaves its id. */
++function entryPatch(row: DepositFact, entry: TransferEntry, netMinor: number | null): DepositPatch {
++  if (row.transactionId !== null && row.transactionId !== entry.id) {
++    throw new Error('the deposit has another entry already');
++  }
++  const columns = entryColumns(entry, netMinor, row.deltaMinor);
++  return {
++    transactionId: entry.id,
++    movedMinor: columns?.movedMinor ?? null,
++    netMinor: columns?.netMinor ?? null,
++  };
++}
++
++/** Q41.1241 and Q41.1242: nothing goes back to `ready` from a doubt, and a certain refusal is never found. */
++const ENDS: Readonly<Record<DepositFact['state'], readonly DepositFact['state'][]>> = {
++  ready: ['failed'],
++  sending: ['ready', 'unknown', 'done', 'failed'],
++  unknown: ['done', 'failed'],
++  done: ['done'],
++  failed: ['done', 'failed'],
++};
++
++function mayEnd(row: DepositFact, to: DepositFact['state'], how: DepositFact['failedHow']) {
++  if ((to === 'failed') !== (how !== null) || row.cause === 'loss') return false;
++  // Staff settle an entry whose type is unclear: a transfer, or none. Settled stays settled.
++  if (row.cause === 'outside') {
++    return row.state === 'done' && (to === 'done' || (to === 'failed' && how === 'staff'));
++  }
++  if (row.state === 'failed') {
++    if (row.failedHow === 'answer') return false;
++    if (to === 'failed') return row.failedHow === 'silence' && how === 'staff';
++  }
++  return ENDS[row.state].includes(to);
++}
++
++export interface EndInput {
++  depositId: string;
++  /** The row as the caller read it. */
++  from: DepositFact['state'];
++  sentAt: string | null;
++  to: 'ready' | 'unknown' | 'done' | 'failed';
++  failedHow: DepositFact['failedHow'];
++  /** Only with `done`. */
++  entry: TransferEntry | null;
++  netMinor: number | null;
++  /** Staff: the entry of this `outside` row was a transfer. */
++  isTransfer?: true;
++  /** Null: the note that is there stays. */
++  note: string | null;
++  nextAt: string | null;
++  now: string;
++}
++
++/**
++ * The answer of a call, an entry of the list, silence, or a word of staff. Null: the row is no longer as the
++ * caller read it, or the tenant has none with this id. `done` to `done` writes the entry's columns or
++ * `isTransfer` and leaves `ended_at`; every other end sets it to now, also of a failed row that is found.
++ * Throws for a step that the spec does not know.
++ */
++export async function endRow(tx: TenantWriteTx, input: EndInput): Promise<DepositFact | null> {
++  const { depositId, to, failedHow, entry } = input;
++  const now = instant(input.now);
++  const accountId = await accountOf(tx, depositId);
++  if (accountId === null) return null;
++  const { rows, balance } = await lock(tx, accountId);
++  const row = rows.find((one) => one.id === depositId);
++  const sentAt = input.sentAt === null ? null : instant(input.sentAt);
++  if (row === undefined || row.state !== input.from || row.sentAt !== sentAt) return null;
++  if (!mayEnd(row, to, failedHow) || (entry !== null && to !== 'done')) {
++    throw new Error(`a deposit does not go from ${row.state} to ${to} like this`);
++  }
++  const ends = to === 'done' || to === 'failed';
++  const after = await writeRow(tx, depositId, {
++    state: to,
++    failedHow,
++    nextAt: input.nextAt === null ? null : instant(input.nextAt),
++    ...(row.state === 'done' && to === 'done' ? {} : { endedAt: ends ? now : null }),
++    ...(entry === null ? {} : entryPatch(row, entry, input.netMinor)),
++    ...(input.isTransfer && row.cause === 'outside' ? { transfer: true } : {}),
++    ...(input.note === null ? {} : { note: input.note }),
++  });
++  await followSeen(tx, balance, row, after);
++  return after;
++}
++
++/** The longest id the table takes. */
++const ID_LENGTH = 100;
++
++/**
++ * Gives the entry of an `outside` transfer to a deposit of ours of the same account and direction that has
++ * none; that one becomes or stays `done`. The `outside` row is `failed` by `staff` first, with the id
++ * `given:<the entry's id>`, so that the entry never counts in two rows.
++ */
++export async function giveEntry(
++  tx: TenantWriteTx,
++  input: { from: string; to: string; netMinor: number | null; note: string; now: string },
++): Promise<void> {
++  const { note } = input;
++  const now = instant(input.now);
++  const accountId = await accountOf(tx, input.from);
++  if (accountId === null) throw new Error('no such deposit');
++  const { rows, balance } = await lock(tx, accountId);
++  const from = rows.find((row) => row.id === input.from);
++  const to = rows.find((row) => row.id === input.to);
++  if (from === undefined || to === undefined) throw new Error('no such deposit of this account');
++  const id = from.transactionId;
++  const gives = from.cause === 'outside' && from.state === 'done' && from.transfer;
++  const lost = to.state === 'failed' && to.failedHow !== 'answer';
++  const takes = to.state === 'unknown' || to.state === 'done' || lost;
++  const alike = Math.sign(from.deltaMinor) === Math.sign(to.deltaMinor);
++  if (!gives || id === null || !takes || !isOwn(to) || to.transactionId !== null || !alike) {
++    throw new Error('this entry cannot be given to this deposit');
++  }
++  const given = `given:${id}`;
++  await writeRow(tx, from.id, {
++    state: 'failed',
++    failedHow: 'staff',
++    endedAt: now,
++    transactionId: given.length <= ID_LENGTH ? given : `given:${from.id}`,
++    note,
++  });
++  const entry: TransferEntry = {
++    id,
++    accountId,
++    deltaMinor: from.netMinor ?? from.deltaMinor,
++    outOfCenterMinor: from.movedMinor ?? from.deltaMinor,
++    at: from.sentAt ?? now,
++    transfer: true,
++  };
++  const after = await writeRow(tx, to.id, {
++    state: 'done',
++    failedHow: null,
++    nextAt: null,
++    ...(to.state === 'done' ? {} : { endedAt: now }),
++    ...entryPatch(to, entry, input.netMinor),
++    note,
++  });
++  await followSeen(tx, balance, to, after);
++}
++
++export interface InsertInput {
++  accountId: string;
++  /** Of a loss, below 0, or of its reversal, above 0. Of `outside`, `entryColumns` of the entry decides. */
++  deltaMinor: number;
++  currency: string;
++  cause: 'outside' | 'loss';
++  /** Of `outside`, and only of it. */
++  entry: TransferEntry | null;
++  note: string | null;
++  now: string;
++}
++
++/**
++ * A finished row: `outside` from an entry that no deposit of ours explains, or a loss. Neither changes
++ * `seen_minor`: whether the last reading had the money already is not known, our rows hold what came in, and
++ * the next reading puts it right. An entry that moved nothing (`entryColumns` is null) makes no row: throws.
++ */
++export async function insertRow(tx: TenantWriteTx, input: InsertInput): Promise<DepositFact> {
++  const { accountId, cause, entry, currency, note } = input;
++  if ((cause === 'outside') !== (entry !== null)) {
++    throw new Error('an entry belongs to a row `outside`, and to no loss');
++  }
++  const columns = entry
++    ? entryColumns(entry, entry.deltaMinor, null)
++    : { deltaMinor: num(big(input.deltaMinor)), movedMinor: null, netMinor: null, transfer: true };
++  if (columns === null) throw new Error('an entry that moved nothing makes no row');
++  sameCurrency(await lock(tx, accountId), currency);
++  const made = await makeRow(tx, {
++    accountId,
++    ...columns,
++    currency,
++    cause,
++    state: 'done',
++    sentAt: entry ? instant(entry.at) : null,
++    transactionId: entry?.id ?? null,
++    endedAt: instant(input.now),
++    note,
++  });
++  if (made === null) throw new Error('a finished deposit was not written');
++  return made;
++}
+diff --git a/packages/server/test/advertising/managed/deposit-store.test.ts b/packages/server/test/advertising/managed/deposit-store.test.ts
+new file mode 100644
+index 0000000000..7179dd99b7
+--- /dev/null
++++ b/packages/server/test/advertising/managed/deposit-store.test.ts
+@@ -0,0 +1,1044 @@
++// The store of the deposits and of the last look at each balance (step TADMS18d), on the real tables. Amounts
++// are hundredths; "100.00" in a name is 10_000. What a reading, a claim and an end leave is compared column by
++// column in every order in which they can be written.
++import { readdirSync, readFileSync } from 'node:fs';
++import type { TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { afterAll, describe, expect, it } from 'vitest';
++import {
++  type DepositFact,
++  freeMinor,
++  monthMinor,
++  putIn,
++  unexplained,
++} from '../../../src/advertising/managed/deposit-amount.ts';
++import { lossToReverse } from '../../../src/advertising/managed/deposit-loss.ts';
++import type { TransferEntry } from '../../../src/advertising/managed/deposit-match.ts';
++import {
++  balanceWithRows,
++  blindSince,
++  type ClaimInput,
++  claimRow,
++  type EndInput,
++  endRow,
++  entryColumns,
++  giveEntry,
++  insertRow,
++  lowerBase,
++  moneyOf,
++  noteReading,
++  noteUnreadable,
++  type ReadingInput,
++  readAccount,
++} from '../../../src/advertising/managed/deposit-store.ts';
++import { moneyStates, moneyTimelines } from './expected/read.ts';
++import {
++  inTx,
++  later,
++  type ManagedTenant,
++  managedTenant,
++  NOW,
++  purgeManagedTenants,
++} from './support.ts';
++
++afterAll(purgeManagedTenants);
++
++const HOUR = 60;
++const DAY = 24 * HOUR;
++type Raw = Record<string, unknown>;
++
++/** One account of a tenant, with the functions of the store each in a transaction of its own. */
++class Account {
++  readonly id = newId();
++  constructor(readonly t: ManagedTenant) {}
++  run = <T>(fn: (tx: TenantWriteTx) => Promise<T>) => inTx(this.t.db, fn);
++  /** `at` in minutes after `NOW`; the zone is UTC. */
++  readingOf(at: number, balanceMinor: number, over: Partial<ReadingInput> = {}): ReadingInput {
++    const askedAt = later(at);
++    return {
++      accountId: this.id,
++      balanceMinor,
++      minInMinor: null,
++      maxBackMinor: null,
++      spentMinor: 0,
++      timeZone: 'UTC',
++      day: askedAt.slice(0, 10),
++      month: askedAt.slice(0, 7),
++      askedAt,
++      suspended: false,
++      now: askedAt,
++      ...over,
++    };
++  }
++  read = (at: number, balanceMinor: number, over: Partial<ReadingInput> = {}) =>
++    this.run((tx) => noteReading(tx, this.readingOf(at, balanceMinor, over)));
++  claimOf(at: number, deltaMinor: number, over: Partial<ClaimInput> = {}): ClaimInput {
++    return {
++      accountId: this.id,
++      deltaMinor,
++      currency: 'EUR',
++      cause: deltaMinor > 0 ? 'top_up' : 'lower',
++      requestId: `r${at}`,
++      balanceMinor: 0,
++      now: later(at),
++      ...over,
++    };
++  }
++  async claim(at: number, deltaMinor: number, over: Partial<ClaimInput> = {}) {
++    const row = await this.run((tx) => claimRow(tx, this.claimOf(at, deltaMinor, over)));
++    if (row === null) throw new Error('another one is open');
++    return row;
++  }
++  end = (at: number, row: DepositFact, over: Partial<EndInput>) =>
++    this.run((tx) => endRow(tx, endOf(at, row, over)));
++  /** A deposit that is claimed and answered with `done` in the same minute. */
++  async sent(at: number, deltaMinor: number): Promise<DepositFact> {
++    const done = await this.end(at, await this.claim(at, deltaMinor), { to: 'done' });
++    if (done === null) throw new Error('not ended');
++    return done;
++  }
++  loss = (at: number, deltaMinor: number) =>
++    this.run((tx) =>
++      insertRow(tx, {
++        accountId: this.id,
++        deltaMinor,
++        currency: 'EUR',
++        cause: 'loss',
++        entry: null,
++        note: null,
++        now: later(at),
++      }),
++    );
++  outside = (at: number, entry: TransferEntry) =>
++    this.run((tx) =>
++      insertRow(tx, {
++        accountId: this.id,
++        deltaMinor: entry.deltaMinor,
++        currency: 'EUR',
++        cause: 'outside',
++        entry,
++        note: null,
++        now: later(at),
++      }),
++    );
++  stored = () => this.t.db.read((tx) => readAccount(tx, this.id));
++  money = async (at: number, spentMinor: number) =>
++    moneyOf(await this.stored(), { spentMinor, timeZone: 'UTC', now: later(at) });
++  raw(table: 'ads_balances' | 'ads_deposits'): Promise<Raw[]> {
++    return this.t.db.read(async (tx) => {
++      const rows = await tx.query<Raw>(
++        `select * from tenant.${table} where account_id = $1::uuid order by ${table === 'ads_deposits' ? 'id' : 'account_id'}`,
++        [this.id],
++      );
++      return rows.map((row) =>
++        Object.fromEntries(
++          Object.entries(row).map(([k, v]) => [k, v instanceof Date ? v.toISOString() : v]),
++        ),
++      );
++    });
++  }
++  async balance(): Promise<Raw> {
++    const [row] = await this.raw('ads_balances');
++    if (!row) throw new Error('no balance');
++    return row;
++  }
++}
++
++const endOf = (at: number, row: DepositFact, over: Partial<EndInput>): EndInput => ({
++  depositId: row.id,
++  from: row.state,
++  sentAt: row.sentAt,
++  to: 'unknown',
++  failedHow: null,
++  entry: null,
++  netMinor: null,
++  note: null,
++  nextAt: null,
++  now: later(at),
++  ...over,
++});
++
++const entryOf = (
++  id: string,
++  deltaMinor: number,
++  outOfCenterMinor = deltaMinor,
++  over: Partial<TransferEntry> = {},
++): TransferEntry => ({
++  id,
++  accountId: '7111111111111111111',
++  deltaMinor,
++  outOfCenterMinor,
++  at: NOW,
++  transfer: true,
++  ...over,
++});
++
++const account = async () => new Account(await managedTenant());
++
++describe('the readings', () => {
++  it('has every column of the balance', async () => {
++    const a = await account();
++    await a.read(0, 5);
++    const camel = (c: string) => c.replace(/_([a-z])/g, (_, l: string) => l.toUpperCase());
++    const { suspendedSince, ...row } = (await a.stored()).balance ?? {};
++    expect(suspendedSince).toBeNull();
++    expect(Object.keys(row).sort()).toEqual(Object.keys(await a.balance()).map(camel).sort());
++  });
++
++  it('the first reading of a month copies the old number to the base before it writes the new one', async () => {
++    const a = await account();
++    await a.read(-1, 0);
++    await a.sent(0, 30_000);
++    await a.read(DAY, 29_000, { spentMinor: 500, minInMinor: 100, maxBackMinor: 28_000 });
++    expect(await a.balance()).toMatchObject({
++      balance_minor: '29000',
++      balance_read_at: later(DAY),
++      seen_minor: '29500',
++      min_in_minor: '100',
++      max_back_minor: '28000',
++      out_minor: '1000',
++      base_month: '2027-03',
++      base_minor: null,
++    });
++    await a.read(31 * DAY, 25_000, { spentMinor: 4_000 });
++    expect(await a.balance()).toMatchObject({
++      out_minor: '5000',
++      base_month: '2027-04',
++      base_minor: '1000',
++      min_in_minor: null,
++      max_back_minor: null,
++    });
++    await a.read(32 * DAY, 24_000, { spentMinor: 6_000 });
++    expect(await a.balance()).toMatchObject({ out_minor: '6000', base_minor: '1000' });
++  });
++
++  it('an older reading that arrives later changes nothing', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    expect(await a.read(60, 9_000)).toBe(true);
++    const before = await a.balance();
++    expect(await a.read(59, 10_000)).toBe(false);
++    expect(await a.read(59, 0, { suspended: true })).toBe(false);
++    expect(await a.balance()).toEqual(before);
++  });
++
++  it('keeps the last reading of each day, the newest 21, and the day of the zone', async () => {
++    const a = await account();
++    for (let day = 0; day < 23; day++) await a.read(day * DAY, day);
++    await a.read(22 * DAY + 5, 99);
++    const { balance } = await a.stored();
++    expect(balance?.readings.map((one) => one.balanceMinor)).toEqual([
++      ...Array.from({ length: 20 }, (_, n) => n + 2),
++      99,
++    ]);
++    expect(balance?.readings.at(-1)).toEqual({
++      day: '2027-03-23',
++      askedAt: later(22 * DAY + 5),
++      balanceMinor: 99,
++    });
++    // 31 March, 23:30 in UTC is April in Berlin.
++    const night = 30 * DAY + 13 * HOUR + 30;
++    const berlin = { timeZone: 'Europe/Berlin', day: '2027-04-01', month: '2027-04' };
++    await expect(a.read(night, 1, { timeZone: 'Europe/Berlin' })).rejects.toThrow(RangeError);
++    await expect(a.read(night, 1, { ...berlin, month: '2027-03' })).rejects.toThrow(RangeError);
++    await a.read(night, 1, berlin);
++    expect(await a.balance()).toMatchObject({ base_month: '2027-04' });
++  });
++
++  it('is refused while a loss is still to be reversed by it', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.read(1, 3_000, { spentMinor: 6_000 });
++    await a.loss(8 * DAY, -1_000);
++    const before = await a.balance();
++    // 500 of the 1,000 lie there again.
++    const again = { spentMinor: 6_000 };
++    await expect(a.read(9 * DAY, 3_500, again)).rejects.toThrow('a loss has to be reversed');
++    expect(await a.balance()).toEqual(before);
++    await a.loss(9 * DAY, 500);
++    expect(await a.read(9 * DAY, 3_500, again)).toBe(true);
++    // Written off while nobody could read the balance: all of it goes first, whatever the limit says.
++    await a.read(10 * DAY, 0, { ...again, suspended: true });
++    await a.loss(18 * DAY, -3_500);
++    await expect(a.read(19 * DAY, 0, again)).rejects.toThrow('a loss has to be');
++  });
++
++  it('money in that was done after the balance was asked for never hides a loss to reverse', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.read(1, 0, { spentMinor: 9_000 });
++    await a.loss(8 * DAY, -1_000);
++    await a.sent(9 * DAY + 1, 5_000);
++    // The 1,000 lie there again, and the 5,000 came after this balance was asked for.
++    const late = a.readingOf(9 * DAY, 1_000, { spentMinor: 9_000 });
++    await expect(a.run((tx) => noteReading(tx, late))).rejects.toThrow('a loss has to be');
++    const { rows } = await a.stored();
++    const known = { rows, spentMinor: 9_000, seenMinor: null };
++    expect(lossToReverse(known, 1_000)).toBe(0);
++    expect(balanceWithRows(rows, late)).toBe(6_000);
++    expect(lossToReverse(known, balanceWithRows(rows, late))).toBe(1_000);
++  });
++});
++
++describe('a reading, a claim and an end in every order', () => {
++  type Times = { asked: number; claim: number; end: number };
++  type Order = readonly ('reading' | 'claim' | 'end')[];
++  const NCE: Order = ['reading', 'claim', 'end'];
++  const CNE: Order = ['claim', 'reading', 'end'];
++  const CEN: Order = ['claim', 'end', 'reading'];
++  const silence = { to: 'failed', failedHow: 'silence' } as const;
++  const refused = { to: 'failed', failedHow: 'answer' } as const;
++  const done = { to: 'done' } as const;
++
++  /** 100.00 were put in an hour before and 10.00 are spent; then the three, written in this order. */
++  async function run(
++    t: ManagedTenant,
++    order: Order,
++    times: Times,
++    deltaMinor: number,
++    over: Partial<EndInput>,
++    balanceMinor: number,
++  ) {
++    const a = new Account(t);
++    await a.sent(-60, 10_000);
++    await a.read(-30, 9_500, { spentMinor: 500 });
++    let row: DepositFact | null = null;
++    for (const what of order) {
++      if (what === 'reading') {
++        await a.read(times.asked, balanceMinor, { spentMinor: 1_000 });
++      } else if (what === 'claim') row = await a.claim(times.claim, deltaMinor);
++      else if (row !== null) await a.end(times.end, row, over);
++    }
++    const { rows, balance } = await a.stored();
++    const deposit = (await a.raw('ads_deposits'))[1];
++    return {
++      seen: balance?.seenMinor,
++      out: balance?.outMinor,
++      base: balance?.baseMinor,
++      balance: balance?.balanceMinor,
++      readings: balance?.readings.map((one) => one.balanceMinor),
++      since: deposit?.balance_since_minor,
++      state: [deposit?.state, deposit?.ended_at],
++      putIn: putIn(
++        moneyOf(
++          { ...(await a.stored()), rows },
++          { spentMinor: 1_000, timeZone: 'UTC', now: later(9) },
++        ),
++      ),
++    };
++  }
++
++  // Asked first, then claimed, then ended; asked between; asked after both.
++  const first = { asked: 1, claim: 2, end: 3 };
++  const between = { asked: 2, claim: 1, end: 3 };
++  const last = { asked: 3, claim: 1, end: 2 };
++
++  it.each([
++    ['done', done, 15_000],
++    ['silence', silence, 15_000],
++    ['in doubt', { to: 'unknown' }, 15_000],
++    ['refused', refused, 10_000],
++    ['back to ready', { to: 'ready', nextAt: later(60) }, 10_000],
++  ] as const)('money in, %s', async (_, end, put) => {
++    const t = await managedTenant();
++    // 90.00 there and 10.00 spent, and the 50.00 that were claimed since then.
++    const inFirst = [];
++    for (const order of [NCE, CNE, CEN])
++      inFirst.push(await run(t, order, first, 5_000, end, 9_000));
++    expect(inFirst[0]).toMatchObject({ seen: put, out: 1_000, since: null, putIn: put });
++    expect(inFirst[0]?.readings).toEqual([9_000]);
++    expect(inFirst[1]).toEqual(inFirst[0]);
++    expect(inFirst[2]).toEqual(inFirst[0]);
++
++    const inBetween = [];
++    for (const order of [CNE, CEN]) {
++      inBetween.push(await run(t, order, between, 5_000, end, 9_000));
++    }
++    expect(inBetween[0]).toMatchObject({ seen: 10_000, out: 1_000, since: '9000', putIn: put });
++    // A row that is ready again has no doubt, and its next claim begins a new one.
++    const since = end.to === 'ready' ? null : '9000';
++    expect(inBetween[1]).toEqual({ ...inBetween[0], since });
++  });
++
++  it('money in that is there: after both, the balance has it', async () => {
++    const t = await managedTenant();
++    const after = await run(t, CEN, last, 5_000, done, 14_000);
++    expect(after).toMatchObject({ seen: 15_000, out: 1_000, since: null, putIn: 15_000 });
++  });
++
++  it('money back: gone when the balance certainly had it, and never taken off twice', async () => {
++    const t = await managedTenant();
++    // Stored before the claim: the balance had the 50.00, so they are gone when it is done.
++    const sure = await run(t, NCE, first, -5_000, done, 9_000);
++    expect(sure).toMatchObject({ seen: 5_000, out: 1_000, readings: [9_000], putIn: 5_000 });
++    // It overlaps the claim: the balance may lack them already. Both orders leave the same, on the strict
++    // side, and it is no dated reading: the one of half an hour before stays.
++    const overlapped = [];
++    for (const order of [CNE, CEN])
++      overlapped.push(await run(t, order, first, -5_000, done, 9_000));
++    expect(overlapped[0]).toMatchObject({ seen: 10_000, readings: [9_500], putIn: 10_000 });
++    expect(overlapped[1]).toEqual(overlapped[0]);
++    // The base of a month follows from `out`, and is never too high: 1.00 back that the balance of 50.00 may
++    // lack counts as gone when the reading overlaps, and only then.
++    const outs = [];
++    for (const order of [NCE, CNE, CEN]) {
++      outs.push((await run(t, order, first, -100, done, 5_000)).out);
++    }
++    expect(outs).toEqual([5_000, 4_900, 4_900]);
++    // Asked for between the two, when the money had left: 40.00 there and 10.00 spent are all that is seen.
++    const left = [];
++    for (const order of [CNE, CEN]) left.push(await run(t, order, between, -5_000, done, 4_000));
++    expect(left[0]).toMatchObject({ seen: 5_000, out: 1_000, since: '4000', readings: [4_000] });
++    expect(left[1]).toEqual(left[0]);
++    expect(await run(t, CEN, last, -5_000, done, 4_000)).toMatchObject({ seen: 5_000, out: 1_000 });
++  });
++
++  it.each([
++    ['refused', refused],
++    ['silence', silence],
++  ] as const)('money back, %s: counts as not returned in every order', async (_, end) => {
++    const t = await managedTenant();
++    for (const [times, orders] of [
++      [first, [CNE, CEN]],
++      [between, [CNE, CEN]],
++    ] as const) {
++      const rows = [];
++      for (const order of orders) rows.push(await run(t, order, times, -5_000, end, 9_000));
++      expect(rows[0]).toMatchObject({ seen: 10_000, putIn: 10_000 });
++      expect(rows[1]).toEqual(rows[0]);
++    }
++    const sure = await run(t, NCE, first, -5_000, end, 9_000);
++    expect(sure).toMatchObject({ seen: 10_000, out: 1_000, readings: [9_000], putIn: 10_000 });
++  });
++
++  it('money nobody explains is not hidden by money back that the balance lacked already', async () => {
++    // 100.00 of ours and 50.00 put in by hand; 30.00 back without an answer, found after a reading.
++    const a = await account();
++    await a.sent(-60, 10_000);
++    const back = await a.claim(0, -3_000);
++    await a.end(1, back, { to: 'unknown' });
++    await a.read(5, 12_000);
++    expect(putIn(await a.money(5, 0))).toBe(12_000);
++    await a.end(
++      6,
++      { ...back, state: 'unknown' },
++      { to: 'done', entry: entryOf('t1', -3_000), netMinor: -3_000 },
++    );
++    expect(putIn(await a.money(6, 0))).toBe(12_000);
++  });
++
++  it('two connections at once leave the numbers of one of the two orders, 20 rounds', async () => {
++    const t = await managedTenant();
++    for (let round = 0; round < 20; round++) {
++      const a = new Account(t);
++      await a.sent(-60, 10_000);
++      await a.read(-30, 10_000);
++      // The first two writers of an account that has no balance yet meet as well.
++      const fresh = new Account(t);
++      await Promise.all([
++        a.claim(2, 5_000),
++        a.read(1, 9_000, { spentMinor: 1_000 }),
++        fresh.claim(2, 5_000),
++        fresh.read(1, 0),
++      ]);
++      expect(await a.balance()).toMatchObject({ seen_minor: '15000', out_minor: '1000' });
++      expect(await fresh.balance()).toMatchObject({ seen_minor: '5000', out_minor: '0' });
++    }
++  });
++});
++
++describe('the claim', () => {
++  it('takes the row that is ready and begins its doubt anew', async () => {
++    const a = await account();
++    const row = await a.claim(0, 5_000, { balanceMinor: 700 });
++    expect(row).toMatchObject({ deltaMinor: 5_000, state: 'sending', sentAt: NOW, endedAt: null });
++    await a.read(5, 800);
++    await a.run((tx) =>
++      tx.query(
++        `update tenant.ads_deposits set reads = 2, paused_seconds = 60, last_complete_at = $2,
++                looked_at = $2 where id = $1::uuid`,
++        [row.id, NOW],
++      ),
++    );
++    expect(await a.raw('ads_deposits')).toMatchObject([{ balance_since_minor: '800' }]);
++    const ready = await a.end(6, row, { to: 'ready', nextAt: later(60) });
++    expect(ready).toMatchObject({ id: row.id, state: 'ready', endedAt: null });
++    // Another direction, amount and cause are right by then.
++    const again = await a.claim(60, -300, { balanceMinor: 900, requestId: 'second' });
++    expect(again).toMatchObject({ id: row.id, deltaMinor: -300, cause: 'lower' });
++    expect(await a.raw('ads_deposits')).toMatchObject([
++      {
++        state: 'sending',
++        request_id: 'second',
++        sent_at: later(60),
++        balance_minor: '900',
++        reads: 0,
++        paused_seconds: 0,
++        balance_since_minor: null,
++        last_complete_at: null,
++        looked_at: null,
++      },
++    ]);
++  });
++
++  it.each([
++    [5_000, [900, 1_400, 1_200], '1400'],
++    [-500, [900, 300, 600], '300'],
++  ])(
++    'keeps the highest balance for money in, the lowest for money back: %i',
++    async (delta, balances, kept) => {
++      const a = await account();
++      const row = await a.claim(10, delta);
++      await a.read(9, 7);
++      expect(await a.raw('ads_deposits')).toMatchObject([{ balance_since_minor: null }]);
++      await a.read(11, balances[0] ?? 0);
++      await a.end(12, row, { to: 'unknown' });
++      await a.read(13, balances[1] ?? 0);
++      await a.read(14, balances[2] ?? 0);
++      expect(await a.raw('ads_deposits')).toMatchObject([{ balance_since_minor: kept }]);
++    },
++  );
++
++  it('a reading while the row is ready leaves it null', async () => {
++    const a = await account();
++    await a.end(1, await a.claim(0, 5_000), { to: 'ready' });
++    await a.read(2, 5_000);
++    expect(await a.raw('ads_deposits')).toMatchObject([{ balance_since_minor: null }]);
++  });
++
++  it('two connections at once: one open deposit, 50 rounds', async () => {
++    const t = await managedTenant();
++    const a = new Account(t);
++    await a.read(-1, 0);
++    let put = 0;
++    for (let round = 0; round < 50; round++) {
++      const claims = [100, 200].map((delta) =>
++        a.run((tx) => claimRow(tx, a.claimOf(round, delta))),
++      );
++      const won = (await Promise.all(claims)).filter((row) => row !== null);
++      expect(won).toHaveLength(1);
++      const row = won[0] as DepositFact;
++      put += row.deltaMinor;
++      expect((await a.balance()).seen_minor).toBe(String(put));
++      // Half of them go back to `ready`, so that both kinds of claim are raced for.
++      if (round % 2 === 0) {
++        await a.end(round, row, { to: 'ready' });
++        put -= row.deltaMinor;
++      } else await a.end(round, row, { to: 'done' });
++    }
++  });
++
++  it('a second open deposit that no lock saw is answered as "one is open"', async () => {
++    const a = await account();
++    // Made behind the back of the store, and hidden from its reading by a stand-in for `query`.
++    await a.claim(0, 100);
++    const second = await a.run((tx) => {
++      const blind = {
++        ...tx,
++        tenantId: tx.tenantId,
++        query: async (text: string, params?: unknown[]) => {
++          const rows = await tx.query<Raw>(text, params);
++          return text.includes('left join') ? rows.map((row) => ({ ...row, d_id: null })) : rows;
++        },
++      } as unknown as TenantWriteTx;
++      return claimRow(blind, a.claimOf(1, 100));
++    });
++    expect(second).toBeNull();
++    expect(await a.raw('ads_deposits')).toHaveLength(1);
++  });
++
++  it('refuses another currency and a cause that nobody sends', async () => {
++    const a = await account();
++    await a.sent(0, 100);
++    await expect(a.claim(1, 100, { currency: 'USD' })).rejects.toThrow('another currency');
++    for (const cause of ['loss', 'outside', 'lower'] as const) {
++      await expect(a.claim(1, 100, { cause })).rejects.toThrow();
++    }
++    expect((await a.stored()).rows).toHaveLength(1);
++  });
++});
++
++describe('the end of a deposit', () => {
++  it('writes ended_at with every end, and done to done leaves it', async () => {
++    const a = await account();
++    for (const [n, over] of [
++      [10, { to: 'done' }],
++      [20, { to: 'failed', failedHow: 'answer' }],
++      [30, { to: 'failed', failedHow: 'silence' }],
++      [40, { to: 'failed', failedHow: 'staff', note: 'never there' }],
++    ] as const) {
++      const ended = await a.end(n + 1, await a.claim(n, 100), over);
++      expect(ended).toMatchObject({ state: over.to, endedAt: later(n + 1) });
++    }
++    const [done, answer, silent, staff] = (await a.stored()).rows as DepositFact[];
++    if (!done || !answer || !silent || !staff) throw new Error('four rows');
++    const entry = entryOf('t1', 90, 100);
++    const taxed = await a.end(50, done, { to: 'done', entry, netMinor: 90 });
++    expect(taxed).toEqual({ ...done, transactionId: 't1', movedMinor: 100, netMinor: 90 });
++    // Found after all, also what staff had settled; that is an end, so it is dated now.
++    const found = await a.end(51, silent, {
++      to: 'done',
++      entry: entryOf('t2', 100),
++      netMinor: null,
++    });
++    expect(found).toMatchObject({ state: 'done', failedHow: null, endedAt: later(51) });
++    const settled = await a.end(52, staff, {
++      to: 'done',
++      entry: entryOf('t3', 100),
++      netMinor: 100,
++    });
++    expect(settled).toMatchObject({ state: 'done', endedAt: later(52) });
++    expect((await a.raw('ads_deposits'))[3]).toMatchObject({ note: 'never there' });
++    // A certain refusal is never found, a doubt never sent again, a row keeps its entry.
++    const wrong: [DepositFact, Partial<EndInput>][] = [
++      [answer, { to: 'done', entry: entryOf('t4', 100) }],
++      [done, { to: 'failed', failedHow: 'staff' }],
++      [done, { to: 'done', entry: entryOf('t5', 100) }],
++      [done, { to: 'ready' }],
++    ];
++    for (const [row, over] of wrong) {
++      await expect(a.end(60, row, over)).rejects.toThrow();
++    }
++    const open = await a.end(61, await a.claim(60, 100), { to: 'unknown' });
++    if (!open) throw new Error('no row');
++    await expect(a.end(62, open, { to: 'ready' })).rejects.toThrow('does not go from unknown');
++    await expect(a.end(62, open, { to: 'failed' })).rejects.toThrow('does not go');
++    await expect(a.end(62, open, { to: 'unknown', entry })).rejects.toThrow('does not go');
++  });
++
++  it('is null when the row is not as the caller read it', async () => {
++    const a = await account();
++    const row = await a.claim(0, 100);
++    expect(await a.end(1, { ...row, state: 'unknown' }, { to: 'done' })).toBeNull();
++    expect(await a.end(1, { ...row, sentAt: later(1) }, { to: 'done' })).toBeNull();
++    expect(await a.end(1, { ...row, id: newId() }, { to: 'done' })).toBeNull();
++    const answers = await Promise.all([
++      a.end(1, row, { to: 'done' }),
++      a.end(1, row, { to: 'failed', failedHow: 'answer' }),
++    ]);
++    expect(answers.filter((one) => one === null)).toHaveLength(1);
++  });
++});
++
++describe('what an entry writes', () => {
++  // [without tax, with it] and what a new row gets: delta, moved, net, whether it is a transfer.
++  const NEW: [number, number, ReturnType<typeof entryColumns>][] = [
++    [0, 500, { deltaMinor: 500, movedMinor: 500, netMinor: null, transfer: true }],
++    [600, 500, { deltaMinor: 500, movedMinor: 600, netMinor: 600, transfer: true }],
++    [500, 600, { deltaMinor: 500, movedMinor: 600, netMinor: 500, transfer: true }],
++    [500, 0, { deltaMinor: 500, movedMinor: 500, netMinor: 500, transfer: true }],
++    [500, -500, { deltaMinor: -500, movedMinor: -500, netMinor: null, transfer: false }],
++    [700, -500, { deltaMinor: -500, movedMinor: -500, netMinor: null, transfer: false }],
++    [0, 0, null],
++  ];
++  const mirrored = NEW.map(([untaxed, whole, want]): (typeof NEW)[number] => [
++    -untaxed || 0,
++    -whole || 0,
++    want && {
++      ...want,
++      deltaMinor: -want.deltaMinor,
++      movedMinor: want.movedMinor && -want.movedMinor,
++      netMinor: want.netMinor && -want.netMinor,
++    },
++  ]);
++
++  it.each([...NEW, ...mirrored])('a new row for %i and %i', async (untaxed, whole, want) => {
++    const entry = entryOf('t1', untaxed, whole);
++    expect(entryColumns(entry, untaxed, null)).toEqual(want);
++    const a = await account();
++    if (want === null) {
++      await expect(a.outside(5, entry)).rejects.toThrow('moved nothing');
++      expect((await a.stored()).rows).toEqual([]);
++      return;
++    }
++    const made = await a.outside(5, entry);
++    const at = { sentAt: NOW, endedAt: later(5), transactionId: 't1' };
++    expect(made).toMatchObject({ ...want, ...at, state: 'done', cause: 'outside' });
++    expect((await a.stored()).rows).toEqual([made]);
++  });
++
++  // The same entries given to a deposit of ours: its own amount stays, and a wrong sign writes nothing.
++  const GIVEN: [number, number, number, number | null, number | null][] = [
++    [500, 0, 500, 500, null],
++    [500, 600, 500, 600, 600],
++    [500, 500, 0, 500, 500],
++    [500, 500, -500, 500, 500],
++    [500, -500, -500, null, null],
++    [500, 0, 0, null, null],
++    [600, 500, 600, 600, 500],
++  ];
++  it.each([
++    ...GIVEN,
++    ...GIVEN.map(
++      (line) => line.map((n) => (n === null ? null : -n || 0)) as (typeof GIVEN)[number],
++    ),
++  ])('a deposit of %i with %i and %i', async (delta, untaxed, whole, moved, net) => {
++    const a = await account();
++    const row = await a.claim(0, delta);
++    const entry = entryOf('t1', untaxed, whole);
++    const after = await a.end(1, row, { to: 'done', entry, netMinor: untaxed });
++    const written = { deltaMinor: delta, movedMinor: moved, netMinor: net };
++    expect(after).toMatchObject({ ...written, transactionId: 't1' });
++    expect((await a.stored()).rows).toEqual([after]);
++  });
++
++  it('an amount without tax that is farther from 0 than what was moved is not believed', () => {
++    expect(entryColumns(entryOf('t', 500, 500), 501, 500)).toMatchObject({ netMinor: null });
++    expect(entryColumns(entryOf('t', -500, -500), -501, -500)).toMatchObject({ netMinor: null });
++    expect(() => entryColumns(entryOf('t', 0.5, 1), null, null)).toThrow(RangeError);
++  });
++
++  it('an entry whose type is unclear stays so until staff say that it was a transfer', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    const entry = entryOf('t1', -6_000, -6_000, { transfer: false });
++    const row = await a.outside(5, entry);
++    expect(putIn(await a.money(5, 0))).toBe(10_000);
++    const again = await a.end(6, row, { to: 'done', entry, netMinor: -6_000 });
++    expect(again).toEqual(row);
++    const settled = await a.end(7, row, { to: 'done', isTransfer: true });
++    expect(settled).toEqual({ ...row, transfer: true });
++    expect(putIn(await a.money(7, 0))).toBe(4_000);
++    const other = await a.outside(8, {
++      ...entry,
++      id: 't2',
++      deltaMinor: -10,
++      outOfCenterMinor: -10,
++    });
++    const none = await a.end(9, other, { to: 'failed', failedHow: 'staff' });
++    if (!none) throw new Error('no row');
++    expect(none).toMatchObject({ state: 'failed', transfer: false, endedAt: later(9) });
++    await expect(a.end(10, none, { to: 'done' })).rejects.toThrow('does not go');
++  });
++
++  it('is given to a deposit of ours once: three rows for two become two', async () => {
++    const a = await account();
++    const first = await a.sent(0, 5_000);
++    await a.end(2, first, { to: 'done', entry: entryOf('t1', 5_000), netMinor: 5_000 });
++    const lost = await a.claim(3, 5_000);
++    const silent = await a.end(4, lost, { to: 'failed', failedHow: 'silence' });
++    const outside = await a.outside(5, entryOf('t2', 4_800, 5_000));
++    expect(putIn(await a.money(5, 0))).toBe(14_800);
++    const give = { from: outside.id, to: lost.id, netMinor: 4_800, note: 'seen on the page' };
++    await a.run((tx) => giveEntry(tx, { ...give, now: later(6) }));
++    const { rows } = await a.stored();
++    expect(rows.slice(1)).toEqual([
++      {
++        ...silent,
++        state: 'done',
++        failedHow: null,
++        endedAt: later(6),
++        transactionId: 't2',
++        movedMinor: 5_000,
++        netMinor: 4_800,
++      },
++      {
++        ...outside,
++        state: 'failed',
++        failedHow: 'staff',
++        endedAt: later(6),
++        transactionId: 'given:t2',
++      },
++    ]);
++    expect(putIn(await a.money(6, 0))).toBe(9_800);
++    // Not twice, not to a row that has one, not across accounts, and not what is no transfer.
++    const other = new Account(a.t);
++    const theirs = await other.sent(0, 5_000);
++    const third = await a.outside(7, entryOf('t3', 100));
++    const unclear = await a.outside(7, entryOf('t4', 5_000, 5_000, { transfer: false }));
++    const bare = await a.sent(8, 5_000);
++    const back = await a.sent(9, -100);
++    for (const [from, to] of [
++      [outside.id, bare.id],
++      [third.id, first.id],
++      [third.id, theirs.id],
++      [third.id, back.id],
++      [third.id, unclear.id],
++      [unclear.id, bare.id],
++      [bare.id, first.id],
++    ] as [string, string][]) {
++      const tried = a.run((tx) => giveEntry(tx, { ...give, from, to, now: later(9) }));
++      await expect(tried).rejects.toThrow();
++    }
++    // One that is done stays done since when it was.
++    await a.run((tx) => giveEntry(tx, { ...give, from: third.id, to: bare.id, now: later(10) }));
++    expect((await a.stored()).rows.find((row) => row.id === bare.id)).toMatchObject({
++      endedAt: bare.endedAt,
++      transactionId: 't3',
++    });
++  });
++
++  it('with the longest id that an entry may have', async () => {
++    const a = await account();
++    const to = await a.sent(0, 100);
++    const from = await a.outside(1, entryOf('9'.repeat(100), 100));
++    const give = { from: from.id, to: to.id, netMinor: null, note: 'x', now: later(2) };
++    await a.run((tx) => giveEntry(tx, give));
++    expect((await a.stored()).rows[1]?.transactionId).toBe(`given:${from.id}`);
++  });
++
++  it('an outside row and a loss never change what is seen', async () => {
++    const a = await account();
++    await a.read(0, 700);
++    await a.outside(1, entryOf('t1', 300, 300, { at: later(1) }));
++    await a.loss(2, -10);
++    expect(await a.balance()).toMatchObject({ seen_minor: '700' });
++    const wrong = { accountId: a.id, deltaMinor: 1, currency: 'EUR', note: null, now: NOW };
++    for (const over of [
++      { cause: 'outside', entry: null },
++      { cause: 'loss', entry: entryOf('t9', 1) },
++    ] as const) {
++      await expect(a.run((tx) => insertRow(tx, { ...wrong, ...over }))).rejects.toThrow('belongs');
++    }
++  });
++});
++
++describe('an account that nobody can read', () => {
++  it('suspended on the last day of a month and read three times: since when stays the first', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.read(29 * DAY, 4_000, { spentMinor: 6_000 });
++    const before = await a.balance();
++    const since = { day: '2027-03-31', at: later(30 * DAY) };
++    // The third one was asked for first and arrives last.
++    for (const at of [30 * DAY + 60, 31 * DAY, 30 * DAY]) {
++      expect(await a.read(at, 0, { spentMinor: 6_000, suspended: true })).toBe(true);
++    }
++    const now = await a.balance();
++    const mark = { day: since.day, askedAt: since.at, balanceMinor: 0, suspended: true };
++    const readings = [...(before.readings as unknown[]), mark];
++    expect({ ...now, updated_at: null }).toEqual({ ...before, readings, updated_at: null });
++    const { balance } = await a.stored();
++    expect(balance?.suspendedSince).toEqual(since);
++    expect(balance?.readings.map((one) => one.day)).toEqual(['2027-03-30']);
++    expect(blindSince(balance, 'UTC')).toEqual(since);
++    // A balance that was asked for before the suspension says nothing about its end.
++    await a.read(29 * DAY + 60, 4_000, { spentMinor: 6_000 });
++    expect((await a.stored()).balance?.suspendedSince).toEqual(since);
++    await a.run((tx) => noteUnreadable(tx, { accountId: a.id, now: later(31 * DAY) }));
++    await a.read(32 * DAY, 4_000, { spentMinor: 6_000 });
++    const good = (await a.stored()).balance;
++    expect(good).toMatchObject({ suspendedSince: null, unreadableSince: null, baseMinor: 6_000 });
++    expect(blindSince(good, 'UTC')).toBeNull();
++  });
++
++  it('money-4 by moneyOf: 40.00 written off while it is suspended frees them', async () => {
++    const steps = moneyTimelines().find((one) => one.id === 'money-4')?.steps ?? [];
++    const want = (hour: number) => (steps.find((s) => s.hour === hour)?.putIn.first ?? 0) * 100;
++    const at = (hour: number) => hour * HOUR;
++    const a = await account();
++    await a.sent(at(1), 10_000);
++    await a.read(at(2), 10_000);
++    await a.read(at(32), 0, { spentMinor: 6_000, suspended: true });
++    expect(putIn(await a.money(at(32), 6_000))).toBe(want(32));
++    // From its first moment, not only after the 7 days of a closed account.
++    expect(await a.money(at(32), 6_000)).toMatchObject({ seenMinor: null });
++    await a.loss(at(201), -4_000);
++    expect((await a.stored()).balance?.seenMinor).toBe(10_000);
++    expect(await a.money(at(201), 6_000)).toMatchObject({ seenMinor: null });
++    expect(putIn(await a.money(at(201), 6_000))).toBe(want(201));
++    // It appears again: the loss goes back first, then the reading is stored.
++    await a.loss(at(301), 4_000);
++    await a.read(at(301), 4_000, { spentMinor: 6_000 });
++    expect(putIn(await a.money(at(301), 6_000))).toBe(want(301));
++    await a.sent(at(302), -4_000);
++    expect(putIn(await a.money(at(302), 6_000))).toBe(want(302));
++    await a.read(at(303), 0, { spentMinor: 6_000 });
++    await a.sent(at(304), 4_000);
++    expect(putIn(await a.money(at(304), 6_000))).toBe(want(304));
++  });
++
++  it('a closed account: since the first failed look, or since staff closed it by hand', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.read(10, 4_000, { spentMinor: 6_000 });
++    const failed = (at: number) =>
++      a.run((tx) => noteUnreadable(tx, { accountId: a.id, now: later(at) }));
++    const set = (column: string, at: number) =>
++      a.run((tx) =>
++        tx.query(`update tenant.ads_balances set ${column} = $2 where account_id = $1::uuid`, [
++          a.id,
++          later(at),
++        ]),
++      );
++    const since = async (zone = 'UTC') => blindSince((await a.stored()).balance, zone);
++    // Asked for before the reading that stands: the account was read since.
++    await failed(9);
++    expect((await a.stored()).balance?.unreadableSince).toBeNull();
++    await failed(30);
++    await failed(40);
++    await failed(20);
++    expect((await a.stored()).balance?.unreadableSince).toBe(later(20));
++    // An open account only fails to answer.
++    expect(await since()).toBeNull();
++    await set('closed_at', 50);
++    expect(await since()).toEqual({ day: '2027-03-01', at: later(20) });
++    expect(await since('Pacific/Kiritimati')).toEqual({ day: '2027-03-02', at: later(20) });
++    const last = 20 + 7 * DAY;
++    expect(await a.money(last - 1, 6_000)).toMatchObject({ seenMinor: 10_000 });
++    expect(await a.money(last, 6_000)).toMatchObject({ seenMinor: null });
++    await set('closed_by_hand_at', 15);
++    expect(await since()).toEqual({ day: '2027-03-01', at: later(15) });
++    // Read again after staff said so.
++    await a.read(60, 4_000, { spentMinor: 6_000 });
++    expect(await since()).toBeNull();
++    expect(await a.money(90 * DAY, 6_000)).toMatchObject({ seenMinor: 10_000 });
++  });
++});
++
++describe('the base of the month', () => {
++  it('tax that lowers the balance frees nothing', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    const look = async (at: number, balance: number) => {
++      await a.read(at, balance, { spentMinor: 9_000 });
++      const put = putIn(await a.money(at, 9_000));
++      return [put, freeMinor({ receivedMinor: 10_000, costs: [], putIns: [put] })];
++    };
++    expect(await look(DAY, 1_000)).toEqual([10_000, 0]);
++    expect(await look(2 * DAY, 100)).toEqual([10_000, 0]);
++    expect((await a.stored()).balance?.readings.map((r) => [r.day, r.balanceMinor])).toEqual([
++      ['2027-03-02', 1_000],
++      ['2027-03-03', 100],
++    ]);
++  });
++
++  it('old-gap-of-tax: a loss lowers it, late spending still counts, a reversal raises it again', async () => {
++    const state = moneyStates().find((one) => one.id === 'old-gap-of-tax');
++    if (!state) throw new Error('no state');
++    const { given, expect: want } = state;
++    const a = await account();
++    await a.sent(0, 300);
++    await a.read(DAY, given.balanceMinor, { spentMinor: 200 });
++    // The gap of 30 shows in no figure: 300 put in, 70 there.
++    await a.read(31 * DAY, given.balanceMinor, { spentMinor: 200 });
++    expect(await a.balance()).toMatchObject({ base_minor: '230', out_minor: '230' });
++    const month = async (balanceMinor: number) =>
++      monthMinor({
++        ...given,
++        balanceMinor,
++        putInMinor: putIn({ ...(await a.money(31 * DAY, 200)), seenMinor: null }),
++        baseMinor: (await a.stored()).balance?.baseMinor ?? null,
++      });
++    expect(await month(70)).toBe(want.month);
++    const write = (byMinor: number) =>
++      a.run(async (tx) => {
++        const row = { accountId: a.id, currency: 'EUR', cause: 'loss', entry: null } as const;
++        await insertRow(tx, { ...row, deltaMinor: -byMinor, note: null, now: later(32 * DAY) });
++        await lowerBase(tx, { accountId: a.id, byMinor, moved: null });
++      });
++    await write(30);
++    expect(await a.balance()).toMatchObject({ base_minor: '200', out_minor: '200' });
++    expect(await month(70)).toBe(want.month);
++    // 30 are spent and in no figure: 40 there. With the old base they would not count: 160.
++    expect(await month(40)).toBe(200 - 30 - 40);
++    await write(-30);
++    expect(await a.balance()).toMatchObject({ base_minor: '230', out_minor: '230' });
++  });
++
++  it('money back that is found later lowers what it was part of, and null stays null', async () => {
++    const a = await account();
++    const lower = (byMinor: number, at: number | null) =>
++      a.run((tx) => {
++        const moved = at === null ? null : { month: later(at).slice(0, 7), at: later(at) };
++        return lowerBase(tx, { accountId: a.id, byMinor, moved });
++      });
++    const both = async () => {
++      const { out_minor: out, base_minor: base } = await a.balance();
++      return [out, base];
++    };
++    await lower(5, null);
++    expect(await both()).toEqual([null, null]);
++    await a.read(0, 0, { spentMinor: 100 });
++    await lower(5, null);
++    expect(await both()).toEqual(['95', null]);
++    await a.read(31 * DAY, 0, { spentMinor: 100 });
++    expect(await both()).toEqual(['100', '95']);
++    await lower(10, 20 * DAY);
++    expect(await both()).toEqual(['90', '85']);
++    // In the month of the base; at the instant of the last reading; after it.
++    await lower(10, 31 * DAY);
++    expect(await both()).toEqual(['80', '85']);
++    await lower(10, 31 * DAY + 1);
++    expect(await both()).toEqual(['80', '85']);
++    await lower(100, null);
++    expect(await both()).toEqual(['-20', '-15']);
++  });
++});
++
++describe('attack cases', () => {
++  it('a tenant reads and writes nothing of another one, also with its ids', async () => {
++    const mine = await account();
++    const row = await mine.claim(0, 10_000);
++    const outside = await mine.outside(1, entryOf('t1', 10_000));
++    await mine.read(2, 10_000);
++    const before = [await mine.raw('ads_balances'), await mine.raw('ads_deposits')];
++    // The other tenant, with the id of this account.
++    const b = Object.assign(await account(), { id: mine.id });
++    const nothing = { accountId: mine.id, currency: null, rows: [], balance: null };
++    expect(await b.stored()).toEqual(nothing);
++    expect(await b.end(3, row, { to: 'done' })).toBeNull();
++    const give = { from: outside.id, to: row.id, netMinor: null, note: 'x', now: NOW };
++    await expect(b.run((tx) => giveEntry(tx, give))).rejects.toThrow('no such deposit');
++    await b.read(90, 0, { suspended: true });
++    await b.read(91, 5);
++    await b.run((tx) => noteUnreadable(tx, { accountId: b.id, now: later(95) }));
++    await b.run((tx) => lowerBase(tx, { accountId: b.id, byMinor: 5, moved: null }));
++    await b.loss(96, -1);
++    expect(await b.claim(97, 100)).toMatchObject({ deltaMinor: 100 });
++    expect([await mine.raw('ads_balances'), await mine.raw('ads_deposits')]).toEqual(before);
++    expect((await b.stored()).rows).toHaveLength(2);
++  });
++
++  it('10^15 and a balance below 0', async () => {
++    const a = await account();
++    const huge = 10 ** 15;
++    await a.sent(0, huge);
++    await a.read(1, huge);
++    expect(await a.balance()).toMatchObject({
++      balance_minor: String(huge),
++      seen_minor: String(huge),
++    });
++    expect((await a.stored()).rows[0]?.deltaMinor).toBe(huge);
++    await a.read(2, -700, { spentMinor: huge });
++    const { balance } = await a.stored();
++    expect(balance).toMatchObject({ balanceMinor: -700, seenMinor: huge, outMinor: huge });
++    expect(unexplained(await a.money(2, huge))).toBe(0);
++    // Beyond what a number holds: refused going in, and never rounded coming out.
++    await expect(a.claim(3, 2 ** 53)).rejects.toThrow(RangeError);
++    await a.run((tx) =>
++      tx.query(
++        `update tenant.ads_deposits set delta_minor = 9007199254740993 where account_id = $1::uuid`,
++        [a.id],
++      ),
++    );
++    await expect(a.stored()).rejects.toThrow(RangeError);
++  });
++
++  it('no other file writes the two tables', () => {
++    const root = new URL('../../../../../', import.meta.url);
++    const writes: string[] = [];
++    for (const group of ['packages', 'apps']) {
++      for (const name of readdirSync(new URL(`${group}/`, root))) {
++        const src = new URL(`${group}/${name}/src/`, root);
++        let files: string[] = [];
++        try {
++          files = readdirSync(src, { recursive: true, encoding: 'utf8' });
++        } catch {
++          continue;
++        }
++        for (const file of files.filter((one) => /\.tsx?$/.test(one))) {
++          const code = readFileSync(new URL(file, src), 'utf8');
++          // Any statement that writes, and the tables of the schema, which a query builder would take.
++          const sql =
++            /(insert\s+into|update|delete\s+from|merge\s+into|truncate)\s+(only\s+)?"?(tenant"?\.)?"?ads_(deposits|balances)\b/i;
++          const built = /\b(insert|update|delete)\(\s*(\w+\.)?ads(Deposits|Balances)\b/;
++          if (sql.test(code) || built.test(code)) writes.push(`${name}/${file}`);
++        }
++      }
++    }
++    expect(writes).toEqual(['server/advertising/managed/deposit-store.ts']);
++    const own = new URL('packages/server/src/advertising/managed/deposit-store.ts', root);
++    expect(readFileSync(own, 'utf8')).not.toMatch(/delete\s+from/i);
++  });
++});

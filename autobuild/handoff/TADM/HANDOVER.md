@@ -1,20 +1,21 @@
-# TADM: hand-over (kept current; last change 25 December 2026, 12:20 UTC)
+# TADM: hand-over (kept current; last change 25 December 2026, 14:50 UTC)
 
-Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps, 23 closed (last: TADMS20e, the money repairs). Not in `main`: TADS, for which 39 steps wait.
-The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888). No Fable agent before 31 December, 21:00 UTC.
+Branch `claude/final-build-tadm-e`, track TADM of chain E. Plan: 79 steps. Not in `main`: TADS, for which 39 steps wait.
+How many are closed: `node autobuild/ab.mjs status`. On 25 December, 14:15 UTC: 25 (last: TADMS26a). TADMS16c, 16d and 14a, built and reviewed, are joined one
+after another by a script without anybody at work until about 18:00 UTC; it stops at the first red. What is closed stands in the git log ("TADMS14a: review" is the last).
+The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888). The track is parked until it writes again (weekly reset: Thursday
+31 December, 21:00 UTC). No Fable agent before that. The hourly check-in is `trig_016kPRZFoPH1QMohLrhfW7KA`; it is off while the track is parked.
 Read first: `autobuild/steps/TADM-contract.md` sections 1, 3, 5 and 6; `autobuild/PLAN_REVIEW.md`, the part of 25 December 2026.
 
 ## Where each step in work is
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS05e | built, reviewed | `TADMS05e.patch` |
-| TADMS26a, 14a, 16d, 16c | built, reviewed; start from TADMS05d | their patches |
+| TADMS16c, 16d, 14a | built, reviewed (Opus), being joined in this order | their patches, until they are closed |
+| TADMS18d | begun, NOT finished, not reviewed | `TADMS18d.patch`; its report in the patch says what is built, tested and owed |
 
-Order of joining: 05e, 26a, 16c, 16d, 14a, one at a time.
-
-**Parked state:** no step is issued, `ab.mjs` is paused, nothing runs. To go on: `node autobuild/ab.mjs start`, `resume`, `next` (it issues TADMS05e), then
-"How a step joins". On a new machine the lanes are gone: use the patches.
+**Parked state:** no step is issued, `ab.mjs` is paused, nothing runs. To go on: `node autobuild/ab.mjs start`, `resume`, `next` (it issues the first open step), then for a patch
+"How a step joins", for a step without one its brief. On a new machine the lanes are gone: use the patches.
 
 ## How a step joins
 
