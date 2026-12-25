@@ -136,26 +136,33 @@ test they can run. Their branches were not touched.
   record, so KR3-20 holds as it is. The finder and the advertising staff procedures write platform
   tables only.
 
-## Checks on the final code (d3dd77d20; after it only this report and `FINDINGS.md` changed)
+## Checks on the final code (main 72a6fb265 merged)
 
-One after another on the build machine:
+The databases were dropped and built again first (order 413). The whole run was at 1de58de87;
+after it only two test files, this report, the review file and `FINDINGS.md` changed.
 
 | Check | Result |
 |---|---|
-| `pnpm verify` | exit 0 in 3,950 s; 90,396 tests passed, 63 skipped (2,239 files, 34 skipped) |
-| `pnpm kpi:k1 --gate` | exit 0; 0 leaks, 3,614 cases, 0 failed |
-| `packages/db` whole | exit 0; 3,847 passed |
-| `packages/server-admin` whole | first run exit 1: 1 failed, 1,928 passed, 8 skipped; second run exit 0: 1,929 passed, 8 skipped |
-| `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 9.1 s, swap 1,371 ms (limit 10,000 ms) |
+| `pnpm kpi:k1 --gate` | exit 0; 0 leaks, 3,831 cases, 0 failed; tables 130 of 130, procedures 306 of 306, jobs 69 of 69 |
+| `pnpm verify` at 1de58de87 | **exit 1**: 96,554 passed, 3 cases and one file's set-up failed, 1 uncaught error (below). Not run whole again |
+| `packages/db` whole, at f1b91b95c | exit 0; 4,075 passed |
+| `packages/server-admin` whole, at f1b91b95c | exit 0; 2,087 passed, 8 skipped |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check` at f1b91b95c | exit 0 |
+| `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 10.9 s, swap 1,519 ms (limit 10,000 ms) |
 | `pnpm rehearse:restore` | exit 0 |
-| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0; 53 frozen files unchanged; 0 exceptions |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0; 54 frozen files; 0 exceptions |
 
-- The one failure: `export-delete.test.ts`, "archives the record table of the tenant's layout only",
-  past its limit of 5 s. It takes 3.6 to 4.5 s on main's code too.
-- At earlier heads the K1 gate was red twice (2 and 5 cases) and other tests missed limits: K1 cases
-  of `reports`, `lifecycle` and `knowledge-playbooks`, two of them wrong results right after a
-  timed-out case of the same file. Seven such files, run three times each on this branch and on
-  main's code: all green, the same times on both. No limit was changed. `FINDINGS.md` has the list.
+What was red in `pnpm verify`:
+
+- `packages/db/test/write-path/exports.test.ts`, two cases: this branch's own. The list of what
+  `@erp/db` exports did not name the new `isWriteHeldUp`. Added with its reason, reviewed (Closing 6).
+- `commit-order.test.ts`, its set-up: this branch's own test. It holds changes open for a whole
+  capture, which took more than the 10 s a change may take. The limit is lifted for that hold
+  only. A limit of 400 ms put there gives the same failure.
+- `export-delete.test.ts`, "archives the record table of the tenant's layout only": 5,014 ms with
+  a limit of 5 s, known (`FINDINGS.md`). Green alone and in the whole package.
+- The uncaught error, `window is not defined`: a timer of the Puck editor that outlived
+  `packages/builder/test/puck/visual-mode.test.tsx`. Green alone; not of this branch (`FINDINGS.md`).
 
 ## Cost and what remains
 
