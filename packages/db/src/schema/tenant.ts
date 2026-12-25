@@ -3254,6 +3254,16 @@ export const postChannels = tenantSchema.table(
     check('post_channels_facts_size', sql`octet_length(${t.facts}::text) <= 16384`),
     check('post_channels_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,59}$'`),
     check('post_channels_version_min', sql`${t.version} >= 1`),
+    // The last three are of 5808_post_channels_checks.
+    check(
+      'post_channels_org_unit_ids_check',
+      sql`case when coalesce(array_ndims(${t.orgUnitIds}), 1) = 1 then array_position(${t.orgUnitIds}, null) is null and cardinality(${t.orgUnitIds}) <= 200 else false end`,
+    ),
+    check(
+      'post_channels_consent_whole',
+      sql`num_nonnulls(${t.consentBy}, ${t.consentAt}, ${t.consentTextRev}) in (0, 3)`,
+    ),
+    check('post_channels_consent_text_rev_min', sql`${t.consentTextRev} >= 1`),
     uniqueIndex('post_channels_external_idx').on(t.tenantId, t.network, t.externalId),
     index('post_channels_connection_idx').on(t.tenantId, t.connectionId),
   ],

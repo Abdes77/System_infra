@@ -1,8 +1,8 @@
 // The channels a company posts on (TPO1S03, docs/design/part-58.md section 4): `tenant.post_channels`
-// of migration 5802, written as erp_client inside a tenant context, and the column
+// of migrations 5802 and 5808, written as erp_client inside a tenant context, and the column
 // `refresh_ends_at` that 5803 gives `tenant.integration_oauth`. Each check refuses a bad value and
 // accepts the value at its limit; a tenant reaches its own channels only, whatever connection a row
-// names; both files run twice, on an empty database and on one with rows.
+// names; the three files run twice, on an empty database and on one with rows.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -41,6 +41,8 @@ const reached = (c: SqlRunner, change: string, params: unknown[]) =>
   countOrCode(c, `with x as (${change} returning 1) select count(*)::int as n from x`, params);
 // As PostgreSQL prints it: `{"k": "xxx"}` is 9 bytes besides the text.
 const factsOf = (bytes: number) => ({ k: 'x'.repeat(bytes - 9) });
+const units = (count: number) => Array.from({ length: count }, () => newId());
+const AT = '2030-01-01T00:00:00Z';
 
 describe('the checks of tenant.post_channels', () => {
   // Each bad value with the one check it breaks.
@@ -66,6 +68,18 @@ describe('the checks of tenant.post_channels', () => {
     ['a code that starts with a digit', 'error_code_check', { error_code: '404' }],
     ['a code of 61 characters', 'error_code_check', { error_code: 'c'.repeat(61) }],
     ['version 0', 'version_min', { version: 0 }],
+    ['a list of units that holds only a null', 'org_unit_ids_check', { org_unit_ids: [null] }],
+    ['a null beside a unit', 'org_unit_ids_check', { org_unit_ids: [newId(), null] }],
+    ['a list of lists of units', 'org_unit_ids_check', { org_unit_ids: [[newId()], [newId()]] }],
+    ['201 units', 'org_unit_ids_check', { org_unit_ids: units(201) }],
+    ['a consent of nobody', 'consent_whole', { consent_at: AT, consent_text_rev: 1 }],
+    ['a consent without a time', 'consent_whole', { consent_by: newId(), consent_text_rev: 1 }],
+    ['a consent to no text', 'consent_whole', { consent_by: newId(), consent_at: AT }],
+    [
+      'a consent to revision 0',
+      'consent_text_rev_min',
+      { consent_by: newId(), consent_at: AT, consent_text_rev: 0 },
+    ],
   ];
   it.each(bad)('refuse %s (%s)', async (_what, name, over) => {
     const tenant = newTenantId();
@@ -86,17 +100,21 @@ describe('the checks of tenant.post_channels', () => {
 
   it('accept every valid value at its limit', async () => {
     const tenant = newTenantId();
-    const at = '2030-01-01T00:00:00Z';
     const good: JsonObject[] = [
       {},
       ...['active', 'paused', 'sign_in_again', 'removed'].map((status) => ({ status })),
       ...['paused', 'sign_in_again', 'removed'].map((status) => ({ status, connection_id: null })),
       { network: 'n'.repeat(40), external_id: 'e'.repeat(300), name: 'n'.repeat(200) },
       { network: 'x', external_id: 'e', parent_external_id: 'p'.repeat(300) },
-      { facts: factsOf(16_384), error_code: 'c'.repeat(60), org_unit_ids: [newId(), newId()] },
-      { automatic: true, consent_by: newId(), consent_at: at, consent_text_rev: 1 },
+      { facts: factsOf(16_384), error_code: 'c'.repeat(60), org_unit_ids: units(200) },
+      { automatic: true, consent_by: newId(), consent_at: AT, consent_text_rev: 1 },
+      // Allowed by an admin, or at a network that needs no consent; and a consent not in use.
+      { automatic: true },
+      { consent_by: newId(), consent_at: AT, consent_text_rev: 1 },
+      // What the wire of a network that gives no name answers.
+      { name: '' },
       { comments: true, comments_wanted: true, inbox_channel_id: newId() },
-      { sign_in_ends_at: at, warned_at: at, created_by: newId() },
+      { sign_in_ends_at: AT, warned_at: AT, created_by: newId() },
     ];
     for (const { id, target } of tenantDatabases()) {
       const got = await inTenant('client', target, tenant, async (c) => {
@@ -330,7 +348,7 @@ describe('the keys and the isolation of tenant.post_channels', () => {
   });
 });
 
-describe('migrations 5802 and 5803', () => {
+describe('migrations 5802, 5803 and 5808', () => {
   const file = (name: string) => readFileSync(join(defaultMigrationsDir, 'tenant', name), 'utf8');
   let database = '';
   let runner: ReturnType<typeof connect>;
@@ -344,16 +362,21 @@ describe('migrations 5802 and 5803', () => {
     dropScratch(database);
   }, SCRATCH_TIMEOUT_MS);
 
-  /** Both files, each in one transaction with a limit for its locks, as the migrator runs them. */
+  /** The files, each in one transaction with a limit for its locks, as the migrator runs them. */
   const run = async () => {
-    for (const name of ['5802_post_channels.sql', '5803_oauth_refresh_end.sql']) {
+    const names = [
+      '5802_post_channels.sql',
+      '5803_oauth_refresh_end.sql',
+      '5808_post_channels_checks.sql',
+    ];
+    for (const name of names) {
       await runner.begin(async (tx) => {
         await tx.unsafe('set local lock_timeout = 5000');
         await tx.unsafe(file(name)).simple();
       });
     }
   };
-  /** The database as it was before the two files. */
+  /** The database as it was before the files. */
   const before = () =>
     runner
       .unsafe(`drop table tenant.post_channels;
@@ -384,7 +407,8 @@ describe('migrations 5802 and 5803', () => {
           from pg_constraint where conrelid = 'tenant.post_channels'::regclass
         union all select 'index', indexname::text, indexdef
           from pg_indexes where schemaname = 'tenant' and tablename = 'post_channels'
-        union all select 'policy', policyname::text, qual || ' / ' || with_check
+        union all select 'policy', policyname::text,
+                         concat_ws(' / ', permissive, roles::text, cmd, qual, with_check)
           from pg_policies where schemaname = 'tenant' and tablename = 'post_channels'
         union all select 'security', relname::text, concat(relrowsecurity, relforcerowsecurity)
           from pg_class where oid = 'tenant.post_channels'::regclass
@@ -393,7 +417,9 @@ describe('migrations 5802 and 5803', () => {
 
   it('run twice on an empty database and make the same each time', async () => {
     const migrated = await shape();
-    expect(migrated.filter((r) => r.what === 'policy')).toHaveLength(1);
+    const policies = migrated.filter((r) => r.what === 'policy');
+    expect(policies).toHaveLength(1);
+    expect(policies[0]?.def).toMatch(/^PERMISSIVE \/ \{public\} \/ ALL \/ /);
     expect(migrated.filter((r) => r.what === 'security').map((r) => r.def)).toEqual(['tt']);
     await before();
     for (let i = 0; i < 2; i++) {
@@ -404,6 +430,7 @@ describe('migrations 5802 and 5803', () => {
 
   it('run twice on a filled database and leave every row as it was', async () => {
     const tenant = newTenantId();
+    const migrated = await shape();
     await before();
     await put(tenant, 'integration_oauth', { expires_at: '2030-01-01T00:00:00Z' });
     const [signIn] = await rows(tenant, 'integration_oauth');
@@ -417,7 +444,26 @@ describe('migrations 5802 and 5803', () => {
     expect(filled.map((r) => r.length)).toEqual([2, 1]);
     await run();
     expect(await read()).toEqual(filled);
-    // The policy still holds after the second run: another tenant sees nothing.
-    expect(await rows(newTenantId(), TABLE)).toEqual([]);
+    // The policy is the same after the second run and still holds: another tenant sees nothing,
+    // changes nothing and writes no row of this one, while it may write its own.
+    expect(await shape()).toEqual(migrated);
+    const other = newTenantId();
+    expect(await rows(other, TABLE)).toEqual([]);
+    const written = await runner.begin(async (tx) => {
+      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [other]);
+      const own = insertSql(TABLE, rowOf(other));
+      await tx.unsafe(own.text, own.params);
+      return (await tx.unsafe(`update tenant.post_channels set name = 'taken' returning tenant_id`))
+        .length;
+    });
+    expect(written).toBe(1);
+    const foreign = insertSql(TABLE, rowOf(tenant));
+    await expect(
+      runner.begin(async (tx) => {
+        await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [other]);
+        await tx.unsafe(foreign.text, foreign.params);
+      }),
+    ).rejects.toMatchObject({ code: DENIED });
+    expect(await read()).toEqual(filled);
   });
 });

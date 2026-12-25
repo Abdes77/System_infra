@@ -109,6 +109,16 @@ const addChannel = (db: TenantDb, connectionId: string) =>
     ),
   );
 
+const addPostChannel = (db: TenantDb, connectionId: string, status = 'active') =>
+  plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.post_channels
+         (tenant_id, id, network, external_id, name, connection_id, status)
+       values ($1::uuid, $2::uuid, 'facebook', $3, 'Page', $4::uuid, $5)`,
+      [tx.tenantId, newId(), unique('page-'), connectionId, status],
+    ),
+  );
+
 const addScheduleLink = (db: TenantDb, connectionId: string) =>
   plant(db, (tx) =>
     tx.query(
@@ -257,5 +267,21 @@ describe('the uses of a connection across workspaces', () => {
     // The other workspace's connection has no key here, so nothing names it.
     expect(await connectionUses({ db: x }, inY)).toEqual([]);
     expect(await connectionUses({ db: y }, inX)).toEqual([]);
+  });
+
+  it('UI-04 counts posting channels on one connection id in their own workspace only', async () => {
+    const conn = newId();
+    const x = await tenant();
+    const y = await tenant();
+    await addPostChannel(x, conn);
+    await addPostChannel(x, conn, 'removed');
+    for (const status of ['active', 'paused']) await addPostChannel(y, conn, status);
+    expect(await connectionUses({ db: x }, conn)).toEqual([{ kind: 'post_channel', count: 1 }]);
+    expect(await connectionUses({ db: y }, conn)).toEqual([{ kind: 'post_channel', count: 2 }]);
+    // Only the other workspace has a channel on it.
+    const inY = newId();
+    await addPostChannel(y, inY);
+    expect(await connectionUses({ db: x }, inY)).toEqual([]);
+    expect(await connectionUses({ db: y }, inY)).toEqual([{ kind: 'post_channel', count: 1 }]);
   });
 });

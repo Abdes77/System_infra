@@ -587,7 +587,7 @@ describe('the other kinds', () => {
     expect(await usesOf(db, conn)).toEqual([{ kind: 'inbox', count: 2 }]);
   });
 
-  it('U-31 counts every posting channel, a paused one too, but no removed one', async () => {
+  it('U-32 counts every posting channel, a paused one too, but no removed one', async () => {
     const conn = newId();
     const db = await workspace();
     const add = (connectionId: string, status: string) =>
