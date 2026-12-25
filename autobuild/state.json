@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:41:51Z",
   "runner": "016RdqYmDy139R2AT6WUSycZ",
   "lean": true,
-  "current": {
-    "id": "TS9CS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b740f130f79889b9604bbc44e935b43a9724cb91",
-    "issued": false,
-    "issued_at": "2026-12-25T01:59:40Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS9CS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TS9CS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:54:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS9CS05": {
       "status": "todo",
@@ -110,5 +105,6 @@
   ],
   "watchdog": "trig_014ik9MwEc2bBGB2YLQ7yXW7",
   "runner_started_at": "2026-12-22T21:41:53Z",
-  "taken_over_at": "2026-12-24T23:14:39Z"
+  "taken_over_at": "2026-12-24T23:14:39Z",
+  "reason": "corrected briefs go in after TS9CS04"
 }

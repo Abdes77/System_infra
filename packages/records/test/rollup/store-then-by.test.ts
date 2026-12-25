@@ -757,6 +757,14 @@ describe.each(STORAGES)('two group keys from stored totals, %s storage', (storag
     );
     const byTwice = { ...COUNT, groupBy: by('choice'), thenBy: { field: twice.id } };
     expect(await adviceOf(db, rich, byTwice)).toBe('group');
+    // Nor from a rollup that holds the field, built while it was a plain one: its hash is the same.
+    const plain: RecordTypeDef = {
+      ...type,
+      fields: [...type.fields, { id: twice.id, key: 'twice', type: 'number' }],
+    };
+    await live(db, plain, definition(plain, { dims: [f('choice'), twice.id] }));
+    await served(db, plain, byTwice);
+    expect(await adviceOf(db, rich, byTwice)).toBe('group');
     await served(db, rich, byChoice);
   });
 
