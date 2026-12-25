@@ -48,6 +48,7 @@ Staff can list, save, preview, launch and end a tenant's plans, and list, decide
   row.
 - Who saved, launched, decided or undid is `{ id, name }` by `staffDisplayNames` (TADSS26a).
 - **`changes.list` pages by time**: the keeper's repairs 5 are in `main` (f4948a84c) and come here with the next merge: `utcText` and `afterSql` are imported from packages/records/src/store (`get.ts`, `cursor.ts`), never copied; an old or broken cursor is refused with `invalid_cursor`. As long as this checkout lacks them the cursor is the id, and the report says so.
+- **From 25a:** `launchedBy` comes from the audit rows, else null; `savedBy` is `ads_plan_versions.by`.
 
 ## Done when
 

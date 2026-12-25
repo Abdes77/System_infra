@@ -17,6 +17,7 @@ Whoever holds the guard's input can ask what a change does to spending and gets 
 
 - packages/ads/src/guard.ts, src/index.ts (`spendEffect`, type `SpendEffect`)
 - packages/ads/test/spend-effect.test.ts (new); test/exports.test.ts: the two new names, nothing else (its head says so: "A step that adds a name adds it here")
+- packages/ads/test/hostile.test.ts, additions alone: `spendEffect` asked with the hostile inputs of `guardChanges`, and its name in the list of given functions ("every function the package gives out is asked here"). No line is taken out or loosened
 
 ## Do not change
 
@@ -31,7 +32,9 @@ Whoever holds the guard's input can ask what a change does to spending and gets 
   rules, every verdict and every reason stay as they are.
 - The comment of the export says, for each action kind, what it answers, as the table in contract section 13; and that `neither` is not raising: a bid, a keyword, a create or the start of an item without cost is not dearer in itself; **whether a cap raises the kernel cannot tell** (the input holds no cap in force), its caller says it (contract section 13),
   and that the change is judged beside `inFlight` alone, not beside other changes of a list.
-- Never throws, like the guard: broken data answer `raises` for a budget and an end day, `lowers` for a pause.
+- Never throws, like the guard, and on broken data gives **the guard's own answer of today**: in an account that cannot be read a budget not above, or an end day not later than, the item's is `lowers`, any other `raises`; a pause is `lowers`. So `lowers` never
+  means "the data are sound": say it in the comment (contract section 13).
+- **A prepared patch** may be in the way of a second start: `autobuild/reports/TADSS02d.prepared.patch` (written and tried beside step 25a on 25 December 2026; 246,946 verdicts of the old and the new guard compared, all equal; 155 tests of the three files pass). Read it, keep what is right, prove everything anew; it is no proof. Delete the file when it is applied.
 - `guardChanges` with the basis `safety` still answers `not_lowering` for `neither`: that is right, and no way to ask what raises.
 
 ## Done when

@@ -57,6 +57,9 @@ accepts the older proof and the next step's full run covers the change.
 - Steps that only prove (18c, 29a, 29b, 30) are reviewed on Opus; when such a step changed product code of the money path, the report names
   the files under `Fable owed:` and adds the line; else `Fable owed: none`.
 
+**When plan and briefs may change** (25 December 2026, learned with 25a: a gate failed because the orchestrator had committed briefs under an issued step). Only while no action is issued. Before the review gate that closes a step: `node autobuild/ab.mjs pause "plan edits"`; the gate then closes the step and issues
+nothing; edit, commit, `replan`, `resume`, `next`. A step committed by `takeover` makes `only` see no files: check its files by hand.
+
 ## 3. TADK and TADH are in `main`
 
 Both are merged (TADK `fccd63fb6`, 25 December 2026; TADH `60cd040ec`), and so are `@erp/ads-text` and the five wires. The free half (17 steps) is
@@ -413,6 +416,7 @@ anyway (`buildGuardInput`), nothing of the kernel's inside. **Nobody in `package
   knows it: a row is written with `raising` true but for a pause or a removal, which means "not judged yet"; nothing decides on it.
 - **For a binding** (TADR's `asksForPlaces(change, lowers)`): `lowers` is true for `lowers`, false for the other two, null for `facts.effect` null. Null, the strict side, where nobody judged it, and for a `set_end_day` later than the end day of
   **one** of the campaign's ad groups: the kernel knows the campaign's latest day alone, and that group would be shown again.
+- **`lowers` says nothing about the data being sound**: on an account that cannot be read it is the guard's answer of today. The claim (TADSS15c) asks readability by itself.
 
 ## 14. Quote, charge and start: one rule
 

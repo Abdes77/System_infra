@@ -45,6 +45,8 @@ TADY, TADR, TADM, TADI, TADP and TADX can write against the money's view, the cl
 - **`report/report.ts`** fills the members TADSS25a added: `known`, `customersKnown`, `total`, `figuresReadAt`.
 - **`registerBalance(platform, { read, refresh })`** (contract section 12, protection), for a platform whose hard limit is a prepaid balance: `read(db: TenantDb, accountId: string): Promise<{ leftMinor: number; askedAt: string } | null>`; `askedAt` is the instant the balance was **asked for**, not received; null is "cannot say", never an old value and never 0.
   `refresh(tx: TenantWriteTx, accountId: string): Promise<void>` asks its filler for a new reading: it only makes the filler's job due, may be called as often as we like, and the filler holds its own bound (one reading of an account in 10 minutes). One filler per platform, a second one throws; none: unknown. TADM fills it for TikTok.
+- **From 25a:** `ReportRow` becomes `schemas.AdvertisingResultsRow` and `report.test.ts` checks against `advertisingResultsAnswerSchema`; `needLink` takes its hosts from `ADVERTISING_LINK_HOSTS`; `amountMinor` of `openCharge` and `chargeMinor` hold the tax as soon as it is known. Our fee in `results` that nobody knows is never 0: as the review of 25a left the form.
+
 ## Done when
 
 - `funds-view-port.test.ts`: registered twice, not registered; a fake port that satisfies the type; a type test: `maxTotalMinor` cannot be left out, a tax that is null has its reason
