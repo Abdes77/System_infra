@@ -1848,6 +1848,7 @@
       },
       "apply": "Apply the upgrade",
       "failed": "The upgrade could not be made. Nothing was changed.",
+      "setBack": "These choices were not applied, and the tenant's version was kept: alone, each would have given the role more than the tenant's version or the template allows. To change that, undo the upgrade and take the template's for the whole rule.",
       "unit": {
         "node": "Block {{id}}",
         "nodePlace": "Block {{id}}: its place",

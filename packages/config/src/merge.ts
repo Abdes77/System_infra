@@ -1344,6 +1344,7 @@ interface Judged {
   unit: Unit;
   status: MergeStatus;
   take: MergeTake;
+  setBack?: true;
   base?: unknown;
   template?: unknown;
   tenant?: unknown;
@@ -1781,6 +1782,9 @@ function narrowest(bodies: Bodies, ref: PathRef): unknown {
 
 // ---------- a merged role gives no more than both sides ----------
 
+/** The unit of the role's own tag rules. */
+const TAG_RULES = '/tagRules';
+
 /** What one body of a role says about one type: its rule and the role's own tag rules. */
 interface RoleSide {
   rule: unknown;
@@ -1894,46 +1898,53 @@ function exceeds(result: RoleSide, sides: readonly RoleSide[]): boolean {
  * cannot be told apart: the tenant's rule of the type is kept whole, and the type's rule is a unit
  * of its own (status `both`), which staff see and may give to the template. When the role's tag
  * rules are what makes it more, those are the tenant's too. `units` is what the units say now;
- * a choice that could not be followed is taken back there.
+ * a choice that could not be followed is taken back there and marked `setBack`. `whole`: the names
+ * of such units staff gave to the template.
  */
 function capRole(bodies: Bodies, merged: Obj, units: Judged[], whole: ReadonlySet<string>): void {
   const { to, tenant } = bodies;
   const rule = (typeId: string): PathRef => ({ at: 'rule', typeId });
-  const tagRules: PathRef = { at: 'member', member: 'tagRules' };
-  const types = keysOf(own(tenant, 'rules'), own(to, 'rules'), own(merged, 'rules'));
-  const typeOf = (u: Judged): string | undefined => {
-    const ref = u.unit.type === 'path' ? parsePath('role', u.unit.name, false) : null;
-    return ref && 'typeId' in ref ? ref.typeId : undefined;
+  const unitOf = (typeId: string) => `/rules/${typeId}`;
+  const types = keysOf(own(tenant, 'rules'), own(to, 'rules'));
+  const ofType = (typeId: string) =>
+    units.filter((u) => {
+      const ref = u.unit.type === 'path' ? parsePath('role', u.unit.name, false) : null;
+      return !!ref && 'typeId' in ref && ref.typeId === typeId;
+    });
+  /** The unit of that name, added when the patch does not touch it. */
+  const unit = (name: string): Judged => {
+    const found = units.find((u) => u.unit.name === name);
+    if (found) return found;
+    const added: Judged = { unit: { type: 'path', name }, status: 'both', take: 'tenant' };
+    for (const [member, which] of [
+      ['base', 'from'],
+      ['template', 'to'],
+      ['tenant', 'tenant'],
+    ] as const) {
+      const v = bodies.value(which, added.unit);
+      if (v !== undefined) added[member] = clone(v);
+    }
+    units.push(added);
+    return added;
   };
+  const toTenant = (u: Judged) => {
+    if (u.take !== 'tenant') u.setBack = true;
+    u.take = 'tenant';
+  };
+  if (whole.has(TAG_RULES)) unit(TAG_RULES).take = 'template';
   for (const typeId of types) {
-    if (!whole.has(typeId)) continue;
+    if (!whole.has(unitOf(typeId))) continue;
     setPath(merged, rule(typeId), getPath(to, rule(typeId)));
-    for (const u of units) if (typeOf(u) === typeId) u.take = 'template';
+    unit(unitOf(typeId));
+    for (const u of ofType(typeId)) u.take = u.status === 'gone' ? 'drop' : 'template';
   }
   const before = clone(merged);
   const more = (typeId: string) =>
     exceeds(sideOf(merged, typeId), [sideOf(tenant, typeId), sideOf(to, typeId)]);
-  const keep = (name: string, ref: PathRef) => {
-    for (const u of units) if (u.unit.name === name) u.take = 'tenant';
-    if (units.some((u) => u.unit.name === name)) return;
-    const unit: Judged = { unit: { type: 'path', name }, status: 'both', take: 'tenant' };
-    for (const [member, body] of [
-      ['base', bodies.from],
-      ['template', to],
-      ['tenant', tenant],
-    ] as const) {
-      const v = getPath(body, ref);
-      if (v !== undefined) unit[member] = clone(v);
-    }
-    units.push(unit);
-  };
-  for (const tenantTags of [false, true]) {
-    for (const typeId of types) {
-      setPath(merged, rule(typeId), getPath(before, rule(typeId)));
-    }
-    if (tenantTags) setPath(merged, tagRules, getPath(tenant, tagRules));
+  /** The types whose rule becomes the tenant's; `tags`: those the role's tag rules make more. */
+  const cap = () => {
     const kept: string[] = [];
-    let again = false;
+    const tags: string[] = [];
     for (const typeId of types) {
       if (!more(typeId)) continue;
       // A rule the template removed is the tenant's already, or narrower: only the tags are left.
@@ -1941,51 +1952,57 @@ function capRole(bodies: Bodies, merged: Obj, units: Judged[], whole: ReadonlySe
         setPath(merged, rule(typeId), getPath(tenant, rule(typeId)));
         kept.push(typeId);
       }
-      if (more(typeId)) again = true;
+      if (more(typeId)) tags.push(typeId);
     }
-    if (again && !tenantTags) continue;
-    if (tenantTags) keep('/tagRules', tagRules);
-    for (const typeId of kept) {
-      for (const u of units) if (typeOf(u) === typeId) u.take = 'tenant';
-      keep(`/rules/${typeId}`, rule(typeId));
+    return { kept, tags };
+  };
+  let { kept, tags } = cap();
+  if (tags.length > 0) {
+    // With the tenant's tag rules too, the tenant's rule is exactly what the tenant had, and one
+    // the template removed is that or narrower: nothing is left that gives more. The types that
+    // asked for it are units as well, so that staff can give rule and tag rules away together.
+    const asked = tags;
+    for (const typeId of types) {
+      setPath(merged, rule(typeId), getPath(before, rule(typeId)));
     }
-    // What is still not covered cannot be said by a rule: it gives nothing.
-    for (const typeId of types) if (more(typeId)) setPath(merged, rule(typeId), undefined);
-    break;
+    write(merged, 'tagRules', own(tenant, 'tagRules'));
+    ({ kept } = cap());
+    toTenant(unit(TAG_RULES));
+    for (const typeId of asked) unit(unitOf(typeId));
+  }
+  for (const typeId of kept) {
+    unit(unitOf(typeId));
+    for (const u of ofType(typeId)) toTenant(u);
   }
   units.sort((a, b) => byCodeUnit(a.unit.name, b.unit.name));
 }
 
 /**
- * The choices without those for the units `capRole` adds, whose types go into `whole`. Such a unit
- * is there when the merge without choices has it; with `tagRules` it is judged like any other.
+ * The choices without those for a whole rule (`/rules/<typeId>`) or the role's tag rules that the
+ * patch does not touch as such; their names go into `whole`. `capRole` shows such a unit when the
+ * others, with the choices made for them, cannot be told apart. The answer is taken for every type
+ * a side has a rule for, shown before or not: other choices may have changed what is shown.
  */
 function takeWhole(
-  from: unknown,
-  to: unknown,
-  patch: ObjectPatch | null,
+  bodies: Bodies,
   units: Judged[],
   choices: MergeChoices | undefined,
   whole: Set<string>,
 ): MergeChoices | undefined {
   if (!isPlain(choices)) return choices;
   const named = new Set(units.map((u) => u.unit.name));
-  if (Object.keys(choices).every((name) => named.has(name))) return choices;
-  const shown = rebasePatch(
-    'role',
-    from as ObjectBodies['role'],
-    to as ObjectBodies['role'],
-    patch,
-  );
-  const added = new Set(shown.units.map((u) => u.unit).filter((name) => !named.has(name)));
   const rest: MergeChoices = {};
   for (const [name, choice] of Object.entries(choices) as [string, 'template' | 'drop'][]) {
-    if (!added.has(name) || choice !== 'template') {
-      put(rest as Obj, name, choice);
-      continue;
-    }
     const ref = parsePath('role', name, false);
-    if (ref?.at === 'rule') whole.add(ref.typeId);
+    const may =
+      !named.has(name) &&
+      choice === 'template' &&
+      (ref?.at === 'rule' || name === TAG_RULES) &&
+      (['tenant', 'to'] as const).some(
+        (which) => ref !== null && getPath(bodies[which], ref) !== undefined,
+      );
+    if (may) whole.add(name);
+    else put(rest as Obj, name, choice);
   }
   return rest;
 }
@@ -2014,7 +2031,7 @@ export function rebasePatch<K extends ObjectKind>(
   const bodies = new Bodies(kind, before, after, isPlain(tenant) ? tenant : {});
   const units = judge(bodies, unitsOf(p));
   const whole = new Set<string>();
-  if (kind === 'role') choices = takeWhole(from, to, patch, units, choices, whole);
+  if (kind === 'role') choices = takeWhole(bodies, units, choices, whole);
   applyChoices(units, choices);
   const kept = units.filter((u) => u.take === 'tenant');
   const merged = clone(after);
@@ -2055,10 +2072,11 @@ export function rebasePatch<K extends ObjectKind>(
       after as unknown as ObjectBodies[K],
       merged as unknown as ObjectBodies[K],
     ),
-    units: units.map(({ unit, status, take, base, template, tenant: mine }) => ({
+    units: units.map(({ unit, status, take, setBack, base, template, tenant: mine }) => ({
       unit: unit.name,
       status,
       take,
+      ...(setBack ? { setBack } : {}),
       ...(base === undefined ? {} : { base: base as MergeUnit['base'] }),
       ...(template === undefined ? {} : { template: template as MergeUnit['template'] }),
       ...(mine === undefined ? {} : { tenant: mine as MergeUnit['tenant'] }),
