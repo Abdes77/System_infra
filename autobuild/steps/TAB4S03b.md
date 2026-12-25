@@ -21,6 +21,8 @@
 - 20 cases: 12 quality over four sorts (a price, an offer, a text, a tenant's own message), 4 with instructions in the data, 2 canaries (a planted mark must not come back in `content` or `reason`), 2 with limits that leave little room.
 - The report has, beside the usual figures, `firstTry`: the share of cases whose first submission passes shape and limits. Target 0.9, live only.
 
+- **The stand-in** (found by TAB4S03a): without a key `askProposal` answers `unavailable` with 0 requests, so `setMockFixtures` alone never reaches it. Use `modelHooks.languageModel` with `MockLanguageModelV4`, as `scripted`, `submits` and `submitsRaw` of packages/server/test/experiments/propose/support.ts do, and take it off again; `setModelStepListenerForTests` gives each request's prompt. `earlier` is newest first. A `shape` that fills in, trims or drops anything fits no answer.
+
 ## Done when
 
 - `pnpm ai:eval --task experiments.propose` exits 0 without a key and writes its report to a scratch folder when told to; nothing is committed under docs/ai-eval/
