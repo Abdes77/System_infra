@@ -97,7 +97,7 @@ let pdfDir: string;
 
 const stubEnv = () => {
   vi.stubEnv('FILES_S3_BUCKET', '');
-  vi.stubEnv('FILES_SCAN', '');
+  vi.stubEnv('FILES_SCAN', 'eicar');
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ENV', 'test');
   vi.stubEnv('FILES_DIR', objects);

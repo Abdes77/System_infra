@@ -19,7 +19,9 @@
    "needs": [
     "TPREP1",
     "TIP2",
-    "TIP8"
+    "TIP8",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 26,
    "branch": "claude/final-build-tprep2",

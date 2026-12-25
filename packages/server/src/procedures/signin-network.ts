@@ -1,20 +1,30 @@
 // `signin.networkGet` and `signin.networkSet`: the tenant's network allow-list (Q12.68 to Q12.70;
 // docs/design/part-12.md), spread into `signin`. Both need the grant `manageMembers` (checked by
-// the request path). They name the feature `core` and ask for `signin.network` here: with the key
-// off and no list they answer `NOT_FOUND`; a kept list can still be read and saved, so that it can
-// be repaired while staff have the check switched off.
+// the request path). A saved list holds whatever the plan says (../network-policy.ts); the key
+// `signin.network` only opens its editor. So they name the feature `core`, are lock-exempt and ask
+// for the key here: with the key off and no list they answer `NOT_FOUND`, and a kept list can be read
+// and emptied, but not changed. Nobody is held by a list they may no longer change.
 //
-// - `networkGet`: the stored list, its version (0 without a row), whether it is applied now and the
-//   address the server sees for this request.
-// - `networkSet`: no support session, a sign-in no older than 15 minutes, the stored `version`, at
-//   most 50 ranges, and a list that is empty or holds the caller's own address; one `commitChange`
-//   (audit `signin.network_set`, event `signin.network_changed`). An empty list deletes the row.
+// - `networkGet`: the stored list, its version (0 without a row), whether one holds (`active`),
+//   whether the plan lets it be changed (`editable`) and the address the server sees.
+// - `networkSet`: a sign-in no older than 15 minutes, the stored `version`, at most 50 ranges, and a
+//   list that is empty or holds the caller's own address; one `commitChange` (audit
+//   `signin.network_set`, event `signin.network_changed`). An empty list deletes the row. Without
+//   the key, in a workspace that is read-only or shut, and from a support session (which gives a
+//   reason, kept in the audit row) only the empty list is taken.
 import { commitChange } from '@erp/db';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { stageRefusal } from '../middleware/stage.ts';
 import { clientAddress, inRanges, parseCidr } from '../network.ts';
 import { FEATURE_SIGNIN_NETWORK, forgetNetworkPolicy } from '../network-policy.ts';
 import { impl } from './base.ts';
-import { assertFreshAdmin, type Issue, mapped, StaleVersion } from './signin-shared.ts';
+import {
+  assertFreshAdmin,
+  type Issue,
+  mapped,
+  reasonGiven,
+  StaleVersion,
+} from './signin-shared.ts';
 
 /** The most entries a list may be saved with. */
 const MAX_RANGES = 50;
@@ -36,15 +46,15 @@ async function storedList(t: TenantContext): Promise<StoredList | null> {
 }
 
 /**
- * What both procedures start from: the kept list and whether it is applied now. Null when the
+ * What both procedures start from: the kept list and whether it may be changed. Null when the
  * tenant neither holds the key nor keeps a list: then the procedures do not exist for it.
  */
 async function situationOf(
   t: TenantContext,
-): Promise<{ row: StoredList | null; active: boolean } | null> {
+): Promise<{ row: StoredList | null; editable: boolean } | null> {
   const row = await storedList(t);
-  const active = t.features.includes(FEATURE_SIGNIN_NETWORK);
-  return active || row ? { row, active } : null;
+  const editable = t.features.includes(FEATURE_SIGNIN_NETWORK);
+  return editable || row ? { row, editable } : null;
 }
 
 /** The ranges in canonical text, duplicates removed, order kept; or what is wrong with them. */
@@ -71,7 +81,8 @@ export const signinNetwork = {
     return {
       cidrs: found.row?.cidrs ?? [],
       version: found.row?.version ?? 0,
-      active: found.active,
+      active: found.row !== null,
+      editable: found.editable,
       address: clientAddress({ headers: t.headers }),
     };
   }),
@@ -81,17 +92,27 @@ export const signinNetwork = {
       const t = tenantContext(context);
       const found = await situationOf(t);
       if (!found) throw errors.NOT_FOUND();
-      // A support session's address says nothing about the admins, and staff write no tenant table.
-      if (t.session.supportStaffId) throw errors.FORBIDDEN();
+      const emptying = input.cidrs.length === 0;
+      // A support session's address says nothing about the admins: it saves no list. It may empty
+      // one, for a workspace whose whole list lies behind it has nobody else inside.
+      if (t.session.supportStaffId && !emptying) throw errors.FORBIDDEN();
+      // Lock-exempt for the empty list only: the stage refuses any other as the request path would.
+      const refused = emptying ? null : stageRefusal({ effect: 'change' }, t.runtime.billing.stage);
+      if (refused) throw errors[refused]();
       assertFreshAdmin(t);
       // Absent counts as 0: no list yet.
       const version = input.version ?? 0;
       if (version !== (found.row?.version ?? 0)) throw new StaleVersion();
 
+      if (!found.editable && !emptying) {
+        throw errors.VALIDATION({ data: { issues: [{ path: 'cidrs', code: 'editing_locked' }] } });
+      }
+      const why = reasonGiven(t, input.reason);
+      if ('issue' in why) throw errors.VALIDATION({ data: { issues: [why.issue] } });
       const wanted = rangesOf(input.cidrs);
       if ('issues' in wanted) throw errors.VALIDATION({ data: { issues: wanted.issues } });
       const next = wanted.cidrs;
-      // Nobody locks themselves out, also not while the check is switched off.
+      // Nobody locks themselves out.
       if (next.length > 0 && !inRanges(clientAddress({ headers: t.headers }), next)) {
         throw errors.VALIDATION({
           data: { issues: [{ path: 'cidrs', code: 'would_lock_out' }] },
@@ -141,7 +162,7 @@ export const signinNetwork = {
           if (saved === undefined) throw new StaleVersion();
           return { ...change, version: saved };
         },
-        audit: (result) => ({ old: result.old, new: result.new }),
+        audit: (result) => ({ old: result.old, new: result.new, ...why }),
         events: (result) => [
           // No handler takes this one, so it is settled.
           { topic: 'signin.network_changed', payload: { version: result.version } },

@@ -23,6 +23,7 @@ import {
 import { refusal } from './refuse.ts';
 import { adsPost, BIG_ANSWER_BYTES, search } from './request.ts';
 import { localText, utcReader } from './time.ts';
+import { isUrl } from './url.ts';
 import type {
   CreateLeadFormInput,
   WireContext,
@@ -96,7 +97,7 @@ function checkHttps(address: string, what: string): void {
     typeof address === 'string' &&
     /^https:\/\/[^\s/?#]\S*$/i.test(address) &&
     !/\p{Cc}/u.test(address);
-  if (!isHttps || !URL.canParse(address)) throw new TypeError(`${what} is not an https address`);
+  if (!isHttps || !isUrl(address)) throw new TypeError(`${what} is not an https address`);
 }
 
 /** Letters and digits only, in one spelling: how an echo is encoded or cut then does not matter. */

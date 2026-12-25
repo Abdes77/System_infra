@@ -228,9 +228,12 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    `GetObjectTagging` and `ListBucket` on that bucket, and stores it for item 5.T03-1.
    - Confirm: the key is refused for any other bucket.
 2.13 (from T03) **GuardDuty Malware Protection for S3** switched on for the bucket (an AWS setting, it
-   tags every uploaded object with the scan result). Waits for the AWS keys. Then set
+   tags every uploaded object with the scan result; switch object tagging on, and all of it before the
+   first customer uploads: files from before need a scan on demand, `docs/RUNBOOK.md`). Waits for the AWS keys. Then set
    `FILES_SCAN=guardduty` (item 5.T03-1). Without it no file is ever scanned by a real service: do not
-   switch `files.attachments` on before this is done (item 12.T03-2).
+   switch `files.attachments` on before this is done (item 12.T03-2). The code holds the same line
+   since chain F's repair F5: with the bucket set and `FILES_SCAN` not `guardduty`, production
+   answers "not ready" and every upload stays `scanning` (never clean).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
 2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
@@ -256,7 +259,7 @@ was promoted, the variable must be changed.
    - a lifecycle rule "abort incomplete multipart uploads after 1 day";
    - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
    - for the access key: `s3:PutObject`, `s3:GetObject`, `s3:DeleteObject` and `s3:AbortMultipartUpload` on its objects, and `s3:ListBucket` and `s3:ListBucketMultipartUploads` on the bucket (without `ListBucket`, S3 answers 403 for a missing file and the check of a file fails).
-   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production.
+   Then set `OPS_S3_BUCKET` and `OPS_S3_REGION` in the admin project (the staff worker takes the same variables, item 2.10). The access keys are `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` of `docs/ACCOUNTS.md` (not asked again). Without a bucket, deletions and exports fail `no_store` in production. With the bucket nothing is deleted by itself either: that is a switch of its own, off for every account (item 12.T11F-2).
    - Confirm: a staff export of tenant number one downloads (item 12.T11F-1), and the bucket shows "Bucket and objects not public".
 
 ## 3. Database roles and the direct URL for migrations
@@ -358,7 +361,8 @@ explains each one in one line. Make each secret fresh, for example with
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-      `invoice.payment_failed`, `customer.subscription.updated` and
+      `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
+      `customer.subscription.updated` and
       `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow changing the quantity of the
@@ -444,7 +448,7 @@ explains each one in one line. Make each secret fresh, for example with
    worker's environment to a public page that describes the crawler (who runs it, how to ask for exclusion). When
    set, the crawler's user agent is `VanyreBot/1.0 (+<url>)`. The crawl works without it.
 
-5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only).
+5.T05-1 (from T05S16, track T05) **Variables of the sign-in methods**, in the client project: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 2.T05-1), `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 2.T05-2) and `SIGNIN_METHODS` (item 12.T05-1). Never set `GOOGLE_OIDC_DISCOVERY_URL` or `MICROSOFT_AUTHORITY` on a hosted project: they are for the local stand-in `tools/idp-mock` only, and the API refuses to start with them outside a local environment. Without `SIGNIN_METHODS` the sign-in stays as before (emailed code only). Before any later change of `SIGNIN_METHODS` Claude runs `pnpm signin:rules --methods <the new list>`, which must exit 0 (`docs/RUNBOOK.md`, "Switch sign-in methods on").
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
    - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
@@ -711,6 +715,11 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `SCRIPT_DISPATCH_SECRET` to the value of item 5.T19A-3; turn Workers Logs off for both Workers and for the namespace
    `erp-scripts` (decision 018: the provider keeps no console output). While there, look at the Cloudflare `cf` fetch
    options (`resolveOverride`) a script may pass: the live check should show a call to another host refused with them too.
+   Two more live checks (chain F, review R6), with a small Worker of your own in the namespace `erp-scripts`, removed afterwards:
+   (a) the outbound Worker stops raw sockets: `connect()` of `cloudflare:sockets` to any host and port must fail (the
+   compiler refuses the import in a script, so this is the second wall); (b) `import { AsyncLocalStorage } from
+   'node:async_hooks'` loads with the compatibility date of the adapter and no flag (`core.mjs` needs it; proven only in
+   the open-source runtime).
    Skipped in the build because no Cloudflare account exists.
    - Confirm: `pnpm test:live scripts` passes.
 9.T19A-4 (from T19AS07, track T19A) **Cloudflare vendor facts and the script sandbox's request shapes.** Re-read
@@ -884,6 +893,9 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
      from the application's General tab.
    The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
    because no developer tenant exists. The console page names above were written from memory.
+   Also note, from the ID token of each sign-in by hand, whether Entra ID and Okta send `email_verified`, and with a
+   Google Workspace that has a secondary domain sign in once as somebody of that domain and note which domain `hd`
+   names: customers are told to verify all of them until this is known.
    - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
      requests are answered without an error.
 
@@ -932,8 +944,9 @@ runs no online steps.
    never runs before the migration it needs (`docs/plan/BUILD_ORDER.md`, part 1).
    - Confirm: the Actions tab shows the `ci` workflow green on `main`, including the job that
      migrates the hosted database. Watch the first run that migrates the hosted database.
-   (from T01A) Add the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`,
-   `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
+   (from T01A) Add the secrets `RELEASE_VERCEL_TOKEN` (the Vercel token; never under the name
+   `VERCEL_TOKEN`, which the workflow files of older commits read: `docs/RUNBOOK.md`, "Roll a release
+   back"), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`. Confirm: on the first push to `main` the job `deploy` runs after
    `migrate`, and the Vercel project shows no deployment that started before it.
    (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
    of job `deploy` are unverified; check them on the first push to `main`.
@@ -1185,6 +1198,8 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
 12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
+12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the app cannot recognise a customer's invoices yet and would delete them too. The check for them comes after track T15D; then the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
+   - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
 12.T07C-1 (from T07CS08; Claude at go-live, not owner work) **Put `records.comments` in the plans**: the key starts off and is in no plan; Claude adds it at go-live as a staff-app setting (owner rule: the owner gives only keys and the spending yes).
 12.T07C-1 (from T07CS08) **Decide which plans hold `records.comments`**: the key starts off and is in no plan.
    Add it to a plan in `tools/seed/platform.mjs` (or grant it to one customer in the admin app, item
@@ -1192,7 +1207,7 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    The timeline block and its composer are not built yet (`autobuild/UI_DEFERRED.md`), so until then
    comments are reachable over the API only.
    - Confirm: a customer with the key calls `comments.list` on a record they can open and gets an answer; one without it gets `NOT_FOUND`.
-12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1), redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
+12.T05-1 (from T05S16, track T05) **Switch the sign-in methods on.** Set `SIGNIN_METHODS=password,passkey,totp,google,microsoft` in the client project (item 5.T05-1) after `pnpm signin:rules --methods password,passkey,totp,google,microsoft` exits 0, redeploy, then give tenant number one the feature keys `signin.methods` and `signin.policy` in the admin app, try every method (item 9.T05-1, 9.T05-2, and a passkey on a phone and a laptop), then add the keys to the plans that should have them. New keys start off. Do not switch `totp` on before the second-factor page is live. No customer may be REQUIRED to use a second factor before the pages for renewing backup codes and for a forgotten password exist. Never remove `totp` from `SIGNIN_METHODS` afterwards once anyone has enrolled (`docs/RUNBOOK.md`).
    - Confirm: you signed in with each method on tenant number one; the sign-in screens themselves wait for your mockups (`autobuild/UI_DEFERRED.md`, track T05 rows), so use the API routes until then.
 
 - Before live updates are switched on: run `pnpm kpi:feed --gate` against staging, then add `changes.feed` to the plans in the admin app (Plans).
@@ -1249,6 +1264,8 @@ subdomain) are from memory: **not verified**, the build reaches only npm and Git
    `SENTRY_DSN` and `PORTAL_DOMAIN=portal.<tenant-domain>` (or leave `PORTAL_DOMAIN` unset: the default
    is the same). A value under `APP_DOMAIN` that is not under the tenant domain is refused in
    production (`portalDomainProblem()`), so do not use `portal.<app domain>` when the two differ.
+   Set `TRUSTED_PROXY_HOPS` and `CLIENT_IP_HEADER` as on the client project: the portal limits sign-in
+   codes by network, and a wrong value makes all visitors one network.
    - Confirm: `https://acme.portal.<tenant-domain>/api/health` answers 200.
 2. **Add the wildcard domain `*.portal.<tenant-domain>`** to that project (DNS of the tenant domain
    must allow it; not verified).
@@ -1458,8 +1475,30 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache; a second request for a page answers `x-vercel-cache: HIT`.
 12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The lawyer must also know this: when somebody sends a form, books or buys, the campaign's name in the page's own address (its `utm` values) is kept with the enquiry **also after a refusal** or without an answer; click ids, the landing address and the referring page are not. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
    - Confirm: the texts' version is noted as `wording` 1.
-12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client` only, never in `site`.
+12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client`, and `STRIPE_CONNECT_SECRET_KEY` also in the worker (it looks again at payments); neither ever in `site`.
    - Confirm: Claude runs `pnpm test:live payments` with a test account: pay, refund, dispute.
+   - (from TWS9S01b) The live check has two runs, both with a **test-mode** `STRIPE_CONNECT_SECRET_KEY` and `LIVE_STRIPE_CONNECT_ACCOUNT=acct_...` (a connected test account that takes cards). The test account must also be paid out by Stripe (its bank details filled in), and have Stripe Tax set up with a test registration in Sweden, Germany and France. First run: `pnpm test:live payments` checks that Stripe carries the account's losses, takes cards for it and pays it out, and prints five Checkout pages; pay the first in a browser with the test card 4242 4242 4242 4242, the second with the card for a dispute, 4000 0000 0000 0259, and the other three with 4242 4242 4242 4242 and an address in Sweden, in Germany and in France, as each line says. Second run: `LIVE_STRIPE_CONNECT_SESSIONS=<paid>,<disputed>,<Sweden>,<Germany>,<France> pnpm test:live payments` (the session ids in the order they were printed) reads all five, compares Stripe's sum with ours in the three countries, refunds the first, and compares `charge.amount_refunded` with the refunds Stripe lists. The build had no account, so nothing was compared with a real answer: the shape of Accounts v2, the code `account_invalid` after access was taken away, the header `idempotent-replayed` on a stored failure, whether the account's page needs a list of configurations, that `stripe_balance.payouts` comes without being asked for, and the two card numbers, which are from memory.
+   - (from TWS9) The webhook for connected accounts: address `https://app.<domain>/api/hooks/payments`, "events on connected accounts", with exactly these types: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.created`, `charge.dispute.closed`, `account.updated`, `account.application.deauthorized`. Its signing secret is `STRIPE_CONNECT_WEBHOOK_SECRET`. Add no other type: each one about a payment of ours leaves an audit row that is kept.
+   - (from TWS9) Where the two values are, in Stripe's dashboard (from memory; the menus may have moved): the key under Developers, API keys, "Secret key" (`sk_live_...`; for the live check that of test mode, `sk_test_...`); the signing secret (`whsec_...`) on the page of the webhook just made. Test mode and live mode each have their own key and their own webhook. Set them as variables of the hosting project and the worker, never in a document, a mail or a chat.
+   - (from TWS9) The notices to a tenant's admins are mails from the platform unless the tenant has the notification centre: set `RESEND_API_KEY` and `EMAIL_FROM` in the worker too.
+   - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. `countStranger` is filled; `isActiveSiteAddress` is not (track TWS1), so no payment can start yet.
+   - (from TWS9) The hosting company's own request log shows paths, and the token of a pay address is part of the path. Check who may read the logs of the project `client`, and give it to nobody who does not need it.
+   - (from TWS9) **Close or delete no workspace with payments in production** until the follow-up of finding TWS9-F1 is in `main`: a refund that was asked for before the workspace is closed is never sent today. Until then send such a refund first, or make it by hand in the tenant's Stripe account.
+   - (from TWS9) The live check is `pnpm test:live payments` with `LIVE_STRIPE_CONNECT_ACCOUNT`, and a second run with `LIVE_STRIPE_CONNECT_SESSIONS` (the line "from TWS9S01b" above says how). Nothing was compared with the real Stripe. Tick each when seen:
+     - [ ] the smallest amount of each currency (`packages/server/src/tenant-payments/amounts.ts`, written from memory) against Stripe's page
+     - [ ] Stripe accepts that it takes the losses for the accounts of this platform
+     - [ ] the event names for accounts made with Accounts v2
+     - [ ] `identity.country` of a new account is the country that was chosen
+     - [ ] after the tenant takes the platform's access away, Stripe answers 403 `account_invalid`
+     - [ ] an account that is restricted still gets an onboarding page
+     - [ ] a new account that is filled in shows `payouts` (without it no account becomes `ready`)
+     - [ ] prices with tax inside give our own sum with Stripe Tax in Sweden, Germany and France
+     - [ ] `charge.amount_refunded` equals the refunds Stripe lists
+     - [ ] the largest amount (99,999,999 minor units, in the same file) against Stripe's page
+     - [ ] a failure Stripe repeats for the same key carries the header `idempotent-replayed`, on `/v2` too
+     - [ ] a key used again with other values is refused as `idempotency_error`
+     - [ ] the account's page opens without a list of configurations
+     - [ ] a disputed payment refuses a refund until the dispute is won
 12.TWS10-1 (**owner, with a lawyer**, before `sites.shop` is switched on) **Have the sales terms read** that a shop offers a company as a start: order with obligation to pay, the right of withdrawal and its button (required since 19 June 2026), delivery, complaints.
    - Confirm: the text's version is noted.
 12.TWS10-2 (Claude, before `sites.shop` is switched on) **Set `WITHDRAW_LINK_KEY`** (32 random bytes) in the project `client` only. When it is changed, the old value goes into `WITHDRAW_LINK_KEY_PREVIOUS` for as long as orders can be withdrawn from.
@@ -1606,6 +1645,16 @@ Each platform must approve the owner's company's app before it may publish posts
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md` and the provider is in `docs/ACCOUNTS.md`; after TPO17 set the monthly ceiling in the admin app.
 12.TPO-8 (Claude, after each approval) **Run each network's live check once** with a page of our own: `node tools/posts/live-<network>.mjs`. It posts, looks, changes, answers a comment and deletes. It also settles what the pages left open (design 3.4), above all the length limits of Facebook and Google, whether deleting works for our app, and whether a post can be made public in a second step.
    - Confirm: the open values in `docs/research/posting-<network>.md` are marked as confirmed or corrected.
+   - **Google Business Profile** (track TPO12; the other networks' tools come with their tracks; Google has no comments on a post). `node tools/posts/live-google.mjs --yes`. Without an argument it only lists what it would do and which variables are missing, and sends nothing. It is refused in CI.
+   - Before: 12.TPO-5 is done (Google approved our project); the three APIs are enabled in our own Cloud project: Google My Business API, My Business Account Management API, My Business Business Information API; the place is a real, verified place of our own (a made-up one gets suspended).
+   - It posts publicly, keeps at most two test posts at a time and deletes each again. It makes nothing after 20 minutes; with its looks a run can take about half an hour, and a post can be seen for that long. Take a fresh token. Best run when the day at the place and the day in UTC are the same (offers and events begin on the UTC day).
+   - Variables, for this run only, not for the app: `POSTS_LIVE_GOOGLE_ACCOUNT` (`accounts/...`, the `name` of the account that holds the place, from `GET https://mybusinessaccountmanagement.googleapis.com/v1/accounts` with the same token); `POSTS_LIVE_GOOGLE_PLACE` (`locations/...`, the `name` of the place, from `GET https://mybusinessbusinessinformation.googleapis.com/v1/{account}/locations?readMask=name,title`); `POSTS_LIVE_GOOGLE_PLACE_NAME` (the `title` of that entry, exactly as Google gives it, sign for sign); `POSTS_LIVE_GOOGLE_TOKEN` (a fresh access token with the scope `https://www.googleapis.com/auth/business.manage`, of a Google account that manages the place, issued to our project); `POSTS_LIVE_GOOGLE_PICTURE_URL` and `POSTS_LIVE_GOOGLE_PNG_URL` (a JPEG and a PNG at `https` addresses, each at least 250 px on the short edge and 10,240 bytes, at most 5 MB); `POSTS_LIVE_GOOGLE_LINK_URL` (an `https` page to link to).
+   - `--clean <code>` (with the same seven variables) deletes the posts a killed run left; the code of eight signs is printed at the start of a run and stands in every test post, `Test, please ignore (<code>)`. A run posts nothing while posts of an earlier run stand.
+   - Exit code 0: the run was whole and nothing stayed. 1: it ended early or a post may still stand: **look at the profile by hand** and delete what is there. 2: nothing was posted (arguments, variables, place, posts of an earlier run, CI).
+   - Each question gets one line `question <key>: <answer>`. A `no` with a status (Google refused the post) is told only where the plain post of the same kind was made. `text_max` (1,501 signs), `heading_max` (200), `code_max` (100), `terms_max` (1,501): `yes`, `no (cut)`, `no <status>`. `picture_png`: `yes`, `no` (Google rejected the post beside a plain post that was live), `no <status>`. `look_order` (newest first): `yes`, `no`. `edit_state` (a changed post stays `LIVE`): `yes`, `no`, `no (was_processing)`. `call_state` (the button to call ends `LIVE`): `yes`, `no`; a `no` does not rule out that the profile has no telephone number, so look at the number. `id_form` (ids and page tokens fit our assumptions): `yes`, `yes (no page token seen)`, `no`. `offer_button` (an offer keeps a button): `yes`, `no` (the offer is live without it), `no <status>` (an offer with a button is not taken).
+   - `unclear (<why>)` settles nothing: the question stays open. `not_tried`: the run stopped before it (the line `no further post is made (...)` says why), or a post it needs was not made. `not_live_yet` or `control_not_live`: Google was still examining; run again later. `control_refused`: the plain post of the same kind was refused too, or not made; look at the profile and the account. `not_shown`: a look did not show what was asked about. `rejected` or `other_address`: Google refused the post or changed the address; look at it by hand. `too_few` (`look_order`): the list has fewer than three dated posts; run on a profile that has a post of its own. `not_live` (`edit_state`): the post to change never went live. `no_state`: Google named no known state. Any other word is the error it met.
+   - By hand (`## For the live check` of `docs/research/posting-google.md`): `not_approved` (is an unapproved project answered 429 with the quota 0?), `list_empty` (is a place without a post answered `{}`? the tool says so when it sees it), `places_empty` (an account without a place), `remove_no_right` (403, not 404, for a post we lost the right to?), `unverified` (is a post at a place without Voice of Merchant refused?), `place_gone` (404 to a post at a place that is gone?), `edits_per_minute` (do posts count among the 10 edits a minute?), `picture_number` (two pictures?), `picture_largest` (over 5 MB?), `picture_fetch` (is the picture fetched within an hour?), `ai_field` (a field for "made by AI"?), `whole_day` (does 00:00:00 to 23:59:59 show whole days?), `day_zone` (do days count in the place's time zone?), `no_words` (a picture without text?), `managed_places` (is a place shared with a manager in his own account's list?), `place_by_name` (404 by name for a place that is gone?), `place_no_right` (403, not 404, by name?).
+   - `offer_button_shown` (by hand: is the button shown to a customer? the tool prints the address of the offer and waits two minutes). `offer_button: yes` alone is not enough, for a kept field may still be ignored. On a yes: `choices.0.link` and `choices.1.unless`, with their two `sources`, leave `packages/posts/src/rules/google_business.json` (TPO9's file: chain E), and the refusals of a button and of a link on an offer leave `packages/posts-wire-google/src/post.ts`; the address then stands in the button and in `redeemOnlineUrl`.
 12.TPO-9 (**owner, with a lawyer**, before `posts.automatic` and `posts.comments` are switched on for customers) **Have three texts read**: the sentence with which a company agrees to automatic posts per channel; the line "Picture made with AI" (shown only where a channel or law asks for it, or where the company wants it), and whether the EU's rule asks for more; and the lines for the privacy notice on people who comment. Say in the terms that the company is responsible for what it posts.
    - Confirm: the texts are in the catalog and the notice.
 
@@ -1661,6 +1710,74 @@ Stored totals are built and off. In this order:
     characters; whether a personal token works at `api.pipedrive.com` for every account.
   - Confirm: each point is ticked in the head of `intake/sources/pipedrive.ts` or
     `connectors/types/pipedrive.ts`, or the code is corrected.
+
+## Connected platforms: Notion (track TIMPVN)
+
+- [ ] **TIMPVN-1 (owner, first): the terms.** May this product read a customer's data from Notion through Notion's
+  programming interface (API)? The text to read is Notion's Developer Terms,
+  `https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20`, "last updated 2 April 2026", section 3.1.
+  The words below were "read in a browser on 24 December 2026" by the planner of this work. The plain address gives
+  a program an empty page with only scripts, so the builders could not compare the words again; the date and the
+  address are confirmed by Notion's changelog. Read the page yourself before you answer.
+  "You may not:"
+  - **3.1(l)** "solicit or receive End User tokens, credentials, or Bot tokens from End User". In plain words: we may
+    not ask a customer for their Notion token, or take it. A customer who pastes a token into our app is just that,
+    and it is how the connection is built today.
+  - **3.1(c)** "access or use the API in order to replicate or compete with the Services". In plain words: we may not
+    use the interface to copy what Notion does or to compete with it. A product that moves a customer's tables away
+    from Notion may count as that.
+  - **3.1(h)** "use the API to develop an Integration that competes with or substantially replicates Notion’s
+    Services". In plain words: the same ban, for the connection we built itself.
+  - For the same person to look at, **3.1(g)** "use any scraping, data harvesting, web crawlers, or other data
+    extraction methods to extract data from the API". In plain words: an import copies a customer's data out of
+    Notion, which this may be read to forbid.
+
+  On that text the entry with a pasted token **must not be switched on** without a decision of the owner or a lawyer.
+  A sign-in with Notion (a later track, TIMPVO) would answer 3.1(l), but not (c), (h) and (g). Until this line is
+  ticked: no account, no app, no token, no live check, and `intake.notion` stays off for everyone. **Importing
+  Notion's export file does not depend on this.** The same question for eight vendors is item 12.TIMP-1.
+  - Confirm: a yes or no is an `OWNER:` line of `docs/DECISIONS.md`. Then write the word `yes` or `no` behind
+    the answer line below (the line then reads `Answer: yes` or `Answer: no`). Keep that line indented by two spaces,
+    on a line of its own, or the live test stays locked: it wants both the tick and the yes. Tick this item only on
+    a yes. On a no the key stays off for good.
+  Answer:
+- [ ] **TIMPVN-2 (only after a yes to TIMPVN-1): a test workspace and its token.** Make a Notion workspace with
+  made-up data only, as point 8 of section 6 of `docs/design/part-40-vendors/notion.md` lists (every column type, a
+  database with two data sources, a two-way relation, a relation to a table that is not shared, a row with 30 links,
+  a table over 10,000 rows, archived and trashed rows, a guest in a people column, a file kept at Notion and an
+  outside one). Make an internal integration with **read content** and **user information with e-mail** only, no
+  write and no comments, share the test pages with it, and copy its token.
+  - Confirm: the integration shows exactly those two rights and no other.
+- [ ] **TIMPVN-3 (after TIMPVN-2): run the live check.** Set the token as `INTAKE_NOTION_TOKEN` outside the
+  repository, run `pnpm db:setup`, then `pnpm test:live intake-notion`. It only reads and prints counts, codes,
+  statuses and lengths, and takes more than ten minutes (it tries a cursor again after ten). Revoke the token
+  afterwards. It does not try these; try them by hand before a second run: a row archived, a row restored from the
+  trash (does its time of last edit move), a column renamed, a relation whose table is not shared.
+  - Confirm: the run passes and the table counts fit the test workspace.
+- [ ] **TIMPVN-4 (Claude, with TIMPVN-3): check the facts no page of Notion states.** Each is built on a guess:
+  - Which characters a cursor and a property id can hold, how long a cursor can be and how long it lives.
+  - How long an address or how many `filter_properties` a query takes (ours: 100 ids, 6,000 characters), and whether
+    an encoded id goes into the query as it arrived (Notion's Python and Go examples encode it again).
+  - Whether an ordinary answer carries `request_status`, whether search takes 100 results a page, and whether a
+    second page takes a smaller size.
+  - The order of rows with the same time of creation, also between queries that ask for different columns.
+  - What the items of a rollup carry as their id, whether the pieces of one text stay one item there, what stands in
+    place of the 26th mention in a text, and whether more than 100 pieces of a text, options or files are cut.
+  - Whether `time_zone` of a date is ever filled.
+  - What the made-up Notion only assumes: that a table in the trash still answers at its own address with
+    `in_trash`, and that a database still lists a data source that cannot be read, with id and name.
+  - Whether restoring a row from the trash moves its time of last edit, and whether a change of a formula, a rollup or
+    the other side of a relation does (built as if neither did; the live check asks none of these).
+  - Whether a query of 100 rows of a wide table answers within 3 seconds, and whether the request limit of a public
+    connection counts per installed workspace.
+  - Confirm: each point is ticked in the head of the file it concerns (`connectors/types/notion.ts`,
+    `intake/sources/notion*.ts`), or the code is corrected.
+- [ ] **TIMPVN-5 (only after TIMPVN-1, 3 and 4, and after TIMPVH is in main): switch it on.** TIMPVH makes it
+  impossible for a workflow step to call the reading operations; it was not in the code when this was written. Grant
+  `connectors.core` and `intake.notion` to one test workspace, then to customers. Tell a customer to share the parent
+  page **and every related table** with the integration. Nothing in the app starts a read until the import's screens
+  for connected platforms exist (TIMPVW).
+  - Confirm: the test workspace's connection test passes, and no other workspace has the key.
 
 ## Part 39: the catalogue of businesses (track TLFC)
 
@@ -1796,3 +1913,47 @@ Nothing here is needed to start any app; without the two variables a hosted app 
    - Open check: which events Stripe sends for a refund that succeeds at once (`refund.created` and `charge.refunded` are expected; point 3 shows it).
    - Open check: Stripe's currencies without decimals and with three, UGX and ISK in hundredths (from its documentation; one test invoice in HUF shows it).
    - Open check: that the staff process's key may list events, invoices, refunds and disputes, and that `events.list` with a `starting_after` it dropped, and `invoices.list` with an unknown `subscription`, answer `resource_missing`.
+
+## Connected platforms: monday.com (track TIMPVD)
+
+Nothing here was tried against monday.com. Keep the order.
+
+12.TIMPVD-1 (**owner, first**) **Have a lawyer read monday.com's terms.** The clause that matters most is Terms of Service 5.4 (viii) and (ix): the customer may not "use the Services or Sites for competitive purposes, including to develop or enhance a competing service or product", nor "encourage or assist any third party" to do so. The Developer Terms, section 2, bar using the API for a "competitive purpose". The question: may a competing CRM, at a customer's written request, read that customer's own boards through the API to move the data over? All clauses, word for word with addresses: `autobuild/archive/TIMPVD/VENDOR_TERMS.md`. Until you have answered, the monday.com connection stays off, no app is registered and no live check is run. The import from an exported file does not wait for this.
+   - Ask too: may the customer paste a personal token? monday.com's developer page on its MCP server says "Never share your API token", and an app that works that way is not approved for its marketplace; the contracts themselves do not mention tokens.
+   - Ask too: which written consent the customer gives, and who signs it (Developer Terms 4 and 7(e); Terms of Service 2.4 and 2.7).
+   - On the customer's side: it keeps "all right, title, interest and control" in its data (3.1) and must export it itself before leaving (11.4).
+   - Confirm: a yes or no for monday.com is an `OWNER:` line of `docs/DECISIONS.md`. On a no, the connection stays off.
+   - The clause's address is https://monday.com/l/legal/tos/, read on 24 December 2026; item 12.TIMP-1 asks the same for eight vendors.
+
+12.TIMPVD-2 (**owner**, only after a yes to 12.TIMPVD-1) **A monday.com test account with sample data**, as section 6 of `docs/design/part-40-vendors/monday-com.md` lists it: the ready CRM boards, two boards that link, a mirror column, classic and multi-level subitems, files, updates, a logged e-mail, call and meeting; one board with over 100 items. A second test account in the EU as well, since one address for every region has to be shown.
+   - Confirm: both accounts exist and hold the data.
+
+12.TIMPVD-3 (after 12.TIMPVD-2) **Run the live check.** Set the account's personal token as `INTAKE_MONDAY_TOKEN` (never in the repository), run `pnpm db:setup`, then `pnpm test:live intake-monday`; run it again with the token of the EU account. It only reads and prints counts, our own codes and lengths. The token can write, so regenerate it afterwards, which ends the old one.
+   - Confirm: both runs pass, and both tokens have been regenerated.
+
+12.TIMPVD-4 (Claude, with 12.TIMPVD-3, before `intake.monday` is switched on) **Check what no live answer has shown.** Not all of it is in the live check.
+   - The largest page of boards (100 is asked).
+   - The error code of an expired cursor (not in the live check: use a cursor after 61 minutes and read the code).
+   - The default order of items (two pages without a lost row do not prove that it is stable).
+   - Whether a cursor takes another `limit` than the one that made it.
+   - Whether `boards(ids:)` answers for a board of subitems.
+   - Whether nested `subitems` are cut (compare with `subitems_ids`).
+   - What `items_count` counts.
+   - One address for EU accounts.
+   - The form of an item's `updated_at`.
+   - The size of an answer (4,194,304 bytes are accepted).
+   - Whether the `key` of a `BatteryValue` is the label's `id`.
+   - The HTTP status of `FIELD_LIMIT_EXCEEDED` and `DAILY_LIMIT_EXCEEDED` (cannot be provoked safely; the call record has it when it happens).
+   - Whether an item's `updated_at` moves when it is dragged to another group or place; the notice `rows_moved` stands on this.
+   - Whether `items_count` counts archived items, whether it is given for small boards, and whether the vendor leaves out empty values: each would put a notice on boards that lost nothing.
+   - What `support.monday.com` says on the rights of administrators and the types of users: it answered 403 and was not tried another way.
+   - Confirm: each point is noted in the head of `connectors/types/monday.ts` or `intake/sources/monday.ts`, or the code is corrected.
+
+12.TIMPVD-5 (Claude, before `intake.monday` is granted to any customer) **Three things must hold.**
+   - TIMPVH is in `main`, and every `import_*` operation of `monday` says `sources: ['import']`: without it a workflow step can call one. On 25 December 2026 (`main` at 1a94b9df16) TIMPVH is **not** in `main`; its brief (Q40.227) names the operations that are in `main`, and those of `monday` are not there yet.
+   - TIMPVG's change of `connectors/call.ts` is in `main`: without it a token sent back in JSON `\u` escapes reaches a page. On 25 December 2026 (`main` at 1a94b9df16) it is **not** in `main`.
+   - The `API-Version` constant (`MONDAY_VERSION`, `2026-10`) is one the vendor still serves: it leaves "current" on 15 January 2027 and is served after that as "maintenance", with no end dated on any page.
+   - Confirm: both changes are in `main`, the operations have the member, and the vendor's versioning page still lists the pinned version.
+
+12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
+   - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.

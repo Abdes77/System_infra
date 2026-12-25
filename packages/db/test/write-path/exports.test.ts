@@ -62,6 +62,9 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
+  // the mark that ends every write of one tenant; it hands out no row and no handle.
+  'closeTenantToChanges',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
@@ -205,6 +208,10 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
+  // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
+  // back; it hands out no row and no handle.
+  'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',

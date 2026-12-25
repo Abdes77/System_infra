@@ -7,8 +7,9 @@
 // without `notice_sent_at` that its switch does not hold (`switchedOffSql`) gets one email, platform mail counted for
 // its tenant, with the idempotency key `lifecycle-notice:<operation id>` (a retry never sends
 // twice). The mail names the day `max(not_before, now + 7 days)`; once it went, `notice_sent_at`
-// is set and `not_before` becomes at least that day, so the deletion never comes sooner than the
-// mail says. A failed send changes nothing but `progress.noticeTriedAt`:
+// is set to the time after the send and `not_before` becomes at least that day and 7 full days after
+// the send, so the deletion never comes sooner than the mail says. Both times are the database's, by
+// which the deletion judges them. A send around midnight UTC names the later day. A failed send changes nothing but `progress.noticeTriedAt`:
 // the next hour tries again, and the day moves with it. Those never tried go first, then the one
 // tried longest ago, so addresses that are always refused never fill every run and hide others.
 // When no email can leave this process (`canSendEmail`) nothing is sent or marked.
@@ -33,10 +34,12 @@ import { canBeToldSql, userEmail } from '../auth/tenant-data.ts';
 import { workspaceOrigin } from '../procedures/support.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from './delete.ts';
 import en from './locales/en.json' with { type: 'json' };
-import { type LifecyclePartContext, switchedOffSql } from './operations.ts';
+import { type LifecyclePartContext, readDatabaseNow, switchedOffSql } from './operations.ts';
 
 /** The time a send needs at least; with less left the rest waits for the next hour. */
 const SEND_RESERVE_MS = 3_000;
+/** No send takes longer: when 7 days after it could be the next day, the mail names that day. */
+const SEND_MAX_MS = 5 * 60_000;
 /** Notices handled per run at most. */
 const NOTICE_BATCH = 100;
 
@@ -89,13 +92,23 @@ type Pending = {
 /** The day of a time, `YYYY-MM-DD` in UTC. */
 const dayOf = (t: Date): string => t.toISOString().slice(0, 10);
 
+/** The time a mail sent at `now` can name: 7 full days after it, however long the send takes. */
+function deletionDay(notBefore: Date, now: Date): Date {
+  const earliest = now.getTime() + NOTICE_LEAD_MS;
+  const latest = new Date(earliest + SEND_MAX_MS);
+  // Past midnight during the send: the day after, from its start.
+  const safe = dayOf(latest) === dayOf(new Date(earliest)) ? earliest : Date.parse(dayOf(latest));
+  return new Date(Math.max(notBefore.getTime(), safe));
+}
+
 /** Sends the owed notices of the automatic deletions (see the top of this file); never throws for a send. */
 export async function sendDeletionNotices(
-  ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds'>,
+  ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds' | 'databaseNow'>,
   deps: NoticeDeps = {},
 ): Promise<NoticeReport> {
   const db = deps.db ?? authDb('admin');
   const send = deps.send ?? sendEmail;
+  const databaseNow = ctx.databaseNow ?? (() => readDatabaseNow(db));
   const report: NoticeReport = { sent: 0, failed: 0, noBillingUser: 0, stopped: false };
   if (!canSendEmail()) return report;
   const pending = await db.query<Pending>(
@@ -128,9 +141,7 @@ export async function sendDeletionNotices(
       continue;
     }
     // The day the mail names; the deletion is moved to it when the mail went.
-    const deleteAt = new Date(
-      Math.max(new Date(op.not_before).getTime(), ctx.now.getTime() + NOTICE_LEAD_MS),
-    );
+    const deleteAt = deletionDay(new Date(op.not_before), await databaseNow());
     try {
       const words = noticeText({
         name: op.name,
@@ -159,12 +170,15 @@ export async function sendDeletionNotices(
       );
       continue;
     }
+    // Read after the send: the 7 days begin when the mail has gone.
+    const sentAt = await databaseNow();
+    const kept = Math.max(deleteAt.getTime(), sentAt.getTime() + NOTICE_LEAD_MS);
     await db.query(
       `update platform.tenant_operations
           set notice_sent_at = $2::timestamptz, progress = progress - 'notice' - 'noticeTriedAt',
               not_before = greatest(not_before, $3::timestamptz)
         where id = $1::uuid and notice_sent_at is null and state in ('queued', 'running')`,
-      [op.id, ctx.now.toISOString(), deleteAt.toISOString()],
+      [op.id, sentAt.toISOString(), new Date(kept).toISOString()],
     );
     report.sent += 1;
   }
