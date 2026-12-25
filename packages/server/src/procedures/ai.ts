@@ -12,7 +12,10 @@
 // stored in (`../ai/conversations.ts`). It is counted and limited as `ai.ask`. The checks and the
 // history are read before the model is asked, the question and its answer written after it in
 // one `commitChange`, so no transaction is open while the model runs. A support session or a
-// preview never stores (refused); a message id already asked is answered from what is stored.
+// preview never stores (refused); a message id already asked is answered from what is stored. A
+// workspace that moves could not store the answer: `TENANT_MOVING` before anything is counted or the
+// model is asked (`assertTenantWritable`). When the move begins while the model answers, the answer is
+// lost, and the same message id may be asked again.
 // Its loop has an end time (`CONVERSE_TIME_MS`), so that it answers and stores before a hosted
 // function is stopped; an answer cut off by it is stored as `step_limit` (T13DS09a).
 //
@@ -63,6 +66,7 @@ import { showParts } from '../ai/proposals.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -234,6 +238,7 @@ export const ai = {
       throw refuse('conversationId', 'conversation_full');
     }
     const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+    await assertTenantWritable(ctx.db, ctx.actor);
     if (!(await countDaily(ctx.tenant.id, limit))) throw refuse('aiRequests', 'daily_limit');
 
     // Only what `ai.conversationGet` would show: no withheld answer, nor the question it answered.

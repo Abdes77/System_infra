@@ -497,8 +497,10 @@ describe('what it costs', () => {
     await signIn(off);
     const [signedIn, redeemed] = [await signIn(off), await redeem(off)];
     const runtimes = (sent: string[]) => sent.filter((t) => t === 'platform_api.tenant_runtime');
-    // As before the check existed: the hook before and after the insert; and once in the route.
-    expect(runtimes(signedIn)).toHaveLength(2);
+    // None for the check: a sign-in reads them for the policy, in the router (TS6DS10c: before the
+    // code is spent) and in the hook before and after the insert; a hand-off once in its route and
+    // in the same hook.
+    expect(runtimes(signedIn)).toHaveLength(3);
     expect(runtimes(redeemed)).toHaveLength(3);
     for (const text of [...signedIn, ...redeemed]) expect(text).not.toContain('network_policy');
 

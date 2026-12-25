@@ -30,6 +30,7 @@ import {
   type ParamValues,
   sourceRows,
 } from '../datasources/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
@@ -113,12 +114,17 @@ function paramsOf(
   return issues.length > 0 ? { issues } : { params };
 }
 
-/** Asks the kind for the rows and counts the call when it left the platform. */
+/**
+ * Asks the kind for the rows and counts the call when it left the platform. The tenant's record of the
+ * call is written after it, so a tenant whose database takes no write now (a move, `TENANT_MOVING`) is
+ * refused first: no call is made and none counted.
+ */
 async function load(
   t: TenantContext,
   kind: DataSourceKind,
   ctx: DataSourceContext,
 ): Promise<LoadedRows> {
+  await assertTenantWritable(t.db, t.actor);
   // An exception tells not whether the call was made: it counts.
   let left = true;
   try {

@@ -866,11 +866,14 @@ describe('what the reviews left open', () => {
   it('T12F harden 12: an enrolment refused from outside does not undo the one confirmed inside', async () => {
     const w = await workspace();
     const { email, userId } = w.members.viewer;
-    // The features are read by the session hook alone, between the library's mark on the person
-    // and the refusal: the moment another request may confirm the same authenticator.
+    // The features are read by the router (TS6DS10c) and then by the session hook, between the
+    // library's mark on the person and the refusal: the moment another request may confirm the same
+    // authenticator.
     let meanwhile = async () => {};
+    let reads = 0;
     const s = instance(['password', 'totp'], async () => {
-      await meanwhile();
+      reads += 1;
+      if (reads === 2) await meanwhile();
       return [FEATURE_SIGNIN_NETWORK, 'signin.methods', 'signin.policy'];
     });
     const router = authRouter(s.auth);
@@ -898,10 +901,11 @@ describe('what the reviews left open', () => {
       (
         await sql('select two_factor_enabled as on from auth."user" where id = $1::uuid', [userId])
       ).at(0)?.on;
-    const verify = async () =>
-      send(net.outside, 'POST /two-factor/verify-totp', {
-        code: (await totpCodes(secret as Uint8Array)).right,
-      });
+    const verify = async () => {
+      reads = 0;
+      const { right: code } = await totpCodes(secret as Uint8Array);
+      return send(net.outside, 'POST /two-factor/verify-totp', { code });
+    };
 
     // Control: confirmed by nobody, the mark is taken back.
     expect(await verify()).toMatchObject(REFUSED);
@@ -911,6 +915,7 @@ describe('what the reviews left open', () => {
       await sql('update auth.two_factor set verified = true where user_id = $1::uuid', [userId]);
     };
     expect(await verify()).toMatchObject(REFUSED);
+    expect(reads).toBe(2);
     expect(await marked()).toBe(true);
   });
 });

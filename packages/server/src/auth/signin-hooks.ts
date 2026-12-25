@@ -458,7 +458,7 @@ export function sessionCreateHooks(
     seen.delete(token);
     let current: PolicyOf;
     try {
-      current = await policyOf(entry.tenantId, deps);
+      current = await noting(() => policyOf(entry.tenantId, deps));
     } catch (error) {
       // The row exists, and this look at the policy failed (`TenantBusyError` of the cap on database
       // work, say): whoever signs in is told so and gets no cookie, so no session stays behind.

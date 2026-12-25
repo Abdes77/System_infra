@@ -929,6 +929,20 @@ In the client, staff and portal APIs the first three refusals answer `TENANT_MOV
 `db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
 that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
+**Nothing half done while a workspace moves** (TS6DS10c). `assertTenantWritable(db, actor)`
+(`packages/server/src/hosting/writable.ts`) asks whether the tenant's database takes a write now and writes
+nothing: a `commitChange` that ends itself in `validate`. It is asked before a step elsewhere that cannot be taken
+back and whose record the tenant's database would then refuse: a change of members or invitations by the sign-in
+library (accepting, leaving, `members.invite`, `members.revokeInvitation`, `addMembership`), a person the directory
+feed makes, the provider's answer of a single sign-on, the outside call of `dataSources.rows` (rows in memory are
+answered), the model of `ai.converse`. What is refused was not called, counted or stored. `ai.conversationGet`,
+`ai.conversationList` and `ai.ask` answer in `read_only`; both exports refuse, for an export that is not recorded is not
+given. On a tenant's host the auth router reads the policy and, with `signin.network`, the network list before a
+code, a password or a second factor reaches the library, so a refusal there spends nothing and is the same for every
+address. In `read_only` signing in works. A refusal that a read of the session hook meets later is `TENANT_MOVING`
+only while the call changed nothing (`auth/unavailable.ts`); otherwise it is a reported 500, because the same request
+cannot work again.
+
 ## 5. Write path, audit, outbox
 
 ```ts

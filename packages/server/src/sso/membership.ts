@@ -18,6 +18,7 @@ import {
   invitedHere,
   isMember,
 } from '../auth/index.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
@@ -144,7 +145,9 @@ async function giveRoles(
 
 /**
  * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
- * when the last seat is gone by now.
+ * when the last seat is gone by now. The library adds the member before the tenant's audit row is
+ * written, so whether the tenant's database takes that row is asked first: a workspace on the move
+ * gets no member its log does not know (../hosting/writable.ts).
  */
 export async function addMembership(
   tenantId: string,
@@ -152,6 +155,8 @@ export async function addMembership(
   auth?: ClientAuth,
   actor?: RequestActor,
 ): Promise<boolean> {
+  const asking: Actor = actor ?? { userId, staffId: null, requestId: newId() };
+  await assertTenantWritable(getTenantDb(tenantId), asking);
   try {
     await addOrganizationMember(tenantId, userId, auth, actor);
   } catch (error) {

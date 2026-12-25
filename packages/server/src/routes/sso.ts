@@ -45,6 +45,7 @@ import {
 import { secureCookies } from '../auth/instance.ts';
 import { afterSpent } from '../auth/unavailable.ts';
 import { resolveWorkspace } from '../domain.ts';
+import { assertTenantWritable } from '../hosting/writable.ts';
 import type { AppEnv, HostInfo, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import { hostingRefusal } from '../middleware/hosting.ts';
@@ -206,6 +207,11 @@ async function answered(
     if (connection?.status !== 'active' || connection.version !== began.version) {
       throw new SsoRefused('sso_connection_changed');
     }
+    // Everything below ends in a write of the tenant's database. Asked before the provider is: its code
+    // works once, and while the workspace moves neither it, nor one of the codes an address gets an
+    // hour, nor an account for somebody new is to be used up or made for nothing.
+    const actor = { userId: null, staffId: null, requestId: c.get('requestId') };
+    await assertTenantWritable(getTenantDb(tenant.id), actor);
     const ctx = contextOf(c, tenant);
     const claims = await protocolOf(connection).finish(connection, input, began, ctx);
     return await complete(c, tenant, connection, claims, began.next, auth);
