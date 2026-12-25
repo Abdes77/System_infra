@@ -909,7 +909,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T04:27Z, orders read 760 of 773; 12 places
 - d: last heard from 2026-12-25T04:45Z, orders read 772 of 773; 15 places
 - e: last heard from 2026-12-25T04:48Z, orders read 773 of 773; 26 places
-- f: last heard from 2026-12-25T04:41Z, orders read 770 of 773; 27 places
+- f: last heard from 2026-12-25T04:48Z, orders read 770 of 773; 27 places
 
 ## Held by the owner
 
