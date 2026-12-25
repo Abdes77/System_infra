@@ -73,9 +73,22 @@ Open on part 1:
   `failed`: for TINB4, which owns `inbox/send/job.ts`.
 - The request path per stage (public booking page, chat widget, portal, API keys) was not
   audited: who may still cause a job from outside in a shut account.
-- docs/ARCHITECTURE.md does not yet describe the rule.
 
-## 2. G1, G2, G3 (review G, `autobuild/reviews/chain-f/G-concurrency.md`): not started
+## 1b. The trap in four more places (25 December 2026, second order)
+
+- `packages/server/test/workflows/steps.test.ts` after the step repair: 16 passed (the green run
+  of the trap test).
+- `workflows.escalate` (`packages/server/src/jobs/workflows-escalate.ts`): real, repaired, the
+  stage is asked before the feature. Red run: `expected undefined to deeply equal
+  { again: { afterSeconds: 3600 } }` (`packages/server/test/workflows/approvals.test.ts`, the
+  describe "workflows.escalate in a read-only tenant whose billing policy took the feature").
+- `workflows-trigger.ts`, `webhooks-deliver.ts`, `knowledge/extract.ts`: read, not the trap;
+  the reasons are in docs/DECISIONS.md.
+- The list of names stays; the reason is in docs/DECISIONS.md.
+- G1, G2, G3, G5, G6 are built on the branch `claude/chain-f-repairs-10`, from this branch's
+  head; see `autobuild/handoff/chain-f-repairs-10.md` there.
+
+## 2. G1, G2, G3 (review G, `autobuild/reviews/chain-f/G-concurrency.md`): on `claude/chain-f-repairs-10`
 
 Plan, as ordered (one "failed for good" hook in `runJob`, a daily pass, the runbook made true):
 
@@ -95,7 +108,7 @@ Plan, as ordered (one "failed for good" hook in `runJob`, a daily pass, the runb
   `formula.reconcile` queues a `filling` field again whose job is gone or failed for good.
 - `docs/RUNBOOK.md:1508` ("A `workflows.step` job never ends there") is then true.
 
-## 3. G5, G6: not started
+## 3. G5, G6: on `claude/chain-f-repairs-10`
 
 - G5: `runSchedules` claims before it reads the tenants (`packages/jobs/src/schedules.ts`);
   reading every tenant on each 10 s poll is too dear, so first ask whether anything is due

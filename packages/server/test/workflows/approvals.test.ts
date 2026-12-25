@@ -706,6 +706,39 @@ describe('workflows.escalate in a tenant that cannot write (T08ES15)', () => {
   }, 30_000);
 });
 
+describe('workflows.escalate in a read-only tenant whose billing policy took the feature', () => {
+  it('comes back in an hour and escalates once the company pays: the escalation is not lost', async () => {
+    const d = await deal('Escalate policy');
+    const runId = await start(W.esc, d.id);
+    await runJobs();
+    const { approval } = await state(runId);
+    const real = runtimeReader();
+    // In `restricted` a policy's `readonly_features` removes features from the state the job reads.
+    setStepRuntime({
+      async get(tenantId) {
+        const s = await real.get(tenantId);
+        return (
+          s && {
+            ...s,
+            billing: { ...s.billing, stage: 'restricted' },
+            features: s.features.filter((key) => !key.startsWith('workflows.')),
+          }
+        );
+      },
+    });
+    try {
+      expect(
+        await callHandler(WORKFLOWS_ESCALATE_JOB, approval.escalate_outbox_id as string),
+      ).toEqual({ again: { afterSeconds: 3600 } });
+    } finally {
+      setStepRuntime(runtimeReader());
+    }
+    expect((await state(runId)).approval).toMatchObject({ state: 'open', escalated_at: null });
+    await callHandler(WORKFLOWS_ESCALATE_JOB, approval.escalate_outbox_id as string);
+    expect((await state(runId)).approval.escalated_at).not.toBeNull();
+  }, 30_000);
+});
+
 describe('cancelRun', () => {
   it('a cancelled run cancels its task, its escalation and its notifications', async () => {
     const d = await deal('Cancel');
