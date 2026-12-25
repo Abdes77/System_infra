@@ -3,6 +3,7 @@
 // stored time back, read an event) as the migrator. The database is shared by all test files, so a
 // case never uses a fixed id of a platform: `externalId()` stands for the number an attack case names.
 import { randomInt } from 'node:crypto';
+import type { AdsPlatform } from '@erp/ads';
 import {
   type Actor,
   type AdsRouteKind,
@@ -17,7 +18,6 @@ import {
   type AdsAccountRow,
   readAccount,
 } from '../../src/advertising/accounts/rows.ts';
-import type { AdsPlatform } from '../../src/advertising/wire.ts';
 import { inTx, tenant as newTenant, purgeAll as purgeTenants } from './limits/setup.ts';
 
 export { audits, inTx, NOBODY, putBudget, refusal } from './limits/setup.ts';

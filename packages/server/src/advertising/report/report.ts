@@ -8,6 +8,8 @@
 // Two currencies are never added: a platform with accounts in two has two rows with the same `key`, so
 // a row is named by `key` and `currency` together. `convertedTotal` adds the days of a report with the
 // frozen rates of their months, or not at all.
+
+import type { AdsPlatform } from '@erp/ads';
 import type { schemas } from '@erp/api-contract';
 import type { TenantDb } from '@erp/db';
 import { convertAmount } from '@erp/money';
@@ -15,7 +17,6 @@ import type { AdsAccountRow } from '../accounts/rows.ts';
 import { adsNow, localDayOf, monthOf } from '../core/clock.ts';
 import { fundsPort } from '../funds-port.ts';
 import { rateOrNull } from '../limits/money.ts';
-import type { AdsPlatform } from '../wire.ts';
 import {
   type AccountDay,
   accountDayKey,

@@ -1,6 +1,8 @@
 // The only way the row of a managed account appears (Q41.1122): an account that was opened below our
 // own manager account for this tenant. It is written in a change of its own and not in the caller's,
 // because its route is claimed before the commit and given back when that fails (`withRoute`).
+
+import type { AdsPlatform } from '@erp/ads';
 import {
   type Actor,
   ADS_PLATFORM_KEYS,
@@ -12,7 +14,6 @@ import { newId } from '@erp/db/id';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { lockSettings } from '../core/settings.ts';
 import { budgetRow } from '../limits/share.ts';
-import type { AdsPlatform } from '../wire.ts';
 import { accountEvent, needsExternalId } from './life.ts';
 import { checkAccountId, routeText, withRoute } from './routes.ts';
 import {
