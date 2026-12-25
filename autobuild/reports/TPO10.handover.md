@@ -2,8 +2,8 @@
 
 Chain session: `session_016RdqYhGuzd8qWTWriut11c`. Rules: `autobuild/CHAIN_F.md` on `claude/compassionate-lovelace-r7jxjf`.
 
-**Done and reviewed (7 of 17):** S01a, S01b, S02, S03, S04, S05, S07. Everything else is in `autobuild/state.json`.
-**Next:** TPO10S07b (new: repairs of the sending; Opus, high), then S08, S08b (new: the account guard), S09 to S15.
+**Done and reviewed (8 of 17):** S01a, S01b, S02, S03, S04, S05, S07, S07b. Everything else is in `autobuild/state.json`.
+**Next:** TPO10S08 (repairs from the second reading of Instagram, look, change, delete; Opus, high; not begun), then S08b (the account guard), S09 to S15.
 **To go on:** same session: `node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`. Another session: `node autobuild/ab.mjs takeover --lean` first. If a step was running when the account stopped, its unfinished work is in the working tree of that container only; `start` issues the step again.
 
 **Merged:** TPO9's finished head 31a198e21, which holds main fccd63fb6, with TPO9's archive as it is.
@@ -14,4 +14,4 @@ Chain session: `session_016RdqYhGuzd8qWTWriut11c`. Rules: `autobuild/CHAIN_F.md`
 - Every step protects `autobuild/steps/tpo10-checks.mjs`, and a gate issues the next step at once. To change a later brief: `pause`, then the last gate of the step, then edit, `replan`, commit, `resume`.
 - One full `pnpm verify` takes 40 to 45 minutes here; plan a build step with its review at about 75 minutes.
 - S08b is reviewed on Fable at high (tenant isolation) while the account's weekly Fable usage is under 70 %; else on Opus at high, with a line in `autobuild/FABLE_OWED.md`.
-- The briefs of S07b to S15 were read several times against the code and Meta's pages (`autobuild/PLAN_REVIEW.md`, the later sections). The most important live question is `ig_publish_twice`.
+- The briefs of S08 to S15 were read several times against the code and Meta's pages (`autobuild/PLAN_REVIEW.md`, the later sections). The most important live question is `ig_publish_twice`.

@@ -151,3 +151,10 @@ Meta's pages for S07 and S08 were opened again and eight ways to lose a post wer
 | 100/33 at a second `media_publish`, after a person sent again: 65 of 20,000 simulated sendings stood twice, 0 when it is `unclear` (whether Meta answers so is on the live list) | S07b, rule 8, at both networks; S14: a history and a planted fault |
 | TPO9S11: `fields.read` has the account | S11: its order of rows; S12: the line for TPO9 is gone; S14: `fieldsSaid`, and optional cases must be there |
 | A Reel's upload that never completes: the wire cannot count | S07b: a line `For TPO2:` |
+
+| Second reading of S07: seven findings, each proved again on the committed code | S08 stays one step: a named group of four repairs; four lines for TPO2 |
+| A refused question after a lost sending ended a public post as `refused`: 944 (Instagram) and 1,313 (Facebook Reel) of 20,000 simulated histories doubled after `renew`, 0 on a prototype | S08, both networks; S14: a history and a planted fault |
+| `quota` against five retries in 6 hours: no wait of the wire can span 24 hours | S08: a line for TPO2, `errors.ts` keeps its table |
+| 2207042 as the state of a container: waiting never revives it | S08: made anew once, then the limit says `later` |
+| An id beside `success: false` was believed by every reader, not only Instagram's | S08: `readAnswer` |
+| The lock per Page for the field list is built by TADI | S12, `For TPO6:` |
