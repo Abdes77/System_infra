@@ -429,6 +429,26 @@ describe('the show tools and open_page', () => {
     expect(run.shown).toHaveLength(2);
   });
 
+  it('keep to six when calls run beside each other, and for a registered tool too', async () => {
+    const id = noteIds[0] as string;
+    const part = { kind: 'record' as const, typeId: NOTE, id };
+    const own = registerTool({
+      answer: async () => ({ output: { shown: true }, outcome: 'shown', part, grounds: [] }),
+    });
+    const run = newRun();
+    const call = caller(withTools(reader), run);
+    const outputs = await Promise.all(
+      Array.from({ length: MAX_DISPLAY_PARTS + 2 }, () =>
+        call('show_record', { typeId: NOTE, id }),
+      ),
+    );
+    const refused = outputs.filter((output) => code(output) === 'too_many_parts');
+    expect(refused).toHaveLength(2);
+    expect(run.shown).toHaveLength(MAX_DISPLAY_PARTS);
+    expect(code(await call(own))).toBe('too_many_parts');
+    expect(run.shown).toHaveLength(MAX_DISPLAY_PARTS);
+  });
+
   it('open_page: an own page; one of another role and an unknown one answer alike', async () => {
     const run = newRun();
     const call = caller(reader, run);

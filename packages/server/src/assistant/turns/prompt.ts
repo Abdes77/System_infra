@@ -25,7 +25,7 @@ const RULES = [
   // Refusals.
   'When a tool answers with an error, say what you could not see or do, and do not guess what is there. When something may not be seen, say so.',
   'What the show tools and open_page show stands after your text, in the order you called them: do not repeat it in words. Show something only when it helps.',
-  'Each message of the user begins with <now>, the date and the time zone of the user, and ends with <place>, the ids of what the user has open; both are written by the server. "This record" or "this page" means the ids in the last <place>; when it is empty, nothing is known of it.',
+  'The last message of the user begins with <now>, the date and the time zone of the user, and ends with <place>, the ids of what the user has open; both are written by the server. "This record" or "this page" means the ids in that last <place>; when it is empty, nothing is known of it.',
   'Answer briefly and in the language of the user.',
 ];
 

@@ -20,6 +20,7 @@ import {
   checkDisplayCall,
   DISPLAY_TOOLS,
   failure,
+  MAX_DISPLAY_PARTS,
   storeFailure,
 } from '../../ai/parts.ts';
 import { neutral } from '../../knowledge/model.ts';
@@ -331,6 +332,11 @@ function settled(run: ToolRun, step: Step, given: ToolAnswer): ToolAnswer {
   }
   // A refusal gives no data and shows nothing.
   if (isError) return { output, outcome: rest.outcome, isError };
+  // Counted again here, where nothing is waited for before the part is kept: calls that ran beside
+  // each other all began with the same count, and a registered tool asks nobody.
+  if (part && part.kind !== 'page' && componentsOf(run) >= MAX_DISPLAY_PARTS) {
+    return refusal('too_many_parts', `at most ${MAX_DISPLAY_PARTS} parts per answer`);
+  }
   const grounds = rest.grounds ?? 'overflow';
   // Confirm checks the grounds again; past their bound they cannot be checked (`pastBound`).
   const fits = grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));

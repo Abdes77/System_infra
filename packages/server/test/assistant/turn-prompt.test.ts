@@ -188,6 +188,7 @@ describe('the system text', () => {
       /Never say that something was saved/,
       /may not be seen, say so/,
       /briefly and in the language of the user/,
+      /The last message of the user begins with <now>/,
     ]) {
       expect(before).toMatch(rule);
     }
