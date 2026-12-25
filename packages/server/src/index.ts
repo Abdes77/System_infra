@@ -1,5 +1,25 @@
 import type { stripeClient } from './billing/index.ts';
 
+/** The one table of digits, for the staff server, which does not import `@erp/money` itself. */
+export { currencyDigits } from '@erp/money';
+export { type PlatformLink, platformLink } from './advertising/managed/links.ts';
+export {
+  DETAIL_MEMBERS,
+  type DetailMember,
+  REQUIRED_MEMBERS,
+} from './advertising/managed/members.ts';
+export { REQUEST_REASONS, type RequestReason } from './advertising/managed/reasons.ts';
+export { REQUEST_STATES, type RequestState } from './advertising/managed/request.ts';
+export { MANAGED_PLATFORMS, type ManagedPlatform } from './advertising/managed/rules.ts';
+export {
+  type ManagedSettings,
+  type SettingKey,
+  settingOf,
+  settingSchemas,
+} from './advertising/managed/settings.ts';
+export { type AdsTaskCode, TASKS, taskRule, taskText } from './advertising/managed/tasks.ts';
+export { managedText } from './advertising/managed/text.ts';
+export { trades } from './advertising/managed/trades.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,

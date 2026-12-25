@@ -20,7 +20,7 @@
     "close_by_hand": "This account must be closed by hand, because the platform lets us do it in no other way or did not accept our closing. Open it at the platform, make sure that no campaign runs, and close it. Where it cannot be closed, take our way to pay out of it. Then end this task. An account that stays open can spend our money.",
     "details_changed": "This customer changed their business data after an account was made. The account keeps what we sent then. Compare the two and correct at the platform what it lets you correct, then end this task.",
     "compare_invoices": "The platform's invoice for last month is due to be checked, and we cannot read it by ourselves. Get it from the platform and enter its lines. We then compare each line with the spending we booked. End this task when all lines are in.",
-    "invoice_mismatch": "An invoice does not agree with what we have booked for this customer. Compare the two, find the difference and correct it in the customer's advertising money, then end this task. Nothing was corrected by itself.",
+    "invoice_mismatch": "An invoice does not agree with what the platform's figures or our own books say for this account. Compare the invoice with the line that was entered, and correct the line when they differ. Then look on the invoice for a country fee, which some platforms add for certain countries, and enter it with the line. Fee and tax are our cost: never book the difference to the customer. End this task when the line fits or when you know where the difference comes from. Nothing was corrected by itself.",
     "paid_without_money": "An invoice of this customer is marked as paid, but no payment stands behind it, so nothing was added to the customer's advertising money. Look at the invoice at Stripe, find out who marked it and whether the money came another way, then end this task.",
     "refund_failed": "Money that we paid back to this customer did not arrive and came back to us. It is not sent again by itself. Look at the refund at Stripe, agree with the customer on another way, then end this task.",
     "dispute": "The customer's bank wants a payment for advertising back, and the customer's advertising is stopping because of it. Open the dispute at Stripe and answer it before its last day, or we lose the money. Then end this task.",
@@ -42,5 +42,237 @@
     "not_possible": "We cannot advertise for your business on this platform. You need not do anything, and other platforms are not affected. If you have a question, please write to us.",
     "platform_not_possible": "We cannot open an advertising account for you here at the moment. You need not do anything: we look at what is possible and will come back to you. If you have a question, please write to us.",
     "alarm": "The advertising server raised the alarm \"{alarm}\": something did not go as planned and does not settle itself. Look at the log of this alarm and at the customer's account, settle the cause, then end this task. If it goes on, the alarm makes a new task."
+  },
+  "platform": {
+    "google": "Google Ads",
+    "meta": "Meta (Facebook and Instagram)",
+    "microsoft": "Microsoft Advertising",
+    "tiktok": "TikTok",
+    "linkedin": "LinkedIn"
+  },
+  "member": {
+    "legal_name": "Name of the business",
+    "country": "Country",
+    "street": "Street and number",
+    "city": "City",
+    "region": "State or region",
+    "postal_code": "Postal code",
+    "phone": "Phone number",
+    "website_url": "Website",
+    "time_zone": "Time zone",
+    "trade": "Trade"
+  },
+  "source": {
+    "tenant": "Entered by the customer",
+    "staff": "Entered by our staff",
+    "entity": "From the company details",
+    "stripe": "From the payment details",
+    "knowledge": "From the website that is connected"
+  },
+  "account_state": {
+    "none": "No account was asked for",
+    "waiting": "Waiting",
+    "ready": "Ready to be opened",
+    "sending": "Being opened now",
+    "unknown": "In doubt: we asked for the account and do not know whether it exists",
+    "made": "Made, and not usable yet",
+    "open": "Open",
+    "refused": "Not opened: it was refused or given up",
+    "leaving": "Being closed",
+    "left": "Ended",
+    "closed": "Closed by us, and still watched"
+  },
+  "reason": {
+    "not_started": "The customer has not started advertising, or has not accepted the terms.",
+    "stopped": "Advertising is stopped, so no account is opened.",
+    "shut": "Opening accounts is switched off for this platform or for this customer.",
+    "details": "Facts about the business are missing that the platform asks for.",
+    "trade_check": "Staff have to look at the customer's trade first.",
+    "trade_value": "TikTok's number for the customer's trade is not set.",
+    "identity": "The customer's page is not chosen, or we may not advertise with it yet.",
+    "funds": "No money for advertising has been received yet.",
+    "manager": "Our manager account at the platform is not connected, has to sign in again or lacks a right.",
+    "old_account": "An earlier account of this customer at the platform is not closed yet.",
+    "billing": "The platform wants a way to pay before it makes the account.",
+    "mistake": "The platform did not accept what we sent.",
+    "unclear": "Nobody knows for certain which account belongs to this request.",
+    "by_hand": "Staff make this account by hand.",
+    "quota": "The platform's limit for new accounts is reached. We try again after 24 hours.",
+    "slot": "No place is free. The account is opened when it is this customer's turn."
+  },
+  "pause": {
+    "stopped": "Advertising was stopped.",
+    "limit": "The amount for this month is used up.",
+    "total": "The amount for the whole plan is used up.",
+    "funds": "The money that the customer paid in for advertising is used up.",
+    "blind": "We cannot see what the account spends, so nothing runs until we can.",
+    "changed_outside": "Something was changed at the platform, and not by us.",
+    "staff": "Our staff stopped it.",
+    "tenant": "The customer stopped it.",
+    "platform": "The platform stopped it.",
+    "portfolio": "The account is paid from a payment portfolio, so it could spend more than we put into it.",
+    "page_access": "We may not use the customer's page any more, or nothing proves that it is theirs.",
+    "unpaid": "The customer's plan is not paid.",
+    "module_off": "The customer's plan does not contain advertising any more.",
+    "plan_over": "The last day of the advertising plan is over.",
+    "unknown": "The account is paused, and we do not know why. Look at it at the platform."
+  },
+  "pause_ends": {
+    "money_received": "It goes on when the customer's money has arrived.",
+    "next_month": "It goes on when the next month begins.",
+    "staff": "Our staff have to end it.",
+    "tenant": "The customer has to end it.",
+    "by_itself": "It ends by itself when its cause is gone.",
+    "unknown": "We do not know what ends it."
+  },
+  "protection": {
+    "limit_and_guard": "The platform holds a limit, and we watch the spending as well.",
+    "guard": "We watch the spending; the platform holds no limit.",
+    "unknown": "We do not know how well this account is protected."
+  },
+  "who": {
+    "staff": "Our staff",
+    "tenant": "The customer"
+  },
+  "made_how": {
+    "api": "Made by our server",
+    "hand": "Made by hand"
+  },
+  "task_state": {
+    "open": "Open",
+    "done": "Done"
+  },
+  "page_state": {
+    "none": "Not asked yet",
+    "asked": "Asked: the customer has to agree",
+    "granted": "We may advertise with it"
+  },
+  "page_proof": {
+    "signed_in": "The customer signed in, and the platform lists it as theirs.",
+    "staff": "Our staff checked that it belongs to the customer."
+  },
+  "answer": {
+    "done": "Done",
+    "allow": "Allow",
+    "refuse": "Refuse",
+    "again": "Try again",
+    "give_up": "Give up"
+  },
+  "close_by_hand": {
+    "spending": "Money was spent after the account was closed.",
+    "unread": "We cannot read what happens in the account."
+  },
+  "deposit_cause": {
+    "top_up": "Money put in for the next days",
+    "lower": "Money brought back, because less may be spent",
+    "idle": "Money brought back, because nothing runs",
+    "stopped": "Money brought back, because advertising is stopped",
+    "leaving": "Money brought back, because the account is being closed",
+    "staff": "Money brought back, because our staff asked for it",
+    "outside": "Found in the platform's list; none of our deposits explains it",
+    "loss": "Written off, or a write-off taken back"
+  },
+  "deposit_state": {
+    "ready": "Waiting to be sent",
+    "sending": "Being sent now",
+    "unknown": "In doubt: nobody knows yet whether the money arrived",
+    "done": "Done",
+    "failed": "Not done"
+  },
+  "deposit_failed": {
+    "answer": "The platform refused it.",
+    "silence": "The platform's list does not have it, and the balance does not show it.",
+    "staff": "Our staff looked and found that it did not take place."
+  },
+  "deposit_waits": {
+    "unknown": "Look for the transfer in the transactions of our Business Center, then settle this deposit. Do not send the money again by hand.",
+    "no_transfer": "The platform does not say that this is a transfer. Look at it in the transactions of our Business Center, then settle it: as done if it moved money, as failed if it did not."
+  },
+  "money": {
+    "left_at_most": "At most this much is left in the account. Tax that the platform took may still be in this number, so do not pay out by it."
+  },
+  "invoice_verdict": {
+    "not_compared": "Not compared yet",
+    "fits": "The line fits",
+    "differs": "The line does not fit"
+  },
+  "invoice_why": {
+    "currency": "The line has another currency than the account.",
+    "not_counted": "The platform's figures for this month are not known, so there is nothing to compare with.",
+    "incomplete": "The platform's figures for this month are not complete yet.",
+    "more": "The invoice asks for more than the platform's figures say was spent.",
+    "less": "The invoice asks for less than the platform's figures say was spent.",
+    "surcharge_unexpected": "The invoice names a country fee that we did not expect, or another amount than we expected.",
+    "surcharge_unknown": "The invoice names a country fee, and we do not know what to expect.",
+    "surcharge_unsure": "A country fee may be in the amount. Look for it on the invoice and enter it.",
+    "ledger": "What we booked for the customer differs from the platform's figures.",
+    "not_booked": "We do not know what was booked for the customer in this month.",
+    "tax_unusual": "Nobody has accepted this rate of tax for the account yet."
+  },
+  "invoice_missing": "This account spent money in this month, and no line of an invoice was entered for it.",
+  "error": {
+    "auth": "Our sign-in at the platform is not valid any more.",
+    "permission": "We are signed in, but not allowed to do this.",
+    "rate": "We asked the platform too often in a short time.",
+    "quota": "A limit of the platform is reached.",
+    "policy": "The platform's advertising rules forbid it.",
+    "billing": "There is no way to pay, or the platform holds the account until it is paid.",
+    "invalid": "The platform did not accept what we sent.",
+    "notFound": "The platform does not find it.",
+    "conflict": "It exists already, or it was changed in the meantime.",
+    "transient": "The platform had a fault of its own. It may work later.",
+    "unknown": "The platform gave an error that we do not know."
+  },
+  "setting": {
+    "opening": "Platforms where accounts may be opened",
+    "slots": "Places for accounts",
+    "deposits": "Money may be moved to accounts at TikTok",
+    "heldTrades": "Trades that staff look at first",
+    "tiktokTrades": "TikTok's numbers for our trades",
+    "ourAddress": "Our own address, for Microsoft",
+    "centerCurrency": "Currency of our Business Center at TikTok",
+    "leaveAfterDays": "Days after a stop until accounts are closed",
+    "ourLegalName": "Our legal name, as the one who pays for advertisements"
+  },
+  "setting_state": {
+    "set": "Set",
+    "unset": "Not set: the default holds",
+    "unreadable": "What is stored cannot be used, so the careful default holds. Set it again."
+  },
+  "refusal": {
+    "no_right": "Your role does not allow this.",
+    "in_doubt": "Nobody knows yet what happened to the last try. Do not try again: we go on looking.",
+    "under_way": "This is being done at the moment.",
+    "done": "This is done already.",
+    "not_found": "This was not found for this customer.",
+    "changed": "This was changed in the meantime. Look at the present state first.",
+    "ends_by_itself": "This task ends by itself when its cause is gone.",
+    "for_customer": "Only the customer can do this. The task ends by itself.",
+    "settle_deposit": "This task ends when the deposit is settled.",
+    "write_off": "This task ends when the loss is written off.",
+    "nothing_to_check": "The customer has named nothing that could be checked now.",
+    "unknown_task": "This version does not know this kind of task. Load the page again, or ask the developers.",
+    "no_account": "There is no account for this.",
+    "account_exists": "There is an account already.",
+    "not_under_manager": "Our manager account at the platform does not have an account with this number.",
+    "name_mismatch": "The name of the account does not end with the marker of this request. Give it exactly the name that is shown, then enter it again.",
+    "currency_mismatch": "The account has another currency than this customer needs.",
+    "account_in_use": "This cannot be used for this customer.",
+    "barred": "Staff closed or gave up this account. Ask for it again to go on.",
+    "use_force": "The normal way cannot end this, because nobody knows whether an account exists. Close it by force.",
+    "close_sent": "The closing has been sent to the platform and cannot be taken back.",
+    "closed": "This account is closed.",
+    "opening": "An account is being opened at the moment.",
+    "money_out": "Money may still be in an account of this customer.",
+    "account_open": "An account of this customer is still open.",
+    "keys_missing": "The customer does not have the features that this needs.",
+    "campaigns_left": "Campaigns are still running, or nobody knows whether they are.",
+    "no_invoice_comparison": "No money may go into managed accounts, because the platforms' invoices are not compared with our books yet.",
+    "too_much": "This is more than is allowed.",
+    "too_early": "The figures do not prove this yet. Try again later.",
+    "twin_open": "Another movement of the same amount is open, and nobody can tell the two apart. Settle that one first.",
+    "not_open": "This is not open any more.",
+    "nothing_there": "There is nothing that could be moved or written off.",
+    "not_known": "The figures for this are not known yet."
   }
 }

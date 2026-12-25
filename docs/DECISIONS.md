@@ -12211,3 +12211,12 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS05e: a deletion stops at every deposit that is not `failed` by `answer`, so also at `done`, `silence` and `staff`, and at every balance that is not known to be 0, a null one included: it fails closed, nothing writes a deposit before TADMS23b, and only `answer` is a certain no (Q41.1242).
 - TADMS05e: the money is asked for in the phase `check` and again in `objects`, before the first removal; an automatic deletion waits a day in either phase with `progress.waitsFor` `ads_money`, one by staff ends `failed` `ads_money`.
 - TADMS05e: `manifest.json` of an export names the columns left out (`leftOut`: table, column, reason code); the format stays 2, because a member was only added.
+- TADMS26a: `accountDetail` is the whole answer of `accounts.get` for one customer, with one `accountEntry` per platform; `depositList` is the whole answer of `deposits.list`, because received and free money belong to the customer.
+- TADMS26a: every code has its text in a member `<member>Text`, null together with it, and every shape refuses a row where the two do not fit, an amount has no currency, or `mayAct` and `whyNot` contradict each other.
+- TADMS26a: a deposit in doubt has `mayAct` false (`in_doubt`) and its own action `settle`, because settling is what staff do with a doubt.
+- TADMS26a: an account's `protection` is optional, its kind is our closed list (`limit_and_guard`, `guard`, `unknown`) and its reason a code with a text; no value is computed.
+- TADMS26a: links to the platforms are only addresses that a page of the platform names, without the id of an account; LinkedIn has none for giving or giving up a right on a page, `verification` and `tiktok_link` have none because the platform sends the customer its own.
+- TADMS26a: `needMinor` of `center_empty` is null while `centerCurrency` is not set, because the number means nothing without its currency.
+- TADMS26a (review): a task about the money at one account (`deposit_unclear`, `deposit_loss`, `deposit_small`, `deposit_stuck`, `portfolio`) shows an account only when its params name it, because the request may be of a later account.
+- TADMS26a (review): the schema refuses an invoice line that "fits" without known figures, and figures of another currency than the line's; in that case they are null.
+- TADMS26a (review): `waitsForText`, `madeHowText`, `forText`, `stateText` of a task, and `mayFrom` of `settle` and `writeOff` were added before anything used the shapes.

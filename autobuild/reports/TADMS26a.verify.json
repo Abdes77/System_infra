@@ -1,0 +1,23 @@
+{
+ "step": "TADMS26a",
+ "at": "2026-12-25T13:22:10.461Z",
+ "exit": 0,
+ "seconds": 2955,
+ "files": 2556,
+ "tests": 112629,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "6f4af41d24f195692e0d6645d54c28c06fb4eb2a6679091e6f709c5bb82eb12b",
+ "code": {
+  "packages/api-contract-admin/src/advertising/managed.ts": "5333b9b18651bd500a3c27587b1d6f55260a1bbaf34b336516183bcfe4e2ee0d",
+  "packages/api-contract-admin/src/index.ts": "43d3547b80f3cfb4a1513a87a2a8d27cf6355fe5e6ad4175e459f62630c438a1",
+  "packages/api-contract-admin/test/advertising-managed.test.ts": "f00510b86e00294d0fefec5485c1eb804953ea856b954911bf3bde583db2b237",
+  "packages/server-admin/src/advertising/views.ts": "3c36936a639a3092c40972511f902f662c4c0ecea580123086dc337f57c1ba5b",
+  "packages/server-admin/test/advertising/views.test.ts": "da75a3f2c452b33d407734dd26a32bbba174a9986d7d055aaacda9dd6ccd8014",
+  "packages/server/src/advertising/managed/links.ts": "68fbc460cb5765a27087b699f055e84a5879b67a03ed477e6227c697cad1197e",
+  "packages/server/src/advertising/managed/locales/en.json": "67cb24a9667b00169bb327941f7f1cc327e683316c30773828494027b92062dc",
+  "packages/server/src/advertising/managed/settings.ts": "769b90c653ad090b7f3fb8dbeea7aa95715845e6d88af5825b7f8c949837640c",
+  "packages/server/src/index.ts": "908542c68e55abf73f19e3dca0229f378bc68529f1efe19c49833652e281a715",
+  "packages/server/test/advertising/managed/links.test.ts": "9403b05f43a0aa4ad6610ce655d8369d067b69c981e7aecaf4e4c2c3b5ff588a"
+ }
+}

@@ -114,14 +114,23 @@ const readers: { [K in SettingKey]: Reader<K> } = {
   ourLegalName: (value) => value ?? null,
 };
 
+/** The setting as it holds, from what is stored; null: nothing is. `valid`: it has the wanted form. */
+export function settingOf<K extends SettingKey>(
+  key: K,
+  stored: unknown,
+): { value: ManagedSettings[K]; valid: boolean } {
+  const read = readers[key] as Reader<K>;
+  if (stored === null) return { value: read(undefined, null), valid: true };
+  const parsed = settingSchemas[key].safeParse(stored);
+  const value = (parsed.success ? parsed.data : undefined) as Parameters<Reader<K>>[0];
+  return { value: read(value, stored), valid: parsed.success };
+}
+
 export async function managedSetting<K extends SettingKey>(
   key: K,
   api: Pick<PlatformApi, 'ads_managed_setting'> = platformApi(),
 ): Promise<ManagedSettings[K]> {
-  const stored: unknown = await api.ads_managed_setting(key);
-  const read = readers[key] as Reader<K>;
-  if (stored === null) return read(undefined, null);
-  const parsed = settingSchemas[key].safeParse(stored);
-  if (!parsed.success) console.warn('ads.managed_setting_invalid', { key });
-  return read((parsed.success ? parsed.data : undefined) as Parameters<Reader<K>>[0], stored);
+  const { value, valid } = settingOf(key, await api.ads_managed_setting(key));
+  if (!valid) console.warn('ads.managed_setting_invalid', { key });
+  return value;
 }
