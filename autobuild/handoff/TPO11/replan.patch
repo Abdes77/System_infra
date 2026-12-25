@@ -1,0 +1,1580 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index 0d00a8116..8d89234fc 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -18,12 +18,12 @@
+ | A10 | A 401 can mean a missing right | Yes, for a post, by the message of the older page |
+ | A11 | One closed organisation blocks the others | Yes: `blocked` `not_available` with the number as its name; a 5xx for one id stays `unclear` |
+ | A12 | One old post spoils every look | Yes: the three states of the older page are named, `ARCHIVED` as not known; an unknown state or id makes a page `unclear` only when it is young or has no time |
+-| A13 | Title and alternative text in the rule file | Yes: the wrong sentence in S05 corrected; `For TPO9:` with 399 and 4,085. `packages/posts` stays protected: TPO9 changes it, or TPO1 when TPO9 is closed, before posting is switched on |
++| A13 | Title and alternative text in the rule file | Yes: the wrong sentence in S05 corrected; `For TPO9:` with 399 and 4,085. `packages/posts` stays protected: done by TPO9S09d (399 and 4,085) |
+ | A14, D13 | A test cannot resolve an import | Yes: relative paths in S02a and S11, a rule in the common file; the condition for moving the file later goes into `docs/DECISIONS.md` |
+ | D2 | `docs` counts lines that `main` changed | Yes: the base is the commit the step began at (`state.json`); `main` is merged between two steps only |
+ | D3, C9 | The contract's faults do not fit the small LinkedIn; missing files in "Read" | Yes: the front counts the wire's calls and keeps the faults; the `sign_in` case of videos is left out by name with a case of our own; the files are listed. Checked in `contract.ts` (`faultBefore`) and `network.ts` (`handle`) |
+ | D4 | Judges a builder can edit | Yes, as listed |
+-| D5 | The full verify rests on a sentence | Yes: mode `verified` reads the log (its start is in it), asks for all four phases, exit 0 and the report's line, and compares the start with the changed files. After a review that changed code or tests, also in our own packages, it asks for a second log and for the line in the review's report. The form "red only on …" that stood here first is gone |
++| D5 | The full verify rests on a sentence | Yes: mode `verified` reads the log (its start is in it), asks for all four phases, exit 0 and the report's line, and compares the start with the changed files. After a review that changed code or tests, also in our own packages, it asks for a second log and for the line in the review's report. The form "red only on …" that stood here first is gone. Since V1 only for TPO11S02a and TPO11S13 |
+ | D6 | 100 % without trying a missing id | Yes: an empty `needs` fails but for the four keys |
+ | D7 | The record of the KPI is never checked | Yes, in `docs` |
+ | D8 | The research page is nobody's | Yes: owned by S03 to S10, `judged` in their gates and in S13 |
+@@ -35,11 +35,11 @@
+ | C1, C2 | S05, S09 on Opus | Yes: Sonnet, medium. The one decision left in the `little` format, what an address is, is settled in S05: a doubt ends as an escaped sign, never as a hashtag |
+ | C4 | A false sentence on `part_finish` | Yes: only a part carries no token; start, finish and state answer 401 with `sign_in` |
+ | C5 | The judge is invented again | Yes: commit c0ec6800d of `claude/final-build-tpo10` as the exemplar (S02a, S02b), with what differs and what its review found; reachable with `git show` after `git fetch origin claude/final-build-tpo10` |
+-| C6 | Twelve full verifies | **Refused.** It was applied first (S02a, S10, S13 and the closing) and taken back at the replan: `CLAUDE.md` and `autobuild/COORDINATION.md` section 7 ask for one full run in every build step, and no track can waive that; TPO9's precedent is no ground. The cost is met by fewer, whole steps instead |
+-| C7 | The verify starts too early, wrong time | Yes: after every other command of the gate, in each step; about 2,600 s |
++| C6 | Twelve full verifies | **Refused.** It was applied first (S02a, S10, S13 and the closing) and taken back at the replan: `CLAUDE.md` and `autobuild/COORDINATION.md` section 7 ask for one full run in every build step, and no track can waive that; TPO9's precedent is no ground. The cost is met by fewer, whole steps instead. **Superseded in part by V1:** still one full verify for every step, but GitHub runs it |
++| C7 | The verify starts too early, wrong time | Yes: after every other command of the gate, in each step; about 2,600 s, measured later at about 70 minutes. Since V1 only in S13 |
+ | C8 | S12 waits for the live tool | Yes: S12a and S11 depend on S10, S12 comes first |
+ | C10 | Error pages opened five times | Yes: S01a quotes them under `## Error texts`, S01b judges from there; its review still compares with the pages |
+-| C11 | Reviewers repeat the gate | Yes: once, at the end, only after a change; the full verify only when code or a test was changed, and then by the reviewer |
++| C11 | Reviewers repeat the gate | Yes: once, at the end, only after a change; the full verify only when code or a test was changed, and then by the reviewer. Since V1 the last only in S13 |
+ | C12, C13 | S07: reason and reading list | Yes. It stays on Opus: it models the caller of design section 6 |
+ | C14 | No word on Fable | Yes, below and in S10 |
+ | Z1 (second look, MUST) | `comments.answer` cannot pass the run; its rule on `actor` cannot be built | Yes, S15: the id comes from `commentUrn` alone, `needs` is `body.commentUrn` and `body.actor`; `actor` must be an organisation. Checked: LinkedIn's sample holds `commentUrn`, `id` and `object` together, and `read` in `wire.ts` gets no account |
+@@ -48,16 +48,46 @@
+ | Z4 (SHOULD) | What a comment without answers returns in the small LinkedIn | Yes, S12a: 200 with empty `elements`. Checked in `contract-beside.ts` (`answered`) |
+ | T1 (track TPO1) | One organisation in several rows, a weak role hides a strong one | Yes, S14: merged by the wire itself over all pages, for `next` is opaque and can carry what was seen. The first plan gave it twice, which `accountsFound` of the shared contract fails ("an account stands there twice"). A test over two pages in both orders |
+ | T2 (track TPO1) | One account asked for by its id | Yes: `wire.ts` offers `facts` and `readFacts`. S14 builds them on `organizationsLookup`, the 30th key `accounts.facts` (its section is written by S01b), `account_one` in the table of S03. Only LinkedIn's own entry of 404 for this number is `not_found`; missing, unreadable or a 404 to the whole request is `unclear` |
++| B1 | `accountOf` shuts out one comment under an `activity` | Yes, S14: a row of its own for one comment, with `share`, `ugcPost` and `activity` as thread. Not a comment as thread, as the finding had it: `commentOf` never gives one, so nobody writes that address |
++| B2 | The next page is counted with our 50 | Yes, S14 and S15: `countOf` in `src/read.ts`, added by S14, takes the answer's own `paging.count` from 1 to what was asked. `pageOf` of S02a stays |
++| B3 | An empty `uploadToken` is good, the run wants `unclear` | Yes, S06: not in `needs`, a test of its own |
++| B4 | The page demands `message.text` of a comment | Yes, on the page, three lines. LinkedIn's page says "required" only of a comment that is sent |
++| B5 | `needs` of the two kinds of notices | Yes, S15; an empty `action` counts as missing too, for the run puts one there |
++| B6 | A person without a name | Yes, S15: `needs` is `body.results` alone |
++| B7 | A living page told as `not_available` | Yes, S14: when an entry of `errors` can be read, written for every status, so that the 403 of `facts` is held by it too; a result beside a `statuses` other than 200 is `unclear` |
++| B8 | A 404 to the whole list reads as `gone` | Yes, S14: `readAccounts` reads with `account_one`. The table of S03 stays |
++| B9 | A 404 to a comment under an `activity` is told without a caveat | Yes, S15 and the lines for TPO6 in S10, and the same on the page. The class stays: the shared contract asks for `not_found`. An answer to a comment is looked for with `under`, not in the list of the post alone |
++| B10 | Does `names.people` carry the version header | Yes, on the page: no, as S02a builds it; the question for the live check asks the same |
++| K1 | The front hands on pages of 2 and 3 | Yes, S12a: it collects every entry and cuts LinkedIn's pages itself |
++| K2 | The case of all accounts is left out in silence | Yes, S12a: 51 accounts, named by the stage too |
++| K3, H2 | The look goes on by a fixed 50 | Yes, one repair in S07 with `countOf` of TPO11S14; tests with a `next` link and without one |
++| K4 | Which cases may be left out, and the least number | Yes: two full names; 220 cases, counted with `wireCases(...).length` at 5985e7ba2 for a wire with our members, so at least 218 |
++| K5 | A wire or stage with `#private` members | Yes, S07 (the wire) and S12a (stage and wrapper) |
++| K6 | The ids of persons and files | Yes, S12a |
++| K7 | Three sentences on the shared contract are wrong after the merge | Yes, common file and S03; they hold from the merge of 5985e7ba2 on |
++| K8 | `blocked` can carry foreign words | Yes, S14 and S10 |
++| K9 | The link of a look is never compared | Yes, S07 and S12b. Where an address in a text ends is taken from `PATH` as well as `PATH_END` of `finders.ts`: "to the next blank" alone would give `a.example/x)(see` |
++| K10 | Page two under a comment; bytes that are no notice | Yes, S15 and S12b |
++| H1 | Another page's post passes `accountOf` | Yes, S07, S10, S13 and the page, stricter than proposed: any text as `author` that is not our number is `unclear`, a person and a brand too; only a missing one changes nothing, for every sample has it and most ids come from our own 201 |
++| H3 | The live tool can leave a post in silence | Yes, S11a |
++| H4 | The model of the caller keeps two equal posts not apart | Yes, S07; S12b uses that model and does not write the rule again. The rule asks for `linkCode`, not for "a link": the type allows a link without a code, and then text and link have to be the same |
++| H5 | A public post is told as refused after an edit | Yes, S07, S12a (its failed posts have no `publishedAt`), the page with a question by hand. That a post which never stood has no `publishedAt` is not said by a page; if it has one it stays `unclear`, and a person decides |
++| H6 | The live tool on a page that is not ours | Yes, S11a and S13: `--yes=<number>` |
++| H7 | The limit of 100 calls keeps it from deleting | Yes, S11a; always in two parts, on two days, in place of a choice at the start |
++| H8 | A lost edit cannot be settled | Yes, with two changes. Checked: `PARTIAL_UPDATE` changes "only specific portions of an existing entity" and names the post in the address, so a repeat makes no second post; no page calls it idempotent. **But LinkedIn says of a failed post that an edit re-attempts publishing**: so only a post that a look called `published` is changed. And the list does tell the text (`LookPost.text`), so a change can be proven without a repeat |
++| H9 | An exception prints an upload address | Yes, S11a |
++| H10 | A file that is not in the tree | Yes, common file |
++| V1 (chain F's chain session, 25 December 2026, for TPO11; handed on by the session that runs this build) | A local full verify takes about 70 minutes: a step may be closed by GitHub's green job `verify` on its commit | Yes, from S02b to S11b: mode `closed` in the gate of the next step; S02a and S13 keep the run on this machine. The bar stays, one full green verify and one review for every step with code; it comes after the report and not before it. **That departs from the letter** of `CLAUDE.md` ("Run `pnpm verify` before you report a step") and of `autobuild/COORDINATION.md` section 7 (the builder's line `Verify: exit 0`). No line of the owner and no line in `docs/DECISIONS.md` for it was found on 25 December 2026; the session has it recorded. Two things were added to the order. The job starts only in an open pull request without a conflict with `main`, and on that day this branch had no pull request and conflicts in `docs/DECISIONS.md` and `tools/checks/layout.mjs`: so `closed` also takes the merge of `main` right after the final commit. And `.github` is protected in these steps, because its workflow is now the judge |
+ 
+ Refused as a whole: C6. Taken in another form: D1 (see A3).
+ 
+ After TPO11S01a the briefs were read against `docs/research/posting-linkedin.md`; the page won: S02a (a blank in a comment's long URN, no version header below `/v2`), S03 (413 and 415 to an upload, a 401 to a look, the reason at 403), S05 (keys of `image.status`, the token of `image.upload`), S06 (which page forbids the token), S07 (`DELETED`, the method header of a delete, the address of a `share`), S14 (inactive organisation in a batch, rights of a content administrator), S15 (header and status of a new comment, words of a comment, key of a person). After the review of TPO11S01a once more: S01b (questions on the answer to a comment, now `Confirmed: no`; the pages that differ on roles, `object` and `author`), S05 (why the post waits for its pictures), S07 (hashtags read back as templates, `author`), S14 (roles for pictures), S15 (`notificationId` tells no change apart).
+ 
+-Z1 to Z4: a second look at the corrected briefs (Opus, high), 25 December 2026.
++Z1 to Z4: a second look at the corrected briefs (Opus, high), 25 December 2026. B1 to B10: the coming briefs read against the reviewed research page, the same day; S06, S10, S14, S15 and the page changed, no brief of S02a or S02b. K1 to K10 and H1 to H10: the briefs read against TPO9's stricter contract and for wrong ends, the same day; written for the code after the merge of 5985e7ba2.
+ 
+ ## Replan of 25 December 2026
+ 
+-One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in place of 16, 13 of them with the full run.
++One full verify for each of the steps from S02a on (who runs it: V1), and fewer steps: 15 in place of 16, 13 of them with the full verify.
+ 
+ | Join | Decision |
+ | --- | --- |
+@@ -65,9 +95,11 @@ One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in
+ | S03 with S04 | Refused. One wrong cell of the table of errors doubles a public post; a step and a review have it alone. S01b, which stays as it is, judges against `TPO11S03.md` |
+ | S05 with S06 | Refused. About 600 lines, twelve keys with some forty recorded files, 2,000 hostile texts and the borders of video parts: more than one sitting on Sonnet, and Opus for both costs more than the join saves |
+ | S12a with S12b | Refused. D11 split it because it was too big, and nothing in it became smaller |
+-| S11 with S13 | Refused. A tool that posts and deletes, and the documents and acceptance of the track, are two unrelated verbs with two different reviews; and the acceptance would judge its own builder's code |
++| S11 with S13 | Refused, and S11 itself split in two since K and H (below). A tool that posts and deletes, and the documents and acceptance of the track, are two unrelated verbs with two different reviews; and the acceptance would judge its own builder's code |
+ 
+-**The full verify is run by the builder, not in a worktree during the review.** `ab.mjs` runs a gate's commands in the working tree and starts none beside a review, so no command could make sure that such a run was begun, or of which state; the rules ask for the run before a step is reported; and difference 6 of `autobuild/CHAIN_F.md` gives a full verify the container to itself, while a reviewer runs tests.
++**The full verify is run by the builder, not in a worktree during the review** (since V1 this holds for S02a and S13 alone; GitHub's machines take nothing from this container)**.** `ab.mjs` runs a gate's commands in the working tree and starts none beside a review, so no command could make sure that such a run was begun, or of which state; the rules ask for the run before a step is reported; and difference 6 of chain F gives a full verify the container to itself, while a reviewer runs tests.
++
++**S11 is S11a and S11b since the findings K and H.** With H3, H6, H7 and H9 it held the guards of a tool that posts in public and 42 questions, more than one sitting on Sonnet. S11a builds what keeps the page clean, with one post of words; S11b the forms and the questions. That makes 16 steps, 14 with a full verify: two on this machine, twelve on GitHub. S07 stays whole: it is on Opus, and what was added are rules and tests, no new file; S12a too.
+ 
+ ## Warnings of `validate` that remain
+ 
+diff --git a/autobuild/SPEC.md b/autobuild/SPEC.md
+index cd9079e31..28abbff79 100644
+--- a/autobuild/SPEC.md
++++ b/autobuild/SPEC.md
+@@ -21,7 +21,7 @@ Needs: TPO9.
+ - Staff-only code only in `server-admin` and `api-contract-admin`.
+ - Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
+ - Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
+-- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides runs one full `pnpm verify` of its work to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log; so does a review that changed code or tests. It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
++- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; every step that changes code or tests (from TPO11S02a on) besides needs one full green verify and its review. TPO11S02a and TPO11S13 run `pnpm verify` on this machine, to its end, with exit 0 and the report line `Verify: exit 0`, which the gate compares with the log. The steps between them are closed by GitHub's job `verify` on the step's final commit, merged with `main`; the gate of the next step asks for it (`tpo11-checks.mjs closed`), and TPO11S13 lists every such run with its commit. The source and the departure from the rules' letter stand in `autobuild/PLAN_REVIEW.md` (V1). It runs again at the closing after `main` is merged. `pg_ctlcluster 16 main start` before a database command.
+ 
+ ## Requirements
+ 
+@@ -79,5 +79,6 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
+ | TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
+ | TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
+ | TPO11S12b | Histories: faults, kills, refusals nobody can read | integrate | 0 doubled posts | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
+-| TPO11S11 | The live tool, written and not run | build | `tools/posts/live-linkedin.mjs` | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
+-| TPO11S13 | Documents and acceptance | accept | documents, KPI, the full verify | Sonnet, medium | Opus, high | all |
++| TPO11S11a | The live tool: nothing stays on the page | build | `tools/posts/live-linkedin.mjs`, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
++| TPO11S11b | The live tool: every form and the open questions | build | 42 questions in two parts, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
++| TPO11S13 | Documents and acceptance | accept | documents, KPI, the closing runs, the full verify | Sonnet, medium | Opus, high | all |
+diff --git a/autobuild/plan.json b/autobuild/plan.json
+index 1e3c72216..8d1ac80b1 100644
+--- a/autobuild/plan.json
++++ b/autobuild/plan.json
+@@ -264,10 +264,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S02b",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -286,6 +282,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -313,6 +310,10 @@
+         "Q58.1108"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S02b",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S03",
+           "timeout_s": 600
+@@ -332,10 +333,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S03",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -354,6 +351,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -387,6 +385,10 @@
+         "Q58.1108"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S03",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S14",
+           "timeout_s": 600
+@@ -406,10 +408,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S14",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -428,6 +426,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -459,6 +458,10 @@
+         "Q58.1103"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S14",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S05",
+           "timeout_s": 600
+@@ -478,10 +481,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S05",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -500,6 +499,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -532,6 +532,10 @@
+         "Q58.1108"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S05",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S06",
+           "timeout_s": 600
+@@ -551,10 +555,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S06",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -573,6 +573,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -605,6 +606,10 @@
+         "Q58.1105"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S06",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S07",
+           "timeout_s": 600
+@@ -624,10 +629,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S07",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -646,6 +647,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -677,6 +679,10 @@
+         "Q58.1106"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S07",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S15",
+           "timeout_s": 600
+@@ -696,10 +702,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S15",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -718,6 +720,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -751,6 +754,10 @@
+         "Q58.1108"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S15",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
+           "timeout_s": 600
+@@ -774,10 +781,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S10",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -796,6 +799,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -826,6 +830,10 @@
+         "Q58.1107"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S10",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12a",
+           "timeout_s": 600
+@@ -845,10 +853,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12a",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -867,6 +871,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -903,6 +908,10 @@
+         "Q58.1107"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12a",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12b",
+           "timeout_s": 600
+@@ -922,10 +931,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12b",
+-          "timeout_s": 60
+         }
+       ],
+       "review": {
+@@ -944,6 +949,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -962,13 +968,13 @@
+       ]
+     },
+     {
+-      "id": "TPO11S11",
+-      "title": "The live tool, written and not run",
++      "id": "TPO11S11a",
++      "title": "The live tool: nothing stays on the page",
+       "milestone": "M6",
+       "kind": "build",
+       "model": "sonnet",
+       "effort": "medium",
+-      "why": "A caller of finished functions with its order, variables and tests written down; the review looks for a post left on the page and a secret printed.",
++      "why": "One file with its guards, order, exit codes and tests written down; opus looks for a post left on the page, a send without the page's number and a secret printed.",
+       "depends_on": [
+         "TPO11S10"
+       ],
+@@ -978,7 +984,11 @@
+       ],
+       "checks": [
+         {
+-          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12b",
++          "timeout_s": 60
++        },
++        {
++          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live TPO11S11a",
+           "timeout_s": 600
+         },
+         {
+@@ -996,10 +1006,81 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
++        }
++      ],
++      "review": {
++        "model": "opus",
++        "effort": "high"
++      },
++      "skip_verify": true,
++      "protect": [
++        "autobuild/steps/tpo11-checks.mjs",
++        "CLAUDE.md",
++        "docs/design",
++        "docs/REQUIREMENTS.md",
++        "docs/plan",
++        "vitest.config.ts",
++        "biome.json",
++        "tsconfig.base.json",
++        "tools/verify.mjs",
++        "tools/verify-run.mjs",
++        ".github",
++        "packages/posts",
++        "packages/ads-signals",
++        "packages/ads-wire-meta",
++        "packages/ads-wire-tiktok",
++        "packages/server/src/inbox/meta",
++        "tools/checks",
++        ".dependency-cruiser.cjs",
++        "packages/ads-wire-linkedin",
++        "packages/linkedin-restli",
++        "packages/posts-wire-linkedin/test/pure.test.ts",
++        "packages/posts-wire-linkedin/test/recorded.test.ts",
++        "packages/posts-wire-linkedin/test/recorded/run.ts",
++        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
++        "packages/posts-wire-linkedin/test/recorded/keys.ts",
++        "docs/research/posting-linkedin.md"
++      ]
++    },
++    {
++      "id": "TPO11S11b",
++      "title": "The live tool: every form and the open questions",
++      "milestone": "M6",
++      "kind": "build",
++      "model": "sonnet",
++      "effort": "medium",
++      "why": "A table of 42 questions with their answers written down, on top of guards that are built and reviewed; opus looks for an answer that proves nothing.",
++      "depends_on": [
++        "TPO11S11a"
++      ],
++      "covers": [
++        "Q58.1101",
++        "Q58.1105"
++      ],
++      "checks": [
+         {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S11",
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11a",
+           "timeout_s": 60
++        },
++        {
++          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "node tools/verify.mjs --only typecheck",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "node tools/verify.mjs --only lint",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "node tools/verify.mjs --only check",
++          "timeout_s": 900
+         }
+       ],
+       "review": {
+@@ -1018,6 +1099,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -1044,7 +1126,7 @@
+       "effort": "medium",
+       "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
+       "depends_on": [
+-        "TPO11S11",
++        "TPO11S11b",
+         "TPO11S12b"
+       ],
+       "covers": [
+@@ -1058,6 +1140,10 @@
+         "Q58.1108"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11b",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node autobuild/steps/tpo11-checks.mjs docs",
+           "timeout_s": 60
+@@ -1127,6 +1213,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+diff --git a/autobuild/steps/TPO11-COMMON.md b/autobuild/steps/TPO11-COMMON.md
+index 8e0b35c36..79283cec9 100644
+--- a/autobuild/steps/TPO11-COMMON.md
++++ b/autobuild/steps/TPO11-COMMON.md
+@@ -8,13 +8,13 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
+ 
+ - **The package.** `src` is pure: no `node:` module, no connection, clock, chance, process, locale or changing module state; a time comes in as an argument, and `Date` stands in `src/time.ts` alone. Imports: relative ones with `.ts`; from `@erp/posts` types, and the values `rulesOf` and `NO_ACCOUNT_FACTS`; `@erp/linkedin-restli` in `src/request.ts` alone; `@noble/hashes/{hmac,sha2,utils}.js` in `src/notice.ts` alone. Erasable TypeScript only (plain `node` runs it). Held by `test/pure.test.ts`.
+ - **What a reader believes.** `errorOf` is asked first. Only statuses, states and codes that are named are believed. A missing id, half a body, a 5xx, a 408, a 3xx, an unexpected 2xx, a state nobody named: `unclear`. A reader never throws, whatever comes back; unknown members are ignored. Text that is read loses U+0000 and halves of characters (the replacement sign takes their place), for PostgreSQL stores neither. A builder throws a `TypeError` for an input that no caller may give (a malformed id, a missing file), and its text quotes no value.
+-- **A 4xx counts only with a body that can be read as LinkedIn's error.** An empty, cut or non-JSON body behind 401, 403, 404, 409, 422 or 429 is `unclear`, never "not sent". `wire.ts` says so at `WireErrorClass`. **The sample `packages/posts/test/walk/frame.ts` does it wrong** (`plainError` reads 401, 404 and 429 by the status alone) and no case of the shared contract notices: follow `wire.ts`, never the sample.
++- **A 4xx counts only with a body that can be read as LinkedIn's error.** An empty, cut or non-JSON body behind 401, 403, 404, 409, 422 or 429 is `unclear`, never "not sent". `wire.ts` says so at `WireErrorClass`. The shared contract tries 401, 404 and 429 at the readers' first step; 403, 409 and 422 only our own run tries (TPO11S02b).
+ - **`unclear`, never a second sending.** Where a fact is not confirmed, the code takes the reading that cannot double a post: `unclear` rather than `refused`, `later` or `not_found`.
+-- **Codes come from one closed list,** `CODES` in `src/errors.ts` (`^[a-z][a-z0-9_]{0,39}$`). Nothing of LinkedIn's words (message, code, title, address, token) goes into an error, a code or a thrown text. The shared contract does not notice a token in `error.code`; our own tests do.
+-- **Nothing of the post is lost on the way.** The shared contract passes when a wire drops a link or a picture. Our own `test/carried.test.ts` asserts that every link, picture, title and alternative text of the plan stands in the requests; whoever adds a form of a post adds it there.
++- **Codes come from one closed list,** `CODES` in `src/errors.ts` (`^[a-z][a-z0-9_]{0,39}$`). Nothing of LinkedIn's words (message, code, title, address, token) goes into an error, a code or a thrown text. The shared contract finds a token or a word of the answer in `WireError.code` and in the code of a look's `refused`, and nowhere else: `FoundAccount.blocked`, thrown texts and addresses are held by our own tests alone.
++- **Nothing of the post is lost on the way.** The shared contract compares the text, the link with its title, and the files with their order; it still passes when a wire drops an alternative text or the title of a video. Our own `test/carried.test.ts` asserts that every link, picture, title and alternative text of the plan stands in the requests; whoever adds a form of a post adds it there.
+ - **Every post is `accepted`, never `published`, at its 201.** LinkedIn's schema says that a post can wait (`PUBLISH_REQUESTED`) and fail later (`PUBLISH_FAILED`, also after a review), and does not limit that to videos. `published` is final and nobody looks again; so the look by the id settles it, for every form, until the live check says otherwise.
+ - **Never ask for or carry a credential:** only the header `authorization: Bearer {{secret:oauthAccessToken}}`. An address for an upload is a secret: it stands in `addresses` and `url`, never in an error or a thrown text.
+-- **Facts** come from `docs/research/posting-linkedin.md`. A fact that is missing there: open LinkedIn's page, add it with page, day and `Confirmed` (the steps whose brief names the page under "Owns"; TPO11S11, TPO11S12a, TPO11S12b and TPO11S13 name the fact in the report instead, for there the page judges them). `judged` runs in the gate. Never from memory, a forum, an SDK or another library's code. `Confirmed: yes` only where the page itself shows it. What no page says is `Confirmed: no`, has its careful behaviour and a question under "For the live check".
++- **Facts** come from `docs/research/posting-linkedin.md`. A fact that is missing there: open LinkedIn's page, add it with page, day and `Confirmed` (the steps whose brief names the page under "Owns"; TPO11S11a, TPO11S11b, TPO11S12a, TPO11S12b and TPO11S13 name the fact in the report instead, for there the page judges them). `judged` runs in the gate. Never from memory, a forum, an SDK or another library's code. `Confirmed: yes` only where the page itself shows it. What no page says is `Confirmed: no`, has its careful behaviour and a question under "For the live check".
+ - **Ids.** An account is the organisation's number (`externalId` of digits). A post's id is the whole URN, `urn:li:share:<digits>` or `urn:li:ugcPost:<digits>`; a comment's the whole URN `urn:li:comment:(urn:li:activity:<digits>,<digits>)`, also with `share` or `ugcPost` inside. In an address each value is percent-encoded whole, brackets and commas too (`value` of `@erp/linkedin-restli`).
+ - **Whose account.** Where address or body names the organisation (`author`, `owner`, `actor`, `organizationalEntity`), the request carries no `account`; every other request carries `account`, and there the token alone is the guard; TPO11S10 lists those by name.
+ - **Relative paths across packages** in tests and tools: a package finds only the packages it names as dependencies, the root none. A test reaches `../../ads-wire-linkedin/src/restli.ts` and `../../posts/test/walk/run.ts`, a tool `../../packages/posts-wire-linkedin/src/index.ts`, as `packages/posts/test/walk/walk.test.ts` does.
+@@ -23,7 +23,7 @@ Track TPO11 builds `packages/posts-wire-linkedin` (`@erp/posts-wire-linkedin`):
+ - **Rule 14** of `autobuild/RULES.md` (existing code first). Searched when this was planned: SHA-256 and HMAC are `@noble/hashes` (in the catalog); a maintained package for Rest.li's addresses under an allowed licence does not exist (`docs/DECISIONS.md`, TADLS01), ours is in `packages/ads-wire-linkedin/src/restli.ts`; no package reads or writes LinkedIn's `little` format. Where your brief asks for no search, the report says `Rule 14: nothing generic in this step`.
+ - **`packages/ads-wire-linkedin` keeps its behaviour and its tests.** Its `test/imports.test.ts` refuses any import of a workspace package, so `restli.ts` cannot move away and be imported back. It stays; its `package.json` gets one more entry, `./restli`; `packages/linkedin-restli` hands exactly that on.
+ - No screen, migration, feature key or procedure. `docs/DECISIONS.md` (2 MB: `tail -n 20`, never open it whole): lines only at its very end, each beginning `- TPO11S<nn>: `, at least one per step from TPO11S02a on.
+-- **`main` is merged by the session between two steps only,** never while one is being built or reviewed.
++- **`main` is merged by the session between two steps only,** never while one is being built or reviewed; section 4 says when it has to be.
+ 
+ **Network.** The line in `autobuild/RULES.md` that no other host can be reached is outdated: LinkedIn's public pages open with `curl` (tried on 24 December 2026).
+ 
+@@ -55,29 +55,51 @@ Each request the package can write has a key. When a step builds one it adds, in
+ 
+ `page` is the address of LinkedIn's page, `read` the day it was read, `confirmed` true only when the page shows this very shape (ids, names and texts are always invented); false needs a `note`. `needs` names what must be there (`body.elements.0.id`, `headers.x-restli-id`); it is never empty but for the four keys of `STATUS_ONLY` in `keys.ts` (`image.upload`, `video.finish`, `edit`, `remove`), whose page promises a status and no body. **Write the file from the research page first, see the test fail, then write the code.** The run (`test/recorded/run.ts`) besides tries every good answer with unknown members added, `answer.json` with each member of `needs` taken away, and the broken answers of section 1, the eighteen unreadable 4xx among them. **After TPO11S02b only TPO11S10 may change the run itself** (`run.ts`, `run.test.ts`, `keys.ts`, `test/recorded.test.ts`): it judges all of you.
+ 
+-## 4. The gate and the full verify
++## 4. The gate, and what closes a step
+ 
+-The gate runs `node autobuild/steps/tpo11-checks.mjs step <your step>` (your test files with their least number of tests, `open.json`, a line in `docs/DECISIONS.md`), in the steps that own the research page and in TPO11S13 `… judged`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and last `… verified <your step>`. While working: `pnpm test packages/posts-wire-linkedin`; `pnpm exec biome check --write packages/posts-wire-linkedin`. Before you report, run every command of your gate; each must exit 0, `verified` after the full run below. Repair the code; never loosen a test, raise a limit, skip or retry.
++The gate runs, from TPO11S03 on, first `node autobuild/steps/tpo11-checks.mjs closed <the step before>`; then `… step <your step>` (your test files with their least number of tests, `open.json`, a line in `docs/DECISIONS.md`), in the steps that own the research page and in TPO11S13 `… judged`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. While working: `pnpm test packages/posts-wire-linkedin`; `pnpm exec biome check --write packages/posts-wire-linkedin`. Before you report, run every command of your gate but `closed`, and `pnpm test <folder>` over every package and every folder of `tools/` in which you changed a file; each must exit 0. Repair the code; never loosen a test, raise a limit, skip or retry.
+ 
+-**Every step from TPO11S02a on ends with one full `pnpm verify` of its work, run to its end with exit 0.** Begin it only when all the other commands have exited 0: it takes up to about 2,600 s here. Run nothing beside it, and from its beginning on change no file but your report: `… verified <step>` compares the log with the changed files.
++**The bar is one full green verify and one review for every step that changes code. Who runs the verify:**
++
++| Step | The full verify |
++| --- | --- |
++| TPO11S02a | closed the old way: the builder's run on this machine, mode `verified` |
++| TPO11S02b to TPO11S11b, and every repair step | GitHub's job `verify`, on the step's final commit, the one after its review; mode `closed` in the gate of the next step |
++| TPO11S13 | the builder's run on this machine (below), mode `verified`; it is the acceptance |
++
++By the word of chain F's chain session of 25 December 2026, for this track: a local run takes about 70 minutes, and GitHub's job runs the same `tools/verify.mjs`, in parts on several machines. It takes the place of the local run which `CLAUDE.md` and section 7 of `autobuild/COORDINATION.md` ask for.
++
++**Builder and reviewer, TPO11S02b to TPO11S11b:** you run **no** full `pnpm verify`, push nothing and wait for nothing. The report has the line `Verify: open, GitHub decides on this commit`, and names the commands you ran, each with its exit code. Never write that a full verify passed. If `closed` is red when you try it, that is not your step's fault and not yours to repair: say so in the report.
++
++**The session that runs the build:**
++
++- GitHub starts the job only for the head of an **open pull request** (a draft counts) that has **no conflict with `main`**. Without both, no run comes, and `closed` says so. Most tracks add lines at the end of `docs/DECISIONS.md`, so a conflict is the ordinary case once `main` has moved.
++- `ab.mjs` pushes the final commit itself when the gate after the review passes. If the pull request then has a conflict (`gh api repos/Abdes77/System_infra/pulls/<number> --jq .mergeable` gives `false`), merge `main` and push that merge, before the next step begins: the run on it closes the step. `closed` takes such a merge, right after the final commit, and a commit that touches `autobuild/` alone; the newest of them that has a run decides, and it prints what the older ones gave.
++- Push nothing while that run is going. The next step is built meanwhile.
++- **Try `node autobuild/steps/tpo11-checks.mjs closed <step before>` by hand before you start a gate,** and start the gate only when it exits 0: a gate that finds the run still going counts as a failed attempt of the step that waits. The mode only reads, waits for nothing and starts nothing again; missing, going, cancelled and red all end with 1 and say which.
++- GitHub tests a pull request merged with `main`. The mode prints the commit that was tested, the `main` in it, and whether its files are those of the step's commit; if they are not, the commit alone was not tested, and no report says it was.
++- **Red by this track's fault:** the gate that waits stays shut until a repair step is green. Add it with `replan` before the step that waits: the checks of the step that was red, without `verified`, with the review of that step, and with no `closed` for the red step; and put its id into the `closed` of the step that waits. `replan` saves the unfinished work of the step that waits as a patch in `autobuild/failed/`; its next builder begins with it.
++- **Red outside the track** (a test it does not touch): re-run the failed jobs once. A second red goes into the report as a finding for the keeper, with the run and the tests, and the gate stays shut. No run is repeated until it is green.
++
++**The full run on this machine, in TPO11S13.** Begin it only when all other commands have exited 0. Run nothing beside it, and from its beginning on change no file but your report: `… verified TPO11S13` compares the log with the changed files.
+ 
+     pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/tpo11-verify.log
+     nohup sh -c 'echo "TPO11-START $(date +%s)" > .tmp/tpo11-verify.log; pnpm verify >> .tmp/tpo11-verify.log 2>&1; echo "TPO11-EXIT $?" >> .tmp/tpo11-verify.log' >/dev/null 2>&1 &
+     timeout 580 sh -c 'until grep -q "^TPO11-EXIT" .tmp/tpo11-verify.log; do sleep 5; done'; tail -n 5 .tmp/tpo11-verify.log    # repeat until it prints TPO11-EXIT
+ 
+-- Exit 0: the report has the line `Verify: exit 0`, alone on its line, written only after such a run. **Nothing else counts, in no step.**
++- Exit 0: the report has the line `Verify: exit 0`, alone on its line, written only after such a run. **Nothing else counts.**
+ - A test of the track, typecheck, lint or check fails: repair the code, run your gate's commands again, then the full verify.
+ - Only tests **outside** the track fail: `cp .tmp/tpo11-verify.log .tmp/tpo11-verify-first.log`; run each red file alone (`pnpm test <file>`), then the full verify **once** more. Still red: `STATUS: BLOCKED`; the report names both logs and says for each run which tests were red and what each did alone. Never loosen anything, in another track's files either.
+-- One exception exists in chain F (`autobuild/CHAIN_F.md`, difference 9), word for word: "`kpi:k1`, `kpi:k2` and `kpi:k1:selftest` pass every case and can miss their time on a 4-CPU container. Such a suite is run once more directly to its end with nothing beside it, both readings are recorded, the step reports "missed on time, complete run passed", and the closing goes on (orders 327 and 402). Nobody raises a limit or changes the check." These suites are no part of `pnpm verify` and no step here runs them, so it never excuses a red one.
++- One exception exists in chain F, word for word (its file is not in this tree; nobody has to look for it): "`kpi:k1`, `kpi:k2` and `kpi:k1:selftest` pass every case and can miss their time on a 4-CPU container. Such a suite is run once more directly to its end with nothing beside it, both readings are recorded, the step reports "missed on time, complete run passed", and the closing goes on (orders 327 and 402). Nobody raises a limit or changes the check." These suites are no part of `pnpm verify` and no step here runs them, so it never excuses a red one.
+ - A log that is gone (another machine) means: run it again.
+ 
+ ## 5. Reviewers
+ 
+ You did not see the work: judge the diff, not the builder's reasons.
+ 
+-1. The gate passed before you began, the builder's full verify among it.
+-   - **You changed nothing, or only `.md` files below `docs/`:** no full `pnpm verify`; the builder's run is of this very code. If you changed a file, run the other commands of the gate once, at the end.
+-   - **You changed code or a test, also in our own package:** you run the full `pnpm verify` on that state yourself, last, when every trial of item 2 is restored and the other commands pass: as in section 4, but with the log `.tmp/tpo11-verify-review.log`, and with the line `Verify: exit 0` in your own report, `autobuild/reports/<step>.review.md`. `verified` asks for exactly that after your review. The same when `.tmp/tpo11-verify.log` is gone. Red outside the track after the second run: say so with both runs, and never write `Verify: exit 0`.
++1. The gate passed before you began.
++   - **TPO11S02b to TPO11S11b:** you run no full `pnpm verify`, whatever you changed: GitHub tests the commit that is made after your review. If you changed a file, run once, at the end, when every trial of item 2 is restored: all commands of the gate but `closed`, and `pnpm test <folder>` over every package and every folder of `tools/` in which the step or you changed a file. The report names them, each with its exit code, and has the line `Verify: open, GitHub decides on this commit`.
++   - **TPO11S13:** if you changed nothing, or only `.md` files below `docs/`, the builder's run counts. If you changed code or a test, you run the full `pnpm verify` on that state yourself, last, when the other commands pass: as in section 4, but with the log `.tmp/tpo11-verify-review.log`, and with the line `Verify: exit 0` in your own report, `autobuild/reports/TPO11S13.review.md`. `verified` asks for exactly that after your review. The same when `.tmp/tpo11-verify.log` is gone. Red outside the track after the second run: say so with both runs, and never write `Verify: exit 0`.
+ 2. **Try to break the tests.** Change the code in at least five places where a mistake would hurt (a class of an error, a member that must be there, a state, a comparison of ids, a limit), one after the other, see a test fail each time, and restore the file (`git diff` proves it). A change no test notices is a finding: add the test.
+ 3. **Follow each new operation to all its callers:** the member of `PostWire`, its place in `test/recorded/requests.ts`, its row in `accountOf`, the walk in the tests, the live tool once it exists.
+ 4. Compare each recorded file with its section of `docs/research/posting-linkedin.md`: same shape, page, day and `confirmed`. Open LinkedIn's page itself only for a fact that says `Confirmed: no`, one this step added or changed, or a real contradiction.
+diff --git a/autobuild/steps/TPO11S02b.md b/autobuild/steps/TPO11S02b.md
+index ce18cf407..c5389ec9d 100644
+--- a/autobuild/steps/TPO11S02b.md
++++ b/autobuild/steps/TPO11S02b.md
+@@ -43,7 +43,7 @@ The run that measures the KPI TPO11-K1 and judges every reader of the package fr
+ ## Done when
+ 
+ - `test/recorded/run.test.ts` proves the run on made-up keys: it passes when all is right, for one with a body, one of `STATUS_ONLY` with 204, `video.finish` and a notice, each with at least the numbers above; and it fails for each of the faults it looks for, one test per fault. Among them: a reader that takes a 401, 404 or 429 with an empty body for "not sent"; a good answer recorded with 503; an empty `needs`; a missing id read as a good answer; a `video.finish` that believes half a body, and one that refuses `{}`; an unreadable `remove`.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`; `kpi` prints `0 of 30`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; `kpi` prints `0 of 30`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S03.md b/autobuild/steps/TPO11S03.md
+index ff614617b..39b01ce48 100644
+--- a/autobuild/steps/TPO11S03.md
++++ b/autobuild/steps/TPO11S03.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S03`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S03`; first of all `… closed TPO11S02b`.
+ 
+ ## Outcome
+ 
+@@ -12,7 +12,7 @@ Every answer that is no success gets a class and a code of our closed list (Q58.
+ 
+ - `autobuild/steps/TPO11-COMMON.md`
+ - `docs/research/posting-linkedin.md`, "Errors", "Pages that differ" and the lines `- Method and path:` (TPO11S01b settled the classes; where it differs from the table here, it wins)
+-- `packages/posts/src/wire.ts` (`WireError`, `WireErrorClass`, the comment at `errorOf`); `packages/posts/test/walk/frame.ts`, `plainError` (**what must not be done**: it reads 401, 404 and 429 without a readable body)
++- `packages/posts/src/wire.ts` (`WireError`, `WireErrorClass`, the comment at `errorOf`); `packages/posts/test/walk/frame.ts`, `plainError` (a 4xx without readable JSON is `unclear`; ours is stricter: LinkedIn's error by its form, rule 3)
+ - `packages/posts-wire-linkedin/src/{json,read,ids,request}.ts`
+ 
+ ## Owns
+@@ -85,7 +85,7 @@ What the caller does with a class while preparing and at the first sending (`pac
+ - **For each of 401, 403, 404, 409, 422, 429: an empty body, a cut one, HTML, a JSON list, `{}` and one whose `status` is another: always `unclear`**, for every `about` and without one.
+ - 5,000 generated answers (any status 100 to 599, any JSON or bytes, a fixed seed) never throw, always give a code of `CODES`, and never hold a piece of the answer's text; a planted token in `message`, `code`, `serviceErrorCode` and a header is not in the error.
+ - No class but `unclear` for a status of 500 or more.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S05.md b/autobuild/steps/TPO11S05.md
+index ae0953481..2cbb3e828 100644
+--- a/autobuild/steps/TPO11S05.md
++++ b/autobuild/steps/TPO11S05.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S05`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S05`; first of all `… closed TPO11S14`.
+ 
+ ## Outcome
+ 
+@@ -43,7 +43,7 @@ A post of words, with a link, with one picture or with several goes out to Linke
+   - a link (`t.link`): `article: { source, title }`; with a picture `thumbnail` and, where `alt` is not empty, `thumbnailAltText`. No `description`: the plan has none, LinkedIn fetches none. Without a title: `TypeError` (`linkTitle.required`);
+   - one picture without a link: `media: { id, altText }`; two and more: `multiImage: { images: [{ id, altText }] }` in the order shown. `altText` is left out only when `alt` is empty.
+ - `readPublish`: 201 with a post's URN in `x-restli-id` is **`accepted`** with that id, for every form (`TPO11-COMMON.md` section 1: a post can wait and fail after its 201); the look by the id says `published` and gives the address. Any other 2xx, no id, or one of another form: `unclear`.
+-- A picture of a kind or format the rules do not name (`rulesOf('linkedin').pictures.formats`), several pictures with `t.link`, more pictures than the rules allow: `TypeError`. The caller has checked those long before. **The length of an article's title nobody has checked:** LinkedIn takes less than 400 characters, and `packages/posts/src/rules/linkedin.json` has no number yet (`For TPO9:`). It is sent as it is, never cut in silence; LinkedIn's refusal reads as `refused`, `text`.
++- A picture of a kind or format the rules do not name (`rulesOf('linkedin').pictures.formats`), several pictures with `t.link`, more pictures than the rules allow: `TypeError`. The caller has checked those long before. The lengths of an article's title (399) and of an alternative text (4,085 for every form, though one picture and several could have one sign more) stand in `packages/posts/src/rules/linkedin.json` since TPO9S09d, and the caller has checked them too. The wire counts nothing again: both are sent as they are, never cut in silence; LinkedIn's refusal reads as `refused`, `text`.
+ 
+ ## Done when
+ 
+@@ -53,7 +53,7 @@ A post of words, with a link, with one picture or with several goes out to Linke
+ - **`test/carried.test.ts`**: for each form with a link, titles, pictures and alternative texts of its own: every link, picture URN and alternative text, and the title, stands in the requests, each picture's file is uploaded once, and the pictures keep their order; with a planted wire that drops one of them the same function fails. The forms are a table that later steps extend.
+ - Ten pictures are 22 calls. A run stopped after any call goes on from `done` alone (through JSON and back) and uploads nothing twice; the same input gives the same bytes; frozen `t` and `done` stay unchanged. Text with quotes, line breaks, right-to-left letters and `{{secret:oauthAccessToken}}` arrives, escaped, as it was.
+ - An upload answered by 401 without a body, by 401 readable, by 200, by 500; a start with an address on another host, with `http`, without an address: each leaves `done` as it was. The address stands in `url` alone.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S06.md b/autobuild/steps/TPO11S06.md
+index 1c63347c2..192eb6c9b 100644
+--- a/autobuild/steps/TPO11S06.md
++++ b/autobuild/steps/TPO11S06.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S06`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S06`; first of all `… closed TPO11S05`.
+ 
+ ## Outcome
+ 
+@@ -27,7 +27,7 @@ A post with a video goes out: the file in parts to the addresses LinkedIn hands
+ 
+ `src/video.ts`, joined in `src/post.ts` when `t.media[0]?.kind === 'video'`:
+ 
+-- **Begin** (`video.start`): `POST /rest/videos?action=initializeUpload` with `initializeUploadRequest: { owner, fileSizeBytes, uploadCaptions: false, uploadThumbnail: false }`. The answer's `video` goes into `values.video`, `uploadToken` into `values.token` (**it may be empty, which is a value**; missing is `unclear`), each instruction's address into `addresses['part.<i>']` and its two ends into `values['from.<i>']` and `values['to.<i>']` (the first byte, and **the one after the last**, as `MediaPart` counts; LinkedIn's `lastByte` is the last one itself). `keptUntil` is `uploadUrlsExpireAt`, else `t.now` plus 24 hours.
++- **Begin** (`video.start`): `POST /rest/videos?action=initializeUpload` with `initializeUploadRequest: { owner, fileSizeBytes, uploadCaptions: false, uploadThumbnail: false }`. The answer's `video` goes into `values.video`, `uploadToken` into `values.token` (**it may be empty, which is a value**; missing, null or no text is `unclear`, held by a test of its own), each instruction's address into `addresses['part.<i>']` and its two ends into `values['from.<i>']` and `values['to.<i>']` (the first byte, and **the one after the last**, as `MediaPart` counts; LinkedIn's `lastByte` is the last one itself). `keptUntil` is `uploadUrlsExpireAt`, else `t.now` plus 24 hours. `needs` is `body.value.video` and of the first instruction `uploadUrl`, `firstByte` and `lastByte`; **`uploadToken` stands not in it**, though the page says that it must be there: the run also puts an empty text at each path of `needs` and asks for `unclear`.
+   - The parts must begin at 0, follow each other without gap or overlap and reach the end of the file. The end of the last one is `Math.min(lastByte + 1, bytes)`: LinkedIn's own sample names a `lastByte` behind the end of a small file. Anything else, a part over 4,194,304 bytes, no part, or an address not `https` on `www.linkedin.com` below `/dms-uploads/`: `unclear`.
+ - **Upload** (`video.part`), one part after the other: `PUT` to exactly that address, `uploadOf: 'part.<i>'`, `bodyOf` with `from` and `to`, `content-type: application/octet-stream`, `maxRequestBytes`, **no authorization header and `secrets` `[]`**: the videos page sends none, and the Assets page says that it must not be there. 200 with a header `etag` gives `values['etag.<i>']`: the text without quotation marks around it, else sign for sign; without the header, or over 2,000 characters, `unclear`.
+ - **Put together** (`video.finish`): `POST /rest/videos?action=finalizeUpload` with `finalizeUploadRequest: { video, uploadToken, uploadedPartIds }`, the ids in the order of the instructions, `account`. The page promises a status 200 and shows no body: 200 with no body or with whole JSON gives `values.whole = '1'`; **200 with half a body or with something that is no JSON is `unclear`** (`STATUS_ONLY` of the run; the shared contract asks for it too). The proof is the next question: only `AVAILABLE` lets the post go out.
+@@ -44,7 +44,7 @@ A post with a video goes out: the file in parts to the addresses LinkedIn hands
+ - Instructions with a gap, an overlap, in another order, with a missing part, with 8 MB in one part, an address on another host; a part answered without `etag`, by 401 and 400 `EXPIRED_UPLOAD_URL`, by 401 without a body, by 500; a readable 401 to start, finish and state (`sign_in`, nothing uploaded again afterwards); a finish answered by 200 empty, `{}`, `{"a":` and HTML: each as above, `done` as it was.
+ - No request to an upload address of a video holds the token or an authorization header; the address stands in `url` alone.
+ - `test/carried.test.ts` has the video with its alternative text and title.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S07.md b/autobuild/steps/TPO11S07.md
+index 57a010c45..f5035fb23 100644
+--- a/autobuild/steps/TPO11S07.md
++++ b/autobuild/steps/TPO11S07.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S07`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S07`; first of all `… closed TPO11S06`.
+ 
+ ## Outcome
+ 
+@@ -26,29 +26,31 @@ After a lost answer the caller can find out whether a post stands there (Q58.110
+ 
+ ## Interfaces
+ 
+-**By its id** (`look.one`, when `t.externalId` is known, step null): `GET /rest/posts/<urn>?viewContext=AUTHOR` with `account`. The answer's `id` must be the one asked for, else `unclear`. `lifecycleState`: `PUBLISHED` and `PUBLISHED_EDITED` `published` with id and `url` `https://www.linkedin.com/feed/update/<urn>/` (the page shows this address for a `ugcPost` alone; the same form for a `share` is taken without proof, for a wrong one harms nothing: a comment says so, and the research page gets `Not confirmed` and the question `(by hand)` when it has none); `PUBLISH_REQUESTED` and `PROCESSING` `not_yet`; `PUBLISH_FAILED` and `PROCESSING_FAILED` `{ state: 'refused', code: 'not_published' }`; `DRAFT`, `ARCHIVED`, `DELETED` (the older page), any other and none: `unclear`. Every post comes here, for its 201 is only `accepted`: this look says whether it stands.
++**By its id** (`look.one`, when `t.externalId` is known, step null): `GET /rest/posts/<urn>?viewContext=AUTHOR` with `account`. The answer's `id` must be the one asked for, else `unclear`. **Its `author` is compared too, for this address names no organisation, and one person's token can serve several pages:** `urn:li:organization:<n>` or `urn:li:company:<n>` (the images page reads the same number back so) with the account's number is right; any other text there, another number, a person, a brand, is `unclear`, `strange_answer`, whatever the state; a missing author changes nothing. `lifecycleState`: `PUBLISHED` and `PUBLISHED_EDITED` `published` with id and `url` `https://www.linkedin.com/feed/update/<urn>/` (the page shows this address for a `ugcPost` alone; the same form for a `share` is taken without proof, for a wrong one harms nothing: a comment says so, and the research page gets `Not confirmed` and the question `(by hand)` when it has none); `PUBLISH_REQUESTED` and `PROCESSING` `not_yet`; `PUBLISH_FAILED` and `PROCESSING_FAILED` `{ state: 'refused', code: 'not_published' }`, **but `unclear` when the answer has a `publishedAt`, or `lifecycleStateInfo.isEditedByAuthor` true: `AUTHOR` shows the latest version, and an earlier one may stand in public;** `DRAFT`, `ARCHIVED`, `DELETED` (the older page), any other and none: `unclear`. Every post comes here, for its 201 is only `accepted`: this look says whether it stands.
+ 
+ **By the list** (`look.list`, when no id is known): `GET /rest/posts?q=author&author=…&count=50&sortBy=CREATED&start=<step or 0>&viewContext=AUTHOR`, `x-restli-method: FINDER`. The answer is `candidates`, one `LookPost` for each entry. **An entry without a readable id, or with a state nobody named, makes the page `unclear` when it is not older than `sentAt` less 2 minutes or has no time**: it may be the post that was lost, and "not found" would lead a person to send it again. An older one is left out: LinkedIn has further kinds of ids and states, and one old entry must not spoil every look. `needs` holds `body.elements` and `body.elements.0.id` (so the first entry of `answer.json` is a young one):
+ 
+ - left out: a post that is not on the page itself (`distribution.feedDistribution` `NONE`, or `adContext` with `isDsc` true), a reshare (`reshareContext`), a `DRAFT`. **Never left out because a member is missing;**
+-- `state`: `PUBLISHED`, `PUBLISHED_EDITED` `public`; `PUBLISH_REQUESTED`, `PROCESSING` `working`; `PUBLISH_FAILED`, `PROCESSING_FAILED` `refused`; `ARCHIVED`, `DELETED` and every other as above;
+-- `text`: `fromLittle(commentary)`, `''` for an empty or missing one (the page gives a hashtag back as a template, also when it was sent as `#word`); `content` may be `{}` or missing; the `author` read back is not compared, for one page writes it as `urn:li:company:`; `link`: the article's `source`; else, with `t.linkCode`, the first `https` address of the text that holds the code; else the first address of the text; else null. No address is opened;
++- `state`: `PUBLISHED`, `PUBLISHED_EDITED` `public`; `PUBLISH_REQUESTED`, `PROCESSING` `working`; `PUBLISH_FAILED`, `PROCESSING_FAILED` `refused`, with the same exception, which counts as a state nobody named; `ARCHIVED`, `DELETED` and every other as above;
++- `text`: `fromLittle(commentary)`, `''` for an empty or missing one (the page gives a hashtag back as a template, also when it was sent as `#word`); `content` may be `{}` or missing; the `author` read back is not compared here, for the request names the organisation; `link`: the article's `source`; else, with `t.linkCode`, the first `https` address of the text that holds the code; else the first address of the text; else null. An address in the text goes as far as the signs reach that `PATH` in `packages/posts/src/finders.ts` allows (no blank, no bracket, no `"`), less those at its end that `PATH_END` there does not: `(https://a.example/x?c=abc).` gives `https://a.example/x?c=abc`. No address is opened;
+ - `at` from `publishedAt`, else `createdAt`; `ours` null, for LinkedIn names no app;
+-- `next`: `${start + 50}` when `pageOf` names a next page, which it also does for a page with fewer entries than asked for; null when there is none or when the last entry is older than `sentAt` less 2 minutes (`t.sentAt ?? t.now`). An entry without a time ends nothing. A list that cannot be read is `unclear`, never empty. A step of another form is a `TypeError`.
++- `next`: the `next` of `pageOf(json, start, countOf(json, 50))` as text (`countOf` of `src/read.ts`, TPO11S14: a start counted too far leaves out rows in silence, and the lost post can be one of them), also for a page with fewer entries than asked for; null when there is none or when the last entry is older than `sentAt` less 2 minutes (`t.sentAt ?? t.now`). An entry without a time ends nothing. A list that cannot be read is `unclear`, never empty. A step of another form is a `TypeError`.
+ 
+ **An error in answer to a look refuses the question, not the post.** Whatever class `classify` gives (403, 404, 400, 401), `readLook` hands it on as an error, `ok: false`: `refused` is never the state `refused`, a 404 never `draft_gone`. Only a state LinkedIn names says so. A comment at `readLook` tells the caller: such an error is no move.
+ 
+ **Change** (`edit`): `POST /rest/posts/<urn>`, `x-restli-method: PARTIAL_UPDATE`, body `{ patch: { $set: { commentary } } }` with `toLittle`, `account`; an empty text is a `TypeError`. **Delete** (`remove`): `DELETE /rest/posts/<urn>` with `x-restli-method: DELETE`, as the page's sample has it, `account`. Only the URN of a `share` or `ugcPost` is taken. Both answer 204; **a second delete answers 204 again**, so "it is gone" and "I removed it" look alike, and nothing needs `not_found` here. Answered by `errorOf(r, sent)`; a 404 to a delete is `refused`, `gone_or_no_right`.
+ 
+-`src/wire.ts` puts the members together: `network` `linkedin`, `hosts` `['api.linkedin.com']`, `uploadHosts` `['www.linkedin.com']`, …. `facts`, `readFacts` and `figures` too. No `granted`. `comments` follows in TPO11S15.
++**What the caller must know of a change, as a comment at `edit`:** a look by the id settles none, for `published` says that the post stands, not with which text. After an `unclear` answer he reads the text in the list (`LookPost.text` of the entry with this id; a look with `externalId` null and the post's `sentAt`), or sends the newest whole text again, never an older one, and one after the other for each post. That makes no second post: the address names the post, LinkedIn's `PARTIAL_UPDATE` changes "only specific portions of an existing entity", and `$set` writes the whole `commentary`. **But only a post that a look called `published` is changed:** of `PUBLISH_FAILED` LinkedIn says "An edit is required in order to re-attempt publishing", so a change can publish a post that was given up and has been sent anew.
++
++`src/wire.ts` puts the members together: `network` `linkedin`, `hosts` `['api.linkedin.com']`, `uploadHosts` `['www.linkedin.com']`, …. `facts`, `readFacts` and `figures` too. No `granted`. `comments` follows in TPO11S15. The wire, `figures` and later `comments` with its members are plain object literals of functions that never use `this`: no class, no `#private` member, no Proxy. The shared contract hands its cases an object made from ours (`Object.create`), on which a private member throws.
+ 
+ ## Done when
+ 
+ - The four keys have their recorded answers and are out of `open.json`; `Object.keys` of the entry is exactly `linkedin`.
+-- `test/look.test.ts`: a post found by its code in the article's address, in the text, by its text alone with hashtags and escaped signs; one written by hand beside it; an advertisement and a reshare left out; two pages, a page shorter than asked with a next one, the end by time and by the last page; every state for both looks; an unknown state and an unknown kind of id, each young, old and without a time; a post of each form that is `PUBLISH_FAILED` after its 201; the errors 400, 401, 403, 404 for both, each `ok: false`; the answer of another post.
+-- `test/lost.ts`, a small driver of our own: `walk` of TPO9 stops at a `publish` that was `unclear` and never looks. It goes on from there by `look` step for step. With it a lost `publish` for each of words, article, picture, pictures and video, once done and once not done, says what stands there, with the exact calls; so does a `publish` answered by a readable 404, 409 and 422, and by a 401, 404 and 429 without a body. **What the driver does stands in design section 6 and is modelled here, not guessed:** it writes `sentAt` before the sending, looks at 1, 5, 15 and 60 minutes, takes only a public post not older than `sentAt` less 2 minutes with the code in its link or exactly the text, treats an error in answer to a look as no move, and never sends a second time.
++- `test/look.test.ts`: a post found by its code in the article's address, in the text, by its text alone with hashtags and escaped signs; one written by hand beside it; an advertisement and a reshare left out; two pages, a page shorter than asked with a next one, one answered with `paging.count` 10 and ten rows, once with a `next` link and once with empty `links` (the next start is 10, and the lost post in row 12 is found), the end by time and by the last page; every state for both looks; an unknown state and an unknown kind of id, each young, old and without a time; a post of each form that is `PUBLISH_FAILED` after its 201; the errors 400, 401, 403, 404 for both, each `ok: false`; the answer of another post; the author by its id: the account's number in both forms, another number in both forms, a person, none; both failed states with `publishedAt` and with `isEditedByAuthor` true, for both looks. For each form with a link, in its field and in the text (at its end, in brackets, before a full stop, with `_`, `&` and `#` inside), `LookPost.link` is sign for sign the address that was sent.
++- `test/lost.ts`, a small driver of our own: `walk` of TPO9 stops at a `publish` that was `unclear` and never looks. It goes on from there by `look` step for step. With it a lost `publish` for each of words, article, picture, pictures and video, once done and once not done, says what stands there, with the exact calls; so does a `publish` answered by a readable 404, 409 and 422, and by a 401, 404 and 429 without a body. **What the driver does stands in design section 6 and is modelled here, not guessed:** it writes `sentAt` before the sending, looks at 1, 5, 15 and 60 minutes, reads every page of a look and counts each id once, takes only a public post not older than `sentAt` less 2 minutes that is not yet another target's, **with the code in its link where the plan has a `linkCode`, and only without one exactly the text (`normalText` of `@erp/posts` on both sides) and the same link, if any**; two that fit are not found; one that fits and is `working` is not found either, but no end: it is probably ours and is reported as "may still appear". It treats an error in answer to a look as no move, and never sends a second time. Tests of these rules: the same words with another link beside the lost post; two posts of the same words; one that belongs to another target; one id on two pages; one that stays `working` through all four looks.
+ - `test/change.test.ts`: change and delete with 204, 200, 202, 500, 404, 403, 409, 401, each with and without a readable body; a delete twice; an id that is no post's URN; a text with every reserved sign.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S10.md b/autobuild/steps/TPO11S10.md
+index 0db3940b6..8ca9f7697 100644
+--- a/autobuild/steps/TPO11S10.md
++++ b/autobuild/steps/TPO11S10.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S10`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S10`; first of all `… closed TPO11S15`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
+ 
+ ## Outcome
+ 
+@@ -14,7 +14,7 @@ Every request the wire can write is proven to name its own account and no other
+ - `packages/posts-wire-linkedin/src/**`, `test/carried.test.ts`, `test/recorded/{keys,requests,run}.ts`; `packages/posts/src/wire.ts`; `packages/posts/test/walk/run.ts`
+ - `docs/design/part-58.md` lines 196 to 229 and 281 to 309
+ - `docs/research/posting-linkedin.md`: "Errors", "Pages that differ", "For the live check" (single sections when a doubt needs them)
+-- `autobuild/reports/TPO11S01b.md`, `For TPO9:` (the values of the rule file)
++- `autobuild/reports/TPO11S01b.md`, `For TPO9:` (the values of the rule file; TPO9S09d has settled `linkTitle.max` and `altMax`)
+ 
+ ## Owns
+ 
+@@ -28,10 +28,10 @@ Every request the wire can write is proven to name its own account and no other
+ 
+ - `test/whole.test.ts`:
+   - **One list of every builder** (all members of `PostWire`, `CommentWire`, `figures`, in every form and step) made from `Object.keys` of the wire, so that a member nobody listed fails the test. For each request: https, a host of `hosts` or, with `uploadOf`, of `uploadHosts`; `secrets` exactly the placeholders used; none for a part of a video; sizes within the limits written at `WireRequest`; the same bytes twice.
+-  - **Whose account.** For each: `accountOf` is the account's id (null only for `accounts` and an upload). Then with every id argument taken from a foreign account, one at a time (post, comment, image, video): `accountOf` still names ours, because LinkedIn's ids name no account. Those requests are the list **"the token alone is the guard"**: it stands by name in the test and in the report, for TPO1 has to know it.
++  - **Whose account.** For each: `accountOf` is the account's id (null only for `accounts` and an upload). Then with every id argument taken from a foreign account, one at a time (post, comment, image, video): `accountOf` still names ours, because LinkedIn's ids name no account. Those requests are the list **"the token alone is the guard"**: it stands by name in the test and in the report, for TPO1 has to know it. The list says besides: **the token of a person who administers several pages guards nothing between them.** The caller takes a post's id only from a target of this very account. An id a person typed is looked at first (`look.one` compares the author) and is never edited or removed before that look said `published`.
+   - Each request changed by hand (another organisation in the body, `account` swapped, a member twice) never yields our account for a foreign one.
+   - **Everything the post holds**: `test/carried.test.ts` covers every `PostForm` the rules allow, with and without a link; a form without a row fails.
+-  - **The closed list**: every code any reader can give stands in `CODES`, and every entry of `CODES` is given by some test; none holds the token, a word of LinkedIn's or a piece of an address, for every key and every error planted with them. A person's name and the text of a comment, planted in every answer and error, stand in no code, no error and no thrown text.
++  - **The closed list**: every code any reader can give stands in `CODES`, and every entry of `CODES` is given by some test; none holds the token, a word of LinkedIn's or a piece of an address, for every key and every error planted with them. The same for `FoundAccount.blocked`, whose three values (null, `role_missing`, `not_available`) are a closed list of their own. A person's name and the text of a comment, planted in every answer and error, stand in no code, no error and no thrown text.
+   - The 30 keys of `test/recorded/keys.ts` cover every builder: a builder without a key fails.
+ - `test/broken.test.ts`: for every reader 2,000 generated answers (fixed seed; good ones cut, bent, nested, retyped, with `__proto__`, with huge numbers): no throw, no hang, nothing of a planted token or signed address in any error, a success only with everything `needs` names; a 5xx never gives anything but `unclear`; 401, 403, 404, 409, 422 and 429 without a readable body never either. The whole package's tests stay under 30 s.
+ - **Seams**, repaired where you find them (you are the only step after TPO11S02b that may change the run over recorded answers; it may only become stricter): two helpers that do the same; a state read differently in `prepare` and `look`; codes of ours that mean one thing under two names; a comment that no longer holds; exports nobody uses.
+@@ -40,9 +40,9 @@ Every request the wire can write is proven to name its own account and no other
+ 
+ - The gate's commands exit 0; `kpi` prints `30 of 30 (100 %)` and `open.json` is `[]`.
+ - The report has a table: requirement Q58.1101 to Q58.1108, the test that proves it, what is left to the live check.
+-- Lines `For TPO9:`, `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:` say what those tracks must know, each at most eight lines. Always among them: for TPO1 what TPO11S14 says of the list and of `facts`, that there is no list of granted permissions, that a subscription to notices needs the person's URN, and **the list "the token alone is the guard", for the review of TPO1 on Fable (`docs/design/part-58.md` section 9) by its name**; for TPO2 that `unclear`, `maybe_there` is probably the post itself (look, never offer it anew at once), and that an error in answer to a look is no move; for TPO9 that the type has no place for a subscription, and `linkTitle.max` 399 and 4,085 for the picture of an article, **to be changed in `packages/posts` by TPO9, or by TPO1 when TPO9 is closed, before posting is switched on**; for TPO6 who subscribes and renews (`expiresAt`), that until then only `notices` works, that an answer which is not found is no proof and is never sent again without a person, whether its table of names is a cache or a store in the words of the Profile API, that the order of comments is not certain, that a notice names the post only sometimes, that LinkedIn's challenge is the route's, that a name lives 24 and a text 48 hours; for TPO7 what TPO11S14 says of it.
++- Lines `For TPO9:`, `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:` say what those tracks must know, each at most eight lines. Always among them: for TPO1 what TPO11S14 says of the list and of `facts`, that there is no list of granted permissions, that a subscription to notices needs the person's URN, and **the list "the token alone is the guard", for the review of TPO1 on Fable (`docs/design/part-58.md` section 9) by its name**; for TPO2 that `unclear`, `maybe_there` is probably the post itself (look, never offer it anew at once), that an error in answer to a look is no move, that a candidate which fits and is `working` is probably the post itself (*send it again* is not offered while one is there), that ids are counted once over all pages of a look, and what TPO11S07 says of a change (`published` never confirms one, an `unclear` one is read in the list or repeated with the newest text, one at a time, and only a post that a look called `published` is changed at all); for TPO9 that the type has no place for a subscription, and what TPO9S09d left open of the values in the report of TPO11S01b, 500 MB for a video above all (the lengths of title and alternative text are done); for TPO6 who subscribes and renews (`expiresAt`), that until then only `notices` works, that an answer which is not found is no proof and is never sent again without a person, that a 404 to one comment under an `activity` proves no removal before the list of comments does (TPO11S15), whether its table of names is a cache or a store in the words of the Profile API, that the order of comments is not certain, that a notice names the post only sometimes, that LinkedIn's challenge is the route's, that a name lives 24 and a text 48 hours; for TPO7 what TPO11S14 says of it.
+ - `Plan changes needed:` with the correction for TPO11S12a to TPO11S13, or `none`.
+-- The report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S11.md b/autobuild/steps/TPO11S11.md
+deleted file mode 100644
+index 69c85fec0..000000000
+--- a/autobuild/steps/TPO11S11.md
++++ /dev/null
+@@ -1,57 +0,0 @@
+-# TPO11S11: The live tool, written and not run
+-
+-## Gate
+-
+-`node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live` (it runs `tools/posts/test/live-linkedin.test.ts`; tests under `tools/` need the local database to run at all), `node autobuild/steps/tpo11-checks.mjs step TPO11S10`, then as `TPO11-COMMON.md` section 4 (typecheck, lint, check, the full verify and `… verified TPO11S11`).
+-
+-The `step` command here is that of TPO11S10: the package itself must still be whole.
+-
+-## Outcome
+-
+-`node tools/posts/live-linkedin.mjs` runs, once LinkedIn has approved our app, the whole wire against a page of our own and answers each question marked `(live tool)` that the pages left open (12.TPO-8 of `docs/HUMAN_TODO.md`). In this track it is proven with made-up answers only. **Nothing is ever sent to LinkedIn by you.**
+-
+-## Read
+-
+-- `autobuild/steps/TPO11-COMMON.md`
+-- `docs/research/posting-linkedin.md`, "For the live check"
+-- `packages/posts-wire-linkedin/src/{index,wire}.ts`; `packages/posts/src/wire.ts`; `packages/posts/test/walk/run.ts` (how a caller goes)
+-- `tools/backup/live.mjs`, `tools/backup/test/live.test.ts` (form); `ls tools/posts` (if another track's live tool is there, take its form and change nothing in it)
+-
+-## Owns
+-
+-`tools/posts/live-linkedin.mjs`, `tools/posts/test/live-linkedin.test.ts`; `docs/DECISIONS.md` (one line).
+-
+-## Do not change
+-
+-- The paths under `protect` of this step. A fault of the wire you find: report it under `Deviations:`; do not repair it here unless a test of the tool cannot pass without.
+-
+-## Interfaces
+-
+-- It imports the wire by its path, `../../packages/posts-wire-linkedin/src/index.ts`: the root package names no workspace package.
+-- `export const QUESTIONS`: the keys of all lines `(live tool)` under "For the live check" of the research page, in their order. The mode `live` of the checks compares the two. Those marked `(by hand)` are not asked; the head comment says so and where they stand.
+-- `export async function liveCheck({ send, env, now, sleep, say }): Promise<number>`: the exit code. `send(request)` is the only way out; the file's own `send` uses `fetch`, puts in the token, cuts a `bodyOf` out of the file, 60 seconds, no redirect, and only hosts of the wire. The file does something by itself only when it is the program started.
+-- Variables: `POSTS_LIVE_LINKEDIN_ORGANIZATION_ID`, `POSTS_LIVE_LINKEDIN_TOKEN`, `POSTS_LIVE_LINKEDIN_PICTURE` (path of a JPEG), `POSTS_LIVE_LINKEDIN_VIDEO` (path of an MP4 of 5 to 20 MB). They are of this tool, not of the app: they stand in its head comment, not in `.env.example`.
+-- Without `--yes` it lists what it would do and what is missing, sends nothing, and ends with 0; with `--yes` and something missing it ends with 2 before anything is sent.
+-- It goes as the caller of the design's section 6: `accounts` to its end (is our organisation there, and may it post) and `facts` of it; words with every reserved sign, a hashtag and a link that carries a code; an article with our own title and picture; one picture; three pictures; a video; after each a look by the id, at once and until it is public (its state right after 201 answers a question of the list), **and** one by the list that must find it, the text compared sign for sign; a change of the text; a comment, the answer to it, both read back by `list` and by `one`, the latter also with the URN under an `activity` that LinkedIn gives the comment; the notices; the names; the figures; then delete everything it made, one of them twice.
+-- **The first comment is the tool's own request**, outside the wire and named so in the code, for the wire only answers comments that are there: `POST /rest/socialActions/<post>/comments` as on LinkedIn's page. Questions the wire writes no request for are asked by requests of the tool's own too, in one table by key, through the same `send`; the form is that of the research page.
+-- **A second post.** The question about the same words twice can leave a post whose id no answer named. Every text carries a code of this run. After it, and again at the end, the tool reads the organisation's posts, remembers each with this run's code that it did not know, and deletes it with the rest. An entry without the code is never touched. A list that cannot be read is said, with exit code 1.
+-- The limits: a development app has 100 calls a day for a member. The tool counts its calls, prints how many it needs before it begins, and stops posting (it still deletes) at a 429.
+-- Then the open questions, one line each: `question <key>: yes | no | unclear (<code of ours>)`, with the key of the research page; a question the run could not try is `unclear (not_tried)`. Where a question asks for LinkedIn's own status or `serviceErrorCode`, these numbers may be printed behind the answer, LinkedIn's words never.
+-- Every post begins with `Test, please ignore`. What was made is remembered at once and deleted at the end, also after an error or Ctrl-C; what could not be deleted is printed with its id, and the exit code is 1.
+-- Nothing printed holds a token, an upload address, a person's name or a text of LinkedIn's: for names it says how many came.
+-- Its head comment names what must be true before a run: LinkedIn's approval of our app, a page of our own without followers, a sign-in of its administrator.
+-
+-## Done when
+-
+-- `tools/posts/test/live-linkedin.test.ts`, at least 12 tests with a made-up `send`: a whole good run; nothing sent without `--yes`; a missing variable; a failure in the middle and still all deleted; a delete that is refused; a lost answer that a look finds; a second post that no answer named found and deleted, and a post without the run's code left alone; a 429 in the middle; the planted token, address and name in no line; each key of `QUESTIONS` gets exactly one line in a good run.
+-- `node tools/posts/live-linkedin.mjs` without variables prints the plan and exits 0 here.
+-- The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)`.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`. A fact that is missing on the research page goes into the report; the page is not changed here.
+-
+-## Out of scope
+-
+-Running it; other networks; the line in `docs/HUMAN_TODO.md` (TPO11S13).
+-
+-## Review
+-
+-As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a way in which a post stays on the page unnoticed, in which something is sent without `--yes`, and in which a secret is printed. Do not run it with `--yes`.
+diff --git a/autobuild/steps/TPO11S11a.md b/autobuild/steps/TPO11S11a.md
+new file mode 100644
+index 000000000..609256f25
+--- /dev/null
++++ b/autobuild/steps/TPO11S11a.md
+@@ -0,0 +1,61 @@
++# TPO11S11a: The live tool: nothing stays on the page
++
++## Gate
++
++`node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live TPO11S11a` (it runs `tools/posts/test/live-linkedin.test.ts`; tests under `tools/` need the local database to run at all), `node autobuild/steps/tpo11-checks.mjs step TPO11S10`, then as `TPO11-COMMON.md` section 4 (typecheck, lint, check; first of all `… closed TPO11S12b`).
++
++The `step` command here is that of TPO11S10: the package itself must still be whole.
++
++## Outcome
++
++`tools/posts/live-linkedin.mjs` can go the wire's way against a page of our own, once LinkedIn has approved our app (12.TPO-8 of `docs/HUMAN_TODO.md`), and leaves nothing there that it does not name. This step builds what keeps the page clean and secrets unprinted, with one post of words; TPO11S11b adds the other forms and the questions. It is proven with made-up answers only. **Nothing is ever sent to LinkedIn by you.**
++
++## Read
++
++- `autobuild/steps/TPO11-COMMON.md`
++- `docs/research/posting-linkedin.md`, the head of "For the live check", and "Limits" under "Common to every request"
++- `packages/posts-wire-linkedin/src/{index,wire,look}.ts`; `packages/posts/src/wire.ts`; `packages/posts/test/walk/run.ts` (how a caller goes)
++- `tools/backup/live.mjs`, `tools/backup/test/live.test.ts` (form); `ls tools/posts` (if another track's live tool is there, take its form and change nothing in it)
++
++## Owns
++
++`tools/posts/live-linkedin.mjs`, `tools/posts/test/live-linkedin.test.ts`; `docs/DECISIONS.md` (one line).
++
++## Do not change
++
++- The paths under `protect` of this step. A fault of the wire you find: report it under `Deviations:`; do not repair it here unless a test of the tool cannot pass without.
++
++## Interfaces
++
++- It imports the wire by its path, `../../packages/posts-wire-linkedin/src/index.ts`: the root package names no workspace package.
++- `export async function liveCheck({ send, env, args, now, sleep, say }): Promise<number>`: the exit code. `send(request)` is the only way out; the file's own `send` uses `fetch`, puts in the token, cuts a `bodyOf` out of the file, 60 seconds, no redirect, and only hosts of the wire. The file does something by itself only when it is the program started.
++- Variables: `POSTS_LIVE_LINKEDIN_ORGANIZATION_ID`, `POSTS_LIVE_LINKEDIN_TOKEN`, `POSTS_LIVE_LINKEDIN_PICTURE` (path of a JPEG), `POSTS_LIVE_LINKEDIN_VIDEO` (path of an MP4 of 5 to 20 MB). They are of this tool, not of the app: they stand in its head comment, not in `.env.example`.
++- Without `--yes` it lists what it would do and what is missing, sends nothing, and ends with 0. **It sends only with `--yes=<number>` equal to `POSTS_LIVE_LINKEDIN_ORGANIZATION_ID` and with `--part=1` or `--part=2`**; with a bare `--yes`, another number, no part or something missing it ends with 2 before anything is sent.
++- **First the page.** `accounts` to its end and `facts` of it: when the organisation is not in the list, is `blocked`, or one of the two cannot be read, it ends with 2 before anything is made; else it prints the organisation's number and page name (the only name it ever prints).
++- **Before every request** it asks `linkedin.accountOf`: that must be the organisation given, or null for `accounts`, an upload, and the tool's own requests, which stand by name in one table and whose `author`, `actor` or `owner` the tool compares itself. A post is changed, answered or deleted only when its id came from an answer to this run or its text holds the run's code.
++- **The run's code.** Every text, a changed one too, begins with `Test, please ignore` and carries a code of this run. The code is printed before the first post is sent, with the sentence that a post holding it may be deleted by hand.
++- **The end**, also after an error: the tool reads the organisation's posts back to the start of the run (`look` with `externalId` null and `sentAt` the start), remembers each with this run's code in whatever state, and deletes it with those it knows. An entry without the code is never touched. **After the last delete it reads the list again, at once and after 60 seconds, and deletes what still shows the code.** Exit code 1, with a line that names the code and the ids known, when an entry with the code is still there, the list cannot be read, a delete was refused, or a request that makes a post had no readable refusal and no id, and no list ever showed its post ("a post may still appear").
++- **Ctrl-C and SIGTERM** do not cut a request that is under way: its answer is awaited (60 seconds at most), nothing new is made, and the end begins.
++- **The calls.** An app in development has 100 a day for a member. The tool counts every call to `api.linkedin.com` and always keeps enough for the end: two deletes for each post made and ten for the lists. When the next step would go below that, it makes nothing more and begins the end. After a post it looks at once and then at most five times, 30 seconds apart. At a 429 it makes nothing more; a delete refused by 429 is tried again after 60 seconds, three times, then printed with its id.
++- **Nothing printed** holds a token, an upload address, a person's name or a text of LinkedIn's (but the page name above). `send` turns whatever `fetch` throws into "no answer" and hands on neither its message nor its cause nor the request; the program catches everything else at its top and prints one fixed sentence and a code of ours, never `error.message`, a stack or a body.
++- The way of this step, `walkPart`: a post of words, looked at by its id and found in the list, its text changed, then the end. TPO11S11b puts its ways and questions in at one place, a list of steps that each say how many calls they need at most.
++- Its head comment names what must be true before a run: LinkedIn's approval of our app, a page of our own without followers, a sign-in of its administrator; and the two parts, each on a day of its own.
++
++## Done when
++
++- `tools/posts/test/live-linkedin.test.ts`, at least 22 tests with a made-up `send`:
++  - a whole good run; nothing sent without `--yes`, with a bare one, with another number, without a part, with a missing variable; the organisation not in the list, blocked, a list that cannot be read: exit 2 and nothing made; a request that names another organisation is never sent;
++  - a failure in the middle and still all deleted; a delete that is refused; a delete answered by 204 while the post still stands; a lost answer that a look finds; a publish without an answer whose post shows only in the second list after the deletes; one that never shows (exit 1, the code printed); a post without the run's code left alone; Ctrl-C while a publish is under way;
++  - a 429 in the middle; a `send` that allows exactly 100 calls and then answers 429 for ever: everything is deleted;
++  - the planted token, address and name in no line, also from a `send` that throws an error whose message, `cause` and `stack` hold them, at each kind of request, and from one thrown outside `send`.
++- `node tools/posts/live-linkedin.mjs` without variables prints the plan and exits 0 here.
++- The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
++
++## Out of scope
++
++The questions, comments and the other forms (TPO11S11b); running it; other networks.
++
++## Review
++
++As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a way in which a post stays on the page unnoticed, in which something is sent without the page's number, and in which a secret is printed. Never run it with `--yes`.
+diff --git a/autobuild/steps/TPO11S11b.md b/autobuild/steps/TPO11S11b.md
+new file mode 100644
+index 000000000..0e6b13e65
+--- /dev/null
++++ b/autobuild/steps/TPO11S11b.md
+@@ -0,0 +1,47 @@
++# TPO11S11b: The live tool: every form and the open questions
++
++## Gate
++
++`node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live` (it runs both test files of the tool), `node autobuild/steps/tpo11-checks.mjs step TPO11S10`, then as `TPO11-COMMON.md` section 4 (typecheck, lint, check; first of all `… closed TPO11S11a`).
++
++## Outcome
++
++The tool of TPO11S11a goes the whole wire and answers each question marked `(live tool)` that LinkedIn's pages left open. It is still proven with made-up answers only. **Nothing is ever sent to LinkedIn by you.**
++
++## Read
++
++- `autobuild/steps/TPO11-COMMON.md`; `autobuild/reports/TPO11S11a.md`
++- `docs/research/posting-linkedin.md`, "For the live check", and of "Requests" the sections a question needs
++- `tools/posts/live-linkedin.mjs` and its test; `packages/posts-wire-linkedin/src/wire.ts`; `packages/posts/src/wire.ts`
++
++## Owns
++
++`tools/posts/live-linkedin-questions.mjs`, `tools/posts/test/live-linkedin-questions.test.ts`; `tools/posts/live-linkedin.mjs` and its test (the ways put in, a fault repaired; what keeps the page clean only becomes stricter); `docs/DECISIONS.md` (one line).
++
++## Do not change
++
++- The paths under `protect` of this step. A fault of the wire you find: report it under `Deviations:`; do not repair it here unless a test of the tool cannot pass without.
++
++## Interfaces
++
++- `export const QUESTIONS` of `live-linkedin.mjs`: the keys of all lines `(live tool)` under "For the live check" of the research page, in their order. The mode `live` of the checks compares the two. Those marked `(by hand)` are not asked; the head comment says so and where they stand.
++- `live-linkedin-questions.mjs`: one table by key: its part, the calls it needs at most, and how it is answered from what the run got anyway, or by a request of its own. **Part 1:** texts, forms, pictures, video, states, looks, change and delete. **Part 2:** comments, notices, names, accounts, figures. Each part makes the posts it needs itself.
++- The run goes as the caller of the design's section 6. Part 1: words with every reserved sign, a hashtag and a link that carries a code; an article with our own title and picture; one picture; three pictures; a video (at most ten questions about its state); after each a look by the id, at once and until it is public (its state right after 201 answers a question), **and** one by the list that must find it, the text and the link compared sign for sign; a change of the text, read back by the list; one post deleted twice. Part 2: a comment, the answer to it, both read back by `list` and by `one`, the latter also with the URN under an `activity` that LinkedIn gives the comment; the notices; the names; the figures.
++- **The first comment is the tool's own request**, outside the wire and named so in the code, for the wire only answers comments that are there: `POST /rest/socialActions/<post>/comments` as on LinkedIn's page. Questions the wire writes no request for are asked by requests of the tool's own too, in the table of own requests of TPO11S11a, through the same `send` and the same comparison of the organisation; the form is that of the research page.
++- **The question about the same words twice** can leave a post whose id no answer named: after it the list is read as at the end, and what shows the run's code is remembered.
++- Then the questions of the part, one line each: `question <key>: yes | no | unclear (<code of ours>)`; one the run could not try, also for want of calls, is `unclear (not_tried)`; for those of the other part one line says how many there are. Where a question asks for LinkedIn's own status or `serviceErrorCode`, these numbers may be printed behind the answer, LinkedIn's words never; for names it says how many came.
++
++## Done when
++
++- `tools/posts/test/live-linkedin-questions.test.ts`, at least 14 tests with a made-up `send`: a good run of each part, in which each key of `QUESTIONS` gets exactly one line over both, everything made is deleted, and the calls, the end among them, are at most 100 in each; a wrong answer to a question gives `no`, an unreadable one `unclear`; the second post of the same words that no answer named, found and deleted; calls that run out: `not_tried` and all deleted; a 429 in the middle of part 2; the first comment refused; the planted token, address, person's name and comment text in no line.
++- The tests of TPO11S11a pass unchanged but for the way of part 1.
++- The report says `Skipped: the live run (docs/HUMAN_TODO.md, 12.TPO-8)` and names the calls each part needs.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`. A fact that is missing on the research page goes into the report; the page is not changed here.
++
++## Out of scope
++
++Running it; other networks; the line in `docs/HUMAN_TODO.md` (TPO11S13).
++
++## Review
++
++As `TPO11-COMMON.md` section 5 (its item 3: the tool is a caller; follow each member it uses). Above all: a question answered "yes" although nothing was proven, and whether a way put in here gets past what TPO11S11a guards. Never run it with `--yes`.
+diff --git a/autobuild/steps/TPO11S12a.md b/autobuild/steps/TPO11S12a.md
+index ec7819a24..14a994453 100644
+--- a/autobuild/steps/TPO11S12a.md
++++ b/autobuild/steps/TPO11S12a.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S12a`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S12a`; first of all `… closed TPO11S10`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
+ 
+ ## Outcome
+ 
+@@ -11,7 +11,7 @@ The wire, in LinkedIn's real form, passes the same cases as every other wire: ag
+ ## Read
+ 
+ - `autobuild/steps/TPO11-COMMON.md`
+-- `packages/posts/src/stand-in/{contract,contract-beside,sending,form,wire}.ts`; in `network.ts` `grep -n -A 25 'interface PretendedOptions'`, `interface PretendedNetwork` and `handle(`; in `read.ts` `grep -n -A 20 'opOf'`; `packages/posts/test/stand-in/sample.ts` and the makers of a stage: `grep -n 'WireStage\|stage' packages/posts/test/stand-in/sending.test.ts | head`; `packages/posts/src/wire.ts`
++- `packages/posts/src/stand-in/{contract,contract-whole,contract-beside,codes,sending,form,wire}.ts`; in `network.ts` `grep -n -A 25 'interface PretendedOptions'`, `interface PretendedNetwork` and `handle(`; in `read.ts` `grep -n -A 20 'opOf'`; `packages/posts/test/stand-in/sample.ts` and the makers of a stage: `grep -n 'WireStage\|stage' packages/posts/test/stand-in/sending.test.ts | head`; `packages/posts/src/wire.ts`
+ - `packages/posts-wire-linkedin/src/index.ts`; `packages/posts-wire-linkedin/test/recorded/*/{request,answer}.json` (the forms of requests and answers); `docs/research/posting-linkedin.md`, "Requests" and "Errors", section by section. **Open no other file of `src/` before `test/rest/` is written**, and then only where a case fails
+ 
+ ## Owns
+@@ -25,17 +25,18 @@ The wire, in LinkedIn's real form, passes the same cases as every other wire: ag
+ ## What is built
+ 
+ - `test/rest/`: a small LinkedIn of our own in front of `createPretendedNetwork(rulesOf('linkedin'), …)`: it reads a request in LinkedIn's form, hands the pretended network the same act in its own form (the requests that `pretendedWire` writes for the same `SendPlan` show it), and writes the answer in the form of the recorded answers. It is written from the research page and the recorded files, **not** from `src/`, and imports nothing of `src/` but the wire under test: else both sides share one mistake. That holds for the `little` format above all: its reader is written here from the page's grammar. A request it does not know is a readable 400; a thing that is not there a readable 404; a post without comments a readable 404 too, as LinkedIn's page says, but a comment that is there and has no answers 200 with empty `elements`: no page names a 404 for it, the shared cases ask for a readable empty list, and the wire rightly reads a 404 there as `unclear` (TPO11S15, not to be loosened); an organisation nobody knows, asked for in `organizationsLookup`, a 200 with an entry of 404 in `errors`; a picture without its upload or a part without its bytes is never `AVAILABLE`.
+-- **A table of ids.** The pretended accounts, posts and comments have names such as `page-1` and `p`; the contract calls the wire with ids of its own (`p`, `c`, `a`, `person-1`, `nobody`), and our wire takes only digits and URNs. So the accounts are made with the option `accounts` and ids of digits, and the stage hands the contract a wrapper that turns each id into its URN on the way in and back on the way out, in `standing` too. The wrapper changes nothing else, and a test proves it.
++- **Pages.** The pretended network gives 3 posts, comments or notices, 2 accounts and 2 names at a time, by cursors of its own; LinkedIn pages by `start` and `count`. So the front asks the network on, page after page, until it holds every entry, and then cuts its own page out by `start` and `count`: `paging.start` and `paging.count` as asked, a link `next` while entries are left. A batch (`ids=List(…)`) is answered whole. All this is one call of the wire: a fault meets it once, and an act is done once. A list never comes whole on one page: from 51 entries on there is a second one (the shared cases fill each list until they see it, with at most 120).
++- **A table of ids.** The pretended accounts, posts and comments have names such as `page-1` and `p`; the contract calls the wire with ids of its own (`p`, `c`, `a`, `person-1` to `person-7`, `nobody`; `person-2` and `person-5` become organisations, all others persons, so that the names take both steps), and our wire takes only digits and URNs. So the accounts are made with the network's option `accounts`: 51 of them, ids of digits, all with the stage's token. The stage names the same 51 ids in its own member `accounts` (`WireStage.accounts`; without it the case `every account is found, on all pages` is left out without a word, and with 50 or fewer it fails, for only pages of names have items). And the stage hands the contract a wrapper that turns each id into its URN on the way in and back on the way out, in `standing` too. Wrapper and stage are plain object literals (the contract derives objects from both, on which a `#private` member throws). An id that is not in the table goes through unchanged, both ways, and never throws: the shared cases put strange words in the place of every word of real answers. The wrapper changes nothing else, and a test proves it. The front also keeps which `mediaId` (`bodyOf`) went to which image or video, for `standing` has to tell the files by our `mediaId`, in order, and the link with its title: an `article` with a thumbnail is one picture with a link.
+ - **The faults are kept by `test/rest/`, not handed to the network as they come.** The contract puts a fault on the n-th call *the wire* makes before the sending; the pretended network counts *its own* requests, and `video.finish` has no counterpart there, nor has one question about several pictures. So the front counts the wire's requests itself and hands a fault on (`skip: 0`) directly before the one act that fits it; where there is no act it answers for itself: nothing for the three that are lost, twice, late, 429, 401 and 500 in LinkedIn's readable form, and for `unreadable_after` a 200 with half a body (`{"a":` where there is none) and no header.
+-- The functions of `WireStage` and the makers of a `SendPlan` for each form; then `wireCases` in `test/contract.test.ts` with `it.each`. A case that does not fit LinkedIn's form is left out by name, with the reason, in the test and in the report, and has a case of our own instead. Known: `a second removal`, which LinkedIn answers with 204 again; `video: sign_in at each call before it`, because a part carries no token and its 401 is an address that ended (`not_found`, `upload_gone`: ours proves that the video begins anew, that the four other requests answer `sign_in`, and that one post stands). A third one needs a reason of the same kind.
+-- **Failing after the 201:** the front can take a post, answer 201, and later say `PUBLISH_REQUESTED` and then `PUBLISH_FAILED`; for each form the look says `not_yet`, then `refused`, and never `published`.
++- The functions of `WireStage` and the makers of a `SendPlan` for each form; then `wireCases` in `test/contract.test.ts` with `it.each`. A case that does not fit LinkedIn's form is left out by name, with the reason, in the test and in the report, and has a case of our own instead. Known, by their full names: `text: a removed post is gone, and a second removal does not find it`, which LinkedIn answers with 204 again; `video: sign_in at each call before it`, because a part carries no token and its 401 is an address that ended (`not_found`, `upload_gone`: ours proves that the video begins anew, that the four other requests answer `sign_in`, and that one post stands). No third one: the cases for the link, the files, all pages, an unreadable 401, 404 or 429, and codes without foreign words all fit LinkedIn. The test holds that exactly these two names are left out, that each still exists in `wireCases`, and that `text: every account is found, on all pages` is among those that run (220 cases when this was planned, 218 of them run).
++- **Failing after the 201:** the front can take a post, answer 201, and later say `PUBLISH_REQUESTED` and then `PUBLISH_FAILED`, both without `publishedAt`, for it never stood there; for each form the look says `not_yet`, then `refused`, and never `published`.
+ 
+ ## Done when
+ 
+ - `wireCases` pass; the report counts the cases and lists each one left out with its reason.
+ - A planted fault in `src` for each of: a missing id read as `refused`, `PUBLISH_REQUESTED` read as public, a 201 read as `published`, a picture left out, the last byte of a part, a finish that believes half a body, is found by these tests alone (tried and restored; the report says which case fell).
+ - Every fault of `src` that was found is repaired with a recorded answer or a test of its own.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`; the package's tests stay under 60 s; `Plan changes needed:` for TPO11S12b (or `none`).
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; the package's tests stay under 60 s; `Plan changes needed:` for TPO11S12b (or `none`).
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S12b.md b/autobuild/steps/TPO11S12b.md
+index bdcd1ffe4..4269e62a7 100644
+--- a/autobuild/steps/TPO11S12b.md
++++ b/autobuild/steps/TPO11S12b.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S12b`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S12b`; first of all `… closed TPO11S12a`; besides `node autobuild/steps/tpo11-checks.mjs kpi`.
+ 
+ ## Outcome
+ 
+@@ -25,17 +25,17 @@ A caller who does what the design says never doubles a post on LinkedIn and neve
+ 
+ ## What is built, in `test/pretended.test.ts`
+ 
+-- For words, article, picture, pictures and video: a caller in short (prepare until null, publish once, on `unclear` look at 1, 5, 15 and 60 minutes; found is what is not older than `sentAt` less two minutes and has the code in its link or exactly the text; an error in answer to a look, whatever its class, is no move) through every fault of the network at every call, with a kill after every call (`done` through JSON). **Doubled posts: 0.** Every end agrees with `standing`: published and there, refused and not there, or unsure. A post is `accepted` at its 201, so every history ends with a look.
++- For words, article, picture, pictures and video: a caller in short (prepare until null, publish once, on `unclear` look at 1, 5, 15 and 60 minutes; what counts as found is decided by `test/lost.ts` alone, used here and not written again: every page read, each id once, the code in the link where the plan has one, else exactly the text, never another target's, two that fit are none, `working` is "may still appear"; an error in answer to a look, whatever its class, is no move) through every fault of the network at every call, with a kill after every call (`done` through JSON). **Doubled posts: 0.** Every end agrees with `standing`: published and there, refused and not there, or unsure. A post is `accepted` at its 201, so every history ends with a look.
+ - **Unreadable refusals**: the same histories with a proxy in front that replaces each answer in turn by a 401, 403, 404, 409, 422 or 429 with an empty body, once after the network acted and once before: never a second post.
+-- **What arrives**: the pretended network holds, for every form, the text sign for sign (200 of the hostile texts of `test/little.test.ts`), each picture in its order with its alternative text, the link and its title.
+-- Comments from the notice to the answer, removed; a text changed; a post removed twice, and one removed without the right to it, which must still count as standing; a readable 404, 409 and 422 after a lost sending: the look finds the first one; the same three without one before: nothing stands there and nothing is sent again; figures of a post with none.
++- **What arrives**: the pretended network holds, for every form, the text sign for sign (200 of the hostile texts of `test/little.test.ts`), each picture in its order with its alternative text, the link and its title. A look by the list names the same link, sign for sign, for every form.
++- Comments from the notice to the answer, removed; 51 answers under one comment, ours the last of them and its answer lost: `list` with `under`, read to its end, finds it once; a text changed; a post removed twice, and one removed without the right to it, which must still count as standing; a readable 404, 409 and 422 after a lost sending: the look finds the first one; the same three without one before: nothing stands there and nothing is sent again; figures of a post with none.
+ 
+ ## Done when
+ 
+ - The report counts histories and doubled posts (0), by form and fault.
+ - A planted fault in `src` for each of: a readable 404 to a post read as `not_found`, a 422 to a post read as `refused`, a 500 read as `later`, a 401 with an empty body read as `sign_in`, is found by these tests alone (tried and restored; the report says which case fell).
+ - Every fault of `src` that was found is repaired with a recorded answer or a test of its own.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`; the package's tests stay under 60 s; the report has `Plan changes needed:` (or `none`).
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S13.md b/autobuild/steps/TPO11S13.md
+index 48404abb8..4644bd99f 100644
+--- a/autobuild/steps/TPO11S13.md
++++ b/autobuild/steps/TPO11S13.md
+@@ -2,9 +2,9 @@
+ 
+ ## Gate
+ 
+-`node autobuild/steps/tpo11-checks.mjs docs`, `… kpi`, `… judged`, `… step TPO11S12b`, `node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live`, `pnpm test packages/ads-wire-linkedin`, `node tools/checks/kpi-log.mjs TPO11-K1`, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and `… verified TPO11S13`.
++`node autobuild/steps/tpo11-checks.mjs closed TPO11S11b`, `… docs`, `… kpi`, `… judged`, `… step TPO11S12b`, `node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live`, `pnpm test packages/ads-wire-linkedin`, `node tools/checks/kpi-log.mjs TPO11-K1`, `node tools/checks/frozen.mjs --reviewed`, `node tools/checks/e2e-gate.mjs --reviewed`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and `… verified TPO11S13`.
+ 
+-**You run the full `pnpm verify`, last, to its end, as `TPO11-COMMON.md` section 4 shows.** After the run change no file but your report.
++**You run the full `pnpm verify`, last, to its end, as `TPO11-COMMON.md` section 4 shows.** It is the only full run on this machine since TPO11S02a, and the acceptance of the track. After the run change no file but your report.
+ 
+ ## Outcome
+ 
+@@ -28,9 +28,9 @@ Long documents never whole: `grep -n` for the heading, then `sed -n`.
+ 
+ ## What is done, in this order
+ 
+-1. `docs/ARCHITECTURE.md`: rows of `packages/linkedin-restli` (hands on LinkedIn's way of writing addresses out of advertising's wire, and why it does not hold the file) and `packages/posts-wire-linkedin` (pure; no app or package imports it yet) in the table of section 1; the lines `linkedin-restli -> ads-wire-linkedin (/restli)` and `posts-wire-linkedin -> posts, linkedin-restli` in the import list, in its columns (`posts -> (none)` comes with TPO9 from `main`; when it is missing, leave it out and name it in the report); a section `## Posts on channels: the wire for LinkedIn (track TPO11)`: its files; what each form of a post asks of LinkedIn, call by call; the `little` format; how a lost post is looked for; the classes of an error, when a 4xx counts, and why a 409 and a 422 to a post are `unclear`; `accountOf` and the requests where the token alone is the guard; what the caller must do himself (seal upload addresses, leave the token off a part of a video, hand `sent` to `errorOf`, answer LinkedIn's challenge, ask `comments.one`, forget names after 24 and texts after 48 hours, subscribe to notices (`CommentWire` has no place for it yet: only `notices` works by itself), ask figures of shares and ugcPosts apart and not past 12 months, look at every post after its 201, look again after `maybe_there`, take an error in answer to a look for no word about the post); how recorded answers work.
++1. `docs/ARCHITECTURE.md`: rows of `packages/linkedin-restli` (hands on LinkedIn's way of writing addresses out of advertising's wire, and why it does not hold the file) and `packages/posts-wire-linkedin` (pure; no app or package imports it yet) in the table of section 1; the lines `linkedin-restli -> ads-wire-linkedin (/restli)` and `posts-wire-linkedin -> posts, linkedin-restli` in the import list, in its columns (`posts -> (none)` comes with TPO9 from `main`; when it is missing, leave it out and name it in the report); a section `## Posts on channels: the wire for LinkedIn (track TPO11)`: its files; what each form of a post asks of LinkedIn, call by call; the `little` format; how a lost post is looked for; the classes of an error, when a 4xx counts, and why a 409 and a 422 to a post are `unclear`; `accountOf` and the requests where the token alone is the guard; what the caller must do himself (seal upload addresses, leave the token off a part of a video, hand `sent` to `errorOf`, answer LinkedIn's challenge, ask `comments.one`, forget names after 24 and texts after 48 hours, subscribe to notices (`CommentWire` has no place for it yet: only `notices` works by itself), ask figures of shares and ugcPosts apart and not past 12 months, look at every post after its 201, look again after `maybe_there`, take an error in answer to a look for no word about the post, take a post's id only from a target of this very account, take no look by the id for the proof of a change but read the text in the list or repeat the newest text, change only a post that a look called `published`, send no answer to a comment again before `list` was read to its end and a person decided); how recorded answers work.
+ 2. `docs/HOWTO.md`: `## Move the posting wire of LinkedIn to a new API version`: LinkedIn's version and migration pages, research page, constant, recorded files first, code, `pnpm test packages/posts-wire-linkedin`, the live check; the wire of advertising has a constant of its own; and how one fact is corrected after the live check: research page, recorded file, code, the rule file of `@erp/posts` where it has the number. Name no command under `autobuild/steps/`: it is archived.
+-3. `docs/HUMAN_TODO.md`, under 12.TPO-8, one added line: `node tools/posts/live-linkedin.mjs --yes`, its variables by name and where each is found, what must be true before, that it posts on the page and deletes again; and that the questions marked `(by hand)` in `docs/research/posting-linkedin.md` are answered beside it.
++3. `docs/HUMAN_TODO.md`, under 12.TPO-8, one added line: `node tools/posts/live-linkedin.mjs --yes=<number of the page> --part=1`, on another day `--part=2`, its variables by name and where each is found, what must be true before, that it posts on the page and deletes again; and that the questions marked `(by hand)` in `docs/research/posting-linkedin.md` are answered beside it.
+ 4. `node autobuild/steps/tpo11-checks.mjs kpi --record`; the row at the end of `docs/KPI_LOG.md`: `| <day> | TPO11S13 | TPO11-K1 | 30 of 30 (100 %) | target met; packages/posts-wire-linkedin/test/recorded.test.ts; LinkedIn was not called |`.
+ 5. **The line in `posts/wires.ts`.** That file is `packages/server/src/posts/wires.ts` and belongs to track TPO1. Design section 12: "a wire is entered in `posts/wires.ts` with one line by whichever of the two merges second". If it is there: enter `linkedin` in its form, `@erp/posts-wire-linkedin` in the package's dependencies, `T('posts-wire-linkedin')` for `packages/server` in `.dependency-cruiser.cjs`, `pnpm install`, its tests. If not, make nothing: the report says `Wires: handed to TPO1`, with the line to write and these places.
+ 6. `docs/BUILD_REPORT.md`: `## Final build, track TPO11` in the form of the last track (what was added, steps, commands, the KPI, what is not verified, `Deploy: nothing`). `docs/DECISIONS.md`: the defaults of spec and briefs are all there; add what is missing, no line twice; among them that `restli.ts` stays where it is and that every post is `accepted` at its 201.
+@@ -41,7 +41,9 @@ Long documents never whole: `grep -n` for the heading, then `sed -n`.
+ - The gate's commands exit 0, and the full `pnpm verify` ended with exit 0, with its line. `docs` also asks for the record of the KPI in `autobuild/kpi.json` (item 4).
+ - Every name of a file, function, command or variable in the new text exists (`grep` each; the report says so).
+ - The report has a table: requirement Q58.1101 to Q58.1108, the test that proves it, the command that ran it, what only the live check can prove.
+-- The report has the lines `Deploy: nothing`, `Wires:`, `Facts:` (how many requests are confirmed by a page and how many wait for the live check), `Not verified:` (LinkedIn's interface was never called), `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:`, `For TPO9:`, each with what that track must know, gathered from the reports; the lines of TPO11S10 are the least, among them the subscription (TPO1, TPO6, TPO9), the two numbers of the rule file and who changes them before release (TPO9), and the list "the token alone is the guard" for the Fable review of TPO1.
++- The report has the lines `Deploy: nothing`, `Wires:`, `Facts:` (how many requests are confirmed by a page and how many wait for the live check), `Not verified:` (LinkedIn's interface was never called), `For TPO1:`, `For TPO2:`, `For TPO6:`, `For TPO7:`, `For TPO9:`, each with what that track must know, gathered from the reports; the lines of TPO11S10 are the least, among them the subscription (TPO1, TPO6, TPO9), what is still open in the rule file (TPO9), and the list "the token alone is the guard" for the Fable review of TPO1.
++
++- The report has the line `Closing runs:` and below it one line for each step from TPO11S02b to TPO11S11b, and for each repair step: `- <step>: commit <sha>, run <number>, green, merged with main at <sha>`, taken from what `node autobuild/steps/tpo11-checks.mjs closed <step>` prints; where `main` had been merged in after the step, that commit too. A step whose run was red stands there as red, with the repair step that closed it. `docs` compares steps and commits.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S14.md b/autobuild/steps/TPO11S14.md
+index 2bdb2a8ab..7c3b59037 100644
+--- a/autobuild/steps/TPO11S14.md
++++ b/autobuild/steps/TPO11S14.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S14`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S14`; first of all `… closed TPO11S03`.
+ 
+ ## Outcome
+ 
+@@ -17,7 +17,7 @@ After a sign-in the app can list the pages of organisations a person may post fo
+ 
+ ## Owns
+ 
+-`packages/posts-wire-linkedin/src/{accounts,account-of,figures}.ts`, `src/errors.ts` (a code more), `test/{accounts,account-of,figures}.test.ts`, `test/recorded/**`; `docs/research/posting-linkedin.md` (a missing fact, with page and day); `docs/DECISIONS.md`.
++`packages/posts-wire-linkedin/src/{accounts,account-of,figures}.ts`, `src/errors.ts` (a code more), `src/read.ts` (`countOf`), `test/{accounts,account-of,figures,read}.test.ts`, `test/recorded/**`; `docs/research/posting-linkedin.md` (a missing fact, with page and day); `docs/DECISIONS.md`.
+ 
+ ## Do not change
+ 
+@@ -29,11 +29,13 @@ After a sign-in the app can list the pages of organisations a person may post fo
+ 
+ - **LinkedIn lists an organisation once for each role of the person,** so one can stand in several rows and on several pages of roles. It is merged before anything is said of it, over all pages: `next` is opaque and carries what was seen so far. First all pages of roles, then the names; so each organisation is given exactly once (the shared contract fails an account that stands there twice), and a weak role never hides a strong one, in whichever order they come.
+ - `accounts(null)` or `accounts('roles:<start>:<seen>')` (`accounts.list`): `GET /rest/organizationAcls`, `q=roleAssignee`, `state=APPROVED`, `count=50`, `start`. `<seen>` is `<id>=<0|1>,…`, one entry for each organisation, 1 as soon as one of its roles may post. `readAccounts` puts the rows into it; `items` is empty; `next` is `roles:<next start>:<seen>` while there is a next page, then `names:<seen>`, or null when there was no organisation at all. `ADMINISTRATOR`, `CONTENT_ADMINISTRATOR` and `CONTENT_ADMIN` may post; `DIRECT_SPONSORED_CONTENT_POSTER` (advertising only) and every other, also an unknown one, may not. The organisation stands in `organization` or `organizationTarget`; a row that names another kind of thing, such as a brand page, or whose `state` is there and is not `APPROVED`, is left out; a row without a readable organisation, or without a role, makes the page `unclear`: an account that silently vanishes looks like a lost right.
+-- `accounts('names:<seen>')` (`accounts.names`): `GET /rest/organizationsLookup?ids=List(…)` for the first 50 of them. One `FoundAccount` for each id asked: `network` `linkedin`, `parentExternalId` null, `facts` `NO_ACCOUNT_FACTS`, `name` `localizedName`, `detail` the `vanityName` or null, `blocked` null or `role_missing`. An id with an entry of 404 in `errors` (LinkedIn's table of errors: 404, "Organization xxxx is inactive"; no page shows a batch with one, so its recorded answer is `confirmed` false) is a `FoundAccount` all the same, with its number as `name` and `blocked` `not_available`: one closed organisation must not keep a person from the others. TPO1 turns a channel down at once when its account is `blocked`, so only LinkedIn's own 404 says it. An id that stands in neither place, one with another entry there, or one without a name makes the answer `unclear`. `next` is `names:<the rest>` or null.
++- **The next page is counted by what LinkedIn says, not by our 50.** No page names a largest `count` here, nor says that LinkedIn keeps to ours; a start counted too far leaves rows out in silence, and the lost row can be the administrator's. So `src/read.ts` gets `countOf(json, asked: number): number`: the answer's own `paging.count` when that is a whole number from 1 to `asked`, else `asked`; `pageOf` gets it as `count`. TPO11S15 uses it too.
++- `accounts('names:<seen>')` (`accounts.names`): `GET /rest/organizationsLookup?ids=List(…)` for the first 50 of them. One `FoundAccount` for each id asked: `network` `linkedin`, `parentExternalId` null, `facts` `NO_ACCOUNT_FACTS`, `name` `localizedName`, `detail` the `vanityName` or null, `blocked` null or `role_missing`. An id with an entry of 404 in `errors` (LinkedIn's table of errors: 404, "Organization xxxx is inactive"; no page shows a batch with one, so its recorded answer is `confirmed` false) is a `FoundAccount` all the same, with its number as `name` and `blocked` `not_available`: one closed organisation must not keep a person from the others. TPO1 turns a channel down at once when its account is `blocked`, so only LinkedIn's own 404 says it. **Here and in `readFacts` an entry of `errors` counts only when it can be read as LinkedIn's error:** its `status` a number, its `message` a text, and `statuses.<number>` the same number or missing. An id that stands in neither place or in both, one with another or an unreadable entry, one whose `results` entry has another `id` or stands beside a `statuses` other than 200, or one without a name makes the answer `unclear`. `next` is `names:<the rest>` or null.
++- `readAccounts` reads both kinds of answer with the `about` `account_one`, although `aboutOf` calls these requests `read`: a readable 404 to the whole request (LinkedIn: also "a restricted API") is `unclear`, `maybe_there`, never `gone`, or one closed organisation could end the whole list. A comment there says so.
+ - A `page` of another form is a `TypeError`.
+ - **`facts(account)` and `readFacts(r, account)`** (`accounts.facts`), for TPO1's health check, which asks for one account before it calls a page missing: `GET /rest/organizationsLookup?ids=List(<externalId>)` with `account`. This address needs no administrator, so a good answer says that the organisation stands at LinkedIn, **not** that the person may still post for it: only `accounts` says that (a comment at `readFacts`).
+   - `results.<number>` with this very `id`, and `statuses.<number>` 200 or missing: `NO_ACCOUNT_FACTS`, for LinkedIn tells us nothing that a post needs. `needs` is `body.results.<number>.id`.
+-  - **`not_found`, `gone` for one thing alone:** a 200 whose `errors.<number>` is there with `status` 404 and nothing about it in `results`. An entry with 403: `refused`, `no_right`. Every other entry, the number in neither place or in both, another organisation, an unreadable body: `unclear`. **A missing or unreadable answer never says that the account is gone,** nor does a 404 to the whole request (`account_one` of TPO11S03: `unclear`).
++  - **`not_found`, `gone` for one thing alone:** a 200 whose `errors.<number>` can be read, with `status` 404, and nothing about it in `results`. An entry with 403: `refused`, `no_right`. Every other entry, the number in neither place or in both, another organisation, an unreadable body: `unclear`. **A missing or unreadable answer never says that the account is gone,** nor does a 404 to the whole request (`account_one` of TPO11S03: `unclear`).
+ - No `granted`: LinkedIn has no such request for us.
+ - The report has under `For TPO1:` that each organisation comes once, merged over all pages of roles, unblocked winning, and only a list read to `next` null is whole; that a caller who joins several lists (two sign-ins) merges by id in the same way; what `facts` proves and what not; and that a content administrator may post and upload a video while the pages name this role neither for pictures nor for comments, notices and figures (for the last two only `ADMINISTRATOR`, for the others the posters too): a 403 there is `no_right`, not a lost sign-in.
+ 
+@@ -49,7 +51,8 @@ After a sign-in the app can list the pages of organisations a person may post fo
+ | `POST /rest/socialActions/<comment>/comments` | `actor` in the body |
+ | `GET /rest/images?ids=…`, `GET /rest/videos/<video>`, `POST /rest/videos?action=finalizeUpload` | `account` |
+ | `GET`, `DELETE /rest/posts/<post>`, `POST` there with `x-restli-method: PARTIAL_UPDATE` | `account` |
+-| `GET /rest/socialActions/<post or comment>/comments`, with or without `/<id>` | `account` |
++| `GET /rest/socialActions/<post or comment>/comments` | `account` |
++| `GET /rest/socialActions/<thread>/comments/<id>`; `<thread>` is a `share`, a `ugcPost` or an `activity`, for TPO11S15 asks for the thread of the comment's own URN | `account` |
+ | `GET /rest/organizationsLookup` with `account` (`facts`, names of authors), `GET /v2/people` | `account` |
+ 
+ `account` means: what the request carries, null where it carries none. A `TypeError` when the request names an organisation and a set `account` is another (`packages/posts/test/walk/walk.test.ts` asks for it), when a member of the query stands twice, when `author` and another organisation in the body differ. An organisation written as something else (a person's URN, `organizationBrand`), or a body that cannot be read as JSON where the shape needs it: null.
+@@ -67,11 +70,13 @@ After a sign-in the app can list the pages of organisations a person may post fo
+ ## Done when
+ 
+ - The six keys have their recorded answers and are out of `open.json`. Accounts: besides one organisation with two roles, a role that may not post, an unknown role, a row that is only `REQUESTED`, none at all, an inactive organisation among good ones, both names of the member with the organisation. Figures: two posts, one missing, the sample without `uniqueImpressionsCount`, negative likes.
+-- `test/accounts.test.ts` besides: one organisation on two pages of roles, the weak role first and the strong one first: given once, `blocked` null; twice weak: once, `role_missing`; 51 organisations over two pages of roles and two of names, each once; page two of the roles unreadable: an error, never a shorter list. `facts`: there; an entry 404, 403, 400 and 500; the number in neither place, in both, another organisation; the whole request answered 401, 403, 404, 429 and 500, each with and without a readable body: `not_found` for the entry 404 alone.
+-- `test/account-of.test.ts`: each row of the table with its own account, with another one, with none; shapes close to these (another host, `/v2/posts`, another segment, a trailing slash, an encoded slash, user info, a query with a member twice, `author` as a person); a request no row knows, with `account` set, is null.
++- `test/accounts.test.ts` besides: one organisation on two pages of roles, the weak role first and the strong one first: given once, `blocked` null; twice weak: once, `role_missing`; 51 organisations over two pages of roles and two of names, each once; page two of the roles unreadable: an error, never a shorter list; asked for 50 and answered with `paging.count` 10, ten rows and a `next` link: the next start is 10. The roles and the names each answered by a readable 404 to the whole request: `unclear`. For the names and for `facts`: a 404 entry beside a good result, beside `statuses` 200, and without `message`: `unclear`. `facts`: there; an entry 404, 403, 400 and 500; the number in neither place, in both, another organisation; the whole request answered 401, 403, 404, 429 and 500, each with and without a readable body: `not_found` for the entry 404 alone.
++- `test/account-of.test.ts`: each row of the table with its own account, with another one, with none; one comment under each of the three kinds of thread, and the list of comments under an `activity` (null); shapes close to these (another host, `/v2/posts`, another segment, a trailing slash, an encoded slash, user info, a query with a member twice, `author` as a person); a request no row knows, with `account` set, is null.
++- `blocked` is only ever null, `role_missing` or `not_available`: a token, a sentence and a word in the form of a code, planted as `role`, `state`, `message`, `code` and in a header, for the roles and for the names, never stand in it.
++- `test/read.test.ts`: `countOf` with 10, 50, 51, 0, a text, and without `paging`.
+ - 2,000 generated addresses and bodies (fixed seed) never give an id that is not in the request.
+ - `test/figures.test.ts`: all given, some, none, a number as text, 1.5, below 0; a post missing alone, among others, and in a request of both kinds; an answer with a next page; a foreign row; 401, 403, 500; no id, 11 ids, a comment's URN; a full list with one missing. Each request names the account in `accountOf`.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/TPO11S15.md b/autobuild/steps/TPO11S15.md
+index 7042d2534..fbd132890 100644
+--- a/autobuild/steps/TPO11S15.md
++++ b/autobuild/steps/TPO11S15.md
+@@ -2,7 +2,7 @@
+ 
+ ## Gate
+ 
+-As `TPO11-COMMON.md` section 4, with step `TPO11S15`.
++As `TPO11-COMMON.md` section 4, with step `TPO11S15`; first of all `… closed TPO11S07`.
+ 
+ ## Outcome
+ 
+@@ -31,32 +31,34 @@ As `TPO11-COMMON.md` section 4, with step `TPO11S15`.
+ - `verifyNotice`: header `x-li-signature`, 64 small hex digits, HMAC-SHA256 with the app's secret over `hmacsha256=` and then the raw bytes, compared in constant time; the header sent twice, an empty or blank secret: false. (`X-LI-Signature` comes without the prefix.) It never throws.
+ - `readNotice`: `type` `ORGANIZATION_SOCIAL_ACTION_NOTIFICATIONS`, each entry of `notifications`. `action` `COMMENT` and `ADMIN_COMMENT` are `added`, `COMMENT_EDIT` `edited`, `COMMENT_DELETE` `removed`; every other action is left out. `accountExternalId` the number of `organizationalEntity`; `externalId` the long form of the comment's URN (`commentOf`: the page's sample writes it short, with a blank); `postExternalId` `decoratedSourcePost.entity` when it is a `share` or `ugcPost`, else null: `sourcePost` names an `activity`, which is not the id of our post.
+ - **`comment` is always null**: the notice carries no time of the comment and its decorated form may be missing. The caller asks `comments.one`, which says who and when. A line in `docs/DECISIONS.md`.
+-- null when the body is somebody else's notice (leads, other types). An entry of ours whose ids cannot be read is left out and the others still count; when only such ones are there the answer is an empty list. The same notice comes once for each subscriber and again after a failure: the same change twice in one body (the same action, comment and `lastModifiedAt`) is given once. Never told by `notificationId`: the page's sample has the same one on three different events.
+-- `notices.request(account, since, page)` (`notices.list`): `GET /rest/organizationalEntityNotifications`, `q=criteria`, `actions=List(COMMENT,ADMIN_COMMENT,COMMENT_EDIT,COMMENT_DELETE)`, `organizationalEntity`, `timeRange=(start:<ms>)`, `count=50`, `start`. `since` older than 60 days is sent as it is. `read` as above, but a row whose ids cannot be read makes the page `unclear`: nothing else would tell of that comment. These rows never name the share, so `postExternalId` is null.
++- null when the body is somebody else's notice (leads, other types), or no notice at all: no JSON, bytes that are no UTF-8, no object, no `type`. An entry of ours whose ids cannot be read is left out and the others still count; when only such ones are there the answer is an empty list. The same notice comes once for each subscriber and again after a failure: the same change twice in one body (the same action, comment and `lastModifiedAt`) is given once. Never told by `notificationId`: the page's sample has the same one on three different events.
++- `notices.request(account, since, page)` (`notices.list`): `GET /rest/organizationalEntityNotifications`, `q=criteria`, `actions=List(COMMENT,ADMIN_COMMENT,COMMENT_EDIT,COMMENT_DELETE)`, `organizationalEntity`, `timeRange=(start:<ms>)`, `count=50`, `start`. `since` older than 60 days is sent as it is. `read` as above, but a row whose ids cannot be read makes the page `unclear`: nothing else would tell of that comment. `pageOf` gets `countOf(json, 50)` of `src/read.ts` as its count, for no page says that LinkedIn keeps to our 50. These rows never name the share, so `postExternalId` is null.
+ 
+ The answer to LinkedIn's challenge (`challengeCode`) is the route's, not the wire's: a comment says so, and the report under `For TPO6:`.
+ 
+ `comments.notice` goes into `REQUESTS` with `build` null; its `read` gives `unclear` for null and for an empty list, so that the run can judge it.
+ 
++**`needs`, and where the comment is named.** The comment's URN is read from `generatedActivity` alone. `comments.notice`: `body.type`, and of the first notification `action`, `organizationalEntity` and `generatedActivity`; its `answer.json` holds one notification. `notices.list`: `body.elements`, and of the first row the same three. A row of the list whose `action` is missing, empty or no text makes the page `unclear`; only an `action` that is a text of another kind is left out. `notificationId` and `lastModifiedAt` stand on the research page but not in `needs`: nothing we hand on depends on them.
++
+ ## Interfaces: comments and names
+ 
+ `src/comments.ts`: one `CommentWire` as `comments` of the wire; `hook` and `notices` from `src/notice.ts`. No `hide`: LinkedIn has none. **No `fields`: LinkedIn sends notices only after a subscription for each administrator and organisation (`## Subscription to notices` of the research page), which `CommentWire.fields` cannot carry: it knows neither our application's id nor the person nor the webhook address.** Until TPO9's type has a place for it, only `notices` works by itself; a comment in the code and the report (`For TPO1:`, `For TPO6:`, `For TPO9:`) say so. Build no subscription here.
+ 
+-- **`list`** (`comments.list`; `comments.under` when `under` is set): `GET /rest/socialActions/<post, or the comment's URN>/comments` with `count=50`, `start`, `account`. No page names an order or these two parameters for this address: **the newest first is not certain**, so nobody may stop reading at the first old comment. A comment at `list` says so, and the report under `For TPO6:`. A **readable** 404 is an empty last page only where `under` and `page` are both null: LinkedIn says that a post without comments answers so. Under a comment, on a later page, or when it cannot be read, it is `unclear`: the caller looks here for an answer of his that was lost.
+-- **`one`** (`comments.one`): the comment's URN `urn:li:comment:(<thread>,<id>)` taken apart: `GET /rest/socialActions/<thread>/comments/<id>` with `account`. A readable 404 is `not_found`, `gone`. The page lists shares, ugcPosts and comments in this address, not activities, and a notice names an activity: `Confirmed: no`, with its question for the live tool. `For TPO6:` when it fails, `list` of the post and the comment's id in it.
++- **`list`** (`comments.list`; `comments.under` when `under` is set): `GET /rest/socialActions/<post, or the comment's URN>/comments` with `count=50`, `start`, `account`; `pageOf` gets `countOf(json, 50)`: a start counted too far would leave out rows in silence, an own lost answer among them. No page names an order or these two parameters for this address: **the newest first is not certain**, so nobody may stop reading at the first old comment. A comment at `list` says so, and the report under `For TPO6:`. A **readable** 404 is an empty last page only where `under` and `page` are both null: LinkedIn says that a post without comments answers so. Under a comment, on a later page, or when it cannot be read, it is `unclear`: the caller looks here for an answer of his that was lost.
++- **`one`** (`comments.one`): the comment's URN `urn:li:comment:(<thread>,<id>)` taken apart: `GET /rest/socialActions/<thread>/comments/<id>` with `account`. A readable 404 is `not_found`, `gone`. **But where the thread is an `activity`, as a notice names it, that 404 proves nothing until `comment_one_activity` is answered with "yes"**: the page lists shares, ugcPosts and comments in this address, not activities (`Confirmed: no`). A comment at `one` and `For TPO6:` say so: no comment is taken for removed, and none is given up after another error, before `list` of the post (for an answer to a comment, `list` with that one as `under`), read to its end, does not have its id either.
+ - A `FoundComment`: `externalId` the long form of `commentUrn`, else put together from the comment's own `object` and `id` (the page says that this is always right); `postExternalId` the post asked for in a list, for `one` the comment's `object`, also when that is an `activity`: a comment in the code and `For TPO6:` say that the notice or the stored post knows better; `parentExternalId` `parentComment`, else `under`; `authorRef` `actor`; `authorName` null always; `text` `message.text`, `''` without one (a comment can hold a picture in `content`; one without words must not spoil a page, so `message.text` stands not in `needs`); `at` `created.time`; `own` when `actor` is the account's organisation; `hidden` null. An entry without id, `actor` or time makes the page `unclear`: an own answer taken for a stranger's would be answered again.
+ - **`answer`** (`comments.answer`): `POST /rest/socialActions/<comment's URN>/comments` with `actor` (the organisation), `object` (`to.post` when that is a `share` or `ugcPost`, as LinkedIn's sample has it, else the thread out of the comment's URN), `parentComment` (the comment's URN), `message: { text }`. **Plain text, not `little`**: no sign is escaped. 201 and 200 both count, for no page names a status or shows the answer to a nested comment (`Confirmed: no`, on the live list), with the new comment's id: `commentUrn` of the body in its long form (`commentOf`), and nothing else. Here `object` and `id` are not put together, and the header does not count: `x-restli-id` holds the bare number without its thread. Without a readable `commentUrn`, or when `actor` of the body is missing or is no organisation's URN, `unclear`: the answer may stand there in public, and the caller finds it with `list` and `under`. (`read` gets the answer alone, so it cannot compare `actor` with the account.) `needs` is `body.commentUrn` and `body.actor`. `url` null. An empty text is a `TypeError`.
+-- **`names`** (`src/names.ts`): `authorRef`s are `urn:li:person:…` or `urn:li:organization:…`; others are left out. `request(account, refs, page)`: page null asks for the organisations when there are any (`names.organizations`: `GET /rest/organizationsLookup?ids=List(…)`, with `account`), else for persons; page `people` for the persons (`names.people`: `GET /v2/people?ids=List((id:…),…)` as the research page writes it; `Confirmed: no` as to the answer). At most 50 of each, more is a `TypeError`; none at all too. `read` gives `{ ref, name }` for each that came with a name, found by the entry's own `id`, for no page shows the key of a person under `results` (`localizedFirstName` and `localizedLastName` joined by a blank; `localizedName`), `next` `people` after organisations when there are persons, else null. Whoever hides from us is missing, which is no error; nothing is made up in its place. A 403 for the persons is an error like every other: the caller shows the comment without a name.
++- **`names`** (`src/names.ts`): `authorRef`s are `urn:li:person:…` or `urn:li:organization:…`; others are left out. `request(account, refs, page)`: page null asks for the organisations when there are any (`names.organizations`: `GET /rest/organizationsLookup?ids=List(…)`, with `account`), else for persons; page `people` for the persons (`names.people`: `GET /v2/people?ids=List((id:…),…)` as the research page writes it; `Confirmed: no` as to the answer). At most 50 of each, more is a `TypeError`; none at all too. `read` gives `{ ref, name }` for each that came with a name, found by the entry's own `id`, for no page shows the key of a person under `results` (`localizedFirstName` and `localizedLastName` joined by a blank; `localizedName`), `next` `people` after organisations when there are persons, else null. Whoever hides from us is missing, which is no error; nothing is made up in its place. `needs` of `names.people` and `names.organizations` is `body.results` alone: an entry without `id` or name is a person without a name, not an unreadable answer. A 403 for the persons is an error like every other: the caller shows the comment without a name.
+ 
+ ## Done when
+ 
+ - The eight keys have their recorded answers and are out of `open.json` (notices: the page's form with `decoratedSourcePost`, a second one with only an activity, edited, removed, the page's own answer, two organisations). Each request gives the account in `accountOf`.
+-- `test/notices.test.ts`: signatures right, wrong, cut, in capitals, with the prefix, over a body that differs in one blank; a missing header; an empty secret; a known value computed with `node:crypto` in the test. Bodies that are no JSON, `null`, a list, deeply nested (100,000 brackets), with `__proto__`, with ids as bare numbers of 19 digits, with 1,000 entries, mixed with `LIKE` and `SHARE`: never a throw; 5,000 generated bodies (fixed seed) too. Two pages of the list, and one row without an id.
+-- `test/comments.test.ts`, reading: two pages of a list and its end; none (404 readable; 404 without a body is `unclear`); a 404 to `list` with `under`, with a `page`, with both and with none; answers under a comment; own ones and others; a member who writes for the organisation (`impersonator`, `agent`: `own` goes by `actor`); a comment under an `activity`, a `share` and a `ugcPost`; ids encoded whole in every address.
++- `test/notices.test.ts`: signatures right, wrong, cut, in capitals, with the prefix, over a body that differs in one blank; a missing header; an empty secret; a known value computed with `node:crypto` in the test. Bodies that are no JSON, `null`, a list, deeply nested (100,000 brackets), with `__proto__`, with ids as bare numbers of 19 digits, with 1,000 entries, mixed with `LIKE` and `SHARE`: never a throw; 5,000 generated bodies (fixed seed) too. Two pages of the list, and one row without an id; asked for 50 and answered with `paging.count` 10, ten rows and a `next` link: the next start is 10, here and in the list of comments. A row of the list without `action`, and one with `LIKE`.
++- `test/comments.test.ts`, reading: two pages of a list and its end; none (404 readable; 404 without a body is `unclear`); a 404 to `list` with `under`, with a `page`, with both and with none; answers under a comment, on two pages: the second request still names the comment, not the post, and every answer has it as `parentExternalId`; own ones and others; a member who writes for the organisation (`impersonator`, `agent`: `own` goes by `actor`); a comment under an `activity`, a `share` and a `ugcPost`; ids encoded whole in every address.
+ - The same file, answering: a text full of reserved signs, unchanged; `object` for a comment of a post `share`, `ugcPost` and `activity`; every answer to `answer` without `commentUrn` or without an organisation as `actor`. An answer that was lost is found again: `list` with `under` shows it as `own` with its text, also when it stands last on the second page.
+ - `test/names.test.ts`: persons and organisations mixed, only one kind, an unknown kind; one missing in `results`; a name in one part; a 403 for persons after the organisations came. No name stands in a `FoundComment` or in an error.
+ - `rulesOf('linkedin')` says `commentNameHours` 24 and `commentTextHours` 48: a test holds both, for Q58.1106 rests on them.
+-- The gate's commands exit 0, and the report has its line `Verify: exit 0`.
++- The gate's commands exit 0, and the report has its line `Verify: open, GitHub decides on this commit`.
+ 
+ ## Out of scope
+ 
+diff --git a/autobuild/steps/tpo11-checks.mjs b/autobuild/steps/tpo11-checks.mjs
+index d09f30fe8..90030981f 100644
+--- a/autobuild/steps/tpo11-checks.mjs
++++ b/autobuild/steps/tpo11-checks.mjs
+@@ -11,9 +11,13 @@
+ //   verified <id>  a full `pnpm verify` of exactly this work ran to its end with exit 0: after the build
+ //                  .tmp/tpo11-verify.log and the step's report say so; after a review that changed code or
+ //                  tests, .tmp/tpo11-verify-review.log and the review's report
++//                  (TPO11S02a and TPO11S13; the steps between them are closed by `closed`)
++//   closed <id>    GitHub's job `verify` is green on the final commit of a finished step, or on a merge of `main` right
++//                  after it. Reads only, waits for nothing, starts nothing again; at most 30 s
+ //   kpi [--record] the KPI TPO11-K1: every request against a recorded answer; with --record it writes
+ //                  autobuild/kpi.json
+-//   live           tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests
++//   live [id]      tools/posts/live-linkedin.mjs asks exactly the questions of the research page, and has its tests;
++//                  with TPO11S11a the tool and its own tests alone, for the questions come with TPO11S11b
+ //   docs           the sections and lines of TPO11S13 and the record of the KPI are there, and the step deleted
+ //                  no line of a document
+ import { spawnSync } from 'node:child_process';
+@@ -48,10 +52,10 @@ const TESTS = {
+   TPO11S14: { 'accounts.test.ts': 25, 'account-of.test.ts': 30, 'figures.test.ts': 15 },
+   TPO11S05: { 'little.test.ts': 20, 'post.test.ts': 25, 'carried.test.ts': 10 },
+   TPO11S06: { 'video.test.ts': 25 },
+-  TPO11S07: { 'look.test.ts': 30, 'change.test.ts': 12 },
++  TPO11S07: { 'look.test.ts': 45, 'change.test.ts': 12 },
+   TPO11S15: { 'notices.test.ts': 25, 'comments.test.ts': 30, 'names.test.ts': 12 },
+   TPO11S10: { 'whole.test.ts': 30, 'broken.test.ts': 10 },
+-  TPO11S12a: { 'contract.test.ts': 80 },
++  TPO11S12a: { 'contract.test.ts': 218 },
+   TPO11S12b: { 'pretended.test.ts': 40 },
+ };
+ const ORDER = Object.keys(TESTS);
+@@ -123,6 +127,66 @@ const changedSince = (base) => [
+ const isText = (f) => f.startsWith('autobuild/') || (f.startsWith('docs/') && f.endsWith('.md'));
+ const PHASES = ['pnpm typecheck', 'pnpm lint', 'pnpm check', 'pnpm test'];
+ 
++/** The commit a finished step ended with. `state.json` holds no commit of it, but ab.mjs writes `done` there in
++ *  this very commit, with the subject `<id>: review`, or `<id>: <title>` for a step without a review. */
++function finalCommit(id) {
++  const step = JSON.parse(read('autobuild/state.json') || '{}').steps?.[id];
++  if (step?.status !== 'done') return void errors.push(`${id} is not finished: autobuild/state.json calls it ${step?.status ?? 'nothing'}`);
++  const title = JSON.parse(read('autobuild/plan.json') || '{}').steps?.find((s) => s.id === id)?.title;
++  const subject = `${id}: ${step.review === 'none' ? title : 'review'}`;
++  for (const line of run('git', ['log', '--format=%H %s', '--fixed-strings', `--grep=${subject}`]).stdout.split('\n')) {
++    if (line.slice(41) !== subject) continue;
++    const then = JSON.parse(run('git', ['show', `${line.slice(0, 40)}:autobuild/state.json`]).stdout || '{}');
++    if (then.steps?.[id]?.status === 'done') return line.slice(0, 40);
++  }
++  errors.push(`no commit "${subject}" with ${id} as done in its autobuild/state.json`);
++}
++const REPO = 'repos/Abdes77/System_infra';
++/** Reads from GitHub, all calls of one run together within 25 s; null after an error was noted. */
++const until = Date.now() + 25_000;
++function github(path, isText = false) {
++  const r = spawnSync('gh', ['api', '--method', 'GET', `${REPO}/${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, timeout: Math.max(1, until - Date.now()) });
++  if (r.status === 0) return isText ? r.stdout : JSON.parse(r.stdout);
++  errors.push(`GitHub did not answer ${path}: ${r.error?.code === 'ETIMEDOUT' ? 'no time left' : (r.stderr || String(r.error)).trim().split('\n')[0]}`);
++  return null;
++}
++
++/** The commits right after a step's last one that bring `main` in or touch `autobuild/` alone, newest first. When the
++ *  branch is in conflict with `main` GitHub starts no run, so the first commit it can test is such a merge. */
++function mergedAfter(sha) {
++  const out = [];
++  for (const line of run('git', ['rev-list', '--first-parent', '--reverse', '--parents', `${sha}..HEAD`]).stdout.split('\n').filter(Boolean)) {
++    const [commit, first, second] = line.split(' ');
++    const isMain = second && run('git', ['merge-base', '--is-ancestor', second, 'origin/main']).status === 0;
++    const files = run('git', ['diff', '--name-only', first, commit]).stdout.split('\n').filter(Boolean);
++    if (!isMain && (second || files.some((f) => !f.startsWith('autobuild/')))) break;
++    out.unshift(commit);
++  }
++  return out;
++}
++/** The newest run of `verify` on a commit; null when GitHub did not answer. */
++function runOn(sha) {
++  const found = [];
++  for (let page = 1, total = 1; found.length < total; page++) {
++    const answer = github(`commits/${sha}/check-runs?per_page=100&page=${page}`);
++    if (!answer) return null;
++    if (answer.check_runs.length === 0) break;
++    total = answer.total_count;
++    found.push(...answer.check_runs);
++  }
++  // `verify` itself is listed only when its parts have ended, so they show that a run is going.
++  const runOf = (c) => Number(/\/actions\/runs\/(\d+)\//.exec(c.details_url ?? '')?.[1] ?? 0);
++  const ours = found.filter((c) => c.app?.slug === 'github-actions' && c.head_sha === sha && /^(verify|static|tests \(\d+\))$/.test(c.name));
++  const newest = Math.max(0, ...ours.map(runOf));
++  if (newest === 0) return { sha, state: 'none' };
++  const jobs = ours.filter((c) => runOf(c) === newest);
++  const verify = jobs.find((c) => c.name === 'verify');
++  const parts = jobs.map((c) => `${c.name} ${c.conclusion ?? c.status}`).sort().join(', ');
++  // A run that was cut ends with `verify failure`, for that job only looks at its parts.
++  const state = !verify || jobs.some((c) => c.status !== 'completed') ? 'still going' : jobs.some((c) => c.conclusion === 'cancelled') ? 'cancelled' : verify.conclusion === 'success' ? 'green' : 'red';
++  return { sha, run: newest, state, parts, log: jobs.find((c) => c.name === 'static')?.id };
++}
++
+ /** The steps the run gave up: later ones are not judged by them. */
+ const leftOut = () => {
+   const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
+@@ -208,14 +272,17 @@ const modes = {
+       if (named.length === 0 || named.some((k) => !keys.has(k.replace(/`/g, '')))) errors.push(`### ${key}: "Confirmed: no" without a line "- Live check: <key>, <key>" that names questions of "For the live check"`);
+     }
+   },
+-  async live() {
++  async live(id) {
++    const isWhole = id !== 'TPO11S11a';
+     const wanted = questions().filter((q) => q.by === 'live tool').map((q) => q.key);
+     if (wanted.length === 0) errors.push('the research page has no question for the live tool');
+     if (!existsSync(join(root, 'tools/posts/live-linkedin.mjs'))) return errors.push('tools/posts/live-linkedin.mjs is missing');
+-    const { QUESTIONS } = await import(pathToFileURL(join(root, 'tools/posts/live-linkedin.mjs')).href);
+-    if (JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
+-    const own = (tests('tools/posts/test/live-linkedin.test.ts', 'tools/posts').get('live-linkedin.test.ts') ?? []).filter((t) => t.status === 'passed').length;
+-    if (own < 12) errors.push(`tools/posts/test/live-linkedin.test.ts: ${own} passing tests, at least 12 expected`);
++    const { QUESTIONS } = isWhole ? await import(pathToFileURL(join(root, 'tools/posts/live-linkedin.mjs')).href) : {};
++    if (isWhole && JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
++    for (const [file, least] of Object.entries({ 'live-linkedin.test.ts': 22, ...(isWhole ? { 'live-linkedin-questions.test.ts': 14 } : {}) })) {
++      const own = (tests(`tools/posts/test/${file}`, 'tools/posts').get(file) ?? []).filter((t) => t.status === 'passed').length;
++      if (own < least) errors.push(`tools/posts/test/${file}: ${own} passing tests, at least ${least} expected`);
++    }
+   },
+   step(id) {
+     if (!ORDER.includes(id)) return errors.push(`no such step: ${id} (one of ${ORDER.join(', ')})`);
+@@ -250,6 +317,35 @@ const modes = {
+     if (built && !isReview) return;
+     for (const f of isReview ? repaired : changedSince(base).filter((x) => !x.startsWith('autobuild/'))) if (existsSync(join(root, f)) && lstatSync(join(root, f)).mtimeMs > start * 1000 + 999) errors.push(`${f} was changed after the full verify began`);
+   },
++  closed(id) {
++    const last = finalCommit(id);
++    if (!last) return;
++    // The newest state of this very work that GitHub ran on decides; what older ones gave is printed too.
++    const runs = [];
++    for (const sha of [...mergedAfter(last), last]) {
++      const r = runOn(sha);
++      if (!r) return errors.push(`${id}, commit ${sha}: not proven. Was it pushed?`);
++      if (r.state !== 'none') runs.push(r);
++    }
++    if (runs.length === 0) return errors.push(`${id}, commit ${last}: no run of the job verify. It starts only for a pushed commit at the head of an open pull request that has no conflict with main (TPO11-COMMON.md, section 4)`);
++    const [r, ...older] = runs;
++    const where = `${id}, commit ${last}${r.sha === last ? '' : ` with main merged in as ${r.sha}`}, run ${r.run}`;
++    for (const o of older) console.log(`  before it: commit ${o.sha}, run ${o.run}: ${o.state} (${o.parts})`);
++    if (r.state === 'still going') return errors.push(`${where}: still going (${r.parts}). Ask again later; nothing was started`);
++    if (r.state !== 'green') return errors.push(`${where}: ${r.state}, so nothing is proven (${r.parts})`);
++    const it = github(`actions/runs/${r.run}`);
++    if (!it) return;
++    if (it.path !== '.github/workflows/ci.yml' || it.head_sha !== r.sha) return errors.push(`${where}: is ${it.path} on ${it.head_sha}, not the workflow ci on this commit`);
++    console.log(`${where}, try ${it.run_attempt}: verify is green (${r.parts})`);
++    if (it.event !== 'pull_request') return console.log(`  event ${it.event}: commit ${r.sha} itself was tested`);
++    // What was checked out stands in the log of a part; the run itself tells the base only while the pull request is open.
++    const merge = /\+([0-9a-f]{40}):refs\/remotes\/pull\/\d+\/merge/.exec(github(`actions/jobs/${r.log}/logs`, true) ?? '')?.[1];
++    const tested = merge ? github(`commits/${merge}`) : null;
++    const [base, head] = tested?.parents?.map((p) => p.sha) ?? [];
++    if (!base || head !== r.sha) return errors.push(`${where}: green, but what it was tested with cannot be read (merge commit ${merge ?? 'not in the log'})`);
++    const same = tested.commit.tree.sha === run('git', ['rev-parse', `${last}^{tree}`]).stdout.trim();
++    console.log(`  tested was ${merge}, that commit merged with main at ${base}: ${same ? `the same files as ${last} alone` : `other files than ${last} alone, which itself was not tested`}`);
++  },
+   kpi(flag) {
+     const files = tests(`${PKG}/test/recorded.test.ts`);
+     const open = JSON.parse(read(`${PKG}/test/recorded/open.json`) || JSON.stringify(ALL));
+@@ -281,6 +377,14 @@ const modes = {
+     if (!read('docs/HUMAN_TODO.md').includes('node tools/posts/live-linkedin.mjs')) errors.push('docs/HUMAN_TODO.md, 12.TPO-8, does not name `node tools/posts/live-linkedin.mjs`');
+     const report = read('autobuild/reports/TPO11S13.md').split('\n');
+     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'Facts:', 'For TPO1:', 'For TPO2:', 'For TPO6:', 'For TPO7:', 'For TPO9:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
++    // Every step that GitHub closed, with its commit and its run.
++    const closing = report.slice(report.findIndex((x) => x.startsWith('Closing runs:')) + 1);
++    if (closing.length === report.length) errors.push('the report has no line "Closing runs:"');
++    const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
++    for (const id of Object.keys(states).filter((s) => states[s].status === 'done' && !['TPO11S01a', 'TPO11S01b', 'TPO11S02a', 'TPO11S13'].includes(s))) {
++      const sha = finalCommit(id);
++      if (sha && !closing.some((x) => x.includes(id) && x.includes(sha.slice(0, 9)) && /\brun \d{6,}\b/.test(x))) errors.push(`"Closing runs:" of the report has no line with ${id}, ${sha.slice(0, 9)} and "run <number>"`);
++    }
+     const kpi = JSON.parse(read('autobuild/kpi.json') || '{}')['TPO11-K1'];
+     if (kpi?.pass !== true || kpi.value !== 100) errors.push('autobuild/kpi.json does not hold TPO11-K1 with 100 % (`kpi --record`)');
+     // From the commit this step began at: what `main` brought before is not its work.
+diff --git a/docs/research/posting-linkedin.md b/docs/research/posting-linkedin.md
+index 4da12e623..4f53f50dd 100644
+--- a/docs/research/posting-linkedin.md
++++ b/docs/research/posting-linkedin.md
+@@ -34,6 +34,7 @@ which part no page shows, or which part was put together.
+ | limits | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/rate-limits | last updated 2025-08-20 | 2026-12-24 | nothing |
+ | paging | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/pagination | last updated 2023-05-08 | 2026-12-24 | nothing |
+ | protocol | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/protocol-version | last updated 2023-05-08 | 2026-12-24 | nothing |
++| methods | https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/methods | last updated 2023-05-08 | 2026-12-24 | nothing |
+ | marketing-errors | https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2025-10-16 | 2026-12-24 | nothing |
+ | versioning | https://learn.microsoft.com/en-us/linkedin/marketing/versioning?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-11-16 | 2026-12-24 | nothing |
+ | overview | https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview?view=li-lms-2026-11 | `li-lms-2026-11`, last updated 2026-05-15 | 2026-12-24 | nothing |
+@@ -864,7 +865,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+ 
+ ## Requests
+ 
+-`<urn>` is a URN written percent-encoded in a path or query. Each request carries the common headers.
++`<urn>` is a URN written percent-encoded in a path or query. Each request carries the common headers, but `names.people`, below `/v2/`, goes without `Linkedin-Version`: its page names the protocol header alone.
+ 
+ ### accounts.list
+ 
+@@ -1163,7 +1164,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+ ### edit
+ 
+ - Method and path: `POST https://api.linkedin.com/rest/posts/<urn>` with `X-RestLi-Method: PARTIAL_UPDATE`
+-- Fields: body `patch.$set.commentary` (little text). "Only the following posts fields are available to update through the Posts API.": `commentary`, `contentCallToActionLabel`, `contentLandingPage`, `lifecycleState`, `adContext` (`dscName`, `dscStatus`).
++- Fields: body `patch.$set.commentary` (little text). "Only the following posts fields are available to update through the Posts API.": `commentary`, `contentCallToActionLabel`, `contentLandingPage`, `lifecycleState`, `adContext` (`dscName`, `dscStatus`). Of the method (`methods`): it updates "only specific portions of an existing entity rather than overwriting the entire definition of the entity"; no page calls an edit idempotent, as `posts` calls a delete.
+ - Answer: "A successful response returns a 204 code."
+ 
+ ```json
+@@ -1292,7 +1293,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" } } ] }
+ ```
+ 
+-- Must be there: `elements`, in each `id`, `actor`, `message.text`, `created.time`, `object` or `commentUrn`.
++- Must be there: `elements`, in each `id`, `actor`, `created.time`, `object` or `commentUrn`. `message.text` stands in every sample; no page says what a comment without words (a picture alone in `content`) looks like when it is read, so it can be missing.
+ - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
+ - Read: 2026-12-24
+ - Confirmed: no
+@@ -1311,7 +1312,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" }, "parentComment": "urn:li:comment:(urn:li:activity:7000000000000000002,7000000000000000005)" } ] }
+ ```
+ 
+-- Must be there: `elements`, in each `id`, `actor`, `message.text`, `created.time`.
++- Must be there: `elements`, in each `id`, `actor`, `created.time`; `message.text` as in `comments.list`.
+ - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
+ - Read: 2026-12-24
+ - Confirmed: no
+@@ -1330,12 +1331,12 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+   "created": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "lastModified": { "actor": "urn:li:person:zZ9yXw", "time": 1800000000000 }, "message": { "attributes": [], "text": "Example comment" } }
+ ```
+ 
+-- Must be there: `id`, `actor`, `message.text`, `created.time`, `object`.
++- Must be there: `id`, `actor`, `created.time`, `object`; `message.text` as in `comments.list`.
+ - Page: https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/comments-api?view=li-lms-2026-11
+ - Read: 2026-12-24
+ - Confirmed: no
+ - Not confirmed: that the address takes an `urn:li:activity:` thread.
+-- Careful behaviour: a readable 404 is "gone"; any other failure is an error, and the comment can be found in `comments.list` of the post by its id.
++- Careful behaviour: a readable 404 is "gone", but under an `activity` it proves nothing until `comment_one_activity` is answered with "yes": the list of comments is asked first; any other failure is an error, and the comment can be found in `comments.list` of the post by its id.
+ - Live check: comment_one_activity
+ 
+ ### comments.answer
+@@ -1371,7 +1372,7 @@ active, then subscribe again. **What arrives** is in `comments.notice`; redelive
+ - Page: https://learn.microsoft.com/en-us/linkedin/shared/integrations/people/profile-api
+ - Read: 2026-12-24
+ - Confirmed: no
+-- Not confirmed: the whole batch answer (the key form under `results`), whether `/v2` takes the `Linkedin-Version` header, and which permission gives other members' names to this application.
++- Not confirmed: the whole batch answer (the key form under `results`), whether `/v2` answers without the `Linkedin-Version` header, which its page does not name and we do not send, and which permission gives other members' names to this application.
+ - Careful behaviour: a read only. A person that cannot be read with certainty has no name (nothing is made up); names are not stored.
+ - Live check: names_people, names_people_key, names_hidden_person
+ 
+@@ -1399,6 +1400,8 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
+ 
+ - **The states of a post on the way.** `schema`: `DRAFT`, `PUBLISHED`, `PUBLISH_REQUESTED`, `PUBLISH_FAILED`. `posts`, at "Get Posts": "such as: PUBLISHED , DRAFT or PROCESSING". Built: `PUBLISH_REQUESTED` and `PROCESSING` both mean "still at work"; a state nobody named is `unclear`.
+ - **States of the older page only.** `ugc` names `PROCESSING_FAILED` ("a processing failure caused the publish to fail"), `PUBLISHED_EDITED` ("was published and later edited"), `ARCHIVED` ("published, then later archived ... only retrievable by the author") and `DELETED`; `schema` leaves all four out and has `lifecycleStateInfo.isEditedByAuthor` instead. Built: `PUBLISHED_EDITED` as `PUBLISHED`, `PROCESSING_FAILED` as `PUBLISH_FAILED`; `ARCHIVED` and `DELETED` prove neither that a post stands there nor that it never did: `unclear`.
++- **A version that failed after another one stood.** `posts`: `viewContext=AUTHOR` gives "the latest version of a post, which has not yet been published", `READER` the one "that has been published". `schema`: `publishedAt` is "The time at which the content was published", `isEditedByAuthor` is "Applicable for ... PUBLISHED only". No page says what a public post shows its author once a later change of it has failed. Built: `PUBLISH_FAILED` with a `publishedAt`, or with `isEditedByAuthor` true, is `unclear`, never `refused`: an earlier version may stand in public. Question `failed_edit_published_at`.
++- **An edit can publish.** `schema` and `posts` say of `PUBLISH_FAILED`: "An edit is required in order to re-attempt publishing." `methods` says that `PARTIAL_UPDATE` updates "only specific portions of an existing entity", so the same edit sent twice makes no second post. Built: the wire says at `edit` that only a post a look called `published` is changed; else a post that was given up, and sent anew, could appear beside the new one.
+ - **`PUBLISHED_FAILED`.** `schema` writes it once, at `reviewStatus`, and `PUBLISH_FAILED` everywhere else. Built: a slip of the page; as an unknown state it would be `unclear`.
+ - **201 and the state after it.** `posts` promises a 201 with the id; `schema` says that a post can still be `PUBLISH_REQUESTED` and fail, and limits that to no form. Built: every 201 is `accepted`, and the look by the id decides. Questions `state_after_201_*`.
+ - **The duplicate.** `ugc`: 422, "Content is a duplicate of {share or UGC URN}", "Wait 10 minutes for the duplicate restriction to expire or modify the content." `posts` does not name a duplicate at all; its 422 speaks of "semantic errors". Built: every 422 to a new post is `unclear`, `maybe_there`; nobody relies on LinkedIn to stop a second post. Question `same_words_again`.
+@@ -1415,7 +1418,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
+ - **The template of a hashtag.** `little` writes it in three ways: in its table `{hashtag\|#\|mytag}`; in the string of its sample, once JSON is undone, `{hashtag|\#|MyTestTag}`; in its grammar `'{hashtag|' ( # | ＃) '|' Text}'`, which is `{hashtag|#|…}`. `posts` gives a hashtag back as `{hashtag|\#|coding}`. Built: `{hashtag|\#|…}` is sent, for two pages show it in a real request or answer; both forms are read. Question `hashtag_template`.
+ - **A hashtag as sent and as read.** `posts` sends `#coding` and reads the template: "The commentary field hashtag data is returned with a template." Built: a look compares the text only after templates and escapes are undone. Question `text_as_sent`.
+ - **How long a text may be.** L8 and `ugc`: 3,000 characters; `posts` and `schema` name no number, and no page says whether escaping signs count. Built: 3,000 counted before escaping. Question `escapes_not_counted`.
+-- **Lengths beside a post.** `article`: the title "must be less than 400 characters", the alternative text of the thumbnail "less than 4,086". `images` and `multiimage`: "Maximum length is 4,086 characters". Built: sent as it is and never cut in silence; the rule file needs the numbers (report of TPO11S01b, `For TPO9:`).
++- **Lengths beside a post.** `article`: the title "must be less than 400 characters", the alternative text of the thumbnail "less than 4,086". `images` and `multiimage`: "Maximum length is 4,086 characters". Built: sent as it is and never cut in silence; the rule file has 399 for the title and 4,085 for every alternative text (TPO9S09d).
+ - **Several pictures.** `multiimage`: "minimum of 2 images and maximum of 20 images". `posts` names no number. Built: at most 10, a limit of our own.
+ 
+ ### Pictures and videos
+@@ -1434,7 +1437,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
+ - **The name of the role.** `acl`: `CONTENT_ADMINISTRATOR`. `posts` and `multiimage`: `CONTENT_ADMIN`. Built: both names are taken for the same role.
+ - **Who may post.** `posts`, `multiimage`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `CONTENT_ADMIN`. `ugc`: the first two and `RECRUITING_POSTER`, no content administrator. `videos`: "company admin, DSC poster, or content admin", and further down "needs to have ADMIN or DSC permissions". `images`: "must have ADMIN or DSC permissions", **no content administrator**. `comments`, `actions`: `ADMINISTRATOR`, `DIRECT_SPONSORED_CONTENT_POSTER`, `RECRUITING_POSTER`. Notices and figures: `ADMINISTRATOR` alone. Built: an administrator and a content administrator may post, nobody else; a 403 of LinkedIn's is `no_right`, never a lost sign-in. Questions `content_admin_*`.
+ - **`organizationTarget` or `organization`.** `acl` shows a role row with the one in most samples and the other in some. Built: either.
+-- **`urn:li:company:`.** `images` reads back the `author` of a post as `urn:li:company:5515715`; `posts` writes `urn:li:organization:` both times. Built: the `author` read back is not compared; the request already names the organisation.
++- **`urn:li:company:`.** `images` reads back the `author` of a post as `urn:li:company:5515715`; `posts` writes `urn:li:organization:` both times. Built: in `look.list` the author is not compared, for the request names the organisation; in `look.one`, whose request names only the post, the number in either form must be the account's, else `unclear`.
+ - **The person in a subscription's key.** `notices`: `urn:li:user:` in the plain sample, `urn:li:person:` in the curl and the table; the finder's sample writes the member's name `member` for `user` in some rows. Not built here; see "Subscription to notices".
+ 
+ ### Comments and names
+@@ -1455,7 +1458,7 @@ neither double nor lose a post. Pages by their names in "Pages read"; day: 2026-
+ 
+ ## For the live check
+ 
+-What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11), in this order, when LinkedIn has approved our
++What no page answers. `(live tool)`: asked by `tools/posts/live-linkedin.mjs` (TPO11S11a, TPO11S11b), in this order, when LinkedIn has approved our
+ application; `(by hand)`: needs a second person, a public webhook or weeks of waiting. "yes" is the answer that lets what is built stand
+ as it is, unless the lines at the head of a group say otherwise. After a "no": `docs/HOWTO.md` (TPO11S13) says how a fact is corrected.
+ 
+@@ -1496,6 +1499,7 @@ Posts. The states: "no" at any of them proves that `accepted` is needed for that
+ - same_words_again: Is a second post of the same words within ten minutes refused with 422? (live tool)
+ - delete_again_204: Does deleting a post that is already deleted answer 204 again? (live tool)
+ - deleted_look_404: Does a look by its id at a deleted post answer 404? (live tool)
++- failed_edit_published_at: Does a public post still show its author a `publishedAt` after a later change of it has failed? (by hand)
+ - share_view_address: Does the address `https://www.linkedin.com/feed/update/<urn>/` open a post whose URN is a `urn:li:share:`? (by hand)
+ 
+ Comments. `no_answers_404` with "yes" means a change: a 404 below a comment is `unclear` today, so every comment without answers would read as
+@@ -1527,7 +1531,7 @@ Organisations and persons. For the first question the tool takes a number far ab
+ 
+ - lookup_unknown_404: Does `organizationsLookup` tell a number that belongs to no organisation by an entry with status 404 in `errors`? (live tool)
+ - lookup_inactive_404: Does it tell an inactive organisation in the same way? (by hand)
+-- names_people: Does `/v2/people?ids=List(…)`, sent with our version header, give our application the name of a person? (live tool)
++- names_people: Does `/v2/people?ids=List(…)`, sent without a version header, give our application the name of a person? (live tool)
+ - names_people_key: Does each entry of that answer hold the person's `id`, equal to the one asked for? (live tool)
+ - names_hidden_person: Is a person who limits his visibility outside LinkedIn simply missing from that answer, or named in its `errors`, while the others come? (by hand)
+ 
