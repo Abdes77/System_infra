@@ -1,6 +1,15 @@
+# TUI01: where it stands, 25 December 2026, 01:40 UTC (second container; this part is current)
+
+- S01 to S05 done. S05 closed on a full verify with exit 0 (24 December, 2,461 s). The Settings repair and KINB9's repair (66ed8d51b) are applied.
+- **S06** is built, its gate passed (696920ae3); its independent review was cut off by the usage limit at its start and goes on now. No review report yet = the review is not done.
+- Then S05b (style build), S07, the merge of main with an independent review, S08, S09, closing. What to do between the steps: `between-steps.md`.
+- S08 needs `.tmp/tui01-baseline.json`, which is not on this machine: point 14 there.
+
+---
+
 # TUI01: hand-over on 24 December 2026, about 21:20 UTC (chain C, branch `claude/final-build-tui01-c`)
 
-This part is current; chain A's hand-over of the morning follows below it and is history except its "Traps" and part B.
+This part was current until then; chain A's hand-over of the morning follows below it and is history except its "Traps" and part B.
 
 **Why:** this container gives a green full `pnpm verify` too rarely (1 of 6 for S05), each time red in other files the step does not touch (`autobuild/reports/TUI01-chance-reds.md`). By the keeper's rule no third run was started; a fresh container goes on.
 
