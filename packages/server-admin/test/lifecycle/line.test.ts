@@ -60,6 +60,8 @@ const deaf = vi.hoisted(() => new Map<string, 'down' | 'no count'>());
 // What goes wrong for a tenant in the transaction that ends its writes: its count, or the answer of its
 // commit (a real one, so the tenant is closed then).
 const closing = vi.hoisted(() => new Map<string, 'count fails' | 'answer lost'>());
+// The tenant whose platform row cannot be read by `mayDelete`.
+const unread = vi.hoisted(() => ({ tenantId: '' }));
 // The tenant databases opened, and how many of them inside a transaction of the platform database.
 const opened = vi.hoisted(() => ({ transactions: 0, all: 0, inside: 0 }));
 vi.mock('@erp/db', async (importOriginal) => {
@@ -97,6 +99,12 @@ vi.mock('@erp/db', async (importOriginal) => {
       const db = real.authDb(...args);
       return {
         ...db,
+        query: (async (text: string, params?: readonly unknown[]) => {
+          if (params?.[0] === unread.tenantId && text.includes('as closed_since')) {
+            throw new Error('the platform database gave no answer');
+          }
+          return db.query(text, params);
+        }) as typeof db.query,
         transaction: async <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> => {
           const lost = answer.lost;
           answer.lost = false;
@@ -1051,6 +1059,8 @@ describe('posted financial documents', () => {
         expect(state).toBe('cancelled');
         await expectEnd(w, 'cancelled', 'posted_documents');
         expect((await operationRow(w.op.id))?.progress).not.toHaveProperty('removalStartedAt');
+        // It ended right there, and did not write the documents anew as one of staff would.
+        expect((await operationRow(w.op.id))?.cursor).toMatchObject({ documents: { pass: 1 } });
         expect(await invoices(w.id)).toBe(1);
         // Open for writes, in the database's own state and by a write; free to be reopened.
         expect(await hosted(w.id)).not.toBe('read_only');
@@ -1358,12 +1368,14 @@ describe('posted financial documents', () => {
       const told = (await operationRow(w.op.id))?.notice_sent_at;
       deaf.set(w.id, how);
       try {
+        // An hour apart by the database too: it judges when the deletion may look again.
         for (let tries = 0; tries < 7; tries += 1) {
-          expect((await go(w)).state).toBe('queued');
+          const now = at(tries * NOTICE_WAIT_MS);
+          expect((await go(w, {}, { databaseNow: async () => now })).state).toBe('queued');
           expect(await operationRow(w.op.id)).toMatchObject({
             state: 'queued',
             error_code: null,
-            not_before: at(NOTICE_WAIT_MS),
+            not_before: new Date(now.getTime() + NOTICE_WAIT_MS),
           });
         }
         // Nothing new is made or told; after a day staff are.
@@ -1378,7 +1390,7 @@ describe('posted financial documents', () => {
       }
       expect((await operationRow(w.op.id))?.notice_sent_at).toEqual(told);
       await expectUntouched(w);
-      await go(w);
+      await go(w, {}, { databaseNow: async () => at(7 * NOTICE_WAIT_MS) });
       await expectEnd(w, 'done', null);
     },
   );
@@ -1407,6 +1419,22 @@ describe('posted financial documents', () => {
       await expectEnd(w, 'done', null);
     },
   );
+
+  it('another failure when it is due is no wait: it is tried again, and noted', async () => {
+    const w = await byItself();
+    unread.tenantId = w.id;
+    try {
+      expect((await go(w, {}, { maxRuns: 2 })).state).toBe('running');
+    } finally {
+      unread.tenantId = '';
+    }
+    expect(await operationRow(w.op.id)).toMatchObject({
+      error_code: 'Error',
+      not_before: at(-DAY),
+    });
+    await go(w);
+    await expectEnd(w, 'done', null);
+  });
 
   it('never an answer at the line: it ends failed, with its code and nothing removed, and is made anew a day later', async () => {
     const w = await byItself();

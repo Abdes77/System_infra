@@ -1326,8 +1326,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               break;
             }
           } else {
-            if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
             await endWrites(tenantId);
+            if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
           }
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
@@ -1358,8 +1358,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (!p) return { failed: 'cursor_lost' };
           // No row goes while the tail of the audit log could not be kept.
           if (!p.tailDone && !opsStore()) return { failed: 'no_store' };
-          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
           await endWrites(tenantId);
+          // After it: nothing is posted between the look and the first row that goes.
+          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
           while (p.index < p.tables.length) {
             if (!room()) {
               // The tables found empty count too: without this a slice too short for all of them
@@ -1373,7 +1374,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               if (!store) return { failed: 'no_store' };
               const tail = [{ source: AUDIT_ROW_SOURCE, window: { from: c.retainBefore } }];
               const suffix = p.tails ? `-tail-${p.tails + 1}` : '-tail';
-              if (!(await retain(store, p.tail, tail, suffix))) return { more: true };
+              if (!(await retain(store, p.tail, tail, suffix))) {
+                // As above: the tables passed on the way here, though the tail itself kept nothing yet.
+                await save();
+                return { more: true };
+              }
               p.tailDone = true;
               await save();
               continue;

@@ -14,6 +14,7 @@ import { withConn } from '@erp/db/testing';
 import { TYPED_TABLES, type TypedTableDef } from '@erp/records/model';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  closedInvoice,
   documentWrite,
   fullRow,
   must,
@@ -35,7 +36,7 @@ import {
   newDocuments,
 } from '../../src/lifecycle/documents.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
-import { type OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
+import { createS3OpsStore, type OpsStore, opsStore } from '../../src/lifecycle/ops-store.ts';
 import {
   inTenant,
   newTenant,
@@ -50,6 +51,7 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { untar } from './export-support.ts';
+import { fakeS3 } from './support.ts';
 
 /** What the object store does for this file: 'none' is there, or it does not answer from a read on. */
 const files = vi.hoisted(() => ({ none: false, failFrom: Number.POSITIVE_INFINITY, reads: 0 }));
@@ -70,6 +72,53 @@ vi.mock('@erp/server/adapters', async (importOriginal) => {
           };
         },
       });
+    },
+  };
+});
+/** The ops store of this file instead of the local one, and what comes before each write of it. */
+const ops = vi.hoisted(() => ({
+  store: null as OpsStore | null,
+  beforeWrite: null as (() => void) | null,
+}));
+vi.mock('../../src/lifecycle/ops-store.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/lifecycle/ops-store.ts')>();
+  return {
+    ...real,
+    opsStore: () => {
+      const store = ops.store ?? real.opsStore();
+      if (store?.kind !== 'local') return store;
+      const writePending: typeof store.writePending = async (...args) => {
+        ops.beforeWrite?.();
+        return store.writePending(...args);
+      };
+      return { ...store, writePending };
+    },
+  };
+});
+/** Called with the rows of every read of a tenant's own database, before the reader has them. */
+const reads = vi.hoisted(() => ({
+  after: null as ((tenantId: string, rows: unknown) => Promise<void>) | null,
+  /** The tenant whose closing fails without a proof that it is open. */
+  closingFails: '',
+}));
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    getTenantDb: (...args: Parameters<typeof real.getTenantDb>) => {
+      const db = real.getTenantDb(...args);
+      // Only a handle of `getTenantDb` itself may write.
+      if (!reads.after) return db;
+      const read: typeof db.read = async (...of) => {
+        const rows = await db.read(...of);
+        await reads.after?.(args[0], rows);
+        return rows;
+      };
+      return { ...db, read };
+    },
+    closeTenantUnless: async (...args: Parameters<typeof real.closeTenantUnless>) => {
+      if (args[0] === reads.closingFails) throw new Error('the closing gave no answer');
+      return real.closeTenantUnless(...args);
     },
   };
 });
@@ -213,10 +262,15 @@ async function inDatabase(tenantId: string): Promise<Map<string, Omit<Line, 'fil
   });
 }
 
+/** The entries of a bundle, which has nothing else: every byte is theirs or of the one end of the archive. */
 const entriesOf = async (key: string): Promise<[string, Buffer][]> => {
   const bytes = await store().read(key);
   if (!bytes) throw new Error(`no file ${key}`);
-  return untar(gunzipSync(bytes));
+  const tar = gunzipSync(bytes);
+  const entries = untar(tar);
+  const size = entries.reduce((sum, [, b]) => sum + 512 + Math.ceil(b.length / 512) * 512, 0);
+  expect(tar.subarray(size)).toEqual(Buffer.alloc(1024));
+  return entries;
 };
 
 /** What the registered files of `operationId` (of its last pass) hold: each document and file once. */
@@ -422,6 +476,17 @@ describe('a deletion by staff of a tenant with posted documents', () => {
     expect(await registered(other.tenantId)).toEqual([]);
   }, 60_000);
 
+  it('without a readable configuration it is kept all the same, the names of its fields aside', async () => {
+    const { tenantId } = await newTenant('dct');
+    const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    labels.set(tenantId, null);
+    const id = await askedByStaff(tenantId);
+    expect((await go(id)).state).toBe('done');
+    const { documents, heads } = await kept(tenantId, id);
+    expect([...documents.keys()]).toEqual([one]);
+    expect(heads).toEqual([expect.objectContaining({ types: null })]);
+  }, 30_000);
+
   it('leaves out nothing and writes nothing twice when it is stopped at any of its saves, in one part or many', async () => {
     const { tenantId } = await newTenant('dcs');
     for (let i = 1; i <= 5; i += 1) {
@@ -480,6 +545,8 @@ describe('a deletion by staff of a tenant with posted documents', () => {
     expect(plain.stored.size).toBe(5);
     expect(plain.names).toHaveLength(4);
     for (const options of [{ page: 2 }, { page: 1, fileBytes: 1 }, { pageBytes: 1 }]) {
+      // Without a stop it is the same: what a page adds is counted once.
+      expect((await written(options, false)).counts).toEqual(plain.counts);
       const cut = await written(options, true);
       expect(cut.tries).toBeGreaterThan(cut.done / 2);
       expect(cut.documents).toEqual(plain.documents);
@@ -709,23 +776,52 @@ describe('a document that cannot be kept whole', () => {
     expect((await kept(tenantId, second)).stored.size).toBe(3);
   }, 60_000);
 
-  it('the storage for retained files fails in the middle: tried again, then failed, nothing removed', async () => {
+  it('the storage for retained files fails in the middle of a bundle: tried again, then failed, nothing removed', async () => {
     const { tenantId } = await newTenant('dco');
-    await plantFile(tenantId, await plantDocument(tenantId, '2026-03-02T00:00:00Z'), 'pdf', '%PDF');
-    const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
-    const id = await askedByStaff(tenantId);
-    const away: DeleteRunnerOptions = {
-      afterPhase: (next) => {
-        if (next === 'documents') vi.stubEnv('OPS_DIR', '/dev/null/none');
-      },
-    };
-    try {
-      expect((await go(id, away)).state).toBe('failed');
-    } finally {
-      vi.stubEnv('OPS_DIR', stores.opsDir);
+    for (const day of ['02', '03', '04']) {
+      const one = await plantDocument(tenantId, `2026-03-${day}T00:00:00Z`);
+      await plantFile(tenantId, one, 'pdf', `%PDF ${day}`);
     }
-    await expectWhole(tenantId, id, before);
-  }, 30_000);
+    const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
+    const documents = { page: 1 };
+    const folder = join(stores.opsDir, 'retained', tenantId, 'documentfiles');
+    /** From its second write on the storage takes nothing, until `ops.beforeWrite` is put back. */
+    const awayFromTheSecond = () => {
+      let writes = 0;
+      ops.beforeWrite = () => {
+        writes += 1;
+        if (writes > 1) throw new Error('the storage for retained files does not answer');
+      };
+    };
+    const first = await askedByStaff(tenantId);
+    awayFromTheSecond();
+    try {
+      expect((await go(first, { documents }, { maxRuns: 2 })).state).toBe('running');
+      // One of three is in the bundle, and it stays open.
+      expect((await operationRow(first))?.cursor).toMatchObject({
+        phase: 'documents',
+        documents: { step: 'files', files: 1, file: { rows: 1 } },
+      });
+      expect(readdirSync(folder)).toHaveLength(1);
+      expect((await go(first, { documents })).state).toBe('failed');
+    } finally {
+      ops.beforeWrite = null;
+    }
+    await expectWhole(tenantId, first, before);
+    expect((await kept(tenantId, first)).rows).toEqual([]);
+    expect(readdirSync(folder)).toEqual([]);
+
+    // Away for one try only: it goes on in the same bundle.
+    const second = await askedByStaff(tenantId);
+    awayFromTheSecond();
+    try {
+      expect((await go(second, { documents }, { maxRuns: 1 })).state).toBe('running');
+    } finally {
+      ops.beforeWrite = null;
+    }
+    expect((await go(second, { documents })).state).toBe('done');
+    expect((await kept(tenantId, second)).stored.size).toBe(3);
+  }, 60_000);
 
   it('reopened in the middle: cancelled, and the file it had begun is taken away', async () => {
     const { tenantId } = await newTenant('dcq');
@@ -743,6 +839,290 @@ describe('a document that cannot be kept whole', () => {
     await setStatus(tenantId, 'active');
     expect((await go(id)).state).toBe('cancelled');
     expect(readdirSync(folder)).toEqual([]);
+  }, 30_000);
+});
+
+describe('a posted document without a time of posting', () => {
+  it('is in no month, so in no file: documents_incomplete, with its id', async () => {
+    const { tenantId } = await newTenant('dcu');
+    const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    await plantFile(tenantId, one, 'pdf', '%PDF');
+    const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
+    const id = await askedByStaff(tenantId);
+    // The guard of the table lets nobody write one, so the reader is told of it.
+    reads.after = async (of, rows) => {
+      if (of !== tenantId || !Array.isArray(rows)) return;
+      for (const r of rows as Record<string, unknown>[]) if ('one' in r) r.at = null;
+    };
+    try {
+      expect((await go(id)).state).toBe('failed');
+    } finally {
+      reads.after = null;
+    }
+    expect(await operationRow(id)).toMatchObject({
+      error_code: 'documents_incomplete',
+      progress: { documentIds: [one] },
+    });
+    await expectWhole(tenantId, id, before);
+  }, 30_000);
+});
+
+describe('a runner that slept past its lease', () => {
+  /** An ops store on a fake S3, where a small file is one `put` of what its writer holds in memory. */
+  const onS3 = () => {
+    const client = fakeS3();
+    ops.store = createS3OpsStore({
+      bucket: 'erp-ops-test',
+      client,
+      presign: async () => 'https://x.invalid/',
+    });
+    return client;
+  };
+  const gate = () => {
+    let open: () => void = () => {};
+    const opened = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    return { open, opened };
+  };
+  /** Every registered file is in the store as it was registered. */
+  const expectAsRegistered = async (tenantId: string) => {
+    for (const f of await registered(tenantId)) {
+      const bytes = (await store().read(f.object_key)) as Uint8Array;
+      expect(createHash('sha256').update(bytes).digest('hex'), f.object_key).toBe(f.sha256);
+      expect(bytes.byteLength).toBe(Number(f.bytes));
+    }
+  };
+
+  it('after it had read the last page: it finishes nothing, and an invoice posted since is kept', async () => {
+    const { tenantId } = await newTenant('dcv');
+    await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    const id = await askedByStaff(tenantId);
+    onS3();
+    const [frozen, wake] = [gate(), gate()];
+    // 1: until the first empty page after a document. 2: the next holder, stopped after it has saved
+    // what was posted meanwhile. 3: nobody is held.
+    let stage = 1;
+    let lines = 0;
+    reads.after = async (of, rows) => {
+      if (of !== tenantId || !Array.isArray(rows) || stage === 3) return;
+      if (rows.some((r) => 'line' in r && 'version' in r)) lines += 1;
+      else if (rows.length === 0 && lines === stage) {
+        stage += 1;
+        if (stage === 3) throw new Error('test stop after the save');
+        frozen.open();
+        await wake.opened;
+      }
+    };
+    try {
+      const first = go(id, { documents: { page: 1 } }, { maxRuns: 1 });
+      first.catch(() => {});
+      await Promise.race([frozen.opened, first]);
+      expect(stage).toBe(2);
+      const late = await plantDocument(tenantId, '2026-03-20T00:00:00Z');
+      expect((await go(id, { documents: { page: 1 } }, { maxRuns: 1 })).state).toBe('running');
+      expect(stage).toBe(3);
+      expect((await operationRow(id))?.cursor).toMatchObject({
+        documents: { step: 'documents', file: { rows: 2 } },
+      });
+      wake.open();
+      await first;
+      expect((await go(id)).state).toBe('done');
+      const { documents } = await kept(tenantId, id);
+      expect(documents.has(late)).toBe(true);
+      expect(documents.size).toBe(2);
+      await expectAsRegistered(tenantId);
+    } finally {
+      wake.open();
+      reads.after = null;
+      ops.store = null;
+    }
+  }, 60_000);
+
+  it('before it looks whether the file is finished: it registers nothing with the rows it knew', async () => {
+    const { tenantId } = await newTenant('dcj');
+    await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    const id = await askedByStaff(tenantId);
+    const client = onS3();
+    const [frozen, wake] = [gate(), gate()];
+    const send = client.send;
+    let stage: 'write' | 'look' | 'put' | 'free' = 'write';
+    reads.after = async (of, rows) => {
+      if (of !== tenantId || stage !== 'write' || !Array.isArray(rows)) return;
+      if (rows.some((r) => 'line' in r && 'version' in r)) stage = 'look';
+    };
+    client.send = async (command) => {
+      const { Key = '' } = (command as { input: { Key?: string } }).input;
+      const name = (command as object).constructor.name;
+      const file = Key.includes('/documents/') && Key.endsWith('.jsonl.gz');
+      if (file && name === 'HeadObjectCommand' && stage === 'look') {
+        stage = 'put';
+        frozen.open();
+        await wake.opened;
+      }
+      const answer = await send(command);
+      if (file && name === 'PutObjectCommand' && stage === 'put') {
+        stage = 'free';
+        throw new Error('the answer was lost');
+      }
+      return answer;
+    };
+    try {
+      // The first page is saved, then the slice has no more time.
+      const documents = { page: 1 };
+      let looks = 0;
+      const short = await quietly(() =>
+        runToEnd(id, {
+          runner: runnerOf({ documents }),
+          base: new Date(Date.now() + runs * 3_600_000),
+          maxRuns: 1,
+          budgetMs: 60_000,
+          clock: () => {
+            looks += 1;
+            return stage === 'look' ? 59_999 : looks / 1_000;
+          },
+        }),
+      );
+      expect(short.state).toBe('running');
+      expect((await operationRow(id))?.cursor).toMatchObject({
+        documents: { step: 'documents', file: { rows: 1 } },
+      });
+      const first = go(id, { documents }, { maxRuns: 1 });
+      first.catch(() => {});
+      await Promise.race([frozen.opened, first]);
+      expect(stage).toBe('put');
+      const late = await plantDocument(tenantId, '2026-03-20T00:00:00Z');
+      await go(id, { documents }, { maxRuns: 1 });
+      expect(stage).toBe('free');
+      wake.open();
+      await first;
+      expect((await go(id, { documents })).state).toBe('done');
+      const found = await kept(tenantId, id);
+      expect(found.documents.has(late)).toBe(true);
+      expect(found.documents.size).toBe(2);
+      await expectAsRegistered(tenantId);
+    } finally {
+      wake.open();
+      reads.after = null;
+      ops.store = null;
+    }
+  }, 60_000);
+
+  it.each([
+    ['documents', [], [1, 1]],
+    ['documentfiles', [1, 1], [2]],
+  ] as const)(
+    'right before it puts the finished %s file: what it puts late is what is there',
+    async (kind, bundles, lines) => {
+      const { tenantId } = await newTenant('dcw');
+      const withFile = async (day: string) => {
+        const one = await plantDocument(tenantId, `2026-03-${day}T00:00:00Z`);
+        if (kind === 'documentfiles') await plantFile(tenantId, one, 'pdf', `%PDF ${day}`);
+        return one;
+      };
+      await withFile('02');
+      const id = await askedByStaff(tenantId);
+      const client = onS3();
+      const [frozen, wake] = [gate(), gate()];
+      const send = client.send;
+      let held = false;
+      client.send = async (command) => {
+        const { Key = '' } = (command as { input: { Key?: string } }).input;
+        const put = (command as object).constructor.name === 'PutObjectCommand';
+        if (put && !held && Key.includes(`/${kind}/`) && Key.endsWith('.gz')) {
+          held = true;
+          frozen.open();
+          await wake.opened;
+        }
+        return send(command);
+      };
+      try {
+        const first = go(id, {}, { maxRuns: 1 });
+        first.catch(() => {});
+        await Promise.race([frozen.opened, first]);
+        expect(held).toBe(true);
+        const late = await withFile('20');
+        expect((await go(id)).state).toBe('done');
+        wake.open();
+        await first;
+        // The file was closed for more: the late one stands in a part of its own.
+        const { documents, stored, rows } = await kept(tenantId, id);
+        expect(documents.has(late)).toBe(true);
+        expect(documents.size).toBe(2);
+        const rowsOf = (of: string) => rows.filter((f) => f.kind === of).map((f) => Number(f.rows));
+        expect(rowsOf('documents')).toEqual(lines);
+        expect(rowsOf('documentfiles')).toEqual(bundles);
+        if (kind === 'documentfiles') expect(stored.get(`${late}/pdf.pdf`)).toBe('%PDF 20');
+        await expectAsRegistered(tenantId);
+      } finally {
+        wake.open();
+        ops.store = null;
+      }
+    },
+    60_000,
+  );
+
+  it.each(['documents', 'documentfiles'])(
+    'a finished %s file that is not what was written: documents_incomplete before the line',
+    async (kind) => {
+      const { tenantId } = await newTenant('dcx');
+      const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+      await plantFile(tenantId, one, 'pdf', '%PDF');
+      const before = (await rowCounts('tenant', tenantId, COUNTED)) as Record<string, number>;
+      const id = await askedByStaff(tenantId);
+      const client = onS3();
+      const send = client.send;
+      client.send = async (command) => {
+        const answer = await send(command);
+        const { Key = '' } = (command as { input: { Key?: string } }).input;
+        const put = (command as object).constructor.name === 'PutObjectCommand';
+        // Cut short on its way, and the answer lost: the next try finds an object under the key.
+        if (put && Key.includes(`/${kind}/`) && Key.endsWith('.gz')) {
+          client.objects.set(Key, (client.objects.get(Key) as Buffer).subarray(0, -30));
+          throw new Error('the answer was lost');
+        }
+        return answer;
+      };
+      try {
+        expect((await go(id)).state).toBe('failed');
+        expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
+        await expectWhole(tenantId, id, before);
+        client.send = send;
+        const again = await askedByStaff(tenantId);
+        expect((await go(again)).state).toBe('done');
+        expect([...(await kept(tenantId, again)).documents.keys()]).toEqual([one]);
+      } finally {
+        ops.store = null;
+      }
+    },
+    60_000,
+  );
+
+  it('a file written again under a name that is registered with other facts: documents_incomplete', async () => {
+    const { tenantId } = await newTenant('dcy');
+    await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    const id = await askedByStaff(tenantId);
+    // As after an older release that dropped where the documents stood.
+    let stopped = false;
+    const { state } = await go(id, {
+      afterPhase: async (next) => {
+        if (next !== 'objects' || stopped) return;
+        stopped = true;
+        await sql(
+          `update platform.tenant_operations set cursor = cursor - 'documents' where id = $1::uuid`,
+          [id],
+        );
+        await sql(
+          `update platform.retained_archives set sha256 = repeat('0', 64)
+            where tenant_id = $1::uuid and kind = 'documents'`,
+          [tenantId],
+        );
+        throw new Error('test stop');
+      },
+    });
+    expect(state).toBe('failed');
+    expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
+    expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
   }, 30_000);
 });
 
@@ -813,11 +1193,38 @@ describe('a deletion after one that failed past its line', () => {
   }, 60_000);
 });
 
+describe('a deletion after one that failed between its line and its last look', () => {
+  it('a file that is gone since is missed: nobody had compared what was written', async () => {
+    const { tenantId } = await newTenant('dcg');
+    const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    const file = await plantFile(tenantId, one, 'pdf', '%PDF');
+    const first = await askedByStaff(tenantId);
+    // The closing fails at every try and nothing proves the tenant open: the mark stays.
+    reads.closingFails = tenantId;
+    try {
+      expect((await go(first)).state).toBe('failed');
+    } finally {
+      reads.closingFails = '';
+    }
+    expect((await operationRow(first))?.cursor).toMatchObject({
+      removalStartedAt: expect.any(String),
+      filesRemoved: null,
+      documents: { step: 'done' },
+    });
+    rmSync(file.path);
+    const second = await askedByStaff(tenantId);
+    expect((await go(second)).state).toBe('failed');
+    expect((await operationRow(second))?.error_code).toBe('document_file_missing');
+    expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
+  }, 30_000);
+});
+
 describe('a deletion of an earlier release', () => {
   /** Brought to `phase`, then without the member that release does not write, `more` set in its cursor. */
   const old = async (phase: DeletePhase, more: Record<string, unknown> = {}) => {
     const { tenantId } = await newTenant('dcz');
     const one = await plantDocument(tenantId, '2026-03-02T00:00:00Z');
+    await plantFile(tenantId, one, 'pdf', '%PDF');
     const id = await askedByStaff(tenantId);
     let stopped = false;
     await go(
@@ -856,9 +1263,59 @@ describe('a deletion of an earlier release', () => {
       expect((await go(id)).state).toBe('failed');
       expect((await operationRow(id))?.error_code).toBe('documents_incomplete');
       expect((await rowCounts('tenant', tenantId, ['rt_invoice'])).rt_invoice).toBe(1);
+      // In `objects` the look comes before the stored files go.
+      expect(existsSync(join(stores.objectsDir, 't', tenantId))).toBe(phase === 'objects');
     },
     30_000,
   );
+});
+
+describe('a deletion of an earlier release, past the line, that did not end the writes', () => {
+  it('ends them before it looks for posted documents: none comes between the look and the purge', async () => {
+    const { tenantId } = await newTenant('dck');
+    await plantDocument(tenantId, '2026-03-02T00:00:00Z', 'draft');
+    const id = await askedByStaff(tenantId);
+    let stopped = false;
+    await go(
+      id,
+      {
+        afterPhase: (next) => {
+          if (next !== 'purge' || stopped) return;
+          stopped = true;
+          throw new Error('test stop');
+        },
+      },
+      { maxRuns: 1 },
+    );
+    await sql(
+      `update platform.tenant_operations
+          set cursor = cursor - 'documents' - 'removalStartedAt' where id = $1::uuid`,
+      [id],
+    );
+    await withConn('migrator', 'tenant', (c) =>
+      c.query(`select hosting.set_state($1::uuid, 'active', null)`, [tenantId]),
+    );
+    // As the app does, right after the look has found none.
+    let tried = 0;
+    let posted = 0;
+    reads.after = async (of, answer) => {
+      if (of !== tenantId || answer !== false || tried > 0) return;
+      tried += 1;
+      await withConn('client', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select hosting.enter($1::uuid, 'main', true)`, [tenantId]);
+        await closedInvoice(c, tenantId, await newEntity(c, tenantId));
+        await c.query('commit');
+        posted += 1;
+      }).catch(() => {});
+    };
+    try {
+      expect((await go(id)).state).toBe('done');
+    } finally {
+      reads.after = null;
+    }
+    expect([tried, posted]).toEqual([1, 0]);
+  }, 30_000);
 });
 
 describe('how long they are kept', () => {

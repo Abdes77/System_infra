@@ -1692,6 +1692,10 @@ What remains:
 - **Invoices a customer keeps as ordinary records of a type of its own are deleted with the account**, although they
   must be kept for at least 7 years: the app does not recognise them. Only a person's check before a deletion prevents it (`docs/RUNBOOK.md`,
   "Automatic deletion of closed tenants, and how to hold it"; `docs/OPEN_QUESTIONS.md`, C11F-1).
+- **Copies of posted documents outlive a deletion that does not end.** One that is cancelled, fails before its line or
+  writes the documents a second time leaves whole copies, with the names of buyers, in the storage for retained files
+  until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
+  and only staff reach them.
 - A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
   again since", and goes on in both cases.
 - The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff

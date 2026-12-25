@@ -31,8 +31,10 @@
 // A file that is not in the object store, or is not the one that was stored, ends the deletion
 // (`document_file_missing`, `document_file_altered`), as do stored files without an object store
 // (`no_file_store`); the ids of the documents, never a value of them, stand in its progress. A store that does not
-// answer throws: the tick tries again. One case is no loss: an earlier deletion of the tenant came past its
-// line with everything written and failed later. Its files are in that one's bundles, which the certificate
+// answer throws: the tick tries again. A finished file that is not what the cursor counted, or not what the
+// registry says, ends the deletion too (`documents_incomplete`): the last look compares the database
+// with the cursor, so the files have to be those of the cursor. One case is no loss: an earlier deletion of
+// the tenant ended its writes with everything written, and failed later. Its files are in that one's bundles, which the certificate
 // names too, so a missing file made before that line becomes the entry `<document id>/<kind>.earlier.json`.
 import { createHash } from 'node:crypto';
 import { authDb, getTenantDb, type TenantReadTx } from '@erp/db';
@@ -50,6 +52,7 @@ import {
   newRetainedFile,
   type RetainedFile,
   type RetainedFileCursor,
+  RetainedMismatchError,
   type RetainedPosition,
   type RetainedRow,
   writeRetainedFile,
@@ -240,7 +243,8 @@ async function readDocuments<T extends Record<string, unknown>>(
 
 /**
  * The first line of a `documents` file. The labels are those of the published configuration; null
- * when it cannot be read, which stops no deletion.
+ * when its format cannot be read or its tables are not there, which stops no deletion. Any other failure
+ * (the database, a template version that is gone) throws like the rest of the phase.
  */
 async function headOf(tenantId: string, source: DocumentSource): Promise<Uint8Array> {
   const db = getTenantDb(tenantId, 'admin');
@@ -299,7 +303,10 @@ type Render = {
   made: number;
 };
 
-/** The last line of an earlier deletion of the tenant that failed after everything was written. */
+/**
+ * The last line of an earlier deletion of the tenant that failed after everything was written and compared:
+ * the mark alone comes before that last look, `filesRemoved` after it and before the first object goes.
+ */
 interface EarlierLine {
   operationId: string;
   at: number;
@@ -311,7 +318,7 @@ async function earlierLine(tenantId: string, operationId: string): Promise<Earli
        from platform.tenant_operations o
       where o.tenant_id = $1::uuid and o.id <> $2::uuid and o.state = 'failed'
         and ${removalBegunSql('o')} and o.cursor->'documents'->>'step' = 'done'
-        and o.cursor->>'removalStartedAt' is not null
+        and o.cursor->>'removalStartedAt' is not null and o.cursor->>'filesRemoved' is not null
       order by 2 desc limit 1`,
     [tenantId, operationId],
   );
@@ -457,6 +464,11 @@ async function writeFile(
     return rows;
   };
 
+  /** The file is finished and is not the one that was written: staff ask again, under a new name. */
+  const notWhole = () => {
+    c.file = null;
+    return new DocumentsStop(DOCUMENTS_INCOMPLETE, []);
+  };
   const answer = await writeRetainedFile({
     store: input.store,
     tenantId,
@@ -479,11 +491,15 @@ async function writeFile(
       adds = { files: 0, documents: 0, versions: 0 };
       await input.save();
     },
+  }).catch((error: unknown) => {
+    throw error instanceof RetainedMismatchError ? notWhole() : error;
   });
   if ('more' in answer) return false;
+  // Its rows are the cursor's (`registerRetainedFile`); a file cut short or of another holder has other bytes.
+  if (answer.done.bytes !== c.file?.writer?.bytes) throw notWhole();
   await correctExpiry(tenantId, answer.done);
   input.registered(answer.done);
-  c.after = c.file?.after ?? c.after;
+  c.after = c.file.after ?? c.after;
   c.file = null;
   await input.save();
   return true;
@@ -522,6 +538,8 @@ export async function keepDocuments(
         await input.save();
         continue;
       }
+      // Only the database's owner can write one without a time. It is in no month, so in no file.
+      if (!first.at) throw new DocumentsStop(DOCUMENTS_INCOMPLETE, [first.id]);
       const month = monthOf(first.at);
       c.part = c.month === month.name ? c.part + 1 : 1;
       c.month = month.name;
