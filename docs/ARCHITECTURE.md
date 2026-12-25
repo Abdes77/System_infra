@@ -8063,7 +8063,7 @@ Precisely: the audit row of a profile change holds the names of the changed and 
 
 **Extraction.** The handler of `knowledge.extract` is `runKnowledgeExtractIfAllowed` (`extract-gate.ts`): at `off` the page is marked `ai_off`, no model is called and no request is counted, and a website read at `off` ends `ready` with the code `ai_off`. The titles sent as already known are those of public facts only. A proposed fact whose quote overlaps the quote of an internal fact of the same site is not stored, and an internal website fact is left alone.
 
-**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. It reads the audit log from 60 s before the restore point.
+**Restore.** A tenant restore puts facts and settings back, so the replay hook `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, calling `keepStricterAfterRestore`) keeps the stricter side inside the swap's transaction: a fact marked internal stays internal, and `ai.sends` never comes back looser than it was. What was in force is read from the live rows (`knowledgeInForce`, in the hook's step `before`; archived facts count too), never from the audit log or a time (KR3-11).
 
 **Migrations.** Tenant 4540 (`audience`, `taken_at`, three more origins; the checks `not valid`), 4541 (profile), 4542 (pictures), 4543 (validates the checks of 4540). 4544 is not used and there is no new index.
 

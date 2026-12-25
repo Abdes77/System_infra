@@ -1283,12 +1283,13 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        const before = await hook?.before?.(tx, { runId, tenantId: t.tenantId, at });
         await tx.query(RESTORE_SWAP_SQL, [t.tenantId, runId, tables, '{}']);
         between = await tx.query(
           'select distinct audience from tenant.knowledge_items where tenant_id = $1::uuid',
           [tx.tenantId],
         );
-        await hook?.run(tx, { runId, tenantId: t.tenantId, at });
+        await hook?.run(tx, { runId, tenantId: t.tenantId, at }, before);
       },
       audit: () => ({}),
       events: () => [{ topic: 'test.restore', payload: {} }],
@@ -1397,12 +1398,13 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
       authorize: async () => {},
       validate: async () => {},
       apply: async (tx) => {
+        const before = await hook?.before?.(tx, { runId, tenantId: t.tenantId, at });
         await tx.query(RESTORE_SWAP_SQL, [t.tenantId, runId, tables, '{}']);
         between = await tx.query(
           'select distinct audience from tenant.knowledge_items where tenant_id = $1::uuid',
           [tx.tenantId],
         );
-        await hook?.run(tx, { runId, tenantId: t.tenantId, at });
+        await hook?.run(tx, { runId, tenantId: t.tenantId, at }, before);
       },
       audit: () => ({}),
       events: () => [{ topic: 'test.restore', payload: {} }],
