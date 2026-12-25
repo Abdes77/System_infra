@@ -63,4 +63,4 @@ Look for a copy the test does not look at, and for a text of a profile that a fa
 
 ## For the screens
 
-Your report has a section "For the screens": what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens. Procedures come in TADQS08: name them as the spec does (Q41.2306). The orchestrator sends these lines to the chain session.
+Your report has one line starting `For the screens:` and going on in the same line: what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens. Procedures come in TADQS08: name them as the spec does (Q41.2306). The orchestrator sends these lines to the chain session.

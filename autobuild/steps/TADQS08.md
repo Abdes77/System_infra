@@ -40,8 +40,7 @@ tenant's connection, location or row.
 - `remove`: deletes the row, lock-exempt; also without a row `{ ok: true }`. The planner's copies go with it: it calls `forget` for each entry of `PROFILE_COPIES` in one transaction.
 - Staff `refresh`: sets `asked_at` and queues; no row: `NOT_FOUND`. The answer is `{ state }` and nothing else.
 - The clock: `read-job.ts`, `clean-job.ts` and these handlers take the time from TADS's `adsNow()`.
-- In your report, a section "For the screens": what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens.
-  this track: chain E's difference 6 and the spec say so (`docs/DECISIONS.md`).
+- In your report, one line starting `For the screens:` and going on in the same line: what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens.
 
 ## Done when
 
