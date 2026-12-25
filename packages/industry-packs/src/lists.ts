@@ -137,6 +137,26 @@ export const PUBLIC_UNIT_COLUMNS = Object.freeze([
 ] as const satisfies readonly UnitFieldKey[]);
 export type PublicUnitColumn = (typeof PUBLIC_UNIT_COLUMNS)[number];
 
+/**
+ * What no pack may have as its prefix: the first part of a column of the unit. A key of a pack could
+ * be the key of a neutral field otherwise, one that tells a cost included.
+ */
+export const RESERVED_PREFIXES: readonly string[] = Object.freeze([
+  'legal',
+  'model',
+  'first',
+  'asked',
+  'state',
+  'days',
+  'in',
+  'for',
+  'sale',
+  'sold',
+  'usage',
+  'on',
+  'cost',
+]);
+
 export const PACK_LIMITS = Object.freeze({
   /** Bytes of the whole pack as JSON in UTF-8. */
   bytes: 1_048_576,
@@ -163,6 +183,10 @@ export const PACK_LIMITS = Object.freeze({
   indexedPerType: 10,
   /** Characters of a formula the platform reads. */
   formula: 4000,
+  /** Characters of the name of a member that stand in a path; a longer one is cut. */
+  pathName: 64,
+  /** After so many different issues the check of the form and the rules adds no more. */
+  issues: 1000,
 } as const);
 
 /** What the check of a pack can say. */

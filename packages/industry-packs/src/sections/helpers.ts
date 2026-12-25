@@ -86,8 +86,7 @@ export function startingPercent(): z.ZodType<string> {
 // ---------- a link a person opens ----------
 
 /** The form of a language tag in a pack. */
-const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
-const LINK_NAME_LENGTH = 100;
+export const LANGUAGE_TAG = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /** The objects an `outsideLink` accepted, as they stand in the parsed value. */
 const ACCEPTED = new WeakSet<object>();
@@ -108,22 +107,48 @@ export function notesGoodAddress(params: object | undefined): boolean {
   return params !== undefined && Object.hasOwn(params, GOOD_ADDRESS);
 }
 
-function isLinkName(text: string): boolean {
-  return text.trim() !== '' && [...text].length <= LINK_NAME_LENGTH && !hasControlSign(text);
+const LINE_BREAK = /[\n\r]/g;
+
+interface TextForm {
+  /** The most code points. */
+  readonly length: number;
+  readonly lineBreaks?: boolean;
 }
 
-const linkName = () =>
-  z
-    .record(z.string().regex(LANGUAGE_TAG), z.string().refine(isLinkName))
-    // Asked also when a text of the name was refused, so that both faults are told at once.
-    .superRefine(
-      (name, ctx) => {
-        for (const language of ['en', 'sv']) {
-          if (!Object.hasOwn(name, language)) refuse(ctx, 'missing_language', [language]);
-        }
-      },
-      { when: ({ value }) => typeof value === 'object' && value !== null && !Array.isArray(value) },
-    );
+/** A text a person reads: not blank, not too long and without a control or direction sign. */
+export function shownText({ length, lineBreaks = false }: TextForm): z.ZodType<string> {
+  return z.string().refine(
+    (text) =>
+      text.trim() !== '' &&
+      // A character is at most two UTF-16 units, so a very long text is not counted through.
+      text.length <= 2 * length &&
+      [...text].length <= length &&
+      !hasControlSign(lineBreaks ? text.replace(LINE_BREAK, '') : text),
+  );
+}
+
+/** Language tag to text, with a text for each of `languages`. */
+export function languageMap(
+  form: TextForm & { readonly languages: readonly string[] },
+): z.ZodType<Record<string, string>> {
+  return (
+    z
+      .record(z.string().regex(LANGUAGE_TAG), shownText(form))
+      // Asked also when a text of the map was refused, so that both faults are told at once.
+      .superRefine(
+        (texts, ctx) => {
+          for (const language of form.languages) {
+            if (!Object.hasOwn(texts, language)) refuse(ctx, 'missing_language', [language]);
+          }
+        },
+        {
+          when: ({ value }) => typeof value === 'object' && value !== null && !Array.isArray(value),
+        },
+      )
+  );
+}
+
+const linkName = () => languageMap({ length: 100, languages: ['en', 'sv'] });
 
 /**
  * A name and an `https` address that only a person's browser opens; no server of ours calls it. Its

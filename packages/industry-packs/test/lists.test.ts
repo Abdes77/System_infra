@@ -11,6 +11,7 @@ import {
   PACK_LIMITS,
   PUBLIC_UNIT_COLUMNS,
   PURPOSES,
+  RESERVED_PREFIXES,
   UNIT_FIELDS,
   UNIT_STATES,
 } from '../src/index.ts';
@@ -77,6 +78,8 @@ describe('the closed lists', () => {
       avoid: 20,
       indexedPerType: 10,
       formula: 4000,
+      pathName: 64,
+      issues: 1000,
     });
   });
 
@@ -99,9 +102,21 @@ describe('the closed lists', () => {
     expect(keys.filter((key) => /cost|holder/.test(key))).toEqual([]);
   });
 
+  it('lists: no pack can have the first part of a neutral field, or of a cost, as its prefix', () => {
+    expect(RESERVED_PREFIXES).toEqual(
+      words('legal model first asked state days in for sale sold usage on cost'),
+    );
+    const firstParts = UNIT_FIELDS.map((f) => f.key)
+      .filter((key) => key.includes('_'))
+      .map((key) => key.split('_')[0] as string)
+      .filter((part) => part.length >= 2 && part.length <= 5);
+    expect(firstParts.length).toBeGreaterThan(10);
+    for (const part of [...firstParts, 'cost']) expect(RESERVED_PREFIXES).toContain(part);
+  });
+
   it('lists: every list is frozen to the bottom and has no entry twice', () => {
     const lists = Object.entries(entry).filter(([, value]) => typeof value === 'object');
-    expect(lists).toHaveLength(17);
+    expect(lists).toHaveLength(18);
     for (const [name, value] of lists) {
       expect(Object.isFrozen(value), name).toBe(true);
       for (const inner of Object.values(value)) expect(Object.isFrozen(inner), name).toBe(true);

@@ -8,6 +8,7 @@
 // extension. An industry's own words stand only in `packs/` and `fixtures/`, never in `src`.
 // Add each new name here by name, never as a star export.
 
+export { checkPack, packRefs } from './check/index.ts';
 export { ICON_NAMES } from './icons.ts';
 export type {
   CheckName,
@@ -29,6 +30,7 @@ export {
   PACK_LIMITS,
   PUBLIC_UNIT_COLUMNS,
   PURPOSES,
+  RESERVED_PREFIXES,
   UNIT_FIELDS,
   UNIT_STATES,
 } from './lists.ts';

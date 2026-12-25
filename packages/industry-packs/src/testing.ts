@@ -2,6 +2,7 @@
 // package and of the tracks that read packs. Test code only; nothing else in `src` imports this file.
 import type { IndustryPack, ModuleRef } from './types.ts';
 
+export { checkPackWith } from './check/index.ts';
 export { schemaRules } from './sections/schema-rules.ts';
 
 /**
