@@ -124,4 +124,4 @@ it("a paid Checkout whose provisioning failed is applied by Stripe's retry", asy
 });
 ```
 
-Not run here (a full verify was running). The helpers exist as used: `rig.hold`/`rig.held` (`packages/server/test/billing/support.ts:163-229`), `provisionForTest` (`:138`), `subscriptionsOf` (`:233`). For the second fault add a case where `deps.platform.signup_mark_paid` throws once: the repeat must leave the signup `provisioned`, not `started`.
+Run on 25 December 2026, 04:54 UTC (claude/final-build-ts7e, a temporary copy of webhooks.test.ts, not committed): RED as predicted. The repeat of the event returns `false`, the workspace has no subscription row and its seat limit is undefined. It needs the imports `onBillingEvent` from `../../src/billing/events.ts` and `provisionForTest` from `./support.ts`. The second fault (`signup_mark_paid` itself fails) has not been run. The helpers exist as used: `rig.hold`/`rig.held` (`packages/server/test/billing/support.ts:163-229`), `provisionForTest` (`:138`), `subscriptionsOf` (`:233`). For the second fault add a case where `deps.platform.signup_mark_paid` throws once: the repeat must leave the signup `provisioned`, not `started`.
