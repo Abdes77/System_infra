@@ -1556,3 +1556,31 @@ suite (`pnpm kpi:k1`) and the `part 15 K2 tax:` cases (`pnpm kpi:k2`).
 | TV-8 (T15K) | the **tax applier writes outside the change**, undoes an admin's choice, or loses a change made at the same moment | it uses only the transaction it is given and imports neither the packs index nor a tenant handle; its row and event go with the apply or not at all. Every change of settings, registrations and entities takes the tenant's one entity lock first, so sets, creates, updates, archives and applies run one after another and each judges what the other left | closed; the changes of one tenant's entities wait for each other (row TK-4) | `packages/server/test/packs/hardening.test.ts` ("holds for every file under packages/*/src that registers an applier"), `packages/server/test/isolation/part-15.test.ts` (case 4), `packages/server/test/finance/applier.test.ts` ("a later applier that throws leaves no row and no event"; "twenty pairs at once: every pair ends in one of the two ways"), `packages/server/test/finance/hardening.test.ts` ("sets, creates and applies beside update and setArchived: each real change once in the logs"; "three times as many calls as the pool has connections: all end, and another tenant is answered") |
 | TV-9 (T15K) | **members changing settings** or registrations, or using the procedures with the feature off or in a read-only workspace | six of the nine need `customize` (else `FORBIDDEN`, whatever the id); every member reads the codes and the settings and may check a number. With `finance.tax` off (it is in no plan) each is `NOT_FOUND`, for an admin too; in a restricted workspace the changes and `finance.vat.check` are `TENANT_READ_ONLY` | closed | `packages/permissions/test/matrix/part-15.test.ts` (the `part 15 K2 tax:` cases), `packages/server/test/finance/procedures.test.ts` ("without `customize` a member gets the three open ones and FORBIDDEN for the six others"; "is NOT_FOUND with the feature off, for the admin too, and writes nothing"; "in a read-only workspace the reads answer, the changes and finance.vat.check are refused") |
 | TV-10 (T15K) | a **typed rate**: a member stores or sends a tax rate of their own, or a code no pack has | rates come from the country pack only (Q15.38): no table has a column for one, and no input has a member for one or takes an unknown member. A code, exemption, scheme, region or day outside the pack's is refused; one found in a row all the same is named in `dropped` and never offered | closed | `packages/db/test/tenant/tax-tables.test.ts` ("has no column named like a rate: rates stay in the country pack"), `packages/server/test/finance/procedures.test.ts` ("no input schema has a member `rate` at any depth, and every object refuses unknown members (Q15.38)"; "refuses a member `rate`, wherever it is added (Q15.38)"), `packages/server/test/finance/hardening.test.ts` (the "every member spoiled in turn is a 4xx and writes nothing" cases; "codes the pack never had are named in `dropped`, whatever they hold, and nothing fails") |
+
+## The assistant acts as the user (track TAS8)
+
+From design part 46, 5.3. Actors: a person who plants an order in a record, message or file that the
+assistant later reads; the user themselves; staff. Nothing in the product calls a model through these
+paths yet: TAS1 brings the turns, and `ai.actionConfirm` (T13B, above) is a way of its own.
+
+| Wall | State | Proof |
+| --- | --- | --- |
+| The assistant can use only what the user may: the same gate and handler as a request, the user's access, no support session, preview, API key or portal visitor | stands | `packages/server/test/assistant/gate.test.ts`, `packages/server/test/assistant/parity.test.ts`, `packages/server/test/isolation/assistant.test.ts` |
+| `always` and `never` depend on neither a model nor a user's switch | stands | `packages/server/test/assistant/decide.test.ts`, `packages/server/test/assistant/rules.test.ts`, `packages/server/test/assistant/run.test.ts` |
+| The card is the server's: drawn from the input with the caller's rights, never from a model's words | stands | `packages/server/test/assistant/card.test.ts` |
+| Staff can set all tenants to `ask_always`, or stop `runAction`, within 10 seconds, as long as the platform row can be read; else the last value holds for up to 5 minutes, then `off` | stands | `packages/server/test/assistant/mode.test.ts`, `packages/server-admin/test/assistant-switch.test.ts` |
+| Without asking, only a change the message holds literally: one of the closed sentence forms, names and values checked | built; waits for its caller (TAS1) | `packages/server/test/assistant/permit.test.ts`, `packages/server/test/assistant/resolve.test.ts` |
+| Nothing is saved unasked where something reacts to the save | built; waits for its caller (TAS1) | `packages/server/test/assistant/reactions.test.ts`, `packages/server/test/assistant/decide.test.ts` |
+| At most 20 unasked saves a turn and 200 a day | the limits and the counter's key are built; counting waits for its caller (TAS1) | `packages/server/test/assistant/decide.test.ts` |
+| Each unasked save stands in the audit log as "by this user, assistant, without asking" | not built (TAS1); today's rows are the procedure's ordinary ones | |
+| "Yes" read by code confirms one change the server itself stated | not built (TAS1) | |
+| One record from a file read without tools | not built (TAS2) | |
+| No tool reaches the internet, and answers load nothing | TAS1 adds the tools and the screens; no tool is added here | |
+
+What is left:
+
+- The switch stops only what asks it, which today is `runAction` (`docs/RUNBOOK.md`).
+- A user can press Confirm on a card without reading it.
+- A sentence of the closed forms can still be meant otherwise than it reads. With the switch off the
+  change stays inside the workspace and can be changed back; the live evaluation (KAS16, TAS1)
+  measures it, and `assistant.autosave` stays off until then.

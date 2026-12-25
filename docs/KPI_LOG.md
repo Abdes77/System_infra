@@ -2823,3 +2823,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.226 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
 | 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
 | 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S12r | K4 | 0 failed of 6489; old session worked; jobs 1948 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 21559 ms, p95 23919 ms; queue empty after 55 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TAS8S12r | K6 | navigation p95 89.3 ms; shell 323.47 kB gzip | target met; visited p95 89.3 ms, hovered p95 64.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TAS8S12r | KTAS8F | findActions p95 1.321 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S12r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S12r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |

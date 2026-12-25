@@ -7725,3 +7725,28 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
+
+## Final build, track TAS8
+
+The assistant may act only through one gate and one set of rules; no model is called yet and nothing
+in the product calls `runAction` before TAS1. Tenant migration `4600`, platform migration `4601`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). Described in
+`docs/ARCHITECTURE.md`, "The assistant: what it may do (track TAS8)"; the stop for all in
+`docs/RUNBOOK.md`. There is no staff page for `assistantSwitch.get` and `.set` yet.
+
+Readings of TAS8S12r (25 December 2026, `main` at 6dac108cf merged in):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS1 same answer through both doors | 100 % | 8752 of 8752 (305 procedures, 16 cells) | met |
+| KAS2 generated decisions that differ | 0 | 0 of 12000 | met |
+| `findActions` at p95 (KTAS8F) | 5 ms | 1.321 ms | met |
+| K1 tenant leaks | 0 | 0 of 4000 cases | missed on time, complete run passed (stopped at 240 s; direct 287 s) |
+| K1 self-test | red for every fault | green without a fault, red for each | missed on time, complete run passed (stopped at 300 s; direct 1304 s) |
+| K2 permission cases | 100 % | 23864 of 23864 | missed on time, complete run passed (stopped at 100 s; direct 108 s) |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 6489, 0 lost, 0 twice | met |
+| K6 navigation p95 / shell | not slower than the start (80.3 ms / 319.71 kB) | 89.3 ms / 323.47 kB; `main` alone builds 323.38 kB | p95 within noise; shell above the start, not worse than `main` |
+
+K3, K5 and K7 were not measured by this track. `pnpm verify` exit 0 in 4229 s; `pnpm test:e2e`
+passed 212 tests in 2354 s (limit 2400 s). The suites `kpi:k1`, `kpi:k2` and `kpi:k1:selftest` stay
+recorded as failed over their time limits in `docs/acceptance/suites.json`.

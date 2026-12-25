@@ -3523,3 +3523,48 @@ and files that the new operation removed; the counts of the first one are in its
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
+
+## Stop the assistant for everybody (track TAS8)
+
+One mode for all tenants, in `platform.assistant_switch`:
+
+| Mode | Effect on `runAction` | Use it |
+| --- | --- | --- |
+| `on` | as each user chose | normally |
+| `ask_always` | every save is asked; a permit is refused | unasked saves are wrong |
+| `read_only` | only `read` rows run | the assistant changes things it should not |
+| `off` | refuses everything | it must do nothing |
+
+**Set it.** Staff call `assistantSwitch.set` with `mode` and a `reason` (3 to 500 characters); there
+is no screen yet. It needs the staff permission `jobs.manage`, which of the seeded roles only the
+owner holds. Send `expected` (the mode you saw) when you loosen it: another stored mode then answers
+`CONFLICT` and nothing changes. Each call writes a staff audit row with the reason. It holds in every
+process within 10 seconds.
+
+**See it.** `assistantSwitch.get` gives the mode, reason, who and when.
+
+**One tenant only:** take the feature key `assistant.core` away from the tenant (within 30 seconds).
+Today it guards only the user's own settings (`assistant.settingsGet`, `.settingsSet`); TAS1 asks for
+it for the assistant itself.
+
+**When the database cannot be read:** a process answers the last value it read for up to 5 minutes,
+then `off`; a process that never read answers `off`. The failure is reported as `assistant-mode`, at
+most once a minute. A missing row reads `off`.
+
+**What the switch does not stop.** Only `runAction` asks `assistantMode()`. These AI features of the
+assistant do not, and each has its own key:
+
+| Feature | Key | Procedures |
+| --- | --- | --- |
+| Questions to the AI | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
+| Confirming an open proposal | `ai.actions` | `ai.actionConfirm` |
+| Files given to the assistant | `assistant.files` | `assistantFiles.*` |
+| Screens made of blocks | `assistant.screens` | `screens.check` |
+
+So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
+To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
+make the change by hand on the record's page. The other AI features of the product (builder help,
+inbox replies) do not ask the switch either.
+
+**`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
+and KAS16 at their targets.

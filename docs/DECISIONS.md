@@ -13107,3 +13107,10 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TAS8S11r (review): the reaction `access` also counts the rule of a named action (`actions.export`, permissions.md 1.3) that allows: an update of a field its `when` or `via` names is asked, as for read, update and delete (F-95). A named action that allows nothing counts for nothing, and `create` stays out as before.
 - TAS8 merge of main 6dac108cf (25 December 2026; it brings pull requests 214, 220 and 243): main and the track had each taken the code of `pingDb` into a helper of `packages/db/src/platform-api.ts`. One stays: `readWithin`, which gives the rows back and takes parameters too, for `pingDb`, `assistant_mode` (4 s) and `database_touch` (5 s). Where the lines of TS6C say `answerWithin`, it is this one.
 - TAS8 merge of main 6dac108cf: `builder.draftApply` stays `always`, `safe`: what main added refuses more and saves nothing else, and a second call still fails on the version of the draft. Main brings no procedure, no reader of record events and no job that polls saved records, so no row and no reaction was added.
+
+## Final build, track TAS8: acceptance
+
+- TAS8 default: how the assistant may use a procedure is one row per procedure in the server (`packages/server/src/assistant/rules/`), not a member of `ProcedureMeta`; the public contract stays as it is.
+- TAS8 default: when the class of a procedure is in doubt, the stricter one is taken.
+- TAS8 default: a process that cannot read the platform row of the assistant's stop answers the last value for less than 5 minutes, then `off`: it is the emergency stop.
+- TAS8S03: `tools/checks/assistant-actions.mjs` also fails for an unknown or empty `--only-groups`, so a typing error cannot pass as "0 procedures checked".
