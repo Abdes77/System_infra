@@ -7668,3 +7668,16 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
+## Keeper's repairs 7: a test that counts, and the last answer after a refusal (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 7"; the report:
+`autobuild/reports/keeper-repairs-7.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 8: main and repairs 7 joined, and tests that count (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 8"; the state:
+`autobuild/handoff/KEEPER8/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
