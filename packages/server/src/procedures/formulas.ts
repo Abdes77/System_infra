@@ -341,7 +341,7 @@ interface StateRow {
 }
 
 export const formulas = {
-  // Reads the draft through the caller's tenant handle and the published stack of the same
+  // Reads the draft (`draftStackOf`) and the published stack, both by the id of the caller's
   // tenant; nothing of another tenant is read, whatever ids the input carries.
   check: impl.formulas.check.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
