@@ -787,3 +787,34 @@ Notes:
 - Note 27. The test `role-definitions.test.ts` proves the finding's own scenario end to end with the real `roleAccess`: a cut role with its key, a removed role, a role changed only by a field's tag, a portal role, the role that is the same and the role made since, the refusal without the confirmation, the rights after the run, and a role cut after the dry run with and without the confirmation. The exact comparison of the list also proves it holds only the id and the two counts. It does not cover: a dry run's report without the list, a side that cannot be read, a tenant with a template pin (every publish has `pins: []`, so the layers are never read), the row form of the configuration, and the command.
 
 Not checked: any run (the new test, the other restore suites, `pnpm verify`, `pnpm check`). In particular not whether an older restore test changes a role after its capture and starts without the confirmation; such a test is refused now. No plant, so it is not shown that the test fails without the code. The command's path and its environment. Whether reading an old snapshot's formulas for the tags can throw. The builder's report file, which this commit does not change.
+
+## Closing 9
+
+Scope: commit e7df0f29d (the answer to Closing 8) and the merge a6534e0cb of main fccd63fb6 (base 3ba862cac). Read only. No test was run and no database was used.
+
+Verdict: approved. No must, no should.
+
+1. The points of Closing 8.
+
+- M8-1, closed. `docs/RUNBOOK.md` step 4 names `roleDefinitionsChanged`, says that each role comes back as it was at the point and what the three counts are. Step 5 asks for the confirmation for users and roles, says when a run ends `failed` with the same code and that a new preview is then needed. The text matches the code.
+- S8, closed. `reportTotals` carries `rolesChanged`, so the audit entries and the command's line show it. The one older test that compares the totals uses a partial match.
+- S9, closed. The template layers are read with `platformApi('admin')`, like every other read of a run. No call in `roles.ts` falls back to the process's role any more.
+- S10, closed. Endpoints that are not disabled are counted as `webhookEndpoints`; the table has `role_id` and the status values `active`, `paused`, `disabled`. KR3-26, design 2.7 and 3.3, the threat model row and the runbook name the third count.
+- Note 22, closed. A role whose audience differs, or that is gone live, is listed before the definitions are compared. The test has such a role (removed and made again under its id as a portal role).
+- Note 25, closed. The comparison is `roleDefChanged` of `@erp/config`; the module's own canonical text is gone.
+- Notes 19 and 20, closed. The report now says that the restore takes members before invitations and the deletion the other way round, that only a check keeps them apart, and that today only the rollback of an upgrade passes an expected version.
+- Note 23 is now said in KR3-26 (a data source limited to roles, a link rule).
+
+2. What the new `roles.ts` could have opened, and did not.
+
+- The audience check uses the ids as stored on both sides and lower-cases them only afterwards, so a lookup cannot miss by letter case.
+- `roleDefChanged(then, now, …)` gets `before` from the snapshot and `after` from the live side, each with the schema of its own side. The schema is worked out once per side, which is right: it depends on the side only.
+- An unreadable side: with the snapshot unreadable every live role is listed; with the live side unreadable every snapshot role is listed (the comparison is not reached); with neither readable the list is empty, as before. A connection error is still thrown. The test now has these three cases.
+- The definitions are now compared outside the `try`. That matters only if building a schema could throw the format error; I found no throw there (see what I did not check).
+- A pin without a template version still ends in an error, as before.
+
+3. The merge a6534e0cb. No line of either side was lost. The merge differs from the branch only in the 2,231 files main changed and from main only in the 47 files the branch changed. Four files were changed by both (`autobuild/FINDINGS.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/HOWTO.md`): every added line of either side is there, no removed line came back, and the merge adds no line of its own. Main brings the advertising packages (`packages/ads`, `ads-text`, `ads-wire-google`, `ads-wire-microsoft`), an AI task for ad texts in `packages/server`, one feature key and archive files. It brings no SQL file, no migration, no tenant table, no change in `packages/db`, `packages/records` or `packages/server-admin`, and no new code that writes tenant rows: `writeAdTexts` takes the tenant's handle only for its id and says itself that it writes no tenant row.
+
+Still open from Closing 8, as notes only: note 24 (the live role or the counts may change between dry run and start; nothing is counted again between the real run's count and its swap) and, of note 27, two cases the test does not have: a dry run's report without the list, and the command.
+
+Not checked: any run (the changed test, the other restore suites, `pnpm verify`, `pnpm check`). No plant, so the report's sentence "red on the code before" is taken on trust. Whether building a schema for the tag rules can throw on an old snapshot was read only in part. Main's 2,231 files were searched for database code and writers, not read; its test files were not looked at.

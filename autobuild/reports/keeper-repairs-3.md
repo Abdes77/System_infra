@@ -181,31 +181,36 @@ No line of either side was lost. Looked for again, as for 163:
 - A record or import schedule made again under an id its caller chose begins at version 1 (KR3-24).
   It is on the keeper's list as a repair of its own.
 
-## Checks on the final code (main 72a6fb265 merged)
+## Checks on the final code (main fccd63fb6 merged)
 
-The databases were dropped and built again first (order 413). The whole run was at 1de58de87;
-after it only two test files, this report, the review file and `FINDINGS.md` changed.
+Run at a6534e0cb, alone on the machine, on databases dropped and built again (order 413). After it
+only this report, the review file and `FINDINGS.md` changed.
 
 | Check | Result |
 |---|---|
 | `pnpm kpi:k1 --gate` | exit 0; 0 leaks, 3,831 cases, 0 failed; tables 130 of 130, procedures 306 of 306, jobs 69 of 69 |
-| `pnpm verify` at 1de58de87 | **exit 1**: 96,554 passed, 3 cases and one file's set-up failed, 1 uncaught error (below). Not run whole again |
-| `packages/db` whole, at f1b91b95c | exit 0; 4,075 passed |
-| `packages/server-admin` whole, at f1b91b95c | exit 0; 2,087 passed, 8 skipped |
-| `pnpm typecheck`, `pnpm lint`, `pnpm check` at f1b91b95c | exit 0 |
-| `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 10.9 s, swap 1,519 ms (limit 10,000 ms) |
+| `pnpm verify` | **exit 1**: 110,551 passed, 1 failed, 63 skipped (2,488 files passed, 1 failed, 34 skipped); its typecheck, lint and check steps passed |
+| the restore's own suites, once more | exit 0; 21 files, 196 passed |
+| `pnpm rehearse:tenant-restore` | exit 0; 20,000 records, real run 8.6 s, swap 1,450 ms (limit 10,000 ms) |
 | `pnpm rehearse:restore` | exit 0 |
-| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0; 54 frozen files; 0 exceptions |
+| `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0 |
 
-What was red in `pnpm verify`:
+No whole `pnpm verify` of this branch was green. The last two had one red each, a time limit in a
+file this branch did not touch (`FINDINGS.md`):
+
+- at fbaf3fc4e (main 3ba862cac): `export-delete.test.ts`, "archives the record table of the
+  tenant's layout only", 5,009 ms with a limit of 5,000 ms. Green in the run at a6534e0cb.
+- at a6534e0cb: `packages/ads-text/test/hardening.test.ts`, "letters of another script", 208 ms
+  with a limit of 200 ms. New with main fccd63fb6. Green alone, 3 of 3 runs.
+
+The first whole run (1de58de87) had more, repaired or recorded since:
 
 - `packages/db/test/write-path/exports.test.ts`, two cases: this branch's own. The list of what
   `@erp/db` exports did not name the new `isWriteHeldUp`. Added with its reason, reviewed (Closing 6).
 - `commit-order.test.ts`, its set-up: this branch's own test. It holds changes open for a whole
   capture, which took more than the 10 s a change may take. The limit is lifted for that hold
   only. A limit of 400 ms put there gives the same failure.
-- `export-delete.test.ts`, "archives the record table of the tenant's layout only": 5,014 ms with
-  a limit of 5 s, known (`FINDINGS.md`). Green alone and in the whole package.
+- `export-delete.test.ts`, the case above: 5,014 ms.
 - The uncaught error, `window is not defined`: a timer of the Puck editor that outlived
   `packages/builder/test/puck/visual-mode.test.tsx`. Green alone; not of this branch (`FINDINGS.md`).
 
