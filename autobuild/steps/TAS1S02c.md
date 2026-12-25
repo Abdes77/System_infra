@@ -1,6 +1,6 @@
 # TAS1S02c · The stored turn: lease, entries, cancel, time and limits
 
-Covers Q46.22, Q46.23, Q46.33. Build: opus, high. Needs: TAS1S01.
+Covers Q46.22, Q46.23, Q46.33. Build: opus, high. Needs: TAS1S01b.
 
 ## Outcome
 
@@ -10,29 +10,33 @@ The reads and writes of `tenant.assistant_turns` and the arithmetic of one call.
 
 ```ts
 export const LEASE_SECONDS = 40; export const TURN_DAYS = 1; export const CALLS_MAX_BYTES = 262_144; export const MODEL_CALLS = 7; // send and 6 times going on
-export interface TurnCall { n: number; name: string; input: unknown; outcome: 'read' | 'shown' | 'yes' | string } // else a proposal id or an error code; never a result
+export interface TurnCall { n: number; name: string; input: unknown; outcome: 'read' | 'shown' | 'asked' | 'yes' | string } // `asked`, `yes`: TAS1S06c; else a proposal id or an error code; never a result
 export interface TurnRow { … every column in camelCase; permit: unknown }
 export interface Lease { turnId: string; userId: string; leaseId: string }
 export class TurnLostError extends Error { why: 'lease' | 'cancelled' | 'ended' }
 export const TURNS_AT_ONCE = 3;
-export function insertTurn(db, actor, turn): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }>; // no lease when there is no room
+export function insertTurn(db, actor, turn): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }>; // no lease when there is no room; `attempts` is 1 with a lease, 0 without; `turn` may hold first `calls` (TAS1S06c)
 export function readTurn(db, userId, turnId): Promise<TurnRow | null>;                      // own turns only
 export function takeLease(db, actor, turnId): Promise<{ lease: Lease; row: TurnRow } | { none: 'held' | 'room' | 'ended' }>;
 export function lockTurn(tx, lease): Promise<TurnRow>;                                      // `for update`; throws TurnLostError
-export function saveTurn(tx, lease, patch): Promise<TurnRow>;                               // inside a commitChange of the caller
-export function addCalls(tx, lease, calls: Omit<TurnCall, 'n'>[], more: { counters?; grounds?; parts? }): Promise<TurnRow>;
-export function releaseTurn(db, actor, lease, last: { calls; counters; grounds; parts; cutSteps: number; declined: boolean; unused: boolean }): Promise<void>;
+export interface LeftTurn { turnId: string; userId: string; leaseId: null }                 // a turn nobody holds: rule 2
+export function lockLeft(tx, left: LeftTurn): Promise<TurnRow>;                             // `for update`; throws TurnLostError; for the end only
+export function saveTurn(tx, by: Lease | LeftTurn, patch): Promise<TurnRow>;                // inside a commitChange of the caller
+export function addCalls(tx, lease, calls: Omit<TurnCall, 'n'>[], more: { counters?; grounds?; parts?; cutSteps?: number }): Promise<TurnRow>;
+/** What a call has not written yet when it stops: `releaseTurn` writes it, or the end does (TAS1S03c). */
+export interface LastWrite { calls; counters; grounds; parts; cutSteps: number; declined: boolean; unused: boolean }
+export function releaseTurn(db, actor, lease, last: LastWrite): Promise<void>;
 export function cancelTurn(db, actor, turnId): Promise<TurnRow | null>;
 export function leftTurns(db, userId, o: { olderThanMs: number; limit: number }): Promise<TurnRow[]>; // left alone, rule 7
 ```
 
-1. **One statement takes the lease**: `update … set lease_id = $new, lease_until = now() + interval '40 seconds', attempts = attempts + 1 where … state = 'working' and expires_at > now() and (lease_until is null or lease_until <= now()) returning …`. `insertTurn` is `on conflict do nothing` and puts the first lease into the same insert. The clock is the database's. **At most 3 turns of a user hold a live lease** (S24): in the same transaction, before that statement and before the insert, take `pg_advisory_xact_lock` on a hash of tenant and user, count the user's live leases, and give none when there are 3 (`insertTurn` then stores the row without a lease). Without the lock ten calls at once all count 0.
-2. **Every write of the row first locks it and needs `state = 'working' and lease_id = mine`, exactly one row** (P2): the lease alone is not enough, because after a cancel it is still mine. Otherwise `TurnLostError`, and the transaction rolls back: a call that outlived its lease leaves no trace. A lease past its time that nobody took is still mine.
+1. **One statement takes the lease**: `update … set lease_id = $new, lease_until = now() + interval '40 seconds', attempts = attempts + 1 where … state = 'working' and expires_at > now() and (lease_until is null or lease_until <= now()) returning …`. `insertTurn` is `on conflict do nothing`, **never an upsert** (the id comes from the browser: an update on conflict would hand a colleague's turn to whoever sends its id; a known id of another user is answered like an unknown one, `NOT_FOUND`), sets `created_at` and `expires_at` from the database's clock and puts the first lease into the same insert, with `attempts = 1` (0 when it gets none): **`attempts` is always the number of calls that held the lease, the present one included**. The clock is the database's. Every query names `id` or `user_id`: there is no index for any other. **At most 3 turns of a user hold a live lease** (S24): in the same transaction, before that statement and before the insert, take `pg_advisory_xact_lock` on a hash of tenant and user, count the user's live leases, and give none when there are 3 (`insertTurn` then stores the row without a lease). Without the lock ten calls at once all count 0.
+2. **Every write of the row first locks it and needs `state = 'working' and lease_id = mine`, exactly one row** (P2): the lease alone is not enough, because after a cancel it is still mine. Otherwise `TurnLostError`, and the transaction rolls back: a call that outlived its lease leaves no trace. A lease past its time that nobody took is still mine. **One exception, for the end of a turn that no call holds** (cancelled, left alone, past its day, or refused before it got a lease): `lockLeft` takes the row `for update` and needs it to be `cancelled` and owing its end (rule 7), or `working` without a live lease; otherwise `TurnLostError`. Only `endTurn` (TAS1S03c) uses it, so two that end one turn at once give one end.
 3. **The last write of a call that goes on gives the lease back** (P1): `releaseTurn` sets both lease columns to null, in the same write as its last entries and counters. `unused` (the call ended because something was busy, and no model step finished or was cut) also takes `attempts` back by one: the browser does not count such a wait, so the server may not either. Else the browser's next call finds the turn taken for up to 40 seconds.
-4. `cancelTurn` sets `cancelled` and empties the lease in one statement, whoever holds it.
-5. **One lock order in all code of this track: conversation, turn, proposal** (P7). Write it at the top of the file.
-6. `addCalls` joins `grounds` with those stored (at most 200 ids, then `grounds_overflow`; overflow never goes back) and adds steps, tokens and cost used so far, so a killed call loses neither (P20). Past `CALLS_MAX_BYTES` it throws the code `calls_full`; a caller that is about to save asks for room **before** the save.
-7. **Left alone** means: `working` and free, or its lease over, for `olderThanMs`; **or `cancelled` and still owing its end**: a proposal with its `turn_id` that is `proposed`, `running` or `confirmed` has no `conversation_id` yet. Export this as one condition (`owesEnd`); the cancel, `leftTurns` and the clean-up job all use it, and nothing is deleted while it holds. `cancelTurn` therefore leaves the text in the row; the end empties it.
+4. `cancelTurn` locks the row, sets `cancelled` and empties the lease in one write, whoever holds it. A turn that owes its end (rule 7) keeps its text for the end; one that owes nothing has no end to come, so the same write empties it (`text`, `calls`, `parts`, `permit`, `typed`, `place`; S26).
+5. **One lock order in all code of this track: conversation, turn, proposal** (P7); the lock on tenant and user of rule 1 comes before a turn and is never taken after one. Write it at the top of the file.
+6. `addCalls` joins `grounds` with those stored (at most 200 ids, then `grounds_overflow`; overflow never goes back) and adds steps, tokens and cost used so far, so a killed call loses neither (P20). Past `CALLS_MAX_BYTES`, measured as the constraint of `4610` does (`octet_length(calls::text)` of the joined value, asked of the database before the update: `jsonb` writes spaces that `JSON.stringify` does not), it throws the code `calls_full`; a caller that is about to save asks for room **before** the save.
+7. **Left alone** means: `working` and free, or its lease over, for `olderThanMs`; **or `cancelled` and still owing its end**: a proposal with its `turn_id` that is `proposed`, `running`, `unknown` or `confirmed` has no `conversation_id` yet. Export this as one condition (`owesEnd`); the cancel, `leftTurns` and the clean-up job all use it, and nothing is deleted while it holds.
 8. Every write is a `commitChange` of actor and object `{ kind: 'assistant_turn', id }`; audit detail of ids, state, code and numbers, never text, input or parts; one event `assistant.turn` with `{ turnId, userId, state }`. Several entries go in one write, because each write costs an audit row and an outbox row (P15).
 
 **`packages/server/src/assistant/turns/budget.ts`**, pure:
@@ -40,7 +44,8 @@ export function leftTurns(db, userId, o: { olderThanMs: number; limit: number })
 ```ts
 export const NO_NEW_STEP_AFTER_MS = 13_000; export const STEP_MS = 20_000; export const CALL_MS = 25_000; export const NO_SAVE_AFTER_MS = 22_000; export const READS_AGAIN_MS = 6_000; export const SLOW_STEP_MS = 15_000;
 export const TURN_LIMITS = { steps: 12, toolCalls: 30, tokens: 200_000, costMicroUsd: 500_000 } as const;
-export function callClock(startedAt: number, now?: () => number): { mayStart(): boolean; maySave(): boolean; stepTimeoutMs(): number; leftMs(): number };
+export interface CallClock { mayStart(): boolean; maySave(): boolean; stepTimeoutMs(): number; leftMs(): number }
+export function callClock(startedAt: number, now?: () => number): CallClock;
 export function overLimit(row: Counters): 'limit_steps' | 'limit_calls' | 'limit_tokens' | 'limit_cost' | null;
 export function microUsdOf(model: string, usage: ModelUsage): number;
 ```
@@ -66,11 +71,11 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 
 ## Done when
 
-- Ten `takeLease` at once on two connections: exactly one gets it and `attempts` rises by one; ten turns of one user taken at once: 3 get a lease, and a fourth when one is given back; after its time another gets it, and the first one's writes change nothing and throw
-- `leftTurns` finds a cancelled turn that owes its end, in a new and in an existing conversation, and not one that owes nothing; a busy release leaves `attempts` as before
+- `attempts` is 1 after an insert with a lease, 0 without, and 1 after the first `takeLease` then; ten `takeLease` at once on two connections: exactly one gets it and `attempts` rises by one; ten turns of one user taken at once: 3 get a lease, and a fourth when one is given back; after its time another gets it, and the first one's writes change nothing and throw
+- `leftTurns` finds a cancelled turn that owes its end (one case for each of the four states), in a new and in an existing conversation, and not one that owes nothing, whose text is gone at once; `lockLeft` takes a cancelled one that owes, a free one and one past its day, and refuses a live lease and an ended turn; a busy release leaves `attempts` as before
 - **Cancel between a look and the write** (a hook in the test): the write throws, nothing is stored; a call right after `releaseTurn` gets the lease at once
 - The same `turnId` inserted twice at once is one row; a colleague's id and another tenant's answer as an unknown one; an expired row gives no lease
-- An `addCalls` in a transaction that rolls back leaves neither entry, counter nor ground; grounds of two writes are joined, 201 ids overflow; `calls_full` at its limit
+- An `addCalls` in a transaction that rolls back leaves neither entry, counter nor ground; grounds of two writes are joined, 201 ids overflow; `calls_full` at its limit, with inputs of many small members, and never an error of the constraint
 - The budget at each edge (12,999 and 13,000 ms; 24 seconds used leaves 1; each limit at and past its number; an unknown model); no constant later than the spec's
 - No audit row or event holds the text or an input (a test with a marker)
 - The commands below pass and the report has its `Verify: exit 0` line
@@ -96,7 +101,7 @@ red twice is `STATUS: BLOCKED` with its name. Report lines the gate looks for st
 
 ## For the reviewer
 
-You did not see the work. Try to make two calls write one turn, by pausing one past its lease at each statement. Check that no write is without lock, state and lease (`cancelTurn` aside), and what the audit rows hold. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
+You did not see the work. Try to make two calls write one turn, by pausing one past its lease at each statement. Check that no write is without lock, state and lease (`cancelTurn` and `lockLeft` aside), and what the audit rows hold. If you change a file, run this step's tests and the three `node tools/verify.mjs --only …` phases until they pass; not the full `pnpm verify`.
 This replaces reviewer rule 4 and the line of your prompt about keeping `pnpm verify` passing: the full run is the builder's, in its log, it takes 17 to 27 minutes (not four), and the acceptance
 step runs it once more on the final code. Flag as MUST a second implementation of something the repository already has.
 

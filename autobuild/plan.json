@@ -15,7 +15,7 @@
     "Before TAS1S13 is issued, a Sonnet agent may draft the table of the points S1 to S28 and P1 to P26 of the two readings with file and line in autobuild/wip/TAS1-points.md; the builder of TAS1S13 checks it.",
     "TAS1S14: its gate is the one real acceptance run, about 3 hours. A red gate is not tried again: the session replans a repair step before it.",
     "After TAS1S10a and TAS1S10b the session lowers the limits of their KPI checks (2,400 s) to what was measured plus room.",
-    "Side by side only in a separate worktree with its own database and its own full verify; steps run one after the other in this checkout. Pairs with disjoint files (docs/DECISIONS.md aside) and no dependency path: S01 with S02a, S02b, S09a, S11a, S12a; S02a with S02b, S02c, S02d, S09a, S11a, S12a; S02b with S02c, S09a, S12a; S09a with any step but S09b and later ones that need it; S12a with any but S12b, S13 and later; S11a with any server step (S02c to S10b, S12b) but not S11b; S07 with S04b, S03d, S05, S06b, S06c; S11b with S07, S08, S09b, S10a, S10b, S12b; S12b with S09b, S10a, S10b. (All ids begin with TAS1.) Not S09b with S10a: both repair files of the turn.",
+    "Side by side only in a separate worktree with its own database and its own full verify; steps run one after the other in this checkout. Pairs with disjoint files (docs/DECISIONS.md aside) and no dependency path: S01 and S01b with S02a, S02b, S09a, S11a, S12a; S02a with S02b, S02c, S02d, S09a, S11a, S12a; S02b with S02c, S09a, S12a; S09a with any step but S09b and later ones that need it; S12a with any but S12b, S13 and later; S11a with any server step (S02c to S10b, S12b) but not S11b; S07 with S04b, S03d, S05, S06b, S06c; S11b with S07, S08, S09b, S10a, S10b, S12b; S12b with S09b, S10a, S10b. (All ids begin with TAS1.) Not S09b with S10a: both repair files of the turn.",
     "Design: five columns of tenant.assistant_turns (attempts, cut_steps, grounds, grounds_overflow, yes_statement_hash) are not in docs/design/part-46.md section 3; the session adds them there when it closes the track."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYh99g942KikmZkmKss",
@@ -343,6 +343,107 @@
       "skip_verify": true
     },
     {
+      "id": "TAS1S01b",
+      "title": "Repair of the tables: out of the archive, locks, limits",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes migrations, rights and what an archive holds, after a second review: isolation and an upgrade under traffic, so Opus at high and an independent review.",
+      "depends_on": [
+        "TAS1S01"
+      ],
+      "covers": [
+        "Q46.20"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate --target test && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        "pnpm check:migrations",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/db/test/assistant-turns-table.test.ts packages/db packages/server/test/ai; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/db/test/assistant-turns-table.test.ts packages/db packages/server/test/ai",
+          "timeout_s": 1500
+        },
+        "test -e packages/db/migrations/tenant/4613_ai_proposals_validate.sql && ! grep -qiE '^[^-]*validate constraint' packages/db/migrations/tenant/4611_ai_proposals_actions.sql && grep -qE \"assistant_turns: \\{ restore: 'transient' \\}\" packages/db/src/tenant-tables.ts || { echo 'validate is not in 4613 alone, or assistant_turns is not transient'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; f=packages/db/test/assistant-proposals-upgrade.slow.test.ts; test -e $f || { echo \"missing $f\"; exit 1; }; ERP_SLOW_TESTS=1 pnpm test $f",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/export-delete/export-delete.test.ts packages/server/test/isolation/tenant-restore.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/sql-isolation.test.ts packages/db/test/contract/rls-catalog.test.ts",
+          "timeout_s": 900
+        },
+        "git diff --quiet HEAD -- packages/server/test/ai || { echo \"the suite of T13B must pass unchanged\"; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TAS1S01b pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAS1S01b.md || { echo 'the report lacks its line \"Verify: exit 0 in <n> s\"'; exit 1; }; [ -s autobuild/reports/TAS1S01b.review.md ] && exit 0; L=.tmp/tas1/verify-TAS1S01b.log; grep -q '^VERIFY-END exit 0' $L || { echo \"no full pnpm verify with exit 0 in $L\"; exit 1; }; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml .env.example ':!tools/accept/suites.json' | tr '\\0' '\\n' | sed 's/^.. //' | while IFS= read -r f; do [ \"$f\" -nt \"$L\" ] && echo \"$f\"; done); [ -z \"$new\" ] || { echo \"changed after the full verify: $new\"; exit 1; }",
+        "grep -qE '^- TAS1S01b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS1S01b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/reviews",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAS1S02b",
       "title": "The shapes of a turn",
       "milestone": "M1",
@@ -420,7 +521,7 @@
       "effort": "high",
       "why": "Concurrency on the database: the lease decides whether a killed call can save twice. Opus at high, independent review.",
       "depends_on": [
-        "TAS1S01"
+        "TAS1S01b"
       ],
       "covers": [
         "Q46.22",
@@ -641,7 +742,7 @@
       "effort": "high",
       "why": "A row and its entry in one transaction, once per turn, on the tables of T13B: concurrency on the database. Opus at high, independent review.",
       "depends_on": [
-        "TAS1S01",
+        "TAS1S01b",
         "TAS1S02c",
         "TAS1S02d"
       ],
@@ -2075,7 +2176,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/runtime/test/assistant packages/runtime; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/runtime/test/assistant packages/runtime",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/runtime/test/assistant/client.test.ts packages/runtime; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/runtime/test/assistant/client.test.ts packages/runtime",
           "timeout_s": 900
         },
         {
@@ -2153,11 +2254,11 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/ai-eval tools/kpi/test/ai.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/ai-eval tools/kpi/test/ai.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/ai-eval packages/server/test/ai-eval/scripts/assistant tools/kpi/test/ai.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test packages/server/test/ai-eval tools/kpi/test/ai.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate || exit 1; for k in KAS4 KAS16; do grep -q \"\\\"$k\\\"\" autobuild/kpi.json || { echo \"no reading $k\"; exit 1; }; done",
           "timeout_s": 600
         },
         "git diff --quiet HEAD -- packages/server/test/ai-eval/cases || { echo \"the frozen cases were changed\"; exit 1; }",
@@ -2326,7 +2427,7 @@
         "Q46.39"
       ],
       "checks": [
-        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS1S01\",\"TAS1S02a\",\"TAS1S02b\",\"TAS1S02c\",\"TAS1S02d\",\"TAS1S02e\",\"TAS1S03a\",\"TAS1S06a\",\"TAS1S03b\",\"TAS1S03c\",\"TAS1S11a\",\"TAS1S09a\",\"TAS1S12a\",\"TAS1S04\",\"TAS1S04c\",\"TAS1S04b\",\"TAS1S03d\",\"TAS1S05\",\"TAS1S06b\",\"TAS1S06c\",\"TAS1S07\",\"TAS1S08\",\"TAS1S09b\",\"TAS1S10a\",\"TAS1S10b\",\"TAS1S11b\",\"TAS1S12b\",\"TAS1S13\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS1S01\",\"TAS1S01b\",\"TAS1S02a\",\"TAS1S02b\",\"TAS1S02c\",\"TAS1S02d\",\"TAS1S02e\",\"TAS1S03a\",\"TAS1S06a\",\"TAS1S03b\",\"TAS1S03c\",\"TAS1S11a\",\"TAS1S09a\",\"TAS1S12a\",\"TAS1S04\",\"TAS1S04c\",\"TAS1S04b\",\"TAS1S03d\",\"TAS1S05\",\"TAS1S06b\",\"TAS1S06c\",\"TAS1S07\",\"TAS1S08\",\"TAS1S09b\",\"TAS1S10a\",\"TAS1S10b\",\"TAS1S11b\",\"TAS1S12b\",\"TAS1S13\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
         "grep -qE '^Verdict: ships' autobuild/reports/TAS1S13.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
         "for w in 'Before (branch start):' 'Deploy:' 'Deleted files:' 'For the closing merge:'; do grep -q \"^$w\" autobuild/reports/TAS1S14.md || { echo \"the report lacks a line that starts with $w\"; exit 1; }; done",
         "for k in K3 K5 K6 K7; do grep -qE \"^Before \\(branch start\\):.*\\b$k [^,]*[0-9]\" autobuild/reports/TAS1S14.md || { echo \"the line Before has no number for $k\"; exit 1; }; done",

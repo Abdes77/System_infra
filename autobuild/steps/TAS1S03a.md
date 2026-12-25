@@ -1,6 +1,6 @@
 # TAS1S03a · Proposals made inside a turn
 
-Covers Q46.23, Q46.28. Build: opus, high. Needs: TAS1S01, TAS1S02c, TAS1S02d.
+Covers Q46.23, Q46.28. Build: opus, high. Needs: TAS1S01b, TAS1S02c, TAS1S02d.
 
 ## Outcome
 
@@ -11,18 +11,18 @@ The tools `propose_create`, `propose_update`, `list_workflows` and `propose_work
 export const PROPOSALS_PER_TURN = 20;
 export function turnProposals(db: TenantDb, userId: string, turnId: string): Promise<ProposalRow[]>;            // oldest first
 export function turnKeyOf(action: ProposalAction | { kind: 'action'; procedure: string; input: unknown }): string; // sha-256 of the canonical form
-export function storeInTurn(ctx, lease: Lease, run: ToolRun, call: { name: string; input: unknown }, draft: ProposalDraft, more: { dependsOn: string[]; begin?: Begin }): Promise<{ row: ProposalRow; created: boolean }>;
-/** For TAS1S08: the row begins `running` in the same transaction; `also` marks the permit. */
+export function storeInTurn(ctx, run: ToolRun, call: { name: string; input: unknown }, draft: ProposalDraft, more: { dependsOn: string[]; begin?: Begin }): Promise<{ row: ProposalRow; created: boolean }>;
+/** For TAS1S08: the row begins `running` in the same transaction; `also` marks the permit; what it throws rolls everything back and comes out of `storeInTurn` as it is. */
 export type Begin = { decidedBy: 'switch'; also(tx: TenantWriteTx, turn: TurnRow): Promise<void> };
 ```
 
-- `storeInTurn` is **one** `commitChange`: lock the turn (`lockTurn`), look for the key, count the turn's proposals, insert, `addCalls` with the waiting reads (`run.waiting`), their grounds and this entry (outcome = the proposal's id). The turn's lock comes first, so two equal calls never meet at the unique key.
-- `turnKeyOf` hashes kind, type, record and values (of a create without the record id we made), or procedure and input, of `canonicalJson`; `sameAs` in `ai/actions.ts` is private: export and reuse it. The same change again in one turn answers the **first** proposal, also from a later call or after a decline. **A `failed` proposal gives its key up** (set to null in the transaction that marks it), so that a change refused by a version conflict can be proposed again (P13).
-- The checks are T13B's: `runProposalTool(ctx, call, { made, max, workflows })` takes the limit already; `made` are the turn's rows, `max` is 20. `ai.converse` keeps its 3.
+- `storeInTurn` is **one** `commitChange`: lock the turn (`lockTurn`), look for the key, count the turn's proposals, insert, `addCalls` with the waiting reads (`run.waiting`), `run.grounds` whole (the history the model was given included: a value may come from there) and this entry (outcome = the proposal's id). The lease is `run.held.lease`; `run.held.row` becomes the row it has written. The turn's lock comes first, so two equal calls never meet at the unique key.
+- `turnKeyOf` hashes kind, type, record and values (of a create without the record id we made), or procedure and input, of `canonicalJson`, **without `expectedVersion`**: the same change read again at a newer version, perhaps the turn's own save, is the same change. `sameAs` in `ai/actions.ts` is private and keeps the version: export it, take the version off before you call it, and leave the chat as it is. The same change again in one turn answers the **first** proposal, also from a later call or after a decline. **A `failed` proposal gives its key up** (set to null in the transaction that marks it), so that a change refused by a version conflict can be proposed again (P13).
+- The checks are T13B's: `runProposalTool(ctx, call, { made, max, workflows })` takes the limit already; `made` are the turn's rows **that are not `failed`** (it would answer a failed one again), `max` is 20; `storeInTurn` counts all rows, failed ones too, against the 20, and its key has the last word: the tool answers with the ids of the row it gives back, not of the draft. A repeat that `made` finds stores nothing new but still gets its entry in `calls`. `ai.converse` keeps its 3.
 - **Depending on an earlier proposal**: a create's result tells the model the record id it will have (`recordId`). A later proposal of the turn may name it: as a link value, or as the record of a workflow. **The server works `depends_on` out from the ids of this turn's rows; it is never taken from the model** (S28). Find out in `checkWrite` (`packages/records/src/store/rights.ts`) and `checkButtonStart` what they say of a record that does not exist yet, and let pass only that one refusal, only for ids of open creates of the same turn and the right type. An update of such a record is refused with `not_saved_yet` and the hint to put the values into the create.
 - `insertProposals` (`ai/proposals.ts`) is written for a conversation; widen it (`{ conversationId, messageSeq, userId } | { turnId, turnKey, dependsOn, userId, … }`), so that there is one insert. `ProposalRow` gains `turnId`, `dependsOn`, `decidedBy`, `procedure`, `input`; `conversationId` and `messageSeq` may be null there. What needs a conversation (`scopeOf`, `proposalHeld`, `lockOpen`, audit details) refuses a row without one with `not_open` and closes nothing; TAS1S06a gives it its rule.
 - **Texts that were cut** (S20): `sendsCutText` looks for the text up to the cut and "…". Our tools also pass `neutral()`, which turns `<` into `‹`, so compare after the same `neutral` on both sides, and refuse a value that equals the stored one but for these signs: a Confirm would overwrite the whole text with its copy.
-- `storeInTurn` sets `run.holdsValues` after a proposal that is no workflow start, and a call that goes on begins with it set when the turn has such a row. In the other direction a proposal with values after an overflow is refused, as `pastBound` does.
+- `storeInTurn` sets `run.holdsValues` after a proposal that is no workflow start, and a call that goes on begins with it set when the turn has such a row. (`holdsValues` of `runCall`; TAS1S03b works it out). In the other direction, as `runProposal` in `ai/loop.ts` does: a proposal with values, or any proposal once `holdsValues` is set, is refused with `too_many_records` when the records it read itself no longer fit `run.grounds` or that has overflowed.
 - Audit action `ai.action_propose`: ids, kind, type; never values.
 
 ## Read
@@ -40,11 +40,11 @@ export type Begin = { decidedBy: 'switch'; also(tx: TenantWriteTx, turn: TurnRow
 ## Done when
 
 - Row, entry and waiting reads come together or not at all (a fault thrown between them); a lost lease or a cancel leaves none
-- The same change twice in one step, in two calls of the turn and after a decline: one row; in another turn: another row; two that differ in one value: two; after a `failed` one: a new row
+- The same change twice in one step, in two calls of the turn and after a decline: one row; in another turn: another row; two that differ in one value: two; after a `failed` one: a new row; **an update again at a newer version while the first is open: one row**
 - The 21st proposal is refused with `too_many_proposals`; the chat still stops at 3
 - A deal that names a company proposed before it: stored with `depends_on`; naming a dismissed one, one of another turn, of the wrong type, or an invented id: refused; in reverse order within one step: refused
 - A note of 600 characters read through `list_records`, with and without `<` near the cut, sent back: refused
-- **A proposal, then a `totals` over 201 records, in one call and after going on: the read is refused, the answer is shown and the card can be confirmed**
+- **A proposal, then a `totals` over 201 records, in one call and after going on; **a proposal in a conversation whose history already rests on 150 records, then a list of 60**: the read is refused, the answer is shown and the card can be confirmed
 - `ai.actionConfirm` for a proposal of a working turn: `not_open`, and its state unchanged; a colleague's or another tenant's: `NOT_FOUND`
 - The commands below pass and the report has its `Verify: exit 0` line
 

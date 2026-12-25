@@ -14,7 +14,8 @@ export const TURN_STATES = ['working', 'done', 'stopped', 'cancelled', 'failed']
 export const TURN_REFUSALS = ['feature_off', 'assistant_off', 'support_session', 'preview', 'conversation_closed', 'conversation_full', 'user_day', 'tenant_day', 'empty'] as const;
 // assistantSendSchema, a strict object:
 //   { turnId: uuid, conversationId: uuid | null, text: string (0 to 8,000), files?: uuid[] (at most 5), typed?: { from: int, to: int }[] (at most 200),
-//     place?: { pageId?: uuid, typeId?: uuid, recordId?: uuid }, lastSeq?: int >= 0 }
+//     place?: { pageId?: uuid, typeId?: uuid, recordId?: uuid }, lastSeq?: int >= 0,
+//     spoken?: { heardSeq: int >= 0 | null } }
 // assistantTurnIdSchema: { turnId: uuid }
 // assistantTurnSchema:
 //   { turnId, conversationId: uuid | null, state, code?: string, progress: { key: string, typeId?: string }[], retryAfterMs?: int > 0,
@@ -24,7 +25,8 @@ export type AssistantSend; export type AssistantTurn; export type TurnState; exp
 
 - `from` and `to` count UTF-16 units, as `slice` does. The schema takes any whole numbers from 0 to 8,000: ranges that are reversed, touching, overlapping or past the end are no error of the request; the server's own reading (TAS1S07) makes "no permit" of them.
 - `lastSeq`: the `seq` of the last answer the browser showed. Without it, or with another one, a "yes" in words confirms nothing (S13, P20).
-- `retryAfterMs`: only while another call holds the turn, or the provider or the database is busy: wait that long, and do not count the try (P1).
+- `spoken`: there when any part of the text came from the microphone. `heardSeq`: the `seq` of the answer whose `statement` was played **to its end**, else null. A spoken "yes" counts only when it equals `lastSeq` (TAS1S06c); the runner fills it (TAS1S11a).
+- `retryAfterMs`: only while another call holds the turn, 3 other turns of this user are being worked on, or the provider or the database is busy: wait that long, and do not count the try (P1).
 - `progress` holds catalog keys, never data.
 
 In `schemas/ai.ts`: `answerPartSchema` gains `{ kind: 'page', pageId: uuid, recordId?: uuid }` (a page the user can open by pressing); `PROPOSAL_STATES` gains `'running'` and `'unknown'` at the end. `PROPOSAL_ACTIONS` stays: `'action'` and its card come with TAS1S05, because the card is TAS8's type.
@@ -48,7 +50,7 @@ In `schemas/ai.ts`: `answerPartSchema` gains `{ kind: 'page', pageId: uuid, reco
 
 ## Done when
 
-- `assistant-turn.test.ts` proves each limit at its edge (8,000 and 8,001 characters, 5 and 6 files, 200 and 201 ranges), that reversed and overlapping ranges pass the schema while `-1` and `1.5` do not, an unknown member is refused, an empty text is accepted (the server decides whether it is `empty`), the `page` part and both new states
+- `assistant-turn.test.ts` proves each limit at its edge (8,000 and 8,001 characters, 5 and 6 files, 200 and 201 ranges), that reversed and overlapping ranges pass the schema while `-1` and `1.5` do not, an unknown member is refused, `spoken` with a number, with null and without its member (refused), an empty text is accepted (the server decides whether it is `empty`), the `page` part and both new states
 - The named suites pass; no present test needed a change of what it expects
 - The commands below pass and the report has its `Verify: exit 0` line
 

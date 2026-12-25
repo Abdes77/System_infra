@@ -48,3 +48,56 @@ A = completeness and architecture, D = step design, C = model, effort and cost.
 | C11: waiting for TAS8 by BLOCKED | SHOULD | applied | notes: the session tests it and pauses the run; the test stays in the briefs |
 | C12: "Can run beside" saves nothing | SHOULD | applied | as D7 |
 | C13: reading lists too wide | SHOULD | applied | S06a, S02d, S14, S15 |
+
+## Round two: a second look at the corrected briefs, and the two drafts
+
+
+## Round two
+
+A second read-only look at the corrected briefs found twelve contradictions between them (E1 to E12); reading S02a to S03c once more found six (F1 to F6). Each was checked against the code of `main`. S01, its columns and `plan.json` did not change. Nothing was run.
+
+| Finding | Weight | Applied | Where, or why not |
+| --- | --- | --- | --- |
+| E1: tools cannot reach the lease; a resumed call cannot start with `holdsValues` | MUST | applied | S02d: `ToolRun` has `held`, `clock`, `signal`; S02e makes it, adds `deps`, takes `holdsValues`; S03a: `storeInTurn(ctx, run, …)`; S03b: `Resumed.holdsValues`; S07 |
+| E2: a save told by an end without a model's answer can be withheld for ever | MUST | applied differently | S03c: one rule for every end and every read, `savedParts`: a withheld or closed answer of a turn still says what was saved, as a bare part without value, name, card or text; after `access_changed` the message is stored as overflowed. Not taken: storing empty grounds and dismissing open proposals, because `showParts` would show the values of a confirmed proposal again, which may come from a record or field out of reach. S03d, S05, S06a, S15 follow |
+| E3: S02c forbids the writes that end a turn without a lease | MUST | applied | S02c: `lockLeft`, for `endTurn` only; S03c, S03d use it |
+| E4: the history is not in the grounds `holdsValues` is checked against | MUST | applied | S03b: the collector starts with the history's grounds, in the first call too; S03a stores them with a proposal; S03c reads no history at the end |
+| E5: "no grounds means overflow" hits refusals and tools that read no record | MUST | applied | S02d: only a successful answer of a registered tool or an action; the fixed tools without records are named (`find_actions` added) |
+| E6: the key rule of S03a and the code it reuses disagree | MUST | applied | S03a: the key leaves `expectedVersion` out, `sameAs` stays as it is for the chat; `made` without failed rows; the stored key has the last word |
+| E7: `attempts` has no start value, and the rule at 7 contradicts itself | MUST | applied | S02c: 1 with the first lease, 0 without; S03b: exactly 7, more than 7; a busy seventh call does not end the turn |
+| E8: refused repeat `failed` or `unknown`; `owesEnd` ignores `unknown` | SHOULD | applied | S06a: `failed` for create, update, workflow with sure evidence; S06b: `unknown` for kind `action`; S02c, S03c: four states |
+| E9: `EndPort` and `endTurn` cannot do what S03c asks | SHOULD | applied | S03c: `digest`, `written` |
+| E10: the waiting rules of S06b block the turn's own calls | SHOULD | applied | S06b: 40 seconds only for a press; `once` never again; S03b: result for `running` and `unknown`; S08: a `once` action is neither run nor opened again |
+| E11: `addCalls` without `cutSteps`, `state()` without `fresh` | SHOULD | applied | S02c, S02e, S04b |
+| E12: size of `calls`; meaning of `retryAfterMs` | SHOULD | applied | S02c measures as the constraint does; S02b, S11a name the user's three other turns |
+| F1: nobody writes the tokens and parts of the last step, and two briefs give the lease back | MUST | applied | S02c: `LastWrite`; S02e: `runCall` releases for `working`, otherwise hands `last` to the end; S03c writes it |
+| F2: a cancelled turn that owes no end keeps its text | MUST | applied | S02c: `cancelTurn` empties it in the same write |
+| F3: S06a says `not_open` for a proposal of an `access_changed` turn, but its end gives it a conversation | SHOULD | applied | S06a: `not_open` before the end, `answer_withheld` after it |
+| F4: a hidden card shows a saved action as `expired` | MUST | applied | S05: only an open one; a saved one keeps its state, without a card |
+| F5: `readAgain` runs tools that need a `ToolRun` before there is one; `CallClock` is used but not exported | SHOULD | applied | S02d: a run of its own, nothing of it written; S02c exports the type |
+| F6: the answer to a "yes" repeats values without the grounds of the answer it confirms | MUST | applied | S06c: its message carries the history's grounds |
+- Draft of S09a, open points: A and B settled by design D6 (type named: one record of that type; not named: one readable record of any type). C: a pasted line between two typed ones; new rule, all pieces of one change in one line (S07, S09a). D stays the remaining risk of design 5.3, measured by KAS16.
+- Drafts of S09a and S12a, open point "do not set ...": TAS8's `readPermit` has no rule for denied, asked or quoted messages. New rule in S07, in code: such a line gives no permit; cases in S09a. S12b measures KAS16 on the permit function itself.
+
+## Round three: the briefs of the steps after TAS8
+
+## Round three
+
+A second read-only look at the briefs of the steps after TAS8 found fourteen problems (G1 to G14, the numbers of `third-look.md`). Each was checked against the code of `main` and TAS8 at 826cfceab; no table changes. No test or build was run; the method of G1 to G3 and the 162 draft cases of S09a were held against a copy of TAS8's `readPermit` (a pure function) in the scratchpad.
+
+| Finding | Weight | Applied | Where, or why not |
+| --- | --- | --- | --- |
+| G1: a shortened value saves the wrong record, person or option | MUST | applied differently | S07: the longest name wins for references, people and options too. Not taken: looking up every run of words, up to 20 lookups a name and type, over 200 with the CRM's twelve types, so that "set Acme status to Lost" would often be asked for no reason. Instead one lookup a name and type for labels that contain it, and a plain look whether the line holds the longer one. S09a rule 9 and new cases |
+| G2: three rules need places that `readPermit` does not tell | MUST | applied differently | S07, "How": `readPermit` over all lines, then once a line with the **whole** answer; a change stays when one passing line gives it. Not taken: one change at a time, which lets two changes use the same words ("… stage to Lost", below it "Lost cause anyway") and drops two types on one line. A failed check takes the whole line; "quoted" is defined |
+| G3: names of types the user cannot read | MUST | applied differently | S07: from the published configuration; only `readPermit` gets them, without rights or fields and with `none` in its map of names, so TAS8's own rule drops the change and other changes are not asked. The user sees the ordinary card; row, model and logs as without a permit. Left, and written down: who tries words one by one sees which is asked |
+| G4: a begun save refused in the same call; a reopened card already expired | MUST | applied | S06b: `reopenProposal` lives there (needed for `ASSISTANT_OFF` and `NOT_APPROVED` of kind `action`, `once` included), a repeat without evidence stays `running`; S08: every refusal before the run opens the card again, with a new hour; S06a, S04b follow |
+| G5: a repeat saves an open card without marking the permit | MUST | applied | S08: the key first; confirm only after `created: true` and `running`; S03a: what `also` throws rolls back and comes out |
+| G6: `lastSeq` is not stored | MUST | applied differently | S06c, S02c: the entry `asked` in the insert. Not taken: "never asks the model": a "yes" with no proposal in the last answer is an ordinary message, so `continue` decides again as `send` does |
+| G7: a `commandId` the contract requires | MUST | applied | S05; the schema is made from `offeredAction(path).input`, because the text of `findActions` may be cut |
+| G8: a confirmed `action` has no result | MUST | applied | S06b: `{ done: true }`, `state` only, code only, the contract's comment |
+| G9: a permit asked for nothing; tests nobody can reach | SHOULD | applied | S08 |
+| G10: the cases are judged by eight rules | SHOULD | applied | S09a: rule 9, the draft's cases to change (`changed.09`, `changed.32`, `again.05`, `.08`, `.09`, `name.13`, comments) and to add; S09b; S12b: the wide answer as several of one change each |
+| G11: files a step does not own | SHOULD | applied | S07 `deny-words.ts`; S08; `reopenProposal` first in S06b |
+| G12: a busy database read as a refusal | SHOULD | applied | S05, with a test |
+| G13: the clean-up waits for itself | SHOULD | applied | S03d, with a test |
+| G14: two gates pass without the work | SHOULD | applied | `plan.json`: S11b, S12b (folder of scripts, KAS4 and KAS16 in `kpi.json`) |

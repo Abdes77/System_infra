@@ -17,7 +17,7 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
 3. Can text the user did not type become a typed word: ranges, lines, glued text, a hostile browser? (`turns/permit.ts`, `runtime/src/assistant/typedParts.ts`)
 4. Lease, cancel and state: is there one write of the turn, a proposal or a save that another call, a cancel or the job can overtake? Is the lock order the same everywhere? Is a turn that owes its end always found? (`turns/{store,end,work}.ts`, the job)
 5. Command ids: can one be reused, chosen by the model, or lost between proposal, save and mark? Can `once` run twice, can a save end as `failed`? (`ai/proposals.ts`, `turns/proposals.ts`)
-6. What do `calls`, `ai_proposals`, audit rows, events and logs hold? Never a result, a value or a text; and what is left after every end? (`turns/{store,end}.ts`, migrations 4610, 4611)
+6. What do `calls`, `ai_proposals`, audit rows, events and logs hold? Never a result, a value or a text; and what is left after every end? (`turns/{store,end}.ts`, migrations 4610 to 4613; no turn in an archive, none readable for `erp_admin`)
 7. Tenant and person: every id of the input, of a proposal and of the job, from another tenant and from a colleague. (`procedures/{assistant,ai}.ts`)
 8. Rights lost between read, proposal, going on, confirm and reading the answer again: grounds, digest, overflow. (`turns/{resume,end}.ts`, `ai/proposals.ts`)
 9. The stop: every step, every save, every way to decide, the permit's request, within 10 and 30 seconds with full caches. (`turns/{call,permit}.ts`, `ai/actions.ts`)

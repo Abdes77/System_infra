@@ -15,7 +15,7 @@ The finished track is measured once, on its final code. **The gate of this step 
 **Report** (`autobuild/reports/TAS1S14.md`), these lines from the first character:
 
 - `Before (branch start): K3 <n>, K5 <n>, K6 <n>, K7 <n>`: the last readings in `docs/KPI_LOG.md` before this track's first commit, each with its number and date. Below it, K3 of now beside it: "not worse" means within the spread of the last three readings; worse is `STATUS: BLOCKED`.
-- `Deploy:` what the merge needs, in order: migrations `4610`, `4611`; no new variable; feature keys stay off; the worker has a new job. Whether an old server works with the new tables (the K4 reading of TAS1S01).
+- `Deploy:` what the merge needs, in order: migrations `4610`, `4611`, `4612` (the unique index, built without blocking, in its own file), `4613` (validates the checks without blocking, in its own file); no new variable; feature keys stay off; the worker has a new job. Whether an old server works with the new tables (the K4 reading of TAS1S01b).
 - `Deleted files:` from `git diff --diff-filter=D --name-only $(git merge-base origin/main HEAD)`, or `none`.
 - `For the closing merge:` what the session must still do: the text for `docs/plan/COSTS.md` (from TAS1S15), the five extra columns that `docs/design/part-46.md` section 3 does not show, the questions about acceptance suites from S10b and S12b, a line in `autobuild/FABLE_OWED.md` if there is one.
 
