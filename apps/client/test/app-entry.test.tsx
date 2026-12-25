@@ -233,6 +233,14 @@ beforeEach(() => {
       },
     };
   });
+  // The start listens for files of the build that cannot be loaded (`watchChunkErrors`).
+  const listen = window.addEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation(
+    (type: string, ...rest: [EventListenerOrEventListenerObject, AddEventListenerOptions?]) => {
+      if (type === 'unhandledrejection') fake.steps.push('watchChunkErrors');
+      listen(type, ...rest);
+    },
+  );
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   vi.stubGlobal('__SERVICE_WORKER__', true);
@@ -255,6 +263,7 @@ afterEach(async () => {
   Reflect.deleteProperty(navigator, 'serviceWorker');
   vi.doUnmock('@erp/blocks');
   vi.doUnmock('@erp/builder');
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   document.body.innerHTML = '';
   document.documentElement.removeAttribute('lang');
@@ -284,7 +293,13 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     observer.disconnect();
     expect(known).toEqual([true]);
     expect(placeholders).toEqual([]);
-    expect(fake.steps).toEqual(['register', 'learnHostKind', 'render', 'serviceWorker']);
+    expect(fake.steps).toEqual([
+      'register',
+      'learnHostKind',
+      'render',
+      'watchChunkErrors',
+      'serviceWorker',
+    ]);
 
     const { registry } = await import('../src/views/shell.tsx');
     expect(register).toHaveBeenCalledExactlyOnceWith(registry);
@@ -316,9 +331,16 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
 
     expect(fake.serviceWorker.register).toHaveBeenCalledTimes(1);
     expect(fake.serviceWorker.register.mock.calls[0]?.[0]).toBe('/sw.js');
-    expect(fake.steps).toEqual(['learnHostKind', 'render', 'serviceWorker']);
+    expect(fake.steps).toEqual(['learnHostKind', 'render', 'watchChunkErrors', 'serviceWorker']);
     expect(sentence()).toBeNull();
     expect(root.textContent).not.toContain('Passkeys');
+
+    // A file of the build that cannot be loaded, reported by nothing but the page: the prompt.
+    const prompt = () => root.querySelector('[data-slot="refresh-prompt"]');
+    expect(prompt()).toBeNull();
+    const reason = new TypeError('Failed to fetch dynamically imported module: /assets/x.js');
+    window.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }));
+    await until(() => expect(prompt()).not.toBeNull());
   });
 
   it('a workspace app registers no service worker and says at sign-in where the other ways are', async () => {
@@ -329,7 +351,7 @@ describe('mountClientApp', { timeout: 20_000 }, () => {
     // Below the form, not in it.
     expect(signInForm()?.nextElementSibling).toBe(sentence());
     expect(fake.serviceWorker.register).not.toHaveBeenCalled();
-    expect(fake.steps).toEqual(['learnHostKind', 'render']);
+    expect(fake.steps).toEqual(['learnHostKind', 'render', 'watchChunkErrors']);
 
     const language = root.querySelector('select') as HTMLSelectElement;
     await act(async () => {
