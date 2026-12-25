@@ -1,0 +1,615 @@
+diff --git a/packages/records/src/store/documents.ts b/packages/records/src/store/documents.ts
+index d8ec59c75f..1584285a1f 100644
+--- a/packages/records/src/store/documents.ts
++++ b/packages/records/src/store/documents.ts
+@@ -44,6 +44,7 @@ import {
+ } from '../contract.ts';
+ import { parsePattern } from '../model/pattern.ts';
+ import {
++  columnDefOf,
+   documentTypeOf,
+   fieldOfColumn,
+   isSystemField,
+@@ -254,6 +255,7 @@ const versionOf = (
+   raw: RawRow,
+   action: VersionRow['action'],
+   changes: WriteChanges,
++  commandId?: string,
+ ): VersionRow => ({
+   typeId: type.id,
+   recordId: raw.id,
+@@ -262,6 +264,7 @@ const versionOf = (
+   changes,
+   actorUserId: c.actor.userId,
+   actorStaffId: c.actor.staffId,
++  commandId: commandId ?? null,
+ });
+ 
+ /**
+@@ -283,12 +286,13 @@ function savedRow(
+   before: RawRow,
+   after: RawRow,
+   patch: StoredValues,
++  commandId?: string,
+ ): SavedRow {
+   const changes: WriteChanges = {};
+   for (const [id, value] of Object.entries(patch)) {
+     changes[id] = [before.vals?.[id] ?? null, value];
+   }
+-  const version = versionOf(c, type, after, 'update', changes);
++  const version = versionOf(c, type, after, 'update', changes, commandId);
+   return { id: after.id, raw: after, changes, version };
+ }
+ 
+@@ -472,19 +476,33 @@ interface SentRow {
+   id: string;
+   values: StoredValues;
+   expectedVersion?: number;
++  /** Kept in the history row, as that of a save. */
++  commandId?: string;
+ }
+ 
++/** Which fields of a person a system write may name beside the system's own. */
++interface Beyond {
++  fillEmpty?: boolean;
++  overDefault?: boolean;
++}
++
++/** A field of a person whose column is never empty: the table gives it a default. */
++const hasDefault = (type: RecordTypeDef, field: FieldDef): boolean =>
++  !isComputed(field) && columnDefOf(type, field)?.default !== undefined;
++
+ /** What a row takes, checked as far as it can be without the stored row. */
+-function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, fillEmpty: boolean) {
++function checkSent(type: RecordTypeDef, table: TypedTableDef, row: SentRow, beyond: Beyond) {
+   const given = storedForm(type, row.values);
+-  const filled = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
++  const own = type.fields.filter((f) => Object.hasOwn(given, f.id) && !isSystemField(type, f));
++  const over = own.filter((f) => beyond.overDefault === true && hasDefault(type, f));
++  const filled = own.filter((f) => !over.includes(f));
+   for (const field of filled) {
+-    if (!fillEmpty || neverFilled(table, field)) {
++    if (beyond.fillEmpty !== true || neverFilled(table, field)) {
+       throw invalid(`the system does not write ${type.key}.${field.key}`);
+     }
+   }
+   if (typeof row.id !== 'string' || !UUID.test(row.id)) throw new NotFoundError('record not found');
+-  return { given, filled };
++  return { given, filled, over };
+ }
+ 
+ /** Refuses a number on a draft: it can be deleted, and its number with it, a gap in the series. */
+@@ -501,7 +519,7 @@ function changesOn(
+   table: TypedTableDef,
+   before: LockedRow,
+   status: string | undefined,
+-  { given, filled }: ReturnType<typeof checkSent>,
++  { given, filled, over }: ReturnType<typeof checkSent>,
+   expectedVersion: number | undefined,
+ ): StoredValues {
+   if (expectedVersion !== undefined && Number(before.version) !== expectedVersion) {
+@@ -518,12 +536,16 @@ function changesOn(
+       throw invalid(`${type.key}.${field.key} is filled on a draft, when it is empty`);
+     }
+   }
++  if (over.length > 0 && status !== 'draft') {
++    throw invalid(`${type.key}.${over[0]?.key} is written on a draft only`);
++  }
+   if (table.document) refuseDraftNumber(type, given, status);
+   return changedComputed(before.vals ?? {}, given);
+ }
+ 
+ /** A row that changes: `changed` is what its caller sent, `patch` has the stored formulas too. */
+ interface RowWrite {
++  sent: SentRow;
+   before: LockedRow;
+   changed: StoredValues;
+   patch: StoredValues;
+@@ -633,7 +655,7 @@ async function writeRows(
+   type: RecordTypeDef,
+   table: TypedTableDef,
+   rows: readonly SentRow[],
+-  fillEmpty: boolean,
++  beyond: Beyond,
+   batch: boolean,
+ ): Promise<RecordRow[]> {
+   /** `check` of each row, in the order given. */
+@@ -645,7 +667,7 @@ async function writeRows(
+         throw batch ? ofRow(error, row.id) : error;
+       }
+     });
+-  const sent = each((row) => checkSent(type, table, row, fillEmpty));
++  const sent = each((row) => checkSent(type, table, row, beyond));
+   const ids = rows.map((row) => row.id);
+   const { rows: locked, parents } = await lockWithParents(c.tx, type, ids);
+   const byId = new Map(locked.map((raw) => [raw.id, raw]));
+@@ -681,7 +703,8 @@ async function writeRows(
+     // Read once: a stored formula reads its own row and the time, no other record.
+     if (!fixed && hasStored(c.schema, type)) made ??= await txTime(c.tx);
+     const formulas = fixed ? {} : await formulasOf(c, type, before, changed, made);
+-    writes.push({ before, changed, patch: { ...changed, ...formulas } });
++    const patch = { ...changed, ...formulas };
++    writes.push({ sent: rows[i] as SentRow, before, changed, patch });
+   }
+   if (writes.length === 0) return stored.map((raw) => answer(type, raw));
+ 
+@@ -693,14 +716,14 @@ async function writeRows(
+         throw error;
+       },
+     );
+-    const saved = writes.map(({ before, changed, patch }, i) => {
++    const saved = writes.map(({ sent: { commandId }, before, changed, patch }, i) => {
+       const raw = after[i] as RawRow;
+       try {
+         refuseRounded(type, raw, changed);
+       } catch (error) {
+         throw batch ? ofRow(error, raw.id) : error;
+       }
+-      return savedRow(c, type, before, raw, patch);
++      return savedRow(c, type, before, raw, patch, commandId);
+     });
+     await afterRows(c, type, saved);
+     return after;
+@@ -740,7 +763,7 @@ export async function writeSystemColumns(
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
+     const row = { id, values, expectedVersion: opts.expectedVersion };
+-    const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
++    const [written] = await writeRows(c, type, table, [row], { fillEmpty: opts.fillEmpty }, false);
+     if (!written) throw new NotFoundError('record not found');
+     return written;
+   });
+@@ -763,14 +786,25 @@ export async function writeSystemColumns(
+  * (`document_posted` and the other codes at the path `id`). For an id of another tenant it is the
+  * `NotFoundError` of an id that does not exist.
+  *
++ * `overDefault`, for lines of a draft: `values` may also name a field of a person whose column the
++ * registry gives a default, so that it is never empty and `fillEmpty` could never take it. It is
++ * written over whatever it holds: the caller has made sure that no person said that value. A
++ * `commandId` stands in the history row of its row, by which the caller tells its own write there
++ * from others; it is not claimed. The rules of the type are not asked, as nowhere in this file.
++ *
+  * The caller must emit `record.updated` with `{ typeId, id, version }` for each row whose version
+  * rose, and audit the writes as record writes (the head of this file).
+  */
+ export async function writeSystemRows(
+   c: SystemCtx,
+   typeId: string,
+-  rows: readonly { id: string; values: StoredValues; expectedVersion?: number }[],
+-  opts: { fillEmpty?: boolean } = {},
++  rows: readonly {
++    id: string;
++    values: StoredValues;
++    expectedVersion?: number;
++    commandId?: string;
++  }[],
++  opts: { fillEmpty?: boolean; overDefault?: boolean } = {},
+ ): Promise<RecordRow[]> {
+   return alone(c, async () => {
+     const { type, table } = typeOn(c, typeId);
+@@ -779,7 +813,7 @@ export async function writeSystemRows(
+     if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
+     const ids = new Set(rows.map((row) => row.id));
+     if (ids.size < rows.length) throw invalid(`a row of ${type.key} is named twice`);
+-    return writeRows(c, type, table, rows, opts.fillEmpty === true, true);
++    return writeRows(c, type, table, rows, opts, true);
+   });
+ }
+ 
+diff --git a/packages/records/test/documents/system-batch.test.ts b/packages/records/test/documents/system-batch.test.ts
+index d87fa85eef..a25568cf39 100644
+--- a/packages/records/test/documents/system-batch.test.ts
++++ b/packages/records/test/documents/system-batch.test.ts
+@@ -88,6 +88,7 @@ interface Row {
+   id: string;
+   values: Sent;
+   expectedVersion?: number;
++  commandId?: string;
+ }
+ type Opts = Parameters<typeof writeSystemRows>[3];
+ const FILL = { fillEmpty: true };
+@@ -453,6 +454,43 @@ describe('refused lists', () => {
+     expect(await likeSingle(w, w.line, ...bad, FILL)).toBeInstanceOf(InvalidChangeError);
+   });
+ 
++  it('batch: overDefault writes a field with a default over what it holds, on a draft alone', async () => {
++    const { w, invoice, rows } = await six();
++    const over = { overDefault: true };
++    const ids = rows().map(({ id }) => id);
++    const placed = (place: string) => ids.map((id) => ({ id, values: { service_place: place } }));
++    // Without the option it is a field of a person like every other, a filled one with `fillEmpty`.
++    for (const opts of [{}, FILL]) {
++      const refused = batch(w, w.line, placed('customer'), opts);
++      await expect(refused).rejects.toBeInstanceOf(InvalidChangeError);
++    }
++    const commandId = newId();
++    const named = placed('customer').map((row, i) => (i === 0 ? { ...row, commandId } : row));
++    await batch(w, w.line, named, over);
++    const back = await batch(w, w.line, placed('supplier'), over);
++    expect(back.map(({ version }) => version)).toEqual(ids.map(() => 3));
++    const commands = await w.owner((c) =>
++      c.query(
++        `select version, command_id::text as command from tenant.record_versions
++          where record_id = $1 and version > 1 order by version`,
++        [ids[0]],
++      ),
++    );
++    expect(commands).toEqual([
++      { version: 2, command: commandId },
++      { version: 3, command: null },
++    ]);
++    // No other field of a person, and nothing of a posted document.
++    const refused = async (values: Sent) => {
++      const row = { id: ids[0] as string, values };
++      await expect(batch(w, w.line, [row], over)).rejects.toBeInstanceOf(InvalidChangeError);
++    };
++    await refused({ service_place: 'customer', tax_code: 'S25' });
++    await refused({ service_place: 'customer', invoice });
++    await w.post(invoice);
++    await refused({ service_place: 'customer' });
++  });
++
+   it('batch refusals: fillEmpty on the document of a line and on a computed field', async () => {
+     const { w, invoice, rows } = await six();
+     for (const values of [{ invoice }, { twice: eur(1) }]) {
+diff --git a/packages/server/src/invoicing/place.ts b/packages/server/src/invoicing/place.ts
+index a2017d6eca..b3987d65ec 100644
+--- a/packages/server/src/invoicing/place.ts
++++ b/packages/server/src/invoicing/place.ts
+@@ -3,10 +3,10 @@
+ // on the line wins. The column of the line is never empty, it starts with `supplier`, so its value
+ // alone does not tell a word from the start: the history of the line does. While nobody said it on
+ // the line, the line goes by its product as it is now, and the system keeps the place it was
+-// computed with on the line (`keepPlaces`), where people see it and can say otherwise. Server only.
++// computed with on the line (`keepPlaces` of `post.ts`), where people see it and can say otherwise. Server only.
+ import { createHash } from 'node:crypto';
+ import type { TenantDb } from '@erp/db';
+-import type { RecordStore, RecordTypeDef } from '@erp/records';
++import type { RecordTypeDef } from '@erp/records';
+ import { columns } from './context.ts';
+ 
+ export const SUPPLIER = 'supplier';
+@@ -23,7 +23,7 @@ export type Keeper = 'job' | 'posting';
+  * a row: sent again it is the same write, and in the history it tells that write from one of an API
+  * key, which has no person either.
+  */
+-function placeCommand(by: Keeper, lineId: string, version: number): string {
++export function placeCommand(by: Keeper, lineId: string, version: number): string {
+   const hex = createHash('sha256')
+     .update(`invoicing.place:${by}:${lineId}:${version}`)
+     .digest('hex');
+@@ -82,24 +82,3 @@ export interface TakenPlace {
+   version: number;
+   place: string;
+ }
+-
+-/**
+- * Writes the places on their lines, through a store of the system: each a change of its own, as an
+- * update by a person is, with its history. What the store refuses is thrown.
+- */
+-export async function keepPlaces(
+-  store: Pick<RecordStore, 'update'>,
+-  line: RecordTypeDef,
+-  taken: readonly TakenPlace[],
+-  by: Keeper,
+-): Promise<void> {
+-  const field = placeField(line);
+-  if (field === undefined) return;
+-  for (const { id, version, place } of taken) {
+-    await store.update(line.id, id, {
+-      expectedVersion: version,
+-      values: { [field]: place },
+-      commandId: placeCommand(by, id, version),
+-    });
+-  }
+-}
+diff --git a/packages/server/src/invoicing/post.ts b/packages/server/src/invoicing/post.ts
+index a38e8dd581..e47c03a15d 100644
+--- a/packages/server/src/invoicing/post.ts
++++ b/packages/server/src/invoicing/post.ts
+@@ -27,6 +27,7 @@ import {
+   completeCommand,
+   ForbiddenError,
+   type OutboxEvent,
++  type TenantDb,
+   type TenantReadTx,
+   type TenantWriteTx,
+   ValidationError,
+@@ -42,6 +43,7 @@ import {
+   type RecordTypeDef,
+ } from '@erp/records';
+ import { getEntity, type LegalEntity, lockEntityCurrency } from '@erp/records/entities';
++import { plansOf } from '@erp/records/formula/server';
+ import { effectivePolicy, normalizeValue } from '@erp/records/model';
+ import {
+   forCaller,
+@@ -81,7 +83,7 @@ import {
+ import { InvoicingConflict, InvoicingNotFound } from './errors.ts';
+ import { recordDetail, rowEvents } from './events.ts';
+ import { cellsOf, hiddenOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+-import { keepPlaces } from './place.ts';
++import { type Keeper, placeCommand, placeField } from './place.ts';
+ import {
+   basesOf,
+   countLines,
+@@ -105,6 +107,8 @@ import { dueDate, paymentReference, TermsError } from './terms.ts';
+ import { unstoredIssues } from './unstored.ts';
+ 
+ export const POST_ACTION = 'invoicing.document.post';
++/** The system's own write of the places lines take from their products. */
++const PLACE_ACTION = 'invoicing.line.place';
+ 
+ export interface PostInput {
+   id: string;
+@@ -593,7 +597,7 @@ export async function preparePosting(
+   if (loaded.places.length > 0) {
+     // Another product or another word meanwhile: the poster looks again.
+     if (kept) throw stale();
+-    await keepOnLines(ctx, types, loaded.places);
++    await keepPlaces(ctx.db, as, types, header.id, loaded.places, 'posting');
+     return preparePosting(ctx, types, input, sentRate, deps, true);
+   }
+   return {
+@@ -607,24 +611,92 @@ export async function preparePosting(
+   };
+ }
+ 
+-/** Writes the places on their lines as the system, or refuses the posting. */
+-async function keepOnLines(
+-  ctx: InvoicingContext,
+-  { line }: InvoicingTypes,
+-  places: LoadedInvoice['places'],
++/**
++ * Writes the places on lines of the draft `id` as the system, all in one change, however many: line
++ * by line the 1,000 lines of a long invoice took longer than a change may. `InvoicingConflict` when a
++ * line or the draft is not what it was read as; a `ValidationError` at the line that does not take
++ * its place, and then nothing is written. Never inside another change.
++ *
++ * The system writes ask no rule of the tenant, and a line of one with rules must hold to them: there
++ * each line is saved by the store, which asks them, and the lines before the refused one stay.
++ */
++export async function keepPlaces(
++  db: TenantDb,
++  as: ReadAs,
++  types: InvoicingTypes,
++  id: string,
++  taken: LoadedInvoice['places'],
++  by: Keeper,
+ ): Promise<void> {
+-  const actor = { userId: null, staffId: null, requestId: ctx.actor.requestId };
+-  const store = createRecordStore({ ...readerAs(ctx), db: ctx.db, actor });
+-  for (const place of places) {
++  const { invoice, line } = types;
++  const field = placeField(line);
++  if (field === undefined || taken.length === 0) return;
++  const actor = { userId: null, staffId: null, requestId: as.actor.requestId };
++  const rows = taken.map(({ id: row, version, place }) => ({
++    id: row,
++    expectedVersion: version,
++    values: { [field]: place },
++    commandId: placeCommand(by, row, version),
++  }));
++  const kept = async (write: () => Promise<unknown>, at?: string): Promise<void> => {
+     try {
+-      await keepPlaces(store, line, [place], 'posting');
++      await write();
+     } catch (error) {
+       if (error instanceof ConflictError || error instanceof NotFoundError) throw stale();
+       if (!(error instanceof ValidationError)) throw error;
+-      // A rule of the tenant refuses the line as it stands; the poster can correct it there.
+-      throw refused(`lines.${place.id}`, 'service_place_not_kept');
++      // The poster can correct the line as it stands.
++      const { rowId = at } = error as { rowId?: string };
++      throw refused(`lines.${rowId}`, 'service_place_not_kept');
+     }
++  };
++  if ((plansOf(as.schema).types.get(line.id)?.rules ?? []).length > 0) {
++    const store = createRecordStore({ ...as, db, actor });
++    for (const { id: row, ...input } of rows) {
++      await kept(() => store.update(line.id, row, input), row);
++    }
++    return;
++  }
++  interface Kept {
++    header: RecordRow;
++    before: RecordRow[];
++    after: RecordRow[];
+   }
++  await kept(() =>
++    commitChange<Kept>(db, {
++      actor,
++      action: PLACE_ACTION,
++      object: { kind: 'record', id },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        const schema = await publishedSchemaIn(tx);
++        if (!isDeepStrictEqual(invoicingTypes(schema), types)) throw stale();
++        const system: SystemCtx = { tx, schema, actor };
++        const header = await lockDocument(system, invoice.id, id);
++        if (header?.status !== 'draft') throw stale();
++        if ((await countLines(tx, types, { ...as, schema }, id)) > MAX_LINES) throw stale();
++        const before = await readChildren(system, line.id, columns(line).invoice_id as string, id);
++        const versions = new Map(before.map((row) => [row.id, row.version]));
++        if (rows.some((row) => versions.get(row.id) !== row.expectedVersion)) throw stale();
++        const after = await writeSystemRows(system, line.id, rows, { overDefault: true });
++        return { header, before, after };
++      },
++      // The values are in the history of the lines, as those of the figures.
++      audit: ({ header, after }) => ({
++        typeId: invoice.id,
++        version: header.version,
++        changes: {},
++        lines: after.length,
++      }),
++      events: ({ before, after }) => {
++        const written = new Set(after.map((row) => row.id));
++        return rowEvents(
++          before.filter((row) => written.has(row.id)),
++          after,
++        );
++      },
++    }),
++  );
+ }
+ 
+ // ---------- the change ----------
+diff --git a/packages/server/src/invoicing/recalc.ts b/packages/server/src/invoicing/recalc.ts
+index c628cd6fea..0d189f7a7d 100644
+--- a/packages/server/src/invoicing/recalc.ts
++++ b/packages/server/src/invoicing/recalc.ts
+@@ -7,8 +7,8 @@
+ //
+ // The customer and the products are read as the system too. Nothing of them is stored or answered but
+ // the category and the rate they lead to, and the place of a service, which is written on a line that
+-// takes it from its product, where people see it and can say otherwise (`place.ts`). That write is an
+-// update like a person's, before the change of the figures.
++// takes it from its product, where people see it and can say otherwise (`place.ts`). That write is a
++// change of its own, before the change of the figures.
+ //
+ // A `ValidationError` of `loadInvoiceContext` (no pack, no entity, no engine for the pack) is an
+ // answer about the draft: its amounts are emptied and the job is done. So is a value the amounts rest
+@@ -17,10 +17,8 @@ import { isDeepStrictEqual } from 'node:util';
+ import { type OutboxEvent, type TenantDb, type TenantWriteTx, ValidationError } from '@erp/db';
+ import { type JobContext, jobEvent } from '@erp/jobs';
+ import {
+-  ConflictError,
+   createRecordStore,
+   type FieldValue,
+-  NotFoundError,
+   type RecordRow,
+   type RecordTypeDef,
+   type SchemaView,
+@@ -40,10 +38,11 @@ import { publishedSchemaIn } from '../packs/index.ts';
+ import { defaultSchemaOf } from '../usage-sweep.ts';
+ import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
+ import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
++import { InvoicingConflict } from './errors.ts';
+ import { recordDetail, rowEvents } from './events.ts';
+ import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
+-import { isKeptPlace, keepPlaces } from './place.ts';
+-import { computeDocument, creditedInvoice } from './post.ts';
++import { isKeptPlace } from './place.ts';
++import { computeDocument, creditedInvoice, keepPlaces } from './post.ts';
+ import {
+   countLines,
+   holds,
+@@ -325,10 +324,10 @@ async function recalcInvoice(
+     const places = read.basis !== null && 'loaded' in read.basis ? read.basis.loaded.places : [];
+     if (places.length > 0 && !unkept) {
+       try {
+-        await keepPlaces(createRecordStore({ ...as, db: ctx.db }), types.line, places, 'job');
++        await keepPlaces(ctx.db, as, types, id, places, 'job');
+       } catch (error) {
+         if (error instanceof ValidationError) unkept = true;
+-        else if (!(error instanceof ConflictError || error instanceof NotFoundError)) throw error;
++        else if (!(error instanceof InvoicingConflict)) throw error;
+       }
+       // The lines are other rows now, or somebody else changed one.
+       continue;
+diff --git a/packages/server/test/invoicing/service-place.test.ts b/packages/server/test/invoicing/service-place.test.ts
+index c4f5fcdb7f..ff57d43b50 100644
+--- a/packages/server/test/invoicing/service-place.test.ts
++++ b/packages/server/test/invoicing/service-place.test.ts
+@@ -14,14 +14,14 @@ import { newId } from '@erp/db/id';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+ import { createRecordStore, type ValuesPatch } from '@erp/records';
+ import { systemPolicy } from '@erp/records/system';
+-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { createRegistration } from '../../src/finance/registrations.ts';
+ import { calculateInvoice } from '../../src/invoicing/calculate.ts';
+ import { type InvoicingContext, requireInvoicingTypes } from '../../src/invoicing/context.ts';
+ import { creditInvoice } from '../../src/invoicing/credit.ts';
+ import { registerInvoicingJobs } from '../../src/invoicing/jobs.ts';
+ import { loadInvoiceContext } from '../../src/invoicing/load.ts';
+-import { preparePosting, writePosting } from '../../src/invoicing/post.ts';
++import { keepPlaces, preparePosting, writePosting } from '../../src/invoicing/post.ts';
+ import { testApp } from '../../src/testing.ts';
+ import { answer, objectOf } from '../procedures/support.ts';
+ import {
+@@ -425,6 +425,37 @@ describe('a posting', () => {
+     expect(refusal(await errorOf(late))).toEqual({ conflict: 'stale_version' });
+   });
+ 
++  it('keeps no place when one line is not the one it was read as, or the draft is none', async () => {
++    const { to, admin, product } = world;
++    const { id, lines } = await abroad([
++      service({ product: product.online }),
++      service({ product: product.online }),
++    ]);
++    const types = requireInvoicingTypes(admin.schema);
++    const as = { schema: admin.schema, policy: systemPolicy(), actor: admin.actor };
++    const taken = lines.map((line) => ({ id: line, version: 1, place: 'customer' }));
++    const keep = (rows = taken, of = id) =>
++      errorOf(() => keepPlaces(admin.db, as, types, of, rows, 'posting'));
++    await to.change('line', lines[1] as string, { quantity: 2 });
++    expect(refusal(await keep())).toEqual({ conflict: 'stale_version' });
++    // A line of another draft, and one that is gone.
++    const other = await abroad([service({ product: product.online })]);
++    const foreign = { id: other.lines[0] as string, version: 1, place: 'customer' };
++    expect(refusal(await keep([...taken.slice(0, 1), foreign]))).toEqual({
++      conflict: 'stale_version',
++    });
++    expect(await placesOf(id)).toEqual(['supplier', 'supplier']);
++    await settle();
++    expect((await post(admin, { id })).refused).toBeNull();
++    const now = (await linesOf(id)).map((l) => ({
++      id: l.id,
++      version: l.version,
++      place: 'supplier',
++    }));
++    expect(refusal(await keep(now))).toEqual({ conflict: 'stale_version' });
++    expect(await placesOf(id)).toEqual(['customer', 'customer']);
++  });
++
+   it('names what a person should confirm, by line, and is not stopped by it', async () => {
+     const { w, plain, to, product } = world;
+     const { session } = w.ws.members.admin;
+@@ -535,3 +566,46 @@ describe('a workspace with changes of its own', () => {
+     );
+   }, 60_000);
+ });
++
++// Last: its lines leave more events than the jobs of a test above may take with them.
++describe('a long invoice', () => {
++  it('writes the places of 1,000 lines in one change, within the time a change has', async () => {
++    const { to, admin } = world;
++    const app = await to.product({ kind: 'service' });
++    const { id } = await abroad([service({ product: app })]);
++    // Written beside the store, so that no event waits for the job: the posting finds them first.
++    await sql(
++      tenantId,
++      `insert into tenant.rt_invoice_line
++         (tenant_id, id, type_id, invoice_id, position, product_id, description, quantity,
++          unit_price, unit_price_currency)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, n, $4::uuid, 'Line', 1, 10000, 'SEK'
++         from generate_series(2, 1000) n`,
++      [tenantId, TYPES.line, id, app],
++      true,
++    );
++    await to.change('product', app, { service_place: 'customer' });
++    vi.stubEnv('TENANT_TX_LIMIT_MS', '5000');
++    let posted: Awaited<ReturnType<typeof post>>;
++    try {
++      posted = await post(admin, { id, expectedTotal: SEK(11_900_000) });
++    } finally {
++      vi.unstubAllEnvs();
++    }
++    expect(posted.refused).toBeNull();
++    // The API's own limit of a change, here for the whole call.
++    expect(posted.ms).toBeLessThan(5_000);
++    expect(await stored(id)).toEqual({
++      lines: Array(1_000).fill('customer OSS_DE_STD'),
++      rows: ['S 19 10000000 1900000'],
++    });
++    const kept = await sql<{ lines: number; changes: number }>(
++      tenantId,
++      `select count(*)::int as lines, count(distinct v.at)::int as changes
++         from tenant.record_versions v join tenant.rt_invoice_line l on l.id = v.record_id
++        where l.invoice_id = $1::uuid and v.changes -> $2 = '["supplier", "customer"]'::jsonb`,
++      [id, fieldId('line', 'service_place')],
++    );
++    expect(kept).toEqual([{ lines: 1_000, changes: 1 }]);
++  }, 60_000);
++});

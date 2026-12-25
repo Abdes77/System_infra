@@ -1,0 +1,85 @@
+diff --git a/packages/server/src/invoicing/amounts.ts b/packages/server/src/invoicing/amounts.ts
+index 2a6e5f6035..ee036a5b29 100644
+--- a/packages/server/src/invoicing/amounts.ts
++++ b/packages/server/src/invoicing/amounts.ts
+@@ -23,6 +23,9 @@ function sum(values: readonly number[]): bigint {
+   return values.reduce((total, value) => total + big(value), 0n);
+ }
+ 
++/** The exact sum of amounts; `RangeError` when it is no safe integer. */
++export const amountSum = (values: readonly number[]): number => safe(sum(values));
++
+ const abs = (value: bigint): bigint => (value < 0n ? -value : value);
+ 
+ /** The key of a tax row: one row per category and rate. Rates are compared as written. */
+diff --git a/packages/server/src/invoicing/compute.ts b/packages/server/src/invoicing/compute.ts
+index 62388bcbae..25afe580ff 100644
+--- a/packages/server/src/invoicing/compute.ts
++++ b/packages/server/src/invoicing/compute.ts
+@@ -13,7 +13,7 @@ import {
+   type TaxCategory,
+   toDecimalString,
+ } from '@erp/tax';
+-import { type CreditedRow, creditAmounts } from './amounts.ts';
++import { amountSum, type CreditedRow, creditAmounts } from './amounts.ts';
+ import {
+   needsVatCheck,
+   type TaxContext,
+@@ -417,10 +417,16 @@ function decideCredit(input: InvoiceInput, lines: TaxDocLine[]): Decided {
+           : { ...exemptionText },
+     };
+   });
+-  const netTotal = breakdown.reduce((sum, row) => sum + row.taxable, 0);
+-  const taxTotal = breakdown.reduce((sum, row) => sum + row.tax, 0);
+-  const total = netTotal + taxTotal;
+-  answer.amounts = { breakdown, netTotal, taxTotal, total, complete: amounts.complete };
++  // Exact: two large rows beside a discount pass the safe range on the way to a sum that is in it.
++  try {
++    const netTotal = amountSum(breakdown.map((row) => row.taxable));
++    const taxTotal = amountSum(breakdown.map((row) => row.tax));
++    const total = amountSum([netTotal, taxTotal]);
++    answer.amounts = { breakdown, netTotal, taxTotal, total, complete: amounts.complete };
++  } catch (error) {
++    if (!(error instanceof RangeError)) throw error;
++    answer.totals.push({ path: 'total', code: 'out_of_range' });
++  }
+   return answer;
+ }
+ 
+diff --git a/packages/server/test/invoicing/compute.test.ts b/packages/server/test/invoicing/compute.test.ts
+index f38c7c8119..4573da9b78 100644
+--- a/packages/server/test/invoicing/compute.test.ts
++++ b/packages/server/test/invoicing/compute.test.ts
+@@ -562,6 +562,32 @@ describe('computeInvoice of a credit note', () => {
+     expect(result.lines[1]).toMatchObject({ net: 20_000, rate: '12' });
+   });
+ 
++  it('adds amounts at the edge of the safe range to the cent, or says that it cannot', async () => {
++    // Two rows of 65 trillion beside a discount: on the way to the sum they pass 2^53, where a number
++    // holds no odd one.
++    const at = (id: string, unitPrice: number, taxCode: string) =>
++      line(id, { quantity: 1, unitPrice, taxCode });
++    const big = 6_500_000_000_000_001;
++    const sold = [at('a', big, 'S6'), at('b', big - 1, 'S12'), at('c', -big + 2, 'S25')];
++    const invoice = await run(sold);
++    expect(invoice).toMatchObject({ issues: [], netTotal: big + 1, total: 6_045_000_000_000_002 });
++    const { netTotal, taxTotal, total } = invoice;
++    expect(await credit(sold, await posted(sold))).toMatchObject({
++      ...{ netTotal, taxTotal, total, issues: [] },
++    });
++    // A part whose net is past the range, though with its tax it is less than the invoice.
++    const part = [
++      at('a', 9_000_000_000_000_000, 'S6'),
++      at('b', 4_000_000_000_000_000, 'Z'),
++      at('c', -3_900_000_000_000_000, 'S25'),
++    ];
++    const rest = [at('d', 2_000_000_000_000_000, 'S12'), at('e', -2_200_000_000_000_000, 'E')];
++    expect(await credit(part, await posted([...part, ...rest]))).toMatchObject({
++      ...noTotals,
++      issues: [{ path: 'total', code: 'out_of_range' }],
++    });
++  });
++
+   it('refuses a credit that is not positive', async () => {
+     const credited = await posted([line('a')]);
+     const result = await credit([line('c', { quantity: -1 })], credited);

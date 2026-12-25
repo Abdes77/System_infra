@@ -570,6 +570,60 @@ describe('a refused posting leaves nothing', () => {
     await posted(id, {}, undefined, await memberOf(w, templateRole('finance')));
   });
 
+  it('for who asks: a draft that their rule on `post` leaves out', async () => {
+    const role = adminWithout({});
+    const rule = role.rules[TYPES.invoice];
+    if (!rule) throw new Error('no rule');
+    const known = {
+      op: 'eq',
+      left: { field: fieldId('invoice', 'buyer_name') },
+      right: { value: 'Kim Berg' },
+    };
+    rule.actions = { ...rule.actions, post: { allow: true, when: { v: 1, root: known } } };
+    const some = await memberOf(w, role);
+    const { id } = await draft({ buyer_name: 'Somebody Else' });
+    // They may read it and may post others: the refusal is that of the right on this one.
+    expect(await some.store.allows(TYPES.invoice, 'post')).toBe(true);
+    expect(await some.store.get(TYPES.invoice, id)).toMatchObject({ id });
+    expect(await refusedPost(id, {}, undefined, some)).toBe('FORBIDDEN');
+    await to.change('invoice', id, { buyer_name: 'Kim Berg' });
+    expect((await posted(id, {}, undefined, some)).status).toBe('posted');
+  });
+
+  it('for a credit note, which no posting takes before it reads what it credits', async () => {
+    // `kind` is the system's own column: nobody can make such a draft yet, the step of the credits will.
+    const asCredit = (id: string) =>
+      inTenant(
+        'admin',
+        'tenant',
+        tenantId,
+        async (c) => {
+          await documentWrite(c, true);
+          await must(c, `update tenant.rt_invoice set kind = 'credit_note' where id = $1::uuid`, [
+            id,
+          ]);
+        },
+        true,
+      );
+    const checkedNumber = 'DE181818188';
+    const { id } = await draft({ buyer_country: 'DE', buyer_vat_number: checkedNumber });
+    const bare = await draft({}, []);
+    await asCredit(id);
+    await asCredit(bare.id);
+    const asked = vies();
+    expect(await refusedPost(id, {}, { adapter: asked })).toEqual(issue('credits', 'required'));
+    // Its tax is that of the invoice it credits, so nobody is asked about the buyer.
+    expect(asked.calls).toEqual([]);
+    expect(await refusedPost(bare.id)).toEqual([
+      { path: 'credits', code: 'required' },
+      { path: 'lines', code: 'no_lines' },
+    ]);
+    expect(await invoice(id)).toMatchObject({ kind: 'credit_note', status: 'draft', number: null });
+    // Somebody from whom the kind is hidden is not told that it is one.
+    const blind = await memberOf(w, adminWithout({ invoice: ['kind'] }));
+    expect(await refusedPost(id, {}, undefined, blind)).toEqual(issue('id', 'hidden_field'));
+  });
+
   it('for its day: a closed period', async () => {
     const own = await to.sweden();
     await lockSales(own, '2026-06-30');
@@ -829,6 +883,25 @@ describe('an invoice in another currency', () => {
     },
   );
 
+  it('computes with the rate as it is read back, where the text sent gives another amount', async () => {
+    // 2,000,000,000.00 EUR: at the text sent the net in kronor ends in 802, at the stored rate in 803.
+    const sent = '17012.123456789012';
+    const amount = 200_000_000_000;
+    const { id } = await draft({ currency: 'EUR' }, [{ unit_price: EUR(amount) }]);
+    const header = await posted(id, { exchangeRate: sent });
+    const [stored] = await sql<{ rate: string }>(
+      tenantId,
+      'select trim_scale(exchange_rate)::text as rate from tenant.rt_invoice where id = $1::uuid',
+      [id],
+    );
+    const rate = String(stored?.rate);
+    const net = convertAmount(amount, 'EUR', 'SEK', rate);
+    expect(net).not.toBe(convertAmount(amount, 'EUR', 'SEK', sent));
+    expect(header.net_total_base).toBe(net);
+    expect((await linesOf(id)).map((line) => line.net_base)).toEqual([net]);
+    expect((await taxesOf(id)).map((row) => row.taxable_base)).toEqual([net]);
+  });
+
   it('refuses a rate that is none, one that is not needed, and amounts out of range', async () => {
     const { id } = await euro();
     for (const exchangeRate of ['999999999999.999999999999', '0', '-1', 'x', '1,5', '']) {
@@ -1001,6 +1074,8 @@ describe('what is hidden from the poster', () => {
       adminWithout({ line: ['unit_price'] }),
       adminWithout({ invoice: ['buyer_vat_number'] }),
       adminWithout({ invoice: ['status'] }),
+      // No rule on the lines at all: none of them is theirs to hear of.
+      adminWithout({}, { line: null }),
     ]) {
       const client = await memberOf(w, role);
       for (const id of unsound) {
@@ -1282,6 +1357,19 @@ describe('what changes between the reading and the lock', () => {
     expect(gone).toBe('NOT_FOUND');
   });
 
+  it('a line past the thousandth: the poster looks again, and the change reads no part of them', async () => {
+    const of = await abroad();
+    await fill(of.id, 998);
+    const { refused } = await post(
+      admin,
+      { id: of.id },
+      during(() => to.line(of.id)),
+    );
+    expect(refused).toEqual(STALE);
+    expect((await invoice(of.id)).status).toBe('draft');
+    expect(await linesOf(of.id)).toHaveLength(1_001);
+  }, 30_000);
+
   it('what a poster may not see makes no difference: no posting is stale for that alone', async () => {
     const less = await memberOf(
       w,
@@ -1357,7 +1445,18 @@ describe('beside a change of its company, in both orders', () => {
     const text = `update tenant.legal_entities set archived_at = now(), version = version + 1
                    where id = $1::uuid returning id`;
     expect(await otherFirst(b, text)).toEqual(issue('legalEntityId', 'archived_entity'));
-  });
+    // A company that has posted before writes nothing on its own row any more: the posting still
+    // waits for the change of it, and reads the row after the wait.
+    usePostingFaultForTests(null);
+    const c = await to.sweden();
+    await posted((await draft({ legal_entity: c })).id);
+    expect(await otherFirst(c, text)).toEqual(issue('legalEntityId', 'archived_entity'));
+    const d = await to.sweden();
+    await posted((await draft({ legal_entity: d })).id);
+    const renumbered = `update tenant.legal_entities set vat_number = 'SE556677889902',
+                          version = version + 1 where id = $1::uuid returning id`;
+    expect(await otherFirst(d, renumbered)).toEqual({ conflict: 'stale_version' });
+  }, 30_000);
 
   it('another base currency', async () => {
     const [a, b] = [await to.sweden(), await to.sweden()];
@@ -1518,6 +1617,52 @@ describe('a customer the tenant defined otherwise', () => {
     });
   }, 60_000);
 
+  it('whose address the invoice`s own field cannot hold: said in words, with nothing written', async () => {
+    // The tenant maps the column with a field of one line; the customer's address has two.
+    const field = objectOf('field', 'buyer_address', TYPES.invoice);
+    const base = { layer: w.ws.pin.templateId, rev: field.rev };
+    const ONE_LINE = newId();
+    const own = await invoicingWorkspace([
+      { id: field.id, kind: 'field', key: field.key, rev: field.rev, base, removed: true },
+      {
+        id: ONE_LINE,
+        kind: 'field',
+        key: 'x_address',
+        rev: 1,
+        body: { ...(field.body as JsonObject), type: 'text' },
+      },
+    ] as unknown as ConfigObject[]);
+    const client = await memberOf(own, templateRole('admin'));
+    const maker = documentMaker(own, client);
+    const customer = await maker.company({
+      country: 'SE',
+      billing_address: 'Street 1\n111 22 Town',
+    });
+    const { id } = await maker.draft({ legal_entity: await maker.sweden(), customer });
+    expect(await refusedPost(id, {}, undefined, client)).toEqual(
+      issue('buyer_address', 'invalid_format'),
+    );
+    // Hidden from the poster, the field is not said to be empty.
+    const role = adminWithout({});
+    const rule = role.rules[TYPES.invoice];
+    if (!rule) throw new Error('no rule');
+    rule.fields = { ...rule.fields, [ONE_LINE]: 'hidden' };
+    expect(await refusedPost(id, {}, undefined, await memberOf(own, role))).toEqual(
+      issue('id', 'hidden_field'),
+    );
+    // Typed on the invoice in a form the field takes, nothing is copied.
+    const row = await client.store.get(TYPES.invoice, id);
+    await client.store.update(TYPES.invoice, id, {
+      expectedVersion: row?.version ?? 0,
+      values: { [ONE_LINE]: 'Street 1, 111 22 Town' },
+    });
+    expect((await post(client, { id })).refused).toBeNull();
+    expect(await storedInvoice(own.ws.tenantId, id)).toMatchObject({
+      status: 'posted',
+      buyer_address: 'Street 1, 111 22 Town',
+    });
+  }, 60_000);
+
   /** The template's field `key`, worked out by a formula. */
   const template = (key: string, type: string, computed: JsonObject) => {
     const field = objectOf('field', key, type);
@@ -1576,6 +1721,47 @@ describe('a customer the tenant defined otherwise', () => {
       refused: null,
       total: 12_500,
     });
+  }, 120_000);
+
+  it('is refused when a formula of the header reads what the posting writes, also over a second field', async () => {
+    const said = async (fields: ConfigObject[]) => {
+      const own = await invoicingWorkspace(fields);
+      const client = await memberOf(own, templateRole('admin'));
+      const maker = documentMaker(own, client);
+      const { id } = await maker.draft({ legal_entity: await maker.sweden(), buyer_name: 'Kim' });
+      const tenant = own.ws.tenantId;
+      const before = await traces(id, tenant);
+      const { refused } = await post(client, { id });
+      expect(await traces(id, tenant)).toEqual(before);
+      const { status, number, buyer_country } = await storedInvoice(tenant, id);
+      return { refused, status, number, buyer_country };
+    };
+    // Computed for a buyer at home; with the seller's name written, the buyer would be abroad.
+    const conflict = {
+      refused: issue('buyer_country', 'formula_conflict'),
+      status: 'draft',
+      number: null,
+      buyer_country: 'SE',
+    };
+    const direct = { formula: 'IF(LEN(seller_name) > 0, "DE", "SE")' };
+    expect(await said([template('buyer_country', TYPES.invoice, direct)])).toEqual(conflict);
+    const length = {
+      id: newId(),
+      kind: 'field',
+      key: 'x_seller_length',
+      rev: 1,
+      body: {
+        typeId: TYPES.invoice,
+        name: { en: 'Length' },
+        order: 900,
+        type: 'number',
+        computed: { formula: 'LEN(seller_name)' },
+      },
+    } as unknown as ConfigObject;
+    const chained = { formula: 'IF(x_seller_length > 0, "DE", "SE")' };
+    expect(await said([length, template('buyer_country', TYPES.invoice, chained)])).toEqual(
+      conflict,
+    );
   }, 120_000);
 
   it('is refused while a value of the money is worked out only when shown, or not stored yet', async () => {

@@ -192,3 +192,16 @@ T15D merges main (b069e2035 or newer) after T15DS12, about 02:00 to 03:00 UTC on
 ## 25 December 08:50 UTC: T15IS06 green on 350d17ba0 (side: 447/447, 594/594, contract 831/831)
 - Two faults of the draft repaired: a discount formula reading `net_amount` moved by the posting itself (posted 100.00 with 50 % discount), and a field a formula leaves empty gave a 500. Both now refused `formula_conflict` (NEW code: text in 13; contract/error list?).
 - For 06's reviewer: the exception (an empty tax code on a line posts with `posted_tax_code`): right, or a hidden wrong tax? `expectedTotal`; formulas that read what the posting writes, on header, line and tax row, chained over two fields; a posted document whose stored rows no longer add up is the worst case: compare rows with totals after every posting of every test.
+
+## 25 December 19:00 UTC (chain F): T15IS16 and 16b drafted on the stack over merge 5
+- 16b, for its builder: a posting that must itself write 1,000 places of a service took 10.2 s against the 5 s transaction (0.9 s after the job ran). Repair it in the step: the place goes into the one batch write of the lines, or the posting computes with it without a write of its own. A test with 1,000 lines right after the change, with the limit on.
+- 16b, for its reviewer: `supplier` sent by hand cannot be told from "nothing said" (column not null, default supplier), so such a line follows its product; the product's place is read as the system even when hidden from the caller (permissions.md 6.2, required review).
+
+## 25 December 20:00 UTC (chain F): four faults found by attack, patches `drafts5/fault-*.patch`
+- DECIDED: `fault-T15IS04a-1`, `-04a-2` and `fault-T15IS06-1.on-757f402829` go into the build of T15IS09 (money, required review); its brief names them. `EL` for Greece and `UK` are refused as `invalid_country`; the text in T15IS13 should say which code is meant (GR, GB).
+- DECIDED: `fault-T15IS16b-1` goes into T15IS16b. It changes `packages/records/src/store/documents.ts` (system writes, T15D's): the step's protect list opens that one file, its required review judges the widened system write, T15D is told through the chain session.
+
+## 25 December 19:50 UTC (chain F): merges 6 and 7
+- Merge 6 (main 67c333883) is finished and joined. T15D with S5a and TAS8 (pull requests 267, 260) lands in main within about an hour: merge 7 takes that main, and ONE independent review covers merges 6 and 7. T15IS07 (tests only) may be built between them.
+- With S5a in main T15IS17 builds the retention of `invoicing_payments` (migration 1522); look for T15D's own rows for the assistant (lock and reopen of a period always ask) beside our finance and invoicing procedures. Take T15D's `not-compared.test.ts`.
+- Send the chain session the reviewed heads of T15IS06 (done: 757f40282) and T15IS09: T15N and T15U wait.
