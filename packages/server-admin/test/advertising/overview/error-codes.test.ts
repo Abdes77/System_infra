@@ -131,6 +131,35 @@ describe('every code a wire writes is covered', () => {
     expect(missing('meta', [...pairs, '100/1487007', 'account_limit', 'http_500'])).toEqual([]);
   });
 
+  it('Meta: the pairs its research document names beside the wire’s tables', () => {
+    const documented = [
+      ...[458, 459, 460, 463, 464, 467, 492].map((sub) => `190/${sub}`),
+      ...['4/1504022', '4/1504039', '613/1996', '613/1487225', '613/1487742', '613/5044001'],
+      ...['80000/2446079', '80003/2446079', '80004/2446079'],
+      ...[1, 2, 3, 4, 5, 6, 7, 9].map((last) => `200/525800${last}`),
+      ...['2/1504038', '2/1504043', '2/1504044'],
+    ];
+    expect(missing('meta', documented)).toEqual([]);
+    // Only these: a subcode nobody listed, or one of another code, is no code of the tables.
+    const others = ['190/461', '190/1996', '100/463', '200/5258008', '80001/2446079', '463'];
+    expect(missing('meta', others)).toEqual(others);
+  });
+
+  it('Google: the reasons its research document names', () => {
+    const documented = [
+      ...['ACCESS_TOKEN_SCOPE_INSUFFICIENT', 'RATE_LIMIT_EXCEEDED', 'SERVICE_DISABLED'],
+      ...['REQUIRED_FIELD_MISSING', 'INVALID_FORMAT', 'INVALID_HEX_ENCODING'],
+      ...['INVALID_SHA256_FORMAT', 'INVALID_CURRENCY_CODE', 'INVALID_NUMBER_FORMAT'],
+      ...['FIELD_VALUE_TOO_LONG', 'EVENT_TIME_INVALID', 'NO_IDENTIFIERS_PROVIDED'],
+      ...['INVALID_AD_IDENTIFIER_FOR_ACCOUNT', 'INVALID_CONVERSION_ACTION_ID'],
+      ...['INVALID_CONVERSION_ACTION_TYPE', 'INVALID_DESTINATION'],
+      'OPERATING_ACCOUNT_LOGIN_ACCOUNT_MISMATCH',
+    ];
+    expect(missing('google', documented)).toEqual([]);
+    // Without a group only a listed word passes.
+    expect(indexErrorCode('google', 'SOME_OTHER_REASON')).toBe('other');
+  });
+
   it('LinkedIn: the words of the research document, the wire and the status', () => {
     const documented = [
       'FIELD_VALUE_TOO_LOW',

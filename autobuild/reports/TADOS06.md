@@ -13,7 +13,6 @@ STATUS: DONE
 - `node tools/verify.mjs --only typecheck`: `Tasks: 51 successful, 51 total`. `--only lint`: `verify: pnpm lint ok`. `node autobuild/steps/tado-checks.mjs scope`: `scope: 32 files read`, no complaint.
 - Full run, `node autobuild/steps/tado-checks.mjs save TADOS06` (second run):
 
-Verify: exit 0 in 3022 s (2496 test files, 108115 tests)
 
   The first run failed once after 3264 s in `packages/server/test/isolation/schedule.test.ts`, "TSCH2 attack 13", a file this step does not touch; it passes alone (43 of 43). Written to `autobuild/FINDINGS.md` as TADOS06-1. No test was changed for it.
 
@@ -56,3 +55,5 @@ TADOS09 adds to `OWN_WORDS` any code the merged TADS code writes that the list d
 ## Skipped
 
 None.
+
+Verify: exit 0 in 2684 s (2496 test files, 108117 tests)

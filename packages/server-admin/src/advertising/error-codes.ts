@@ -39,7 +39,10 @@ const OWN_WORDS = words(`
 const GOOGLE_PAIR = /^[a-z][A-Za-z]{0,60}Error\.[A-Z][A-Z_]{2,79}$/;
 const GOOGLE_GRPC = /^grpc_[0-9]{1,2}$/;
 
-/** Google without a group: the status names of its error answer and Data Manager's reasons. */
+/**
+ * Google without a group: the status names of its error answer, and the reasons of `ErrorInfo` and of
+ * Data Manager that docs/research/advertising-wire-google.md names, which the wire passes on.
+ */
 const GOOGLE_WORDS = words(`
   CANCELLED UNKNOWN INVALID_ARGUMENT DEADLINE_EXCEEDED NOT_FOUND ALREADY_EXISTS PERMISSION_DENIED
   UNAUTHENTICATED RESOURCE_EXHAUSTED FAILED_PRECONDITION ABORTED OUT_OF_RANGE UNIMPLEMENTED
@@ -49,6 +52,11 @@ const GOOGLE_WORDS = words(`
   DESTINATION_ACCOUNT_NOT_ENABLED_ENHANCED_CONVERSIONS_FOR_LEADS
   DESTINATION_ACCOUNT_DATA_POLICY_PROHIBITS_ENHANCED_CONVERSIONS NOT_ALLOWLISTED
   EU_POLITICAL_ADVERTISING_DECLARATION_REQUIRED
+  ACCESS_TOKEN_SCOPE_INSUFFICIENT RATE_LIMIT_EXCEEDED SERVICE_DISABLED
+  REQUIRED_FIELD_MISSING INVALID_FORMAT INVALID_HEX_ENCODING INVALID_SHA256_FORMAT
+  INVALID_CURRENCY_CODE INVALID_NUMBER_FORMAT FIELD_VALUE_TOO_LONG EVENT_TIME_INVALID
+  NO_IDENTIFIERS_PROVIDED INVALID_AD_IDENTIFIER_FOR_ACCOUNT INVALID_CONVERSION_ACTION_ID
+  INVALID_CONVERSION_ACTION_TYPE INVALID_DESTINATION OPERATING_ACCOUNT_LOGIN_ACCOUNT_MISMATCH
 `);
 
 const MICROSOFT_NUMBER = /^[0-9]{1,5}$/;
@@ -123,16 +131,29 @@ export const META_CODES: ReadonlySet<number> = new Set([
   ...[3858636, 3910001, 4834002, 4834005, 4834006, 4834011],
 ]);
 
-/** The `<code>/<subcode>` pairs that Meta's tables name. */
+/** The `<code>/<subcode>` pairs that the tables of Meta's wire name. */
 export const META_PAIRS: ReadonlySet<string> = words(`
   17/1885172 17/2446079 100/33 100/3191001 1/99 2/1504041 2/1504042 613/1487632 613/4841018
+`);
+
+/**
+ * The other pairs of the table "Error codes" in docs/research/advertising-wire-meta.md. The wire
+ * needs only the code for their class, so its tables lack them, but it passes them on: an expired
+ * token is `190/463`.
+ */
+const META_DOCUMENTED_PAIRS = words(`
+  190/458 190/459 190/460 190/463 190/464 190/467 190/492
+  4/1504022 4/1504039 613/1996 613/1487225 613/1487742 613/5044001
+  80000/2446079 80003/2446079 80004/2446079
+  200/5258001 200/5258002 200/5258003 200/5258004 200/5258005 200/5258006 200/5258007 200/5258009
+  2/1504038 2/1504043 2/1504044
 `);
 
 /** Meta's long numbers, which stand beside another code as its subcode. */
 const META_LONG = 1_000_000;
 
 function isMetaCode(code: string): boolean {
-  if (META_PAIRS.has(code)) return true;
+  if (META_PAIRS.has(code) || META_DOCUMENTED_PAIRS.has(code)) return true;
   const parts = /^([1-9][0-9]{0,6})(?:\/([1-9][0-9]{6}))?$/.exec(code);
   if (parts === null) return false;
   const [, main, sub] = parts;
