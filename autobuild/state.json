@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "01LiNex1x3CZtFyqE5GYmP5Q",
   "lean": true,
@@ -92,7 +92,8 @@
     },
     "TAS3S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TAS3S10": {
       "status": "todo",
@@ -124,5 +125,12 @@
   "watchdog": "trig_014V3F2rNQp6eX88beDjW4cW",
   "runner_started_at": "2026-12-23T04:11:18Z",
   "taken_over_at": "2026-12-24T21:39:05Z",
-  "reason": "TAS3S08: models back to Opus after the review"
+  "last_failure": {
+    "id": "TAS3S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TAS3S09.md) says:\nOne suite is not green: `kpi:k2` does not finish inside its 100 s limit in `accept:run` (stopped twice at 100.1 s). The whole run without the limit reads 100 % in 109 s. Every other reading is taken and met, or says why it is not measured. Nothing was repaired and no limit, test or list was changed.\n\nFor the chain session:\n- Container too slow: `kpi:k2` was stopped at 100.1 s both times, the second time run alone (`.tmp/tas3/accept-TAS3S09.log`, `.tmp/tas3/accept-k2b-TAS3S09.log`). `pnpm kpi:k2 --gate` alone: 23,830 of 23,830 cases pass, 109 s (`.tmp/tas3/k2full-TAS3S09.log`). Move to a fresh container and run the acceptance suites again.\n- Other signs of a slow container: `pnpm verify` took 3,587 s (docs/BUILD_REPORT.md records about 1,800 to 1,900 s for earlier runs); K4 latency was p50 8,424 ms and p95 10,671 ms (earlier rows of TAS3S02: p50 109 and 3,736 ms). The K4 target (0 failed requests) is met. I did not prove that the container is the only cause; if a fresh container also stops K2 at 100 s, the suite has outgrown its limit.\n\nVerify: exit 0 in 3587 s\n(`.tmp/tas3/verify-TAS3S09.log`, ends `VERIFY-END exit 0 in 3587 s`; 2,397 test files and 97,327 tests passed, 35 files and",
+    "log": null,
+    "at": "2026-12-25T04:20:48Z"
+  }
 }

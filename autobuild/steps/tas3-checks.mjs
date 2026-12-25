@@ -9,8 +9,9 @@
 //     Runs e2e/a11y/voice.spec.ts: one test, passed, at most 60 s in the browser.
 //   node autobuild/steps/tas3-checks.mjs accept
 //     The recorded suites of TAS3S09, each newer than the last commit that touched code. K1 over its
-//     240 s counts when a full run without that limit reads 0 leaks; the browser suite over its
-//     2,400 s counts as "not run whole locally" (order 132). Both must be said in the report.
+//     240 s and K2 over its 100 s stand as "not met on time" when a whole run without that limit
+//     reads the target (order 327); the browser suite over its 2,400 s counts as "not run whole
+//     locally" (order 132). Each must be said in the report.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 
@@ -94,16 +95,18 @@ function accept() {
     const e = newer(id);
     if (e?.result !== 'pass') bad.push(`${id}: ${e ? e.result : 'no run after that commit'}`);
   };
-  for (const id of ['check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k2', 'kpi:k4']) need(id);
+  for (const id of ['check:selftest', 'frozen:reviewed', 'e2e-gate:reviewed', 'kpi:k4']) need(id);
 
-  const k1 = newer('kpi:k1');
-  if (k1?.timedOut) {
-    const log = `${DIR}/k1-TAS3S09.log`;
+  // Stopped by its time alone: a whole run without that limit must have passed, and the report says "not met".
+  const overTime = (id, name, log, target) => {
+    if (!newer(id)?.timedOut) return need(id);
     const full = text(log);
-    const whole = /^K1: 0 leaks\b/m.test(full) && /^VERIFY-END exit 0 /.test(full.trim().split('\n').at(-1));
-    if (!whole || !(statSync(log).mtimeMs > since)) bad.push(`kpi:k1: over its time and no full run with 0 leaks in ${log}`);
-    if (!/^K1: .*not met/m.test(report)) bad.push(`kpi:k1: ${REPORT} does not say "not met" for its time`);
-  } else need('kpi:k1');
+    const whole = target.test(full) && /^VERIFY-END exit 0 /.test(full.trim().split('\n').at(-1));
+    if (!whole || !(statSync(log).mtimeMs > since)) bad.push(`${id}: over its time and no whole run at its target in ${log}`);
+    if (!new RegExp(`^${name}: .*not met`, 'm').test(report)) bad.push(`${id}: ${REPORT} does not say "not met" for its time`);
+  };
+  overTime('kpi:k1', 'K1', `${DIR}/k1-TAS3S09.log`, /^K1: 0 leaks\b/m);
+  overTime('kpi:k2', 'K2', `${DIR}/k2full-TAS3S09.log`, /^K2: 100% \(/m);
 
   const e2e = newer('test:e2e');
   if (e2e?.timedOut) {

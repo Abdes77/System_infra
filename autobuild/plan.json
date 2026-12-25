@@ -13,7 +13,7 @@
     "The gate of a step does not run pnpm verify (skip_verify): the builder runs it once to its end and the gate checks the log (autobuild/COORDINATION.md section 7). Expect about 30 minutes a run.",
     "models holds no fable, so no build and no retry escalates to it. The one review that belongs on Fable is TAS3S08: before its gate the track session follows autobuild/SPEC.md, \"Independent review\" (pause, read usageScopes, under 0.70 switch this review to fable at high, afterwards switch back); otherwise it stays on opus and the reviewer writes the line in autobuild/FABLE_OWED.md.",
     "When TAS3S09 is red: autobuild/SPEC.md, \"When the acceptance is red\".",
-    "K1 over 240 s with 0 leaks does not stop the track: the whole reading is reported and its time stands as \"not met\". The same for the browser suite over 2,400 s on one machine: \"not run whole locally\", GitHub's e2e is the proof (board order 132). No limit is raised."
+    "K1 over 240 s with 0 leaks, and K2 over 100 s at 100 % (order 327), do not stop the track: the whole reading is reported and its time stands as \"not met\". The same for the browser suite over 2,400 s on one machine: \"not run whole locally\", GitHub's e2e is the proof (board order 132). No limit is raised."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1x3CZtFyqE5GYmP5Q",
   "requirements": {

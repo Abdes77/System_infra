@@ -4,13 +4,23 @@
 
 Every measurement of the track is taken once on the final code and written down, met or missed. You repair nothing. The gate runs none of the long suites again: it reads what your runs recorded, and each must be newer than the last commit that touched code.
 
+## Continue from the first attempt (25 December)
+
+The first attempt took every reading on this same code (last code commit 6061e697a) and stopped only because `kpi:k2` ran out of its 100 s. Main's keeper has ruled on that (board, order 327): a suite that misses only on time is run once whole, both readings are recorded, it is reported "not met" on time and never "passed", and the track goes on. So take nothing again:
+
+1. `git apply autobuild/failed/TAS3S09.patch` brings back the readings (docs/KPI_LOG.md, docs/acceptance/suites.json, autobuild/kpi.json). The logs are in .tmp/tas3.
+2. Check that `git log -1 --format=%h -- packages apps templates e2e tools package.json pnpm-lock.yaml` is still 6061e697a and nothing there is changed. If not, run the commands below instead.
+3. Rewrite autobuild/reports/TAS3S09.md from the first attempt's report: every figure as it was read (check each against its log), the K2 line from its first character `K2: 100 % (23830 of 23830), target met; its time 109 s of 100: not met (...)`, and `For the chain session:` with both suites' times. Say what the slow container did to K4's latency.
+4. Add one line to docs/DECISIONS.md at the end of the lines of this track: `- TAS3S09: ...`, the acceptance check of this step now treats K2's time as it treated K1's (order 327), no limit, test or verdict in tools/ changed, both suites stay recorded as timed out in docs/acceptance/suites.json.
+5. The "Done when" below, where `accept-TAS3S09` ends with exit 1 for `kpi:k2` alone.
+
 ## Read
 
 - autobuild/SPEC.md: "KPIs of this track"; autobuild/steps/tas3-checks.mjs (its head comment); tools/accept/run.mjs lines 1 to 22; docs/KPI_LOG.md lines 1 to 8 and the last 5; docs/HOWTO.md "Check that K3's record index is ready"
 
 ## Owns
 
-- docs/KPI_LOG.md (lines); docs/acceptance/suites.json, autobuild/kpi.json and apps/client/dist, written only by the commands below; your report
+- docs/KPI_LOG.md (lines); one line in docs/DECISIONS.md; docs/acceptance/suites.json, autobuild/kpi.json and apps/client/dist, written only by the commands below; your report
 
 ## Commands (in this order, each to its end, nothing beside it)
 
@@ -36,7 +46,7 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas3/verify-TAS3S09.log 2>
 
 Never call `tools/accept/run.mjs` without `--only` or `--check`: any other call starts every suite.
 
-**Two suites may run over their own time** (board, orders 96 and 132), and only over their time: `kpi:k1` when the whole run reads 0 leaks with everything covered, its row then says "0 leaks, target met; <n> s of 240: not met"; `test:e2e`, its line then says `test:e2e: not run whole locally, stopped after 2,400 s; own journey <n> s passed; the proof is GitHub's e2e on the pull request`, never "met". A test that failed is red as ever.
+**Two suites may run over their own time** (board, orders 96 and 132), and only over their time: `kpi:k1` when the whole run reads 0 leaks with everything covered, its row then says "0 leaks, target met; <n> s of 240: not met"; `kpi:k2` in the same way when the whole run reads 100 % (order 327); `test:e2e`, its line then says `test:e2e: not run whole locally, stopped after 2,400 s; own journey <n> s passed; the proof is GitHub's e2e on the pull request`, never "met". A test that failed is red as ever.
 
 **When something else is red.** Run that suite once more alone. Still red, or a target missed: `STATUS: BLOCKED` with the suite, the failing test, the reading and the seconds. A suite that only ran out of its time, with every test it reached passing, is "container too slow" with its seconds, under `For the chain session:`; the
 track session then moves to a fresh container. No limit is raised, no test, check or list changed. The track session plans the repair (`autobuild/SPEC.md`, "When the acceptance is red").
