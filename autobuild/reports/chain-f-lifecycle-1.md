@@ -385,3 +385,8 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   (2) `actor_staff_id` in audit_log, command_log, record_versions and `experiments.staff_id`; (3) `exportAuthRows` with
   `select *`; (4) `usage_daily` with `api_errors` and `over.*`. Archives made before the deploy keep the note up to 7 days.
   `cancelOperation` writes a lease with microseconds: a cleanup asked in that millisecond waits one tick (harmless).
+- 05:25 UTC, **part 2** (branch `claude/chain-f-second-factor`, head 86b34e98f; record moved there later): (a) callers `1eea96563`
+  (for TUI01, nothing of the page in it), (b) page with unit tests a4fb4f161, 5c16ecfd9, 86b34e98f. Client and i18n tests
+  497 passed; typecheck, lint, check 0; shell 323.71 kB of 350 (+2.8); page chunk 12.34 kB; 24 planted faults red. Trial
+  merge with TUI01 clean in our files. Not yet against the real server. Now: (c) browser suite and CI job, (d) documents.
+  Then: sign-in review (fable, high, planted faults), full verify, K1, pull request at its turn.
