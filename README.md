@@ -657,6 +657,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 5. Pull request 220, TS6C, chain e. Deploy: platform migrations 3020 to 3023, additive (three functions, one index built concurrently); no variable; 3022 may arrive after the code; sleeping stays off until an operator switches it on
 6. Pull request 214, Chain F: records, rules, reviews of main (documents only), chain f. Deploy: nothing
 7. Pull request 224, Part 41: catalog entries and specs of the advertising screens (TADU1 to TADU5); documents and catalog only, no code, chain e. Deploy: Nothing
+8. Pull request 225, Keeper's repairs 5: pages of a list sorted by a time (rows repeated or lost on main), the slow filtered list, the test clock left in 2103, chain c. Deploy: nothing: no migration, no variable, no job
 
 ## Who builds what
 
@@ -753,7 +754,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-24T10:58Z, orders read 322 of 643; marked away until 2026-12-29T16:00Z; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 643; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T01:36Z, orders read 591 of 643; 12 places
+- c: last heard from 2026-12-25T02:21Z, orders read 591 of 643; 12 places
 - d: last heard from 2026-12-25T02:20Z, orders read 643 of 643; 14 places
 - e: last heard from 2026-12-25T02:20Z, orders read 643 of 643; 26 places
 - f: last heard from 2026-12-25T02:15Z, orders read 637 of 643; 27 places

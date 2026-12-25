@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-25T01:36:56.977Z",
+   "beat": "2026-12-25T02:21:36.889Z",
    "slots": 12,
    "read": 591
   },
@@ -722,6 +722,14 @@
    "chain": "e",
    "deploy": "Nothing",
    "at": "2026-12-25T02:12:33.162Z"
+  },
+  {
+   "pr": 225,
+   "what": "Keeper's repairs 5: pages of a list sorted by a time (rows repeated or lost on main), the slow filtered list, the test clock left in 2103",
+   "branch": "claude/keeper-repairs-5-c",
+   "chain": "c",
+   "deploy": "nothing: no migration, no variable, no job",
+   "at": "2026-12-25T02:21:36.889Z"
   }
  ],
  "laneHeadSince": "2026-12-24T21:34:33.892Z",
