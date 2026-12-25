@@ -19,3 +19,6 @@
 - From 26a review: whoever puts deposit_unclear/_loss/_small/_stuck/portfolio must give accountId (18d/20d/19b/21/24). 26b: "two queries for 100 rows" cannot fill nameToType and about (tenant tables): correct the brief. 26c: check every nested row belongs to the answer's customer. 25a: month of invoice_mismatch in the task. Full list "do not hold": reports/TADMS26a.review.md.
 - 09 (07c review, TADM-F36): moreMinor 0 is not enough: spentMinor for a Meta cap comes only from getAccount read through the same door in the same run, never from the caller; Google closeAccount without a tenant goes without a target.
 - At the next merge of main: tenant.ads_advertisers.version is a save counter: add the table to packages/server-admin/src/restore/versions.ts (order 810), else the restore's tests are red.
+- 05d: brief must own F34's four files (account-of.ts, its two tests, transport/managed.test.ts) before its join; apply F34-wire.patch then.
+- 16a/16b (16d build): accessStep takes askedAt, wasGranted, noneAt from the row BEFORE noteAccess, provedNow from the row AFTER it.
+- NEVER commit plan.json or steps/ while ab.mjs has a step issued; replan first, between steps.
