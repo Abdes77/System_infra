@@ -18,6 +18,9 @@ A shared case is played for a platform from its kit alone, or listed as left out
 
 ## Interfaces and what is settled
 
+- An operation that `each` does not meet at a platform is printed; the case alone does not show it (review of TADRS01b).
+- Alarms `wrong_account`: the runner counts them against the refused requests, exactly one each (the word TADRS01e gave `times`).
+
 - `runCase(kit, case, origin)`: findings, none when all is right. `describeCases(kit)`: the vitest blocks a binding's test calls with one line; it prints the list of what is left out and why (`needs`), and fails when the kit has an operation whose cases were left out.
 - It drives **jobs and procedures**, never `applyChange` (not exported) nor a table by hand, except what a world begins with.
 - After each case the mirror, the journal and the figures equal the simulated platform's truth: objects, status, budget, end day, spending to the last minor unit; nothing is there twice; the requests heard are the ones expected, in order where the case has one; `objectIds` equal the ids heard.

@@ -24,7 +24,9 @@
     "After TADRS18 (pause while its review runs): merge main, pnpm install, commit, resume: the readings of TADRS19 are then those of the merged tree. The closing runs of autobuild/CHAIN.md, step 6, stay as well.",
     "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder of EVERY step runs it to its end, alone (start, wait); a reviewer who changed code runs it again; the gate (verified) asks for a record of exit 0 over exactly the code that stands there. No run is shared between steps (decided by the track session, 25 December 2026).",
     "The gate's commands \"quick\" and \"apart\" run exactly verify.mjs --only typecheck, --only lint, --only check and one vitest process: \"quick\" side by side, \"apart\" one after the other where tests fail on a busy machine.",
-    "Long runs of other tracks' proofs (KAD2, KAD3, KAD17, K1, K2, K4, K6) are run once by the builder with \"start\", alone, and recorded; the gate (kpis) asks for the runs and compares the readings."
+    "Long runs of other tracks' proofs (KAD2, KAD3, KAD17, K1, K2, K4, K6) are run once by the builder with \"start\", alone, and recorded; the gate (kpis) asks for the runs and compares the readings.",
+    "25 December 2026, board orders 871 and 872: no Fable agent runs on this account before Thursday 31 December 2026, 21:00 UTC (79 % of the week used). Until then the reviews named for fable (TADRS05a, 05b, 15, 16, 17) run on opus at high effort by an agent that did not see the work, with a line in autobuild/FABLE_OWED.md (track, step, which kind of COORDINATION.md section 13, commit), and are repeated on Fable afterwards.",
+    "The chain session of chain E is session_01LiNex3EWvEKm6pVDSwp3dq since 25 December 2026 (board orders 878 and 888). Nothing goes to the earlier one. TADRS02g starts only after its words 'cap rule confirmed'."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1XBibiRR4LcrD1CsJ",
   "requirements": {
@@ -391,9 +393,6 @@
         "autobuild/steps/tadr-checks.mjs",
         "autobuild/specs",
         "packages/server/test/advertising/platforms/shared/cases/connected.json",
-        "packages/server/test/advertising/platforms/shared/cases/managed.json",
-        "packages/server/test/advertising/platforms/shared/cases/attacks.json",
-        "packages/server/test/advertising/platforms/shared/cases/switching-off.json",
         "packages/server/test/advertising/platforms/shared/cases/changes.json",
         "packages/server/test/advertising/platforms/shared/cases/spending.json",
         "packages/server/test/advertising/platforms/shared/cases/figures.json"

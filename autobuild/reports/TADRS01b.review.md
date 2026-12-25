@@ -34,6 +34,7 @@ No frozen contract file and none of the paths the builder could not change was t
 
 ## For the next steps
 
+- **Corrected on 25 December 2026 by the track session: the next point is wrong.** The door notes the alarm: `sendForAccount` wraps the refusal and calls `noteWrongAccount` once for every answer `wrong_account`. The core owes nothing. TADRS01e makes the cases ask for exactly one.
 - **TADRS04, TADRS06c, the alarm:** in `transport/index.ts` the refusal by `staysInAccount` answers `wrong_account` and notes no alarm itself. `managed_audience_search` and `managed_request_without_objects` expect one, so the core has to note it. Nothing leaves in either case. Not changed here: it is outside this step.
 - **TADRS06c:** an operation that `each` does not meet at a platform should be printed. The case alone does not show it.
 - **Still open, as the builder says:** the two `limit_reached_while_…` cases cannot tell the limit from the unpaid stop.
