@@ -1358,12 +1358,14 @@ describe('posted financial documents', () => {
       const told = (await operationRow(w.op.id))?.notice_sent_at;
       deaf.set(w.id, how);
       try {
+        // An hour apart by the database too: it judges when the deletion may look again.
         for (let tries = 0; tries < 7; tries += 1) {
-          expect((await go(w)).state).toBe('queued');
+          const now = at(tries * NOTICE_WAIT_MS);
+          expect((await go(w, {}, { databaseNow: async () => now })).state).toBe('queued');
           expect(await operationRow(w.op.id)).toMatchObject({
             state: 'queued',
             error_code: null,
-            not_before: at(NOTICE_WAIT_MS),
+            not_before: new Date(now.getTime() + NOTICE_WAIT_MS),
           });
         }
         // Nothing new is made or told; after a day staff are.
@@ -1378,7 +1380,7 @@ describe('posted financial documents', () => {
       }
       expect((await operationRow(w.op.id))?.notice_sent_at).toEqual(told);
       await expectUntouched(w);
-      await go(w);
+      await go(w, {}, { databaseNow: async () => at(7 * NOTICE_WAIT_MS) });
       await expectEnd(w, 'done', null);
     },
   );

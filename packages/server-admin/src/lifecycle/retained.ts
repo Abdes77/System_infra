@@ -9,9 +9,11 @@
 //
 // A file is written in pages of rows ordered by (time, id): after each page the writer
 // checkpoints and the caller saves the file's cursor, so a stop at any point resumes from the
-// last saved page and no row is written twice. A file is finished only right after such a save,
-// so a restart that finds the finished object knows its exact row count from the cursor and only
-// registers it (the writer's `finish` is not repeated after the object exists).
+// last saved page and no row is written twice. A file is finished only right after a save that says
+// so (`ended`): from then on no holder adds a row. A holder that slept past its lease stops at that save, and
+// one that slept after it finishes with the same bytes, so a late finish never puts an older file
+// over a newer one. A restart that finds the finished object knows its exact row count from the cursor
+// and only registers it (the writer's `finish` is not repeated after the object exists).
 import { AUDIT_LOG_SOURCE, authDb, getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type OpsStore, PENDING_SUFFIX, retainedKey } from './ops-store.ts';
@@ -178,7 +180,7 @@ export interface RetainedFileCursor {
   after: RetainedPosition | null;
   /** The writer's cursor at the last saved page; null before the first. */
   writer: WriterCursor | null;
-  /** The tail is written: nothing but the finish is left. */
+  /** Every row and the tail are written, and saved: nothing but the finish is left. */
   ended?: true;
 }
 
@@ -260,6 +262,11 @@ export async function writeRetainedFile(
   let file = input.file;
   // A finish that completed before its cursor said so: the object holds exactly the saved rows.
   if (file.writer && (await store.stat(file.key))) {
+    if (!file.ended) {
+      // Still the holder: one that is not any more would register the rows of its own, older cursor.
+      file = { ...file, ended: true };
+      await input.save(file);
+    }
     return { done: await registerRetainedFile(input.tenantId, file, null, input.db, store) };
   }
   const writer = await openWriter(store, file.key, file.writer ?? undefined);
@@ -270,13 +277,11 @@ export async function writeRetainedFile(
     const page: RetainedRow[] = whole ? [] : await input.readPage(file.after);
     const last = page[page.length - 1];
     if (!last) {
-      // Saved first, so a restart after the finish knows the file as finished, its tail included.
-      if (input.tail && !file.ended) {
-        await writer.append(input.tail());
+      // Saved first, always: so a restart after the finish knows the file as finished, its tail
+      // included, and only the holder finishes a file, one that nobody adds to any more.
+      if (!file.ended) {
+        if (input.tail) await writer.append(input.tail());
         file = { ...file, ended: true, writer: await writer.checkpoint() };
-        await input.save(file);
-      } else if (!file.writer) {
-        file = { ...file, writer: await writer.checkpoint() };
         await input.save(file);
       }
       const finished = await writer.finish();
@@ -288,14 +293,17 @@ export async function writeRetainedFile(
     } else {
       await writer.append(Buffer.from(page.map((r) => `${r.line}\n`).join(''), 'utf8'));
     }
+    // Known to be the last page: its save closes the file too, and spares the archive a second one.
+    whole = input.pageSize !== undefined && page.length < input.pageSize;
+    if (whole && input.tail) await writer.append(input.tail());
     file = {
       ...file,
       rows: file.rows + page.length,
       after: { at: last.at, id: last.id },
       writer: await writer.checkpoint(),
+      ...(whole ? { ended: true as const } : {}),
     };
     await input.save(file);
-    whole = input.pageSize !== undefined && page.length < input.pageSize;
   }
 }
 
@@ -316,9 +324,18 @@ type ArchiveRow = {
 const ISO = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
 
+/** A deletion's file stands in the registry with other facts than the finished file has. */
+export class RetainedMismatchError extends Error {
+  constructor() {
+    super('retained: the registered file is not the finished one');
+    this.name = 'RetainedMismatchError';
+  }
+}
+
 /**
  * Registers a finished retained file in `platform.retained_archives` and answers the registered
- * row. A second call for a deletion's file finds the row and changes nothing; an archive's file has
+ * row. A second call for a deletion's file finds the row and changes nothing (`RetainedMismatchError`
+ * when it is of another content: the registry would vouch for a file that is not there); an archive's file has
  * the same key each time its month is copied (T11FS09), so its row takes the new copy's facts.
  * `finished` is the writer's answer; null reads the object back for its size and SHA-256.
  */
@@ -372,6 +389,13 @@ export async function registerRetainedFile(
         [file.key],
       );
   if (!row) throw new Error('retained: the registered file is missing');
+  if (
+    Number(row.rows) !== file.rows ||
+    Number(row.bytes) !== sum.bytes ||
+    row.sha256 !== sum.sha256
+  ) {
+    throw new RetainedMismatchError();
+  }
   return {
     id: row.id,
     key: row.object_key,

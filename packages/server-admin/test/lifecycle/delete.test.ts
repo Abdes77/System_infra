@@ -141,12 +141,12 @@ describe('the deletion operation', () => {
     });
     const op = await createOperation(a.tenantId, 'delete');
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 150 });
+    const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 300 });
     vi.mocked(console.error).mockRestore();
     expect(state).toBe('done');
     expect(stops).toEqual(['retain', 'documents', 'objects', 'purge', 'platform']);
     // Five throws and at least one budget stop.
-    expect(runs).toBeGreaterThan(5);
+    expect(runs).toBeGreaterThan(6);
     expect(expected.has(late)).toBe(true);
     expect(expected.has(twin)).toBe(true);
 

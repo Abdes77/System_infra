@@ -329,6 +329,8 @@ export interface RunToEndOptions {
   /** Called between two inline runs. */
   between?: (state: OperationState | null) => Promise<void> | void;
   maxRuns?: number;
+  /** The clock of each run instead of the one `step` moves. */
+  clock?: () => number;
   /** The start of the tick's time line; default the time now. */
   base?: Date;
   /** The database's time; default the database's own. */
@@ -354,10 +356,12 @@ export async function runToEnd(
     const step = options.step ?? 0;
     state = await runOperationInline(id, options.budgetMs ?? 60_000, {
       now: new Date(base + runs * 61_000),
-      clock: () => {
-        t += step;
-        return t;
-      },
+      clock:
+        options.clock ??
+        (() => {
+          t += step;
+          return t;
+        }),
       seams: {
         runners: { delete: options.runner },
         ...(options.databaseNow ? { databaseNow: options.databaseNow } : {}),
