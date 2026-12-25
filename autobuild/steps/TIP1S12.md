@@ -45,20 +45,27 @@ longest that fits (`number plate`, not also `plate`), and an entry that is anoth
 **What is cut before the search**: identifiers, strings, JSON keys and texts, SQL names and the file's own path, all in the same way: between a small and a capital letter, before the last
 capital of a run (`VINNumber`), at underscores; identifiers also at digits. So `'carPicker'` in a string and the key `"numberPlate"` in a catalog are found. **`tokens` knows only ASCII
 identifiers**: the check joins an identifier with the letters and digits (`\p{L}\p{N}_$`) that touch it in the source before it looks it up, so `båt` and `däck` as an identifier or in
-JSX text are found and `bilägare` and `småbil` pass there too.
+JSX text are found and `bilägare` and `småbil` pass there too. A run of capitals followed by one small `s` at the end of a word (`VINs`, `CARs`) is one word and not cut. SQL names and paths
+are cut at digits like identifiers (`car2`, `0300car.sql`), strings and JSON are not. Between the words of a phrase stand white space, hyphens or a cut, nothing else. Each text (after its
+escapes) and each path is brought to NFC before the search, so `båt` written with a combining ring is found; the line is that of the source.
+
+**Known limits, named in the header comment and in docs/DECISIONS.md**, because lib.mjs stays: `/\bcar\b/` is read as `bcar`; what follows `/[/*]/` or `//` inside a pattern or a JSX text is
+taken for a comment; a phrase in JSX text is not found, its single words are; `\x62` and `\u{62}` are not read; folders that `sourceFiles` skips (`build`, `dist`, `coverage` …) and files that
+are not UTF-8 are not read; `es` on every word also hits `cares` and `vines`, neither of which stands in the areas today.
 
 **Where it looks**, seven areas in one constant: `packages/*/src/**`, `apps/*/src/**`, `packages/*/locales/**` (the app's catalog is `packages/i18n/locales/en.json`, not under `src`),
 `packages/*/dictionaries/**`, `templates/**`, `packages/db/migrations/**`, `packages/db/online/**`. In them files `.ts .tsx .js .jsx .mjs .cjs .mts .cts` (through `tokens`: identifiers
-and strings, no comments), `.json` (keys and texts), `.sql` (names and texts without comments; `online` holds `.ts` files), and each file's own path. So
+and strings, no comments), `.json` (keys and texts), `.sql` (names and texts without comments; `online` holds `.ts` files), and the path of each of these files (a file of another kind is not read, its name neither). So
 feature keys, block types, tables, columns and constraints are covered without rules of their own. **Not read**: tests (`isTestPath`), `*.md`, `*.csv`, `docs/`, `autobuild/`;
 `packages/industry-packs/packs/` and `fixtures/`; `packages/industry-packs/src/icons.ts`; `packages/site/src/examples/` (invented companies); `packages/country-packs/packs/`; and, **a
 deviation from the spec with its reason in docs/DECISIONS.md**, `templates/crm/intake/fixtures/` (invented files of customers, the import's test data). Every exemption is one line in one
 constant with its reason; `industry-packs/packs/`, its `fixtures/` and `country-packs/packs/` lie outside the seven areas and need no line, the test only holds that they are not read. `@erp/ui` has no file of icon names yet: exempt nothing for it, TIP12 adds the line with the file. **An area that gives no file fails the check** (`no files in
-<area>`), for the repository and for any root that has a `pnpm-workspace.yaml`; a fixture has none and carries only what it needs. With `main` merged about 2,660 files are read.
+<area>`), for the repository and for any root that has a `pnpm-workspace.yaml`, and an exempt file does not fill its area; a fixture has none and carries only what it needs. With `main` merged about 2,660 files are read.
 
 **The allow file**: a list of `{ "file", "words": { "<word of the list>": <number of places> }, "reason" }`. A word covers its `s` and `es` forms; a place is one word on one line. **The
 number must be exact**: another number fails with `exception for <file>: <word>: <n> places, <m> found`, none found with `unused exception: <file>: <word>`; so an excuse never covers a new
-slip in the same file. A file twice, an entry without a reason or with a word that is not in the list fails. The planner's search of 25 December 2026 over `main` 0f415bde3 with this branch
+slip in the same file. A file twice, an entry without a reason, without words, with a word that is not in the list or with the longer form (`cars`, `vehicles`, `boats`) fails, and so does a number that is no
+whole number of at least 1; a file that is no JSON or no list fails with a message of the check, not with an error of node. The planner's search of 25 December 2026 over `main` 0f415bde3 with this branch
 (search again on your tree: counts move) found these 15 files, a number behind each word (the four files the spec names are in the rows `ai-evals`, `knowledge` and `pdf.ts`):
 
 | File | Words | Why it stays |
@@ -80,7 +87,7 @@ judges `ai-map-request.ts` itself**: whether its invented example may stay in an
 **Speed.** There are about 1,200,000 tokens but only 66,000 different ones: look up each different token text once (a `Map` from text to found words) and the line number only for a hit. The
 planner's trial over the merged tree took 1.3 s this way; without it an earlier one took 10.8 s. Aim at under 3 s for the repository; write it as `Check time:`. One message per word and
 line: `<file>:<line>: "<word>" (<identifier|text|name>)`; `name` is a hit in the file's own path and has line 0. When an exception's number is lower than what is found, all places of that
-word in that file are printed in this form too, beside the line `exception for …`. Then `finish('neutral-words', errors, '<n> files, <m> exceptions')`; TIP1S13 reads both forms. The words
+word in that file are printed in this form too, beside the line `exception for …`. Then `finish('neutral-words', errors, '<n> files, <m> exceptions')` (`m`: the entries, one for each file); TIP1S13 reads both forms. The words
 become one regular expression of our own list only; they are escaped.
 
 **Fixtures** (each a small tree with `expect.txt`): `identifier` (packages/records/src), `string`, `catalog` (packages/i18n/locales/en.json), `template` (templates/crm/objects), `table` (a
