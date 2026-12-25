@@ -579,6 +579,7 @@ describe('never in the way', () => {
       ['drip', dripping.renewal.event],
       ['each', chargeEvent(refund)],
     ];
+    const told: Record<string, string[]> = {};
     await Promise.all(
       cases.map(async ([kind, event]) => {
         const stripe = await clientOf(answers[kind] as Answer);
@@ -588,10 +589,14 @@ describe('never in the way', () => {
         const took = performance.now() - started;
         expect(took).toBeGreaterThan(4900);
         expect(took).toBeLessThan(5900);
-        // The two of one type share one report.
-        if (kind !== 'drip') expect(messages.join()).toContain('(STRIPE_TIMEOUT)');
+        told[kind] = messages;
       }),
     );
+    // The two of one type share one report, which goes out with whichever ends first.
+    expect([...(told.late ?? []), ...(told.drip ?? [])]).toEqual([
+      expect.stringContaining('(STRIPE_TIMEOUT)'),
+    ]);
+    expect(told.each).toEqual([expect.stringContaining('(STRIPE_TIMEOUT)')]);
     expect(await pastDueOf(slow.tenantId)).toBeNull();
     expect(await pastDueOf(dripping.tenantId)).toBeNull();
     expect(await stored(slow.renewal.id, dripping.renewal.id, renewal.id, refund.id)).toEqual([]);
