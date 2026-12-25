@@ -52,7 +52,7 @@ or staff, finds in the documents what was built and what is theirs to do.
   the test that the start of an import with such a column asks, or names it in what the person confirms. Both are for the open list of the pull request. Here, one test each in `packages/server/test/intake/settled.test.ts` (yours for this only):
   in both cases `plan.save` and `plan.get` name the column in `issues`. If they do not, that is a failure to report, as above.
 - ARCHITECTURE section 6k (the readers' own section): correct only the sentence on the server's numbers: what the server really passes, where the numbers stand, and why (docs/DECISIONS.md, "merge of main 6c663980e").
-- HUMAN_TODO and BUILD_REPORT say plainly: the import job's process needs about 1 GB of memory free; on a smaller worker lower the two variables of S10c to 500,000 cells and 100,000 rows. Say what was measured: the peak of the
+- HUMAN_TODO and BUILD_REPORT say plainly: the import job's process (the worker, and the client API too, whose cron runs the job while no worker is alive: review of S10c) needs about 1 GB of memory free; on a smaller worker lower the two variables of S10c to 500,000 cells and 100,000 rows. Say what was measured: the peak of the
   whole test process, not of a worker.
 - KPI_LOG: the rows of KIMP17 (S09a) and Staging (S06d) are there; one more row for KIMP17 as measured now. K1 to K7 are written by their commands.
 

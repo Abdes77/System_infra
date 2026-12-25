@@ -55,6 +55,10 @@ finding is repaired with a test that fails without the repair, and K1 and K2 are
     back: the owner condition of `ownProject` and of every query that carries it; the lock of a run; the refusals `run_active` and `version`; the check for `clean`; the file kind's refusal; the mark's check of the
     ledger; `settleRun`'s guards; the sweep's time limits; the stop after a restore. List each trial. A condition nothing holds gets a test.
 12. **A type a person may update but not read**: `targetsFor` offers it, and the store answers every such update as not found (S07). Decide what is right by docs/REQUIREMENTS.md, repair it, and give the matrix of part 40 that role.
+13. **What a person settled** (S08b, `plan_settled`): can a turn of the model change it, or a colleague see or write it; and `answered` (S10c): does any error of an `intake.*` call still carry a file's name or a cell.
+
+**Time** (25 December 2026): the account is cut off at about 06:30 UTC. Begin no whole `pnpm verify` after 05:15 UTC. If the time does not suffice for it, write everything else first and report `STATUS: BLOCKED` with what is missing, so that another session can go on
+from the files. Order of work: the trials on isolation, rights and the mark first, `pnpm kpi:k1` and `kpi:k2` before the whole run.
 
 A finding outside this track's code goes to `For the chain session:`, not into the code.
 
@@ -72,7 +76,7 @@ mark), S09b (settling), S10b (restore) and S11 (this review).
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0
 - `git diff --stat origin/main...HEAD -- docs/contracts ':(glob)packages/*/test/contract/**'` prints nothing (`git fetch origin main` first)
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
-- The report holds `Examined:` (the twelve points), `Findings:`, `K1:`, `K2:`, `For the chain session:`, `Verdict:` (approve, or what stands in the way) and
+- The report holds `Examined:` (the thirteen points), `Findings:`, `K1:`, `K2:`, `For the chain session:`, `Verdict:` (approve, or what stands in the way) and
   the `Verify:` line. `K1:` gives the seconds of `pnpm kpi:k1` too: it stood at 230.9 s and its suite may take 240 s. Over it: say so under
   `For the chain session:`; the limit is not touched and no case is dropped
 
