@@ -121,6 +121,12 @@ create table tenant.ads_account_requests (
   -- Set by whoever reads the list, decision clock.
   identity_signed_by uuid,
   identity_lease_until timestamptz,
+  -- When the customer last asked for a fresh look at our access: about the platform, not about one
+  -- Page, so a new round and another Page keep it. Set by the store of the identities, decision clock.
+  look_asked_at timestamptz,
+  -- When our access to this Page was last read whole, whatever the answer was. Set by the same store,
+  -- decision clock; an unreadable answer leaves it as it is.
+  identity_looked_at timestamptz,
   -- Set when staff end the task for the payment or for the extra step. Decision clock.
   billing_ready_at timestamptz,
   extra_ready_at timestamptz,
@@ -180,10 +186,13 @@ create table tenant.ads_account_requests (
     identity_state = 'none'
     and num_nonnulls(identity_proof, identity_asked_at, identity_none_at, identity_proved_from,
       identity_signed_from, identity_signed_at, identity_staff_at, identity_missing_at,
-      identity_signed_by, identity_lease_until) = 0)),
+      identity_signed_by, identity_lease_until, identity_looked_at) = 0)),
   constraint ads_account_requests_identity_signed_check check (
     (identity_signed_from is null) = (identity_signed_at is null)
-    and (identity_signed_from is null or identity_signed_from <= identity_signed_at))
+    and (identity_signed_from is null or identity_signed_from <= identity_signed_at)),
+  -- An endless instant would hold the next look back for ever, or call one fresh for ever.
+  constraint ads_account_requests_looks_finite
+    check (isfinite(look_asked_at) and isfinite(identity_looked_at))
 );
 -- What the job looks at next.
 create index ads_account_requests_next_idx
@@ -221,6 +230,10 @@ create table tenant.ads_balances (
   -- the staff procedure, cleared by the claim. Decision clock.
   back_asked_at timestamptz,
   back_asked_minor bigint,
+  -- The last reading of each of the newest days, from which a write-off follows: an array of
+  -- { day, askedAt, balanceMinor }, the day in the account's zone. Set with every reading, `askedAt`
+  -- from the decision clock when it was ASKED FOR. How many are kept, and in which order, is code.
+  readings jsonb not null default '[]',
   -- Since when the balance cannot be read, when staff said that they closed the account by hand,
   -- and when it was closed. Set by the reading, the staff procedure and the closing; decision clock.
   unreadable_since timestamptz,
@@ -235,7 +248,17 @@ create table tenant.ads_balances (
   constraint ads_balances_base_month_pattern check (base_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
   constraint ads_balances_base_dated check (base_minor is null or base_month is not null),
   constraint ads_balances_back_asked_check
-    check (back_asked_minor is null or (back_asked_minor > 0 and back_asked_at is not null))
+    check (back_asked_minor is null or (back_asked_minor > 0 and back_asked_at is not null)),
+  constraint ads_balances_readings_check
+    check (jsonb_typeof(readings) = 'array' and octet_length(readings::text) <= 4096),
+  -- Each entry is an object (strict: lax would look into an array for one), and has the three members
+  -- in their form (lax: a missing one is a wrong one). Further members are let through.
+  constraint ads_balances_readings_known check (
+    not jsonb_path_exists(readings, 'strict $[*].type() ? (@ != "object")', '{}', true)
+    and not jsonb_path_exists(readings, '$[*] ? (!(
+      @.day.type() == "string" && @.day like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+      && @.askedAt.type() == "string" && @.askedAt like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$"
+      && @.balanceMinor.type() == "number" && @.balanceMinor.floor() == @.balanceMinor))'))
 );
 select tenant_fn.protect('tenant.ads_balances');
 
@@ -249,12 +272,16 @@ create table tenant.ads_deposits (
   delta_minor bigint not null,
   -- TikTok's own amount, tax included; null until the entry was found in the list.
   moved_minor bigint,
+  -- TikTok's own amount without tax: what counts as put in. Set from the entry by the matching of the
+  -- list, together with `moved_minor` and `transaction_id`; null until then.
+  net_minor bigint,
   currency text not null,
   cause text not null,
   -- Set by the job, by the matching of the list and by staff who settle a doubt.
   state text not null,
   -- Set by the claim, before the call: the platform's key against repeats, the instant (decision
-  -- clock) and the balance read before.
+  -- clock) and the balance read before. For `outside` nothing was sent: there `sent_at` is the time
+  -- TikTok's entry carries, set with the row.
   request_id text,
   sent_at timestamptz,
   balance_minor bigint,
@@ -283,6 +310,12 @@ create table tenant.ads_deposits (
   primary key (tenant_id, id),
   constraint ads_deposits_delta_check check (delta_minor <> 0),
   constraint ads_deposits_moved_sign check (sign(moved_minor) = sign(delta_minor)),
+  -- A null `moved_minor` would let any amount pass the range.
+  constraint ads_deposits_net_found
+    check (net_minor is null or num_nulls(moved_minor, transaction_id) = 0),
+  constraint ads_deposits_net_range check (case
+    when delta_minor > 0 then net_minor between 1 and moved_minor
+    else net_minor between moved_minor and -1 end),
   constraint ads_deposits_currency_check check (currency ~ '^[A-Z]{3}$'),
   constraint ads_deposits_cause_check check (cause in ('top_up', 'lower', 'idle', 'stopped',
     'leaving', 'staff', 'outside', 'loss')),
@@ -302,6 +335,8 @@ create table tenant.ads_deposits (
     check (cause <> 'outside' or state in ('done', 'failed')),
   -- It is known again by its entry's id only: without it each read would write it anew.
   constraint ads_deposits_outside_entry check (cause <> 'outside' or transaction_id is not null),
+  -- Without the time of its entry no dated reading would count its money.
+  constraint ads_deposits_outside_dated check (cause <> 'outside' or sent_at is not null),
   constraint ads_deposits_transfer_check check (is_transfer or cause = 'outside'),
   constraint ads_deposits_failed_how_check check (failed_how in ('answer', 'silence', 'staff')),
   constraint ads_deposits_failed_check check ((state = 'failed') = (failed_how is not null)),

@@ -837,7 +837,7 @@ export interface PlatformApi {
    * or closed tenant.
    */
   ads_slot_take(
-    platform: string,
+    platform: ManagedAdsPlatform,
     tenantId: string,
     byHand: boolean,
     now: string,
@@ -848,7 +848,7 @@ export interface PlatformApi {
    * good), when the place has another account, or when the tenant has no place.
    */
   ads_slot_used(
-    platform: string,
+    platform: ManagedAdsPlatform,
     tenantId: string,
     externalId: string,
     parentExternalId: string | null,
@@ -861,7 +861,7 @@ export interface PlatformApi {
    * Only inserts: true for the row it made, now or earlier; false when any other slot has the id.
    */
   ads_slot_extra(
-    platform: string,
+    platform: ManagedAdsPlatform,
     externalId: string,
     parentExternalId: string | null,
     currency: string | null,
@@ -872,12 +872,12 @@ export interface PlatformApi {
    * Gives the tenant's place back: deleted when it never had an account, else `freed` and closed
    * from `now` on, its id blocked for good. Without a place nothing happens.
    */
-  ads_slot_free(platform: string, tenantId: string, now: string): Promise<void>;
+  ads_slot_free(platform: ManagedAdsPlatform, tenantId: string, now: string): Promise<void>;
   /**
    * How many wait for a place and still ask, or have held one for more than 24 hours without an
    * account. A number, never who.
    */
-  ads_slots_waiting(platform: string, now: string): Promise<number>;
+  ads_slots_waiting(platform: ManagedAdsPlatform, now: string): Promise<number>;
   /** One setting staff made for managed accounts; null when it is not set. No tenant's data. */
   ads_managed_setting(key: string): Promise<Json | null>;
   /**
@@ -888,7 +888,7 @@ export interface PlatformApi {
    * have tasks.
    */
   ads_task_put(
-    platform: string | null,
+    platform: ManagedAdsPlatform | null,
     tenantId: string | null,
     forWhom: AdsTaskFor,
     code: string,
@@ -901,7 +901,7 @@ export interface PlatformApi {
    * staff, null when it ended by itself. False, and nothing is written, when there is none.
    */
   ads_task_end(
-    platform: string | null,
+    platform: ManagedAdsPlatform | null,
     tenantId: string | null,
     code: string,
     how: AdsTaskAnswer | null,
@@ -914,31 +914,36 @@ export interface PlatformApi {
    * Those of at most 500 account ids that no slot of the platform has, each once, in no order
    * (track TADM, Q41.1202, Q41.1261). More ids, or an unknown platform, are refused.
    */
-  ads_unknown_accounts(platform: string, externalIds: string[]): Promise<string[]>;
+  ads_unknown_accounts(platform: ManagedAdsPlatform, externalIds: string[]): Promise<string[]>;
   /**
    * One page (at most 500 ids) of the daily look that began at `runAt`: stamps the slots of this
    * platform with these ids; one thought gone is there again, and the look at it goes on at once
    * when it had ended. A page of an older look than the one that missed the account does not bring
    * it back. Says nothing about ids no slot has.
    */
-  ads_look_note(platform: string, runAt: string, externalIds: string[]): Promise<void>;
+  ads_look_note(platform: ManagedAdsPlatform, runAt: string, externalIds: string[]): Promise<void>;
   /**
    * The end of a complete look, never of one that broke off: what it did not stamp is missing, and
    * an open account whose place is older than 48 hours is gone (a staff task `account_gone` of its
    * tenant, the account id as subject). The open task of one that is not gone any more ends.
    */
-  ads_look_end(platform: string, runAt: string): Promise<AdsLookEnd>;
+  ads_look_end(platform: ManagedAdsPlatform, runAt: string): Promise<AdsLookEnd>;
   /**
    * What the tenant's account needs in the platform's wallet for the next day, in minor units of the
    * wallet's currency, a safe integer; it replaces the last. Nothing happens for a tenant without an
    * account.
    */
-  ads_need_put(platform: string, tenantId: string, minor: number, now: string): Promise<void>;
+  ads_need_put(
+    platform: ManagedAdsPlatform,
+    tenantId: string,
+    minor: number,
+    now: string,
+  ): Promise<void>;
   /**
    * What all open accounts of the platform need together, in minor units, never above the largest
    * safe integer. A number, never whose.
    */
-  ads_need_sum(platform: string): Promise<number>;
+  ads_need_sum(platform: ManagedAdsPlatform): Promise<number>;
   /** Replaces TikTok's whole list of trades (setting `tiktokTradeList`), at most 256 KiB. */
   ads_trades_put(list: AdsTrade[], now: string): Promise<void>;
   /**
@@ -946,7 +951,7 @@ export interface PlatformApi {
    * (track TADM, Q41.1202, Q41.1253), leased to the caller for an hour; null when none is due. It
    * answers an account id the caller did not give, never a tenant and never an open account.
    */
-  ads_watch_next(platform: string, now: string): Promise<AdsWatch | null>;
+  ads_watch_next(platform: ManagedAdsPlatform, now: string): Promise<AdsWatch | null>;
   /** What the look at one account saw. Nothing happens for a slot that is not watched. */
   ads_watch_note(slotId: string, now: string, seen: AdsWatchSeen): Promise<void>;
   /**
@@ -955,7 +960,7 @@ export interface PlatformApi {
    * such account or it is closed already.
    */
   ads_slot_closed(
-    platform: string,
+    platform: ManagedAdsPlatform,
     tenantId: string,
     externalId: string,
     now: string,
@@ -966,6 +971,11 @@ export interface PlatformApi {
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+/**
+ * The platforms at which a customer can have an account below ours (track TADM): those the checks of
+ * migrations 4120 to 4126 know. Amazon has no managed way.
+ */
+export type ManagedAdsPlatform = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin';
 /** What `platform.ads_alarms` counts. */
 export type AdsAlarmCode = 'wrong_account';
 /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
@@ -1040,7 +1050,7 @@ export type AdsTaskAnswer = 'allow' | 'refuse' | 'again' | 'give_up';
 /** A task as its tenant sees it. */
 export interface AdsTask {
   code: string;
-  platform: string | null;
+  platform: ManagedAdsPlatform | null;
   params: Record<string, Json>;
 }
 /**
@@ -1098,7 +1108,7 @@ export interface AdsWatchSeen {
 /** A watched account as staff's alerts read it (`ads_closed_accounts`). */
 export interface AdsClosedAccount {
   slotId: string;
-  platform: string;
+  platform: ManagedAdsPlatform;
   externalId: string;
   /** Null: the tenant is deleted, was closed by force, or this was a second account. */
   tenantId: string | null;

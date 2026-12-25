@@ -2,6 +2,7 @@
 // lines (TADMS05b, autobuild/SPEC.md Q41.1202, Q41.1261, Q41.1262): platform migration 4123, its
 // functions called as erp_client in a scratch database of its own; every test starts with empty
 // tables. Time is `p_run_at` and `p_now`, given and moved; nothing sleeps.
+import { readFileSync } from 'node:fs';
 import type postgres from 'postgres';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { managedCase } from '../../server/test/advertising/managed/attacks/cases.ts';
@@ -99,6 +100,34 @@ const failure = (p: Promise<unknown>): Promise<string> =>
     (e: { code?: unknown }) => String(e.code ?? e),
   );
 
+/** A line as it was put in before it could have a fee, a reason or a version. */
+const line: Row = {
+  platform: 'google',
+  month: '2027-02',
+  external_id: '1111111111',
+  invoiced_minor: 0,
+  tax_minor: 0,
+  currency: 'EUR',
+  set_by: newId(),
+};
+const OPTIONAL = [
+  'tenant_id',
+  'account_id',
+  'surcharge_minor',
+  'counted_minor',
+  'ledger_minor',
+  'unexplained_minor',
+  'why',
+  'ok',
+  'compared_at',
+  'accepted_by',
+  'accepted_at',
+  'accepted_note',
+  'version',
+];
+const COMPARED: Row = { ok: false, compared_at: NOW };
+const ACCEPTED: Row = { accepted_by: newId(), accepted_at: NOW };
+
 describe('the table and the rights', () => {
   it('the six functions are definer with pg_temp last, granted by name; the invoice lines are closed to erp_client and open to erp_admin', async () => {
     const functions = await sql(
@@ -123,6 +152,21 @@ describe('the table and the rights', () => {
       });
     }
     const admin = db.connect('admin');
+    const columns = await sql(
+      `select column_name::text as name,
+              has_column_privilege('erp_client', 'platform.ads_invoice_lines', column_name::text,
+                'select, insert, update, references') as granted
+         from information_schema.columns
+        where table_schema = 'platform' and table_name = 'ads_invoice_lines' order by 1`,
+    );
+    expect(columns.map((c) => c.name)).toEqual(Object.keys(line).concat(OPTIONAL).sort());
+    // The role is refused at the schema already; a right on one column would only show here.
+    expect(columns.filter((c) => c.granted)).toEqual([]);
+    for (const { name } of columns) {
+      const text = `select ${name} from platform.ads_invoice_lines`;
+      expect(await failure(client.unsafe(text)), text).toBe('42501');
+      expect(await failure(admin.unsafe(text)), text).toBe('resolved');
+    }
     for (const text of [
       'select 1 from platform.ads_invoice_lines',
       `insert into platform.ads_invoice_lines (platform) values ('google')`,
@@ -140,15 +184,6 @@ describe('the table and the rights', () => {
     }
   });
 
-  const line: Row = {
-    platform: 'google',
-    month: '2027-02',
-    external_id: '1111111111',
-    invoiced_minor: 0,
-    tax_minor: 0,
-    currency: 'EUR',
-    set_by: newId(),
-  };
   it.each<[string, Row]>([
     ['ads_invoice_lines_platform_check', { platform: 'other' }],
     ['ads_invoice_lines_month_check', { month: '2027-13' }],
@@ -166,6 +201,27 @@ describe('the table and the rights', () => {
     ['ads_invoice_lines_compared_check', { ok: true }],
     ['ads_invoice_lines_compared_check', { compared_at: NOW }],
     ['ads_invoice_lines_compared_check', { ledger_minor: 5 }],
+    ['ads_invoice_lines_compared_check', { counted_minor: 0 }],
+    ['ads_invoice_lines_compared_check', { unexplained_minor: -1 }],
+    ['ads_invoice_lines_compared_check', { why: ['ledger'] }],
+    ['ads_invoice_lines_surcharge_check', { invoiced_minor: 105, surcharge_minor: -1 }],
+    ['ads_invoice_lines_surcharge_check', { invoiced_minor: 105, surcharge_minor: 106 }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more', 'Not a code'] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more less'] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: ['more\n'] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: [''] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: [null] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: [['more'], ['less']] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: [`m${'x'.repeat(40)}`] }],
+    ['ads_invoice_lines_why_check', { ...COMPARED, why: Array(21).fill('more') }],
+    ['ads_invoice_lines_accepted_check', { accepted_by: newId() }],
+    ['ads_invoice_lines_accepted_check', { accepted_at: NOW }],
+    ['ads_invoice_lines_accepted_check', { accepted_by: newId(), accepted_at: 'infinity' }],
+    ['ads_invoice_lines_accepted_check', { accepted_note: 'x' }],
+    ['ads_invoice_lines_accepted_check', { ...COMPARED, accepted_note: 'x' }],
+    ['ads_invoice_lines_accepted_note_length', { ...ACCEPTED, accepted_note: '' }],
+    ['ads_invoice_lines_accepted_note_length', { ...ACCEPTED, accepted_note: 'x'.repeat(501) }],
+    ['ads_invoice_lines_version_check', { version: 0 }],
   ])('%s refuses %j', async (constraint, row) => {
     await expect(insert('ads_invoice_lines', { ...line, ...row })).rejects.toMatchObject({
       code: CHECK,
@@ -192,6 +248,101 @@ describe('the table and the rights', () => {
     await expect(
       insert('ads_invoice_lines', { ...line, month: '2027-04', tenant_id: newId() }),
     ).rejects.toMatchObject({ code: '23503' });
+  });
+});
+
+describe('a line and its verdict', () => {
+  const read = async (month: string) => {
+    const [row] = await sql(
+      `select surcharge_minor, counted_minor, ledger_minor, unexplained_minor, why, accepted_by,
+              accepted_at, accepted_note, version from platform.ads_invoice_lines where month = $1`,
+      [month],
+    );
+    return { ...row, accepted_at: iso(row?.accepted_at ?? null) };
+  };
+
+  it('an old line has no fee, no verdict, nobody who accepted it, and version 1', async () => {
+    await insert('ads_invoice_lines', line);
+    expect(await read('2027-02')).toEqual({
+      surcharge_minor: null,
+      counted_minor: null,
+      ledger_minor: null,
+      unexplained_minor: null,
+      why: [],
+      accepted_by: null,
+      accepted_at: null,
+      accepted_note: null,
+      version: 1,
+    });
+  });
+
+  it('holds what was counted beside what was booked, the fee, the reasons and who accepted it', async () => {
+    const accepted_by = newId();
+    const verdict = {
+      surcharge_minor: 500,
+      counted_minor: 10_000,
+      ledger_minor: 9_000,
+      unexplained_minor: -300,
+      why: ['ledger', 'surcharge_unexpected', `m${'x'.repeat(39)}`],
+      accepted_by,
+      accepted_at: NOW,
+      accepted_note: 'é'.repeat(500),
+      version: 7,
+    };
+    await insert('ads_invoice_lines', { ...line, invoiced_minor: 10_500, ...COMPARED, ...verdict });
+    expect(await read('2027-02')).toEqual({
+      ...verdict,
+      surcharge_minor: '500',
+      counted_minor: '10000',
+      ledger_minor: '9000',
+      unexplained_minor: '-300',
+    });
+    const others: Row[] = [
+      // All of it is the fee; nothing could be compared, which is a verdict too.
+      {
+        month: '2027-03',
+        invoiced_minor: 5,
+        surcharge_minor: 5,
+        ...COMPARED,
+        why: ['not_counted'],
+      },
+      // Corrections of the platform or of ours below 0; as many reasons as there may be.
+      {
+        month: '2027-04',
+        ...COMPARED,
+        counted_minor: -5,
+        ledger_minor: -5,
+        why: Array(20).fill('a'),
+      },
+      // Put in and not compared yet: the fee is on the invoice, and a rate may be accepted at once.
+      { month: '2027-05', invoiced_minor: 5, surcharge_minor: 0, accepted_by, accepted_at: NOW },
+      { month: '2027-06', ok: true, compared_at: NOW, why: [] },
+    ];
+    for (const over of others) await insert('ads_invoice_lines', { ...line, ...over });
+  });
+});
+
+describe('the platforms with a managed way', () => {
+  it('are the five of the checks, and a wrong name does not compile (src/ads-platform.type-cases.ts)', async () => {
+    // Vitest does not check types: `pnpm typecheck` refuses the cases, and this looks that they stand.
+    const file = readFileSync(
+      new URL('../src/ads-platform.type-cases.ts', import.meta.url),
+      'utf8',
+    );
+    const named = [...file.matchAll(/^ {2}\| '(ads_[a-z_]+)'/gm)].map((m) => m[1]);
+    const taking = await sql(
+      `select p.proname::text as name from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'platform_api' and 'p_platform' = any(p.proargnames)
+          and p.proname ~ '^ads_(slot|slots|task|need|look|unknown|watch)_' order by 1`,
+    );
+    expect(named).toEqual(taking.map((f) => f.name));
+    expect(file.match(/^ *\/\/ @ts-expect-error/gm)).toHaveLength(3);
+    const [check] = await sql(
+      `select pg_get_constraintdef(oid) as def from pg_constraint
+        where conname = 'ads_invoice_lines_platform_check'`,
+    );
+    const five = [...String(check?.def).matchAll(/'([a-z]+)'/g)].map((m) => `'${m[1]}'`).join(', ');
+    expect(file).toContain(`= [${five}]`);
   });
 });
 

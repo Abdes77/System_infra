@@ -10,7 +10,9 @@
 -- look, the same for all its pages and its end; `p_now`), never by the database.
 
 -- What a platform charged us for one account in one month, put in by staff, and how it compares with
--- what we booked.
+-- what the platform's own figures say and with what we booked. Media, fee and tax are three parts that
+-- nobody adds up. The rules of the comparison are code; the checks only refuse a line that
+-- contradicts itself. Every instant is of the decision clock.
 create table platform.ads_invoice_lines (
   platform text not null,
   month text not null,
@@ -18,17 +20,38 @@ create table platform.ads_invoice_lines (
   -- The tenant that had the account, and its row there; null when the slot names no tenant.
   tenant_id uuid references platform.tenants (id),
   account_id uuid,
+  -- As the invoice has them: before tax and with the fee; the country fee it names, null when it
+  -- names none; the tax. Set by staff with the line.
   invoiced_minor bigint not null,
+  surcharge_minor bigint,
   tax_minor bigint not null,
   currency text not null,
+  -- What the platform's figures say was spent in that month, without fee and tax. Null when there is
+  -- nothing to compare with. A sum of the platform's, so its sign is not ours to refuse. Set by the
+  -- comparison, as everything down to `compared_at`.
+  counted_minor bigint,
   -- Our booked spending of that month: a sum that corrections may bring below 0. Null when there is
   -- nothing to compare with.
   ledger_minor bigint,
+  -- The largest difference that no expected fee explains, with its sign; null while it cannot be told.
+  unexplained_minor bigint,
+  -- Every difference that was found, as codes. The list of codes is code; here only their form is
+  -- checked.
+  why text[] not null default '{}',
   -- Null, both, until the line was compared.
   ok boolean,
   compared_at timestamptz,
-  -- The staff user.
+  -- The staff user who put the line in.
   set_by uuid not null,
+  -- The staff user who accepted the tax rate of this line as it stands, and when; null, both: nobody.
+  -- Set by the procedure of staff, decision clock.
+  accepted_by uuid,
+  accepted_at timestamptz,
+  -- What that staff user wrote with it; null: nothing. Set and cleared with the two above, by the same
+  -- procedure. Free text of staff: it never leaves the staff side, nor goes into an audit row.
+  accepted_note text,
+  -- Raised by one with each writing of the line, so that of two staff one is told. Set by the writer.
+  version int not null default 1,
   primary key (platform, month, external_id),
   constraint ads_invoice_lines_platform_check
     check (platform in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin')),
@@ -36,10 +59,23 @@ create table platform.ads_invoice_lines (
   constraint ads_invoice_lines_external_id_check check (external_id ~ '^[!-~]{1,100}$'),
   constraint ads_invoice_lines_account_check check (account_id is null or tenant_id is not null),
   constraint ads_invoice_lines_invoiced_minor_check check (invoiced_minor >= 0),
+  -- The fee is a part of what was invoiced.
+  constraint ads_invoice_lines_surcharge_check
+    check (surcharge_minor between 0 and invoiced_minor),
   constraint ads_invoice_lines_tax_minor_check check (tax_minor >= 0),
   constraint ads_invoice_lines_currency_check check (currency ~ '^[A-Z]{3}$'),
   constraint ads_invoice_lines_compared_check check ((ok is null) = (compared_at is null)
-    and (ledger_minor is null or compared_at is not null))
+    and (compared_at is not null
+      or (num_nonnulls(counted_minor, ledger_minor, unexplained_minor) = 0 and why = '{}'))),
+  -- Strict: lax would look into an array of arrays.
+  constraint ads_invoice_lines_why_check check (cardinality(why) <= 20
+    and not jsonb_path_exists(to_jsonb(why),
+      'strict $[*] ? (!(@.type() == "string" && @ like_regex "^[a-z][a-z0-9_]{0,39}$"))')),
+  constraint ads_invoice_lines_accepted_check check ((accepted_by is null) = (accepted_at is null)
+    and isfinite(accepted_at) and (accepted_note is null or accepted_by is not null)),
+  constraint ads_invoice_lines_accepted_note_length
+    check (char_length(accepted_note) between 1 and 500),
+  constraint ads_invoice_lines_version_check check (version >= 1)
 );
 create index ads_invoice_lines_tenant_idx on platform.ads_invoice_lines (tenant_id);
 

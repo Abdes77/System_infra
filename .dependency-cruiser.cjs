@@ -211,6 +211,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads'),
     T('ads-text'),
     T('experiments'),
     T('site'),

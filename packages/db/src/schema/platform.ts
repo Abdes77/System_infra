@@ -944,8 +944,8 @@ export const adsTasks = platformSchema.table(
 );
 
 /**
- * What a platform charged us per account and month, put in by staff, and how it compares with our
- * ledger (track TADM, migration 4123, Q41.1262); erp_client has no right on it.
+ * What a platform charged us per account and month, put in by staff, and how it compares with the
+ * platform's figures and our ledger (track TADM, migration 4123, Q41.1262); erp_client has no right on it.
  */
 export const adsInvoiceLines = platformSchema.table(
   'ads_invoice_lines',
@@ -956,12 +956,20 @@ export const adsInvoiceLines = platformSchema.table(
     tenantId: uuid('tenant_id').references(() => tenants.id),
     accountId: uuid('account_id'),
     invoicedMinor: bigint('invoiced_minor', { mode: 'number' }).notNull(),
+    surchargeMinor: bigint('surcharge_minor', { mode: 'number' }),
     taxMinor: bigint('tax_minor', { mode: 'number' }).notNull(),
     currency: text('currency').notNull(),
+    countedMinor: bigint('counted_minor', { mode: 'number' }),
     ledgerMinor: bigint('ledger_minor', { mode: 'number' }),
+    unexplainedMinor: bigint('unexplained_minor', { mode: 'number' }),
+    why: text('why').array().notNull().default([]),
     ok: boolean('ok'),
     comparedAt: at('compared_at'),
     setBy: uuid('set_by').notNull(),
+    acceptedBy: uuid('accepted_by'),
+    acceptedAt: at('accepted_at'),
+    acceptedNote: text('accepted_note'),
+    version: integer('version').notNull().default(1),
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.month, t.externalId] }),
@@ -976,12 +984,29 @@ export const adsInvoiceLines = platformSchema.table(
       sql`${t.accountId} is null or ${t.tenantId} is not null`,
     ),
     check('ads_invoice_lines_invoiced_minor_check', sql`${t.invoicedMinor} >= 0`),
+    check(
+      'ads_invoice_lines_surcharge_check',
+      sql`${t.surchargeMinor} between 0 and ${t.invoicedMinor}`,
+    ),
     check('ads_invoice_lines_tax_minor_check', sql`${t.taxMinor} >= 0`),
     check('ads_invoice_lines_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check(
       'ads_invoice_lines_compared_check',
-      sql`(${t.ok} is null) = (${t.comparedAt} is null) and (${t.ledgerMinor} is null or ${t.comparedAt} is not null)`,
+      sql`(${t.ok} is null) = (${t.comparedAt} is null) and (${t.comparedAt} is not null or (num_nonnulls(${t.countedMinor}, ${t.ledgerMinor}, ${t.unexplainedMinor}) = 0 and ${t.why} = '{}'))`,
     ),
+    check(
+      'ads_invoice_lines_why_check',
+      sql`cardinality(${t.why}) <= 20 and not jsonb_path_exists(to_jsonb(${t.why}), 'strict $[*] ? (!(@.type() == "string" && @ like_regex "^[a-z][a-z0-9_]{0,39}$"))')`,
+    ),
+    check(
+      'ads_invoice_lines_accepted_check',
+      sql`(${t.acceptedBy} is null) = (${t.acceptedAt} is null) and isfinite(${t.acceptedAt}) and (${t.acceptedNote} is null or ${t.acceptedBy} is not null)`,
+    ),
+    check(
+      'ads_invoice_lines_accepted_note_length',
+      sql`char_length(${t.acceptedNote}) between 1 and 500`,
+    ),
+    check('ads_invoice_lines_version_check', sql`${t.version} >= 1`),
     index('ads_invoice_lines_tenant_idx').on(t.tenantId),
   ],
 );

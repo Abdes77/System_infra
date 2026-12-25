@@ -72,10 +72,19 @@ const full = { text: 'x'.repeat(16_384 - 12) };
 const SENT = { request_id: '123456789', sent_at: T, balance_minor: 0 };
 /** Done and sent by us; an entry of the list that is none of ours; what staff wrote off. */
 const DONE = { ...SENT, state: 'done', ended_at: T };
-const OUTSIDE = { cause: 'outside', state: 'done', ended_at: T, transaction_id: '1' };
+const OUTSIDE = { cause: 'outside', state: 'done', sent_at: T, ended_at: T, transaction_id: '1' };
+/** Done, with the amounts of its entry: 59.50 went, of which 50.00 arrived. */
+const FOUND = { ...DONE, transaction_id: '7', moved_minor: 5950 };
 const LOSS = { cause: 'loss', state: 'done', ended_at: T };
 const FAILED = { state: 'failed', ended_at: T, failed_how: 'answer' };
 const PAGE = { identity_id: '1001' };
+const READING = { day: '2027-03-01', askedAt: '2027-03-01T04:00:00.000Z', balanceMinor: -5 };
+/** `n` readings in the longest form the code writes. */
+const readings = (n: number) => Array(n).fill({ ...READING, balanceMinor: -9007199254740991 });
+/** An array whose text has this many bytes. */
+const readingsOf = (bytes: number) => [
+  { ...READING, x: 'x'.repeat(bytes - JSON.stringify([{ ...READING, x: '' }]).length - 7) },
+];
 
 type Case = [constraint: string, over: JsonObject];
 const BAD: Record<Table, Case[]> = {
@@ -155,12 +164,23 @@ const BAD: Record<Table, Case[]> = {
     ['identity_absent', { identity_proof: 'staff' }],
     ['identity_absent', { identity_signed_by: newId() }],
     ['identity_absent', { identity_signed_from: T, identity_signed_at: T }],
-    ...['proved_from', 'staff_at', 'missing_at', 'none_at', 'asked_at', 'lease_until'].map(
-      (column): Case => ['identity_absent', { [`identity_${column}`]: T }],
-    ),
+    ...[
+      'proved_from',
+      'staff_at',
+      'missing_at',
+      'none_at',
+      'asked_at',
+      'lease_until',
+      'looked_at',
+    ].map((column): Case => ['identity_absent', { [`identity_${column}`]: T }]),
     ['identity_signed_check', { ...PAGE, identity_signed_from: T }],
     ['identity_signed_check', { ...PAGE, identity_signed_at: T }],
     ['identity_signed_check', { ...PAGE, identity_signed_from: LATER, identity_signed_at: T }],
+    ...['infinity', '-infinity'].flatMap((at): Case[] => [
+      ['looks_finite', { look_asked_at: at }],
+      ['looks_finite', { ...PAGE, identity_looked_at: at }],
+      ['looks_finite', { ...PAGE, look_asked_at: T, identity_looked_at: at }],
+    ]),
   ].map(([name, over]) => [`ads_account_requests_${String(name)}`, over as JsonObject]),
   ads_balances: [
     ['ads_balances_balance_dated', { balance_minor: 1 }],
@@ -172,12 +192,54 @@ const BAD: Record<Table, Case[]> = {
     ['ads_balances_base_dated', { base_minor: 1 }],
     ['ads_balances_back_asked_check', { back_asked_minor: 5 }],
     ['ads_balances_back_asked_check', { back_asked_minor: 0, back_asked_at: T }],
+    ...[{}, READING, 'x', 7, readingsOf(4097)].map(
+      (value): Case => ['ads_balances_readings_check', { readings: value }],
+    ),
+    ...[
+      null,
+      1,
+      'x',
+      {},
+      [READING],
+      { ...READING, day: undefined },
+      { ...READING, day: null },
+      { ...READING, day: 20270301 },
+      { ...READING, day: '2027-3-1' },
+      { ...READING, day: '2027-03-01\n' },
+      { ...READING, day: ['2027-03-01'] },
+      { ...READING, askedAt: undefined },
+      { ...READING, askedAt: 0 },
+      { ...READING, askedAt: '2027-03-01' },
+      { ...READING, askedAt: '2027-03-01T04:00:00+01:00' },
+      { ...READING, balanceMinor: undefined },
+      { ...READING, balanceMinor: null },
+      { ...READING, balanceMinor: '5' },
+      { ...READING, balanceMinor: 0.5 },
+    ].map(
+      (wrong): Case => [
+        'ads_balances_readings_known',
+        { readings: [READING, wrong] as unknown as JsonObject[] },
+      ],
+    ),
   ],
   ads_deposits: [
     ['delta_check', { ...OUTSIDE, delta_minor: 0 }],
     ['moved_sign', { moved_minor: -5000 }],
     ['moved_sign', { moved_minor: 0 }],
     ['moved_sign', { cause: 'lower', delta_minor: -5, moved_minor: 5 }],
+    // Without tax there is an amount only with its entry.
+    ['net_found', { ...FOUND, net_minor: 5000, moved_minor: null }],
+    ['net_found', { ...FOUND, net_minor: 5000, transaction_id: null }],
+    ['net_found', { net_minor: 5000 }],
+    ['net_range', { ...FOUND, net_minor: 5951 }],
+    ['net_range', { ...FOUND, net_minor: 0 }],
+    ['net_range', { ...FOUND, net_minor: -5000 }],
+    ...[-5951, 0, 5000].map(
+      (net_minor): Case => [
+        'net_range',
+        { ...FOUND, cause: 'lower', delta_minor: -5950, moved_minor: -5950, net_minor },
+      ],
+    ),
     ['currency_check', { currency: 'eur' }],
     ['currency_check', { currency: 'EURO' }],
     ['cause_check', { cause: 'gift' }],
@@ -202,7 +264,9 @@ const BAD: Record<Table, Case[]> = {
     ['loss_done', { ...FAILED, cause: 'loss' }],
     ['outside_ended', { ...OUTSIDE, state: 'ready', ended_at: null }],
     ['outside_entry', { ...OUTSIDE, transaction_id: null }],
-    ['outside_entry', { ...FAILED, cause: 'outside', failed_how: 'staff' }],
+    ['outside_entry', { ...FAILED, cause: 'outside', sent_at: T, failed_how: 'staff' }],
+    ['outside_dated', { ...OUTSIDE, sent_at: null }],
+    ['outside_dated', { ...OUTSIDE, ...FAILED, sent_at: null, failed_how: 'staff' }],
     ['transfer_check', { ...DONE, is_transfer: false }],
     ['failed_how_check', { ...FAILED, failed_how: 'guess' }],
     ['failed_check', { ...FAILED, failed_how: null }],
@@ -253,6 +317,8 @@ const GOOD: Record<Table, JsonObject[]> = {
     { made_how: 'hand', parent_external_id: '2', hold: true },
     // The Page went: when it went may stand alone.
     { identity_changed_at: T },
+    // So may the customer's wish for a look, which is not about one Page.
+    { look_asked_at: T },
     // A Page that was only named, and one with every column.
     { ...PAGE, identity_proof: 'signed_in', identity_changed_at: T },
     {
@@ -268,10 +334,16 @@ const GOOD: Record<Table, JsonObject[]> = {
       identity_asked_at: T,
       identity_signed_by: newId(),
       identity_lease_until: LATER,
+      look_asked_at: LATER,
+      identity_looked_at: T,
     },
   ],
   ads_balances: [
     {},
+    // The newest 21 days, and as many bytes as there may be.
+    { readings: readings(21) },
+    { readings: readingsOf(4096) },
+    { readings: [{ ...READING, askedAt: '2027-03-01T04:00:00Z', balanceMinor: 0 }] },
     { balance_minor: -5, balance_read_at: T, seen_minor: 0, out_minor: -1 },
     { min_in_minor: 0, max_back_minor: 0, base_month: '2027-12', base_minor: -1 },
     // The first reading of all: a month without a base. Staff asked for all of it back.
@@ -285,7 +357,17 @@ const GOOD: Record<Table, JsonObject[]> = {
       moved_minor: -6,
     })),
     ...['sending', 'unknown'].map((state) => ({ ...SENT, state })),
-    { ...DONE, moved_minor: 5950, transaction_id: '7', note: 'x'.repeat(500) },
+    { ...FOUND, note: 'x'.repeat(500) },
+    // With tax on top of it, out of it, and without tax, in and back.
+    ...[5000, 4202, 5950, 1].map((net_minor) => ({ ...FOUND, net_minor })),
+    ...[-5000, -5950, -1].map((net_minor) => ({
+      ...FOUND,
+      cause: 'lower',
+      delta_minor: -5000,
+      moved_minor: -5950,
+      net_minor,
+    })),
+    { ...OUTSIDE, delta_minor: -5, moved_minor: -6, net_minor: -5, is_transfer: false },
     ...['answer', 'silence', 'staff'].map((failed_how) => ({
       ...SENT,
       ...FAILED,
@@ -366,6 +448,8 @@ describe('the shape of 4120', () => {
         identity_lease_until: at,
         close_tried_since: at,
         close_sent_at: at,
+        look_asked_at: at,
+        identity_looked_at: at,
         // Q41.1234
         identity_proved_from: at,
         identity_signed_from: at,
@@ -382,6 +466,7 @@ describe('the shape of 4120', () => {
         paused_seconds: 'integer',
         is_transfer: 'boolean',
         note: 'text',
+        net_minor: 'bigint',
       },
       ads_balances: {
         min_in_minor: 'bigint',
@@ -393,6 +478,7 @@ describe('the shape of 4120', () => {
         unreadable_since: at,
         closed_by_hand_at: at,
         closed_at: at,
+        readings: 'jsonb',
       },
     };
     for (const { id, target } of tenantDatabases()) {
@@ -486,6 +572,41 @@ describe('one tenant and another', () => {
         const own = { ...row, tenant_id: b };
         expect(await inTenant('client', target, b, (c) => put(c, table, own)), id).toBe('ok');
       });
+    }
+  });
+
+  it('the newer columns: a tenant reads them in its own rows only, and an older form of a row has their defaults', async () => {
+    const iso = (at: string) => new Date(at).toISOString();
+    /** Table; what a row is given; what is read of it, and of a row that was given nothing. */
+    const newer: [Table, JsonObject, JsonObject, JsonObject][] = [
+      [
+        REQUESTS,
+        { ...PAGE, platform: 'meta', look_asked_at: T, identity_looked_at: LATER },
+        { look_asked_at: iso(T), identity_looked_at: iso(LATER) },
+        { look_asked_at: null, identity_looked_at: null },
+      ],
+      [BALANCES, { readings: [READING] }, { readings: [READING] }, { readings: [] }],
+      [DEPOSITS, { ...FOUND, net_minor: 5000 }, { net_minor: '5000' }, { net_minor: null }],
+    ];
+    for (const { id, target } of tenantDatabases()) {
+      for (const [table, given, filled, empty] of newer) {
+        await withTenant(target, async (a) => {
+          const seen = (tenant: string) =>
+            inTenant('client', target, tenant, async (c) => {
+              const rows = await c.query(
+                `select ${Object.keys(empty).join(', ')} from tenant.${table} order by created_at`,
+              );
+              return JSON.parse(JSON.stringify(rows));
+            });
+          for (const over of [{}, given]) {
+            const row = rowOf(table, a, over);
+            const wrote = await inTenant('client', target, a, (c) => put(c, table, row), true);
+            expect(wrote, `${id}: ${table}`).toBe('ok');
+          }
+          expect(await seen(a), `${id}: ${table}`).toEqual([empty, filled]);
+          expect(await seen(newTenantId()), `${id}: ${table}`).toEqual([]);
+        });
+      }
     }
   });
 

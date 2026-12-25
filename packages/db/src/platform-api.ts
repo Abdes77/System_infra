@@ -33,6 +33,7 @@ import type {
   Json,
   JsonObject,
   ListedDomain,
+  ManagedAdsPlatform,
   OAuthState,
   PlatformApi,
   PlatformErrorCode,
@@ -1168,7 +1169,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const found = await rows('select * from platform_api.ads_tasks_of($1::uuid)', [tenantId]);
       return found.map((r) => ({
         code: r.code as string,
-        platform: r.platform as string | null,
+        platform: r.platform as AdsTask['platform'],
         params: r.params as AdsTask['params'],
       }));
     },
@@ -1262,7 +1263,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const found = await rows('select * from platform_api.ads_closed_accounts()');
       return found.map((r) => ({
         slotId: r.slot_id as string,
-        platform: r.platform as string,
+        platform: r.platform as ManagedAdsPlatform,
         externalId: r.external_id as string,
         tenantId: r.tenant_id as string | null,
         currency: r.currency as string | null,

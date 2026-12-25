@@ -8,8 +8,8 @@ type Owner = 'advertiser' | 'bc' | 'library';
 /** Host and prefix as `request.ts` writes them; what follows is TikTok's path, then the query. */
 const URL_FORM =
   /^https:\/\/business-api\.tiktok\.com\/open_api\/v1\.3((?:\/[a-z0-9_]+)+\/)(?:\?(.*))?$/;
-/** The two paths that name no account. */
-const NO_ACCOUNT = ['/bc/get/', '/event/track/'];
+/** The three paths that name no account. */
+const NO_ACCOUNT = ['/bc/get/', '/bc/industry/get/', '/event/track/'];
 const FIELD_NAME = /^[a-z][a-z0-9_]*$/;
 
 /**
@@ -25,7 +25,7 @@ function ownerOf(key: string): Owner | undefined {
 }
 
 /**
- * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the two
+ * The Business Center for `/bc/*` and the balance list, else the advertiser; null for the three
  * paths that name no account. A transfer also names the account that gets the money, and other
  * paths of `/bc/` the account they change: the answer is the Business Center. TikTok names no
  * account in a header. Throws a `TypeError` for every request that names two, none where one

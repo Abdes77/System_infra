@@ -1,0 +1,32 @@
+{
+ "step": "TADMS05d",
+ "at": "2026-12-25T10:16:25.934Z",
+ "exit": 0,
+ "seconds": 2975,
+ "files": 2552,
+ "tests": 111941,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "93519e136c2b98abeddbe50f4628ade4dd59c3c08b7c053b16630a75bfc3a1f4",
+ "code": {
+  ".dependency-cruiser.cjs": "927bef2252f3eb527730735211267b3592bf8cba1a7e2b5a9cbe1d0e9633ce60",
+  "packages/ads-wire-tiktok/src/account-of.ts": "3a2f6e277a2db81409bc08e202a77e9a91f7e2e68764b7fc679e6f8c7606f150",
+  "packages/ads-wire-tiktok/test/account-of.test.ts": "541bd4a539c7d7d20950d2c2ea507c9e7b320d119652b573b789441d53e85679",
+  "packages/ads-wire-tiktok/test/transactions.test.ts": "cc9c6723811b89b2dd81b15f8c38bb347cd8b5876d3e21e8f96bac857b578e2a",
+  "packages/db/migrations/platform/4123_ads_daily_look.sql": "083a775bacfbc4c6c5632863f49b45c94ed623ae8aaa262efef2c7ebe7387458",
+  "packages/db/migrations/tenant/4120_ads_managed.sql": "fc79a3681114bd272faf2090190d4fb8657b95da74752a12591d0223e031ba0d",
+  "packages/db/src/ads-platform.type-cases.ts": "d6ffc7cfbfc16c7a34e3177a10591bd47f61cc09b400c1c1e0f963025edce307",
+  "packages/db/src/contract.ts": "7faef37b537e0dac60ae37cd9535d8a5dca69f6cdf17c6d1eed3c35ede496f5c",
+  "packages/db/src/platform-api.ts": "3323d1df7c571ca0a39798105d32962a639b547f4b173cc150a9e5887c2cfe64",
+  "packages/db/src/schema/platform.ts": "e40f1e611a2cafbd62a6684c566d4a95f07a8f4ad91a31ec308ab069eb7bb34b",
+  "packages/db/src/schema/tenant.ts": "773e0609daa27c8f123fc83159c5effdd31d0b597adb4b3ac767dd095e4ef00e",
+  "packages/db/test/ads-daily-look.test.ts": "b48e1119c4b56914e29b500e7e3a87cec888d3b614d27c111af994ac2c674cb6",
+  "packages/db/test/ads-managed-tables.test.ts": "f4fd616e073f923b49fd85db8033f327af443a8ba2d0d4be282cf5749252888c",
+  "packages/server/package.json": "163a41ff7e9b8940729206121d8e8d11caaeab3915488566ff1799bfc3151612",
+  "packages/server/src/advertising/managed/request.ts": "7c30911129e37dba41787cfa6f57fc00e460b2fc8666dcd7a7fe267e571187bc",
+  "packages/server/test/advertising/managed/request.test.ts": "82264ced3d441a944d922f401b809037b3c155e277fbb2517c2112a1815c4bdc",
+  "packages/server/test/advertising/transport/managed.test.ts": "f7c29b43a2760c7092534a36aca25812b1b07773463aa90b76e57463e3a998a0",
+  "packages/server/test/isolation/world.ts": "e68316b4340888501954b3c8f6ddec4f112c8f7c8ddb13b18b74106d14a47854",
+  "pnpm-lock.yaml": "f70ae7e23b68a0081237d2d12cec2f509bc6a251b75bb78a984afe8288fe8881"
+ }
+}

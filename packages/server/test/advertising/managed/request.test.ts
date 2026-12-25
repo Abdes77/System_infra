@@ -1,6 +1,7 @@
 // The states of a request (Q41.1220; TADM contract section 6, points 17 and 18): the spec's table
 // row by row and every pair that is not in it, one winner of two workers, what counts as sent, who
 // is barred and how that ends, and a new round on a row in which every column is filled.
+import { CAPABILITIES } from '@erp/ads';
 import { commitChange, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -23,6 +24,7 @@ import {
   requestChange,
   wantRequest,
 } from '../../../src/advertising/managed/request.ts';
+import { MANAGED_PLATFORMS } from '../../../src/advertising/managed/rules.ts';
 import { managedCase } from './attacks/cases.ts';
 import {
   actor,
@@ -125,6 +127,12 @@ async function refusedWith(row: RawRequest, input: MoveInput): Promise<unknown> 
   expect(await t.audit()).toEqual([]);
   return code;
 }
+
+// Holds the dependency until code of managed/ uses it; TADMS06b moves it into rules.test.ts.
+it('the kernel of advertising can be imported here, and has a managed way at our five platforms', () => {
+  const possible = Object.values(CAPABILITIES).filter((c) => c.managed.possible);
+  expect(possible.map((c) => c.platform).sort()).toEqual([...MANAGED_PLATFORMS].sort());
+});
 
 describe('the table', () => {
   it.each(PAIRS)('%s to %s: one row, one audit entry, one event', async (from, to) => {
@@ -572,6 +580,8 @@ describe('a new round', () => {
     identity_changed_at: BEFORE,
     identity_signed_by: newId(),
     identity_lease_until: BEFORE,
+    look_asked_at: BEFORE,
+    identity_looked_at: BEFORE,
     billing_ready_at: BEFORE,
     extra_ready_at: BEFORE,
     first_read_at: BEFORE,
@@ -626,6 +636,8 @@ describe('a new round', () => {
     identity_changed_at: NOW,
     identity_signed_by: null,
     identity_lease_until: null,
+    look_asked_at: KEPT,
+    identity_looked_at: null,
     billing_ready_at: null,
     extra_ready_at: null,
     first_read_at: null,
@@ -668,6 +680,11 @@ describe('a new round', () => {
     expect(moved?.after).toEqual(
       Object.fromEntries(Object.entries(now).map(([c, v]) => [camel(c), v])),
     );
+  });
+
+  it('keeps when the customer asked for a look, and forgets when the old Page was looked at', async () => {
+    const t = await withRequest(FULL);
+    expect((await begin(t))?.after).toMatchObject({ lookAskedAt: BEFORE, identityLookedAt: null });
   });
 
   it('starts its attempts with no counted pause', async () => {

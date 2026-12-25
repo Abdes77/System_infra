@@ -82,6 +82,7 @@ describe('the account of a request', () => {
       CENTER,
     ],
     ['none for the list of Business Centers', get('/bc/get/', { page: 1 }), null],
+    ['none for the list of trades', get('/bc/industry/get/', { lang: 'en' }), null],
     [
       'none for events, which name an event set',
       post('/event/track/', { event_source: 'crm', event_source_id: '7200000000000000001' }),
@@ -307,6 +308,16 @@ describe('a tampered request', () => {
       'a form library',
     ],
     ['an account on /bc/get/', get('/bc/get/', { bc_id: CENTER }), 'where none belongs'],
+    [
+      'a Business Center on /bc/industry/get/',
+      get('/bc/industry/get/', { lang: 'en', bc_id: CENTER }),
+      'where none belongs',
+    ],
+    [
+      'an account on /bc/industry/get/',
+      get('/bc/industry/get/', { lang: 'en', advertiser_id: OURS }),
+      'where none belongs',
+    ],
     [
       'an account on /event/track/',
       post('/event/track/', { event_source: 'crm', data: [{ advertiser_id: OTHER }] }),

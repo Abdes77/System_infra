@@ -1168,12 +1168,16 @@ async function buildTenant(
         `k1-task-${seeded.tenantId}`,
       ],
     );
-    // The line of Google's invoice about its account (TADMS05b), old enough to be nobody's month.
+    // The line of Google's invoice about its account (TADMS05b), old enough to be nobody's month,
+    // compared and accepted, the sentinel in the note of staff (TADMS05d).
     await c.query(
       `insert into platform.ads_invoice_lines
-         (platform, month, external_id, tenant_id, invoiced_minor, tax_minor, currency, set_by)
-       values ('google', '2020-01', $1, $2::uuid, 100, 20, 'EUR', $3::uuid)`,
-      [`k1-slot-${seeded.tenantId}`, seeded.tenantId, newId()],
+         (platform, month, external_id, tenant_id, invoiced_minor, surcharge_minor, tax_minor,
+          currency, counted_minor, ledger_minor, unexplained_minor, why, ok, compared_at, set_by,
+          accepted_by, accepted_at, accepted_note, version)
+       values ('google', '2020-01', $1, $2::uuid, 100, 5, 20, 'EUR', 90, 80, 5, '{ledger,more}',
+               false, now(), $3::uuid, $3::uuid, now(), $4, 2)`,
+      [`k1-slot-${seeded.tenantId}`, seeded.tenantId, newId(), `${sentinel} note`],
     );
     // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
     // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's

@@ -278,13 +278,9 @@ describe('the requests', () => {
     expect(targetOf(built)).toBe(target);
     expect(EXTRA_NOTES[name]?.page).toBe(`${DOCS}${page}`);
     expect(operation.effect).toBe(name === 'closeAccount' ? 'change' : 'read');
-    // What `accountOf` says of it: the Business Center, or the advertiser of the identities.
-    if (name === 'listTrades') {
-      // TADT's `accountOf` knows no such path, so it refuses: nothing is sent for it yet.
-      expect(() => wire.accountOf(built)).toThrow('no account');
-    } else {
-      expect(wire.accountOf(built)).toBe(name === 'listLinkedIdentities' ? ACCOUNT : BC);
-    }
+    // What `accountOf` says of it: the Business Center, the advertiser of the identities, or nobody.
+    const said: Record<string, string | null> = { listLinkedIdentities: ACCOUNT, listTrades: null };
+    expect(wire.accountOf(built)).toBe(name in said ? said[name] : BC);
   });
 
   it('have notes that say what is not confirmed', () => {

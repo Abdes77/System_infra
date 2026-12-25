@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADMS05d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "64b79e20965a957793b442e011c8f6cf0d039ab7",
+    "issued": false,
+    "issued_at": "2026-12-25T10:12:48Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -352,7 +361,7 @@
     },
     "TADMS05d": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TADMS20e": {
@@ -519,6 +528,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADMS05d.md) says:\nWritten by the orchestrator. The step is built and reviewed in lane 1. Its check `apart` cannot pass as it is written: it refuses `platform.ads_alarms` in `own-door.test.ts` (TADMS07c), a table of TADH that is in `main`, although the check is there for the names of TADS and TADY. The check is corrected between the steps, and the step is issued again with the same work.",
     "log": null,
     "at": "2026-12-25T10:12:33Z"
-  },
-  "reason": "TADMS05d: its check apart is wrong as written"
+  }
 }

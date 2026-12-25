@@ -6,6 +6,7 @@ import { createHmac } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { managedExtras, wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
 import { withManagerRows } from '../../../../db/test/ads-managers-lock.ts';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
@@ -1064,6 +1065,57 @@ describe('with a row of our manager', () => {
         expect(log.mock.calls).toEqual([['ads.wrong_account', { platform: 'meta' }]]);
         vi.stubEnv('ADS_META_CONFIG_ID', '');
         expect(await alone(list)).toEqual(refused('not_available'));
+        nothingSent();
+      });
+
+      it('TikTok’s list of trades as its real wire builds it, without a target', async () => {
+        const ctx = {
+          accountId: MANAGERS.tiktok,
+          managerId: MANAGERS.tiktok,
+          currency: 'EUR',
+          currencyDigits: 2,
+          timeZone: 'Europe/Berlin',
+          identityId: null,
+          now: '2026-12-25T00:00:00Z',
+        };
+        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
+        if (request === undefined) throw new Error('no list of trades');
+        const input = {
+          platform: 'tiktok',
+          hosts: tiktokWire.hosts,
+          request,
+          accountOf: tiktokWire.accountOf,
+        } as const;
+        for (const tenantId of [null, a.tenantId]) {
+          setPaceScopeForTests(`${newId()}:`);
+          expect((await sendManager({ ...input, tenantId })).kind).toBe('answered');
+        }
+        expect(world.api).toHaveLength(2);
+        expect(log).not.toHaveBeenCalled();
+      });
+
+      it('TikTok’s list of trades names no account, and opens no door of a tenant with that', async () => {
+        const ctx = {
+          accountId: MANAGERS.tiktok,
+          managerId: MANAGERS.tiktok,
+          currency: 'EUR',
+          currencyDigits: 2,
+          timeZone: 'Europe/Berlin',
+          identityId: null,
+          now: '2026-12-25T00:00:00Z',
+        };
+        const request = managedExtras.listTrades?.build(ctx, { cursor: null });
+        if (request === undefined) throw new Error('no list of trades');
+        const { accountOf } = tiktokWire;
+        expect(accountOf(request)).toBeNull();
+        const { connectionId } = await signIn(a, 'tiktok');
+        // An account under our manager, and one of the tenant's own: both with every feature.
+        for (const row of [managedRow('tiktok'), rowOf('tiktok', connectionId)])
+          expect(await sendWire(inputFor(a, row, { request, accountOf })), row.origin).toEqual(
+            refused('wrong_account'),
+          );
+        const discovery = discoveryFor(a, 'tiktok', connectionId, { request });
+        await expect(sendDiscovery(discovery)).rejects.toThrow('not for discovery (manager_call)');
         nothingSent();
       });
     });

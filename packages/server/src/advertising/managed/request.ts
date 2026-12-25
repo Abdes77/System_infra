@@ -84,6 +84,10 @@ export interface RequestRow {
   identityChangedAt: string | null;
   identitySignedBy: string | null;
   identityLeaseUntil: string | null;
+  /** When the customer last asked for a fresh look at our access; a new round and another Page keep it. */
+  lookAskedAt: string | null;
+  /** When our access to this Page was last read whole. */
+  identityLookedAt: string | null;
   billingReadyAt: string | null;
   extraReadyAt: string | null;
   firstReadAt: string | null;
@@ -139,6 +143,8 @@ const COLUMNS: Readonly<Record<keyof RequestRow, Column>> = {
   identityChangedAt: ['identity_changed_at', 'timestamptz'],
   identitySignedBy: ['identity_signed_by', 'uuid'],
   identityLeaseUntil: ['identity_lease_until', 'timestamptz'],
+  lookAskedAt: ['look_asked_at', 'timestamptz'],
+  identityLookedAt: ['identity_looked_at', 'timestamptz'],
   billingReadyAt: ['billing_ready_at', 'timestamptz'],
   extraReadyAt: ['extra_ready_at', 'timestamptz'],
   firstReadAt: ['first_read_at', 'timestamptz'],
@@ -322,6 +328,7 @@ export function noIdentity(now: string) {
     identityChangedAt: instant(now),
     identitySignedBy: null,
     identityLeaseUntil: null,
+    identityLookedAt: null,
   } satisfies Partial<RequestRow>;
 }
 
@@ -493,7 +500,14 @@ export interface BeginAgainInput {
 }
 
 /** What outlives a round. Every other column needs its entry in `freshRound`. */
-type Kept = 'tenantId' | 'platform' | 'createdAt' | 'updatedAt' | 'wantedBy' | 'barredAt';
+type Kept =
+  | 'tenantId'
+  | 'platform'
+  | 'createdAt'
+  | 'updatedAt'
+  | 'wantedBy'
+  | 'barredAt'
+  | 'lookAskedAt';
 
 function freshRound(before: RequestRow, input: BeginAgainInput): Omit<RequestRow, Kept> {
   const now = instant(input.now);

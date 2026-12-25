@@ -2660,6 +2660,8 @@ export const adsAccountRequests = tenantSchema.table(
     identityChangedAt: at('identity_changed_at'),
     identitySignedBy: uuid('identity_signed_by'),
     identityLeaseUntil: at('identity_lease_until'),
+    lookAskedAt: at('look_asked_at'),
+    identityLookedAt: at('identity_looked_at'),
     billingReadyAt: at('billing_ready_at'),
     extraReadyAt: at('extra_ready_at'),
     firstReadAt: at('first_read_at'),
@@ -2743,11 +2745,15 @@ export const adsAccountRequests = tenantSchema.table(
     ),
     check(
       'ads_account_requests_identity_absent',
-      sql`${t.identityId} is not null or ( ${t.identityState} = 'none' and num_nonnulls(${t.identityProof}, ${t.identityAskedAt}, ${t.identityNoneAt}, ${t.identityProvedFrom}, ${t.identitySignedFrom}, ${t.identitySignedAt}, ${t.identityStaffAt}, ${t.identityMissingAt}, ${t.identitySignedBy}, ${t.identityLeaseUntil}) = 0)`,
+      sql`${t.identityId} is not null or ( ${t.identityState} = 'none' and num_nonnulls(${t.identityProof}, ${t.identityAskedAt}, ${t.identityNoneAt}, ${t.identityProvedFrom}, ${t.identitySignedFrom}, ${t.identitySignedAt}, ${t.identityStaffAt}, ${t.identityMissingAt}, ${t.identitySignedBy}, ${t.identityLeaseUntil}, ${t.identityLookedAt}) = 0)`,
     ),
     check(
       'ads_account_requests_identity_signed_check',
       sql`(${t.identitySignedFrom} is null) = (${t.identitySignedAt} is null) and (${t.identitySignedFrom} is null or ${t.identitySignedFrom} <= ${t.identitySignedAt})`,
+    ),
+    check(
+      'ads_account_requests_looks_finite',
+      sql`isfinite(${t.lookAskedAt}) and isfinite(${t.identityLookedAt})`,
     ),
     index('ads_account_requests_next_idx').on(t.tenantId, t.state, t.nextAt),
   ],
@@ -2772,6 +2778,7 @@ export const adsBalances = tenantSchema.table(
     backSince: at('back_since'),
     backAskedAt: at('back_asked_at'),
     backAskedMinor: bigint('back_asked_minor', { mode: 'number' }),
+    readings: jsonb('readings').notNull().default([]),
     unreadableSince: at('unreadable_since'),
     closedByHandAt: at('closed_by_hand_at'),
     closedAt: at('closed_at'),
@@ -2791,6 +2798,14 @@ export const adsBalances = tenantSchema.table(
       'ads_balances_back_asked_check',
       sql`${t.backAskedMinor} is null or (${t.backAskedMinor} > 0 and ${t.backAskedAt} is not null)`,
     ),
+    check(
+      'ads_balances_readings_check',
+      sql`jsonb_typeof(${t.readings}) = 'array' and octet_length(${t.readings}::text) <= 4096`,
+    ),
+    check(
+      'ads_balances_readings_known',
+      sql`not jsonb_path_exists(${t.readings}, 'strict $[*].type() ? (@ != "object")', '{}', true) and not jsonb_path_exists(${t.readings}, '$[*] ? (!( @.day.type() == "string" && @.day like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" && @.askedAt.type() == "string" && @.askedAt like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z$" && @.balanceMinor.type() == "number" && @.balanceMinor.floor() == @.balanceMinor))')`,
+    ),
   ],
 );
 
@@ -2802,6 +2817,7 @@ export const adsDeposits = tenantSchema.table(
     accountId: uuid('account_id').notNull(),
     deltaMinor: bigint('delta_minor', { mode: 'number' }).notNull(),
     movedMinor: bigint('moved_minor', { mode: 'number' }),
+    netMinor: bigint('net_minor', { mode: 'number' }),
     currency: text('currency').notNull(),
     cause: text('cause').notNull(),
     state: text('state').notNull(),
@@ -2827,6 +2843,14 @@ export const adsDeposits = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('ads_deposits_delta_check', sql`${t.deltaMinor} <> 0`),
     check('ads_deposits_moved_sign', sql`sign(${t.movedMinor}) = sign(${t.deltaMinor})`),
+    check(
+      'ads_deposits_net_found',
+      sql`${t.netMinor} is null or num_nulls(${t.movedMinor}, ${t.transactionId}) = 0`,
+    ),
+    check(
+      'ads_deposits_net_range',
+      sql`case when ${t.deltaMinor} > 0 then ${t.netMinor} between 1 and ${t.movedMinor} else ${t.netMinor} between ${t.movedMinor} and -1 end`,
+    ),
     check('ads_deposits_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check(
       'ads_deposits_cause_check',
@@ -2853,6 +2877,7 @@ export const adsDeposits = tenantSchema.table(
       'ads_deposits_outside_entry',
       sql`${t.cause} <> 'outside' or ${t.transactionId} is not null`,
     ),
+    check('ads_deposits_outside_dated', sql`${t.cause} <> 'outside' or ${t.sentAt} is not null`),
     check('ads_deposits_transfer_check', sql`${t.isTransfer} or ${t.cause} = 'outside'`),
     check('ads_deposits_failed_how_check', sql`${t.failedHow} in ('answer', 'silence', 'staff')`),
     check('ads_deposits_failed_check', sql`(${t.state} = 'failed') = (${t.failedHow} is not null)`),
