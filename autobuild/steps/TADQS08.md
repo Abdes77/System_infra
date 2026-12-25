@@ -42,6 +42,7 @@ tenant's connection, location or row.
 - The clock: `read-job.ts`, `clean-job.ts` and these handlers take the time from TADS's `adsNow()`.
 - In your report, one line starting `For the screens:` and going on in the same line: what the screen of the profile must do and which procedures it calls (sign in, choosing among several profiles, the state of the read, when it was last read, what was deleted after 28 days, remove, how to remove the app at Google). Nothing is added to `autobuild/UI_DEFERRED.md`; the tracks TADU1 and TADU2 build the screens.
 - The checks of migration 4195 (TADQS04): `ready` needs facts, `choose` candidates without a cursor, `closed` a location, `lost` none; facts stand only with a location, candidates only without one. So a state and what belongs to it change in one `update`, or the write is refused. `refresh` that makes a row `listing` also clears `missing_at`.
+- From TADQS05: `refresh` and `choose` raise `version` in the same write as `asked_at` or the picked location, so that a reading run that is out writes nothing over them (a test with such a run). `ProfileChange` in `store.ts` does not hold `connectionId` and `askedAt` yet: add them there.
 
 ## Done when
 

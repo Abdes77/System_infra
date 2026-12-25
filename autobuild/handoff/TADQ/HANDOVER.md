@@ -1,6 +1,6 @@
 # TADQ: Google Business Profile, facts for plans
 
-Branch `claude/final-build-tadq`, from main 2e056ed73. Reports to the chain session of chain E. No pull request from here.
+Branch `claude/final-build-tadq`, from main 2e056ed73. Reports to the chain session of chain E, since 25 December 11:16 UTC session_01LiNex3EWvEKm6pVDSwp3dq (board lines 878, 888). No pull request from here.
 Where the run stands is `autobuild/state.json` (`node autobuild/ab.mjs status`); each step has its report in `autobuild/reports/`.
 
 ## How to go on
@@ -13,6 +13,13 @@ Where the run stands is `autobuild/state.json` (`node autobuild/ab.mjs status`);
   `resume`. A commit made while a step is issued counts as that step's change and fails its gate (S01, attempt 1).
 - No build runs on Fable; where the tool offers it, use opus at high. Fable is for S12 only.
 - A full verify takes 46 to 49 minutes here, and needs the container to itself.
+
+## Where it stands (25 December 2026, 11:48 UTC)
+
+- Closed, reviewed and pushed: S01, S02, S03a, S03b, S04, S05 (6 of 16). Each had a full `pnpm verify` with exit 0; the reviews of S03a, S03b and S05 changed
+  a little afterwards (S03a a fault in `facts.ts`, else tests), which the next step's full run covered; for S05 (three tests) that is S06's.
+- S06 is being built. If this file lies beside a patch `S06.patch`, S06 was parked: see the note at the end.
+- `autobuild/FABLE_OWED.md`: nothing of this track; S12 is the one Fable review.
 
 ## Known
 
