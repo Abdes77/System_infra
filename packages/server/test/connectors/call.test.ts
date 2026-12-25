@@ -179,12 +179,12 @@ let said: TestReply = { status: 500 };
 const readAll = (res: { body: Uint8Array }): JsonObject =>
   JSON.parse(Buffer.from(res.body).toString('utf8')) as JsonObject;
 
-/** An operation that sends the secret `name` in a header and reads the whole answer. */
+/** An operation that sends the secret `name` in a header, reads the whole answer, declares `note`. */
 const sayOperation = (name: string): ConnectorOperation => ({
   key: 'say',
   labelKey: 'connectors:calltest.say',
   input: [],
-  output: [],
+  output: [{ name: 'note', type: 'text', labelKey: 'connectors:calltest.note' }],
   build: (_conn, input) => ({
     method: 'GET',
     url: `https://${API}/v1/said/${encodeURIComponent(String(input.part ?? 'x'))}`,
@@ -1262,6 +1262,26 @@ describe('a cleaning never cleans a placeholder', () => {
       if (!res.ok) throw new Error(res.code);
       expect(Buffer.from(res.body ?? []).toString()).toBe(JSON.stringify({ n: once }));
       expect(res.contentType).toBe(`x/y; ${once}`);
+    },
+  );
+
+  it.each(['e', 't', 'note', 'status'])(
+    'the token %s renames no declared output, and is cleaned from a name of the answer',
+    async (token) => {
+      const id = await httpConnection(API, { secrets: { token } });
+      said = { status: 200, body: JSON.stringify({ n: `a ${token} b` }) };
+      const input = { method: 'GET', path: '/said/x' };
+      const declared = [{ name: 'note', pointer: '/n', type: 'text' as const }];
+      const res = await call(id, { input, declared });
+      expect(res).toMatchObject({ ok: true, output: { status: 200, note: 'a [secret] b' } });
+      // A value the caller names is cleaned from a declared name too, as it always was.
+      const named = await call(id, { input, declared, clean: ['not'] });
+      expect(named).toMatchObject({ ok: true, output: { '[secret]e': 'a [secret] b' } });
+      const other = await saidConnection(token);
+      const escaped = (name: string) => ESCAPED.upper?.(name);
+      said = { status: 200, body: `{"${escaped('note')}":1,"${escaped(`x${token}`)}":2}` };
+      const read = await call(other, { operation: 'say', input: {} });
+      expect(read.ok && read.output).toEqual({ note: 1, 'x[secret]': 2 });
     },
   );
 

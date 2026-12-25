@@ -12,7 +12,8 @@
 //   answer's headers and body before the operation reads it, and from the call record (T08ES08);
 // - what was then read (the output, the detail of an error, the data of `body.read`) is cleaned once
 //   more of all of these and of the secrets the request itself carried, since a secret echoed in
-//   JSON escapes shows only after the parsing. A placeholder already there stays as it is.
+//   JSON escapes shows only after the parsing (a declared output keeps its name: `cleanOutput`).
+//   The cleanings made here leave a placeholder already there as it is; the gate's own does not.
 // An operation may read a small JSON detail of an error answer (`readError`, returned as `detail`
 // of the failed result) and may ask for the answer's bytes (`raw`, returned as `body` and
 // `contentType`); both come from the cleaned answer and neither is written to the call record
@@ -220,6 +221,30 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 function cleanData(data: Json, clean: Clean, { numbers = false } = {}): Json {
   const kept = (n: number): Json => (clean(String(n)) === String(n) ? n : null);
   return cleanJson(data, clean, numbers ? kept : undefined);
+}
+
+/**
+ * What an operation read, cleaned with `cleanRead`. The names the operation or the caller declared
+ * (and the `status` of an operation with declared outputs) are not the vendor's: they are cleaned
+ * with `clean` only, so a token such as `t` that the request carried does not rename `status`.
+ */
+function cleanOutput(
+  answer: Record<string, Json>,
+  op: ConnectorOperation,
+  declared: readonly DeclaredOutput[],
+  clean: Clean,
+  cleanRead: Clean,
+): Record<string, Json> {
+  const fields = op.output === 'declared' ? [{ name: 'status' }, ...declared] : op.output;
+  const names = new Set(fields.map((field) => field.name));
+  if ([...names].every((name) => cleanRead(name) === clean(name)))
+    return cleanData(answer, cleanRead) as Record<string, Json>;
+  return Object.fromEntries(
+    Object.entries(answer).map(([name, value]) => [
+      names.has(name) ? clean(name) : cleanRead(name),
+      cleanData(value, cleanRead),
+    ]),
+  );
 }
 
 /** An answer with the named values cleaned from its headers, its body and its record. */
@@ -659,7 +684,7 @@ export async function callConnector(
     if (!(error instanceof ConnectorInputError)) throw error;
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
-  const output = cleanData(answer, cleanRead) as Record<string, Json>;
+  const output = cleanOutput(answer, op, c.declared ?? [], clean, cleanRead);
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
