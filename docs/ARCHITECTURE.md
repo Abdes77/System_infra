@@ -31,6 +31,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
+| `packages/inbox-widget-chat` | the chat a visitor sees on a customer's website: one script with the client inside, drawn in a shadow root (track TUI18, "Website chat client" below) | browser; no app or package imports it |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
@@ -60,6 +61,7 @@ ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
+inbox-widget-chat -> inbox-widget-client   (track TUI18; browser code of other people's websites; no app may import it)
 intake-files  -> (none)
 experiments   -> (none)
 ledger        -> (none)
@@ -9664,6 +9666,16 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 **Added by TUI18S13.** The storage entry may hold, beside the token, `seen`: the list's own opaque cursor up to which the visitor was shown the conversation. `peek` asks one list after that cursor and never makes a session. The status `profile` exists only with the option `nameRequired`. The contract cases go to `W20`. The entry `@erp/inbox-widget-client/browser` gives `createClient` to a script that bundles the client.
 
 **Added by TUI18S14.** `sendFile` and `cancelFile`; D11 no longer holds. New files: `src/files.ts` (which files the server takes, checked before any call), `src/upload.ts` (one attempt to bring a file to the server, and which places it holds there), `src/pace.ts` (all pauses and time limits). `ports.ts` gains `PutPort`; `browser.ts` gives it with the page's `fetch` and hashes with `crypto.subtle`. One file at a time is hashed, started (`uploadStart`), put to its signed address without token or cookie, and then its message with the `fileId` joins the queue of texts. A retry uses the same address until `expiresAt`, judged in the server's time; there a `412` or `409` after an earlier `PUT` means that the bytes are stored. A message with a file whose answer was lost is `unknown`: never matched with the list and never sent again. The signed address is `https:` or on a local host, and stands in no error, listener argument or storage. The contract cases go to `W23`; `FILE_SAMPLES` are judged by the client, the fake and the server alike.
+
+**Added by TUI18S15.** `packages/inbox-widget-chat` is what the visitor sees, and depends on this client only. `pnpm build:widget` also writes its `dist/chat.js` (KW3: at most 15,360 bytes gzipped, client included). No route serves it yet.
+
+| File | Holds |
+| --- | --- |
+| `src/entry.ts` | the only file that names a global of the page or a constant of the build: finds its own tag, makes the client, draws once the page is read. Whatever fails, a wrong key and a second copy included, ends in one `console.warn` and nothing drawn |
+| `src/tag.ts` | `data-key`, `data-title`, `data-color`; the API's address is the origin of the script's own `src` |
+| `src/mount.ts` | the element `vanyre-chat` at the end of `body`, its shadow root, the bubble and the panel |
+| `src/chat.css` | the styles, brought in as one constructed sheet. A `var(--name)` it does not set itself is filled by the build with the light value of the design pack `vanyre` |
+| `locales/en.json` | its texts |
 
 ## Set-up proposals of an import (track TIMPCB)
 

@@ -2220,6 +2220,16 @@ await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes: 
 - A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
 - The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
+**11. The chat itself** (TUI18S15). A page gets it with one tag; it needs no code of the page:
+
+```html
+<script async src="https://<app host>/widget/v1/chat.js" data-key="wpk_..." data-title="Acme" data-color="#1c3d63"></script>
+```
+
+- `data-title` is at most 60 characters, else "Chat"; `data-color` is `#rrggbb`, else the design's own. The API is where the script came from.
+- To change it: `packages/inbox-widget-chat`. A colour is written as `var(--name)` with a name of the design pack, a text goes into `locales/en.json` (`pnpm check` refuses both written out), a length is in `px`. In `setAttribute('aria-...', ...)` an id or a state is given without a literal: `panel.id`, `String(open)`.
+- `pnpm build:widget` prints its size as `KW3`; the limit is not raised.
+
 ## Add a header to the intake dictionary
 
 A header is a word a file may carry above a column, such as `Postnr`. The package is `packages/intake`

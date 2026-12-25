@@ -1,6 +1,7 @@
 // @vitest-environment node
-// The website chat's script (tools/build/widget.mjs): its size, what it adds to a page and that it
-// runs. It is loaded into an empty JavaScript context that holds only what a test puts there.
+// The website chat's two scripts (tools/build/widget.mjs). The client's: its size, what it adds to a
+// page and that it runs. The chat's: its size and what is in it; what it does on a page is proven in
+// packages/inbox-widget-chat/test. The client's is loaded into an empty JavaScript context that holds only what a test puts there.
 //
 // The size and self-contained cases are ported from the owner's repository Abdes77/customer-support,
 // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
@@ -8,6 +9,10 @@
 import { createContext, runInContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  BUILT_IN_DESIGN_PACKS,
+  FIRST_DESIGN_PACK_KEY,
+} from '../../../packages/config/src/design/registry.ts';
 import type {
   WidgetClient,
   WidgetMessage,
@@ -18,7 +23,7 @@ import {
   createFakeWidgetServer,
   type FakeWidgetServer,
 } from '../../../packages/inbox-widget-client/src/testing/index.ts';
-import { bundleWidget } from '../widget.mjs';
+import { bundleChat, bundleWidget, designValues, GZIP_BUDGET_BYTES } from '../widget.mjs';
 
 interface Script {
   createClient(options: { baseUrl: string; key: string; nameRequired?: boolean }): WidgetClient;
@@ -522,4 +527,101 @@ describe('the script and the built-ins of the page', () => {
       expect(page.calls).toHaveLength(calls);
     },
   );
+});
+
+describe('the chat’s script of pnpm build:widget', () => {
+  let chat: Awaited<ReturnType<typeof bundleChat>>;
+  beforeAll(async () => {
+    chat = await bundleChat();
+  });
+
+  it('chat-size: at most 15 KiB gzipped, and the sizes told are those of the code', () => {
+    expect(GZIP_BUDGET_BYTES).toBe(15_360);
+    expect(chat.rawBytes).toBe(Buffer.byteLength(chat.code));
+    expect(chat.gzipBytes).toBe(gzipSync(chat.code, { level: 9 }).length);
+    expect(chat.gzipBytes).toBeGreaterThan(0);
+    expect(chat.gzipBytes).toBeLessThanOrEqual(15_360);
+  });
+
+  it('chat-same-twice: the same sources give the same bytes', async () => {
+    const again = await bundleChat();
+    expect(again.code).toBe(chat.code);
+    expect(again.sha256).toBe(chat.sha256);
+    expect(chat.sha256).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('chat-imports: made of the chat’s and the client’s sources and nothing else', () => {
+    const inputs = Object.keys(chat.metafile.inputs);
+    const ours =
+      /^packages\/(inbox-widget-chat\/(src\/[\w/-]+\.ts|locales\/en\.json)|inbox-widget-client\/src\/(?!testing\/)[\w/-]+\.ts)$/;
+    expect(inputs.filter((file) => !ours.test(file))).toEqual([]);
+    expect(inputs).toContain('packages/inbox-widget-chat/src/entry.ts');
+    expect(inputs).toContain('packages/inbox-widget-client/src/browser.ts');
+    // Nothing is left to load at run time either.
+    const outputs = Object.values(chat.metafile.outputs);
+    expect(outputs).toHaveLength(1);
+    expect(outputs[0]?.imports).toEqual([]);
+  });
+
+  it('chat-self-contained: one IIFE without a name, a source map, markup or code from text', () => {
+    expect(chat.code).toMatch(/^"use strict";\(\(\)=>\{/);
+    expect(chat.code).toMatch(/\}\)\(\);\n$/);
+    expect(chat.code).not.toMatch(/sourceMappingURL|sourcesContent/);
+    expect(chat.code).not.toMatch(
+      /(inner|outer)HTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|\beval\b|\bFunction\(|\bimport\b|\brequire\s*\(/,
+    );
+    expect(chat.code).not.toContain('__CHAT_');
+  });
+
+  it('chat-no-credentials: every call says credentials: omit', () => {
+    // The client's transport and its upload, the only two places that call.
+    expect(chat.code.match(/credentials:/g)).toHaveLength(2);
+    expect(chat.code.match(/credentials:"omit"/g)).toHaveLength(2);
+  });
+
+  it('chat-loads-nothing: its only addresses are the name of SVG and those the client judges', () => {
+    expect(chat.code.match(/https?:\/\/[\w.-]+[\w/]*/g)).toEqual(['http://www.w3.org/2000/svg']);
+    expect(chat.code).not.toMatch(/@import|@font-face|\burl\(/);
+  });
+
+  it('chat-design: the values its styles name are those of the pack a list shows first', () => {
+    const pack = BUILT_IN_DESIGN_PACKS.find(({ key }) => key === FIRST_DESIGN_PACK_KEY);
+    const light = pack?.colors.light as unknown as Record<string, string>;
+    const named = [...new Set([...chat.code.matchAll(/var\(--([\w-]+)/g)].map((m) => m[1] ?? ''))];
+    expect(named).toContain('primary');
+    for (const name of named) {
+      const value = name === 'shadow-lg' ? pack?.shadows.lg : light[name];
+      expect(value).toBeTruthy();
+      expect(chat.code).toContain(`--${name}:${value}`);
+    }
+  });
+});
+
+describe('designValues', () => {
+  const pack = {
+    key: 'p',
+    colors: { light: { card: 'C', 'card-foreground': 'F', ring: 'R' }, dark: { card: 'D' } },
+    shadows: { lg: 'S' },
+  };
+
+  it('gives each value the styles name once, the light ones, in the order of the styles', () => {
+    const css =
+      'a{color:var(--card-foreground);top:var( --card );left:var(--card)}b{x:var(--shadow-lg)}';
+    expect(designValues(css, pack)).toBe('--card-foreground:F;--card:C;--shadow-lg:S');
+    expect(designValues('a{color:red}', pack)).toBe('');
+  });
+
+  it('leaves out what the styles set themselves, and not a name that only ends like it', () => {
+    expect(designValues('a{--ring:1px;top:var(--ring)}', pack)).toBe('');
+    expect(designValues('a{--my-ring:1px;top:var(--my-ring);left:var(--ring)}', pack)).toBe(
+      '--ring:R',
+    );
+  });
+
+  it('refuses a name the pack does not have', () => {
+    expect(() => designValues('a{color:var(--crad)}', pack)).toThrow(
+      'the design pack p has no --crad',
+    );
+    expect(() => designValues('a{x:var(--shadow-xl)}', pack)).toThrow('--shadow-xl');
+  });
 });

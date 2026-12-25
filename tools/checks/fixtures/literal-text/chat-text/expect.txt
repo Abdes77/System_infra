@@ -1,0 +1,7 @@
+packages/inbox-widget-chat/src/panel.ts:1: literal textContent = "Start now"
+  packages/inbox-widget-chat/src/panel.ts:2: literal placeholder = "Your"
+  packages/inbox-widget-chat/src/panel.ts:3: literal title = "Your name"
+  packages/inbox-widget-chat/src/panel.ts:4: literal setAttribute aria-label "Start the talk"
+  packages/inbox-widget-chat/src/panel.ts:5: literal ariaLabel = "Begin"
+  packages/inbox-widget-chat/src/panel.ts:6: literal placeholder: "Type here"
+  packages/inbox-widget-chat/src/panel.ts:7: literal new Text "Good day"

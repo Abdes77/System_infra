@@ -1,0 +1,5 @@
+{
+  "title": "Chat",
+  "bubble": "Chat",
+  "notStarted": "The chat was not started: its script tag needs a valid data-key and may stand on the page once."
+}

@@ -1,0 +1,92 @@
+/* The chat's own styles, read by `bundleChat()` in tools/build/widget.mjs. A `var(--name)` that this
+   file does not set itself is taken from the design pack `vanyre` (its light colours and `--shadow-*`)
+   by the build, which fails on a name the pack does not have.
+   Lengths are in px: `rem` would follow the page's own root element. */
+
+/* biome-ignore-start lint/complexity/noImportantStyles: a rule of the page about this element wins
+   over a plain one in here, and loses only against an important one. */
+:host {
+  all: initial !important;
+  position: fixed !important;
+  inset-block-end: 20px !important;
+  inset-inline-end: 20px !important;
+  z-index: 2147483647 !important;
+  display: block !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: the end of what the page could change */
+
+.chat {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: flex-end;
+  gap: 12px;
+  color: var(--foreground);
+  font:
+    400 14px / 1.5 system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Noto Sans",
+    Arial,
+    sans-serif;
+  text-align: start;
+}
+
+.bubble {
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+}
+
+.bubble:hover {
+  background: color-mix(in srgb, var(--primary) 90%, var(--card));
+}
+
+.bubble:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.bubble svg {
+  inline-size: 24px;
+  block-size: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.panel {
+  box-sizing: border-box;
+  inline-size: 360px;
+  max-inline-size: calc(100vw - 40px);
+  block-size: 560px;
+  max-block-size: calc(100vh - 108px);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--card-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.title {
+  margin: 0;
+  padding: 16px 20px;
+  border-block-end: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}

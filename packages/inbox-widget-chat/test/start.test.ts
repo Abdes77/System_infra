@@ -1,0 +1,362 @@
+// @vitest-environment node
+// The built script on a page of a customer's website: what its tag says, when it draws, and that
+// the page is left as it was.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { APP, KEY, openPage, type Page, SRC, script, sheetOf } from './page.ts';
+
+const NOT_STARTED =
+  'The chat was not started: its script tag needs a valid data-key and may stand on the page once.';
+
+let page: Page;
+beforeEach(async () => {
+  page = await openPage();
+});
+afterEach(() => page.close());
+
+const titleOf = () => page.chat().querySelector('.title')?.textContent;
+/** The main colour that counts: the last one the sheet sets. */
+const colorOf = () => /.*--primary:\s*([^;]+);/s.exec(sheetOf(page.chat()))?.[1];
+const DEFAULT_COLOR = '#1C3D63';
+
+/** Nothing is drawn, and the page is told once, in one text without the key. */
+function expectRefused(key = KEY): void {
+  expect(page.hosts()).toEqual([]);
+  expect(page.warnings).toEqual([NOT_STARTED]);
+  if (key) expect(page.warnings[0]).not.toContain(key);
+  expect(page.errors).toEqual([]);
+}
+
+describe('data-key', () => {
+  it('right: the chat stands on the page, and nothing is warned of', async () => {
+    await page.load();
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.warnings).toEqual([]);
+    expect(page.errors).toEqual([]);
+  });
+
+  it.each([
+    ['too short', KEY.slice(0, -1)],
+    ['too long', `${KEY}a`],
+    ['with another beginning', `wsk_${KEY.slice(4)}`],
+    ['with a sign no key has', `${KEY.slice(0, -1)}-`],
+    ['with a line break after it', `${KEY}\n`],
+    ['empty', ''],
+  ])('%s: nothing is drawn', async (_what, key) => {
+    await page.load({ 'data-key': key });
+    expectRefused(key);
+  });
+
+  it('missing: nothing is drawn', async () => {
+    await page.load({});
+    expectRefused();
+  });
+});
+
+describe('data-title', () => {
+  it.each([
+    ['a title', 'Acme help', 'Acme help'],
+    ['a title with spaces around it', '  Acme help\n', 'Acme help'],
+    ['60 characters', 'a'.repeat(60), 'a'.repeat(60)],
+    ['61 characters', 'a'.repeat(61), 'Chat'],
+    ['60 characters and spaces around them', ` ${'a'.repeat(60)} `, 'a'.repeat(60)],
+    ['nothing', '', 'Chat'],
+    ['only spaces', '   ', 'Chat'],
+  ])('%s', async (_what, given, shown) => {
+    await page.load({ 'data-key': KEY, 'data-title': given });
+    expect(titleOf()).toBe(shown);
+    expect(page.warnings).toEqual([]);
+  });
+
+  it('missing: the catalog’s own', async () => {
+    await page.load();
+    expect(titleOf()).toBe('Chat');
+  });
+
+  it.each([
+    '<img src=x onerror="alert(1)">',
+    '</h2><script>window.hit = 1</script>',
+    '<a href="https://evil.example">x</a>',
+    '&lt;b&gt; {{x}} "\'`',
+    '\u202Egnp.exe',
+  ])('hostile: %s stays text', async (title) => {
+    const elements = () => [...page.chat().querySelectorAll('*')].map((e) => e.tagName);
+    await page.load({ 'data-key': KEY, 'data-title': title });
+    expect(titleOf()).toBe(title);
+    expect(page.chat().querySelector('.title')?.childNodes).toHaveLength(1);
+    expect(elements().map((name) => name.toLowerCase())).toEqual([
+      'div',
+      'button',
+      'svg',
+      'path',
+      'section',
+      'h2',
+    ]);
+    expect(page.run('typeof hit')).toBe('undefined');
+    expect(page.calls).toEqual([]);
+  });
+});
+
+describe('data-color', () => {
+  it.each(['#0a7F5c', '#000000'])('%s takes the place of the design’s', async (color) => {
+    await page.load({ 'data-key': KEY, 'data-color': color });
+    expect(colorOf()).toBe(color);
+  });
+
+  it.each([
+    'red',
+    '#abc',
+    '#12345678',
+    '0a7f5c',
+    '#0a7f5g',
+    '#0a7f5c;}*{display:none',
+    '#0a7f5c\n',
+    '',
+  ])('%j: the design’s own', async (color) => {
+    await page.load({ 'data-key': KEY, 'data-color': color });
+    expect(colorOf()).toBe(DEFAULT_COLOR);
+    expect(sheetOf(page.chat())).not.toContain('*');
+    expect(page.warnings).toEqual([]);
+  });
+
+  it('missing: the design’s own', async () => {
+    await page.load();
+    expect(colorOf()).toBe(DEFAULT_COLOR);
+  });
+});
+
+describe('the address of the API', () => {
+  it('is the origin of the script, whatever the attributes say', async () => {
+    // No call is made yet, so what the client was given is read where it reads its storage key.
+    const asked: string[] = [];
+    const { URL: Address } = page.window;
+    Object.defineProperty(page.window, 'URL', {
+      value: class extends Address {
+        constructor(url: string) {
+          super(url);
+          asked.push(url);
+        }
+      },
+    });
+    await page.load(
+      {
+        'data-key': KEY,
+        'data-base-url': 'https://evil.example',
+        'data-src': 'https://evil.example',
+      },
+      `${SRC}?v=2#x`,
+    );
+    expect(page.hosts()).toHaveLength(1);
+    // The first is ours, the second the client's own reading of what we gave it.
+    expect(asked).toEqual([`${SRC}?v=2#x`, APP]);
+  });
+
+  it('that no API can have: nothing is drawn', async () => {
+    await page.load(undefined, 'http://acme.app.example/widget/v1/chat.js');
+    expectRefused();
+  });
+
+  it('a script without one: nothing is drawn', async () => {
+    const tag = page.document.createElement('script');
+    tag.setAttribute('data-key', KEY);
+    tag.textContent = await script();
+    page.document.head.appendChild(tag);
+    expectRefused();
+  });
+
+  it('a page that puts an element of its own in the place of the tag: nothing is drawn', async () => {
+    const other = page.document.createElement('img');
+    other.setAttribute('data-key', KEY);
+    other.setAttribute('src', 'https://evil.example/x');
+    Object.defineProperty(page.document, 'currentScript', { value: other });
+    await page.load();
+    expectRefused();
+  });
+});
+
+describe('when it draws', () => {
+  it('a second copy, with the same key or another: one chat, one warning', async () => {
+    await page.load();
+    const first = page.chat();
+    await page.load();
+    await page.load({ 'data-key': `wpk_${'z'.repeat(24)}`, 'data-title': 'Other' });
+    expect(page.loads()).toBe(3);
+    expect(page.chat()).toBe(first);
+    expect(titleOf()).toBe('Chat');
+    expect(page.warnings).toEqual([NOT_STARTED, NOT_STARTED]);
+  });
+
+  it('before there is a body: it waits for it', async () => {
+    const { document } = page;
+    const body = document.body;
+    const read = page.stillReading();
+    body.remove();
+    await page.load();
+    expect(page.hosts()).toEqual([]);
+    expect(page.warnings).toEqual([]);
+    document.documentElement.appendChild(body);
+    read();
+    expect(document.body.lastElementChild).toBe(page.hosts()[0]);
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.warnings).toEqual([]);
+    expect(page.errors).toEqual([]);
+  });
+
+  it('while the body is still being read: it stands at its end', async () => {
+    const { document } = page;
+    const read = page.stillReading();
+    await page.load();
+    expect(page.hosts()).toEqual([]);
+    const last = document.createElement('footer');
+    document.body.appendChild(last);
+    read();
+    expect(last.nextElementSibling).toBe(page.hosts()[0]);
+    expect(document.body.lastElementChild).toBe(page.hosts()[0]);
+    // Once: the event of another piece of code does not draw again, nor warn.
+    document.dispatchEvent(new page.window.Event('DOMContentLoaded'));
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.warnings).toEqual([]);
+  });
+
+  it('two copies that both wait: one chat, one warning', async () => {
+    const read = page.stillReading();
+    await page.load();
+    await page.load();
+    expect(page.warnings).toEqual([]);
+    read();
+    expect(page.hosts()).toHaveLength(1);
+    expect(page.warnings).toEqual([NOT_STARTED]);
+  });
+
+  it.each([true, false])(
+    'in a browser without constructed style sheets (body there: %s): nothing is drawn',
+    async (there) => {
+      page.run('delete globalThis.CSSStyleSheet');
+      Object.defineProperty(page.window, 'CSSStyleSheet', { value: undefined });
+      const read = there ? () => {} : page.stillReading();
+      await page.load();
+      read();
+      expectRefused();
+    },
+  );
+});
+
+describe('the styles', () => {
+  it('of its element cannot be changed by the page, whose rule wins over any that is not important', async () => {
+    await page.load();
+    const host = /:host \{([^}]*)\}/.exec(sheetOf(page.chat()))?.[1] ?? '';
+    const lines = host.split(';').flatMap((line) => line.trim() || []);
+    // First everything the page set or handed down is taken back, then ours is said.
+    expect(lines[0]).toBe('all: initial !important');
+    expect(lines.length).toBeGreaterThan(4);
+    expect(lines.filter((line) => !line.endsWith(' !important'))).toEqual([]);
+  });
+
+  it('do not follow the page’s font size, and hide the closed panel', async () => {
+    await page.load();
+    const sheet = sheetOf(page.chat());
+    expect(sheet).not.toMatch(/\d(rem|em)\b/);
+    expect(sheet).toMatch(/\.panel\[hidden\] \{ display: none; \}/);
+  });
+});
+
+describe('the page is left alone', () => {
+  /**
+   * Remembers the page's globals and every own property of its built-ins and their prototypes; the
+   * function it returns names what was added, removed or changed since.
+   */
+  const WATCH = `(() => {
+    const { ownKeys, getOwnPropertyDescriptor, getPrototypeOf } = Reflect;
+    const kept = new Map();
+    const keep = (object, path) => {
+      if (object === null || !['object', 'function'].includes(typeof object) || kept.has(object)) return;
+      const members = new Map(ownKeys(object).map((k) => [k, getOwnPropertyDescriptor(object, k)]));
+      kept.set(object, { path, members });
+    };
+    // Of the window only what a page can name: under symbols happy-dom keeps its own state.
+    const names = Object.getOwnPropertyNames(globalThis);
+    const globals = new Map(names.map((k) => [k, getOwnPropertyDescriptor(globalThis, k)]));
+    for (const [name, { value }] of globals) {
+      if (typeof value === 'function') {
+        keep(value, name);
+        keep(value.prototype, name + '.prototype');
+      } else if (['JSON', 'Math', 'Reflect', 'Atomics', 'Intl'].includes(name)) keep(value, name);
+    }
+    keep(getPrototypeOf(getPrototypeOf([][Symbol.iterator]())), 'Iterator.prototype');
+    keep(getPrototypeOf(async () => {}), 'AsyncFunction.prototype');
+    const compare = (was, now, get, path, changes) => {
+      for (const key of now) if (!was.has(key)) changes.push('added ' + path + String(key));
+      for (const [key, before] of was) {
+        const is = get(key);
+        const same = is && ['value', 'get', 'set', 'writable', 'enumerable', 'configurable']
+          .every((name) => Object.is(is[name], before[name]));
+        if (!same) changes.push('changed ' + path + String(key));
+      }
+    };
+    return () => {
+      const changes = [];
+      compare(globals, Object.getOwnPropertyNames(globalThis),
+        (k) => getOwnPropertyDescriptor(globalThis, k), '', changes);
+      for (const [object, { path, members }] of kept) {
+        compare(members, ownKeys(object), (k) => getOwnPropertyDescriptor(object, k), path + '.', changes);
+      }
+      return { text: changes.join(), objects: kept.size };
+    };
+  })()`;
+
+  it('its own DOM, globals and built-ins are the same before and after', async () => {
+    const { document } = page;
+    const changes = page.run<() => { text: string; objects: number }>(WATCH);
+    const main = document.getElementById('main');
+    await page.load({ 'data-key': KEY, 'data-title': 'Acme', 'data-color': '#0a7f5c' });
+    (page.chat().querySelector('.bubble') as unknown as { click(): void }).click();
+    expect(changes().text).toBe('');
+    expect(changes().objects).toBeGreaterThan(500);
+
+    const [host] = page.hosts();
+    // One element at the end of the body, without attributes and with nothing the page could see.
+    expect(host?.outerHTML).toBe('<vanyre-chat></vanyre-chat>');
+    expect(document.body.lastElementChild).toBe(host);
+    expect(document.getElementById('main')).toBe(main);
+    host?.remove();
+    document.head.querySelector('script')?.remove();
+    const before = await openPage();
+    expect(document.documentElement.outerHTML).toBe(before.document.documentElement.outerHTML);
+    await before.close();
+    expect(document.cookie).toBe('');
+    expect(document.title).toBe('Shop');
+
+    // The watch sees what it is there for.
+    page.run(
+      'hit = 1; Array.prototype.last = 1; JSON.parse = () => 1; delete Element.prototype.closest;',
+    );
+    expect(changes().text.split(',').sort()).toEqual([
+      'added Array.prototype.last',
+      'added hit',
+      'changed Element.prototype.closest',
+      'changed JSON.parse',
+    ]);
+  });
+
+  it('no call is made and nothing is stored: loading, opening and closing', async () => {
+    page.window.localStorage.setItem(`vanyre-widget:${APP}:${KEY}`, '{"v":1,"token":"a.b.c"}');
+    page.run(`
+      made = [];
+      for (const [holder, name] of [[globalThis, 'fetch'], [navigator, 'sendBeacon'],
+        [XMLHttpRequest.prototype, 'open'], [globalThis, 'WebSocket'], [globalThis, 'Image'],
+        [globalThis, 'setTimeout'], [globalThis, 'setInterval'], [Storage.prototype, 'getItem'],
+        [Storage.prototype, 'setItem'], [Storage.prototype, 'removeItem']]) {
+        holder[name] = function () { made.push(name); };
+      }`);
+    await page.load();
+    const bubble = page.chat().querySelector('.bubble') as unknown as { click(): void };
+    for (let i = 0; i < 3; i++) bubble.click();
+    await page.window.happyDOM.waitUntilComplete();
+    expect(page.calls).toEqual([]);
+    expect(page.run('made.join()')).toBe('');
+    expect(page.window.localStorage).toHaveLength(1);
+    expect(page.window.document.cookie).toBe('');
+    // The list would show one.
+    page.run('fetch("/x")');
+    expect(page.run('made.join()')).toBe('fetch');
+  });
+});

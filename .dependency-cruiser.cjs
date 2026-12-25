@@ -28,6 +28,7 @@ const folders = [
   'packages/formula',
   'packages/i18n',
   'packages/intake-files',
+  'packages/inbox-widget-chat',
   'packages/inbox-widget-client',
   'packages/intake',
   'packages/jobs',
@@ -77,6 +78,8 @@ const allowed = {
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // What the visitor sees of it (TUI18S15): the client and nothing else.
+  'packages/inbox-widget-chat': [T('inbox-widget-client')],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/automations': [],
@@ -254,6 +257,8 @@ const serverOnly = [
   'packages/regions',
   'packages/site',
   'packages/intake-files',
+  // Loaded by strangers' pages from an address of its own, never by an app (TUI18S15).
+  'packages/inbox-widget-chat',
 ];
 for (const f of folders) {
   if (f === 'apps/client') {
@@ -288,6 +293,8 @@ for (const f of folders) {
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/inbox-widget-chat imports the chat's client and nothing else (TUI18S15).
+  if (f === 'packages/inbox-widget-chat') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
