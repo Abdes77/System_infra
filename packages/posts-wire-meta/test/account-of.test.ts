@@ -153,6 +153,9 @@ const UNKNOWN: [string, Method, string, Extra?][] = [
   ['dots', 'GET', '/9101/../3001/feed'],
   ['encoded dots', 'GET', '/%2e%2e/3001/feed'],
   ['three numbers', 'GET', '/3001_9001_5'],
+  ['a pair that ends in a word', 'GET', '/3001_me'],
+  ['a pair that ends in a zero in front', 'DELETE', '/3001_09001'],
+  ['a pair without its end', 'GET', '/3001_/comments'],
   ['a zero in front', 'GET', '/03001/feed'],
   ['21 digits', 'GET', `/${'1'.repeat(21)}/feed`],
   ['a word for the id', 'GET', '/me/feed'],
@@ -214,6 +217,15 @@ describe('shapes close to ours', () => {
     expect(accountOfInstagram({ ...r, url: url.replace('feed', 'media') })).toBeNull();
   });
 
+  it.each(['limit=5#x', 'limit=5\\', 'after=B\nx', 'after=B x'])(
+    'a value that a reader of addresses changes (%j) is null',
+    (query) => {
+      const r = req('GET', '/3001/feed', { query, account: OWN });
+      expect(accountOfFacebook(r)).toBeNull();
+      expect(accountOfInstagram({ ...r, url: r.url.replace('feed', 'media') })).toBeNull();
+    },
+  );
+
   it('another method is null', () => {
     const r = req('GET', '/3001/feed', { account: OWN });
     for (const method of ['PUT', 'PATCH'] as const) {
@@ -238,6 +250,12 @@ describe('shapes close to ours', () => {
     expect(() => accountOfInstagram(req('POST', '/3001/media', { body }))).toThrow(TypeError);
   });
 
+  it('a body with ids[] is refused', () => {
+    const body = { message: 'x', 'ids[]': '4002' };
+    expect(() => accountOfFacebook(req('POST', '/3001/feed', { body }))).toThrow(TypeError);
+    expect(() => accountOfInstagram(req('POST', '/3001/media', { body }))).toThrow(TypeError);
+  });
+
   it.each(['/3001/3001', '/3001_3001', '/3001/comments/3001', '/3001_9001/9001'])(
     'an id twice in %s is refused',
     (path) => {
@@ -246,6 +264,45 @@ describe('shapes close to ours', () => {
       }
     },
   );
+});
+
+describe('every method on every edge', () => {
+  const EDGES = [
+    ...['', 'accounts', 'comments', 'content_publishing_limit', 'feed', 'insights', 'media'],
+    ...['media_publish', 'permissions', 'photos', 'replies', 'subscribed_apps'],
+    ...['video_insights', 'video_reels', 'likes'],
+  ];
+  /** The table of the brief. A change of an object itself (`POST /<id>`) is known by its body or query. */
+  const KNOWN: Record<keyof typeof WIRES, string[]> = {
+    facebook: [
+      ...['GET /9101', 'DELETE /9101', 'GET /9101/video_insights'],
+      ...['GET /9101/feed', 'POST /9101/feed', 'POST /9101/photos', 'POST /9101/video_reels'],
+      ...['GET /9101/subscribed_apps', 'POST /9101/subscribed_apps'],
+      ...['GET /9101/comments', 'POST /9101/comments'],
+      ...['GET /9101_5', 'DELETE /9101_5', 'GET /9101_5/insights'],
+      ...['GET /9101_5/comments', 'POST /9101_5/comments'],
+    ],
+    instagram: [
+      ...['GET /9101', 'DELETE /9101', 'GET /9101/insights', 'GET /9101/comments'],
+      ...['GET /9101/replies', 'POST /9101/replies', 'GET /9101/media', 'POST /9101/media'],
+      ...['POST /9101/media_publish', 'GET /9101/content_publishing_limit'],
+    ],
+  };
+
+  it.each(['facebook', 'instagram'] as const)('%s knows those of its table alone', (wire) => {
+    const known: string[] = [];
+    for (const method of ['GET', 'POST', 'DELETE'] as const) {
+      for (const id of ['9101', '9101_5']) {
+        for (const edge of EDGES) {
+          const path = `/${id}${edge === '' ? '' : `/${edge}`}`;
+          if (WIRES[wire](req(method, path, { account: '9101' })) !== null) {
+            known.push(`${method} ${path}`);
+          }
+        }
+      }
+    }
+    expect(known.sort()).toEqual(KNOWN[wire].sort());
+  });
 });
 
 describe('objectAccount', () => {
