@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T12:19:17.596Z",
+   "beat": "2026-12-25T12:21:18.739Z",
    "slots": 26,
    "read": 895
   },
@@ -698,6 +698,14 @@
    "chain": "e",
    "deploy": "tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps",
    "at": "2026-12-25T10:43:15.699Z"
+  },
+  {
+   "pr": 252,
+   "track": "TWS18",
+   "branch": "claude/final-build-tws18-e",
+   "chain": "e",
+   "deploy": "platform migrations 4578, 4579 before the release, additive; no variable needed to start; SITES_SIGNING_KEY only with the sites' project; client cron runs door-clean",
+   "at": "2026-12-25T12:21:18.739Z"
   }
  ],
  "laneHeadSince": "2026-12-25T11:11:20.470Z",
