@@ -317,6 +317,7 @@ on a row with an empty cell.
 | tools/finder/licences/CDLA-Permissive-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/CDLA-Permissive-2.0.txt | v3.27.0 | CDLA-Permissive-2.0 (the licence text itself) | None |
 | tools/finder/licences/Apache-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt | v3.27.0 | Apache-2.0 (the licence text itself) | None |
 | tools/finder/licences/NLOD-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/NLOD-2.0.txt | v3.27.0 | NLOD-2.0 (the licence text itself) | None |
+| packages/units/src/check-digit.ts | https://www.npmjs.com/package/vin-check-digit (`vin.js`, version 1.0.1; Copyright (c) 2026 Oil & Miles) | b4eb38fdad6c4cba094ee6db91cec1ccc189da68 | MIT | Only the table, the weights and the loop: the table written out with its digits, the value normalised by `normaliseIdentifier`, no thrown errors, the answer `right`, `wrong` or `none` with the digit, `wrong` only where 49 CFR 565.15(c) makes the digit compulsory, names and comments in this repository's neutral words; `validate` and the command line left out |
 
 ## Open data
 

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:43:16Z",
   "runner": "016RdqYmReipPofJEnw5SeBq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIP9S03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "90f5b69b83a922f0f6059b5d24cf0e68ac55d957",
+    "issued": false,
+    "issued_at": "2026-12-25T01:47:32Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIP9S01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TIP9S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIP9S04": {
       "status": "todo",
@@ -58,6 +67,5 @@
     "TIP9S08"
   ],
   "watchdog": "trig_01WWUYRLLoLHGaHu6gUYDNxW",
-  "runner_started_at": "2026-12-24T23:43:19Z",
-  "reason": "corrected briefs go in between two steps"
+  "runner_started_at": "2026-12-24T23:43:19Z"
 }
