@@ -45,6 +45,7 @@ catalog:
   "fflate": 0.8.4
   "file-type": 22.3.0
   "get-east-asian-width": 1.7.0
+  "music-metadata": 13.6.4
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "fake-indexeddb": 6.2.9
@@ -75,6 +76,7 @@ catalog:
   "squawk-cli": 2.74.0
   "stripe": 23.2.0
   "tailwindcss": 4.3.5
+  "tldts": 7.6.10
   "tsx": 4.23.15
   "turbo": 2.11.13
   "typescript": 7.0.2
@@ -120,6 +122,13 @@ catalog:
   "@types/papaparse": 5.5.2
   "@types/yauzl": 3.4.0
   "fast-check": 5.0.1
+  # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
+  "altcha-lib": 2.10.0
+  # Decodes, shrinks and encodes foreign pictures again (TWS18S03; Apache-2.0, WebAssembly).
+  "@jsquash/jpeg": 1.6.0
+  "@jsquash/png": 3.1.1
+  "@jsquash/resize": 2.1.1
+  "@jsquash/webp": 1.5.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
@@ -128,11 +137,16 @@ catalog:
   "officeparser": 8.9.1
   # Draws PDF pages and pictures in @erp/intake-docs (TIMPU1S01; MIT).
   "@napi-rs/canvas": 1.2.1
+  # What counts as one emoji and which last labels of a host exist, @erp/posts (TPO9S03a; both MIT).
+  emoji-regex: 11.0.0
+  tlds: 1.261.0
   # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
   # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  graphql: 17.1.0
 
 onlyBuiltDependencies:
   - esbuild

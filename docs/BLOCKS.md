@@ -17,8 +17,8 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`, `tabs` and
-`text`; `packages/blocks/test/standard.test.ts` holds
+`chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`,
+`module_panels`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -36,6 +36,17 @@ no literal text), so a new block passes it before anything else.
   separate layout block, so a page of several blocks has a `text` root). A block whose slot
   names come from its settings (`tabs`: one slot per tab id) lists none and reads `slots`.
 - `print`: optional; `text` has one. A block without it is left out of a printed page.
+- `shown(settings, view)`: optional; `module_panels` has one. False means this person has nothing to
+  see here: nothing is drawn, no placeholder either, and the block's own code is not loaded. Its limits:
+  - it is asked with the migrated settings and `{ features, recordTypes }` of the person, nothing else;
+  - the answer is true when the settings cannot be migrated or `shown` throws, so that the block
+    shows its placeholder instead of vanishing;
+  - it decides only what is drawn and gives no right: the server refuses on its own;
+  - printing does not ask it, so a block with both `print` and `shown` must judge again in `print`;
+  - blocks nested inside an absent block are never drawn. The page prefetch (`prefetch.ts`) loads neither
+    their code nor their data. The start from the device's copy (`preloadStartScreen` in
+    `apps/client/src/device.ts`) judges each block alone: it still loads the code of a nested block that is
+    itself shown and whose feature is on; it reads no data.
 
 ## Settings with labels
 
@@ -44,7 +55,8 @@ Every property gets `.meta()` for the generated settings form: `title` (English)
 alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or a page
 variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
 itself, on an object the values of its parameters, on a list its columns; the form reads the source
-from the setting `dataSourceId`). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
+from the setting `dataSourceId`), and on the items of a list `recordPanel` (a panel of the place that
+the setting `on` names). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
 an object or a union too (the operand's `value` and `var`): the form shows every one. Add the texts to
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. Record types and fields
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
@@ -169,6 +181,18 @@ meetings screens", says what is read when.
 - Settings: `label` (optional heading), `bookingId` (optional: the block then shows that one booking).
 - Slots: none. Events: none.
 - Feature: `schedule.core`.
+
+## Panels of a record
+
+Block `module_panels` (feature `core`: each panel names its own; version 1) shows one tab per panel that the
+modules registered for a place (`registerRecordPanel`, `packages/blocks/src/panels.ts`) and this person is given.
+Without a panel, or without a record, there is no block at all. It is for members, and does not print.
+
+- Settings: `on` (one of `PANEL_PLACES`), `typeId` and `recordId` (the record, as in `detail`), `order?` and `hidden?` (at most 60 panel keys each): the keys of `order` come first, the others follow as registered, `hidden` wins, and a key no module has today is ignored and kept.
+- Loading: only the open panel is mounted; its loader is called when its tab is first opened, never on hover, and its component is kept. A failed load and an error while drawing stay in the tab, with "Try again" (the focus then goes to the tab panel). Our own log line names place and key and leaves the message of an error while drawing out, but React prints that error with its message in the console of the person who has the page open (nothing is sent to a server). So a panel's author puts no value of the record into an error message.
+- Which tab: the address parameter `panel.<on>` (`panel.customer`) is read once and written when a person chooses a tab; without it the first panel opens. The open tab stays when another panel is given later and when the page goes to another record. With `ShowOnlyContext` the address is neither read nor written.
+- Class of a unit: a panel with `needs.class` gets its tab once the reader (`setPanelClassReader`, set before the first render) says the class fits. When the address names such a panel, nothing else is loaded until the reader answers, for at most 3 seconds (`CLASS_WAIT_MS`) per record; then the first panel opens.
+- Markup: `data-slot="module-panels-block"`, `data-tab-id` on the tabs, `data-panel` on the open tab panel. The strip scrolls in its own row. It is a second strip beside the one of `tabs`; the two are to be made one after track TUI09.
 
 ## Tests
 

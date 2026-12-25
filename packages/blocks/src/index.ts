@@ -5,6 +5,7 @@ export {
   type BlockBoundaryProps,
   BlockChunkError,
   BlockPlaceholder,
+  blockShown,
   loadBlock,
   type PlaceholderReason,
   preloadBlock,
@@ -21,6 +22,7 @@ export { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from './inbox/keyed-ty
 export * from './inbox.ts';
 export { meetingRefusalKey } from './meetings/refusals.ts';
 export * from './meetings.ts';
+export * from './panels.ts';
 export * from './registry.ts';
 export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';
