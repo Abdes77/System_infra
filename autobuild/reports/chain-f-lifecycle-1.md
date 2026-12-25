@@ -230,3 +230,5 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
 - *Correction to part 2's room:* chain E measured `workflow-permissions` and `billing-stage:matrix` as tight
   (order 626): do not count on their seconds. `workflow-engine` and `kpi:lifecycle:kl4` remain, about 52 s before
   pull request 138's 16, so expect to land without the acceptance entry.
+- 02:22 UTC, decided by the chain session: `test:second-factor` lands without an acceptance entry and lowers no
+  other suite's limit; an open line in DECISIONS and in the pull request says so. The plan is changed.
