@@ -1,13 +1,15 @@
-// What advertising cost and brought (Q41.1186), one function for tenant and staff. Spending is what the
-// platform charged, unchanged, and every view of the same days has the same total per platform and
-// currency:
+// What advertising cost and brought (Q41.1186), one function for the tenant, staff and the public report. It
+// answers the whole report, so no caller works out or corrects a figure. What nobody knows is null or named
+// as not known, never 0. Spending is what the platform charged, unchanged, and every view of the same days
+// has the same total per platform and currency:
 // - `platform` and `day` count the campaigns of an account's day, or its own figure where it is higher;
 // - `ad` counts the ads, and what they do not explain in one row `other:<platform>`. Ads that come to
 //   more than the campaigns of their day are left out for that day.
 //
 // Two currencies are never added: a platform with accounts in two has two rows with the same `key`, so
-// a row is named by `key` and `currency` together. `convertedTotal` adds the days of a report with the
-// frozen rates of their months, or not at all.
+// a row is named by `key` and `currency` together. The total is that of the days, whatever the view:
+// `convertedTotal` adds them with the frozen rates of their months, or not at all. Our fee is rounded for
+// each row, so the fees of another view can differ from the total's by some of the smallest units.
 
 import type { AdsPlatform } from '@erp/ads';
 import type { schemas } from '@erp/api-contract';
@@ -42,14 +44,11 @@ import {
 } from './math.ts';
 import { type Outcomes, outcomesOf } from './outcomes.ts';
 
-export type ReportRow = schemas.AdvertisingReportRow;
+export type ReportRow = schemas.AdvertisingResultsRow;
 export type ReportBy = 'platform' | 'day' | 'ad';
-export interface AdsReport {
-  rows: ReportRow[];
-  /** The last day that every account in the report was read for; null: one of them was never read. */
-  figuresThrough: string | null;
-  leadsFrom: 'crm' | 'platform';
-}
+/** What the procedure `results` answers, member for member. */
+export type AdsReport = schemas.AdvertisingResultsAnswer;
+export type ReportTotal = NonNullable<AdsReport['total']>;
 
 /** A row while it is added up. */
 interface Line {
@@ -202,14 +201,14 @@ function hasUnreadDays(account: AdsAccountRow, { from, to }: Span): boolean {
 }
 
 /**
- * The earliest `figures_through` of the accounts in the report: those that are open, and closed ones
- * with a figure or an unread day in the span. One that is closed and read to its end holds nobody back.
+ * The accounts whose readings say how far the report goes: those that are open, and closed ones with a
+ * figure or an unread day in the span. One that is closed and read to its end holds nobody back.
  */
-function figuresThrough(
+function accountsInReport(
   accounts: readonly AdsAccountRow[],
   days: readonly AccountDay[],
   span: Span,
-): string | null {
+): AdsAccountRow[] {
   const withFigures = new Set(days.map(({ account }) => account.id));
   const inReport = accounts.filter((account) =>
     account.status === 'closed'
@@ -217,10 +216,13 @@ function figuresThrough(
       : account.externalId !== null,
   );
   const open = inReport.filter((account) => !isReadToItsEnd(account));
-  const through = (open.length > 0 ? open : inReport).map((account) => account.figuresThrough);
-  // No text is before the empty one: it stands for an account that was never read.
-  return through.map((day) => day ?? '').sort()[0] || null;
+  return open.length > 0 ? open : inReport;
 }
+
+/** The earliest of these days or instants; null when one is missing or there is none. */
+const earliest = (times: readonly (string | null)[]): string | null =>
+  // No text is before the empty one: it stands for an account that was never read.
+  times.map((time) => time ?? '').sort()[0] || null;
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -237,10 +239,36 @@ function inOrder(a: Line, b: Line): number {
   );
 }
 
-/** What our fee is on managed accounts, in basis points; 0 without the funds port. */
-async function feeBpOf(db: TenantDb, accounts: readonly AdsAccountRow[]): Promise<number> {
+/**
+ * What our fee is on managed accounts, in basis points; 0 without such an account. Null: nobody can say,
+ * because the money's port or its summary is not there.
+ */
+async function feeBpOf(db: TenantDb, accounts: readonly AdsAccountRow[]): Promise<number | null> {
   if (!accounts.some(({ origin }) => origin === 'managed')) return 0;
-  return (await fundsPort()?.summary(db))?.feeBp ?? 0;
+  return (await fundsPort()?.summary(db))?.feeBp ?? null;
+}
+
+/** A finished row. `fromCrm`: its leads were counted by a provider and not by the platform. */
+function rowOf(line: Line, feeBp: number | null, fromCrm: boolean): ReportRow {
+  const { spend, impressions, clicks } = line.counts;
+  const leads = fromCrm ? line.leads : wholeLeads(line.counts.leads);
+  // Where nothing was spent on a managed account there is no fee, whatever its rate is.
+  const feeOnManaged = feeBp === null ? null : feeOf(line.managed, feeBp);
+  return {
+    key: line.key,
+    label: line.day ?? line.platform,
+    platform: line.platform,
+    spendMinor: numberOf(spend, 'the spending'),
+    feeMinor: line.managed === 0n ? 0 : feeOnManaged,
+    currency: line.currency,
+    impressions: numberOf(impressions, 'the impressions'),
+    clicks: numberOf(clicks, 'the clicks'),
+    leads,
+    customers: line.customers,
+    costPerLeadMinor: line.read ? costOf(spend, leads) : null,
+    costPerCustomerMinor: line.read ? costOf(spend, line.customers) : null,
+    known: line.read,
+  };
 }
 
 /**
@@ -276,49 +304,45 @@ export async function adsReport(
     by === 'ad' ? kept.filter((l) => l.key !== otherKey(l.platform)).map((l) => l.key) : [],
   );
   const rows = kept.map((line): ReportRow => {
-    const { spend, impressions, clicks } = line.counts;
-    const leads = fromCrm ? line.leads : wholeLeads(line.counts.leads);
-    return {
-      key: line.key,
-      label: labels.get(line.key) ?? line.day ?? line.platform,
-      platform: line.platform,
-      spendMinor: numberOf(spend, 'the spending'),
-      feeMinor: feeOf(line.managed, feeBp),
-      currency: line.currency,
-      impressions: numberOf(impressions, 'the impressions'),
-      clicks: numberOf(clicks, 'the clicks'),
-      leads,
-      customers: line.customers,
-      costPerLeadMinor: line.read ? costOf(spend, leads) : null,
-      costPerCustomerMinor: line.read ? costOf(spend, line.customers) : null,
-    };
+    const row = rowOf(line, feeBp, fromCrm);
+    return { ...row, label: labels.get(line.key) ?? row.label };
   });
+  const inReport = accountsInReport(accounts, days, { from, to });
+  // An ad that brought a lead and has no figure, beside a rest of nothing that is not shown.
+  const isNoneRead = rows.length > 0 && rows.every(({ known }) => !known);
   return {
     rows,
-    figuresThrough: figuresThrough(accounts, days, { from, to }),
+    figuresThrough: earliest(inReport.map((account) => account.figuresThrough)),
+    figuresReadAt: earliest(inReport.map((account) => account.figuresReadAt)),
     leadsFrom: fromCrm ? 'crm' : 'platform',
+    customersKnown: outcomes.gives.includes('customers'),
+    total: isNoneRead ? null : await convertedTotal(db, by === 'day' ? rows : dayRows(days, feeBp)),
   };
 }
 
-export interface ReportTotal {
-  spendMinor: number;
-  feeMinor: number;
-  currency: string;
+/** The rows by day with their spending and fee, for the total of another view. */
+function dayRows(days: readonly AccountDay[], feeBp: number | null): ReportRow[] {
+  const lines = new Lines();
+  for (const day of days) addDay(lines, 'day', day, new Map());
+  return lines.all().map((line) => rowOf(line, feeBp, false));
 }
 
 /**
- * The total of the rows of a report **by day**. In one currency it is their sum. In several, each row is
- * converted with the frozen rate of its month (`ads_months`), rounded to the nearest unit; null when a
- * rate is missing or the months do not share one currency, and never a part of the sum.
+ * The total of the rows of a report **by day**, of those with a figure. In one currency it is their sum. In
+ * several, each row is converted with the frozen rate of its month (`ads_months`), rounded to the nearest
+ * unit. Null when no row has a figure, a rate is missing or the months do not share one currency, and never
+ * a part of the sum. The fee alone is null when that of one row is.
  */
 export async function convertedTotal(
   db: TenantDb,
-  dayRows: readonly ReportRow[],
+  byDay: readonly ReportRow[],
 ): Promise<ReportTotal | null> {
-  const [first] = dayRows;
-  if (first === undefined) return null;
   // `monthOf` refuses the key of another view.
-  const rows = dayRows.map((row) => ({ ...row, month: monthOf(row.key.slice(0, 10)) }));
+  const rows = byDay
+    .map((row) => ({ ...row, month: monthOf(row.key.slice(0, 10)) }))
+    .filter(({ known }) => known);
+  const [first] = rows;
+  if (first === undefined) return null;
   const months = [...new Set(rows.map((row) => row.month))];
   let to = first.currency;
   let rates = new Map<string, Record<string, unknown>>();
@@ -335,7 +359,7 @@ export async function convertedTotal(
     rates = new Map(stored.map((m) => [m.month, m.rates]));
   }
   let spend = 0n;
-  let fee = 0n;
+  let fee: bigint | null = 0n;
   for (const row of rows) {
     const rate = row.currency === to ? '1' : rateOrNull(rates.get(row.month)?.[row.currency]);
     if (rate === null) {
@@ -343,11 +367,14 @@ export async function convertedTotal(
       return null;
     }
     spend += BigInt(convertAmount(row.spendMinor, row.currency, to, rate));
-    fee += BigInt(convertAmount(row.feeMinor, row.currency, to, rate));
+    fee =
+      fee === null || row.feeMinor === null
+        ? null
+        : fee + BigInt(convertAmount(row.feeMinor, row.currency, to, rate));
   }
   return {
     spendMinor: numberOf(spend, 'the total'),
-    feeMinor: numberOf(fee, 'the total'),
+    feeMinor: fee === null ? null : numberOf(fee, 'the total'),
     currency: to,
   };
 }

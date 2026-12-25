@@ -11546,6 +11546,10 @@ no procedure and no job exists yet: nothing but tests calls `clearOld`, `tidyRou
 | `sync/` | pages of a list (`pages.ts`) and the figures read (`figures-store.ts`) |
 | `report/` | spending, leads and customers, one function for tenant and staff |
 | `funds-port.ts`, `share-port.ts` | what the money (TADY) and lead finding (part 39) register at the start; without them there is no managed money and no share |
+| `funds-view-port.ts` | what a budget costs before it is paid, and a charge that never takes more than the total the person was shown (TADY); without it nothing managed is quoted or charged |
+| `limits/cap-units.ts`, `limits/balance.ts` | per platform, whether the unit of its account limit is confirmed (TADR) and the prepaid balance (TADM); without a filler: not confirmed, not known |
+| `changes/checks.ts` | `CLAIM_CHECKS`: what later tracks may hold back in the claim; never a pause, a removal or what lowers spending |
+| `core/needs.ts`, `core/platform-states.ts` | what each track says a person must do, and how a platform without an account stands; links come only from registered lines |
 
 **Tables** (tenant schema, all protected, no foreign key: ids inside a tenant are checked in code):
 

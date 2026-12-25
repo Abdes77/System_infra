@@ -208,7 +208,7 @@ describe('60 days of three accounts in two currencies', () => {
       expect([by, byPlatform(report, 'impressions')]).toEqual([by, seen]);
       expect([by, byPlatform(report, 'clicks')]).toEqual([by, clicked]);
       // Whole numbers of 0 or more, a platform in every row, and the contract's shape.
-      expect(schemas.advertisingResultsOutputSchema.safeParse(report).error).toBeUndefined();
+      expect(schemas.advertisingResultsAnswerSchema.safeParse(report).error).toBeUndefined();
       expect(new Set(report.rows.map((r) => `${r.key} ${r.currency}`)).size).toBe(
         report.rows.length,
       );
@@ -236,10 +236,15 @@ describe('60 days of three accounts in two currencies', () => {
     }
     const [, managed] = views.platform.rows;
     expect(managed?.feeMinor).toBeGreaterThan(0);
+    // Nobody can say what it is: null, never 0. The connected accounts' stays 0.
+    const fees = async () => {
+      const { rows } = await adsReport(db, { from, to, by: 'platform' });
+      return rows.map((row) => row.feeMinor);
+    };
     registerFundsPort({ summary: async () => null } as unknown as FundsPort);
-    expect((await adsReport(db, { from, to, by: 'platform' })).rows[1]?.feeMinor).toBe(0);
+    expect(await fees()).toEqual([0, null, 0]);
     registerFundsPort(null as never);
-    expect((await adsReport(db, { from, to, by: 'platform' })).rows[1]?.feeMinor).toBe(0);
+    expect(await fees()).toEqual([0, null, 0]);
   });
 
   it('a provider changes leads and customers alone, the same in every view', async () => {
@@ -292,11 +297,22 @@ describe('60 days of three accounts in two currencies', () => {
     const inSek = (member: 'spendMinor' | 'feeMinor') =>
       rows.reduce((sum, row) => {
         const hundredths = row.currency === 'SEK' ? 100 : (rate[row.key.slice(0, 7)] as number);
-        return sum + Math.floor((row[member] * hundredths + 50) / 100);
+        return sum + Math.floor(((row[member] ?? Number.NaN) * hundredths + 50) / 100);
       }, 0);
     expect(await convertedTotal(db, rows)).toEqual({
       spendMinor: inSek('spendMinor'),
       feeMinor: inSek('feeMinor'),
+      currency: 'SEK',
+    });
+    // Every view answers that total. One fee nobody knows leaves the spending alone.
+    for (const by of VIEWS) {
+      const { total } = await adsReport(db, { from, to, by });
+      expect([by, total]).toEqual([by, await convertedTotal(db, rows)]);
+    }
+    const unknown = rows.map((row, n) => (n === 1 ? { ...row, feeMinor: null } : row));
+    expect(await convertedTotal(db, unknown)).toEqual({
+      spendMinor: inSek('spendMinor'),
+      feeMinor: null,
       currency: 'SEK',
     });
     // Months with two budgets' currencies have no common one.
@@ -318,7 +334,14 @@ describe('60 days of three accounts in two currencies', () => {
     const other = await tenant();
     const views = await allViews(other, { from, to });
     for (const by of VIEWS) {
-      expect(views[by]).toEqual({ rows: [], figuresThrough: null, leadsFrom: 'platform' });
+      expect(views[by]).toEqual({
+        rows: [],
+        figuresThrough: null,
+        figuresReadAt: null,
+        leadsFrom: 'platform',
+        customersKnown: false,
+        total: null,
+      });
     }
     expect(await figuresOf(other, { from, to, level: 'campaign' })).toEqual([]);
   });
@@ -438,7 +461,7 @@ describe('a day', () => {
       ...expected,
       'other:google': 'google',
     });
-    expect(schemas.advertisingResultsOutputSchema.safeParse(report).success).toBe(true);
+    expect(schemas.advertisingResultsAnswerSchema.safeParse(report).success).toBe(true);
   });
 });
 
@@ -512,6 +535,136 @@ describe('the days asked for', () => {
     expect(await through()).toBe('2027-02-04');
     await putAccount(db);
     expect(await through()).toBeNull();
+  });
+});
+
+describe('what nobody knows', () => {
+  /** As the public report asks: `adsReport` alone, whose answer is whole in every view. */
+  const asked = async (db: TenantDb, span = ONE) => {
+    const views = await allViews(db, span);
+    for (const by of VIEWS) {
+      const read = schemas.advertisingResultsAnswerSchema.safeParse(views[by]);
+      expect([by, read.error?.issues]).toEqual([by, undefined]);
+    }
+    return views;
+  };
+
+  it('the fee without the port: null where a managed account spent, 0 where none did', async () => {
+    const [managed, connected, both] = [await tenant(), await tenant(), await tenant()];
+    for (const db of [managed, both]) {
+      const { id } = await putAccount(db, MANAGED);
+      await store(db, id, [{ spendMinor: 1_000 }, { day: '2027-02-10', spendMinor: 0 }]);
+    }
+    for (const db of [connected, both]) {
+      const { id } = await putAccount(db, { platform: 'meta' });
+      await store(db, id, [{ spendMinor: 30 }]);
+    }
+    const span = { from: DAY, to: '2027-02-10' };
+    for (const [db, spendMinor, feeMinor, fees] of [
+      [managed, 1_000, null, ['null', '0']],
+      [connected, 30, 0, ['0']],
+      // The day on which the managed one spent nothing has no fee, whatever its rate is.
+      [both, 1_030, null, ['null', '0', '0']],
+    ] as const) {
+      const views = await asked(db, span);
+      for (const by of VIEWS) {
+        expect(views[by].total).toEqual({ spendMinor, feeMinor, currency: 'USD' });
+      }
+      expect(views.day.rows.map((row) => String(row.feeMinor))).toEqual(fees);
+    }
+    fee(1_500);
+    expect((await asked(both, span)).platform.total?.feeMinor).toBe(150);
+  });
+
+  it('a row without a figure is not known: no cost, no fee, and no part of the total', async () => {
+    const db = await tenant();
+    const { id } = await putAccount(db, MANAGED);
+    const a1 = await object(db, id, 'ad', 'a1');
+    provide(async () => [outcome({ adId: a1, day: '2027-02-10', leads: 2, customers: 1 })]);
+    const span = { from: DAY, to: '2027-02-10' };
+    const unread = { known: false, spendMinor: 0, feeMinor: 0, impressions: 0, clicks: 0 };
+    const none = { ...unread, leads: 2, costPerLeadMinor: null, costPerCustomerMinor: null };
+    // Nothing was read at all: there is no total, not one of 0.
+    const before = await asked(db, span);
+    for (const by of VIEWS) {
+      expect(before[by].rows).toMatchObject([none]);
+      expect(before[by].total).toBeNull();
+    }
+    await store(db, id, [{ spendMinor: 1_000 }]);
+    const { day, platform, ad } = await asked(db, span);
+    expect(day.rows).toMatchObject([{ known: true, feeMinor: null }, none]);
+    expect(platform.rows).toMatchObject([
+      { known: true, spendMinor: 1_000, costPerLeadMinor: 500 },
+    ]);
+    expect(ad.rows.map((row) => [row.key, row.known])).toEqual([
+      [a1, false],
+      ['other:google', true],
+    ]);
+    const total = { spendMinor: 1_000, feeMinor: null, currency: 'USD' };
+    for (const view of [day, platform, ad]) expect(view.total).toEqual(total);
+  });
+
+  it('a total of 0 is one that was read, and none is shown over rows that were not', async () => {
+    const db = await tenant();
+    const { id } = await putAccount(db);
+    const a1 = await object(db, id, 'ad', 'a1');
+    await store(db, id, [{ spendMinor: 0, impressions: 0, clicks: 0, leads: 0 }]);
+    provide(async () => [outcome({ adId: a1, leads: 1 })]);
+    const { day, ad } = await asked(db);
+    expect(day.total).toEqual({ spendMinor: 0, feeMinor: 0, currency: 'USD' });
+    // The rest, which was read and is nothing, has no row by ad.
+    expect(ad.rows.map((row) => row.known)).toEqual([false]);
+    expect(ad.total).toBeNull();
+  });
+
+  it('a row without a figure asks for no rate', async () => {
+    const db = await tenant();
+    const { id } = await putAccount(db);
+    await putAccount(db, { platform: 'meta', currency: 'EUR' });
+    await store(db, id, [{ spendMinor: 70 }]);
+    provide(async () => [outcome({ platform: 'meta', leads: 1 })]);
+    const views = await asked(db);
+    for (const by of VIEWS) {
+      expect(views[by].rows.map((row) => [row.currency, row.known])).toEqual([
+        ['USD', true],
+        ['EUR', false],
+      ]);
+      expect(views[by].total).toEqual({ spendMinor: 70, feeMinor: 0, currency: 'USD' });
+    }
+  });
+
+  it('the customers: not without a provider that gives them, nor from one with a foreign id', async () => {
+    const db = await tenant();
+    const { id } = await putAccount(db);
+    await store(db, id, [{}]);
+    const known = async () => (await asked(db)).platform.customersKnown;
+    expect(await known()).toBe(false);
+    provide(async () => [outcome({ leads: 1 })], ['leads']);
+    expect(await known()).toBe(false);
+    provide(async () => [], ['customers']);
+    // Nobody bought, and that is known.
+    expect(await known()).toBe(true);
+    provide(async () => [outcome({ campaignId: newId(), customers: 3 })], ['customers']);
+    expect(await known()).toBe(false);
+  });
+
+  it('when the figures were read: the oldest of the accounts in the report', async () => {
+    const db = await tenant();
+    const readAt = async () => (await asked(db)).platform.figuresReadAt;
+    expect(await readAt()).toBeNull();
+    const at = (hour: string) => `2027-02-10T${hour}:00:00.000Z`;
+    await putAccount(db, { figures_read_at: at('12'), figures_through: DAY });
+    await putAccount(db, { figures_read_at: at('09'), figures_through: DAY });
+    // Closed and read to its end: it holds nobody back.
+    await putAccount(db, {
+      status: 'closed',
+      closed_at: '2027-02-05T10:00:00Z',
+      figures_through: '2027-02-05',
+      figures_read_at: '2027-02-06T03:00:00Z',
+    });
+    expect(await readAt()).toBe(at('09'));
+    await putAccount(db);
+    expect(await readAt()).toBeNull();
   });
 });
 

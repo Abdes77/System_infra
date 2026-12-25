@@ -64,6 +64,8 @@ export const WAIT_REASONS = [
   'stale',
   'account',
   'month_turn',
+  // A check of `CLAIM_CHECKS` threw: nobody knows whether it would have held the change.
+  'check_failed',
 ] as const;
 export type WaitReason = (typeof WAIT_REASONS)[number];
 

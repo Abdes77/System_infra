@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNewzsregN9UaHT8MzNgx",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADSS07d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1cd82eca0572947fbc5a498f82e011a2328a6828",
+    "issued": false,
+    "issued_at": "2026-12-25T13:58:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -385,7 +394,7 @@
     },
     "TADSS07d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS07c": {
       "status": "todo",
@@ -490,5 +499,5 @@
   "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
   "runner_started_at": "2026-12-22T22:24:17Z",
   "taken_over_at": "2026-12-25T08:30:04Z",
-  "reason": "plan edits between two steps"
+  "reason": "parked: the account is at its weekly limit; the review of TADSS07d is next"
 }
