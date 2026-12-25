@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 04:40 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
+State of 25 December 2026, 04:55 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -78,3 +78,8 @@ The screens to connect, choose and start. The caller keeps the account's id besi
 
 - `pnpm verify` on 57fbfe145 (main f4948a84 merged in), alone, on a new `erp_test`: exit 0 in 3,123 s; 111,175 tests passed, 0 failed,
   64 skipped (2,495 files passed, 35 skipped).
+- `pnpm kpi:k1 --gate`: FIRST run exit 1 (one case of 3,831, `isolation/lifecycle.test.ts` line 1097, a preparation that did not start: TIMPVM-F4
+  in `autobuild/FINDINGS.md`, not our code); second run on the same database exit 0, 0 leaks; the file alone three times green.
+- `pnpm kpi:k6 --gate` exit 0: navigation p95 57.8 ms, shell 320.9 kB gzip (main's last reading in KPI_LOG: 320.77 kB). The split
+  between this track and main is not measured by building both.
+- `pnpm test:e2e`: started at about 04:52 UTC; no line below means no result.
