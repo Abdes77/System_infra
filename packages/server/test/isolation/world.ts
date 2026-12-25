@@ -115,6 +115,8 @@ export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
 /** The plan of the world's tenants: every tenant feature key. */
 export const PLAN = 'isolation';
+/** The plan of a world's signup: public, since only a plan that is sold starts a trial. */
+export const SIGNUP_PLAN = 'isolation-signup';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 
@@ -257,6 +259,11 @@ async function ensurePlan(): Promise<void> {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
+    );
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, $1, true)
+       on conflict (key) do nothing`,
+      [SIGNUP_PLAN],
     );
     await c.query(
       'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
@@ -983,7 +990,7 @@ async function buildTenant(
     userId: user(ownerEmail),
     companyName: `${sentinel} signup`,
     subdomain: `${sentinel}s`,
-    planKey: PLAN,
+    planKey: SIGNUP_PLAN,
     seats: 1,
   });
   // An `http` connection with a secret, made the way `connections.create` makes it.
@@ -2401,6 +2408,22 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
+    // The payment page of B's signup: the table names the signup only (migration 5981).
+    'platform.signup_checkouts': [
+      'x::text',
+      `platform.signup_checkouts x where x.signup_id in (
+         select s.id from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
+    // The alerts the client role writes about a payment (migrations 5980 to 5987), under
+    // `subject_id`. The other rules are those of the fleet tick, which reads every tenant at once.
+    'platform.alerts': [
+      'x::text',
+      `platform.alerts x where x.rule like 'billing%' and x.subject_id in (
+         select $1::uuid::text union all
+         select s.id::text from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
     'platform.handoffs': ['x::text', 'platform.handoffs x where x.tenant_id = $1::uuid'],
     'platform.email_domains': ['x::text', 'platform.email_domains x where x.tenant_id = $1::uuid'],
     'platform.email_sends': ['x::text', 'platform.email_sends x where x.tenant_id = $1::uuid'],
@@ -2509,7 +2532,8 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers.
-    ['auth.organization', 'platform.tenants'],
+    // The last two hold B's id under a name the catalog check does not know.
+    ['auth.organization', 'platform.tenants', 'platform.alerts', 'platform.signup_checkouts'],
     () => onHeld('platform', catalogPlatformTables),
   );
 export { changed, type Fingerprint, partOf } from './whole.ts';

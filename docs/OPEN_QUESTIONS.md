@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Fifty-two owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, C48-1 to C48-6 (part 48) and C15T-1 (part 15, for the accountant), added 24 December 2026, and CACC-1 (the time budget of the acceptance run) and C59-1 (track TUI17, the inbox screens), added 25 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Fifty-five owner questions are open**: C10, D10 and D12 below (D12 was asked anew on 24 December 2026), C15-1 (part 15, for the accountant, added 24 December 2026), C14 about advertising (part 41), and at the end of this file (where C15 to C17 were answered on 22 December 2026 and C18 on 23 December) C44.1 to C44.6 (part 44), C19 to C25 (part 39) and C45-1 to C45-8 (part 45), all added 22 December 2026 (C45-7 and C45-8 on 23 December, C25 on 24 December), C47-1 to C47-6 (part 47), C50-1 to C50-4 (part 50), C54-1 to C54-6 (part 54) and C58-1 (part 58), added 23 December 2026, C48-1 to C48-6 (part 48) and C15T-1 (part 15, for the accountant) and C59P-1 to C59P-3 (part 59, track TUI08), added 24 December 2026, and CACC-1 (the time budget of the acceptance run) and C59-1 (track TUI17, the inbox screens), added 25 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -117,6 +117,24 @@ Nothing waits for these; the default is built.
 - **C48-4. May the app take a picture of a paper or label and let the AI read it?** The picture goes to the AI provider the platform already uses. Default: yes, only when a person presses the button; nothing is saved before he has checked it, and the picture is deleted within a day unless he keeps it.
 - **C48-5. Which industry do you want after the three examples** (vehicles, boats, a service company without units)? Default: none; your staff can make one in the admin app at any time without a new build.
 - **C48-6. When a register reports a debt or a theft on a unit, may it still be put up for sale?** Default: no; it is held until somebody with that right decides and writes why.
+
+### Signing up for a plan that is not public (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-1. May anybody who knows the key of a plan that is not public sign up for it by a link, or only with something your staff issued?** Until now a guessed or passed-on key was enough: a stranger got a workspace on that plan, at that plan's price, also when the plan had been retired. Now a key alone gives nothing, and the answer is the same as for a plan that does not exist, so nobody learns that there is one. Default: only with something your staff issued for exactly that plan, and only while it is valid: an offer code, or an offer made for one e-mail address. The second opens the plan only to the person who has proven that this address is his (he signs in with a code sent to it, or in a way that proves the same); nobody else learns of it, and nothing of the plan starts before that. An offer for everybody on a plan opens nothing, and a retired plan can never be chosen. If you want codes only, say so: it is one line. If you want a link alone to be enough again for some plans, make those plans public.
+
+### A customer who owes money and buys again (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-2. A customer's subscription ended while an invoice was still unpaid, and later he buys a new one. Does his first payment for the new one open his workspace again, although the old invoice is still unpaid?** Default: yes. He pays for what he uses now, so he can work again at once, and the days until read-only stop counting. The old invoice is not forgiven: it stays open in Stripe, and your staff can go on asking for it there or void it. The other way would be to keep his workspace read-only until the old invoice is paid as well; that puts more pressure on him, but he then pays for something he cannot use, and may not come back. If you want that, say so. (While a customer still has the subscription he owes money for, a payment for something else does not open the workspace; that is not part of this question.)
+
+### Opening a closed workspace again (24 December 2026)
+
+Nothing waits for this; the default is built.
+
+- **C59P-3. May your staff open a closed workspace again?** A workspace is closed in two ways: a free trial that nobody paid for closes by itself after 30 days in which it can only be read, or your staff close it. Its data is deleted by itself 30 days after closing, and whoever pays gets an email at least 7 days before; your staff can delete it sooner or give it more time. Until now nobody could open it again, not even for a customer who wants to pay after all. Default: your staff may open it again until its data is deleted; a deletion that was planned is then called off. They give a reason, and for a free trial also the day until which it runs. The customer cannot do it alone; his page will say that the workspace is closed, since when, why, and whom to write to (that page is still to be built). The other way would be that the customer opens it himself by paying.
 
 ### Part 54: service, work orders and staff time (design of 23 December 2026)
 

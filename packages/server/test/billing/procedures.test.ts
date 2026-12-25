@@ -52,10 +52,13 @@ afterAll(async () => {
 
 describe('billing.status', () => {
   it('shows the plan, the seats in use and the limit from the subscription', async () => {
+    // Staff's name when `standard` is public in this database (the platform seed makes it so), else
+    // its key; plan-names.test.ts proves both with plans of its own.
+    const listed = (await platformApi().plans_public()).find((p) => p.key === 'standard');
     const res = await app().as(owner, host).call('billing.status');
     expect(res.status).toBe(200);
     expect(res.data).toEqual({
-      plan: { key: 'standard', name: 'standard' },
+      plan: { key: 'standard', name: listed?.name ?? 'standard' },
       seats: { used: 2, limit: 2 },
       pastDueSince: null,
       lockAt: null,
@@ -66,6 +69,8 @@ describe('billing.status', () => {
       state: 'active',
       trialEndsAt: null,
       billingUser: true,
+      portal: true,
+      subscribed: true,
     });
   });
 
@@ -73,6 +78,8 @@ describe('billing.status', () => {
     const res = await app().as(member, host).call('billing.status');
     expect(res.status).toBe(200);
     expect((res.data as { billingUser: boolean }).billingUser).toBe(false);
+    expect(res.data).not.toHaveProperty('portal');
+    expect(res.data).not.toHaveProperty('subscribed');
   });
 
   it('shows the non-payment clock and answers while the workspace is read-only or shut', async () => {

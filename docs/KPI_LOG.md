@@ -2632,6 +2632,12 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 56 ms; shell 320.77 kB gzip | target met; visited p95 56 ms, hovered p95 37.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | keeper-repairs-5 | K3 | list p95 50.6 ms; total 821.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-25 | keeper-repairs-5 | K1 | 0 leaks (3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69) | target met; pnpm kpi:k1 --gate, 352 s, on rebuilt databases, with main fccd63fb6; the run before it had 1 failed case, the check no-eval on a test of this branch, repaired |
+| 2026-12-25 | T06BS12 | KB1 | 29.98 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 255.8 s) |
+| 2026-12-25 | T06BS12 | KB2 | 100 % (586 of 586 cases pass) | target met; pnpm kpi:billing (whole run 255.8 s) |
+| 2026-12-25 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 255.8 s) |
+| 2026-12-25 | T06BS12 | KB-trial | card-less trial signup 0.26 s (signup.start, code, signup.verify, hand-off), provisioning 0.17 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-25 | TUI08S17 | K6 | navigation p95 135.9 ms; shell 322.24 kB gzip | target met; visited p95 135.9 ms, hovered p95 115.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI08S17 | K6 | navigation p95 99.9 ms; shell 322.25 kB gzip | target met; visited p95 99.9 ms, hovered p95 82 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T15KMAIN | K6 | navigation p95 92.3 ms; shell 321.25 kB gzip | target met; visited p95 92.3 ms, hovered p95 49.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T15KS09a | K4 | 2 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2368 ms, p95 5994 ms; queue empty after 5 s | target missed; pnpm rehearse:upgrade |
 | 2026-12-23 | T15KS09a | K4 | 2 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2098 ms, p95 6731 ms; queue empty after 2 s | target missed; pnpm rehearse:upgrade |

@@ -279,10 +279,16 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/**
+ * The payment events that were received (`platform_api.billing_event_done`, `billing_event_applied`,
+ * `billing_event_older`, `billing_event_once`). `outcome`: `older` for one that was not applied
+ * because a later one was, `missing` for one applied although Stripe has no such subscription
+ * (migration 5983); null for any other.
+ */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+  outcome: text('outcome', { enum: ['older', 'missing'] }),
 });
 
 /**

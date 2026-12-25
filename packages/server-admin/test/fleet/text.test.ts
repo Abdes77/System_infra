@@ -16,6 +16,47 @@ const RULES: Record<string, Record<string, string | number>> = {
   jobs_failing: { open: 27 },
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
+  signup_plan_unavailable: { state: 'not_public' },
+  // No rule evaluates it: the billing webhook writes it (TUI08S12a, migration 5980).
+  billing_duplicate: {
+    tenantId: TENANT,
+    keptSubscriptionId: 'sub_kept',
+    duplicateSubscriptionId: 'sub_second',
+    invoiceId: 'in_second',
+    kind: 'second_checkout',
+    state: 'not_cancelled_yet',
+  },
+  // The same rule for an old subscription paid late (migration 5980).
+  billing_duplicate_late: {
+    tenantId: TENANT,
+    keptSubscriptionId: 'sub_kept',
+    duplicateSubscriptionId: 'sub_old',
+    invoiceId: 'in_old',
+    kind: 'late_payment',
+    state: 'cancelled',
+  },
+  // The same webhook (migration 5980).
+  billing_unattached: {
+    tenantId: TENANT,
+    subscriptionId: 'sub_lost',
+    invoiceId: 'in_lost',
+    reason: 'other_customer',
+  },
+  // The same webhook, for a paid signup (TUI08S12c, migration 5981).
+  billing_unprovisioned: {
+    signupId: TENANT,
+    subscriptionId: 'sub_waiting',
+    invoiceId: 'in_waiting',
+    reason: 'address_taken',
+  },
+  // The same webhook, for a payment that is not what a signup bought (migration 5987).
+  billing_unmatched: {
+    sessionId: 'cs_strange',
+    signupId: TENANT,
+    subscriptionId: 'sub_strange',
+    invoiceId: 'in_strange',
+    reason: 'other_reference',
+  },
   finder_canary_missing: {},
 };
 
@@ -36,6 +77,22 @@ describe('alertText', () => {
         expect(`${title} ${body}`, `${code}: ${value}`).toContain(String(value));
       }
     }
+  });
+
+  it('says only for an old subscription paid late that it is not simply refunded', () => {
+    const owed =
+      'A late payment of an old invoice may be owed for a past period and is not simply refunded';
+    const textOf = (code: string) => alertText(code, RULES[code]).body;
+    expect(textOf('billing_duplicate_late')).toContain(owed);
+    expect(textOf('billing_duplicate_late')).not.toContain('refund the invoice');
+    expect(textOf('billing_duplicate')).not.toContain('owed');
+    expect(textOf('billing_duplicate')).toContain('refund the invoice by hand');
+  });
+
+  it('tells staff what to do when nobody can sign up', () => {
+    const { body } = alertText('signup_plan_unavailable', { state: 'retired' });
+    expect(body).toContain('open the plan standard and make it active and public');
+    expect(body).toContain('pnpm seed:platform');
   });
 
   it('fills {{name}} from the params and leaves a missing one as written', () => {

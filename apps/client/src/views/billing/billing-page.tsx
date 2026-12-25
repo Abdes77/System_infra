@@ -1,0 +1,632 @@
+// `/billing`: the plan by its name, the state of the subscription and the trial (TUI08, QU08.9 and
+// QU08.10). While the workspace is locked it is the only page that opens (the router redirects
+// every other route here). The billing user gets the payment page of the payment service and,
+// where there is no payment yet, "Add payment"; with `billing.self_service` the choice of plan and
+// seats (`change-plan.tsx`). Everyone else is told whom to ask. No card is asked for here: paying
+// happens at an address the server answers with.
+import { useTranslation } from '@erp/i18n';
+import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
+import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { api, errorCode, meQuery, queryClient } from '../../api';
+import { allowedAddress, goTo } from '../../outgoing';
+import { cachedMe } from '../../page-data';
+import { PLAN_ENTRIES } from '../plan-pages/entries';
+import { PlanPage } from '../plan-pages/parts';
+import { billingStatusQuery } from './billing';
+import { billingPlansQuery, ChangePlan } from './change-plan';
+import { CHECK_AFTER_MS, forgetTerms, keepTerms, readTerms, type Terms } from './kept';
+import { type BillingProblem, billingProblem } from './problems';
+import { TrialLines, trialOf } from './trial';
+
+type Status = Awaited<ReturnType<typeof api.billing.status>>;
+
+const POLL_MS = 5_000;
+const SEATS_MAX = 100_000;
+const ENTRY = PLAN_ENTRIES[0];
+/** The refusals that are about the number typed in the seats field. */
+const SEAT_PROBLEMS = new Set(['problems.seatsOutOfRange', 'problems.seatLimit']);
+
+type FocusTarget = 'seats' | 'add' | 'portal' | 'check';
+
+/** The answer with a payment page; one the browser may not go to is a failure of the call. */
+function payable(answer: { url: string }): { url: string } {
+  if (allowedAddress(answer.url) === null) throw new Error('billing: refused address');
+  return answer;
+}
+
+/** What of the status moves when a payment arrives. */
+const signatureOf = (status: Status) =>
+  [
+    status.state,
+    status.trialEndsAt,
+    status.readOnlyAt,
+    status.pastDueSince,
+    status.plan.key,
+    status.seats.limit,
+    // The first payment also makes the payment customer; the seat limit may stay the same.
+    status.portal === false,
+    status.subscribed === false,
+  ].join('|');
+
+/** The payment page, "Add payment" and the sentences around them: the billing user's part. */
+function Payment({
+  userId,
+  status,
+  checkoutDone,
+}: {
+  userId: string;
+  status: Status;
+  checkoutDone: boolean;
+}) {
+  const { t } = useTranslation('billing');
+  const me = useQuery(meQuery()).data;
+  const [open, setOpen] = useState(false);
+  const [seats, setSeats] = useState('');
+  const [invalid, setInvalid] = useState<BillingProblem>();
+  const seatsField = useRef<HTMLInputElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const portalButton = useRef<HTMLButtonElement>(null);
+  const checkButton = useRef<HTMLButtonElement>(null);
+  const planHeading = useRef<HTMLHeadingElement>(null);
+  // Where the focus goes once the control it goes to is on the page and enabled.
+  const focusNext = useRef<FocusTarget>(undefined);
+  useEffect(() => {
+    if (!focusNext.current) return;
+    const targets = {
+      seats: seatsField,
+      add: addButton,
+      portal: portalButton,
+      check: checkButton,
+    };
+    // With the plan cards on the page there is no "Add payment": its place is their heading.
+    const target =
+      targets[focusNext.current].current ??
+      (focusNext.current === 'add' ? planHeading.current : null);
+    if (!target || ('disabled' in target && target.disabled)) return;
+    focusNext.current = undefined;
+    target.focus();
+  });
+
+  // The plans are asked for only with the feature; what they say about a subscription decides.
+  const selfService = me?.features?.includes('billing.self_service') === true;
+  const plans = useQuery({ ...billingPlansQuery(), enabled: selfService });
+  const subscribed = selfService && typeof plans.data?.current.seats === 'number';
+  const plansFailed = !plans.data && (plans.isError || plans.errorUpdateCount > 0);
+
+  // One checkout at a time: set in the same moment as the call, before the page is drawn again.
+  const sending = useRef(false);
+
+  // Given to `mutate`, not to `useMutation`: an answer that comes after the user went to another
+  // page of the app does not take them away from it.
+  // `always`, on every call of this part: without a connection it fails now and is said. By default
+  // TanStack Query would keep it and send it later, by then perhaps as another user.
+  const leave = { onSuccess: ({ url }: { url: string }) => goTo(url) };
+  const portal = useMutation({
+    networkMode: 'always',
+    mutationFn: async () => payable(await api.billing.portal()),
+    onError: (error) => {
+      // With the seats field already open, the focus goes there.
+      const other = open ? 'seats' : 'add';
+      focusNext.current = offersInstead(error) ? other : 'portal';
+    },
+  });
+  // A checkout was refused because a payment is being processed: the terms asked for, and the
+  // status as it stood then. It is over as soon as the status moves.
+  const [waiting, setWaiting] = useState<Terms>();
+  const [notProcessed, setNotProcessed] = useState(false);
+  const signature = signatureOf(status);
+  const trial = trialOf(status);
+  const refusedWait = waiting?.signature === signature;
+  // The status moved: what the plans said about the subscription may have moved with it.
+  const seen = useRef(signature);
+  useEffect(() => {
+    if (seen.current === signature) return;
+    seen.current = signature;
+    void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+  }, [signature]);
+
+  // Back from the payment page (`?checkout=done`). The payment has arrived when the workspace no
+  // longer waits for its first one and, where this tab kept how things stood, the status has moved. Until
+  // then the page waits; after `CHECK_AFTER_MS` it offers "Check again" with the kept terms, or
+  // the form when they are not known. A way back from long ago is the usual page.
+  const [kept] = useState(() => (checkoutDone ? readTerms(userId) : undefined));
+  const terms = kept === 'old' ? undefined : kept;
+  const [over, setOver] = useState(kept === 'old');
+  const [due, setDue] = useState(false);
+  // Without a payment customer nothing was ever paid here. An older server does not say.
+  const noCustomer = status.portal === false;
+  // Nothing is being paid: the server says so, also of a subscription that ended.
+  const unpaid =
+    status.subscribed === undefined
+      ? trial === 'cardless' || trial === 'ended' || noCustomer
+      : !status.subscribed;
+  const arrived = !unpaid && terms?.signature !== signature;
+  const returning = checkoutDone && !over && !arrived;
+  useEffect(() => {
+    if (!returning) return;
+    const timer = setTimeout(() => setDue(true), CHECK_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [returning]);
+  useEffect(() => {
+    if (kept === 'old' || (checkoutDone && arrived)) forgetTerms();
+  }, [kept, checkoutDone, arrived]);
+  /** The wait ran out and there is nothing to ask with: the page is the usual one. */
+  const unheard = returning && due && !terms;
+  const processing = refusedWait || (returning && !unheard);
+  const checkable = refusedWait || (returning && due && terms !== undefined);
+  const asked = refusedWait ? waiting : terms;
+  /** The way back still holds the page: nothing to pay is offered. */
+  const held = checkoutDone && !over && !unheard;
+
+  // "Add payment" and "Continue to payment" of the plan cards are this one call.
+  const checkout = useMutation({
+    networkMode: 'always',
+    mutationFn: async (asked: { planKey: string; seats: number }) =>
+      payable(await api.billing.checkout(asked)),
+    onError: (error, asked) => {
+      sending.current = false;
+      const { key } = billingProblem(error);
+      const has = key === 'problems.hasSubscription';
+      // There is a payment page after all: an older "not found" of it no longer counts.
+      if (has) portal.reset();
+      // What the plans said no longer holds.
+      if (has || key === 'problems.planNotAvailable' || key === 'problems.noPrice') {
+        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+      }
+      focusNext.current = has ? 'portal' : 'seats';
+      if (key === 'problems.paymentProcessing') {
+        focusNext.current = 'check';
+        setWaiting({ ...asked, signature });
+        setOpen(false);
+        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      }
+    },
+  });
+  // "Check again" is the same call with the same terms: the server answers it from the payment it
+  // knows of, and attaches it itself when its event is overdue. An address in the answer means that
+  // nothing is being processed; the page does not go there by itself, the user adds payment again.
+  const check = useMutation({
+    networkMode: 'always',
+    mutationFn: (same: Terms) =>
+      api.billing.checkout({
+        planKey: same.planKey,
+        // The same, unless more members have joined: the server refuses fewer seats than are in
+        // use before it looks at any payment.
+        seats: Math.max(same.seats, status.seats.used),
+      }),
+    onSuccess: () => {
+      forgetTerms();
+      setOver(true);
+      setWaiting(undefined);
+      setNotProcessed(true);
+      checkout.reset();
+      focusNext.current = 'add';
+    },
+    onError: (error) => {
+      const has = billingProblem(error).key === 'problems.hasSubscription';
+      if (has) {
+        forgetTerms();
+        setOver(true);
+        setWaiting(undefined);
+        checkout.reset();
+        portal.reset();
+        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+      }
+      focusNext.current = has ? 'portal' : 'check';
+    },
+    onSettled: () => {
+      sending.current = false;
+    },
+  });
+  // Back from the payment page through the browser's page cache: the buttons work again, and the
+  // state is read at once, because the payment may have been made meanwhile.
+  const resetCheckout = checkout.reset;
+  useEffect(() => {
+    const shown = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      sending.current = false;
+      resetCheckout();
+      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+    };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, [resetCheckout]);
+
+  // The status moved while the payment was waited for: the page is the usual one again.
+  useEffect(() => {
+    if (!waiting || waiting.signature === signature) return;
+    setWaiting(undefined);
+    resetCheckout();
+  }, [waiting, signature, resetCheckout]);
+  // A focus that was on "Check again" when it left goes to the heading.
+  const checkShown = useRef(false);
+  useEffect(() => {
+    const left = checkShown.current && !checkable;
+    checkShown.current = checkable;
+    if (!left) return;
+    const active = document.activeElement;
+    if (!active?.isConnected || active === document.body) {
+      document.getElementById(`${ENTRY.key}-title`)?.focus();
+    }
+  }, [checkable]);
+
+  const refused = checkout.isError ? billingProblem(checkout.error) : undefined;
+  const refusal = refused?.key === 'problems.paymentProcessing' ? undefined : refused;
+  const checkProblem = check.isError ? billingProblem(check.error) : undefined;
+  const paid =
+    refusal?.key === 'problems.hasSubscription' || checkProblem?.key === 'problems.hasSubscription';
+  const still = checkProblem?.key === 'problems.paymentProcessing';
+  // Without a payment customer there is no payment page: "Add payment" takes its place. Not when
+  // a payment was just made or is known to be there: the server has yet to follow, and the
+  // payment page is tried again.
+  const offersInstead = (error: unknown) =>
+    !held && !paid && !subscribed && errorCode(error) === 'NOT_FOUND';
+  const portalMissing = portal.isError && offersInstead(portal.error);
+  const mayPay =
+    !processing && !held && !paid && !subscribed && (unpaid || portalMissing || notProcessed);
+  // With the plan cards, "Continue to payment" stands there; without their answer, the button.
+  const canAdd = mayPay && (!selfService || plansFailed);
+  // While a payment may be under way only a known subscription can be changed, nothing new paid.
+  const choosing = selfService && !processing && (subscribed || (!held && !paid));
+  // The payment page is offered where there is something to manage there.
+  const hasPortal = !processing && !portalMissing && (paid || subscribed || !noCustomer);
+  // One main action: paying or changing the plan where the page offers it, but the payment page
+  // while a payment is overdue on a subscription, and where it is all there is.
+  const choosingButton = choosing && !plansFailed && plans.data?.plans.length !== 0;
+  const portalFirst =
+    hasPortal && !canAdd && (!choosingButton || (subscribed && status.pastDueSince !== null));
+  const problem = invalid ?? (paid ? undefined : refusal);
+  const seatsWrong = problem !== undefined && SEAT_PROBLEMS.has(problem.key);
+  // While a payment page is on its way, "Cancel" could not stop it.
+  const leaving = checkout.isPending || checkout.isSuccess;
+
+  const start = () => {
+    setSeats(String(Math.max(status.seats.used, 1)));
+    setNotProcessed(false);
+    check.reset();
+    focusNext.current = 'seats';
+    setOpen(true);
+  };
+  const cancel = () => {
+    checkout.reset();
+    setInvalid(undefined);
+    focusNext.current = 'add';
+    setOpen(false);
+  };
+  const pay = (planKey: string, count: number) => {
+    if (sending.current) return;
+    sending.current = true;
+    checkout.mutate(
+      { planKey, seats: count },
+      {
+        onSuccess: (answer) => {
+          keepTerms(userId, { planKey, seats: count, signature });
+          leave.onSuccess(answer);
+        },
+      },
+    );
+  };
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (sending.current) return;
+    const count = Number(seats);
+    if (!Number.isInteger(count) || count < 1 || count > SEATS_MAX) {
+      setInvalid({ key: 'problems.seatsOutOfRange' });
+      seatsField.current?.focus();
+      return;
+    }
+    setInvalid(undefined);
+    pay(status.plan.key, count);
+  };
+  const checkAgain = () => {
+    if (!asked || sending.current) return;
+    sending.current = true;
+    check.mutate(asked);
+  };
+
+  return (
+    <div className="flex flex-col gap-3" data-slot="billing-payment">
+      {checkoutDone && arrived && !over ? (
+        <p role="status" className="m-0 text-sm">
+          {t('page.received')}
+        </p>
+      ) : null}
+      {processing ? (
+        <div className="flex flex-col items-start gap-2" data-slot="billing-processing">
+          <p role="status" className="m-0 text-sm font-medium">
+            {t(still ? 'page.stillProcessing' : 'problems.paymentProcessing')}
+          </p>
+          <p className="m-0 text-sm text-muted-foreground">
+            {t(checkable ? 'page.processingHelp' : 'page.followsSelf')}
+          </p>
+          {checkable ? (
+            <Button
+              ref={checkButton}
+              type="button"
+              variant="outline"
+              disabled={check.isPending}
+              onClick={checkAgain}
+            >
+              {t('page.checkAgain')}
+            </Button>
+          ) : null}
+          {checkProblem && !still ? (
+            <p role="alert" className="m-0 text-sm text-destructive">
+              {t(checkProblem.key, { ...checkProblem.values })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {unheard && !processing ? (
+        <p role="status" className="m-0 text-sm">
+          {t('page.unheard')}
+        </p>
+      ) : null}
+      {notProcessed && mayPay ? (
+        <p role="status" className="m-0 text-sm">
+          {t(canAdd ? 'page.notProcessed' : 'change.notProcessed')}
+        </p>
+      ) : null}
+      {portalMissing && !processing ? (
+        <p role="status" className="m-0 text-sm">
+          {t(selfService && !plansFailed ? 'change.noPortal' : 'page.noPortal')}
+        </p>
+      ) : null}
+      {paid ? (
+        <p role="alert" className="m-0 text-sm">
+          {t('problems.hasSubscription')}
+        </p>
+      ) : null}
+      {hasPortal ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="m-0 text-sm text-muted-foreground">{t('page.payHere')}</p>
+          <Button
+            ref={portalButton}
+            type="button"
+            variant={portalFirst ? 'default' : 'outline'}
+            disabled={portal.isPending}
+            onClick={() => portal.mutate(undefined, leave)}
+          >
+            {t('page.portal')}
+          </Button>
+          {portal.isError ? (
+            <p role="alert" className="m-0 text-sm text-destructive">
+              {t('page.portalFailed')}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {canAdd ? (
+        <div className="flex flex-col items-start gap-2">
+          {status.state === 'trialing' ? (
+            <p id="billing-pays-now" className="m-0 text-sm">
+              {t('page.paysNow')}
+            </p>
+          ) : null}
+          {open ? (
+            <form noValidate onSubmit={submit} className="flex flex-col items-start gap-2">
+              <Label htmlFor="billing-seats">{t('page.seatsField')}</Label>
+              <Input
+                ref={seatsField}
+                id="billing-seats"
+                type="number"
+                inputMode="numeric"
+                min={Math.max(status.seats.used, 1)}
+                max={SEATS_MAX}
+                className="w-32"
+                value={seats}
+                aria-invalid={seatsWrong || undefined}
+                aria-describedby={problem ? 'billing-seats-problem' : undefined}
+                onChange={(event) => setSeats(event.target.value)}
+              />
+              {problem ? (
+                <p id="billing-seats-problem" role="alert" className="m-0 text-sm text-destructive">
+                  {t(problem.key, { ...problem.values })}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" disabled={leaving}>
+                  {t('page.continue')}
+                </Button>
+                <Button type="button" variant="outline" disabled={leaving} onClick={cancel}>
+                  {t('page.cancel')}
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button
+              ref={addButton}
+              type="button"
+              aria-describedby={status.state === 'trialing' ? 'billing-pays-now' : undefined}
+              onClick={start}
+            >
+              {t('page.addPayment')}
+            </Button>
+          )}
+        </div>
+      ) : null}
+      {choosing ? (
+        <ChangePlan
+          userId={userId}
+          plans={plans}
+          features={me?.features ?? []}
+          usedSeats={status.seats.used}
+          paysNow={status.state === 'trialing'}
+          paying={leaving}
+          payProblem={refusal}
+          lesser={portalFirst}
+          onPay={(planKey, count) => {
+            setNotProcessed(false);
+            check.reset();
+            pay(planKey, count);
+          }}
+          onEdit={() => {
+            if (!sending.current) checkout.reset();
+          }}
+          seatsField={seatsField}
+          heading={planHeading}
+        />
+      ) : null}
+      <p className="m-0 text-sm text-muted-foreground">
+        {t(selfService ? 'page.stopWrite' : 'page.changeWrite')}
+      </p>
+    </div>
+  );
+}
+
+function Billing({ checkoutDone }: { checkoutDone: boolean }) {
+  const { t, i18n } = useTranslation('billing');
+  // The route's loader has the status in the app's client: read from there, with no second
+  // request; an error the loader met is drawn as it is. The poll goes on.
+  const status = useQuery({
+    ...billingStatusQuery(),
+    refetchInterval: POLL_MS,
+    refetchOnMount: false,
+    retryOnMount: false,
+  });
+  const me = useQuery(meQuery()).data;
+  const data = status.data;
+  // Without an answer the error stays, also while the poll or "Try again" asks once more, so the
+  // button keeps the focus.
+  const failed = !data && (status.isError || status.errorUpdateCount > 0);
+
+  // Paid again: the shell still holds a locked `me.get`; it is read again at once and the shell
+  // takes the user to the first page.
+  useEffect(() => {
+    if (data && !data.locked && cachedMe()?.locked) {
+      void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+    }
+  }, [data]);
+
+  // After "Try again" worked its button is gone: the focus goes to the heading of the page.
+  const retried = useRef(false);
+  const loaded = data !== undefined;
+  useEffect(() => {
+    if (!retried.current || !loaded) return;
+    retried.current = false;
+    const active = document.activeElement;
+    if (!active?.isConnected || active === document.body) {
+      document.getElementById(`${ENTRY.key}-title`)?.focus();
+    }
+  }, [loaded]);
+
+  if (failed) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription className="flex flex-col items-start gap-2">
+          {t('page.loadFailed')}
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:min-h-11"
+            onClick={() => {
+              retried.current = true;
+              void status.refetch();
+            }}
+          >
+            {t('page.tryAgain')}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  }
+  if (!data) {
+    return (
+      <p role="status" className="text-muted-foreground">
+        {t('page.loading')}
+      </p>
+    );
+  }
+
+  const day = (iso: string) =>
+    new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(new Date(iso));
+  const since = data.pastDueSince ? day(data.pastDueSince) : '';
+  const trial = trialOf(data);
+  // Cancelled and still running; nothing is charged at its end.
+  const cancelled = data.endsAt ? { date: day(data.endsAt) } : null;
+  const state = data.locked
+    ? t('page.stateLocked', { since })
+    : data.pastDueSince && data.lockAt
+      ? t('page.stateOverdue', { since, lockAt: day(data.lockAt) })
+      : trial === 'ended'
+        ? t('page.stateTrialEnded')
+        : data.state === 'trialing'
+          ? cancelled && trial === 'card'
+            ? t('page.stateTrialCancelled', cancelled)
+            : t('page.stateTrial')
+          : data.portal === false
+            ? t('page.stateNoPayment')
+            : data.subscribed === false
+              ? t('page.stateNoSubscription')
+              : cancelled
+                ? t('page.stateCancelled', cancelled)
+                : // Nobody but the payer is told whether there is a subscription at all.
+                  t(data.billingUser ? 'page.stateOk' : 'page.stateNothingDue');
+  // After an ended trial there are no payment details yet to update.
+  const payer = data.payer
+    ? t(trial === 'ended' ? 'page.payerTrial' : 'page.payer', {
+        name: data.payer.name || data.payer.email,
+        email: data.payer.email,
+      })
+    : t(trial === 'ended' ? 'page.payerUnknownTrial' : 'page.payerUnknown');
+  // Nothing is owed there, so nobody is asked to pay: only who can answer questions, when known.
+  const over =
+    trial === 'card' ? cancelled : trial === null && (cancelled || data.subscribed === false);
+  const seesTrial = data.billingUser || me?.grants?.manageMembers === true;
+
+  return (
+    <div data-slot="billing-page" className="max-w-xl">
+      <PlanPage entry={ENTRY}>
+        <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+          <p className="m-0">{t('page.plan', { plan: data.plan.name })}</p>
+          <p className="m-0" data-slot="seats">
+            {data.seats.limit === null
+              ? t('page.seatsUnlimited', { used: data.seats.used })
+              : t('page.seats', { used: data.seats.used, limit: data.seats.limit })}
+          </p>
+        </div>
+        <Alert
+          variant={data.pastDueSince || trial === 'ended' ? 'destructive' : 'default'}
+          data-slot="billing-state"
+        >
+          <AlertDescription>{state}</AlertDescription>
+        </Alert>
+        {seesTrial ? <TrialLines status={data} /> : null}
+        {data.billingUser ? (
+          // A part of one user: another one starts it anew.
+          me ? (
+            <Payment
+              key={me.user.id}
+              userId={me.user.id}
+              status={data}
+              checkoutDone={checkoutDone}
+            />
+          ) : null
+        ) : data.pastDueSince || trial === 'ended' ? (
+          <p className="m-0" data-slot="billing-payer">
+            {payer}
+          </p>
+        ) : over && data.payer ? (
+          <p className="m-0 text-sm" data-slot="billing-payer">
+            {t('page.whoToAsk', {
+              name: data.payer.name || data.payer.email,
+              email: data.payer.email,
+            })}
+          </p>
+        ) : null}
+      </PlanPage>
+    </div>
+  );
+}
+
+/** The page reads and writes through the app's client, inside the page runtime's one too. */
+export function BillingPage({ checkoutDone = false }: { checkoutDone?: boolean }) {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <Billing checkoutDone={checkoutDone} />
+    </QueryClientProvider>
+  );
+}

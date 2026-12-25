@@ -72,6 +72,69 @@ tenants, and how to hold it" below. Delete by hand only when it has to be sooner
 Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
+## Open a closed tenant again
+
+A closed tenant can be opened again until its data is deleted (`docs/OPEN_QUESTIONS.md`, C59P-3). Closing removes
+nothing, so its members find everything as it was, and a session that has not run out goes on.
+
+1. In the staff application open the tenant (Tenants, state "Closed"), tab Overview, and choose **Open tenant
+   again**. It needs the right to close one (`tenants.write`, the owner role).
+2. Type a reason. For a trial nobody paid for, also say until when the trial runs: the old one is over, and without
+   a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
+   (30), then it closes again.
+3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
+   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
+   customer subscribes again: agree on that with him first.
+
+**What happens to its deletion.** A closed tenant is deleted by itself ("Automatic deletion of closed tenants, and how to
+hold it" below). One that nobody paid for has this long, with the standard settings:
+
+| When | What |
+| --- | --- |
+| the trial ends | it can only be read, for the days of its billing policy (30) |
+| 30 days later | it closes |
+| 23 days after closing | its deletion is planned, and the person responsible for payment gets an email that names the day |
+| 30 days after closing, and never sooner than 7 days after that email | its data is deleted |
+
+So 60 days after the end of the trial at the earliest, and 30 days after closing for a tenant that staff closed; later when
+staff gave it more days (`lifecycle.setRetention`) or stopped the deletion (`lifecycle.cancel`). Without the storage
+`OPS_S3_BUCKET` nothing is planned, mailed or deleted.
+
+Opening the tenant ends a deletion that is planned, also one that staff asked for, and one that runs but has removed
+nothing yet. `lifecycle.operations { tenantId }` shows it as `cancelled` with `not_closed`. After a later closing the days
+count anew, with a new email. **Nobody writes to the customer that the day no longer holds: when an email went out, tell
+him.** It did when that list shows a deletion with the `reason` `automatic` that ended so, unless its `progress` says
+`notice: no_billing_user` (or it was planned within the hour and its email could not be sent yet). What stays as it is: the days staff set for this tenant, and an export
+under way.
+
+It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
+restored; and once a deletion has begun to remove data, also when that failed half-way: then only the deletion can go
+on, by itself or with **Delete** (a restore brings the rows back but not the files, so it does not make such a tenant open
+again). If a deletion was running when staff opened the tenant, or an earlier one had failed, its subscriptions may be cancelled
+already. The tab Billing does not say so: its state stays "Paid" for a customer whose subscription has ended. Look at the
+customer in Stripe.
+
+- A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
+  neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
+  section on restoring one tenant).
+- A deletion is known by its row in `platform.tenant_operations` (migration `1130`). One that failed on an older version
+  left no row, and none in the staff audit log. Before you open a tenant that was closed before that migration, export it
+  and look into `manifest.json`. Its data is gone already, and it can only be deleted, when nearly every count whose name
+  begins with `tenant.` is 0, or when `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects`
+  counts some.
+- Never open a tenant by hand in the database: a deletion that has looked at it for the last time would go on ("A tenant
+  reopened while it is being deleted" below). The button and `tenants.reopen` keep that from happening.
+
+"Extend the trial" and "Change the rules" do not open a closed tenant (the first is refused; the second is stored
+and opens nothing).
+
+What passed the tenant by while it was closed does not come back by itself: messages and webhooks from outside were
+refused (the sender may repeat them), an access to a mailbox, calendar or channel may have run out at the provider
+(the customer connects it again). An online step that ran in that time skipped the tenant, and `pnpm db:online` does
+not repeat a finished step: before you open a tenant that was closed during a release, look in this runbook how each
+step of that release is repaired for one tenant. The events that waited are sent again; when the server's log says
+`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`.
+
 ## Run migrations and online steps
 
 Migrations change the database structure. They need the direct, non-pooled database URL: a
@@ -232,6 +295,201 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    release, else staff exports stop with `no_store` (today they work) and automatic deletions wait.
    The bucket and its variables: [docs/HUMAN_TODO.md, item 2.T11F-1](HUMAN_TODO.md).
 
+## Release migrations 5980 and 5981 (tracks TUI08S12a and TUI08S12c)
+
+**The whole release of track TUI08 in its order.** The reasons and details stand below.
+
+Before it, in Stripe's test mode: check 9.TUI08-1 (10) of `docs/HUMAN_TODO.md`. On a payment page of our own `payment_link` must
+be empty; were it not, nobody who pays would get a workspace.
+
+1. Apply the platform migrations 5980 to 5989 (`pnpm db:migrate`). First, because the new code calls their
+   functions; without 5989 **nobody gets from the list of workspaces into one** (500); without 5986, for example, a signup that names a plan that is not public gets an error (500), and
+   without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
+   - Without 5987 the new code still makes the workspace of a signup that paid its own page. A payment that belongs to no
+     signup, and an event that would end an overdue debt, answer 500, change nothing and come again (Stripe tries for up
+     to three days).
+   - They need PostgreSQL 16 or later (5984 and its repair use `pg_input_is_valid`): `show server_version_num;` must
+     say 160000 or more. On an older one 5984 fails and changes nothing.
+   - 5981 can meet a workspace that is being made at that moment (a deadlock: PostgreSQL ends one of the two). Nothing
+     is lost: `pnpm db:migrate` tries again by itself, and Stripe sends the event of the payment again.
+2. Add `invoice.voided` to the events of the webhook endpoint in the Stripe dashboard (Developers, Webhooks, the
+   endpoint; `docs/HUMAN_TODO.md`, item 5.3). No script does this. The old code ignores the event. If it is forgotten,
+   a customer who paid can stay locked after staff void an older invoice.
+3. Deploy the new code everywhere: all applications and the job worker.
+   From here until a day after step 4 change no price at Stripe: a payment page of the old code can be paid for 24 hours.
+   When the price has moved to another product or lookup key meanwhile, a new customer who pays such a page gets no workspace
+   but the alert `billing_unmatched`, and a workspace that buys another plan on it stays on the plan it had.
+   Deleting a workspace and opening a closed one again are safe beside an old server that knows the data lifecycle (part 11):
+   its deletions are rows of `platform.tenant_operations`, which the new code reads. It is an older one when
+   `select to_regclass('platform.tenant_operations');` gave nothing before step 1. Then delete no workspace and open no
+   closed one from here until step 4 is done, nor after going back to that code: such a server leaves no row when it deletes, so
+   a half deleted workspace could be opened.
+   Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed accounts were looked through:
+   within the hour every account closed 23 days ago or longer gets its notice.
+   This goes before point 8 of the list above. Until then an export and **Delete** by staff answer that the storage is not set up
+   (`no_store`), and no closed workspace is deleted.
+4. Stop every server of the old version.
+   A deletion that failed on a version without `platform.tenant_operations` left no row either. Before you open such a workspace again, export
+   it and look whether its data is whole ("Open a closed tenant again").
+5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
+6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
+   day, run step 5 and these two once more, and the queries for "one day after the release".
+   Look also for events the old servers lost ("Events an old server lost", below).
+7. From the day of the release, every working day: the list of open payment alerts ("Every working day", under "Close by
+   hand"). Nobody is told of them otherwise until the staff app has its page of alerts (TUI19).
+8. When both queries of step 6 give no row at all, ask Claude Code for the migration that keeps it so ("Then lock the two columns", below).
+
+The rule: **migrations 5980 and 5981 first, then the new code; once they are applied, no server of
+the old version keeps running.** The new code calls the functions of both, so it fails without them.
+The old code runs on the migrated database exactly as before, so nothing breaks in the minutes
+between, and a deploy that fails leaves the platform as it was. But an old server repairs nothing.
+While one still answers, it can:
+
+- sell a second Checkout session that the new servers do not know. It can be paid for 24 hours, also
+  after the last old server is gone. A new server cancels the second subscription, with the alert;
+- receive the event of a second payment itself. For a workspace it drops it and the subscription goes
+  on charging, until its next paid invoice reaches a new server, which cancels it with the alert. For
+  a signup it keeps both subscriptions as current, and **nothing finds that later** (query 1);
+- record an event, then fail to apply it. The new servers take a recorded event for applied, so it is
+  lost, also when it is sent again from Stripe (queries 2 and 3);
+- write an old state over a newer one. The next event of that subscription puts it right, since the
+  new servers then ask Stripe; after the last event of a cancelled subscription there is no next one.
+
+So: deploy right after the migrations, let the endpoint in Stripe name the production address and never
+the address of one deployment, and do not go back to the old code afterwards. If you must, the
+migrations stay (they harm nothing), and the points above hold again from that moment.
+
+Migration 5986 (TUI08S14) belongs to the same release: apply it before the new code, whose signup calls
+its functions for a plan that is not public. The old code runs beside it unchanged. New code without
+the migration still sells public plans; a signup that names any other plan gets an error (500) and
+leaves nothing.
+
+Migration 5983 (TUI08S13b) belongs to the same release and the same rule: apply it before the new code,
+which calls its functions for every event of a subscription. To see the events that came late and were
+rightly not applied: `select * from platform.billing_events where outcome = 'older'`. Events that were
+received and never applied: `select f.* from platform.billing_event_failures f where not exists (select 1
+from platform.billing_events e where e.event_id = f.event_id)`; with a wrong Stripe key every event about a
+subscription ends up there, so repair `STRIPE_SECRET_KEY` and send them again from Stripe. A subscription
+ended because Stripe has none of that id: `outcome = 'missing'`; look for it at Stripe by hand.
+
+Migration 5984 (TUI08S06) belongs to the same release: it repairs limits of trial offers and descriptions
+of plans that were stored as a JSON string, and **the trials that run on a repaired offer get its limits at
+that moment** (the offer is read live, not copied at the start of a trial; mail to outside addresses is held,
+for example, unless the offer allows it). A log line `platform.not_a_map` afterwards names a row that an old
+server saved since (`pnpm db:repair-5984`, below), or a description that is plain text (save that plan once more).
+A line without a row comes from a trial: opening Trials in the staff application logs the offer's id.
+
+What a customer in such a trial notices. Nothing stored is deleted or hidden, also when the workspace is
+over a limit already. Mail to outside addresses stops at once: each message is refused as `held`, stands so
+in the workspace's email log and is **not sent later**, and no new sending domain can be added; mail to
+members goes on. The other three only refuse where limits are enforced (`LIMITS_ENFORCE=1`, or
+`limits.enforce` of the workspace; else they are only counted): no new files above 1 GiB, no AI answers once
+the tokens of this calendar month, those used before the migration included, reach 200,000, and 60 calls a
+minute per API key. All of it ends with the trial's change to a paid plan. To see beforehand whom it
+concerns, ask the platform database before the migration (reading only); a customer who should keep one of
+these gets another value on the offer (Trials, in the staff application), which holds for every trial on it:
+
+```sql
+select t.id, t.subdomain, o.id as offer, o.limits #>> '{}' as limits, b.trial_ends_at
+  from platform.tenant_billing b
+  join platform.trial_offers o on o.id = b.trial_offer_id
+  join platform.tenants t on t.id = b.tenant_id
+ where jsonb_typeof(o.limits) = 'string' and t.status = 'active'
+   and (b.trial_ends_at > now() or exists (
+         select 1 from auth.subscription s where s.reference_id = t.id and s.status = 'trialing'));
+```
+
+**When the new code runs everywhere, run 5984 once more.** An old server that still answers after the
+migration stores strings again, and `pnpm db:migrate` skips a file it has applied. So, in this order:
+
+1. Deploy the new code everywhere (all applications and the job worker).
+2. Stop every server of the old version: no old deployment gets traffic or runs jobs any more.
+3. In the shell in which you ran `pnpm db:migrate`, or after setting the same two variables again ("Run
+   migrations and online steps": the direct address of the primary, never the pooled one, migrator role):
+
+   ```
+   export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+   export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+   pnpm db:repair-5984
+   echo $?
+   ```
+
+   It runs the statements of 5984 itself and prints the host and the database (**check that they are the ones
+   you mean**), how many plans and offers it repaired and how many strings are left, never a value. The last
+   line is the exit code. 0: at that moment none was left that holds an object. 1: one was stored during the
+   run (an old server still runs: back to step 2), or nothing was done (it says why). It may run at any time
+   and any number of times. The trials that run on an offer it repairs get the limits at that moment, as above.
+   0 does not prove that the old servers are gone, as they store a string only when staff save a plan or an
+   offer: run it again the next day. If it repairs something then, one still runs: back to step 2.
+4. Look yourself (reading only). Both must give no row, except a description that is plain text:
+
+   ```sql
+   select key, status from platform.plans where jsonb_typeof(description) <> 'object';
+   select id, scope, status from platform.trial_offers where jsonb_typeof(limits) <> 'object';
+   ```
+
+**Then lock the two columns.** Not in this release: an old server beside it could no longer save a plan or an offer, and
+a description that is plain text (5984 leaves it alone) would refuse every later change of its row. When no old server
+runs and both queries give no row (open a plan with a plain-text description in the staff application and save it once
+more), a later migration, with the next free number, takes exactly these statements. Never type them by hand; one that
+meets a wrong row fails and changes nothing:
+
+```sql
+alter table platform.plans
+  add constraint plans_description_object check (jsonb_typeof(description) = 'object');
+alter table platform.trial_offers
+  add constraint trial_offers_limits_object check (jsonb_typeof(limits) = 'object');
+```
+
+Migration 5985 (TUI08S07b) belongs to the same release: from it on the fixed lock and shut dates staff gave a
+customer end with the debt, also with an old server: cleared when the overdue payment is settled, and when a new
+debt starts after them. It clears once the stored dates that no debt of now needs, so a customer who is read-only
+or shut only because of an old date is open again at that moment; the shut date of a trial that ended unpaid
+stays. So does an older date that staff gave while the present debt ran, as `platform.staff_audit` tells (the billing
+tab before this release took dates in the past, "shut since last week"): nobody whom staff shut on purpose for this debt is
+opened. A date somebody wrote into the table by hand has no such row: give it again on the billing tab before the
+release, or afterwards. To see beforehand which dates have passed: `select o.tenant_id, o.grace_until, o.shut_until,
+b.past_due_since from platform.tenant_overrides o left join platform.tenant_billing b on b.tenant_id =
+o.tenant_id where o.grace_until < now() or o.shut_until < now()`; with a `past_due_since`, only a date before it is
+cleared, and only when staff gave no date since.
+
+**Events an old server lost.** An old server records an event before it applies it. When applying then fails, the event is
+lost, and **the database cannot show it**: in `platform.billing_events` such a row looks the same as an applied one. Only
+Stripe knows, because the old server answered that delivery with an error. After step 4 of the release, in the Stripe
+dashboard: Developers, Webhooks, our endpoint, the deliveries that failed, from the day before the release to the stop of the last old
+server. For each event id there (`evt_...`):
+
+```sql
+select event_id, received_at, outcome from platform.billing_events where event_id = 'evt_...';
+```
+
+- No row: a new server never applied it either. Send it again from Stripe.
+- `outcome` is `older` or `missing`: a new server judged it. Nothing to do.
+- A row with an empty `outcome`, and `received_at` before the last old server stopped: it may be lost. Sending it again does
+  nothing, because it counts as done. Compare the workspace with Stripe: is it paid there and overdue here, ended there and
+  current here, or are plan or seats different? When all is the same, nothing is lost. When not, ask Claude Code to repair that
+  workspace; the next event of the subscription also puts its state right, but may be a month away.
+
+The three queries below find two of the results of such a loss (a paid signup without a workspace or without a subscription),
+not an overdue mark that stayed after a payment. For that, compare these with Stripe too:
+`select tenant_id, past_due_since from platform.tenant_billing where past_due_since is not null`.
+
+One day after the release, ask the platform database (reading only) and compare each row with Stripe:
+
+```sql
+-- 1. Two current subscriptions: cancel the one the customer did not mean, unless staff made it.
+select reference_id as workspace, array_agg(stripe_subscription_id) as subscriptions
+  from auth.subscription where status in ('active', 'trialing', 'past_due')
+ group by reference_id having count(*) > 1;
+-- 2. Paid, and no workspace.
+select id as signup, created_at from platform.signups where status = 'paid' order by created_at;
+-- 3. A workspace from a paid signup that has no subscription here.
+select s.id as signup, s.tenant_id as workspace
+  from platform.signups s join platform.tenant_billing b on b.tenant_id = s.tenant_id
+ where s.status = 'provisioned' and b.trial_ends_at is null
+   and not exists (select 1 from auth.subscription a where a.reference_id = s.tenant_id);
+```
+
 ## Extend a tenant's grace period
 
 When a customer's payment failed, their workspace locks after the grace period (14 days by
@@ -246,6 +504,47 @@ except the payment page. On the same Overrides page, "Shut after (days)" (`shutD
 from the failed payment; below the grace days the workspace shuts when the grace ends) or "Fixed
 shut date" (`shutUntil`; clear it to go back to the days) move the shut date; extending the grace period moves both dates.
 The page shows the stage and both dates.
+
+## A customer paid and is still read-only
+
+A running clock of non-payment (`platform.tenant_billing.past_due_since`) stops only when Stripe, asked then, says that
+nothing is owed (`nothingOwed` in `packages/server/src/billing/events.ts`). It is asked at a paid invoice, at a voided one,
+when a subscription is active again, and when one of several has ended. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
+`docs/HUMAN_TODO.md`. The states in which a customer who paid stays read-only:
+
+- an older invoice whose payment was tried, or whose due date has passed, is still open; or one was written off
+  ("uncollectible") since this debt began, by staff or by Stripe after the last try. Void it, or have it paid;
+- the subscription is `unpaid` or `past_due` for a newer invoice than the paid one, often a draft: finalize it, then pay or void it;
+- the payment was a one-off invoice, and an ended subscription of the same customer still has an open one: void
+  that, or wait for the next payment of the present subscription, which asks about this subscription only;
+- the workspace runs on more than one subscription (staff made one in Stripe beside the one it bought; it may
+  belong to another customer there) and one of the others is owed for. The days until read-only are counted for
+  the workspace, so all of its current subscriptions must be paid, whichever the customer paid now. The query
+  below lists them. Have the open invoice of the other one paid, or void it; or, when it is not wanted any more,
+  cancel that subscription in Stripe: once it has ended, its debt holds nothing up, and the workspace opens by itself
+  if the rest is paid (its old invoice stays open in Stripe until you void it);
+- a bank debit of another open invoice is still under way: it opens when that money has arrived;
+- the paid invoice belongs to another customer at Stripe than the workspace: mark the original one as paid, or void it;
+- the event failed: Stripe did not answer, or the key may not read invoices or subscriptions (403). Stripe sends it again for
+  three days. After that, repair the cause and send it again from Stripe (Developers, Webhooks). The query for such
+  events is under "Release migrations 5980 and 5981". An event that was applied, but found something owed, does nothing
+  when it is sent again;
+- `invoice.voided` is not among the events of the endpoint at Stripe (`docs/HUMAN_TODO.md`, item 5.3): then a voided invoice is
+  noticed at the next payment, or when the subscription changes.
+
+The subscriptions a workspace runs on (platform database, as `erp_migrator`; look up each id in Stripe):
+
+```sql
+select stripe_subscription_id, stripe_customer_id, status, seats, period_end
+  from auth.subscription
+ where reference_id = '<tenant id>' and status in ('active', 'trialing', 'past_due');
+```
+
+A row whose subscription has ended in Stripe, or that Stripe does not know, holds nothing up. One of another Stripe
+account does (Stripe finds neither it nor its customer): then each payment event fails, and Claude Code repairs the row.
+
+Until it is found, a later lock date ("Extend a tenant's grace period", above) opens the workspace at once; it is cleared by
+itself when the debt is settled.
 
 ## When the scheduled job stops
 
@@ -457,7 +756,9 @@ prefix. The address is the entry of `x-forwarded-for` that is `TRUSTED_PROXY_HOP
 `CLIENT_IP_HEADER` when the edge sets one (letters, digits and `-`, 2 to 64 characters, not
 `x-forwarded-for` or `forwarded`; any other value is ignored). The provider prefixes share one
 count per address across tenants (accepted, `docs/DECISIONS.md`, track TOBX). A request without
-any address header is not counted.
+any address header is not counted. The tries with an offer code at sign-up (60 a minute from one address)
+and the free trials without a card (three in 24 hours) are counted by the same address, so with too few
+`TRUSTED_PROXY_HOPS` all visitors share one count.
 
 The database counters (the sign-in limit and the webhook endpoint's 120 calls a minute) stay the
 deployment-wide limits. To change a limit, edit `middleware/route-limiter.ts` and release; there is
@@ -1831,6 +2132,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `signup_plan_unavailable` (critical): the plan with the key `standard` is missing, retired or not
+  public, so every signup whose link names no plan is refused; no other plan is taken instead. In the
+  admin app open Plans, then `standard`, and make it active and public; if it is missing, run
+  `pnpm seed:platform`. It resolves within five minutes. Not raised where self-signup is off.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
@@ -1845,10 +2150,86 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   yesterday (UTC) is above 0.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
-open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
-longer finds the condition (the times above); a resolved alert is never reopened: if the condition
-returns, a new alert is opened and a new email is sent. While an alert stays open and unchanged, no
-second email is sent. If an email failed, the next evaluation sends it again.
+open alert as seen, with who and when; it does not close it. Apart from the payment alerts below, an
+alert closes only when its rule no longer finds the condition (the times above); a resolved alert is
+never reopened: if the condition returns, a new alert is opened and a new email is sent. While an
+alert stays open and unchanged, no second email is sent. If an email failed, the next evaluation sends
+it again.
+
+**Close by hand.** `alerts.resolve` (permission `alerts.manage`) closes the alerts about a payment that
+only a person can settle, once you did what the alert says in Stripe, with a note of what you did (3 to
+500 characters, kept in the staff audit log only): `billing_duplicate` and `billing_duplicate_late` in
+state `cancelled`, `billing_unattached`, `billing_unmatched`, and `billing_unprovisioned` with reason `address_taken`. Every
+other alert answers `not_allowed`: it closes when its cause is gone. The same condition does not open the
+alert again (migrations `5982` and, for `billing_unmatched`, `5987`, applied before the new code like the others).
+
+- **Look in Stripe before you close.** The subscription the alert names must say "Canceled". For
+  `billing_unattached`, `billing_unmatched` and `address_taken` nobody cancels it but you, and **nothing tells you later**: a
+  customer who is charged again next month raises no new alert. Refund every invoice that was paid, not
+  only the one the alert names: it may have charged more than once before you came to it.
+- `billing_unmatched`: somebody paid on a page that names a signup, but not what that signup bought, so nothing was
+  made for it. Look up the payment page (`cs_...`) or the subscription in Stripe and see who paid, and what for:
+  - `other_reference` with no signup (`none`): most likely the customer paid for a workspace that staff had deleted
+    while his payment page was open. Cancel and refund as below, and write to him;
+  - `other_reference` otherwise: the page came from a payment link, or names two signups. When that link is one of ours for
+    something else, the customer may have bought that properly: then nothing is cancelled or refunded, and the note says so. If
+    the link is sold to anybody who puts a signup's number into its address, switch it off in Stripe;
+  - `other_purchase`: another price or number of seats than the signup chose. Around the release this can be an
+    honest customer, on a page that was opened before it and whose price was replaced meanwhile by one of another product;
+  - `other_subscription`, `unknown_signup`: staff copied our data onto something in Stripe, or the signup was
+    deleted.
+
+  In every other case: cancel the subscription at once (not at the end of the period), refund every paid invoice, and write to
+  the customer that he can sign up again; look first whether he has done so already and has his workspace. No
+  payment of the signup's own page closes this alert, because the first payment still needs its refund.
+- `billing_duplicate_late`: first check which period the invoice is for. Money that is owed is not
+  refunded; then the note says so.
+- **No name, e-mail address or card number in the note.** The audit log cannot be changed or erased
+  afterwards. Write what was done, when, and the invoice number of Stripe.
+- Two alerts cannot be closed by hand though their text lets you cancel in Stripe yourself:
+  `billing_duplicate` (or `_late`) in state `not_cancelled_yet`, and `billing_unprovisioned` with reason
+  `failed`. Such a one can then stay open for good (a known limit): nothing but a payment event that is
+  still to come ends it. Acknowledge it, and do not take it for a new case.
+
+**Every working day, from the day of the release: look at the open payment alerts.** Until TUI19's page is there
+nobody else shows them, and no e-mail is sent. Reading only, on the platform database:
+
+```sql
+select a.first_seen_at, a.code, coalesce(a.params ->> 'reason', a.params ->> 'state') as why,
+       coalesce(a.params ->> 'tenantId', 'none') as workspace, coalesce(a.params ->> 'signupId', 'none') as signup,
+       coalesce(a.params ->> 'duplicateSubscriptionId', a.params ->> 'subscriptionId') as subscription,
+       a.params ->> 'keptSubscriptionId' as keep_this_one, a.params ->> 'invoiceId' as invoice,
+       a.params ->> 'sessionId' as payment_page, a.acknowledged_at,
+       case a.code || ' ' || coalesce(a.params ->> 'reason', a.params ->> 'state')
+         when 'billing_duplicate cancelled' then 'refund the invoice at Stripe; the payer may not see it in his portal and nobody told him: write to him; close'
+         when 'billing_duplicate_late cancelled' then 'see which period the invoice is for; refund it only if nothing was owed, and write to the payer; close'
+         when 'billing_duplicate not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep; refund and write as above'
+         when 'billing_duplicate_late not_cancelled_yet' then 'wait a day; then cancel this subscription at Stripe, never the one to keep'
+         when 'billing_unprovisioned address_taken' then 'cancel, refund every paid invoice, write to the customer; close (HUMAN_TODO 1.TUI08-3)'
+         when 'billing_unprovisioned failed' then 'wait a day, it is tried again; then ask Claude Code; no refund before that'
+         when 'billing_unattached workspace_closed' then 'he paid for a closed workspace: cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached other_customer' then 'the workspace belongs to another Stripe customer: see who paid; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unattached customer_of_another_workspace' then 'the payer is the customer of another workspace: see which he meant; cancel, refund every paid invoice, write to him; close'
+         when 'billing_unmatched other_reference' then 'see at Stripe who paid and for what, and what other_reference means ("Close by hand"); then close'
+         when 'billing_unmatched other_purchase' then 'see at Stripe who paid and for what, and what other_purchase means ("Close by hand"); then close'
+         when 'billing_unmatched other_subscription' then 'see at Stripe who paid and for what, and what other_subscription means ("Close by hand"); then close'
+         when 'billing_unmatched unknown_signup' then 'see at Stripe who paid and for what, and what unknown_signup means ("Close by hand"); then close'
+         else 'not in this list: ask Claude Code'
+       end as what_to_do
+  from platform.alerts a
+ where a.resolved_at is null
+   and a.rule in ('billing_duplicate', 'billing_unattached', 'billing_unmatched', 'billing_unprovisioned')
+ order by a.first_seen_at;
+```
+
+Which customer paid is on the subscription at Stripe: the alert names ids only. A test runs this query as it stands here
+(`alerts-resolve.test.ts`), so change it here and nowhere else.
+
+No row: nothing to do. An alert you dealt with and could not close stays in the list: note its date.
+
+The staff app has no page for alerts yet (TUI19 builds it, with the
+button); until then the call needs a signed-in staff session, and an alert that is dealt with may stay
+open until the page is there.
 
 **Read a tenant's health.** `tenants.list` shows `health: { state, reasons }` for each tenant (`null`
 before its first snapshot, at most 15 minutes after the tenant is created) and takes the filter
@@ -2177,15 +2558,15 @@ After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
 ## Plans, trial offers, stage overrides and the billing sweep (track T06B)
 
-The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they are built, call the staff API procedures named below with a staff session (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
+The staff pages are described in "Plans, trials and presets on the staff pages" below. Behind them stand the staff API procedures named here (`plans.*` and `trials.offers.save`/`end` need `plans.write`, the owner role; `overrides.setStage` and `trials.extend` need `billing.override`, which support also holds). Each call is audited with its reason.
 
-**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
+**Make a plan.** `plans.save` (key, name, description as a language map, `seatMin`, `seatMax`, `sort`, `public`, `status`, `billingPolicy`; null policy means `default`), then `plans.setFeature` once per feature and `plans.setLimit` once per limit (`plans.get` shows the result, `plans.list` the tenant counts). A plan is listed to tenants only when it is `public` and `active`, and it needs a Stripe price whose lookup key equals the plan key (`docs/HUMAN_TODO.md` item 5.3). The workspace that is on a plan keeps it: it can pay for it and change its seats also when the plan is not public; once it is retired, only a running subscription may still change its seats. So leave the price of a plan active in Stripe while a customer is on it: without one both are refused (`no_price`). Every other plan that is not public stays closed. No plan has the feature `billing.self_service` until the owner decides: giving it with `plans.setFeature` is what switches the billing user's plan and seat changes on for that plan's tenants. `billingPolicies.save` changes the grace days, shut days, trial read-only days, reminder days and the features kept in read-only mode (`expectedUpdatedAt` guards two people editing).
 
-**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
+**Make a trial offer.** Three scopes, all with `trials.offers.save`: a campaign offer (a code the visitor puts in the signup link, `?offer=<code>`; a new one has at least 8 characters: take one nobody guesses, not the name of the campaign alone, and end an offer whose code is shorter), a prospect offer (one email address) and a plan offer (every signup for that plan; one active per plan). A plan that is not public can be signed up for only with a campaign code or a prospect offer for that plan; the key in a link is not enough, a plan offer does not open it, and a retired plan is refused with a code too (`plans.save` can retire a plan whose offers still run: end those). Set the days, `cardRequired` (false makes a card-less trial: a code is sent to the address and `signup.verify` checks it), `featuresOff`, `limits`, `maxUses` and `validUntil`. `trials.offers.list` shows uses; `trials.offers.end` stops one (the tenants already on it keep their trial). The scope of an offer cannot change: end it and make a new one. A card-less trial is refused (and the visitor is offered the normal Checkout) when the address had a card-less trial before, or a fourth comes from one network address within 24 hours.
 
-**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old.
+**Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 
-**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
+**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it; see "Open a closed tenant again").
 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 
@@ -3322,6 +3703,20 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Plans, trials and presets on the staff pages (track TUI08)
+
+The procedures and their rules are in "Plans, trial offers, stage overrides and the billing sweep (track T06B)". Reading needs `tenants.read`.
+
+**Give a trial.** `/trials`, make an offer (`plans.write`): a code for a campaign (the visitor opens `/signup?offer=<code>`), one e-mail address (a prospect) or a plan. Set the days, whether a card is needed, the features that are off, the limits, the uses and the last day. An offer counts from signup only: there is no button that gives a running workspace a trial.
+
+**Extend it.** `/tenants/<id>?tab=billing`, "Extend the trial" (`billing.override`): days to add, or the new end, and a reason. Only a trial without a card can be extended.
+
+**Change a stage, with a reason.** The same tab, "Change the rules" (`billing.override`): the billing policy, the days until read-only and until shut, the two fixed dates, or "Days to add" to the lock date of an overdue payment. Every change needs a reason. When the new values make the customer read-only or shut at once, the page asks a second time. A change reaches the workspace within 30 seconds.
+
+**Give a preset.** First make a named preset on `/setting-presets` (`plans.write`) and give it at least one value. Then `/tenants/<id>?tab=plan`, "Preset", "Change preset": the named preset replaces the preset of its plan; choosing the plan's preset takes it back. A value the workspace set itself still wins.
+
+**What a change of a live plan does.** A plan is one row that all its workspaces read. A change on `/plans/<key>` reaches every workspace on it at once; the page asks first and says how many. To leave them as they are, make a new plan. There are no versions of a plan and no kept prices yet. The price is kept in Stripe under the plan's key; the page shows none. A change of seats moves a customer on an old price to today's.
 
 ## Tax setup and VAT checks (track T15K)
 

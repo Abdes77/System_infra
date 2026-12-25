@@ -131,7 +131,12 @@ describe('a card-less trial pays from inside the workspace', () => {
   it('restricted trial → billing.checkout → Pay → webhook → active, without a new tenant or signup', async () => {
     const app = client(endedSession, ended.host);
     expect(await stateOf(ended.tenantId)).toBe('restricted');
-    expect((await app.call('billing.status')).data).toMatchObject({ state: 'restricted' });
+    // No payment customer yet: there is no payment page to offer.
+    expect((await app.call('billing.status')).data).toMatchObject({
+      state: 'restricted',
+      portal: false,
+      subscribed: false,
+    });
     const before = await madeFor(ended);
     expect(before).toEqual({ signups: 1, tenants: 1 });
 
@@ -141,7 +146,11 @@ describe('a card-less trial pays from inside the workspace', () => {
     expect(url.startsWith(`${rig.mock.publicUrl}/checkout/`)).toBe(true);
     // The session names the tenant (never a signup), has no trial, and goes back to the workspace.
     const session = await rig.stripe.checkout.sessions.retrieve(sessionIdOf(url));
-    expect(session.metadata).toEqual({ tenantId: ended.tenantId });
+    expect(session.metadata).toEqual({
+      tenantId: ended.tenantId,
+      planKey: plans.paid,
+      priceId: await priceOf(rig.stripe, plans.paid),
+    });
     expect(session.client_reference_id).toBeNull();
     expect(session.customer).toBeNull();
     expect(session.customer_email).toBe(ended.ownerEmail);
@@ -170,6 +179,7 @@ describe('a card-less trial pays from inside the workspace', () => {
       plan: { key: plans.paid },
       seats: { limit: 1 },
       trialEndsAt: null,
+      portal: true,
     });
     // Nothing was marked paid or provisioned: the same tenant, the same one signup.
     expect(rig.paid).toEqual([]);
@@ -382,7 +392,11 @@ describe('the end of the paid subscription', () => {
     expect(await stateOf(ended.tenantId)).toBe('active');
     const status = await client(endedSession, ended.host).call('billing.status');
     expect(status.status).toBe(200);
-    expect(status.data).toMatchObject({ state: 'active' });
+    // It has a payment customer and nothing it pays for: the page can offer to pay again.
+    expect(status.data).toMatchObject({ state: 'active', portal: true, subscribed: false });
+    const again = { planKey: plans.paid, seats: 1 };
+    const checkout = await client(endedSession, ended.host).call('billing.checkout', again);
+    expect(checkout.status, JSON.stringify(checkout.data)).toBe(200);
 
     // `billing_advance` acts on every tenant of the shared database: rolled back.
     await withConn('migrator', 'platform', async (c) => {

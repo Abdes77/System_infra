@@ -6,12 +6,15 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
   BillingAdvance,
+  BillingDuplicate,
+  BillingEventApplied,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
   BillingState,
   BillingStateName,
   Branding,
+  ClosedTenant,
   CustomDomain,
   DatabaseEntry,
   DbRole,
@@ -33,6 +36,7 @@ import type {
   JsonObject,
   ListedDomain,
   OAuthState,
+  OfferedPlan,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -44,6 +48,8 @@ import type {
   Signup,
   SignupInput,
   SqlRunner,
+  StoredCheckout,
+  SubscriptionSaved,
   TemplateVersion,
   TenantRef,
   TenantRuntime,
@@ -55,6 +61,7 @@ import { PlatformApiError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
+import { storedMap } from './stored-map.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -132,16 +139,6 @@ export function setStaffChangeWaitForTests(ms: number | null): number {
 
 /** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
 const LOCK_NOT_AVAILABLE = '55P03';
-
-/**
- * A document of `platform.plans.description` or `platform.trial_offers.limits`. Servers before
- * `JSON_TYPES` (json-types.ts) stored what staff saved there as a JSON string, and such a row stays
- * as it is until it is saved again or repaired. Read so until the repair of those rows (migration
- * 5984 of track TUI08) has run, or run again, after the last old server stopped; the staff readers
- * (server-admin procedures/plans.ts and trials.ts) keep the same tolerance as long.
- */
-const objectOf = <T>(value: unknown): T | null =>
-  (typeof value === 'string' ? JSON.parse(value) : (value ?? null)) as T | null;
 
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
@@ -275,6 +272,12 @@ function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
   return out;
 }
 
+const storedCheckoutOf = (r: Row): StoredCheckout => ({
+  sessionId: r.session_id as string | null,
+  terms: r.terms as string | null,
+  version: r.version as number,
+});
+
 const signupOf = (r: Row): Signup => ({
   id: r.id as string,
   email: r.email as string,
@@ -286,6 +289,12 @@ const signupOf = (r: Row): Signup => ({
   status: r.status as Signup['status'],
   tenantId: r.tenant_id as string | null,
   createdAt: r.created_at as Date,
+});
+
+const offeredPlanOf = (r: Row): OfferedPlan => ({
+  key: r.key as string,
+  seatMin: r.seat_min as number,
+  seatMax: r.seat_max as number | null,
 });
 
 const domainOf = (r: Row): CustomDomain => ({
@@ -465,7 +474,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         reminderDays: r.reminder_days as number[],
         readonlyFeatures: r.readonly_features as string[] | null,
         trialFeaturesOff: r.trial_features_off as string[] | null,
-        trialLimits: objectOf<Record<string, number>>(r.trial_limits),
+        // As stored: a string (packages/db/src/stored-map.ts) is mended by `applyTrial`, which then adds
+        // the guards against abuse; mended here, nobody would know that they are missing.
+        trialLimits: r.trial_limits as Record<string, number> | null,
       };
       return state;
     },
@@ -478,12 +489,33 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         (r): PublicPlan => ({
           key: r.key as string,
           name: r.name as string,
-          description: objectOf<Record<string, string>>(r.description) ?? {},
+          description:
+            storedMap<string>(r.description, 'plans.description', r.key as string).map ?? {},
           seatMin: r.seat_min as number,
           seatMax: r.seat_max as number | null,
           sort: r.sort as number,
           features: r.features as string[],
           limits: r.limits as Record<string, number>,
+        }),
+      );
+    },
+    async tenant_own_plan(tenantId) {
+      const r = await first('select * from platform_api.tenant_own_plan($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...offeredPlanOf(r),
+        active: r.active as boolean,
+        features: r.features as string[],
+      };
+    },
+    async closed_tenants_of(userId) {
+      const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
+      return list.map(
+        (r): ClosedTenant => ({
+          tenantId: r.tenant_id as string,
+          name: r.name as string,
+          closedAt: r.closed_at as Date | null,
+          reason: r.reason as ClosedTenant['reason'],
         }),
       );
     },
@@ -556,6 +588,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return offer;
     },
+    async plan_by_offer(planKey, code, email) {
+      const r = await first(
+        'select * from platform_api.plan_by_offer($1::text, $2::text, $3::text)',
+        [planKey, code, email],
+      );
+      return r ? offeredPlanOf(r) : null;
+    },
+    async signup_plan_by_offer(signupId) {
+      const r = await first('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+        signupId,
+      ]);
+      return r ? offeredPlanOf(r) : null;
+    },
     async signup_set_offer(signupId, offerId) {
       const r = await first('select * from platform_api.signup_set_offer($1::uuid, $2::uuid)', [
         signupId,
@@ -588,6 +633,154 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_state(eventId, subscriptionId, eventAt) {
+      const r = (await first(
+        'select * from platform_api.billing_event_state($1::text, $2::text, $3::timestamptz)',
+        [eventId, subscriptionId, iso(eventAt)],
+      )) as Row;
+      return {
+        applied: r.applied as boolean,
+        token: r.token as string,
+        believed: r.believed as boolean,
+        paidInvoiceId: r.paid_invoice_id as string | null,
+      };
+    },
+    async billing_event_done(eventId, about) {
+      const r = await first(
+        'select platform_api.billing_event_done($1::text, $2::text, $3::timestamptz, $4::text) as first',
+        [
+          eventId,
+          about?.subscriptionId ?? null,
+          about?.eventAt ? iso(about.eventAt) : null,
+          about?.paidInvoiceId ?? null,
+        ],
+      );
+      return (r as Row).first as boolean;
+    },
+    async billing_event_older(eventId, subscriptionId, eventAt) {
+      const r = await first(
+        'select platform_api.billing_event_older($1::text, $2::text, $3::timestamptz) as older',
+        [eventId, subscriptionId, iso(eventAt)],
+      );
+      return (r as Row).older as boolean;
+    },
+    async billing_event_applied(eventId, { subscriptionId, eventAt, token, missing }) {
+      const r = await first(
+        `select platform_api.billing_event_applied(
+           $1::text, $2::text, $3::timestamptz, $4::text, $5::text) as applied`,
+        [eventId, subscriptionId, iso(eventAt), token, missing ? 'missing' : null],
+      );
+      return (r as Row).applied as BillingEventApplied;
+    },
+    async billing_event_failed(eventId, subscriptionId) {
+      await rows('select platform_api.billing_event_failed($1::text, $2::text)', [
+        eventId,
+        subscriptionId,
+      ]);
+    },
+    async billing_subscription_save(row, { planKey, token, asOf, beside }) {
+      const r = await first(
+        `select platform_api.billing_subscription_save(
+           $1::text::jsonb, $2::text, $3::text, $4::timestamptz, $5::boolean) as saved`,
+        [jsonText(row), planKey, token, asOf ? iso(asOf) : null, beside],
+      );
+      return (r as Row).saved as SubscriptionSaved;
+    },
+    async billing_clock_at(tenantId) {
+      const r = await first('select platform_api.billing_clock_at($1::uuid) as at', [tenantId]);
+      return (r as Row).at as Date | null;
+    },
+    async billing_clock_save(tenantId, since, seen, asOf) {
+      const r = await first(
+        `select platform_api.billing_clock_save(
+           $1::uuid, $2::timestamptz, $3::timestamptz, $4::timestamptz) as saved`,
+        [tenantId, since ? iso(since) : null, seen ? iso(seen) : null, iso(asOf)],
+      );
+      return (r as Row).saved as boolean;
+    },
+    async billing_unprovisioned(signupId, failed) {
+      const r = await first(
+        'select platform_api.billing_unprovisioned($1::uuid, $2::text, $3::text, $4::text) as written',
+        [
+          signupId,
+          failed?.subscriptionId ?? null,
+          failed?.invoiceId ?? null,
+          failed?.reason ?? null,
+        ],
+      );
+      return (r as Row).written as boolean;
+    },
+    async billing_unmatched_open({ sessionId, signupId, subscriptionId, invoiceId, reason }) {
+      const r = await first(
+        `select platform_api.billing_unmatched_open(
+           $1::text, $2::uuid, $3::text, $4::text, $5::text) as opened`,
+        [sessionId, signupId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async billing_current_subscriptions(tenantId) {
+      const found = await rows(
+        'select * from platform_api.billing_current_subscriptions($1::uuid)',
+        [tenantId],
+      );
+      return found.map((r) => ({
+        subscriptionId: r.subscription_id as string,
+        customerId: (r.customer_id as string | null) ?? null,
+      }));
+    },
+    async signup_checkout_session(signupId) {
+      const r = (await first('select * from platform_api.signup_checkout_session($1::uuid)', [
+        signupId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async signup_checkout_store(signupId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.signup_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [signupId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_checkout_session(tenantId) {
+      const r = (await first('select * from platform_api.billing_checkout_session($1::uuid)', [
+        tenantId,
+      ])) as Row;
+      return storedCheckoutOf(r);
+    },
+    async billing_checkout_store(tenantId, version, sessionId, terms) {
+      const r = await first(
+        'select platform_api.billing_checkout_store($1::uuid, $2::int, $3::text, $4::text) as stored',
+        [tenantId, version, sessionId, terms],
+      );
+      return (r as Row).stored as boolean;
+    },
+    async billing_duplicate_open(tenantId, subscriptionId, invoiceId) {
+      const r = await first(
+        'select * from platform_api.billing_duplicate_open($1::uuid, $2::text, $3::text)',
+        [tenantId, subscriptionId, invoiceId],
+      );
+      return r
+        ? {
+            keptSubscriptionId: r.kept_subscription_id as string,
+            state: r.trace_state as BillingDuplicate['state'],
+            kind: r.trace_kind as BillingDuplicate['kind'],
+          }
+        : null;
+    },
+    async billing_duplicate_settle(subscriptionId, state) {
+      const r = await first(
+        'select platform_api.billing_duplicate_settle($1::text, $2::text) as settled',
+        [subscriptionId, state],
+      );
+      return (r as Row).settled as boolean;
+    },
+    async billing_unattached_open(tenantId, subscriptionId, invoiceId, reason) {
+      const r = await first(
+        'select platform_api.billing_unattached_open($1::uuid, $2::text, $3::text, $4::text) as opened',
+        [tenantId, subscriptionId, invoiceId, reason],
+      );
+      return (r as Row).opened as boolean;
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

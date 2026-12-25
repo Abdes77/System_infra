@@ -1,16 +1,19 @@
 // The alert rules of the fleet tick: five of track T11D (docs/design/part-11.md section 2.21, Q11.44,
-// autobuild/steps/T11D-contract.md section 6) and the `rules` part of the fleet tick.
+// autobuild/steps/T11D-contract.md section 6), one of step TUI08S14
+// (`signup_plan_unavailable`), those of `finder-canary.ts` and `ads-rules.ts`, and the `rules` part of the
+// fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
 //   worker_down       critical, database   60 s   a worker kind seen in 24 hours, not in 5 minutes
 //   jobs_failing      warning, platform   300 s   20 or more open job failures over all databases
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
+//   signup_plan_unavailable  critical, platform  300 s   the plan of a signup that names none is not sold
 //
 // and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
-// `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
+// `isolation_checks`, `uptime_months`, `plans`) and, through the staff process's queue opener (as
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
 // (`failures.openCounts`) of each tenant database. No record and no tenant row is read, and every
 // param is a number, a code of a closed list, an id, a month or a time. Without the dispatch URL
@@ -21,6 +24,8 @@
 // statement), so of two ticks at once only one evaluates the rule in that interval.
 import { authDb } from '@erp/db';
 import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
+import { PLAN_KEY } from '@erp/server';
+import { deployMode } from '@erp/server/domain';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import { ADS_WRONG_ACCOUNT_RULE } from './ads-rules.ts';
@@ -275,6 +280,32 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
+/**
+ * The plan of a signup that names none (`PLAN_KEY`) is not sold: missing, retired or not public. Every
+ * such signup is then refused (`standard_unavailable` of `signup.start`), so staff hear of it, once per
+ * state; it ends when the plan is active and public again. Quiet where self-signup is off.
+ */
+export function signupPlanRule(planKey: string = PLAN_KEY): AlertRule {
+  return defineAlertRule({
+    code: 'signup_plan_unavailable',
+    severity: 'critical',
+    subjectKind: 'platform',
+    everySeconds: 300,
+    params: { state: ['missing', 'retired', 'not_public'] },
+    async evaluate() {
+      if (deployMode() !== '') return [];
+      const [plan] = await authDb('admin').query<{ status: string; public: boolean }>(
+        'select status, public from platform.plans where key = $1',
+        [planKey],
+      );
+      if (plan?.status === 'active' && plan.public) return [];
+      const state = !plan ? 'missing' : plan.status === 'active' ? 'not_public' : 'retired';
+      return [{ key: `signup_plan_unavailable:${state}`, subjectId: null, params: { state } }];
+    },
+  });
+}
+export const SIGNUP_PLAN_RULE: AlertRule = signupPlanRule();
+
 /** The rules, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
@@ -282,6 +313,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  SIGNUP_PLAN_RULE,
   FINDER_CANARY_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);

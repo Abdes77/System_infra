@@ -8,6 +8,8 @@
 // Checkout: a card-less trial, running or ended, or a workspace made by staff (design 4.3).
 
 import { commitChange, platformApi } from '@erp/db';
+import { scrubError } from '../adapters/scrub.ts';
+import { fromStripe, StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { countSeats, findMember } from '../auth/index.ts';
 import {
   applyPlanChange,
@@ -15,15 +17,21 @@ import {
   checkPlanChange,
   createPortalLink,
   createTenantCheckout,
+  currentSubscription,
+  customerOfTenant,
+  openOwnPlan,
   PlanChangeError,
   type PlanChangeRefusal,
   previewPlanChange,
   priceObjectOf,
+  sameCurrency,
   stripeClient,
+  subscriptionEndsAt,
   subscriptionSeats,
   TenantCheckoutError,
   type TenantCheckoutRefusal,
 } from '../billing/index.ts';
+import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
 
@@ -38,8 +46,13 @@ export function billingUserOnly(t: TenantContext, forbidden: () => Error): void 
 
 const INTERVALS = ['month', 'year'] as const;
 
-/** The price of a plan as `billing.plans` gives it; null without a monthly or yearly price. */
+/**
+ * The price of a plan as `billing.plans` gives it, in the minor units of `@erp/money`; null
+ * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
+ * with the plan's key, so staff can tell it from a plan without a price).
+ */
 function priceView(
+  planKey: string,
   price: Awaited<ReturnType<typeof priceObjectOf>>,
 ): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
   const recurring = price?.recurring;
@@ -47,7 +60,30 @@ function priceView(
     return null;
   }
   const interval = INTERVALS.find((i) => i === recurring.interval);
-  return interval ? { unitAmount: price.unit_amount, currency: price.currency, interval } : null;
+  if (!interval) return null;
+  try {
+    const unitAmount = fromStripe(price.unit_amount, price.currency, 'up');
+    return { unitAmount, currency: price.currency, interval };
+  } catch (error) {
+    if (!(error instanceof StripeCurrencyError)) throw error;
+    console.error(`billing: the plan ${planKey} is shown without a price: ${error.message}`);
+    return null;
+  }
+}
+
+/**
+ * The price the workspace pays now; null without a subscription. When Stripe does not answer, it is
+ * null too: the plans are still listed, and `checkPlanChange` refuses what cannot be chosen.
+ */
+async function presentPrice(tenantId: string) {
+  const stripe = stripeClient();
+  try {
+    return (await currentSubscription(tenantId, { stripe }))?.item.price ?? null;
+  } catch (error) {
+    if (!(error instanceof stripe.errors.StripeError)) throw error;
+    console.error('billing: the present price could not be read', scrubError(error));
+    return null;
+  }
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -74,10 +110,14 @@ export const billing = {
         // Who to ask is a convenience: the state of the payment is shown without it.
       }
     }
+    // The reads `billing.portal` and `billing.checkout` make, and our own rows; nothing is asked of the
+    // payment service.
+    const portal = (await customerOfTenant(t.tenant.id)) !== null;
+    const subscribed = (await subscriptionSeats(t.tenant.id)) !== null;
+    const endsAt = subscribed ? await subscriptionEndsAt(t.tenant.id) : null;
     return {
-      // Plan names are kept by staff in `platform.plans`, which the client role cannot read;
-      // the key names the plan.
-      plan: { key: runtime.planKey, name: runtime.planKey },
+      // The name staff gave a public plan; the key for any other plan (../billing/plan-names.ts).
+      plan: { key: runtime.planKey, name: await planName(runtime.planKey) },
       seats: { used: await countSeats(t.tenant.id, t.auth), limit: t.limits.seats ?? null },
       pastDueSince: runtime.pastDueSince ? iso(runtime.pastDueSince) : null,
       // `lockAt` is the shut date and `locked` the shut stage (docs/design/part-01.md 4.2).
@@ -89,7 +129,12 @@ export const billing = {
       state,
       trialEndsAt: trialEndsAt ? iso(trialEndsAt) : null,
       billingUser,
-      ...(billingUser ? {} : { payer }),
+      ...(endsAt ? { endsAt: iso(endsAt) } : {}),
+      // A member hears of a subscription only that it is over, so that the page does not call the
+      // workspace paid up. Without a payment customer there never was one.
+      ...(billingUser
+        ? { portal, subscribed }
+        : { payer, ...(portal && !subscribed ? { subscribed: false } : {}) }),
     };
   }),
 
@@ -128,20 +173,35 @@ export const billing = {
     const t = tenantContext(context);
     billingUserOnly(t, () => errors.FORBIDDEN());
     const stripe = stripeClient();
-    const [seats, list] = await Promise.all([
+    const api = platformApi();
+    const [seats, listed, present] = await Promise.all([
       subscriptionSeats(t.tenant.id),
-      platformApi().plans_public(),
+      api.plans_public(),
+      presentPrice(t.tenant.id),
     ]);
+    // The workspace's own plan first when it is not public, as far as it can be bought or kept. Its name
+    // is its key, as in `billing.status`, and what staff wrote about it stays with them. Without an answer
+    // of Stripe (`present` null) a subscription is taken to run on it; `checkPlanChange` decides. Not asked
+    // for a workspace on a listed plan, so that only the others need migration 5988.
+    const runsOn = seats === null ? undefined : (present?.lookup_key ?? null);
+    const isListed = (key: string) => listed.some((plan) => plan.key === key);
+    const own = isListed(t.runtime.planKey) ? null : await openOwnPlan(api, t.tenant.id, runsOn);
+    const list =
+      !own || isListed(own.key) ? listed : [{ ...own, name: own.key, description: {} }, ...listed];
     const plans = await Promise.all(
-      list.map(async (plan) => ({
-        key: plan.key,
-        name: plan.name,
-        description: plan.description,
-        price: priceView(await priceObjectOf(stripe, plan.key)),
-        seatMin: plan.seatMin,
-        seatMax: plan.seatMax,
-        features: plan.features,
-      })),
+      list.map(async (plan) => {
+        const price = await priceObjectOf(stripe, plan.key);
+        return {
+          key: plan.key,
+          name: plan.name,
+          description: plan.description,
+          price: priceView(plan.key, price),
+          ...(price && present && !sameCurrency(price, present) ? { otherCurrency: true } : {}),
+          seatMin: plan.seatMin,
+          seatMax: plan.seatMax,
+          features: plan.features,
+        };
+      }),
     );
     return {
       current: { planKey: t.runtime.planKey, seats, state: t.runtime.billing.state },
@@ -162,11 +222,14 @@ export const billing = {
       const preview = await previewPlanChange(change, undefined);
       return {
         dueNow: preview.dueNow,
+        ...(preview.credit ? { credit: preview.credit } : {}),
         next: {
           amount: preview.next.amount,
           currency: preview.next.currency,
           at: new Date(preview.next.at * 1000).toISOString(),
         },
+        ...(preview.ends ? { ends: true } : {}),
+        ...(change.current.subscription.status === 'past_due' ? { openInvoice: true } : {}),
         prorationDate: preview.prorationDate,
       };
     } catch (error) {
@@ -189,8 +252,11 @@ export const billing = {
         t.runtime.planKey,
         change,
         input.prorationDate,
+        {},
+        input.dueNow,
       );
-      // Stripe has changed the subscription: the audit row records who did it (no card data).
+      // Stripe has changed the subscription: the audit row records who did it (no card data), also when
+      // another change came right after it.
       await commitChange(t.db, {
         actor: t.actor,
         action: 'billing.change',
@@ -206,6 +272,13 @@ export const billing = {
         }),
         events: (result) => [{ topic: 'billing.changed', payload: { ...result.after } }],
       });
+      if (!applied.stands) {
+        throw new PlanChangeError({
+          kind: 'validation',
+          path: 'subscription',
+          code: 'changed_meanwhile',
+        });
+      }
       return { planKey: applied.after.planKey, seats: applied.after.seats };
     } catch (error) {
       throw refusalOf(error, errors);

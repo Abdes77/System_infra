@@ -177,6 +177,8 @@ describe('no record data in a staff answer', () => {
       'tenants.plans': undefined,
       'tenants.create': { name: 'Other', planKey: 'standard', ...other },
       'tenants.close': { tenantId },
+      // Called before the tenant is closed: refused, nothing is opened.
+      'tenants.reopen': { tenantId, reason: 'sentinel test', expectedClosedAt: null },
       'tenants.delete': { tenantId, confirmSubdomain: ws.host.split('.')[0] },
       'templates.list': undefined,
       'templates.get': { templateId },
@@ -292,11 +294,13 @@ describe('no record data in a staff answer', () => {
         readonlyFeatures: null,
         expectedUpdatedAt: 'not a date',
       },
-      // The fleet: the tenant's health and alerts, the checks; no alert of that id to acknowledge.
+      // The fleet: the tenant's health and alerts, the checks; no alert of that id to
+      // acknowledge or close.
       'fleet.overview': undefined,
       'fleet.health': { tenantId, days: 90 },
       'alerts.list': { tenantId, state: 'all' },
       'alerts.acknowledge': { id: newId() },
+      'alerts.resolve': { id: newId(), note: 'sentinel test' },
       'isolation.checks': { limit: 5 },
       'isolation.run': undefined,
       // The platform default is read; the change is refused (an unknown key), so the shared row
@@ -316,6 +320,7 @@ describe('no record data in a staff answer', () => {
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
+      'staff.settingPresets.modules': undefined,
       'staff.settingPresets.list': { preset: 'sentinel-test' },
       'staff.settingPresets.set': {
         preset: 'sentinel-test',
@@ -467,12 +472,17 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('until', 'not_future'),
     });
+    expect(refusal('tenants.reopen')).toMatchObject({
+      status: 409,
+      data: { reason: 'stale' },
+    });
     expect(refusal('billingPolicies.save')).toMatchObject({
       status: 422,
       data: issue('expectedUpdatedAt', 'invalid_date'),
     });
-    // The fleet's write without an alert answers NOT_FOUND; the check (fake probe) succeeded.
+    // The fleet's writes without an alert answer NOT_FOUND; the check (fake probe) succeeded.
     expect(refusal('alerts.acknowledge')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    expect(refusal('alerts.resolve')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     expect(succeeded).toEqual(
       expect.arrayContaining(['fleet.overview', 'fleet.health', 'alerts.list', 'isolation.run']),
     );

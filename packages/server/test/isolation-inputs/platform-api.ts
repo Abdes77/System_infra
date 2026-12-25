@@ -116,6 +116,27 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The plan an offer opens (migration 5986): plan, code and address name no tenant; B's owner's
+  // address answers at most the key and the seat bounds of a plan staff offered to that address.
+  plan_by_offer: {
+    args: [
+      { type: 'text', value: () => 'isolation' },
+      { type: 'text', value: () => null },
+      {
+        type: 'text',
+        value: (t) => t.ownerEmail,
+        id: 'ownerEmail',
+        swap: ['ownerEmail', ...FOREIGN],
+      },
+    ],
+  },
+  // The plan of a signup that stored such an offer (migration 5986): B's signup answers at most its
+  // plan's key and seat bounds; the client app passes the signup of its own signed-in user.
+  signup_plan_by_offer: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+  },
   // The offer stored on a started signup (migration 0642): B's own signup, or B's ids of another
   // kind, with an id that is no offer is refused (`OFFER_NOT_VALID`, `SIGNUP_NOT_FOUND`) and
   // changes nothing; the client app passes the signup it just created for its own user.
@@ -159,6 +180,19 @@ export const functions: PlatformInputs = {
   },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   plans_public: { args: [] },
+  // B's own id answers the key, the seat bounds and the feature keys of B's plan (migration 5988): the
+  // key and more of it `tenant_runtime` answers too. B's ids of another kind name no tenant: no row.
+  tenant_own_plan: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // By user id (migration 5989): a workspace of B, open or closed, is no row of A's owner; B's ids of
+  // another kind name no user.
+  closed_tenants_of: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN }],
+  },
   // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },
@@ -271,6 +305,181 @@ export const functions: PlatformInputs = {
     args: [{ type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN }],
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
+  },
+  // The stored Checkout session (migration 5980): B's own id answers B's session id, hash and
+  // version (no address, nothing that opens the session without the platform's Stripe key); B's
+  // ids of another kind name no tenant and answer an empty row. It changes nothing.
+  billing_checkout_session: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The tenant id is the one the server passes, as for `billing_set_past_due`: an id of B that
+  // names no tenant is refused by the foreign key and changes nothing.
+  billing_checkout_store: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // An id of B that names no tenant has no current subscription: no trace is written.
+  billing_duplicate_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_duplicate' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // Keyed by a Stripe subscription id: an id of B names no trace.
+  billing_duplicate_settle: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'text', value: () => 'cancelled' },
+    ],
+  },
+  // An id of B that names no tenant writes nothing (migration 5980).
+  billing_unattached_open: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'sub_k1_unattached' },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_customer' },
+    ],
+  },
+  // The stored Checkout session of a signup (migration 5981), as `billing_checkout_session`: the
+  // client app checks the signup's user itself (`signup.status`), as for `signup_get`.
+  signup_checkout_session: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+    ],
+    trusted: ['signupId'],
+  },
+  // An id of B that names no signup is refused by the foreign key and changes nothing.
+  signup_checkout_store: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'int', value: () => 0 },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // What is known of an event and its Stripe subscription (migration 5981): two hashes and yes or
+  // no. The world's subscriptions have no Stripe id, so no id of B is one. It changes nothing.
+  billing_event_state: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_state' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // Keyed by Stripe's ids, which are global: a row of `billing_events`, nothing of B.
+  billing_event_done: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-done-${t.subscriptionId}`,
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+      { type: 'text', value: () => null },
+      { type: 'timestamptz', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // The order of the events of a subscription (migration 5983). The world's subscriptions have no
+  // Stripe id, so of an id of B nothing is known: the first answers no and writes nothing; the second
+  // is given a token of no state that was read, so it writes nothing either.
+  billing_event_older: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_older' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  billing_event_applied: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_applied' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+      { type: 'text', value: () => 'no-token' },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // A note about an event by Stripe's ids: a row of `billing_event_failures`, nothing of B.
+  billing_event_failed: {
+    args: [
+      { type: 'text', value: () => 'evt_k1_failed' },
+      {
+        type: 'text',
+        value: (t) => t.subscriptionId,
+        id: 'subscriptionId',
+        swap: ['subscriptionId', ...FOREIGN],
+      },
+    ],
+  },
+  // The clock of an unpaid invoice (migration 5981): B's own id answers one time; an id of B that
+  // names no tenant answers nothing and is refused (`TENANT_NOT_FOUND`).
+  billing_clock_at: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  billing_clock_save: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => null },
+      { type: 'timestamptz', value: () => '2026-01-01T00:00:00Z' },
+    ],
+  },
+  // The alert about a paid signup without a workspace (migration 5981): an id of B that names no
+  // signup writes nothing.
+  billing_unprovisioned: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+    ],
+  },
+  // The alert about a payment that is not what a signup bought (migration 5987): it is keyed by the
+  // Stripe session and stores the signup id as it was given, of whatever kind; it changes no signup.
+  billing_unmatched_open: {
+    args: [
+      { type: 'text', value: () => 'cs_k1_unmatched' },
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: FOREIGN },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => null },
+      { type: 'text', value: () => 'other_reference' },
+    ],
+  },
+  // B's own id answers the Stripe ids of B's current subscriptions and their customers, as
+  // `auth_customer_of_tenant` does (migration 5987): nothing without the platform's Stripe key. B's ids
+  // of another kind name no tenant and answer no row.
+  billing_current_subscriptions: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
   },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
@@ -739,6 +948,29 @@ export const functions: PlatformInputs = {
         id: 'tenantId',
         swap: FOREIGN,
       },
+    ],
+  },
+  // The save of the payment events (migration 5981): the same row, and nothing is written, since the
+  // token names no state that was read.
+  billing_subscription_save: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) => ({
+          id: newId(),
+          plan: 'k1',
+          reference_id: t.tenantId,
+          stripe_subscription_id: `k1-sub-${newId()}`,
+          status: 'active',
+          seats: 1,
+        }),
+        id: 'tenantId',
+        swap: FOREIGN,
+      },
+      { type: 'text', value: () => 'k1' },
+      { type: 'text', value: () => 'no-token' },
+      { type: 'timestamptz', value: () => null },
+      { type: 'boolean', value: () => false },
     ],
   },
   auth_subscription_seats: {

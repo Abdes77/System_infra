@@ -1,17 +1,27 @@
 // `fleet.*`, `alerts.*` and `isolation.*` of the staff API (docs/design/part-11.md 4.4, track T11D,
 // autobuild/steps/T11D-contract.md section 7): thin handlers over `../fleet`. Owner and support read
 // the fleet figures, a tenant's health, the alerts and the isolation checks (`fleet.read`), and
-// acknowledge an alert and run the isolation check now (`alerts.manage`).
+// acknowledge or close an alert and run the isolation check now (`alerts.manage`).
 //
 // Every handler checks its input first: a malformed id or cursor answers `VALIDATION` with
 // `issues: [{ path, code }]` before anything is looked up. The figures count active tenants only,
 // so a closed tenant's last snapshot never counts. The four reads change nothing
 // (`READ_ONLY_PROCEDURES`); `alerts.acknowledge` (target `alert:<id>`) and `isolation.run` (target
-// `isolation_check:<id>`) leave their `platform.staff_audit` row once they succeeded. No answer
-// carries record data or a value of tenant data: health is numbers, codes and dates, and an
-// alert's text comes from the server's catalog, filled with the parameters its rule declared.
+// `isolation_check:<id>`) leave their `platform.staff_audit` row once they succeeded.
+// `alerts.resolve` writes its row in the transaction that closes the alert, with the whole note
+// (`detail.note`; the summary of the input cuts it), which stands nowhere else.
+// No answer carries record data or a value of tenant data: health is numbers, codes and dates, and
+// an alert's text comes from the server's catalog, filled with the parameters its rule declared.
+import { ALERT_NOTE_MAX, ALERT_NOTE_MIN, type AlertEntry } from '@erp/api-contract-admin';
 import { authDb } from '@erp/db';
-import { AlertCursorError, acknowledgeAlert, listAlerts } from '../fleet/alerts.ts';
+import { staffNames } from '../auth/names.ts';
+import {
+  type Alert,
+  AlertCursorError,
+  acknowledgeAlert,
+  listAlerts,
+  resolveAlertByHand,
+} from '../fleet/alerts.ts';
 import { readTenantHealth } from '../fleet/health.ts';
 import {
   type IsolationCheck,
@@ -20,6 +30,7 @@ import {
   runIsolationCheck,
 } from '../fleet/isolation.ts';
 import { impl } from './base.ts';
+import { cleanReason } from './overrides.ts';
 import { readUsageDays } from './usage.ts';
 
 type Issue = { path: string; code: string };
@@ -109,16 +120,41 @@ export const fleetHealth = impl.fleet.health.handler(async ({ input, errors }) =
 
 // ---- alerts ----
 
-export const alertsList = impl.alerts.list.handler(async ({ input, errors }) => {
+/** `alerts` with who closed one by hand and the note, both of the audit row `alerts.resolve` wrote. */
+async function withClosedBy(alerts: Alert[]): Promise<AlertEntry[]> {
+  const targets = alerts.filter((a) => a.params.resolvedBy === 'staff').map((a) => `alert:${a.id}`);
+  if (targets.length === 0) return alerts;
+  const rows = await authDb('admin').query<{ target: string; staff: string; note: string | null }>(
+    `select target, staff_id::text as staff, detail ->> 'note' as note from platform.staff_audit
+      where action = 'alerts.resolve' and target = any($1::text[]) and staff_id is not null`,
+    [targets],
+  );
+  const names = await staffNames(rows.map((r) => r.staff));
+  const by = new Map(
+    rows.map((r) => [
+      r.target,
+      { staffId: r.staff, name: names.get(r.staff) ?? null, note: r.note ?? '' },
+    ]),
+  );
+  return alerts.map((a) => {
+    const closedBy = by.get(`alert:${a.id}`);
+    return closedBy ? { ...a, closedBy } : a;
+  });
+}
+
+export const alertsList = impl.alerts.list.handler(async ({ input, errors, context }) => {
   refuse(errors, idIssues(input.tenantId, 'tenantId'));
   try {
-    return await listAlerts({
+    const page = await listAlerts({
       ...(input.state ? { state: input.state } : {}),
       ...(input.severity ? { severity: input.severity } : {}),
       ...(input.tenantId ? { tenantId: input.tenantId } : {}),
       cursor: input.cursor ?? null,
       limit: input.limit ?? FLEET_DEFAULT_LIMIT,
     });
+    // The note stands in the audit log: whoever may not read that does not get it here either.
+    if (!context.permissions.includes('audit.read')) return page;
+    return { ...page, items: await withClosedBy(page.items) };
   } catch (error) {
     // The cursor is read before the alerts are: nothing was looked up.
     if (error instanceof AlertCursorError)
@@ -142,6 +178,28 @@ export const alertsAcknowledge = impl.alerts.acknowledge.handler(
     return alert;
   },
 );
+
+/** The issues of a note (cleaned and trimmed). */
+const noteIssues = (note: string): Issue[] => {
+  if (note === '') return [{ path: 'note', code: 'required' }];
+  if (note.length < ALERT_NOTE_MIN) return [{ path: 'note', code: 'too_short' }];
+  return note.length > ALERT_NOTE_MAX ? [{ path: 'note', code: 'too_long' }] : [];
+};
+
+export const alertsResolve = impl.alerts.resolve.handler(async ({ input, errors, context }) => {
+  const note = cleanReason(input.note);
+  refuse(errors, [...idIssues(input.id, 'id'), ...noteIssues(note)]);
+  // As `alerts.acknowledge`: only a staff id of the table closes an alert.
+  if (!UUID.test(context.staff.staffId)) throw (errors as Raise).FORBIDDEN?.() as Error;
+  const result = await resolveAlertByHand(input.id, {
+    now: new Date(),
+    audit: (tx, alert) =>
+      context.audit.record(tx, { target: `alert:${alert.id}`, detail: { note } }),
+  });
+  if (result.outcome === 'resolved') return result.alert;
+  if (result.outcome === 'not_found') throw (errors as Raise).NOT_FOUND?.() as Error;
+  throw (errors as Raise).CONFLICT?.({ data: { reason: result.outcome } }) as Error;
+});
 
 // ---- isolation ----
 

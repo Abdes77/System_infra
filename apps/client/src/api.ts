@@ -376,6 +376,15 @@ export async function verifyCode(email: string, otp: string): Promise<boolean> {
   return (await post('/api/auth/sign-in/email-otp', { email, otp })).ok;
 }
 
+/** Drops what the signup form kept of a user (`views/signup/rules.ts`): not for the next one. */
+export function forgetSignup(): void {
+  try {
+    window.sessionStorage.removeItem('signup.asked');
+  } catch {
+    // Without a storage nothing was kept; whatever follows a sign-out goes on.
+  }
+}
+
 /**
  * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
  * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
@@ -396,6 +405,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   } finally {
     clearTimeout(limit);
     queryClient.clear();
+    forgetSignup();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.
     await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));

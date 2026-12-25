@@ -82,6 +82,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,
