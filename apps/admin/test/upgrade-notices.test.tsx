@@ -314,6 +314,63 @@ describe('an upgrade that asks for a look at a condition', () => {
     nothingLeaks();
   });
 
+  // The review of TUI04S01e: the notice of the plan is no word on an upgrade that was refused.
+  it('an upgrade that is refused says nothing of the conditions it was planned with, on the review and on the page of several tenants', async () => {
+    const refused = {
+      results: [
+        {
+          tenantId: TENANT,
+          ok: false,
+          code: 'VALIDATION',
+          message: 'the upgraded workflows have issues',
+          issues: [],
+        },
+      ],
+    };
+    answers['upgrades.plan'] = planOf([notice()]);
+    answers['upgrades.apply'] = refused;
+    await mount(<ReviewPage tenantId={TENANT} templateId={TEMPLATE} version={2} />);
+    await until(() => expect(shown()).toEqual(expected('en', 'planned')));
+    await click(upgradeReview.apply);
+    await until(() =>
+      expect(all('review-result').map((r) => r.getAttribute('data-status'))).toEqual(['failed']),
+    );
+    expect(all('upgrade-notices')).toEqual([]);
+    await unmount();
+
+    answers['templates.list'] = {
+      templates: [{ id: TEMPLATE, key: 'crm', name: 'CRM', latestVersion: 2, tenantCount: 1 }],
+    };
+    answers['templates.versions'] = {
+      versions: [2, 1].map((version) => ({
+        version,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        createdBy: null,
+        note: null,
+      })),
+    };
+    answers['upgrades.candidates'] = {
+      tenants: [{ id: TENANT, name: 'Globex', subdomain: 'globex', version: 1 }],
+    };
+    await mount(<UpgradesPage />);
+    await until(() => expect(document.querySelectorAll('select option').length).toBeGreaterThan(1));
+    const select = document.querySelector('select') as HTMLSelectElement;
+    await act(async () => {
+      select.value = TEMPLATE;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const box = `[aria-label="${filled(upgradesPage.select, { name: 'Globex' })}"]`;
+    await until(() => expect(document.querySelector(box)).not.toBeNull());
+    await act(async () => document.querySelector<HTMLElement>(box)?.click());
+    await click(upgradesPage.showChanges);
+    await until(() => expect(shown()).toEqual(expected('en', 'planned')));
+    await click(upgradesPage.apply_one);
+    await until(() =>
+      expect(all('upgrade-result').map((r) => r.getAttribute('data-status'))).toEqual(['failed']),
+    );
+    expect(all('upgrade-notices')).toEqual([]);
+  });
+
   it('an unknown code gets the general text; an object the configuration does not hold yet shows its id', async () => {
     answers['upgrades.plan'] = planOf([
       notice({ code: 'brand_new', action: 'approve' }),

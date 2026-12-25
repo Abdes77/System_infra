@@ -33,7 +33,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { upgradeCurrentOf } from '../../src/config/index.ts';
+import { applyUpgrade, upgradeCurrentOf } from '../../src/config/index.ts';
 import { createRollout, planRolloutPage, runRolloutTick } from '../../src/fleet/rollouts/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
@@ -1356,6 +1356,92 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
         const undone = await target();
         expect(undone).toMatchObject({ state: 'rolled_back', summary: counts });
         expect(undone.notices).toEqual(was === 'secret' ? notices : undefined);
+      } finally {
+        const of = [rolloutId];
+        await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', of);
+        await platform('delete from platform.rollouts where id = $1::uuid', of);
+        await platform('delete from platform.job_cursors where name like $1', ['tui04s01e_%']);
+      }
+    }
+  });
+
+  // The review of TUI04S01e: what a target was planned with is no word on a write that was not made,
+  // or that was made on another state of the tenant.
+  it('TUI04S01e rollout: a target that fails says nothing of what it was planned with, one whose own upgrade has nothing to say drops it, and one that another writer upgraded keeps it', async () => {
+    const platform = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const refuse: typeof applyUpgrade = async (tenantIds) =>
+      tenantIds.map((tenantId) => ({
+        tenantId,
+        ok: false as const,
+        code: 'VALIDATION',
+        message: 'refused for the test',
+      }));
+    // The upgrade is written, and the call answers as if another writer had been first.
+    const late: typeof applyUpgrade = async (tenantIds, target, actor) => {
+      const written = await applyUpgrade(tenantIds, target, actor);
+      expect(written).toMatchObject([{ ok: true }]);
+      return tenantIds.map((tenantId) => ({
+        tenantId,
+        ok: false as const,
+        code: 'CONFLICT',
+        message: 'stale_base',
+      }));
+    };
+    for (const end of ['failed', 'quiet', 'late'] as const) {
+      const { templateId, totalId } = await totalMoves('name', 'secret');
+      const flow = newId();
+      const { tenantId, db } = await tenantWith(templateId, [[flow, workflowBody('Notify')]]);
+      const made = await staffCall('rollouts.create', {
+        templateId,
+        version: 2,
+        selector: { tenantIds: [tenantId] },
+        observeMinutes: 0,
+      });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      const rolloutId = (made.data as { id: string }).id;
+      const tick = async (apply?: typeof applyUpgrade) => {
+        const summary = await runRolloutTick({
+          budgetMs: 60_000,
+          clock: () => 0,
+          cursorPrefix: 'tui04s01e_',
+          rolloutIds: [rolloutId],
+          deps: { alert: { env: {} }, queueOf: null, ...(apply ? { apply } : {}) },
+        });
+        expect(summary.errors).toEqual([]);
+      };
+      const target = async () => {
+        const found = await staffCall('rollouts.targets', { rolloutId });
+        expect(found.status, JSON.stringify(found.data)).toBe(200);
+        return (found.data as { items: Record<string, unknown>[] }).items[0] ?? {};
+      };
+      try {
+        await tick();
+        const planned = await target();
+        expect(planned).toMatchObject({ state: 'planned', tenantId });
+        expect(planned.notices).toEqual([picksByHidden(flow, totalId)]);
+
+        if (end === 'quiet') {
+          // The tenant switches the workflow off after the plan: the upgrade itself says nothing.
+          const open = await getDraft(db);
+          const draft = await applyDraftOps(db, userActor, {
+            expectedRev: open?.rev ?? 0,
+            ops: [
+              { op: 'update', id: flow, body: workflowBody('Notify', { enabled: false }) },
+            ] as never,
+          });
+          await publish(db, userActor, { baseVersion: 2, expectedRev: draft.rev });
+        }
+        const started = await staffCall('rollouts.start', { rolloutId });
+        expect(started.status, JSON.stringify(started.data)).toBe(200);
+        await tick({ failed: refuse, quiet: undefined, late }[end]);
+        const after = await target();
+        expect(after).toMatchObject({ state: end === 'failed' ? 'failed' : 'applied', tenantId });
+        expect(after.notices).toEqual(end === 'late' ? planned.notices : undefined);
+        expect(Object.hasOwn(after, 'notices'), JSON.stringify(after.notices)).toBe(end === 'late');
+        expect(await getPublished(db)).toMatchObject({
+          pins: [{ templateId, version: end === 'failed' ? 1 : 2 }],
+        });
       } finally {
         const of = [rolloutId];
         await platform('delete from platform.rollout_targets where rollout_id = $1::uuid', of);

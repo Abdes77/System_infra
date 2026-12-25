@@ -4,17 +4,7 @@
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "01LiNewyyvWCKDdHyBnMdYDj",
   "lean": true,
-  "current": {
-    "id": "TUI04S01e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f6a924a62d189cb69eb32a17f6233374f5d01955",
-    "issued": false,
-    "issued_at": "2026-12-25T06:27:32Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "e79aa06725692a4b518a651b2f69dee3057ba591"
-  },
+  "current": null,
   "steps": {
     "TUI04S01": {
       "status": "done",
@@ -157,8 +147,12 @@
       "review": "applied"
     },
     "TUI04S01e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:05:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -190,8 +184,8 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016hsgu8Tocrxtq9c1aud37G",
   "runner_started_at": "2026-12-23T21:42:22Z",
   "taken_over_at": "2026-12-25T06:44:39Z",
-  "reason": "account full; S01e waits for its independent review"
+  "reason": "merge of main after S01e"
 }
