@@ -73,6 +73,7 @@ only `oauth_...`: also `tenant_locked`, `connector_off`, `secrets_unavailable`, 
 - `unavailable` at the end is "not read", never "nobody there". A whole read that is `done` without a row and with `default_folder_unknown`
   and `changes_not_kept` says nothing about who is there: say so, and take nobody for deleted.
 - After `changes_not_kept`, and after `cursor_expired` in a read of changes, start a WHOLE read (`since: null`): the old mark can fail each time.
+  A whole read that ends so is started again, but not without end: say after a few times in a row that it did not work.
 - With `too_many_folders` take nobody for deleted who is only missing from a whole read. Who moved into a folder left out, or into Deleted
   Items, is not named and stays as last read, until a WHOLE read without that notice. Two wrong deletions remain: two outages, one at each
   question for a person (put right by the next WHOLE read), and a move into a folder made during the read (by the next read of changes).

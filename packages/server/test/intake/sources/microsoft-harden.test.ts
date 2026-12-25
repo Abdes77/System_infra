@@ -2802,28 +2802,218 @@ describe('H17 folders left out of the list', () => {
     expect(now.ok && now.value.deleted).toBeUndefined();
   });
 
+  /** Of the people the default folder names before the walk, each at `at`; `more`: later pages of it. */
+  const early = (
+    folders: string[],
+    who: [string, string | undefined][],
+    more: string[][] = [[]],
+  ) => ({
+    folders,
+    people: new Map(who.filter((one): one is [string, string] => one[1] !== undefined)),
+    left: { [HOME]: [who.map(([id]) => id), ...more] },
+  });
+
   it.each(BOUNDS)(
-    'a deletion named before the walk of a whole read, one folder over the bound of %s: read anew',
+    'somebody named before the walk of a whole read, one folder over the bound of %s: spared, and the read ends',
     async (_what, fit, chars) => {
       const folders = named(fit + 1, chars);
-      const box = (at: string | undefined, more = folders): Box => ({
-        folders: more,
-        people: new Map(at === undefined ? [] : [['p', at]]),
-        left: { [HOME]: [['p'], []] },
-      });
-      // In a folder that will be left out, in one that will be listed, in the bin: nobody knows yet.
-      for (const at of [folders.at(-1), folders[0], 'deleteditems']) {
-        const r = await drain(vendorOf(box(at)));
-        expect([r.code, r.mark, codes(r)]).toEqual(['cursor_expired', null, []]);
-        // With every folder listed the read goes on, as it always did.
-        const fits = await drain(vendorOf(box(at, folders.slice(0, fit))));
-        expect([fits.code, fits.deleted, codes(fits)]).toEqual([null, ['p'], []]);
+      const who: [string, string | undefined][] = [
+        ['last', folders.at(-1)],
+        ['first', folders[0]],
+        ['bin', 'deleteditems'],
+        ['home', HOME],
+        ['dead', undefined],
+      ];
+      // Who is named so in every read must not keep the account from ever being read.
+      const vendor = vendorOf(early(folders, who));
+      for (let i = 0; i < 2; i += 1) {
+        const r = await drain(vendor);
+        expect([r.code, r.deleted, r.ids, codes(r)]).toEqual([
+          null,
+          ['dead'],
+          ['home'],
+          ['too_many_folders'],
+        ]);
+        expect(r.mark).not.toBeNull();
       }
-      // A true 404, and somebody still in the default folder, need no folder to be judged.
-      const dead = await drain(vendorOf(box(undefined)));
-      expect([dead.code, dead.deleted, codes(dead)]).toEqual([null, ['p'], ['too_many_folders']]);
-      const home = await drain(vendorOf(box(HOME)));
-      expect([home.code, home.deleted, home.ids]).toEqual([null, [], ['p']]);
+      // With every folder listed all of them outside it are deleted, as ever, and once each.
+      const fits = await drain(vendorOf(early(folders.slice(0, fit), who)));
+      expect([fits.code, codes(fits), sorted(fits.deleted)]).toEqual([
+        null,
+        [],
+        sorted(['dead', 'last', 'first', 'bin']),
+      ]);
+      expect(fits.ids).toEqual(['home']);
+    },
+  );
+
+  it('of somebody who is held, the later word wins', async () => {
+    const folders = named(3, 10);
+    const box = early(
+      folders,
+      [
+        ['back', 'bin'],
+        ['dead', 'bin'],
+        ['gone', 'bin'],
+      ],
+      [['dead'], []],
+    );
+    const vendor = vendorOf(box);
+    const reads = vendor.import_page as NonNullable<Vendor['import_page']>;
+    vendor.import_page = (input) => {
+      const said = reads(input);
+      // On the second page one is back in the default folder, and one is no longer anywhere.
+      if (input.folder !== HOME || input.skip_token !== 's1') return said;
+      box.people.set('back', HOME);
+      box.people.delete('dead');
+      return {
+        ...(said as object),
+        rows: [whole('back', { parentFolderId: HOME }), removed('dead')],
+      } as Said;
+    };
+    const r = await drain(vendor);
+    expect([r.code, r.ids, r.deleted]).toEqual([null, ['back'], ['dead', 'gone']]);
+  });
+
+  it('an address book without other folders: who is held is named on the last page', async () => {
+    const r = await drain(vendorOf(early([], [['bin', 'deleteditems']])));
+    expect([r.code, r.deleted, r.mark === null]).toEqual([null, ['bin'], false]);
+  });
+
+  it.each([
+    ['held', 60, null],
+    ['more than are held', 80, 'cursor_expired'],
+  ])(
+    '%s before the walk (%i): nobody alive is named in a read that ends done',
+    async (_what, count, code) => {
+      const pages = [0, 1].map((page) =>
+        Array.from({ length: count / 2 }, (_, i) => `${page}-${i}-`.padEnd(150, 'x')),
+      );
+      const away = (at: string) => (page: string[]) => page.map((id): [string, string] => [id, at]);
+      const box = (folders: string[]): Box => ({
+        folders,
+        people: new Map(pages.flatMap(away(folders.at(-1) as string))),
+        left: { [HOME]: [...pages, []] },
+      });
+      const over = await drain(vendorOf(box(named(201, 10))));
+      expect(over.code).toBe(code);
+      if (over.code === null) expect(over.deleted).toEqual([]);
+      const fits = await drain(vendorOf(box(named(200, 10))));
+      expect([fits.code, sorted(fits.deleted)]).toEqual([null, sorted(pages.flat())]);
+    },
+  );
+
+  /**
+   * A mailbox that keeps a log: a folder's token is a place in it, and a read from there names who is
+   * in the folder now and who left it. `haunted`: also its first read names everybody who ever left.
+   */
+  function logged(folders: string[], start: [string, string][], haunted: boolean) {
+    const people = new Map(start);
+    const log: [folder: string, id: string][] = [];
+    let asked = 0;
+    let when = -1;
+    let then = (): void => {};
+    const move = (id: string, to: string | undefined): void => {
+      const from = people.get(id);
+      if (from !== undefined) log.push([from, id]);
+      if (to === undefined) people.delete(id);
+      else {
+        people.set(id, to);
+        log.push([to, id]);
+      }
+    };
+    const say: Vendor = {
+      ...vendorOf({ folders, people, left: {} }),
+      import_page: ({ folder, skip_token: skip, delta_token: delta }): Said => {
+        const at = String(folder);
+        const [from, seen, end] = String(skip ?? `${delta ?? 'd-1'}.0.${log.length}`)
+          .slice(1)
+          .split('.')
+          .map(Number) as [number, number, number];
+        const logs = log.slice(Math.max(from, 0), end).filter(([where]) => where === at);
+        const past = from < 0 && !haunted ? [] : logs.map(([, id]) => id);
+        const here = from < 0 ? [...people].filter(([, where]) => where === at) : [];
+        const all = [...new Set([...past, ...here.map(([id]) => id)])].sort();
+        const rows = all
+          .slice(seen, seen + 2)
+          .map((id) => (people.get(id) === at ? whole(id, { parentFolderId: at }) : removed(id)));
+        return seen + 2 < all.length
+          ? { rows, next: `s${from}.${seen + 2}.${end}` }
+          : { rows, delta: `d${end}` };
+      },
+    };
+    const vendor: Vendor = Object.fromEntries(
+      Object.entries(say).map(([name, answer]) => [
+        name,
+        (input: JsonObject) => {
+          if (asked === when) then();
+          asked += 1;
+          return answer(input);
+        },
+      ]),
+    );
+    /** `what` happens just before request `n`, counted from now. */
+    const before = (n: number, what: () => void): void => {
+      asked = 0;
+      when = n;
+      then = what;
+    };
+    /** Now, when the read ended before that request. */
+    const since = (): void => {
+      if (asked <= when) then();
+      when = -1;
+    };
+    return { vendor, people, move, before, since };
+  }
+
+  it.each(
+    BOUNDS.flatMap((bound) => (['whole', 'changes'] as const).map((r) => [...bound, r] as const)),
+  )(
+    'one folder over the bound of %s (%i of %i characters), a read %s: a move at any request deletes nobody alive',
+    async (_what, fit, chars, during) => {
+      const folders = named(fit + 1, chars);
+      const [first, last, out] = [folders[0], folders.at(-2), folders.at(-1)] as string[];
+      const places = [HOME, first, last] as string[];
+      const start = (): [string, string][] =>
+        places.flatMap((at, i) =>
+          ['a', 'b', 'c', 'd'].map((x) => [`${x}${i}`, at] as [string, string]),
+        );
+      for (const haunted of [false, true]) {
+        const calm = logged(folders, start(), haunted);
+        const requests = (await drain(calm.vendor)).asked.length + 8;
+        // Every request around the first page of folders and the first folders, and some of the rest.
+        const points = Array.from({ length: requests }, (_, n) => n).filter(
+          (n) => n < 14 || n > requests - 14 || n % 23 === 0,
+        );
+        for (const n of points) {
+          const box = logged(folders, start(), haunted);
+          // Somebody left the default folder before any read, and somebody is dead.
+          box.move('d0', out);
+          box.move('c0', undefined);
+          const mark = during === 'whole' ? null : (await drain(box.vendor)).mark;
+          box.before(n, () => {
+            box.move('a0', out);
+            box.move('a1', out);
+            box.move('a2', out);
+            box.move('b0', last);
+            box.move('b2', HOME);
+            box.move('b1', undefined);
+          });
+          const r = await drain(box.vendor, { mark });
+          expect([n, r.code, codes(r)]).toEqual([n, null, ['too_many_folders']]);
+          expect([n, r.deleted.filter((id) => box.people.has(id))]).toEqual([n, []]);
+          box.since();
+          // Who really died in a folder that is read is named by then, or by the next read.
+          const more = await drain(box.vendor, { mark: r.mark });
+          expect([n, more.code, more.deleted.filter((id) => box.people.has(id))]).toEqual([
+            n,
+            null,
+            [],
+          ]);
+          const given = during === 'changes' || r.ids.includes('b1');
+          if (given) expect([n, [...r.deleted, ...more.deleted].includes('b1')]).toEqual([n, true]);
+        }
+      }
     },
   );
 });

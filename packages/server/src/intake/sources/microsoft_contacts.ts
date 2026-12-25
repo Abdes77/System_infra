@@ -37,8 +37,10 @@
 // A person who answers from a folder outside the list is in Deleted Items, and so deleted, only when
 // the list is whole. When folders were left out (`cut` in the place) the two look the same, and the
 // person is neither a row nor deleted. In a whole read the default folder comes before the walk, and
-// nobody knows by then whether folders will be left out: the place notes such a deletion (`out`), and
-// a walk that leaves folders out after it ends the read, for everything to be read anew.
+// nobody knows by then whether folders will be left out: the place holds such people (`held`) until
+// the walk is over, which then names all of them as deleted, or nobody when it left folders out. Only
+// one for whom `held` has no room is named at once (`out`), and a walk that leaves folders out after
+// that ends the read, for everything to be read anew.
 //
 // Known limits: people who did not change keep the old name of a renamed folder until the next whole
 // read; a person moved during a read into a folder made after its walk is `deleted` until the next
@@ -69,6 +71,7 @@ import {
   type GroupPlace,
   groupCells,
   hasInternalAddress,
+  hold,
   homeAfter,
   isId,
   isWhole,
@@ -83,6 +86,7 @@ import {
   readGroupPlace,
   readMark,
   readPlace,
+  release,
   writeGroupPlace,
   writePlace,
 } from './microsoft-contacts-parts.ts';
@@ -268,15 +272,23 @@ function contactsPage(
   q: ReadQuery,
   since: Since,
   from: Place,
-  to: Place,
+  step: Place,
   rows: readonly Made[],
   notices: SourceNotice[],
-  deleted: readonly string[] = [],
+  gone: readonly string[] = [],
 ): Result<SourcePage> {
+  let to = release(step, [...rows.map((row) => row.id), ...gone]);
+  let deleted = gone;
   const walked = from.s === 'top' || from.s === 'sub';
   // The walk of a read of changes ends before the default folder. Nobody says which people were in
   // a folder that is gone, so everything has to be read anew.
   if (walked && to.s === 'first' && lostFolder(since, to)) return failed('cursor_expired');
+  // The walk is over: whoever was held is in no folder of a list that is whole, or nobody can tell.
+  // One in a folder of the list is a row when that folder is read, which is later.
+  if (walked && to.held !== undefined && (to.s === 'rest' || to.s === 'end')) {
+    if (to.cut !== true) deleted = [...gone, ...to.held];
+    to = release(to, to.held);
+  }
   if ((walked || from.s === 'first') && (to.s === 'rest' || to.s === 'end') && to.home === null) {
     notices.push(notice('default_folder_unknown'));
   }
@@ -575,7 +587,7 @@ async function folderList(
   if (added === null) return failed('bad_answer');
   const { on } = page.value;
   if (added.cut > 0) {
-    // Whoever was named as deleted before the walk may live in one of these.
+    // Whoever was named as deleted before the walk, for want of room, may live in one of these.
     if (place.out === true) return failed('cursor_expired');
     const to = next(added.place, changes, true);
     const cut = notice('too_many_folders', added.cut);
@@ -675,12 +687,19 @@ async function lookUp(
   const rows: JsonObject[] = [];
   const deleted: string[] = [];
   const notices: SourceNotice[] = [];
-  let { out } = place;
+  // In a whole read the default folder is read before the walk, and the list is still empty.
+  const early = since === null && (place.s === 'first' || place.s === 'top');
+  let kept = place;
   /** Somebody who answers from a folder outside the list. */
   const outside = (id: string): void => {
     if (place.cut === true) return;
+    const held = early ? hold(kept, id) : null;
+    if (held !== null) {
+      kept = held;
+      return;
+    }
     deleted.push(id);
-    out = true;
+    if (early) kept = { ...kept, out: true };
   };
   let name: unknown = null;
   let left = rest;
@@ -724,8 +743,8 @@ async function lookUp(
   }
   const people = peopleMade(rows, name);
   if (!people.ok) return people;
-  const { q: _q, gone: _gone, ...without } = place;
-  const to: Place = { ...without, ...(left.length > 0 && { q: left }), ...(out && { out }) };
+  const { q: _q, gone: _gone, ...without } = kept;
+  const to: Place = { ...without, ...(left.length > 0 && { q: left }) };
   const token = place.folders.find(([id]) => id === folder)?.[1];
   if (rows.length > 0 && token === null && !inMark(since, folder ?? '')) to.ahead = true;
   notices.push(...people.value.notices);

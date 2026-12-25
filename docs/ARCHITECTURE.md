@@ -11289,9 +11289,11 @@ read; the next read of changes walks anew and finds out again. A person who answ
 then live in one that was left out, or lie in Deleted Items: nothing tells the two apart, so nobody of them is named.
 The person stays with the caller as the last read had them, also one who really was moved to Deleted Items. A proven 404
 is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
-left out: whoever answers from another folder then is named as `deleted` (and comes as a row later when that folder is
-read), the place notes it (`out`), and if the walk leaves folders out after that, the read is `cursor_expired`, not
-`done`. The caller removes nobody before the read is done, and the read that starts anew no longer meets that move.
+left out: whoever answers from another folder then waits in the place (`held`) for the end of the walk, unless a page
+says something of them before. With the list whole, the page that ends the walk names all of them as `deleted` (one in a
+listed folder comes as a row later, when that folder is read); with folders left out, it names nobody. `held` takes 1,000
+people and 10,000 characters, about 65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if the
+walk leaves folders out after that, the read is `cursor_expired`, not `done`.
 
 **A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
 there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
@@ -11320,8 +11322,8 @@ For contacts, one cursor holds where the read stands, every folder with its toke
 up. One mark, given at the end, holds the default folder's id, its token and the pair of id and token of every other
 folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
 when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
-place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`) and that
-somebody who answered was named as deleted (`out`). Both hold ids, numbers, codes, fixed words
+place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`), who waits
+for the end of the walk (`held`) and that this list was full (`out`). Both hold ids, numbers, codes, fixed words
 and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
 
 Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
@@ -11449,7 +11451,8 @@ From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/mi
 - `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
 - After a read with `too_many_folders` a person moved to Deleted Items while folders were left out stays, and so does one
   who is deleted later in a folder that was left out: no read of changes names them. Only a whole read without that
-  notice shows who is there. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
+  notice shows who is there. When folders are left out and the default folder names more people who live elsewhere than
+  `held` takes, in every whole read, each of these ends as `cursor_expired`. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
   not reach a source.

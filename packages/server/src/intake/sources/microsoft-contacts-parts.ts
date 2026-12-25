@@ -238,6 +238,9 @@ const MAX_FOLDERS = 200;
 const MAX_LIST_CHARS = 40_000;
 const MAX_UP = 5;
 const MAX_QUEUE_CHARS = 10_000;
+/** All of them are named on one page, and a page names at most 1,000. */
+const MAX_HELD = 1_000;
+const MAX_HELD_CHARS = 10_000;
 /** Of a place and of a mark; the runner allows 65,536. */
 const MAX_TEXT_CHARS = 60_000;
 const MAX_READ_CHARS = 65_536;
@@ -288,7 +291,14 @@ const contactsPlace = z
     lost: z.literal(true).optional(),
     /** The walk left folders out: the list is not every folder of the address book. */
     cut: z.literal(true).optional(),
-    /** A person who answered was named as deleted, since the list did not have their folder. */
+    /** Who answered before the walk from another folder than the default one: judged at its end. */
+    held: z
+      .array(ID)
+      .min(1)
+      .max(MAX_HELD)
+      .refine((held) => JSON.stringify(held).length <= MAX_HELD_CHARS)
+      .optional(),
+    /** `held` was full: a person like that was named as deleted before the walk. */
     out: z.literal(true).optional(),
     /** A lookup handed on a person of a folder that is still to be read and that no mark holds. */
     ahead: z.literal(true).optional(),
@@ -501,6 +511,19 @@ export function queue(place: Place, ids: unknown): Place | null {
   const q = [...new Set([...(place.q ?? []), ...itemsOf(ids).filter(isId)])];
   if (JSON.stringify(q).length > MAX_QUEUE_CHARS) return null;
   return { ...place, q };
+}
+
+/** Puts one id into `held`, once; `null` when `held` would be over a limit. */
+export function hold(place: Place, id: string): Place | null {
+  const held = [...new Set([...(place.held ?? []), id])];
+  if (held.length > MAX_HELD || JSON.stringify(held).length > MAX_HELD_CHARS) return null;
+  return { ...place, held };
+}
+
+/** The place without those of `held` of whom a page has said something since. */
+export function release({ held = [], ...place }: Place, said: readonly string[]): Place {
+  const left = held.filter((id) => !said.includes(id));
+  return left.length === 0 ? place : { ...place, held: left };
 }
 
 // ---------- cursor and mark ----------

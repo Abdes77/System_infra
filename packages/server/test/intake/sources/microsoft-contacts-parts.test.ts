@@ -9,6 +9,7 @@ import {
   type GroupPlace,
   groupCells,
   hasInternalAddress,
+  hold,
   homeAfter,
   isWhole,
   learnHome,
@@ -23,6 +24,7 @@ import {
   readGroupPlace,
   readMark,
   readPlace,
+  release,
   writeGroupPlace,
   writePlace,
 } from '../../../src/intake/sources/microsoft-contacts-parts.ts';
@@ -549,6 +551,7 @@ describe('cursor and mark', () => {
     place({ s: 'end', token: 'd', home: 'h', ahead: true }),
     place({ s: 'rest', n: 1, folders: full, home: 'h', cut: true, q: ['p1'] }),
     place({ s: 'top', home: 'h', q: ['p1'], out: true }),
+    place({ s: 'sub', n: 0, home: 'h', held: ['p1', 'p2'] }),
   ];
 
   it('writes and reads each stage', () => {
@@ -583,6 +586,10 @@ describe('cursor and mark', () => {
     { ...good, cut: false },
     { ...good, cut: 1 },
     { ...good, out: false },
+    { ...good, held: [] },
+    { ...good, held: ['a/b'] },
+    { ...good, held: Array.from({ length: 1_001 }, (_, i) => `${i}`) },
+    { ...good, held: Array.from({ length: 21 }, (_, i) => `${i}`.padStart(500, 'a')) },
     { ...good, token: 'a b' },
     { ...good, folders: {} },
     { ...good, folders: [['a']] },
@@ -779,6 +786,40 @@ describe('limits', () => {
     const cut: Place = { ...largest, cut: true, out: true };
     expect(writePlace(cut).text.length).toBeLessThanOrEqual(60_000);
     expect(readPlace(writePlace(cut).text)).toEqual(cut);
+  });
+
+  it('holds people to 1,000 of them and 10,000 characters, each once, until something is said', () => {
+    const fill = (chars: number) => {
+      let at: Place = place();
+      let count = 0;
+      for (let i = 0; i < 2_000; i += 1) {
+        const more = hold(at, `${i}`.padStart(chars, 'a'));
+        if (more === null) break;
+        expect(readPlace(writePlace(more).text)).toEqual(more);
+        at = more;
+        count += 1;
+      }
+      return { at, count };
+    };
+    expect(fill(4).count).toBe(1_000);
+    expect(fill(150).count).toBe(65);
+    const { at } = fill(150);
+    const held = at.held as string[];
+    expect(hold(at, held[3] as string)).toEqual(at);
+    expect(release(at, [held[0] as string, 'other']).held).toEqual(held.slice(1));
+    expect(release(at, held)).toEqual(place());
+  });
+
+  it('a walk that holds people still fits when every token is of the longest kind', () => {
+    const ids = Array.from({ length: 200 }, (_, i) => `${i}`.padStart(190, 'a'));
+    const at = addFolders(place({ home: 'h'.repeat(500) }), rowsOf(ids))?.place as Place;
+    const held = Array.from({ length: 19 }, (_, i) => `${i}`.padStart(500, 'q'));
+    const token = 't'.repeat(8_192);
+    const full: Place = { ...at, s: 'sub', n: 5, p: 'p'.repeat(8_192), token, held, out: true };
+    const { text, lost } = writePlace(full);
+    expect(lost).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(65_536);
+    expect(readPlace(text)?.held).toEqual(held);
   });
 
   it('gives no group place over 60,000 characters', () => {

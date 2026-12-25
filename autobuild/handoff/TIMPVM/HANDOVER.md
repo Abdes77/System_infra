@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 03:20 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
+State of 25 December 2026, 03:50 UTC. Branch `claude/final-build-timpvm`; main f4948a84 is merged in.
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -15,23 +15,24 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 - TIMPVMS11 built and reviewed (texts of the notices, one sign-in from start to finish, `NOTICES.md` here): the reviewer's run
   of sources, connectors and i18n tests 1,945 passed; typecheck, lint, check exit 0 (run again by the orchestrator).
 - TIMPVMS12 built and reviewed (documents; TIMPVM-F3 proven by a scratch test, not repaired: it is TOAU's file).
+- TIMPVMS13 built and reviewed (nobody who answers is named as deleted once folders were left out). The review found a serious
+  fault in the build and repaired it (`held`): 1,960 sources and connectors tests passed before the merge of main.
+- Merge of main f4948a84: typecheck, lint, check, `frozen --reviewed` exit 0 on the merged tree (before the last review's repair).
 
 ## Half done
 
-- **Review of TIMPVMS13** (`microsoft_contacts.ts`: nobody who answers is named as deleted once folders were left out; built, gate
-  green, pushed). It is closed when `autobuild/archive/TIMPVM/reports/TIMPVMS13.review.md` is on this branch.
+- The closing. A full `pnpm verify` on the merged head was started at about 03:55 UTC; its result, when there is one, stands in
+  the last lines of this file. No result there: it was cut off, run it again.
 
 ## Next three things
 
-The steps run by hand, without `ab.mjs`: builder, gate of the brief, commit, push; reviewer who did not see it, gate, commit,
-push. Briefs: `autobuild/archive/TIMPVM/steps/`.
+1. The full `pnpm verify` alone, on a pruned or new `erp_test`, if its result does not stand below.
+2. `pnpm test:e2e`; `pnpm kpi:k1 --gate`; `K6_STEP=TIMPVM pnpm kpi:k6 --gate` with the growth of the shell split between this track
+   and main (build both). None was run since the merges of main. `frozen --reviewed`, `e2e-gate --reviewed`, the list of deleted files.
+3. Then "ready" to the chain session; no merge or push after it until "at the head, merge main".
 
-1. The review of TIMPVMS13.
-2. Merge main (fccd63fb6 or later): 367 commits ahead of this branch at 02:55 UTC.
-3. Closing: prune; `pnpm verify` alone; `pnpm test:e2e`; `pnpm kpi:k1 --gate`;
-   `pnpm kpi:k6 --gate` with the growth of the shell split between this track and main; `frozen --reviewed` and
-   `e2e-gate --reviewed`; read the list of deleted files against main. None of these was run since the merge.
-   Then "ready" to the chain session; no merge or push after it until "at the head, merge main".
+Owed: a second look, on the stronger model if there is one, at the repair the review of TIMPVMS13 made itself (`held`, `release` in
+`microsoft-contacts-parts.ts` and `microsoft_contacts.ts`): the orchestrator read it, no independent agent did.
 
 ## Traps
 
@@ -44,6 +45,7 @@ push. Briefs: `autobuild/archive/TIMPVM/steps/`.
   the test database.
 - A full verify takes about 50 to 60 minutes; run it with `taskset -c 0-2` and nothing beside it.
 - `frozen --reviewed` needs a full clone and a committed merge.
+- Red by its milliseconds alone, not ours: `packages/intake/test/plan-size.test.ts`, "50 tables of 500 columns".
 - Red by chance, not ours: `inbox/ai/kpi.test.ts` line 215, `isolation/reports` T10B case 3. Green three times alone, and named.
 - TIMPVG adds to the same lists and the same group of texts: keep both sides in a merge.
 - `microsoft_calendar` reads the same `OAUTH_MICROSOFT_*` variables: one Microsoft app with the permissions of both.
