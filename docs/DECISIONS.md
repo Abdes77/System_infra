@@ -11263,6 +11263,7 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TUI05S21 (review): `stored_result` also counts a stored result with another formula, and a stored formula field that becomes an ordinary one: its values stay, and it is no longer hidden with what it was calculated from.
 - TUI05S21 (review): in the list of changes a `restore` of a template object that stands changed in the draft is "Changed", with its parts, for it takes the workspace's own changes away; a block of another type under the same id is one added and one removed; a changed name comes with the old one (`oldName`).
 - TUI05S21 (review): the marks that turn the direction of text (U+202A to U+202E, U+2066 to U+2069) are left out of a name in the list of changes, and a name of nothing visible counts as none, so the key is shown; everything else of a name stays as it is written.
+- TUI05 (plan, 24 December 2026): the browser time of S11 is 27 s in place of 19 s; the shares of S25, S31, S19 and S26 are 8, 7, 12 and 6 s, the limit of the track stays 60 s.
 
 ## Chain D repairs 1
 
