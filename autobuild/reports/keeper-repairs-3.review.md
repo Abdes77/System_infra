@@ -713,3 +713,17 @@ its record again under its id, which is true. KR3-23 names the plain routes too.
   check at 7cb0d1023 (read, not run).
 
 Not checked: any run. The full runs of others were under way.
+
+S7 is repaired in 1de58de87 (read only, not run): a plan saved without `gone` keeps it unknown (`restore/access.ts:163`), `accessLists` and the auth phase then leave `membersGone` out of the report instead of writing an empty list (`:86`, `:188-190`), and KR3-25 says a report without the list means "not known". The new case in `auth.test.ts:501-517` expects the list absent beside a filled `membersNotRestored`; before the repair it was empty. Verdict unchanged: approved, no new must; M1 stays open as KR3-24 names it.
+
+## Closing 6: two test files, not yet committed (read only)
+
+Verdict: **approved.** No must.
+
+- `packages/db/test/write-path/exports.test.ts`. `isWriteHeldUp` is harmless as an export: it looks one value up in a set and answers yes or no; it reaches no database and hands out nothing (`packages/db/src/connection-failure.ts:96-98`). `markHeldUp` is rightly not exported: `index.ts:28` names only the check, and the package's export map has no path to the file, so only `tenant-db.ts` sets the mark. A wrong mark would turn a 500 into a 429 and keep it from the error report, so it belongs to the write path alone. The edit does not weaken the guard: both lists are still compared whole, the new name stands in each with its reason, and two lines check that it takes one value and answers no for an error it was not given. The file is not under `test/contract`, so it is not a frozen test.
+- `packages/server-admin/test/restore/commit-order.test.ts`. Lifting `TENANT_TX_LIMIT_MS` weakens nothing the file proves: no case of it is about the limit, and the file asserts order, not time. The limit is read when a transaction begins (`tenant-db.ts:113-118`, `:901`), so it covers exactly the changes held open across the capture. It is put back before the last writes of the hook and before any case, so every case and every restore runs under the usual limit.
+- Note 16: a hook that fails or times out between the two lines leaves the value set. That matters little: no case runs then, `afterAll` only cleans up, and the file runs in the isolated project with a worker of its own, so no other file sees it. `vi.unstubAllEnvs()` in `afterAll` as well would close even that, and is the form `vitest.config.ts` asks of a file that shares its worker.
+- Note 17: `vi.unstubAllEnvs()` puts back every stubbed value; this file stubs no other.
+- Note 18: the export guard has been red since d6bc1a7d8, where `isWriteHeldUp` was exported. My approval of that diff in Closing 3 did not cover it: I never ran `exports.test.ts`. `commit-order.test.ts` passed when I ran it alone (7 passed); I did not see it under load.
+
+Not checked: any run of either file, the full run with these edits, the type check and lint; that the isolated project gives each file a process of its own, which I took from the configuration (`isolate: true`, no pool named) and did not prove.

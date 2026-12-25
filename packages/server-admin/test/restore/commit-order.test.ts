@@ -23,7 +23,7 @@ import {
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -298,6 +298,9 @@ beforeAll(async () => {
     await onTenant(t.tenantId, (q) => writeMode(q as Query, t.tenantId, 'open'));
   }
 
+  // The changes below stay open for a whole capture (copies of the databases), which under load
+  // takes longer than a change may; that limit is not what this file tests.
+  vi.stubEnv('TENANT_TX_LIMIT_MS', String(HOOK_MS));
   // Before the capture: `early` commits, `late` is written and stays open, as J's change does.
   await mail(a, events.early).commit();
   await invite(a, invitations.early).commit();
@@ -314,6 +317,7 @@ beforeAll(async () => {
   await kit.capture(at);
 
   await Promise.all([...open.map((x) => x.commit()), straddles.commit()]);
+  vi.unstubAllEnvs();
   await mail(a, events.after).commit();
   await invite(a, invitations.after).commit();
 
