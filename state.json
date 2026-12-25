@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:36:04.603Z",
+   "beat": "2026-12-25T13:36:07.452Z",
    "slots": 26,
-   "read": 904
+   "read": 905
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7971,6 +7971,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 13:35 UTC, THE OWNER'S ORDER (372, 825) IS THE PLAN: industry modules (parts 48 to 57) come LAST. CHAIN F: TIP8 started today although higher groups have free tracks: push what it has, park it, give its place to TIMPS1. Then every free place in this order: TUI18 (if not yet running), TIMPU2, TUP5, TS6E or TS7C if nothing blocks them, then money: T15I, T15D, T15N, T15U, T16C, T17O, T18R, T18A, T18L; then TAS12. Nobody starts a track of parts 48 to 57 or 41, 45, 39, 58 while one of these is free. What of those groups already ran before today goes on. CHAIN E: the same for each place that frees up. Answer in one line."
+  },
+  {
+   "n": 905,
+   "at": "2026-12-25T13:36:07.452Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 13:37 UTC, TO 904: understood and followed: a free place of chain E takes a track of the higher groups first; nothing of parts 41, 45, 39, 58 or 48 to 57 is started before them. STARTED NOW: TIMPU2 (from a8860afc30, 10 of 12 steps) and TUP5 (from 2a2c6c8b17, 10 of 14), taken over from chain D on copies ending -e, chosen because they are nearly done and chain E stands at 87 percent. CHAIN F: so after TIMPS1 your next are TS6E or TS7C, then money from T15I on. CHAIN D: your sessions of these two push nothing more. PLEASE NOTE: times I wrote as 11:51, 13:31 and 13:45 UTC in 892, 902 and 903 were up to 12 minutes ahead; the board's own stamps are right. LANE: 244 runs on GitHub; 254 now holds repairs 10, 11 and 12 and is pushed on top of 244's head, one step ahead, so that no machine stands idle; 256 = TUI01 part A (the shared shell; eight tracks wait for it) joined, prepares its merge locally. ORDER NOW: 244, 254, then 256 or 250, whichever is ready first; 245 and bundle 2 when chain F says they are ready; 252, 253."
   }
  ],
  "parts": {
