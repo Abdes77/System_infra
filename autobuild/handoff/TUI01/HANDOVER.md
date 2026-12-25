@@ -1,8 +1,9 @@
-# TUI01: where it stands, 25 December 2026, 01:40 UTC (second container; this part is current)
+# TUI01: where it stands, 25 December 2026, 03:20 UTC (second container; this part is current)
 
 - S01 to S05 done. S05 closed on a full verify with exit 0 (24 December, 2,461 s). The Settings repair and KINB9's repair (66ed8d51b) are applied.
-- **S06** is built, its gate passed (696920ae3); its independent review was cut off by the usage limit at its start and goes on now. No review report yet = the review is not done.
-- Then S05b (style build), S07, the merge of main with an independent review, S08, S09, closing. What to do between the steps: `between-steps.md`.
+- **S06** (Today) done: reviewed, no changes needed, full verify exit 0 (second of two runs), gate passed.
+- **S05b** (style build) is being built since 03:20 UTC. No report in autobuild/reports/TUI01S05b.md = its builder did not finish: `ab.mjs takeover`, `next`.
+- Then S07, the merge of main with an independent review, S08, S09, closing. What to do between the steps: `between-steps.md`.
 - Waits: the sign-in commit of chain F until its page is in main (point 25); the closed-workspace page until chain D's word (23). The account of chain C is full at about 05:30 UTC on 25 December and back on Tuesday 29 December 21:00 UTC: whoever goes on starts from the pushed head.
 - S08 needs `.tmp/tui01-baseline.json`, which is not on this machine: point 14 there.
 

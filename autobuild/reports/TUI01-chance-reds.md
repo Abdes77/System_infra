@@ -63,3 +63,8 @@ The test prints one line, `KINB9 p95 ...`, and only after its replies; in the th
 - 4 CPUs, 15 GB of memory. The loop of 3e9 additions, three times each: at the start, before the set-up, 25.7, 32.2 and 34.5 s; at 21:24, set-up and the side tests done, nothing of ours running, 24.5, 35.3 and 30.5 s. Not faster than the first machine (23.1 to 26.0 s) and less even.
 - Disk, `pg_test_fsync -s 2`, one 8 kB write: fdatasync 9,545 per second, open_datasync 14,475 per second. There is no reading of the first machine to compare with.
 - **R3**, the review's code of S05 a third time, 21:53:01 to 22:34:03 UTC, alone on the machine, databases vacuumed, without the keeper's repair of KINB9: **exit 0** in 2,461.3 s (the first machine: 3,364 to 3,527 s where recorded); 2,147 files and 84,275 tests passed, 62 skipped, 0 failed; KINB9 p95 6,886 ms, 0 missing, 0 double. So the suite ran faster here although the loop reads slower: the loop does not foretell the suite's time.
+
+## The review of S06 (second machine, 25 December)
+
+- First full run: **exit 1**, one test: server-admin `plans/billing-policies.test.ts:219`, on **an answer**: a plan (`prv...`) made by another file appeared between two reads of the list of all plans (as in run 2 of S05; orders 343 and 360). Alone 3 of 3 green. S06 touches nothing it runs.
+- Second full run, same tree: **exit 0** in 2,221.5 s; 2,149 files, 84,304 tests passed. The builder's own full run of S06 was green too.
