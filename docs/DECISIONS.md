@@ -11208,3 +11208,11 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - `servicePlace` of 201 does not reach the Stripe Tax driver of 200: nothing in `packages/server` imports `@erp/tax`, and the driver's contract has no such member. Who joins the two (T15I, T15U) decides what Stripe is told about the place of a service.
 - Pull request 184 brings no `postgres(` call of its own; its one JSON parameter (`ads_manager_store`, `$3::text::jsonb`) gets a text of `JSON.stringify`, which stores the same before and after 211.
 - Independent review of the joins: `autobuild/reports/chain-c-bundle-1.review.md`, no must, no should. No check notices a lost line of a document, so for those files the line count of the merges is the only proof.
+
+## Final build, track TAB4
+
+- TAB4S01: no full `pnpm verify` in this step nor in TAB4S03b, because both add only tests; the full run of TAB4S02a covers the files of this one.
+- TAB4S01: "one `prepare`" of story PS16 means one version made. A process that dies between `prepare` and the saving of its ref has to call it again with the same proposal's id, for which a kind makes one thing; so a home answers the ids `prepare` was called with, and the story asks for one distinct id. Rejected: counting calls, which no home could keep to one.
+- TAB4S01: the stand-in kinds are data and pure functions in `stories/kinds.ts`, taken by every home and by the 200 answers, so that the memory and the real homes are told about the same kinds. The memory home checks limits with a few lines of its own, because `@erp/server-admin` does not depend on `@erp/experiment-rules` before track TAB2 is merged.
+- TAB4S01: `expected` of the 200 answers is said for the platform, by group, kind and list, and never worked out by a limit check, so that a fault in such a check cannot hide in both. Without `KTB_SEED` each run draws a new seed and names it in the titles.
+- TAB4S01: PS11 holds a tenant's proposal back with `tests_at_once_most`, because a tenant's never gets to `waits`; PS14 lets other kinds of the platform use most of the month, because tenants alone cannot reach the whole amount.
