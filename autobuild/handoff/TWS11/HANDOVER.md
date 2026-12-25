@@ -4,9 +4,9 @@
 At the first wake after any stop of more than two hours, before any work:
 1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
 2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not yours: do nothing, change nothing, push nothing; send the chain session two lines (what you saw) and wait.
-3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (8bd90d915 or later) between two steps, so before S06b is issued.
+3. Only when the track is still chain D's and the branch is as you left it: go on from here, first merging `main` (3709b473e or later) between two steps, so before S06b is issued.
 
-Written 25 December 2026, 05:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 06:20 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
@@ -34,7 +34,7 @@ Written 25 December 2026, 05:20 UTC. Branch `claude/final-build-tws11`; everythi
 - K1 on the merged code (25 December, 04:47 UTC): `pnpm kpi:k1 --gate` exit 0 in 351 s; tenants after 177, 0 leaks in 3,869 cases, tables 132 of 132. Again at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
 - After S06b the special case of the pictures in `lifecycle/export.ts` and `storedPictureIds` go away: take main's file again.
 
-- Next merge takes main f4948a84c or later (order 705): a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
+- Next merge takes main 3709b473e or later. Order 799: a model caller asks the month's quota through `packages/server/src/ai/allowance.ts` (`refuseAiCall`, `writeAiUsage`; our extraction too: check); a new tenant table with a version is added to `packages/server-admin/src/restore/versions.ts` (S08's; `knowledge_images` too?); `test:e2e` floor is 199. Order 807: TWS18's code is final on `claude/final-build-tws18-e` 49014a774. Order 705: a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
 
 ## Owed
 - The stronger-model reviews (Fable row below).
