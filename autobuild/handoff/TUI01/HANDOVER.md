@@ -46,6 +46,7 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 ## For the ready report
 
+- For the pull request's list "not met" (ruled by the chain session, 25 December 10:32 UTC): "Closing the drawer does not give the keyboard focus back (in main before this track; repaired by TUI16 after it)". If the accessibility run of S08 reports it, it is this known fault: name it, do not repair it.
 - Opening Today goes over `db.concurrent` (4) about three times; with limits enforced its reads would wait up to 2 s.
 - A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
 - Not ours, for TUI05 (the builder): in the parameters of a block's event the value box is 18 px wide, because `w-full` wins over `w-32` and `w-40`; so before S05b too.
