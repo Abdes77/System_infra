@@ -259,6 +259,7 @@ function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices:
   if (columns === null) return failed('bad_answer');
   // Every level of a multi-level board is a row of the board itself.
   if (board.hierarchy_type === 'multi_level') return good({ items, notices });
+  const seen = new Set<string>();
   for (const column of columns) {
     const title = textIn(column.title) || textIn(column.id);
     if (title === '') return failed('bad_answer');
@@ -269,7 +270,11 @@ function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices:
       continue;
     }
     for (const child of boards.filter((one) => one !== id)) {
-      add(`${id}.${child}`, `${label} / ${title}`, null, PARENTS);
+      const key = `${id}.${child}`;
+      // Two columns that name one board make one table, or its rows would come twice.
+      if (seen.has(key)) continue;
+      seen.add(key);
+      add(key, `${label} / ${title}`, null, PARENTS);
     }
   }
   return good({ items, notices });

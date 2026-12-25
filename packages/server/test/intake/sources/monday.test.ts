@@ -178,6 +178,27 @@ describe('objects', () => {
     }
   });
 
+  it('are one table for each board of subitems, and none for a board that names itself', async () => {
+    const column = (id: string, boardIds: string[]) => ({ id, title: id, settings: { boardIds } });
+    const { jobs, jobsChild, projects } = BOARDS;
+    const columns = new Map<Json | undefined, JsonObject[]>([
+      [jobs, [column('a', [jobsChild, jobs, jobsChild]), column('b', [jobsChild])]],
+      // Its lower levels are rows of the board itself, whatever the column names.
+      [projects, [column('a', [projects, jobsChild])]],
+    ]);
+    rewrite(['objects'], (data) => ({
+      ...data,
+      boards: (data.boards as JsonObject[]).map((one) => ({
+        ...one,
+        columns: columns.get(one.id) ?? one.columns ?? [],
+      })),
+    }));
+    const { items } = await objectList();
+    const keys = items.map(({ key }) => key);
+    expect(keys.filter((key) => key.startsWith(jobs))).toEqual([jobs, JOB_CHILDREN]);
+    expect(keys.filter((key) => key.startsWith(projects))).toEqual([projects]);
+  });
+
   it('name the calls of a read that takes over 100, with the one for the fields', async () => {
     // 100 rows, then 99 pages of 500.
     world.changeBoard(orders, { count: 49_600 });
@@ -287,6 +308,18 @@ describe('objects', () => {
     });
     const { items } = await objectList();
     expect(items.map(({ key }) => key)).toEqual(before.items.map(({ key }) => key));
+  });
+
+  it('go on after the last id as the vendor gave it, also when it came twice', async () => {
+    const board = (id: string) => ({ id, name: id, type: 'board', columns: [] });
+    const rows = [board('1'), board('2'), board('1')];
+    const call = async () => ({ ok: true as const, value: { rows } });
+    const ctx = { connector: 'monday', now: new Date(), call };
+    const page = await monday.objects(ctx, { ...PARAMS, cursor: null });
+    if (!page.ok) throw new Error(page.code);
+    expect(page.value.items.map(({ key }) => key)).toEqual(['1', '2']);
+    // The next question compares it with the last of `before`, which has the repeated one too.
+    expect(JSON.parse(page.value.cursor ?? '')).toMatchObject({ page: 2, last: '1' });
   });
 
   it('have fields, and a subitem object only the board its parent names', async () => {
@@ -438,6 +471,22 @@ describe('reading', () => {
     expect(big.page.waitMs).toBe(MINUTE);
     const small = await s.goodPage(open, { object: BOARDS.assets, fields: fields.slice(0, 2) });
     expect(small.page).toMatchObject({ cursor: null, waitMs: MINUTE });
+  });
+
+  it('waits for the price of the next page only where there is one', async () => {
+    const fields = await s.fields(orders);
+    const open = await s.open();
+    // 199 rows would cost 796,000 points: one more page like this one fits, the next one does not.
+    rewrite(PAGES, (data) => ({ ...data, complexity: { query: 400_000 } }));
+    world.switches.headers = {
+      'ratelimit-policy': '"complexityMinute";q=1000000;w=60',
+      ratelimit: '"complexityMinute";r=500000;t=40',
+    };
+    const big = await s.goodPage(open, { object: orders, fields });
+    expect(big.page.waitMs).toBe(40_000);
+    const last = await s.goodPage(open, { object: BOARDS.assets, fields: fields.slice(0, 2) });
+    expect(last.page.cursor).toBeNull();
+    expect(last.page.waitMs).toBeUndefined();
   });
 
   it.each([
@@ -774,7 +823,22 @@ describe('cursors', () => {
     }
     // The hour counts from the first request, not from the last.
     const slow = await s.drive(orders, { afterPage: () => s.clock.advance(31 * MINUTE) });
-    expect([stoppedWith(slow), slow.pages]).toEqual(['cursor_expired', 2]);
+    expect([stoppedWith(slow), slow.pages, slow.askedAfterEnd]).toEqual(['cursor_expired', 2, 0]);
+  });
+
+  it('keep the time and the cap of the first page, whatever a later one costs', async () => {
+    const costs = [400_000, 10, 900_000];
+    rewrite(PAGES, (data) => ({ ...data, complexity: { query: costs.shift() ?? 0 } }));
+    world.switches.headers = { ratelimit: null, 'ratelimit-policy': null };
+    const d = await s.drive(orders, {
+      maxPages: 20,
+      afterPage: () => s.clock.advance(MINUTE),
+    });
+    expect(stoppedWith(d)).toBe('done');
+    expect(limits()).toEqual([100, ...Array.from({ length: 8 }, () => 199)]);
+    const places = d.raw.slice(0, -1).map(({ cursor }) => placeIn(orders, cursor ?? ''));
+    const kept = places.map((one) => one.ok && [one.value.from, one.value.cap]);
+    expect(new Set(kept.map((one) => JSON.stringify(one))).size).toBe(1);
   });
 
   it('are dead when the vendor says so, and only then', async () => {
