@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": {
-    "id": "TADMS07c",
-    "phase": "review",
-    "attempt": 2,
-    "base": "90782d5b8bca0e4766706504c7ff72bfadc4c05c",
-    "issued": false,
-    "issued_at": "2026-12-25T08:39:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -332,8 +323,15 @@
       "review": "applied"
     },
     "TADMS07c": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-25T10:09:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS24b": {
       "status": "todo",
@@ -421,12 +419,5 @@
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
   "taken_over_at": "2026-12-25T01:39:00Z",
-  "last_failure": {
-    "id": "TADMS07c",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TADM-contract.md; autobuild/steps/TADMS01.md; autobuild/steps/TADMS06b.md; autobuild/steps/TADMS07c.md; autobuild/steps/TADMS08b.md; autobuild/steps/TADMS09.md; autobuild/steps/TADMS11b.md; autobuild/steps/TADMS12b.md; autobuild/steps/TADMS13c.md; autobuild/steps/TADMS14.md; autobuild/steps/TADMS15b.md; autobuild/steps/TADMS15c.md; autobuild/steps/TADMS16a.md; autobuild/steps/TADMS16b.md; autobuild/steps/TADMS17.md; autobuild/steps/TADMS18c.md; autobuild/steps/TADMS19a.md; autobuild/steps/TADMS19b.md; autobuild/steps/TADMS20c.md; autobuild/steps/TADMS21.md; autobuild/steps/TADMS22.md; autobuild/steps/TADMS23a.md; autobuild/steps/TADMS23b.md; autobuild/steps/TADMS24.md; autobuild/steps/TADMS24b.md; autobuild/steps/TADMS25.md; autobuild/steps/TADMS26.md; autobuild/steps/TADMS27.md; autobuild/steps/TADMS28.md; autobuild/steps/TADMS29b.md; autobuild/steps/TADMS30a.md; autobuild/steps/TADMS30b.md; autobuild/steps/TADMS31.md; autobuild/steps/TADMS31r.md; autobuild/steps/TADMS32.md; autobuild/steps/TADMS33.md; autobuild/steps/TADMS34.md; autobuild/steps/TADMS35.md; autobuild/steps/TADMS36.md; autobuild/specs/TADM2/SPEC.md, autobuild/steps/tadm-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 9e938507aff5b9dd1c1d813f96a66d9ed894f0bb (git show 9e938507aff5b9dd1c1d813f96a66d9ed894f0bb:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-25T08:39:54Z"
-  }
+  "reason": "the replan comes in between TADMS07c and the next step"
 }
