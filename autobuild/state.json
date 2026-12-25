@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T01:27:07Z",
   "runner": "01LiNewyZLQ2whiQ3T9KxtBe",
   "lean": true,
-  "current": {
-    "id": "TPO9S09d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4a244476fb0ff48d7438deb250e34ff5fa0e57e4",
-    "issued": false,
-    "issued_at": "2026-12-25T00:43:57Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO9S01": {
       "status": "done",
@@ -140,8 +131,12 @@
       "review": "applied"
     },
     "TPO9S09d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:31:40Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -165,5 +160,6 @@
   ],
   "watchdog": "trig_01X4oSV7RT4CcMtBkDWbVpqW",
   "runner_started_at": "2026-12-24T01:27:10Z",
-  "taken_over_at": "2026-12-24T21:37:23Z"
+  "taken_over_at": "2026-12-24T21:37:23Z",
+  "reason": "the brief of TPO9S10 names the added steps"
 }
