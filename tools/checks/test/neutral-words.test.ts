@@ -241,6 +241,22 @@ describe('neutral-words check', () => {
     );
   });
 
+  it('ends a plain SQL text at its quote, also after a backslash', () => {
+    const rel = 'packages/db/migrations/0001.sql';
+    put(
+      rel,
+      "select 1 where a like 'x' escape '\\'; -- it's a car\ncreate table car2 (id int);\n" +
+        "select E'a\\'s boat', 'c:\\', 1; -- a keel isn't here\nselect 'one\ntyre';\n",
+    );
+    fails(`${rel}:2: "car" (identifier)`, `${rel}:3: "boat" (text)`, `${rel}:5: "tyre" (text)`);
+  });
+
+  it('found: a word after a zero character, and in a very long JSON text', () => {
+    put(src, "export const a = 'x\\0car';\n");
+    put(catalog, JSON.stringify({ a: `${'x '.repeat(6e6)}boat` }));
+    fails(`${catalog}:1: "boat" (text)`, `${src}:1: "car" (text)`);
+  });
+
   it('found: a file that is not UTF-8, with the words it still shows', () => {
     const rel = 'packages/records/src/boat.ts';
     // a broken byte in a string of line 1, the word on line 2

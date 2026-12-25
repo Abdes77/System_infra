@@ -107,7 +107,7 @@ const unescaped = (s) =>
         }
         if (e === 'x' || e === 'u{') return whole;
         if (e.endsWith('\n')) return '\n';
-        return /[ntrbfv]/.test(e) ? ' ' : e;
+        return /[ntrbfv0]/.test(e) ? ' ' : e;
       })
     : s;
 
@@ -148,19 +148,21 @@ function scanCode(text, add) {
 
 // A JSON text has no line break inside a string, so keys and texts are read where they stand.
 function scanJson(text, add) {
-  for (const m of text.matchAll(/"((?:[^"\\\n]|\\.)*)"/g)) {
+  for (const m of text.matchAll(/"([^"\\\n]*(?:\\.[^"\\\n]*)*)"/g)) {
     for (const h of inText(unescaped(m[1]))) add(h, m.index + 1, 'text');
   }
 }
 
-// Names and quoted texts of SQL, comments left out. A dollar-quoted body is SQL again.
+// Names and quoted texts of SQL, comments left out. A dollar-quoted body is SQL again. Only in
+// `E'…'` does a backslash keep the quote after it from ending the text (`escape '\'` is whole).
 const sqlPart =
-  /(--[^\n]*)|(\/\*)|'((?:[^'\\]|\\[\s\S]|'')*)'?|"((?:[^"]|"")*)"?|(\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$)|([\p{L}\p{N}_][\p{L}\p{M}\p{N}_$]*)/gu;
+  /(--[^\n]*)|(\/\*)|[eE]'([^'\\]*(?:(?:\\[\s\S]|'')[^'\\]*)*)'?|'([^']*(?:''[^']*)*)'?|"([^"]*(?:""[^"]*)*)"?|(\$(?:[\p{L}_][\p{L}\p{N}_]*)?\$)|([\p{L}\p{N}_][\p{L}\p{M}\p{N}_$]*)/gu;
 
 function scanSql(text, add, offset = 0) {
   const re = new RegExp(sqlPart);
   for (let m = re.exec(text); m; m = re.exec(text)) {
-    const [, , block, quoted, name, dollar, bare] = m;
+    const [, , block, escaped, plain, name, dollar, bare] = m;
+    const quoted = escaped ?? plain;
     if (block) {
       // PostgreSQL nests block comments.
       const mark = /\/\*|\*\//g;
