@@ -9,6 +9,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { checkOptions } from '../backup/args.mjs';
 import { loadStandbyConfig } from './config.mjs';
 import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
@@ -80,6 +81,7 @@ export function connectDb(url, application = 'erp-standby') {
     prepare: false,
     onnotice: () => {},
     connection: { application_name: application },
+    types: JSON_TYPES,
   });
 }
 

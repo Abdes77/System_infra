@@ -304,5 +304,11 @@
     "step": "open",
     "severity": "medium",
     "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each)."
+  },
+  {
+    "id": "F-TADH-1",
+    "step": "accepted",
+    "severity": "low",
+    "fix": "Not closed for a tenant's own connection: `storeTokens` seals the new pair of tokens over the old one, so once a platform has replaced a refresh token, later calls of the transport do not know the old one and cannot take it out of an answer that holds it. Within the call that refreshed, both are cleaned. For our manager's credential it is closed by TADHS16 (`madeWith` in the box of `platform.ads_managers`). To close it here too, keep the replaced token under a reserved name of `OAUTH_SECRET_NAMES` (connectors/registry.ts, which that step could not change) and give it to `madeFrom` in `readToken`."
   }
 ]

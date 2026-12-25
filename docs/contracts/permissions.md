@@ -72,6 +72,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
   5. `remove` only, after the version check: a record that is not deleted points at the record through a field with `onDelete: 'block'` → `ReferencedError` (records.md §6.10). Every pointing record counts, whether or not the caller may read it, and the error names none of them.
 
   `remove` checks `delete` against the stored row only. This refines the order of records.md §6.11 and is the same order for `systemPolicy()`.
+
+  `setRecordOwner` (records.md §6.17) follows the order of `update`; its new row has the new owner, so a person whose `update` rule admits only records they own cannot give one away; one whose rule has another branch can, when that branch holds on the new row. It also refuses a record the actor did not create or no longer owns.
 - **4.4** Conflict replies (R23). `ConflictError.current` is the stored row as `get` returns it to this caller at that moment: without `H`. §4.3 guarantees the caller may read that row. A conflict reply may carry `fields` (records.md §6.11); they are fields the caller sent that were not in `L`, so never a hidden or read-only field.
 - **4.5** A row that leaves the caller's read condition through their own `update` is still returned by that `update` (§3.4); afterwards §3.2 applies to it.
 

@@ -7,11 +7,15 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads',
   'packages/ads-signals',
+  'packages/ads-text',
   'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
+  'packages/ads-wire-microsoft',
+  'packages/ads-wire-google',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -27,6 +31,7 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-docs',
   'packages/intake-files',
   'packages/inbox-widget-chat',
   'packages/inbox-widget-client',
@@ -67,11 +72,13 @@ const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
 // Browser code reaches the formula package only through entries without the parser (design 2.12).
-const browserFormula = { subs: ['index', 'eval', 'print'] };
+const browserFormula = { subs: ['index', 'eval', 'print', 'dates'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  // Pure advertising arithmetic (TADKS01, design part 41 14.4): money and canonical JSON only.
+  'packages/ads': [T('money'), T('workflow', { subs: ['canonical'] })],
   'packages/ads-signals': [],
   'packages/experiment-rules': [T('ads-signals')],
   'packages/experiments': [],
@@ -80,10 +87,14 @@ const allowed = {
   'packages/inbox-widget-client': [],
   // What the visitor sees of it (TUI18S15): the client and nothing else.
   'packages/inbox-widget-chat': [T('inbox-widget-client')],
+  // Pure Google wire (TADGS02): imports no workspace package.
+  'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/ads-text': [],
   'packages/automations': [],
   'packages/ads-wire-tiktok': [],
+  'packages/ads-wire-microsoft': [],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
@@ -91,6 +102,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // Server-only reading of documents (TIMPU1): imports no workspace package.
+  'packages/intake-docs': [],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -127,6 +140,8 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
+    // The digits of a currency (`currencyDigits`): one table for every place that shows money.
+    T('money'),
   ],
   'packages/api-contract': [
     T('records', { subs: exprModel }),
@@ -202,6 +217,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-text'),
     T('experiments'),
     T('site'),
     T('intake'),
@@ -255,6 +271,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
   // Loaded by strangers' pages from an address of its own, never by an app (TUI18S15).
@@ -289,6 +306,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
+  if (f === 'packages/intake-docs') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).

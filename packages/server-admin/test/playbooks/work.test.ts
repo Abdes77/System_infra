@@ -36,6 +36,7 @@ import {
   releaseGeneration,
   saveEdited,
 } from '../../src/playbooks/store.ts';
+import { closeJobsQueues } from '../../src/procedures/jobs.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import {
   type ModelStep,
@@ -99,7 +100,12 @@ afterEach(async () => {
   }
 });
 
-afterAll(() => scratch?.drop(), SCRATCH_TIMEOUT_MS);
+afterAll(async () => {
+  // The rollout gate and the health pass open the staff process's queue on this file's database.
+  // Left open, it signs in again every 10 seconds for as long as the worker lives.
+  await closeJobsQueues();
+  scratch?.drop();
+}, SCRATCH_TIMEOUT_MS);
 
 const briefOf = (slug: string): PlaybookBrief => ({
   segment: { slug, name: 'Roofing', description: `Tiled and ${BRIEF_WORD} roofs` },

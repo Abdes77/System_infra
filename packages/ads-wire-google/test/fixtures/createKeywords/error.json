@@ -1,0 +1,69 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A fault outside the operations is the error of the whole answer. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof repair",
+        "match": "exact"
+      },
+      {
+        "text": "roof repair!",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "status": 429,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00170"
+  },
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "status": "RESOURCE_EXHAUSTED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "quotaError": "RESOURCE_TEMPORARILY_EXHAUSTED"
+              },
+              "message": "Too many requests in a short amount of time.",
+              "details": {
+                "quotaErrorDetails": {
+                  "rateScope": "DEVELOPER",
+                  "rateName": "Requests per second",
+                  "retryDelay": "30s"
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00170"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "quotaError.RESOURCE_TEMPORARILY_EXHAUSTED",
+      "message": "Too many requests in a short amount of time.",
+      "retryAfterMs": 30000,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -16,7 +16,7 @@ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing
 import { setUserRoles } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import { testRecordTable } from '@erp/records/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   RECORDS_IMPORT_JOB,
@@ -35,6 +35,7 @@ import { BULK_BATCH_ROWS, SLICE_MS } from '../../src/limits/bulk.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { writeCommandRow } from '../../src/procedures/csv-import.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
+import { casesEnded, it } from '../isolation/cases.ts';
 import {
   answer,
   crmWorkspace,
@@ -112,6 +113,9 @@ beforeAll(async () => {
   resetJobs();
   registerRecordsImportJob(opts);
   registerServerJobs();
+  // The jobs the workspace's own set-up left due run here: else the first case that runs the tenant's
+  // jobs does all of them inside its 5 s.
+  await runJobsUntilIdle({ tenantIds: [ws.tenantId] });
 }, 120_000);
 
 afterAll(async () => {
@@ -122,6 +126,12 @@ afterAll(async () => {
   });
   resetJobs();
 }, 30_000);
+
+// A case that ran out of time runs on: it would take the jobs of the next one, whose own run then
+// finds none (`[]` for `['done']`).
+afterEach(async () => {
+  await casesEnded();
+}, 60_000);
 
 beforeEach(() => {
   for (const key of Object.keys(opts)) delete opts[key as keyof RecordsImportOptions];
@@ -232,7 +242,7 @@ function contextOf(
 }
 
 describe('records.import: registration', () => {
-  it('the job on bulk for records.csv, the daily sweep, and the slice constants', () => {
+  it('the job on bulk for records.csv, the daily sweep, and the slice constants', async () => {
     expect(BULK_BATCH_ROWS).toBe(1000);
     expect(SLICE_MS).toBe(4000);
     expect(jobByName(RECORDS_IMPORT_JOB)).toMatchObject({ queue: 'bulk', feature: 'records.csv' });

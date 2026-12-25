@@ -247,6 +247,10 @@ on a row with an empty cell.
 | packages/ui/src/fonts/OFL-Manrope.txt | https://github.com/google/fonts ofl/manrope/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
 | packages/ui/src/fonts/OFL-Alexandria.txt | https://github.com/google/fonts ofl/alexandria/OFL.txt | ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9 | OFL-1.1 | None (the licence text of the font beside it) |
 | packages/ledger/src/cp437.ts (the 128-character table `UPPER` only; the rest is our own code) | https://github.com/pillarjs/iconv-lite encodings/sbcs-data-generated.js, entry `cp437` (npm iconv-lite 0.7.3, installed) | v0.7.3 | MIT (Copyright (c) 2011 Alexander Shtuchkin; notice kept in the file) | Split into eight rows of 16 characters with a comment per row; 0xFF (U+00A0) written as the escape `\u00a0` |
+| packages/intake-docs/documents/fonts/homemade-apple-latin-400-normal.woff2 | https://www.npmjs.com/package/@fontsource/homemade-apple files/homemade-apple-latin-400-normal.woff2 (from https://github.com/google/fonts apache/homemadeapple; Copyright (c) 2010 by Font Diner, Inc. All rights reserved.) | npm version 5.3.1 | Apache-2.0 | None (used only to make the made-up handwriting of `packages/intake-docs/documents`) |
+| packages/intake-docs/documents/fonts/LICENSE-Homemade-Apple.txt | https://www.npmjs.com/package/@fontsource/homemade-apple LICENSE | npm version 5.3.1 | Apache-2.0 | None (the licence text of the font beside it; renamed) |
+| packages/intake-docs/src/html-colors.ts (the table `TABLE` only) | https://github.com/colorjs/color-name index.js (npm color-name 2.1.1) | v2.1.1 | MIT (Copyright (c) 2015 Dmitry Ivanov; notice kept in the file) | Written as one text of names and hexadecimal digits instead of arrays of numbers |
+| packages/intake-docs/src/pdf/glyphs.ts (`multiply`, `matrixOf` and the operators `walk` goes through) | https://github.com/harshankur/officeParser dist/parsers/pdf/geometry.js, textGlyphs.js and pdfShapes.js (npm officeparser 8.9.1, installed) | npm version 8.9.1 | MIT (Copyright (c) 2019 Harsh Ankur; notice kept in the file) | Written as erasable TypeScript in one walk for glyphs and pictures instead of two; places are those of the upright page; the text matrix is saved with the state; added: opacity, groups, masks, blend modes, layers, clipping, vertical text, the drawn size of Type 3 fonts; left out: matching with pdf.js's own text items, shapes and their edges |
 | packages/inbox-widget-client/src/store.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/widget-embed/src/browser/main.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | TWEMS01: from `load` and `save` in `boot`: the storage is passed in, one entry per API origin and widget key, the value is `{"v":1,"token"}`, checked on reading, kept in memory when the storage throws |
 | packages/inbox-widget-client/src/transport.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/widget-embed/src/browser/main.ts | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | TWEMS01: from `call` in `boot`: three typed calls with a passed-in fetch and clock, one outcome value instead of a thrown error, timeout and abort, `redirect` and `cache` set, bodies checked; no upload form |
 | packages/inbox-widget-client/src/input.ts | https://github.com/colinhacks/zod zod/v4/core/regexes.js (npm package `zod`) | npm zod 4.6.7 | MIT | TWEMS01: only the `email` pattern, as `EMAIL_PATTERN`, without the needless escapes of `-` (same meaning); the rest of the file is our own |
@@ -312,3 +316,71 @@ on a row with an empty cell.
 | packages/server-admin/test/fixtures/playbooks/script.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/knowledge/src/testing/playbook-fixtures.ts (the search blocks and scripted responses) | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | TKNW2S05: The recorded searches and tool calls in the form of the AI SDK's provider answers instead of raw Anthropic blocks; a pending search and `finish_research_step` added |
 | packages/server-admin/test/fixtures/playbooks/documents.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/knowledge/src/testing/playbook-fixtures.ts (the roofing and pest-control playbooks) | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | TKNW2S05: Imported from the port in packages/knowledge/test/playbooks/fixtures.ts (its own row), not copied again; the house-painting playbook and the briefs are our own |
 | packages/server/src/knowledge/playbooks.ts | https://github.com/Abdes77/customer-support branch claude/autobuild, packages/knowledge/src/playbooks/overrides.ts (the database part) | 5e75fe36b576617e6b0c1c77781239d5c18196c1 | owner's own code | TKNW2S07: `listPlaybookOverrides`, `setPlaybookOverride`, `clearPlaybookOverride` and `loadPlaybookForBusiness` as `readOverrides`, `setOverride`, `resetOverride` and `playbookFor`, written anew on `getTenantDb`, `commitChange` and `platformApi`: the segment is given by the caller, a row has a version, content the column cannot hold is refused by code, stored content is checked by `applyOverrides`; no logger, no list of issues per stored row |
+| tools/finder/categories.json (the keys: values of the taxonomy of Overture's places) | https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com release/2026-12-16.0/theme=places | 2026-12-16.0 (the release) | CDLA-Permissive-2.0 (tools/finder/licences/CDLA-Permissive-2.0.txt) | Only the names of the taxonomy values taken, each mapped to a category of our own list |
+| tools/finder/measured/taxonomy.json (the values and their hierarchies) | https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com release/2026-12-16.0/theme=places | 2026-12-16.0 (the release) | CDLA-Permissive-2.0 (tools/finder/licences/CDLA-Permissive-2.0.txt) | Counted per value over the eight open countries; the number of places added |
+| tools/finder/licences/CDLA-Permissive-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/CDLA-Permissive-2.0.txt | v3.27.0 | CDLA-Permissive-2.0 (the licence text itself) | None |
+| tools/finder/licences/Apache-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Apache-2.0.txt | v3.27.0 | Apache-2.0 (the licence text itself) | None |
+| tools/finder/licences/NLOD-2.0.txt | https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/NLOD-2.0.txt | v3.27.0 | NLOD-2.0 (the licence text itself) | None |
+
+## Open data
+
+Data the platform takes while it runs (part 39). The licence texts are in `tools/finder/licences/`.
+
+**Overture Maps Foundation, overturemaps.org**: theme "places", CDLA-Permissive-2.0
+(`CDLA-Permissive-2.0.txt`). Whoever shares the data, changed or not, makes the text of that
+licence available with it.
+
+- Rows from Foursquare are under Apache-2.0 (`Apache-2.0.txt`): "Copyright 2024 Foursquare Labs,
+  Inc. All rights reserved." (https://docs.overturemaps.org/attribution/). Overture changed them to
+  its own schema, and we change them as said below. The files in the bucket do not say which places
+  come from Foursquare, so whoever is shown places gets the licence, the notice at the end of this
+  section and the statement of the changes for the whole catalogue (`docs/HUMAN_TODO.md`, 39.TLFC-4).
+- The other datasets we take, each with its licence, are those with `take: true` in
+  `tools/finder/datasets.json`. A dataset that is not on that list is left out and counted.
+- AllThePlaces is left out: its rows come from reading the websites of shops.
+- What is taken: of each place its id, name, categories, country, region, city, postal code,
+  street, position, first website, first telephone number and confidence.
+- How it is changed: only the open countries; places that are closed or under a confidence of 0.6
+  are left out; the publisher's categories are mapped to our own; e-mail addresses are removed;
+  positions are rounded; websites lose query and fragment; the places are sorted into files by
+  square (`tools/finder/place.mjs`).
+- Where it goes: files under `p/finder/` in the platform's file bucket, from which the app shows
+  places to tenants.
+
+**Brønnøysundregistrene (Brreg)**: Norway's register of businesses, NLOD 2.0 (`NLOD-2.0.txt`,
+https://data.norge.no/nlod/en/2.0). The statement the licence asks for: "Contains data under the
+Norwegian licence for Open Government data (NLOD) distributed by Brønnøysundregistrene."
+
+- What is taken: the code of the legal form of one Norwegian business, asked by its number or by
+  name and postal code (https://data.brreg.no/enhetsregisteret/api/). The names and numbers in an
+  answer are only compared, then thrown away.
+- How it is changed: the code is not changed; the platform only derives from it which rule for
+  approaching the business applies.
+- Where it goes: to that rule. The lookup itself stores and logs nothing.
+
+**The notice of Foursquare**, in full, as https://opensource.foursquare.com/places-notice-txt/ gave
+it on 24 December 2026. It asks to be preserved whole:
+
+> Foursquare OS Places Notice
+>
+> © 2026 Foursquare Labs, Inc. All rights reserved.
+>
+> The Foursquare OS Places dataset (the “Data”) is licensed under the Apache License, Version 2.0 (the “License”). You may not use, modify, or distribute the Data except in compliance with the License.
+>
+> As set forth more fully in the License, if you use, modify, or distribute the Data, you must:
+>
+> – provide recipients with a copy of the License.
+>
+> – if applicable, include prominent notices to the extent you’ve changed the Data.
+>
+> – preserve attribution to Foursquare, including preserving the full content of this NOTICE.txt file.
+>
+> To ensure appropriate attribution to Foursquare, we recommend the following:
+>
+> – if using/distributing the Data in flat file form as-is or after making changes/modifications: include this NOTICE.txt file, which may be modified to include an additional notice of your changes/modifications, if any.
+>
+> – if using/distributing the Data in API form as-is or after making changes/modifications: include a copy of the content from this NOTICE.txt file prominently in your developer documentation for such API, which may be modified to include an additional notice of your changes/modifications, if any.
+>
+> You may obtain a copy of the License at: http://www.apache.org/licenses/LICENSE-2.0. Unless required by applicable law or agreed to in writing, the Data distributed under the License is distributed on an “AS IS” BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+>
+> We also encourage you to join our Placemaker community where you can contribute and provide suggestions to improve the accuracy of the Data for future releases for yourself and others.

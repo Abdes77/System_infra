@@ -44,6 +44,7 @@ export function ConnectorsPage() {
                 <TableCell>{t(type.nameKey)}</TableCell>
                 <TableCell>{type.key}</TableCell>
                 <TableCell>{type.feature}</TableCell>
+                {/* Hosts and operations are lists: they wrap, so the table does not scroll sideways. */}
                 <TableCell className="whitespace-normal">
                   {'fixed' in type.hosts
                     ? type.hosts.fixed.join(', ')

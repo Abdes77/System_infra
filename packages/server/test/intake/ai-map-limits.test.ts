@@ -1,6 +1,11 @@
 // The limits of AI intake mapping at their edges, and calls that do not disturb each other (TIMPAS08,
 // Q40.61 to Q40.64): each limit one below, at and one above; two calls at once; what a call leaves
-// behind; the time of each part for the largest file. On a model that says what the test tells it.
+// behind; the work of each part for the largest file. On a model that says what the test tells it.
+//
+// The work of the largest inputs is counted, not timed (`tools/test/work.ts`: the packages' own code
+// that ran, steps of matching, what built-in methods ran over, memory), so a busy machine does not
+// decide. Each count has room for twice today's figure, which stands
+// beside it; the time limits of these cases leave room for the counting and decide nothing.
 import { getEventListeners } from 'node:events';
 import { withConn } from '@erp/db/testing';
 import {
@@ -16,7 +21,8 @@ import {
   type TargetType,
 } from '@erp/intake';
 import { APICallError } from 'ai';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { overTwice, type Room, WorkCounter } from '../../../../tools/test/work.ts';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import {
   DATABASE_GRACE_MS,
@@ -671,6 +677,75 @@ describe('what an answer costs and says', () => {
     },
   );
 
+  /** What the merge says of `size`, a number or an amount with a currency column, `.` before `,`. */
+  const signsTaken = (cells: string[], codes?: string[], defaultCurrency?: string) => {
+    const type = codes === undefined ? 'number' : 'money';
+    const one =
+      codes === undefined
+        ? column('Zorg', cells)
+        : file(
+            'T',
+            ['Zorg', 'Blip'],
+            cells.map((cell, n) => [cell, codes[n % codes.length] ?? null]),
+          );
+    const item = into('Zorg', 'size', {
+      ...{ transform: type, decimal: '.', thousands: ',' },
+      currencyColumn: codes === undefined ? null : 'Blip',
+    });
+    const hints = defaultCurrency === undefined ? {} : { defaultCurrency };
+    const { taken, dropped } = mergeProposal(
+      planOf(object('T')),
+      unmatched(one),
+      answer(about('T', [item])),
+      [typeOf('thing', field('size', type))],
+      [one],
+      { asked: [askedAll(one)], dictionary, hints },
+    );
+    expect(dropped).toEqual([]);
+    return taken;
+  };
+  const CLEAN = [{ table: 'T', column: 'Zorg' }];
+  const MARKED = [{ table: 'T', column: 'Zorg', check: 'signs' }];
+
+  it.each([
+    ['the same amount twice', ['1.234', '1.234'], ['EUR'], undefined, MARKED],
+    ['one of them without a code', ['1.234', '1.234'], ['EUR', ''], undefined, MARKED],
+    ['two amounts of one code', ['1.5', '1.234'], ['EUR'], 'EUR', CLEAN],
+    ['the telling one without a code', ['1.234', '1.5'], ['EUR', ''], 'EUR', CLEAN],
+  ])('signs beside a currency column: %s', (_, cells, codes, usual, taken) => {
+    expect(signsTaken(cells, codes, usual)).toEqual(taken);
+  });
+
+  it.each([
+    ['alone', undefined],
+    ['beside a currency column', ['EUR']],
+  ])('limit: which of more than 10,000 different cells are read, %s', (_, codes) => {
+    /** 20,000 cells of two readings, but for the one that tells. */
+    const telling = (at: number) => {
+      const cells = Array.from(
+        { length: 20_000 },
+        (_, n) => `${1 + (n % 900)},${100 + Math.floor(n / 900)}`,
+      );
+      cells[at] = '1,234,567.5';
+      return signsTaken(cells, codes, 'EUR');
+    };
+    // Every second one is read, to the end of the column.
+    expect(telling(1)).toEqual(MARKED);
+    expect(telling(10_000)).toEqual(CLEAN);
+    // Cells without a sign read alike and count for nothing.
+    const whole = Array.from({ length: 10_001 }, (_, n) => String(n + 1));
+    expect(signsTaken(whole, codes, 'EUR')).toEqual(CLEAN);
+    // What was not read is counted: only the cell that is passed over is a number.
+    const words = Array.from({ length: 20_000 }, (_, n) => (n === 1 ? '1,234' : `v1.${n}.x`));
+    expect(signsTaken(words, codes, 'EUR')).toEqual(MARKED);
+    // Cells that no signs read lean no way: they prove the signs only when every one was read. The
+    // `5` holds no sign and is not counted; it makes the column one that can be read.
+    for (const count of around(10_000)) {
+      const unread = ['5', ...Array.from({ length: count }, (_, n) => `v1.${n}.x`)];
+      expect(signsTaken(unread, codes, 'EUR'), `${count}`).toEqual(count > 10_000 ? MARKED : CLEAN);
+    }
+  });
+
   it('limit: cells that were not read leave the signs and the order of dates open', () => {
     // Every second cell is read, and none of those is a number or a date.
     const cellsOf = (count: number, cell: string) =>
@@ -690,31 +765,6 @@ describe('what an answer costs and says', () => {
     const dated = mergeOne(cellsOf(2000, '03/04/2024'), due);
     expect(dated.taken).toEqual([]);
     expect(codesOf(dated)).toEqual(['order_unproven']);
-  });
-
-  it('limit: 12 columns of 100,000 different amounts are merged in under 2 s', () => {
-    const names = Array.from({ length: 12 }, (_, c) => `zq${c}`);
-    const rows = Array.from({ length: 100_000 }, (_, r) =>
-      names.map((_, c) => `${1 + c},${String(r % 1000).padStart(3, '0')}.${r}`),
-    );
-    const one = file('T', names, rows);
-    const targets = [typeOf('thing', ...names.map((name) => field(`f_${name}`, 'number')))];
-    const items = names.map((name) =>
-      into(name, `f_${name}`, { transform: 'number', decimal: '.', thousands: ',' }),
-    );
-    const options = { asked: [askedAll(one)], dictionary, hints: HINTS };
-    const said = answer(about('T', items));
-    const started = performance.now();
-    const { taken } = mergeProposal(
-      planOf(object('T')),
-      unmatched(one),
-      said,
-      targets,
-      [one],
-      options,
-    );
-    expect(performance.now() - started).toBeLessThan(2000);
-    expect(taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
   });
 
   /** The provider: the first model declines, the second fails in the way given. */
@@ -998,7 +1048,53 @@ describe('calls that do not disturb each other', () => {
 
 // ---- the largest file
 
-describe('the time of the largest file', () => {
+describe('the work of the largest file', () => {
+  const counter = new WorkCounter();
+  const plain = { openOf, buildMapRequest, mergeProposal, settleTypes };
+  let counted: typeof plain;
+  beforeAll(async () => {
+    counter.start();
+    vi.resetModules();
+    const { openOf } = await import('../../src/intake/ai-map-open.ts');
+    const { buildMapRequest } = await import('../../src/intake/ai-map-request.ts');
+    const { mergeProposal } = await import('../../src/intake/ai-map-answer.ts');
+    const { settleTypes } = await import('../../src/intake/ai-map-types.ts');
+    counted = { openOf, buildMapRequest, mergeProposal, settleTypes };
+  }, 60_000);
+  afterAll(() => counter.stop());
+  /** Runs `run` with at most twice the work of `today` (in millions, all four counts). */
+  const work = <T>(name: string, today: Room, run: (parts: typeof plain) => T): T => {
+    const { result, ...done } = counter.countLarge(
+      () => run(counted),
+      () => run(plain),
+      1e9,
+    );
+    process.stdout.write(`work, largest file: ${name} ${JSON.stringify(done)}\n`);
+    expect(overTwice(done, today), name).toEqual({});
+    return result;
+  };
+
+  it('limit: 12 columns of 100,000 different amounts are merged in little work', () => {
+    const names = Array.from({ length: 12 }, (_, c) => `zq${c}`);
+    const rows = Array.from({ length: 100_000 }, (_, r) =>
+      names.map((_, c) => `${1 + c},${String(r % 1000).padStart(3, '0')}.${r}`),
+    );
+    const one = file('T', names, rows);
+    const targets = [typeOf('thing', ...names.map((name) => field(`f_${name}`, 'number')))];
+    const items = names.map((name) =>
+      into(name, `f_${name}`, { transform: 'number', decimal: '.', thousands: ',' }),
+    );
+    const options = { asked: [askedAll(one)], dictionary, hints: HINTS };
+    const said = answer(about('T', items));
+    const [plan, open] = [planOf(object('T')), unmatched(one)];
+    const merged = work(
+      '12 columns of 100,000 amounts',
+      { code: 798, matching: 13.3, builtIn: 25, memory: 491 },
+      (parts) => parts.mergeProposal(plan, open, said, targets, [one], options),
+    );
+    expect(merged.taken).toEqual(names.map((name) => ({ table: 'T', column: name })));
+  }, 60_000);
+
   const TABLES = 50;
   const COLUMNS = 500;
   const FIELDS = 200;
@@ -1042,23 +1138,20 @@ describe('the time of the largest file', () => {
             ],
       ),
     );
-  const timed = <T>(name: string, work: () => T): T => {
-    const started = performance.now();
-    const result = work();
-    const took = performance.now() - started;
-    process.stdout.write(`time, largest file: ${name} ${Math.round(took)} ms\n`);
-    expect(took).toBeLessThan(2000);
-    return result;
-  };
-
-  it('time: openOf, buildMapRequest, settleTypes and mergeProposal take under 2 s each', () => {
+  it('work: openOf, buildMapRequest, settleTypes and mergeProposal take little each', () => {
     const plan = planFor();
     const bytes = new TextEncoder().encode(JSON.stringify(plan)).length;
     expect(bytes).toBeGreaterThan(300_000);
-    const open = timed('openOf', () => openOf({ tables, targets, plan, dictionary }));
+    const open = work('openOf', { code: 344, matching: 5.5, builtIn: 12.8, memory: 296 }, (parts) =>
+      parts.openOf({ tables, targets, plan, dictionary }),
+    );
     expect(open).toHaveLength(TABLES * (COLUMNS - FILLED));
     const input = { tables, targets, dictionary, samples: 'rows', allowNewFields: true } as const;
-    const request = timed('buildMapRequest', () => buildMapRequest({ ...input, plan, open }));
+    const request = work(
+      'buildMapRequest',
+      { code: 50, matching: 0.53, builtIn: 0.81, memory: 29.1 },
+      (parts) => parts.buildMapRequest({ ...input, plan, open }),
+    );
     const [asked] = request.asked;
     expect(asked?.columns).toHaveLength(MAX_COLUMNS_ASKED);
 
@@ -1070,21 +1163,31 @@ describe('the time of the largest file', () => {
     );
     const said = answer(about(asked?.source ?? '', items));
     const options = { asked: request.asked, dictionary, hints: NEW_FIELDS };
-    const after = timed('mergeProposal', () =>
-      mergeProposal(plan, open, said, targets, tables, options),
+    const after = work(
+      'mergeProposal',
+      { code: 229, matching: 0.006, builtIn: 2.8, memory: 312 },
+      (parts) => parts.mergeProposal(plan, open, said, targets, tables, options),
     );
     expect(after.taken).toHaveLength(MAX_COLUMNS_ASKED);
 
     const last = `Table ${TABLES - 1}`;
     const partly = planFor(last);
     const unknown = openOf({ tables, targets, plan: partly, dictionary });
-    const byType = timed('buildMapRequest, a type open', () =>
-      buildMapRequest({ ...input, plan: partly, open: unknown }),
+    const byType = work(
+      'buildMapRequest, a type open',
+      { code: 324, matching: 12.5, builtIn: 17.7, memory: 326 },
+      (parts) => parts.buildMapRequest({ ...input, plan: partly, open: unknown }),
     );
     expect(byType.asked.map(({ source, typeOpen: is }) => [source, is])).toEqual([[last, true]]);
     const typeSaid = answer(about(last, [], { typeKey: `type_${TABLES - 1}` }));
-    const typed = timed('settleTypes', () =>
-      settleTypes(partly, unknown, typeSaid, targets, tables, { ...options, asked: byType.asked }),
+    const typed = work(
+      'settleTypes',
+      { code: 49, matching: 0.61, builtIn: 1.7, memory: 57.6 },
+      (parts) =>
+        parts.settleTypes(partly, unknown, typeSaid, targets, tables, {
+          ...options,
+          asked: byType.asked,
+        }),
     );
     expect(typed.taken).toEqual([{ table: last, column: null }]);
     expect(typed.plan.objects).toHaveLength(TABLES);

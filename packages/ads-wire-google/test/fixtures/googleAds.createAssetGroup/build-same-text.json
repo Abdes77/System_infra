@@ -1,0 +1,272 @@
+{
+  "page": "https://developers.google.com/google-ads/api/performance-max/asset-groups",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A text used twice is one asset with two links: a headline is a description and another the business name. The ad is paused, so the group is. Two parts of the shown address, a portrait image and two logos.",
+  "context": {},
+  "input": {
+    "group": {
+      "campaignId": "112~778~P",
+      "name": "Spring roofs [mnopqrstuvwx]",
+      "marker": "mnopqrstuvwx",
+      "status": "active",
+      "campaignKind": "performance_max",
+      "goal": "leads",
+      "dailyMinor": null,
+      "startDay": "2027-01-05",
+      "endDay": "2027-02-05",
+      "bid": {
+        "strategy": "max_conversions",
+        "targetMinor": null,
+        "maxClickMinor": null
+      },
+      "targeting": {
+        "places": [
+          {
+            "kind": "platform",
+            "id": "21167",
+            "label": "New York,United States"
+          }
+        ],
+        "excludedPlaces": [],
+        "languages": [],
+        "ageMin": null,
+        "ageMax": null,
+        "gender": "all",
+        "targets": []
+      },
+      "categories": [],
+      "requestId": "0123456789abcdef0123456789abcdef"
+    },
+    "ad": {
+      "campaignId": "112~778~P",
+      "adGroupId": "",
+      "name": "Spring roofs ad [yz234567abcd]",
+      "marker": "yz234567abcd",
+      "status": "paused",
+      "campaignKind": "performance_max",
+      "finalUrl": "https://www.example.com/spring?city=lyon&utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd#offer",
+      "businessName": "Example Roofs",
+      "headlines": ["Roof repair in Lyon", "Free quote in one day", "Example Roofs"],
+      "longHeadlines": ["Roof repair in and around Lyon with a quote within one day"],
+      "descriptions": ["Free quote in one day", "We repair roofs in and around Lyon."],
+      "primaryTexts": [],
+      "paths": ["roofs", "lyon"],
+      "callToAction": "get_quote",
+      "images": [
+        {
+          "platformId": "702",
+          "ratio": "1.91:1"
+        },
+        {
+          "platformId": "703",
+          "ratio": "4:5"
+        },
+        {
+          "platformId": "701",
+          "ratio": "1:1"
+        }
+      ],
+      "logos": [
+        {
+          "platformId": "706",
+          "ratio": "1:1"
+        },
+        {
+          "platformId": "708",
+          "ratio": "1:1"
+        }
+      ],
+      "videos": [],
+      "leadFormId": null,
+      "phone": null,
+      "productIds": [],
+      "requestId": "0123456789abcdef0123456789abcdef"
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-2",
+              "textAsset": {
+                "text": "Roof repair in Lyon"
+              }
+            }
+          }
+        },
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-3",
+              "textAsset": {
+                "text": "Free quote in one day"
+              }
+            }
+          }
+        },
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-4",
+              "textAsset": {
+                "text": "Example Roofs"
+              }
+            }
+          }
+        },
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-5",
+              "textAsset": {
+                "text": "Roof repair in and around Lyon with a quote within one day"
+              }
+            }
+          }
+        },
+        {
+          "assetOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assets/-6",
+              "textAsset": {
+                "text": "We repair roofs in and around Lyon."
+              }
+            }
+          }
+        },
+        {
+          "assetGroupOperation": {
+            "create": {
+              "resourceName": "customers/1234567890/assetGroups/-1",
+              "campaign": "customers/1234567890/campaigns/112",
+              "name": "Spring roofs [mnopqrstuvwx]",
+              "finalUrls": ["https://www.example.com/spring?city=lyon#offer"],
+              "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=abcdefghijkl&utm_content=yz234567abcd",
+              "status": "PAUSED",
+              "path1": "roofs",
+              "path2": "lyon"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-2",
+              "fieldType": "HEADLINE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-3",
+              "fieldType": "HEADLINE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-4",
+              "fieldType": "HEADLINE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-5",
+              "fieldType": "LONG_HEADLINE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-3",
+              "fieldType": "DESCRIPTION"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-6",
+              "fieldType": "DESCRIPTION"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/-4",
+              "fieldType": "BUSINESS_NAME"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/702",
+              "fieldType": "MARKETING_IMAGE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/703",
+              "fieldType": "PORTRAIT_MARKETING_IMAGE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/701",
+              "fieldType": "SQUARE_MARKETING_IMAGE"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/706",
+              "fieldType": "LOGO"
+            }
+          }
+        },
+        {
+          "assetGroupAssetOperation": {
+            "create": {
+              "assetGroup": "customers/1234567890/assetGroups/-1",
+              "asset": "customers/1234567890/assets/708",
+              "fieldType": "LOGO"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

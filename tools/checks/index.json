@@ -32,6 +32,7 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "json-types",
   "rollup-importers",
   "deploy-build",
   "connector-call-sources",

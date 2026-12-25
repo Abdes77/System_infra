@@ -84,7 +84,7 @@ export const ISOLATION_PATTERNS: Record<string, RegExp> = {
   'spies on shared objects': /\bvi\s*\.\s*spyOn\b/,
   // The seams of module state: registries, caches, runtimes and test hooks set from a test.
   'changes module state':
-    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains)|\w+ForTests?)\s*\(/,
+    /\b(?:(?:register|unregister|configure|install)[A-Z]\w*|define(?!Config\b|Project\b|Workspace\b)[A-Z]\w*|(?:reset|clear)(?!Timeout\b|Interval\b|Immediate\b)[A-Z]\w*|set(?:Mock)?\w*?(?:ForTests?|Runtime|Seam|DbRole|Clock|Uptime|LimitMs|Runner|Domains|FakeWire)|\w+ForTests?)\s*\(/,
 };
 
 /**

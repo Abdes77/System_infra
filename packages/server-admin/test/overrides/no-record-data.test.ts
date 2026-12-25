@@ -223,7 +223,12 @@ describe('no record data in a staff answer', () => {
       'emailOps.paused': {},
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
-      'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'support.start': {
+        tenantId,
+        userId: member.members[0]?.userId,
+        reason: 'sentinel test',
+        staffId: owner.staffId,
+      },
       'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
@@ -303,6 +308,16 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
+      // files hold a lock for are never written here.
+      'advertisingManagers.list': undefined,
+      'advertisingManagers.setCredential': {
+        platform: 'nr-no-such-platform',
+        externalId: '1',
+        billingId: null,
+        refreshToken: 'x',
+      },
+      'advertisingManagers.check': { platform: 'nr-no-such-platform' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
@@ -325,6 +340,20 @@ describe('no record data in a staff answer', () => {
       'staff.playbooks.generate': { segment: 'sentinel-test', name: 'Sentinel test' },
       'staff.playbooks.edit': { segment: 'sentinel-test', document: PRICED_PLAYBOOK },
       'staff.playbooks.publish': { segment: 'sentinel-test', version: 1 },
+      // Learned import profiles hold headers and keys, no record; the lists are read, and every
+      // other call names an id that does not exist, so nothing is written here.
+      'staff.intakeProfiles.offers': {},
+      'staff.intakeProfiles.offer': { offerId: newId() },
+      'staff.intakeProfiles.publish': {
+        offerId: newId(),
+        name: 'No such system',
+        confirmHeaders: [],
+      },
+      'staff.intakeProfiles.reject': { offerId: newId(), reason: 'duplicate' },
+      'staff.intakeProfiles.list': {},
+      'staff.intakeProfiles.get': { profileId: newId() },
+      'staff.intakeProfiles.rename': { profileId: newId(), name: 'No such system' },
+      'staff.intakeProfiles.retire': { profileId: newId() },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -360,6 +389,19 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // Lead finding: public data and changes of the platform; both writes are refused (no release
+      // of that day, no change of that id), so the catalogue every file shares stays as it is.
+      'finder.catalogue.list': {},
+      'finder.catalogue.activate': {
+        release: '2000-01-01.0',
+        content: '0'.repeat(32),
+        reason: 'sentinel test',
+      },
+      'finder.changes.list': {},
+      'finder.changes.undo': { id: newId(), reason: 'sentinel test' },
+      'finder.removals.list': {},
+      // Refused too: a dataset without the id in it.
+      'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -458,6 +500,15 @@ describe('no record data in a staff answer', () => {
     ]) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['staff.intakeProfiles.offers', 'staff.intakeProfiles.list']),
+    );
+    for (const name of ['offer', 'publish', 'reject', 'get', 'rename', 'retire']) {
+      expect(refusal(`staff.intakeProfiles.${name}`), name).toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+    }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
@@ -477,6 +528,20 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
+      expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(refusal('finder.removals.add')).toMatchObject({
+      status: 422,
+      data: issue('recordId', 'required'),
+    });
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'finder.catalogue.list',
+        'finder.changes.list',
+        'finder.removals.list',
+      ]),
+    );
 
     // No playbook was written: each write was refused for the reason pinned by its input.
     expect(succeeded).toContain('staff.playbooks.list');

@@ -16,6 +16,7 @@ import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapt
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { createExportRunner } from '../../src/lifecycle/export.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
@@ -553,22 +554,24 @@ describe('tenant export and deletion', () => {
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
   });
 
+  /** The ids of the tenant's rows in one of the two record tables, in order. */
+  const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      try {
+        await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const rows = await conn.query<{ id: string }>(
+          `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
+          [tenantId],
+        );
+        return rows.map((r) => r.id);
+      } finally {
+        await conn.query('rollback');
+      }
+    });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
-    const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
-      withConn('migrator', TARGET, async (conn) => {
-        await conn.query('begin');
-        try {
-          await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          const rows = await conn.query<{ id: string }>(
-            `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
-            [tenantId],
-          );
-          return rows.map((r) => r.id);
-        } finally {
-          await conn.query('rollback');
-        }
-      });
     const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');
     const live = await idsOf('records_v2', c.tenantId);
     const stale = await idsOf('records', c.tenantId);
@@ -578,8 +581,10 @@ describe('tenant export and deletion', () => {
     expect(tableLines(entries, 'records_v2').map((r) => r.id)).toEqual(live);
     const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
     for (const id of stale) expect(text, id).not.toContain(id);
+  });
 
-    // And the other way round: a legacy tenant's archive holds no row of records_v2.
+  // The other way round is a case of its own: each makes a whole export, about 2 of its 5 seconds.
+  it('archives the record table of the tenant’s layout only: no row of records_v2 for a legacy tenant', async () => {
     const { entries: of } = await downloaded(b.tenantId, b.subdomain);
     expect(tableEntries(of, 'records_v2')).toEqual([]);
     expect(tableLines(of, 'records').map((r) => r.id)).toEqual(await idsOf('records', b.tenantId));
@@ -980,6 +985,77 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await namesOfB()).toEqual(before);
   });
+
+  it('deletes the advertising pacing and alarm rows of the tenant (TADHS06) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const seed = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        for (const platform of ['google', 'amazon']) {
+          // In the future, so that no call of another test file cleans the window up.
+          await c.query(
+            `insert into platform.ads_pace_tenants (platform, window_start, tenant_id, used)
+             values ($1, now() + interval '1 day', $2::uuid, 1)`,
+            [platform, owner],
+          );
+          await c.query(
+            `insert into platform.ads_alarms (platform, tenant_id, day, code)
+             values ($1, $2::uuid, current_date, 'wrong_account')`,
+            [platform, owner],
+          );
+        }
+      });
+    await seed(tenantId);
+    await seed(b.tenantId);
+    const rowsOf = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.ads_pace_tenants x where x.tenant_id = $1::uuid
+            union all
+           select x::text from platform.ads_alarms x where x.tenant_id = $1::uuid
+            order by 1`,
+          [owner],
+        ),
+      );
+    expect(await rowsOf(tenantId)).toHaveLength(4);
+    const ofB = await rowsOf(b.tenantId);
+    expect(ofB).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(await rowsOf(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await rowsOf(b.tenantId)).toEqual(ofB);
+  });
+
+  it('leaves the manager credentials of the platform alone (TADHS07): they belong to no tenant', async () => {
+    const release = await withManagerRows();
+    try {
+      const rows = () =>
+        withConn('migrator', 'platform', (c) =>
+          c.query('select xmin::text as version, x::text as r from platform.ads_managers x'),
+        );
+      const { tenantId } = await seedTenant({
+        subdomain: unique('xg'),
+        plan: 'standard',
+        users: [`${unique('g')}@example.test`],
+      });
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.ads_managers (platform, external_id, state)
+           values ('google', '1234567890', 'received')`,
+        ),
+      );
+      const before = await rows();
+      expect(before).toHaveLength(1);
+      await deleteTenant(tenantId);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rows()).toEqual(before);
+    } finally {
+      await release();
+    }
+  }, 120_000);
 
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');

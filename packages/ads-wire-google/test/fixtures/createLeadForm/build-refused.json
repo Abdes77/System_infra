@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/customer",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Google has no fixed question for a message, and the contract has no text for one: the harmless read of Q41.606.",
+  "context": {},
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "headline": "Free roof check",
+    "description": "We look at your roof and tell you what it needs.",
+    "privacyUrl": "https://www.example.com/privacy",
+    "thankYouUrl": "https://www.example.com/thank-you",
+    "fields": ["full_name", "phone", "message"],
+    "notify": {
+      "url": "https://app.example.com/hooks/google-leads/example",
+      "key": "example-form-key-0001"
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}
