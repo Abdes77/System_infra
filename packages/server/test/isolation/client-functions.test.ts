@@ -33,7 +33,9 @@ type ThreatRow =
   | 'CF-8'
   | 'CF-10'
   | 'CF-TS6A-1'
-  | 'CF-TS6C-1';
+  | 'CF-TS6C-1'
+  | 'CF-TS6C-2'
+  | 'CF-TS6C-3';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -118,6 +120,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7: billing, signup and provisioning state of any tenant.
   billing_set_past_due: at('CF-7', 'recommended'),
   billing_event_once: at('CF-7', 'recommended'),
+  billing_event_begin: at('CF-7', 'recommended'),
+  billing_event_finish: at('CF-7', 'recommended'),
+  billing_event_release: at('CF-7', 'recommended'),
   signup_create: at('CF-7'),
   signup_get: at('CF-7'),
   signup_mark_paid: at('CF-7', 'recommended'),

@@ -39,8 +39,8 @@ vi.mock('../../src/procedures/builder.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/procedures/builder.ts')>();
   return {
     ...real,
-    draftWithLayers: async (...args: Parameters<typeof real.draftWithLayers>) => {
-      const found = await real.draftWithLayers(...args);
+    draftStackOf: async (...args: Parameters<typeof real.draftStackOf>) => {
+      const found = await real.draftStackOf(...args);
       const { run } = between;
       between.run = null;
       await run?.();

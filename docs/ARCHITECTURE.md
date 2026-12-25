@@ -2975,7 +2975,7 @@ What an answer of the server does to the device, on every path: `device.open` at
 | `NETWORK_NOT_ALLOWED` (track T12F: the workspace may not be used from this network), also as the answer to a queued change | wiped | wiped | wiped | kept; no change is failed, dropped or counted as tried | the replay stops and asks `me.get` again (5 to 132 seconds apart); the changes are sent once the same user is answered from an allowed network |
 | `TENANT_MOVING` (track TS6A), `SERVICE_UNAVAILABLE` (track TS7A) | kept | kept | kept | kept; a change stays `pending` | today's start; an open page asks again at its next check, `openAgain` every 15 seconds, the replay with its back-off (5 to 132 seconds) |
 
-A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
+What the server refuses leaves the runtime's query cache in the tick of the refusal, with offline use and without (`followRefusals` in `data/cache.ts`); other reads of the same record type, and the search hits, are forgotten off screen and read again on screen. A failure that refuses nothing keeps the last answer. A cursor the server does not take any more (`invalid_cursor`) refuses no row: the list is read anew from its first page, once. A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
 
 ## 10. API contracts
 
@@ -3393,11 +3393,28 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
-  `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second only when staff
+  forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+- A payment event is processed once, and counts as processed only when its work is done. A row
+  in `platform.billing_events` means done. In front of it stands
+  `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
+  token)` takes the event for one run (`run`), answers `done` for an event whose work was
+  finished (the route then answers 200, `processed: false`) and `busy` while another run took it
+  less than 300 seconds ago (the route answers 409, so Stripe sends it again). After the work
+  `billing_event_finish(event_id, token)` records the event and ends the claim as one step; when
+  the work throws, `billing_event_release(event_id, token)` frees it and the route answers 500,
+  so Stripe's retry does what is left. Both act only for the token that holds the claim: a run
+  that was taken over after the 300 seconds can neither free nor finish the event under the run
+  at work. The handlers are each safe to run twice and beside themselves. No run saves what an
+  event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
+  (an event that says the end is saved as it is); the non-payment clock starts when the
+  subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
+  still open after an attempt, and it is cleared only when no attempted invoice of the
+  subscription is left open; after either write Stripe is asked once more, because another event may
+  have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
+  raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
+  changed: a build that still calls it records an event before its work, and does not see claims.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -5346,7 +5363,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
 `packages/records/test/numbering/`, `packages/server/test/record-jobs/number-fill.test.ts`,
 `packages/server/test/csv/csv-dry-numbered.test.ts`.
 
-`records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+`records.uniqueStatus` and `records.uniqueRecheck` leave out a field hidden from the caller and
+judge a field by the published configuration,
 which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
 A state row for a field only a draft marks
 would be found by the reconcile of the later publish as known, so no build would ever start. For
@@ -7615,7 +7633,9 @@ not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+after the month ended; key `credits_pending:<month>`), `billing_event_open` (chain F repairs 14, warning,
+platform, hourly, `fleet/billing-events.ts`: payment events of Stripe first taken more than an hour ago, by
+the database's clock, and still not done; the condition carries their number; key `billing_event_open`) and `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
 of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`), and
@@ -12301,3 +12321,79 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Setting up the company and bringing data in (track TUI06)
+
+Screens for what was built before without one. No migration, no variable and no new feature key.
+
+**The pages and their conditions.** `apps/client/src/views/settings/data-in-pages.tsx` has the address and route options
+(`router.tsx` only takes them; the app host answers not found). `data-in-access.ts` beside it has the menu label key,
+feature and grant; `loadData` and the page both ask its `pageAllowed`. Two files, because a module that the router and a
+page share is cut into a chunk of the first load: no page imports the first, and the router does not import the second.
+
+| Address | Label key | Feature | Grant |
+| --- | --- | --- | --- |
+| `/settings/legal-entities` | `money:entities.menu` | `money.entities` | `customize` |
+| `/settings/currencies` | `money:currencies.menu` | `money.currencies` | `customize` |
+| `/settings/imports` | `imports:menu` | `imports.scheduled` | `config.edit.workflows` |
+
+No menu entry leads to them yet. Each page is its own chunk. With `money.packs` the company page also shows each
+company's country pack, with "Apply" and "Update".
+
+**Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
+neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
+`countries.ts`, `controls.ts`, `problem.ts`.
+
+**Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
+a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
+currency; a save sent before the answer can still store it in `USD`. A shown value (`fields/MoneyValue.tsx`) has the
+amount in the base currency beside it, except in list and board cells. `hasMoneyRates()` (`packages/blocks/src/hooks.ts`)
+says whether the workspace has `money.currencies`. It exists because `useMoney` always asks the server: without the
+feature no rate table is asked for, and a page without a money value asks nothing about money. Nothing converted is shown
+without a default company, for the base currency, without a rate, or for an amount too large to convert exactly.
+
+**`convertMoney`** is an optional setting of `figure`, `chart`, `board` and `list` (`docs/BLOCKS.md`, "Converted totals").
+The answer screens know it as `plain` (`packages/server/src/assistant/screen-refs.ts`): it adds nothing a person may not
+see.
+
+**The running import.** A file of more than 200 rows (`IMPORT_DIRECT_MAX_ROWS`) runs as a job on the server; up to 200 it
+is written at once. `packages/runtime/src/data/use-import-jobs.ts` gives the blocks `CsvTransfer.jobs` and is in the first
+load; `import-jobs.ts`, which starts and reads, is loaded once a list shows its import button. A start whose code did not
+come, or whose user or page is gone by then, sends nothing (`IMPORT_NOT_STARTED`).
+- What is known of an import is an entry of the runtime's query client under `['importJobs', tenant, user, type]`, at most
+  one per record type, never observed and never written to the device.
+- It is emptied with the client (another tenant or user, `UNAUTHENTICATED`, a new `permissionsVersion`,
+  `clearRuntimeCache`), and its reading stops. It is read through the `ownCache` of its user, so a late answer for one user
+  writes nothing for the next, and after somebody else signed in no file goes out from what the earlier user chose.
+- After a reload nothing is known of it, while it runs on: no procedure lists one's own imports.
+- `records.importStatus` is read every 2 seconds, every 10 from two minutes after the start, one request at a time, not in
+  a hidden tab, and after the wait a `RATE_LIMITED` names. `created` and `updated` are counted only at the end.
+
+**Outside data.** The block `datasource.table` is in `docs/BLOCKS.md`, "Outside rows". The builder's section "Data sources"
+(`packages/builder/src/datasource-editor/`) is shown with `datasources.core` to a holder of `config.edit.workflows`; with
+`connectors.core` it offers the connections, else the key is typed. The inputs of an operation are one module,
+`@erp/builder/operation-inputs`, for the connections page, the editor and the schedule drawer. "Try it" (`TryPanel.tsx`) is
+offered to a holder of `config.publish`; it saves the draft first and then asks the preview client once per click.
+
+**The imports page** (`views/settings/imports.tsx` and `imports/`): the schedules, an opened row with why it stopped, run
+now, pause, resume, take over, delete and the last five runs ("Show errors" for the owner only, with `records.csv`), and a
+drawer to add or edit one with a preview. `imports/reasons.ts` gives every code of the server a text and a next step;
+`apps/client/test/import-reasons.test.ts` reads the server's sources, so that a new code is noticed.
+
+**Connected accounts** (`views/settings/oauth-accounts.tsx`, on the Connections page): the state of a sign-in and
+"Connect", with `connectors.oauth`. Only an `https:` address is opened. Anybody can write a return address, so
+`oauth=ok` names a connection only when a status shows a sign-in of the code flow from the last ten minutes; else the page
+says only that the sign-in has finished. `oauth` and `code` are taken out of the address, and an unknown code is never
+printed.
+
+**Silent paths** (`apps/client/src/api.ts`, `QUOTA_SHOWN_BY_CALLER`): a `QUOTA_EXCEEDED` of `dataSources.rows` or
+`importSchedules.preview` raises no app event, since they write nothing; the block and the editor say it where it happened.
+
+**First load.** `packages/blocks/package.json` says `"sideEffects": false`, so that a lazy page's use of `@erp/blocks` does
+not bring its modules into the first load. `tools/bundle/test/blocks-side-effects.test.ts`, with
+`tools/bundle/test/import-effects.ts`, keeps that true.
+
+**Also.** `TABLE_HEAD_CLASS` (`packages/blocks/src/tableHead.ts`) is the one class of a table's head on the screens this
+track made; the older table of the Connections page has plain heads. A hand-entered rate set again without a note keeps
+its note (`setRate`, `packages/server/src/money/manual-rates.ts`); an empty note sent on purpose clears it, and a new rate
+without one has an empty note.

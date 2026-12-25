@@ -11,12 +11,20 @@ import { emailedCode } from './ui';
 const APP = 'app.localhost:3000';
 const MOCK = 'http://127.0.0.1:12111';
 
-async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Promise<void> {
+/** A renewal of the subscription in the stand-in; answers the id of its invoice. */
+async function invoice(subscriptionId: string, outcome: 'failed' | 'paid'): Promise<string> {
   const res = await fetch(`${MOCK}/mock/subscriptions/${subscriptionId}/invoice`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ outcome }),
   });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { id: string }).id;
+}
+
+/** The customer pays an invoice that failed (a later paid renewal would leave it open, as at Stripe). */
+async function pay(invoiceId: string): Promise<void> {
+  const res = await fetch(`${MOCK}/mock/invoices/${invoiceId}/pay`, { method: 'POST' });
   expect(res.status).toBe(200);
 }
 
@@ -96,7 +104,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
 
   // A renewal fails: the contact sees the alert with the days left, and dismisses it.
   const subscription = await subscriptionIdOf(subdomain);
-  await invoice(subscription, 'failed');
+  const failed = await invoice(subscription, 'failed');
   await page.reload();
   const alert = page.locator('[data-slot="billing-alert"]');
   await expect(alert).toContainText('Your last payment failed');
@@ -155,7 +163,7 @@ test('a failed payment warns the contact, locks after the grace period and pays 
   );
 
   // Paying opens the workspace again, on the page the contact is looking at.
-  await invoice(subscription, 'paid');
+  await pay(failed);
   await expect(page.getByRole('heading', { name: `Welcome to ${company}` })).toBeVisible({
     timeout: 20_000,
   });

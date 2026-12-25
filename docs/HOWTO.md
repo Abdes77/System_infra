@@ -236,6 +236,8 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+
+A column of a restored tenant table (`restore` in `packages/db/src/tenant-tables.ts`) that is new and must be filled is filled by an online step, never by the migration or by the first use of the row alone. A tenant restore to a time before a migration gives the restored rows only the column's default; it is refused for an online step finished since (`online_step_since:<id>`), and for nothing else. When the default is right for every old row, no step is needed: say so in the migration's comment.
 CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
 hosted database (`docs/RUNBOOK.md`, "Release a new build...").
 
@@ -3129,3 +3131,14 @@ A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`,
 8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
    and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
    in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+Put the page's address and route options in `apps/client/src/views/settings/data-in-pages.tsx`, which imports the page
+lazily (`pageChunk`), and its label key, feature and grant in `data-in-access.ts`. The page and its `loadData` both ask
+`pageAllowed` of the second file and never import the first (it would leave the main chunk, K6). Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+(`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
+sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
+user's name.

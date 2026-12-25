@@ -4,7 +4,9 @@
 // but a local test database (assertLocalTestDatabases).
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, inject, it } from 'vitest';
+import { newId } from '../../packages/db/src/id.ts';
 import { createTestTenant, tenantDatabases, withConn } from '../../packages/db/src/testing.ts';
+import { seedRestoreTenant } from '../../packages/server-admin/test/restore/support.ts';
 import { SETUP_DELETE } from './global-setup.mjs';
 import { literal, psql, TEST_LOCKS } from './lib.mjs';
 import {
@@ -77,6 +79,24 @@ describe('pruneTestTenants', () => {
     pruneTestTenants(db, 2 * 24 * 60);
     expect(await closedAt(old.tenantId)).toBe(first);
     expect(await closedAt(fresh.tenantId)).toBeNull();
+  });
+
+  it('takes the age of a restore test tenant from its id: a running one stays, an old one goes', async () => {
+    const running = await seedRestoreTenant('pr');
+    // An id of 20 minutes ago: its first 48 bits are the time.
+    const then = (Date.now() - 20 * 60_000).toString(16).padStart(12, '0');
+    const left = `${then.slice(0, 8)}-${then.slice(8)}${newId().slice(13)}`;
+    await withConn('migrator', 'platform', async (conn) => {
+      await conn.query(
+        `insert into platform.tenants
+         select (jsonb_populate_record(t, jsonb_build_object('id', $2::text, 'subdomain', $3::text))).*
+           from platform.tenants t where t.id = $1::uuid`,
+        [running.tenantId, left, `rstold${left.replaceAll('-', '').slice(-10)}`],
+      );
+    });
+    pruneTestTenants(testPlatformDatabase());
+    expect(await closedAt(running.tenantId)).toBeNull();
+    expect(await closedAt(left)).not.toBeNull();
   });
 
   it('was run by the global setup of this run', () => {

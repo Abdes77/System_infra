@@ -1,23 +1,37 @@
 // onBillingEvent(event): what a verified Stripe event changes (docs/ARCHITECTURE.md section 12).
-// Each event id is processed once (`platform_api.billing_event_once`); a repeated delivery
-// returns at once. The events and the platform functions they call:
+// An event counts as processed only when its work is done: the run takes the event under a token
+// (`billing_event_begin`), records it after the work (`billing_event_finish`) and releases it when
+// the work throws, so Stripe's repeat does what is left; an event whose work was finished returns
+// at once, and one another run is working on is refused (`BillingEventBusy`, 409). What an event
+// shows of a subscription or a payment is never saved: the event is the occasion to read Stripe.
+// The events and what they do:
 //   checkout.session.completed      signup_mark_paid, then the `onPaid(signupId)` hook (which
-//                                   provisions), then the subscription is kept for the tenant;
-//                                   nothing while its payment_status is `unpaid` (a delayed
-//                                   payment method such as a bank debit). A session of
-//                                   `billing.checkout` (metadata `tenantId`, no signup) marks and
-//                                   provisions nothing: `attachTenantCheckout` keeps its
-//                                   subscription for that existing tenant
+//                                   provisions), then the subscription, read from Stripe, is kept
+//                                   for the tenant; nothing while its payment_status is `unpaid`
+//                                   (a delayed payment method such as a bank debit), nor for a
+//                                   reference that is no signup. A session of `billing.checkout`
+//                                   (metadata `tenantId`, no signup) marks and provisions
+//                                   nothing: `attachTenantCheckout` keeps its subscription for
+//                                   that existing tenant
 //   checkout.session.async_payment_succeeded   the same, once that delayed payment arrived
-//   invoice.payment_failed          billing_set_past_due(tenant, when the event happened)
-//   invoice.paid                    billing_set_past_due(tenant, null)
-//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit),
-//                                   and the tenant's plan: the price's lookup key, when a plan
-//                                   with that key exists (tenant_set_plan; design 2.16)
-//   customer.subscription.deleted   the same: a cancelled subscription holds no seats
+//   invoice.payment_failed          billing_set_past_due(tenant, when the event happened), when
+//                                   the subscription is `past_due` or `unpaid` at Stripe now, or
+//                                   the invoice itself is still open there after an attempt
+//   invoice.paid                    billing_set_past_due(tenant, null), when a clock runs and no
+//                                   attempted invoice of the subscription is left open at Stripe
+//   invoice.voided                  the same: a debt can go without a payment
+//   invoice.marked_uncollectible    the same, when staff forgave the invoice; one Stripe wrote off
+//                                   by itself after its last try is still owed, and clears nothing
+//   customer.subscription.updated   the subscription's status and seat quantity (the seat limit)
+//                                   as Stripe holds them now, and the tenant's plan: the price's
+//                                   lookup key, when a plan with that key exists (tenant_set_plan;
+//                                   design 2.16)
+//   customer.subscription.deleted   the end, as the event says it: a cancelled subscription holds
+//                                   no seats
 // The plan lives only in `platform.tenants.plan_key`: the `plan` of `auth.subscription` is written
 // once, when the row is made, and never followed.
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type Stripe from 'stripe';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
@@ -40,6 +54,8 @@ export const HANDLED_EVENTS: ReadonlySet<string> = new Set([
   'checkout.session.async_payment_succeeded',
   'invoice.payment_failed',
   'invoice.paid',
+  'invoice.voided',
+  'invoice.marked_uncollectible',
   'customer.subscription.updated',
   'customer.subscription.deleted',
 ]);
@@ -105,7 +121,8 @@ async function unless<T>(codes: string[], run: () => Promise<T>): Promise<T | nu
 
 /** The tenant of a signup, once provisioning has made it. */
 async function tenantOfSignup(api: PlatformApi, signupId: string | null): Promise<string | null> {
-  if (!signupId) return null;
+  // A reference that is no id of ours names no signup (a failure here would repeat for ever).
+  if (!signupId || !UUID.test(signupId)) return null;
   return (await api.signup_get(signupId))?.tenantId ?? null;
 }
 
@@ -157,7 +174,8 @@ async function keepSubscription(
 ): Promise<boolean> {
   if (!(await organizationExists(tenantId, deps.db))) return false;
   const signup = signupOf(sub.metadata);
-  const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
+  const planKey =
+    (signup && UUID.test(signup) && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
   // The seat limit comes from the subscription: the request path reads it afresh, and the plan's
   // features with it.
   if (!(await save(tenantId, planKey, subscriptionFields(sub), deps.db))) return false;
@@ -245,7 +263,8 @@ async function checkoutCompleted(
     return;
   }
   const signupId = session.client_reference_id ?? signupOf(session.metadata);
-  if (!signupId) return;
+  // No signup, or a reference that is no id of ours: an unknown signup, nothing to do.
+  if (!signupId || !UUID.test(signupId)) return;
   const marked = await unless(['SIGNUP_NOT_FOUND'], () => api.signup_mark_paid(signupId));
   if (!marked) return;
   await (deps.onPaid ?? defaultOnPaid)(signupId);
@@ -271,13 +290,107 @@ function invoiceRefs(invoice: Stripe.Invoice): {
   };
 }
 
+/**
+ * The subscription as Stripe holds it now. An event can do its work later than it was sent (a
+ * repeat after a failure, a delivery whose claim could not be written, Stripe's own order), and a
+ * newer event of the same subscription may have been applied meanwhile: so no run, the first
+ * neither, saves what the event shows of a subscription, a seat limit or a payment. Any failure
+ * of the read throws, a subscription Stripe says it does not have included (a key of the other
+ * mode gets the same answer for one that lives): the event is released and Stripe sends it again.
+ */
+async function subscriptionNow(
+  deps: BillingDeps,
+  subscriptionId: string,
+): Promise<Stripe.Subscription> {
+  return (deps.stripe ?? stripeClient()).subscriptions.retrieve(subscriptionId);
+}
+
+/** The statuses of a subscription whose last invoice is not paid. */
+const UNPAID = new Set<string>(['past_due', 'unpaid']);
+
+/** The statuses that are an end: Stripe never undoes them, so the event that says one is believed. */
+const ENDED = new Set<string>(['canceled', 'incomplete_expired']);
+
+/** How many open invoices of one subscription are read to see whether one is still owed. */
+const OPEN_INVOICES_READ = 100;
+
+/**
+ * Whether a failed payment is owed now. Stripe promises no order of its events and does not say
+ * that the subscription already reads `past_due` when `invoice.payment_failed` is sent, so the
+ * run does not rest on it: it is owed when the subscription is unpaid at Stripe, or when the
+ * invoice itself, read again, is `open` and was attempted (a paid, void or uncollectible one is
+ * not, nor one that was never attempted). A subscription that ended owes nothing more.
+ */
+async function failureOwed(
+  deps: BillingDeps,
+  subscriptionId: string,
+  invoiceId: string | undefined,
+): Promise<boolean> {
+  const sub = await subscriptionNow(deps, subscriptionId);
+  if (ENDED.has(sub.status)) return false;
+  if (UNPAID.has(sub.status)) return true;
+  if (!invoiceId) return false;
+  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(invoiceId);
+  return invoice.status === 'open' && invoice.attempted;
+}
+
+/**
+ * Whether nothing of the subscription is owed any more: no invoice of it is `open` and attempted.
+ * One bounded read (`OPEN_INVOICES_READ` open invoices); more open ones than that: not settled.
+ */
+async function settled(deps: BillingDeps, subscriptionId: string): Promise<boolean> {
+  const open = await (deps.stripe ?? stripeClient()).invoices.list({
+    subscription: subscriptionId,
+    status: 'open',
+    limit: OPEN_INVOICES_READ,
+  });
+  return !open.has_more && !open.data.some((invoice) => invoice.attempted);
+}
+
+/**
+ * Why Stripe itself writes an invoice off when its tries are over. Such an invoice "remains
+ * outstanding" (docs.stripe.com/billing/subscriptions/overview, read on 25 December 2026); one
+ * with another reason, as `user_forgiven`, was forgiven by hand.
+ */
+const GIVEN_UP = new Set<string>(['max_payment_attempts', 'payment_not_received']);
+
+/**
+ * Whether the invoice, as Stripe holds it now, is no debt any more although nobody paid it: void,
+ * or written off by hand. One written off without a reason given is not taken for forgiven.
+ */
+async function forgiven(deps: BillingDeps, invoiceId: string | undefined): Promise<boolean> {
+  if (!invoiceId) return false;
+  const invoice = await (deps.stripe ?? stripeClient()).invoices.retrieve(invoiceId);
+  if (invoice.status !== 'uncollectible') return invoice.status === 'void';
+  const reason = invoice.status_details?.uncollectible?.reason;
+  return !!reason && !GIVEN_UP.has(reason);
+}
+
+/**
+ * `invoice.payment_failed` (`since`: when it happened) and `invoice.paid` (`since` null) are only
+ * the occasion to look. The non-payment clock is started when the failure is owed at Stripe now
+ * (`failureOwed`), so a failure that arrives after the invoice was paid starts none. It is
+ * cleared when no attempted invoice of the subscription is left open (`settled`), so the payment
+ * of one of two failed invoices clears none, nor a payment that arrives after a newer failure;
+ * while no clock runs a payment asks Stripe nothing. The look and the write are apart, and no
+ * lock is held while Stripe is asked: so a failure looks again after it wrote the clock, and a
+ * failure that is not owed is an occasion to clear like a payment (its repeat, after a look that
+ * got no answer, then clears what its first run wrote), and a payment looks again after it cleared
+ * the clock (`clearClock`). A read that fails throws: the event is
+ * released and repeated. An invoice that names no subscription says nothing about one, nor one
+ * of a subscription without a row while the workspace runs on another, and an invoice of no
+ * tenant changes nothing. `invoice.voided` and `invoice.marked_uncollectible` are
+ * occasions like a payment (`writtenOff`: the second, which counts only when it was forgiven).
+ */
 async function invoiceEvent(
   api: PlatformApi,
   deps: BillingDeps,
   invoice: Stripe.Invoice,
   since: Date | null,
+  writtenOff = false,
 ): Promise<void> {
   const refs = invoiceRefs(invoice);
+  if (!refs.subscriptionId) return;
   const tenantId = await tenantOfSubscription(
     api,
     deps,
@@ -286,28 +399,106 @@ async function invoiceEvent(
     refs.customerId,
   );
   if (!tenantId) return;
-  await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
-  noteBillingChange();
+  // An invoice of another subscription than the one the workspace runs on says nothing about it:
+  // the customer can have one more at Stripe (made by hand, or paid twice) that has no row here.
+  const own = (await findSubscription(refs.subscriptionId, deps.db))?.tenantId === tenantId;
+  if (!own && (await subscriptionSeats(tenantId, deps.db)) !== null) return;
+  if (since !== null && (await failureOwed(deps, refs.subscriptionId, invoice.id))) {
+    await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+    noteBillingChange();
+    // The payment may have come between the look and the write, and its run found no clock to
+    // clear: so the look is repeated after the write. Still owed: the clock stands.
+    if (await failureOwed(deps, refs.subscriptionId, invoice.id)) return;
+  }
+  // Nothing of this invoice is owed (any more): the occasion to clear, as a payment is.
+  if (!(await api.tenant_runtime(tenantId))?.pastDueSince) return;
+  if (writtenOff && !(await forgiven(deps, invoice.id))) return;
+  await clearClock(api, deps, tenantId, refs.subscriptionId);
 }
 
+/** How often a clock that other runs keep changing is judged anew. */
+const CLOCK_ROUNDS = 5;
+
+/**
+ * Clears the clock that runs, when nothing of the subscription is owed. A failure of another invoice
+ * may come between the look and the write: its run finds the clock running, leaves it and is done,
+ * and the write would then end the clock of a debt that is owed. So the look is repeated after the
+ * write, and the clock put back with the start it had when something is owed after all, or when that
+ * look got no answer (the event is then repeated, and has to find the clock). After it was put back
+ * the state is judged once more, since that debt may have been paid meanwhile.
+ */
+async function clearClock(
+  api: PlatformApi,
+  deps: BillingDeps,
+  tenantId: string,
+  subscriptionId: string,
+): Promise<void> {
+  const write = async (since: Date | null) => {
+    await unless(['TENANT_NOT_FOUND'], () => api.billing_set_past_due(tenantId, since));
+    noteBillingChange();
+  };
+  for (let round = 0; round < CLOCK_ROUNDS; round += 1) {
+    const running = (await api.tenant_runtime(tenantId))?.pastDueSince;
+    if (!running || !(await settled(deps, subscriptionId))) return;
+    await write(null);
+    let still: boolean;
+    try {
+      still = await settled(deps, subscriptionId);
+    } catch (error) {
+      await write(running);
+      throw error;
+    }
+    if (still) return;
+    await write(running);
+  }
+  throw new Error('billing: the payment clock of a workspace kept changing');
+}
+
+/**
+ * `customer.subscription.updated` and `.deleted`: the subscription of a tenant is saved as Stripe
+ * holds it now, not as the event shows it. An event that says the end is saved as it is: nothing
+ * comes after an end. A subscription of no tenant changes nothing, and Stripe is not asked.
+ */
 async function subscriptionChanged(
   api: PlatformApi,
   deps: BillingDeps,
-  sub: Stripe.Subscription,
+  shown: Stripe.Subscription,
 ): Promise<void> {
   const tenantId = await tenantOfSubscription(
     api,
     deps,
-    sub.id,
-    signupOf(sub.metadata),
-    idOf(sub.customer),
+    shown.id,
+    signupOf(shown.metadata),
+    idOf(shown.customer),
   );
-  if (tenantId) await keepSubscription(api, deps, tenantId, sub);
+  if (!tenantId) return;
+  const sub = ENDED.has(shown.status) ? shown : await subscriptionNow(deps, shown.id);
+  await keepSubscription(api, deps, tenantId, sub);
+}
+
+/**
+ * Another run is working on the same event. The sender must come again: the event is not done,
+ * and answering it as received would end Stripe's repeats while its work can still fail.
+ */
+export class BillingEventBusy extends Error {
+  readonly status = 409;
+  constructor() {
+    super('the event is being processed');
+    this.name = 'BillingEventBusy';
+  }
 }
 
 /**
  * Applies one verified Stripe event. Returns false when nothing was done: an event of another
- * kind, or an id that was processed before.
+ * kind, or an id whose work was finished before.
+ *
+ * An event counts as processed only when its work is done (finding TS7E-F5): this run takes the
+ * event under a token of its own (`billing_event_begin`), records it after the work
+ * (`billing_event_finish`) and releases it when the work throws, so Stripe's repeat does what
+ * is left. A repeat beside a running first run throws `BillingEventBusy`. A run whose process
+ * died is taken over after 300 seconds (the lease is the database's, migration 0647); a run
+ * that was taken over can neither finish nor free the event under the run that holds it now.
+ * Every handler below is safe to run twice and beside itself.
  */
 export async function onBillingEvent(
   event: Stripe.Event,
@@ -315,7 +506,24 @@ export async function onBillingEvent(
 ): Promise<boolean> {
   if (!HANDLED_EVENTS.has(event.type)) return false;
   const api = deps.platform ?? platformApi();
-  if (!(await api.billing_event_once(event.id))) return false;
+  const token = newId();
+  const claim = await api.billing_event_begin(event.id, token);
+  if (claim === 'done') return false;
+  if (claim === 'busy') throw new BillingEventBusy();
+  try {
+    await applyEvent(api, deps, event);
+  } catch (error) {
+    // Its own failure changes nothing: the lease ends the claim then.
+    await Promise.resolve()
+      .then(() => api.billing_event_release(event.id, token))
+      .catch(() => {});
+    throw error;
+  }
+  await api.billing_event_finish(event.id, token);
+  return true;
+}
+
+async function applyEvent(api: PlatformApi, deps: BillingDeps, event: Stripe.Event): Promise<void> {
   switch (event.type) {
     case 'checkout.session.completed':
     case 'checkout.session.async_payment_succeeded':
@@ -325,12 +533,15 @@ export async function onBillingEvent(
       await invoiceEvent(api, deps, event.data.object, new Date(event.created * 1000));
       break;
     case 'invoice.paid':
+    case 'invoice.voided':
       await invoiceEvent(api, deps, event.data.object, null);
+      break;
+    case 'invoice.marked_uncollectible':
+      await invoiceEvent(api, deps, event.data.object, null, true);
       break;
     case 'customer.subscription.updated':
     case 'customer.subscription.deleted':
       await subscriptionChanged(api, deps, event.data.object);
       break;
   }
-  return true;
 }

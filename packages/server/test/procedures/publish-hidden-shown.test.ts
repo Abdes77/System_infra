@@ -17,6 +17,7 @@ import {
   publishDesk,
   refusals,
   remove,
+  returning,
   shown,
   unseen,
   update,
@@ -93,7 +94,7 @@ describe('a write that would show the publisher what is hidden from them', () =>
   it('F2c: not in two steps, removed and added again under its id without the formula', async () => {
     ok(await desk.publishAs(editor, [remove(TOTAL)]));
     const res = await desk.publishAs(editor, [add(TOTAL, 'x_total', plain)]);
-    expect(refusals(res)).toEqual([shown(TOTAL)]);
+    expect(refusals(res)).toEqual([returning(TOTAL)]);
     expect(await editorSees()).not.toContain(TOTAL);
   });
 

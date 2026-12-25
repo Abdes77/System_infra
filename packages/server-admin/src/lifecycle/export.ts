@@ -50,6 +50,7 @@ import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
+import { withoutRestoreRun } from './delete.ts';
 import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
@@ -79,6 +80,8 @@ export const EXPORT_FILES_PER_UNIT = 100;
 export const EXPORT_UNIT_BYTES = 16 * 1024 * 1024;
 /** No unit of the runner starts with less of the slice left. */
 export const EXPORT_SLICE_RESERVE_MS = 2_500;
+/** How long an export waits before it looks again whether the tenant's restore has ended. */
+export const EXPORT_RESTORE_WAIT_MS = 60_000;
 /** Days an export's file is kept after it finished (design 2.15). */
 export const EXPORT_KEEP_DAYS = 7;
 export const EXPORT_KEEP_MS = EXPORT_KEEP_DAYS * 86_400_000;
@@ -566,6 +569,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'source': {
+          // Read page by page, an export begun during a restore could hold tables from before and
+          // from after its swap: it waits for the run's end (docs/DECISIONS.md F12-15).
+          // From here on the operation is seen as reading by whoever starts a run (F12-19).
+          if ((await withoutRestoreRun(tenantId, { real: true }, async () => null)).open) {
+            return { wait: new Date(ctx.now.getTime() + EXPORT_RESTORE_WAIT_MS) };
+          }
           const opened = await source.open(operation, ctx, c.source);
           if ('more' in opened) {
             c.source = opened.more;

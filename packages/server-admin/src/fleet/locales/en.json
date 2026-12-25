@@ -28,6 +28,10 @@
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
     },
+    "billing_event_open": {
+      "title": "Payment events of Stripe are not done",
+      "body": "{{open}} payment events were received more than an hour ago and their work is still not done: each failed at every delivery, or its run stopped. A customer may have paid and wait for a workspace or a subscription. Follow docs/RUNBOOK.md, \"A payment event that is never done\"."
+    },
     "oauth_client_refused": {
       "title": "A vendor refuses our own sign-in app: {{connector}}",
       "body": "The vendor of the connector {{connector}} refuses the platform's own OAuth client ({{code}}), so no customer's connection of it can renew its token. Usually the client secret is wrong or has run out: check the client id and secret of this connector in the server's environment against the app at the vendor, correct them and deploy. No customer has to sign in again: every connection is asked again within 30 minutes."

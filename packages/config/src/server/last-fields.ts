@@ -6,11 +6,11 @@
 import {
   CONFIG_SCHEMA_VERSION,
   type ConfigLayer,
-  type ConfigStack,
   effectiveConfig,
   ID_PATTERN,
   type Pin,
 } from '../index.ts';
+import type { PastStack } from './contract.ts';
 import { ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
 
 /**
@@ -48,10 +48,10 @@ const fieldTypes = (layers: ConfigLayer[]): Map<string, string> =>
 export function lastFieldsIn(
   tx: TenantTx,
   layersOf: (pins: readonly Pin[]) => Promise<ConfigLayer[]>,
-): (ids: readonly string[]) => Promise<Map<string, ConfigStack[]>> {
+): (ids: readonly string[]) => Promise<Map<string, PastStack[]>> {
   return async (ids) => {
     const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
-    const found = new Map<string, ConfigStack[]>();
+    const found = new Map<string, PastStack[]>();
     if (asked.length === 0) return found;
     const versions = (
       await tx.query(
@@ -97,10 +97,10 @@ export function lastFieldsIn(
       }
       return types.get(id);
     };
-    const stacks = new Map<number, ConfigStack>();
+    const stacks = new Map<number, PastStack>();
     for (const id of asked) {
       const seen = new Set<string>();
-      for (const v of versions) {
+      for (const [at, v] of versions.entries()) {
         const says = v.rows
           ? inRows.get(id)?.find((r) => r.from <= v.version)?.says
           : inDoc.get(`${v.version}:${id}`);
@@ -111,7 +111,11 @@ export function lastFieldsIn(
         if (stack === undefined) {
           const doc = await readVersionDoc(tx, v.version);
           if (doc === null) throw new Error(`config version ${v.version} is missing`);
-          stack = { layers: await layersOf(json<Pin[]>(v.pins)), doc };
+          stack = {
+            layers: await layersOf(json<Pin[]>(v.pins)),
+            doc,
+            endedBy: versions[at - 1]?.version ?? null,
+          };
           stacks.set(v.version, stack);
         }
         found.set(id, [...(found.get(id) ?? []), stack]);

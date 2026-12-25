@@ -26,7 +26,7 @@ as $fn$
 begin
   perform 1 from platform.oauth_refresh_outcomes o
     where o.connector = p_connector and o.outcome = p_outcome
-      and o.seen_at > pg_catalog.now() - interval '1 minute';
+      and o.seen_at > pg_catalog.now() - pg_catalog.make_interval(mins => 1);
   if found then
     return;
   end if;
@@ -36,7 +36,7 @@ begin
     return;
   end if;
   delete from platform.oauth_refresh_outcomes o
-    where o.connector = p_connector and o.seen_at < pg_catalog.now() - interval '30 days';
+    where o.connector = p_connector and o.seen_at < pg_catalog.now() - pg_catalog.make_interval(days => 30);
   if p_outcome <> 'refreshed' and
      (select pg_catalog.count(*) from platform.oauth_refresh_outcomes o
        where o.connector = p_connector) >= 50 then

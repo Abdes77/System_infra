@@ -1,6 +1,6 @@
 // The client side of money (docs/design/part-14.md 4.4): `useMoney` falls back to a ready state
 // without a context when the runtime has none, `minorDigits` is `currencyDigits` for every code,
-// and `TotalsState` carries the server's `conversion`.
+// `hasMoneyRates` is false without the runtime's member, and `TotalsState` carries the server's `conversion`.
 import { CURRENCY_CODES, currencyDigits } from '@erp/money';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   type BlockRuntime,
   BlockRuntimeContext,
+  hasMoneyRates,
   type MoneyState,
   type TotalsQuery,
   type TotalsState,
@@ -59,6 +60,17 @@ describe('useMoney', () => {
     const runtime: BlockRuntime = { ...fakeRuntime(['core']), useMoney: useMoneyOf };
     expect(render(runtime, () => useMoney({ rates: true }))[0]).toBe(state);
     expect(useMoneyOf).toHaveBeenCalledWith({ rates: true });
+  });
+});
+
+describe('hasMoneyRates', () => {
+  it("is the runtime's member, false without it, and never calls useMoney", () => {
+    const useMoneyOf = vi.fn<NonNullable<BlockRuntime['useMoney']>>();
+    const runtime: BlockRuntime = { ...fakeRuntime(['core']), useMoney: useMoneyOf };
+    expect(render(runtime, hasMoneyRates)).toEqual([false]);
+    expect(render({ ...runtime, hasMoneyRates: false }, hasMoneyRates)).toEqual([false]);
+    expect(render({ ...runtime, hasMoneyRates: true }, hasMoneyRates)).toEqual([true]);
+    expect(useMoneyOf).not.toHaveBeenCalled();
   });
 });
 

@@ -361,7 +361,8 @@ explains each one in one line. Make each secret fresh, for example with
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-      `invoice.payment_failed`, `customer.subscription.updated` and
+      `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
+      `customer.subscription.updated` and
       `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow changing the quantity of the
@@ -1030,6 +1031,17 @@ asks (decision 025).
 
 11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
    - Confirm: the library accepts the signature, or you wrote down the difference.
+
+11.TUI06-1 (from TUI06S17a, track TUI06; Claude at go-live, not owner work) **Put the features of the setup and data
+screens in the plans** whose customers should see them: `money.entities`, `money.currencies`, `money.packs`, `records.csv`,
+`datasources.core`, `imports.scheduled`, with `connectors.core` and a connector (`connectors.http`, for example). The keys
+start off. No menu entry leads to the three settings pages yet: open `/settings/legal-entities`, `/settings/currencies` and
+`/settings/imports` by address. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only. The
+calendar and advertising connectors sign in that way: check "Connect" on the Connections page with the first of them whose
+client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Microsoft).
+   - Confirm: in a workspace of such a plan, an admin with `customize` sees the company and currencies pages, one with
+     `config.edit.workflows` sees the imports page, and a list's import of a file with more than 200 rows shows its
+     progress.
 
 ## 12. Before the first paying customer
 
