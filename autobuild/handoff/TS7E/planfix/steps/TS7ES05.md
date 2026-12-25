@@ -1,0 +1,48 @@
+# TS7ES05 · The receiver: a region takes signed orders
+
+## Outcome
+A regional deployment applies what the control plane signed for it, and nothing else (Q31.64; design 2.25).
+
+## Read
+- autobuild/SPEC.md "Corrections" C14, C24; docs/design/part-31.md 2.25, 5.5
+- packages/regions/src/{envelope,read,seen}.ts (their headers name the receiver's duties), packages/regions/test/vector.json
+- packages/server/src/regions/endpoints.ts (`controlPlanePublicKeys`); docs/HOWTO.md "Add an open webhook route", "Put the route limiter in front of a new open route"
+- packages/server/src/routes/{index,types,inbox-hooks}.ts; packages/server/test/isolation/regions.test.ts (the fixed list of open routes)
+
+## Owns
+- packages/server/src/regions/apply-route.ts (new); packages/server/src/routes/index.ts (one line); packages/server/test/regions/apply-route.test.ts
+- packages/server/src/middleware/route-limiter.ts and packages/server/test/request-path/route-limiter.test.ts (one row); packages/server/test/isolation/regions.test.ts (one line of the list and the case below); .env.example
+
+## Do not change
+- packages/regions/**; packages/db/migrations/**
+
+## Interfaces
+`POST /api/internal/region/apply`, stage `open`:
+- a row in `OPEN_ROUTE_LIMITS`: 6,000 calls a minute per address. The usual 600 would stop the sender, whose one pass may send 800 from one address (TS7ES04)
+- `404` like an unknown path in the control plane's deployment, and without `REGION_HOME_DATABASE` or `CONTROL_PLANE_PUBLIC_KEYS`
+- reads at most 1 MiB + 1 byte (`readLimited`), then `verifyEnvelope` with `expectTo: appRegion()` **and `expectFrom: CONTROL_PLANE_REGION`**; refused: `401 { code }` and `region.message_refused` (code and key id only)
+- a kind other than `tenant`, `members`, `sessions`, `revocations`, `removed`, `databases`, or a null `tenantId` with any but `databases`: `400`, nothing written
+- one call of `region.apply` with the envelope; `200 { result }` with `applied`, `stale` or `duplicate`; `unknown_tenant` and `version_ahead` are `409`, so the sender keeps the mark; the home database away is `503`
+- after an `applied` body of kind `tenant` or `removed` it drops this process's caches (`noteHostChange` for hosts, `noteBillingChange` of billing/grace.ts for the state of tenants; the runtime cache itself cannot be reached), so a closed tenant is refused at once in this process
+- a hook `onSetup(tenantId, setup)` for TS7ES06b, not used yet; the route names no feature key: say why in docs/DECISIONS.md, as the cron route's line does
+
+## Rules
+- The code wins over this brief in names and paths, the requirement stays; say each difference in the report. Track TS6B is not merged: use nothing of it. Existing code first (autobuild/RULES.md, builder rule 14).
+- New lines at the end of docs/DECISIONS.md start `- TS7ES05: ` (choices this brief left open); never open that file whole (`tail -n 20`). Shared documents and lists get added lines only.
+- A missing, empty or unfit variable never stops a hosted app from starting. Each new variable goes into .env.example with one sentence. No log line, error or answer holds a key, a token, a sealed value or a URL with a password. No hosted service is touched.
+- Tests run beside the whole suite: own tenants, own databases (`regionScratch`, `twoRegions`), moved clocks instead of sleeps, no file over 20 seconds unless this brief says so. Long output goes to `.tmp/`. Stop every server you start.
+- The report ends with `For docs:`, `For HUMAN_TODO:`, `For THREAT_MODEL:`, each filled or `none`.
+
+## Done when
+- `pnpm verify` exits 0: one full run by the builder, in the background with its output in `.tmp/ts7e-verify.log` and nothing beside it, and the report has a line that starts `Verify: exit 0`. A failing test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify once more; when another such test fails then, stop and report both
+- apply-route.test.ts: every refusal of design 5.5 case 1 (bad signature, unknown key, other recipient, **a valid envelope signed by another region's key**, old and future time, a valid envelope of kind `usage`, seen id, changed body, too large, no header) leaves all `region` tables equal, compared row by row; each kind applied; the EU answers `404`; two equal deliveries at once give one `applied` and one `duplicate`
+- the route limiter stands in front of it, tested with a client address in the header the host sets (a call without one is not counted): call 601 of a minute passes, call 6,001 is `429`; no refused call reaches the database (`recording.ts`)
+- packages/server/test/isolation/regions.test.ts passes with the route beside the cron in its fixed list (`DELIVERIES` wants `404` in the other region and an answer in the tenant's own; this route is `404` in the EU for everybody), and a case `regions: …`: the EU answers `404`, an envelope to another region is refused, and neither changes a row
+- a test sends with TS7ES04's sender to this route and finds the copies equal to the snapshot
+
+## Out of scope
+Provisioning (TS7ES06b), the control plane's own route (TS7ES09).
+
+## For the reviewer
+- You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:` command (the gate runs what it needs); instead `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+- Try to get anything written without the control plane's key, and to make the route do database work before the signature is checked. Is every code of `verifyEnvelope` mapped, and does a refusal tell an attacker nothing useful?

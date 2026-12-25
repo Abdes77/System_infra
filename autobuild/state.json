@@ -3,9 +3,109 @@
   "status": "running",
   "started_at": "2026-12-25T01:30:48Z",
   "runner": "016RdqYiKxpg1JxujGJq9GFo",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TS7ES01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e01376d6fb3eb43e3a29ffa1800a4220cbc4753d",
+    "issued": true,
+    "issued_at": "2026-12-25T01:30:54Z"
+  },
+  "steps": {
+    "TS7ES01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TS7ES02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES03c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES07c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES08c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7ES13": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TS7ES01",
     "TS7ES02a",

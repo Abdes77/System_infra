@@ -462,7 +462,8 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3)
-    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902).
+    // and the writers of the place catalogue (track TLFC, migrations 3900 and 3902). The functions
+    // of the marking triggers (track TS7E, migration 3120) are executable by no application role.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
@@ -474,6 +475,14 @@ describe('the client role’s function surface (CF-1)', () => {
       'finder_database_id',
       'finder_removal_add',
       'finder_removal_take_back',
+      'region_mark_billing_policy',
+      'region_mark_databases',
+      'region_mark_plans',
+      'region_mark_row',
+      'region_mark_session',
+      'region_mark_tenants',
+      'region_mark_trial_offers',
+      'region_mark_user',
       'signup_create_staff',
     ]);
   });

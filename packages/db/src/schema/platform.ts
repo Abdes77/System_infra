@@ -1118,3 +1118,90 @@ export const adsManagers = platformSchema.table(
     ),
   ],
 );
+
+/** What a mark is about (migration 3120); `databases` is about a region: its tenant is the nil uuid. */
+const REGION_KINDS = sql.raw(
+  "('tenant', 'members', 'sessions', 'revocations', 'removed', 'databases')",
+);
+
+/**
+ * What a regional deployment must be told (track TS7E, migration 3120). Written by the triggers
+ * `region_mark_*` only, in the transaction of the change. No application role holds anything on
+ * this table and the five below.
+ */
+export const regionMarks = platformSchema.table(
+  'region_marks',
+  {
+    id: bigint('id', { mode: 'number' }).generatedAlwaysAsIdentity().primaryKey(),
+    tenantId: uuid('tenant_id').notNull(),
+    region: text('region').notNull(),
+    kind: text('kind').notNull(),
+    markedAt: at('marked_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [check('region_marks_kind_check', sql`${t.kind} in ${REGION_KINDS}`)],
+);
+
+/** The marks folded together, one row per tenant, kind and region, until the region has them. */
+export const regionPending = platformSchema.table(
+  'region_pending',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    kind: text('kind').notNull(),
+    region: text('region').notNull(),
+    markedAt: at('marked_at').notNull().default(sql`clock_timestamp()`),
+    firstMarkedAt: at('first_marked_at').notNull(),
+    /** A row of the hourly round, not of a change. */
+    round: boolean('round').notNull().default(false),
+    attempts: integer('attempts').notNull().default(0),
+    nextAt: at('next_at').notNull().defaultNow(),
+    lastError: text('last_error'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.kind, t.region] }),
+    index('region_pending_next_idx').on(t.nextAt),
+    check('region_pending_kind_check', sql`${t.kind} in ${REGION_KINDS}`),
+  ],
+);
+
+/** The sessions that ended and whose region has not confirmed it yet. */
+export const regionRevocations = platformSchema.table(
+  'region_revocations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    sessionId: uuid('session_id').notNull(),
+    region: text('region').notNull(),
+    revokedAt: at('revoked_at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.sessionId] }),
+    index('region_revocations_region_idx').on(t.region, t.revokedAt),
+  ],
+);
+
+/** The time of the last report accepted from each region. */
+export const regionInbound = platformSchema.table('region_inbound', {
+  region: text('region').primaryKey(),
+  lastIssuedAt: at('last_issued_at').notNull(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
+
+/** A workspace whose tenant part its region still has to make. */
+export const regionSetups = platformSchema.table('region_setups', {
+  tenantId: uuid('tenant_id').primaryKey(),
+  region: text('region').notNull(),
+  setup: jsonb('setup').notNull(),
+  requestedAt: at('requested_at').notNull().defaultNow(),
+  doneAt: at('done_at'),
+});
+
+/** The last total a region reported of a metric that adds up. */
+export const regionUsageSeen = platformSchema.table(
+  'region_usage_seen',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    day: date('day').notNull(),
+    metric: text('metric').notNull(),
+    value: bigint('value', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.day, t.metric] })],
+);

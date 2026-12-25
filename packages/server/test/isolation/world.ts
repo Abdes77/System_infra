@@ -2426,6 +2426,21 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
     ],
+    // What a region must be told (migration 3120): nobody else's request leaves a mark for B.
+    'platform.region_marks': ['x::text', 'platform.region_marks x where x.tenant_id = $1::uuid'],
+    'platform.region_pending': [
+      'x::text',
+      'platform.region_pending x where x.tenant_id = $1::uuid',
+    ],
+    'platform.region_revocations': [
+      'x::text',
+      'platform.region_revocations x where x.tenant_id = $1::uuid',
+    ],
+    'platform.region_setups': ['x::text', 'platform.region_setups x where x.tenant_id = $1::uuid'],
+    'platform.region_usage_seen': [
+      'x::text',
+      'platform.region_usage_seen x where x.tenant_id = $1::uuid',
+    ],
   };
   // One statement for all entries, the ids in its text.
   const entries = Object.entries(platform);
