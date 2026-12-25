@@ -1,6 +1,6 @@
 # TUI06: hand-over (delete this folder at the last merge of main)
 
-**Chain E holds the track since 25 December 2026** (orders 808 and 840), on `claude/final-build-tui06-e`; push nowhere else. The whole list below is run and green on the tree with main 8a8fd3a7b (`RESULTS.md`). What is left: the review of TUI06S07 on the strongest model (`autobuild/FABLE_OWED.md`), "ready" to the chain session, and one last merge of main when the chain session says "at the head" (`autobuild/COORDINATION.md`, section 3). `frozen.mjs --reviewed` needs the whole git history: `git fetch --unshallow` in a fresh container.
+**Chain E holds the track since 25 December 2026** (orders 808 and 840), on `claude/final-build-tui06-e`; push nowhere else. The whole list below is run and green on the tree with main 8a8fd3a7b (`RESULTS.md`). The owed review of TUI06S07 is done: SOUND. READY was said to the chain session on 25 December. What is left: one last merge of main when the chain session says "at the head" (`autobuild/COORDINATION.md`, section 3). `frozen.mjs --reviewed` needs the whole git history: `git fetch --unshallow` in a fresh container.
 
 Written 25 December 2026, 07:45 UTC. Branch `claude/final-build-tui06`, merge head `4221a9a81` (parents: the track, main `8a8fd3a7b`; merge base `f4948a84c`). Later commits: `git log`.
 
@@ -37,6 +37,6 @@ Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm d
 
 ## Then
 
-Ready on the branch, no pull request: say READY on the board, chain c, and a keeper brings it through the lane. `Deploy: nothing` (no migration, no variable, no new feature key). `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TUI06'` prints nothing.
+Chain E's session opens the pull request and brings it through the lane; nothing is said on the board as chain c. `Deploy: nothing` (no migration, no variable, no new feature key). `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive' ':!autobuild/specs/TUI06'` prints nothing.
 
-Say with it: the three settings pages open by address only until `registerShellEntries` is in main (the entries: `autobuild/archive/TUI06/reports/TUI06S15b.md`); connecting an outside account was tried against a stand-in only; the findings TUI06-close-1 to 11 in `autobuild/FINDINGS.md`.
+Say with it: the three settings pages open by address only until `registerShellEntries` is in main (the entries: `autobuild/archive/TUI06/reports/TUI06S15b.md`); connecting an outside account was tried against a stand-in only; the findings TUI06-close-1 to 14 in `autobuild/FINDINGS.md`.
