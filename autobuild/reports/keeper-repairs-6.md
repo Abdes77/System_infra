@@ -50,9 +50,8 @@ the test).
 | KINB9, 200 conversations, target p95 8,000 ms | 7,583 and 7,543 ms | 7,442, 7,479 and 7,402 ms, with a month's quota in force, so the reading is in the time |
 | K2 `--gate` | 23,830 of 23,830, 115 s | 23,830 of 23,830, 125 s |
 
-One more KINB9 run after the change was red before it printed its p95. The command kept no error
-text, so the case is not known; it is not claimed to be the known fault of `kpi.test.ts` lines 166
-and 215 until seen again. K2's limit is 100 s: missed on time before and after (order 327).
+One more KINB9 run after the change was red before it printed its p95; the command kept no error
+text. Section 5 has the later runs with their full log. K2's limit is 100 s: missed on time before and after (order 327).
 
 ## 4. The independent review and what came of it
 
@@ -85,4 +84,13 @@ call): stand, SL2 as KR6-F4. The second round of neighbours had ended green afte
   missing, 0 double), two red at line 170 (166 on main): 0 and 7 of 10 first runs of `inbox.reply`
   came back from the harness. That is before a model or the quota is asked.
 
-Next: main's own code under the same runs, to see whether the fault is there as often.
+- The same on main's own code (`b069e2035`), six runs alone: five green (p95 7,050 to 7,679 ms), one
+  red at the same check (4 of 10). A copy of the test with a dump, on the branch: seven of eight
+  green, p95 6,903 to 7,253 ms; the red batch ran 450 jobs instead of 454, the four replies never
+  came out of the queue. The branch changes nothing in `packages/jobs` or `packages/db`. The branch was red more
+  often in its first three runs (2 of 3) than main (1 of 6); the runs are too few to compare rates.
+  KR6-F5, with what is not known.
+
+Not run: browser suites (no screen changed), anything against a live model or the deployed service.
+
+Done. Waiting for "at the head, merge main".
