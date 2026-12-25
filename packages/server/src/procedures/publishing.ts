@@ -45,6 +45,7 @@ import {
   heldBy,
   hiddenFromSome,
   templatesOf,
+  worksIn,
 } from './formula-publish.ts';
 
 /** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
@@ -65,6 +66,10 @@ function managersOf(effective: EffectiveConfig): string[] {
     .map((o) => o.id)
     .sort();
 }
+
+/** The ids of the live roles members can hold. */
+const memberRolesOf = (side: EffectiveConfig): string[] =>
+  side.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : []));
 
 /** The members of a configuration that say what a field is and who sees it. */
 const fieldsAndRoles = (side: EffectiveConfig): string =>
@@ -116,13 +121,12 @@ async function hiddenFieldIssues(
     if (version === undefined) {
       const effective = effectiveConfig(stack);
       const schema = toSchemaView(effective);
-      const roles = effective.objects.filter((o) => o.kind === 'role' && isMemberRole(o.body));
       version = {
         held: heldBy(schema, [rightsIn(effective), rights.was]),
         guards: hiddenFromSome(
           schema,
           prev,
-          roles.map((o) => rightsOf(effective, [o.id])),
+          memberRolesOf(effective).map((id) => rightsOf(effective, [id])),
         ),
       };
       versions.set(stack, version);
@@ -160,6 +164,7 @@ async function hiddenFieldIssues(
     prev,
     next,
     policy: rights.was(prev),
+    ...(rights.now === undefined ? {} : { after: rights.now(next) }),
     earlier,
     below: () => ({
       prev: templatesOf(input.stacks.before),
@@ -169,16 +174,17 @@ async function hiddenFieldIssues(
   let filled = fieldsFilled(filling);
   if (filled.length > 0 && userId !== null) {
     // A type somebody made and gave to no role yet is hidden from its maker too: judged once more
-    // with the types that hold nothing of anybody else.
+    // with the types that hold nothing of anybody else, and will not while no role works with them.
     const at = new Set(filled.map((i) => i.path));
     const asked = next.types
       .filter((t) => t.fields.some((f) => at.has(`objects.${f.id}`)))
-      .map((t) => t.id);
+      .map((t) => t.id)
+      .filter((id) => !memberRolesOf(now).some((r) => worksIn(rightsOf(now, [r])(next), id)));
     const others = await input.inTransaction((tx) => typesWrittenByOthers(tx, asked, userId));
     const ownTypeIds = new Set(asked.filter((id) => !others.includes(id)));
     if (ownTypeIds.size > 0) filled = fieldsFilled({ ...filling, ownTypeIds });
   }
-  const said = new Set(opened.map((i) => i.path));
+  const said = new Set([...input.refused, ...opened.map((i) => i.path)]);
   return [...opened, ...filled.filter((i) => !said.has(i.path))];
 }
 
