@@ -32,4 +32,22 @@ None of the 25 points. Of the second reader's 70 proposals these were not taken 
 - **The stand-in and the suite are two steps** (5): S07a on Sonnet; S07b on Opus, high, by an agent that writes from the design and not from the stand-in's code, because its cases interpret the design and bind TIP2, TIP3 and TIP7.
 - **Full verify** (1, 6): every builder runs it once and reports `Verify: exit 0` (COORDINATION section 7); no gate repeats it, S08 included, because it needs longer than the limit of 1,000 s. Reviewers do not repeat it or the browser suites; `pnpm test:e2e` runs once, in the gate of S08.
 
+## Last round: whole lives of a unit
+
+Ten faults were found by walking lives of a unit through the briefs; all ten were right and are in S02, S04, S07a, S07b and S08. No signature, no exported name and nothing in S01 changed. Three things were added while they were applied:
+
+- `closeSalePeriod` with `internal` also finds the period when the unit has gone on to the sister entity already; else it would have made a second sale on the sister's holding.
+- `changeUnitHolder` to `null` is no order called off in the state `delivered` either (D19: on its way means not delivered).
+- A period that began after the `onDate` of its sale begins on that day, so that it never ends before it begins.
+
+Walked again with the amended text, each with one answer:
+
+| Life | End |
+| --- | --- |
+| Sold to a sister entity, undone | the state is `received`, held by the sister; `receiveUnit` with `undoesSale` is `internal_sale`, `back` is `not_allowed`: it is given back by a sale the other way |
+| Delivered, undone before the holder was changed | `return`, `received`; our holding never ended; `received_on` is the new day, one event; no sale on the unit |
+| Bought back, then the first sale undone | `sale_not_last`, whether it had left the house or not; nothing changes |
+| Ordered again, called off | `archived`. The customer who had it holds it again and the fields follow our holding before; with costs ours stays, ended, and the fields follow it; with nobody before ours ends and `days_held` is 0 |
+| Consigned, bought while for sale, sold, undone | the period of the consigned holding ended `other`, the sale is on the own one. `back` while `sold`: `for_sale` with a new period; after the holder changed `undoesSale`: `return`, `received`; costs and margin on the own holding |
+
 Left on purpose: no step of kind `harden` (a pure package without data, sign-in or permissions). S05 has no step any more: readings are in S03.
