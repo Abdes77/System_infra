@@ -129,10 +129,13 @@ describe('personal tables check: names', () => {
 
   it('personal tables: the files that may name a table, by their full path', () => {
     const q = "export const q = 'select 1 from tenant.personal_users', t = personalUsers;\n";
+    // The lists and definitions name a table and hold no statement on one (TUP5S09: the case
+    // "a file that may name the tables holds no statement that goes by nobody" shows it red).
+    const n = "export const n = ['personal_users', 'tenant.personal_users'], t = personalUsers;\n";
     each({
-      'packages/db/src/tenant-tables.ts': q,
-      'packages/db/src/schema/tenant.ts': q,
-      'packages/db/src/copy/policies.ts': q,
+      'packages/db/src/tenant-tables.ts': n,
+      'packages/db/src/schema/tenant.ts': n,
+      'packages/db/src/copy/policies.ts': n,
       'packages/db/migrations/tenant/1.sql': 'create table tenant.personal_pages (id text);\n',
       'tools/kpi/personal/read.ts': q,
       'tools/checks/fixtures/x/a.ts': q,
@@ -266,6 +269,66 @@ describe('personal tables check: statements of the personal folders', () => {
           'await tx.query(`select 1 from tenant.personal_users where ${own.text}`);',
       ) + own("let own = 'y';\nown = 'z';\nreturn own;").replace('f(', 'g('),
     );
+    passes();
+  });
+
+  it('personal tables: the condition and the columns are those of the table the statement names', () => {
+    const cases = each({
+      // The shares have a column `user_id` too: the person a page is shown to.
+      [`${FOLDER}/a.ts`]: own(
+        "const mine = ownRows('personal_users', who);\n  await tx.query(`delete from tenant.personal_page_shares where ${mine.text}`, [...mine.params]);",
+      ),
+      [`${FOLDER}/b.ts`]: own(
+        "await tx.query(`select 1 from tenant.personal_values where ${ownRows('personal_fields', who).text}`, []);",
+      ),
+      [`${FOLDER}/c.ts`]: own(
+        "const { columns, values } = ownColumns('personal_pages', who);\n  await tx.query(`insert into tenant.personal_layouts (${columns}) values (${values})`, []);",
+      ),
+    });
+    expect(files()).toEqual(cases);
+    expect(run().stderr).toMatch(
+      /a statement on personal_page_shares with the rows of personal_users/,
+    );
+    rmSync(root, { recursive: true, force: true });
+    each({
+      // One of two tables is enough for the check; the other is the reviewer's.
+      [`${FOLDER}/a.ts`]: own(
+        "const mine = ownRows('personal_values', who, 'v');\n  await tx.query(`select 1 from tenant.personal_values v join tenant.personal_fields f on f.id = v.field_id where ${mine.text}`, [...mine.params]);",
+      ),
+      // In another case, as SQL reads a name.
+      [`${FOLDER}/b.ts`]: own(
+        "await tx.query(`select 1 from tenant.PERSONAL_USERS where ${ownRows('personal_users', who).text}`, []);",
+      ),
+      // A table that is no plain text cannot be judged.
+      [`${FOLDER}/c.ts`]: own(
+        'await tx.query(`select 1 from tenant.personal_users where ${ownRows(other, who).text}`, []);',
+      ),
+    });
+    passes();
+  });
+
+  it('personal tables: a file that may name the tables holds no statement that goes by nobody', () => {
+    const map =
+      'const OWNER_COLUMN = Object.freeze({\n' +
+      TABLES.map(([sql]) => `  ${sql}: 'user_id',`).join('\n') +
+      '\n});\n';
+    const cases = each({
+      'packages/db/src/personal.ts': `${map}export const all = (tx: any) =>\n  tx.query('select user_id from tenant.personal_users where tenant_id = $1', [tx.tenantId]);\n`,
+      'packages/db/src/tenant-tables.ts':
+        'export const count = (tx: any) => tx.query(`select count(*) from personal_values`);\n',
+      'packages/db/src/schema/tenant.ts':
+        "export const sql = 'delete from tenant.personal_pages';\n",
+    });
+    expect(files()).toEqual(cases);
+    rmSync(root, { recursive: true, force: true });
+    each({
+      // The bare name, with and without the schema, and a statement bound to its user.
+      'packages/db/src/personal.ts': `${map}export type T = 'personal_users' | 'personal_values';\nexport async function mark(tx: any, who: any) {\n  const own = ownColumns('personal_users', who);\n  await tx.query(\`insert into tenant.personal_users (\${own.columns}) values (\${own.values})\`, [...own.params]);\n}\n`,
+      'packages/db/src/tenant-tables.ts':
+        "export const UNEXPORTED = ['personal_users', 'tenant.personal_users'];\n",
+      'packages/db/src/schema/tenant.ts':
+        "export const personalUsers = pgTable('personal_users', {});\n",
+    });
     passes();
   });
 
@@ -410,6 +473,16 @@ describe('personal tables check: webhooks and access code', () => {
       'totals',
       'webhooks',
       'workflows',
+      // Since TUP5S09: the other folders that decide what a caller gets or copy record data.
+      'comments',
+      'datasources',
+      'device',
+      'import-schedules',
+      'knowledge',
+      'offline',
+      'portal',
+      'shell',
+      'voice',
     ]) {
       cases[`packages/server/src/${folder}/a.ts`] = server;
     }
@@ -503,13 +576,22 @@ describe('personal tables check: its own lists', () => {
       ...[
         'ai',
         'assistant',
+        'comments',
+        'datasources',
+        'device',
         'experiments',
         'feed',
+        'import-schedules',
         'imports',
         'jobs',
+        'knowledge',
+        'offline',
+        'portal',
         'print',
         'reports',
+        'shell',
         'totals',
+        'voice',
         'webhooks',
         'workflows',
       ].map((n) => `packages/server/src/${n}`),
@@ -532,10 +614,13 @@ describe('personal tables check: its own lists', () => {
   it('personal tables: each fixture fails with its expected text and no other', () => {
     const cases = readdirSync(fixtures).sort();
     expect(cases).toEqual([
+      'access-folder',
       'access-import',
       'drizzle-name',
       'list-differs',
       'maker-import',
+      'naming-statement',
+      'other-table',
       'personal-user-import',
       'sql-file',
       'sql-name',

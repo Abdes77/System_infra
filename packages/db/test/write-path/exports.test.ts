@@ -95,6 +95,9 @@ const ENTRY_FUNCTIONS = [
   'fieldColumn',
   'generatedTableName',
   'getTenantDb',
+  // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
+  // members made for themselves; it reaches no database.
+  'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   'hostChanges',

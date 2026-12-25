@@ -108,6 +108,7 @@ export {
   type DatedPartsWarning,
   datedPartsReport,
   decodeAuditCursor,
+  hiddenFromTenant,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,

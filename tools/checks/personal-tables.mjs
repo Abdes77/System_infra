@@ -4,7 +4,11 @@
 //    template or `.sql` file, or by its Drizzle export name in code;
 // 2. a statement on a personal table inside `packages/{server,records}/src/personal/` takes
 //    neither its condition nor its columns from `ownRows` or `ownColumns` (makers.ts and
-//    person.ts aside, which hold the statements that go by no one user);
+//    person.ts aside, which hold the statements that go by no one user), or takes them for a
+//    table the statement does not name (`ownRows('personal_users', …)` on the shares would go by
+//    the person a page is shown to); the same holds for a text that is more than a table's bare
+//    name in one of the files that may name the tables (packages/db/src/personal.ts, the table
+//    lists): they are no place for a statement that goes by nobody (TUP5S09);
 // 3. `personalUser` is used outside makers.ts, @erp/db and tests, or a maker of makers.ts outside
 //    the one file its map names, or makers.ts exports a function no list names;
 // 4. a file that calls `defineWebhookEvent` holds a topic `personal.` or takes a name of personal
@@ -18,11 +22,16 @@
 // - a table name, a topic, a module path or an export name put together from pieces, written with
 //   escapes or taken from a constant of another file, and a member read by a computed name
 //   (`db[name]`);
-// - a wrong user given to `ownRows`, a function of the same name that is not the one of @erp/db,
+// - a wrong user given to `ownRows`, a table asked of it that is no plain text (a variable), a
+//   function of the same name that is not the one of @erp/db,
 //   a parameter that has the name of a condition outside it, a condition changed afterwards
 //   (`own.text = …`, `where += …`), and one that is there but does not bind the statement (in one
 //   branch, after `or`, or for one of two joined tables);
-// - SQL that the database runs by itself (a function or view of a migration);
+// - SQL that the database runs by itself (a function or view of a migration), and a statement
+//   on every table of a list (`TENANT_TABLES`, the catalog): the export, the restore, the move and
+//   the deletion of a tenant read and write the personal tables without naming one;
+// - a Drizzle statement in the file that defines the tables, and anything in `tools/kpi/personal/`
+//   and the migrations, which may name them freely;
 // - personal code reached through a file in between, which is neither access code nor personal;
 // - a maker that the one file allowed to import it passes on under another name, and
 //   `personalUser` when @erp/db itself does so;
@@ -91,16 +100,27 @@ const ACCESS_CODE = [
   'packages/config/src/resolve.ts',
   'packages/records/src/store/',
   'packages/server/src/context.ts',
+  // Every folder that decides what a caller gets, or copies record data to another place. The last
+  // nine since TUP5S09: none of them imported personal code, and none has a reason to.
   ...[
     'ai',
     'assistant',
+    'comments',
+    'datasources',
+    'device',
     'experiments',
     'feed',
+    'import-schedules',
     'imports',
     'jobs',
+    'knowledge',
+    'offline',
+    'portal',
     'print',
     'reports',
+    'shell',
     'totals',
+    'voice',
     'webhooks',
     'workflows',
   ].map((name) => `packages/server/src/${name}/`),
@@ -351,6 +371,13 @@ function blocksOf(tokens) {
 
 const OWN_MAKERS = new Set(['ownRows', 'ownColumns']);
 const callsOwn = (tokens, i) => OWN_MAKERS.has(tokens[i]?.v) && tokens[i + 1]?.v === '(';
+/** The table the call of the two at `i` asks for, in lower case; null when it is no plain text. */
+const askedTable = (tokens, i) => {
+  const arg = tokens[i + 2];
+  return arg?.t === 'str' && !arg.holes?.length ? arg.v.trim().toLowerCase() : null;
+};
+/** A text that is a table's name and nothing more, with or without the schema. */
+const BARE_NAME = new RegExp(`^\\s*(tenant\\.)?(${SQL_TABLES.join('|')})\\s*$`, 'i');
 
 const DECLARES = new Set(['const', 'let', 'var']);
 
@@ -368,6 +395,7 @@ function assignments(tokens) {
     }
     if (token.v !== '=' || token.t !== 'punct') continue;
     const own = callsOwn(tokens, i + 1);
+    const table = own ? askedTable(tokens, i + 1) : null;
     let j = i - 1;
     if (tokens[j]?.v === '}') {
       // `const { text, columns: c } = ownRows(…)`: the names that are bound, the parameters aside.
@@ -378,9 +406,9 @@ function assignments(tokens) {
         names.push({ name: tokens[j].v, own: own && key !== 'params' });
       }
       const declared = DECLARES.has(tokens[j - 1]?.v);
-      out.push(...names.map((n) => ({ ...n, i, declared })));
+      out.push(...names.map((n) => ({ ...n, i, declared, table })));
     } else if (tokens[j]?.t === 'id' && tokens[j - 1]?.v !== '.') {
-      out.push({ name: tokens[j].v, i, own, declared: DECLARES.has(tokens[j - 1]?.v) });
+      out.push({ name: tokens[j].v, i, own, declared: DECLARES.has(tokens[j - 1]?.v), table });
     }
   }
   return out;
@@ -389,10 +417,15 @@ function assignments(tokens) {
 /**
  * Whether a hole of the template at `at` takes the call of `ownRows` or `ownColumns`, or a name
  * whose last assignment that can be seen there, inside a function, is from one of them and which
- * nothing in that function sets to something else afterwards, be it in one branch.
+ * nothing in that function sets to something else afterwards, be it in one branch. `yes` only when
+ * the table that was asked for is one the template names (or cannot be read: a variable); `other`
+ * names a table that was asked for and is not in the statement.
  */
 function takesOwn(tokens, at, blocks, assigned) {
   const template = tokens[at];
+  const named = new Set(
+    [...template.v.replace(/\\./gs, ' ').matchAll(SQL_NAME)].map((m) => m[1].toLowerCase()),
+  );
   const visible = (a) => a.i < at && blocks[a.i].every((b) => blocks[at].includes(b));
   const spoils = (a, last) =>
     a.name === last.name &&
@@ -400,18 +433,28 @@ function takesOwn(tokens, at, blocks, assigned) {
     !a.declared &&
     a.i > last.i &&
     blocks[last.i].every((b) => blocks[a.i].includes(b));
-  return (template.holes ?? []).some(([from, to]) => {
+  let other = null;
+  const fits = (table) => {
+    if (table === null || named.has(table)) return true;
+    other ??= table;
+    return false;
+  };
+  const yes = (template.holes ?? []).some(([from, to]) => {
     for (let i = from; i < to; i++) {
-      if (callsOwn(tokens, i)) return true;
+      if (callsOwn(tokens, i)) {
+        if (fits(askedTable(tokens, i))) return true;
+        continue;
+      }
       if (tokens[i].t !== 'id' || tokens[i - 1]?.v === '.') continue;
       // The parameters are no condition and no columns.
       if (tokens[i + 1]?.v === '.' && tokens[i + 2]?.v === 'params') continue;
       const last = assigned.findLast((a) => a.name === tokens[i].v && visible(a));
       if (!last?.own || blocks[last.i].length === 0) continue;
-      if (!assigned.some((a) => spoils(a, last))) return true;
+      if (!assigned.some((a) => spoils(a, last)) && fits(last.table)) return true;
     }
     return false;
   });
+  return { yes, other };
 }
 
 // ---------- the rules ----------
@@ -529,8 +572,21 @@ function checkCode(rel, text, exported, add) {
   const mayName =
     NAMING_FILES.includes(rel) || NAMING_FOLDERS.some((f) => rel.startsWith(f)) || inFolder;
   const statements = inFolder && !STATEMENT_EXEMPT.includes(rel);
-  const blocks = statements ? blocksOf(tokens) : [];
-  const assigned = statements ? assignments(tokens) : [];
+  // A file that may name the tables is no place for a statement that goes by nobody.
+  const namesOnly = NAMING_FILES.includes(rel);
+  const blocks = statements || namesOnly ? blocksOf(tokens) : [];
+  const assigned = statements || namesOnly ? assignments(tokens) : [];
+  /** The failure of a statement at `i` that is not bound to its user, if it is one. */
+  const judgeStatement = (i, token, name) => {
+    const { yes, other } = takesOwn(tokens, i, blocks, assigned);
+    if (yes) return;
+    add(
+      token.at,
+      other === null
+        ? `a statement on ${name} without ownRows or ownColumns (in a hole of the template, or a name assigned from one in the same function)`
+        : `a statement on ${name} with the rows of ${other}: ownRows and ownColumns are asked for the table the statement names`,
+    );
+  };
 
   for (const [i, token] of tokens.entries()) {
     // A Drizzle name stands in code, or as a computed member.
@@ -552,11 +608,10 @@ function checkCode(rel, text, exported, add) {
         token.at,
         `uses ${name}: a statement here is SQL text with its rows from ownRows or ownColumns`,
       );
-    } else if (statements && !takesOwn(tokens, i, blocks, assigned)) {
-      add(
-        token.at,
-        `a statement on ${name} without ownRows or ownColumns (in a hole of the template, or a name assigned from one in the same function)`,
-      );
+    } else if (statements) {
+      judgeStatement(i, token, name);
+    } else if (namesOnly && !drizzle && !BARE_NAME.test(token.v)) {
+      judgeStatement(i, token, name);
     }
   }
 

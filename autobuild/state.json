@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "016RdqYiYTuMBQvD7vyTe5LA",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP5S09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "045be12e16bc5205182b8668112d1fe0202a636a",
+    "issued": false,
+    "issued_at": "2026-12-25T20:37:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -91,7 +100,7 @@
     },
     "TUP5S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUP5S09a": {
       "status": "todo",
@@ -138,5 +147,5 @@
   "watchdog": "trig_0199jgLXJqXHoMbtQaapZVNi",
   "runner_started_at": "2026-12-24T08:20:25Z",
   "taken_over_at": "2026-12-25T15:27:16Z",
-  "reason": "merge of main (67c333883b, 44bf6a0d12) between S10a and S09"
+  "reason": "account at its weekly limit until 31 December 13:00 UTC; no new agent"
 }

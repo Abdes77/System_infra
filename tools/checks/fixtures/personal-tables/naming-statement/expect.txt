@@ -1,0 +1,1 @@
+packages/db/src/tenant-tables.ts:6: a statement on personal_users without ownRows or ownColumns

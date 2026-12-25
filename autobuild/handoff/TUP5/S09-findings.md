@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:29 UTC. Twenty-first copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 23:06 UTC. Twenty-second and last copy. **The full verify ended at 23:04: `exit 0 in 5935 s, tree 6ef08f76a8a0d5c6`; nothing of the source changed since it started at 21:25. The report autobuild/reports/TUP5S09.md is written right after this copy; it is the result, this file is its history.** No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);

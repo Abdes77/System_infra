@@ -44,6 +44,10 @@
 // person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
 // out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
 // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+// Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
+// to the customer, whose admin does not get these rows in the log either. Left out are the audit
+// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
+// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
 //
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -55,6 +59,7 @@
 import {
   authDb,
   getTenantDb,
+  hiddenFromTenant,
   type TenantDb,
   type TenantReadTx,
   TRANSIENT_TABLES,
@@ -231,12 +236,21 @@ const ABOUT_RECORDING = {
   audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
   event: `topic like 'voice.recording%'`,
 };
+/**
+ * The rows about what a member made of the app for themselves, in the tables that hold other rows
+ * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
+ * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
+ */
+const ABOUT_PERSONAL = {
+  audit: hiddenFromTenant('t'),
+  event: `t.topic like 'personal.%'`,
+};
 const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
   ['file_objects', ABOUT_RECORDING.file],
-  ['audit_log', ABOUT_RECORDING.audit],
-  ['audit_log_v2', ABOUT_RECORDING.audit],
-  ['outbox', ABOUT_RECORDING.event],
-  ['outbox_v2', ABOUT_RECORDING.event],
+  ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+  ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+  ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
 ]);
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
