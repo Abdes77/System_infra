@@ -1,0 +1,67 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/cookbook",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The ad still says `ENABLED`, its ad group is removed: `removed` (correction C4). That removed objects come back follows from Google's samples, not from a sentence (research, OP7).",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "id": "222~444",
+    "parentId": "222"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00057"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH",
+          "status": "ENABLED"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222",
+          "status": "REMOVED"
+        },
+        "adGroupAd": {
+          "resourceName": "customers/1234567890/adGroupAds/222~444",
+          "status": "ENABLED",
+          "ad": {
+            "resourceName": "customers/1234567890/ads/444",
+            "id": "444",
+            "finalUrls": ["https://example.com/offer"],
+            "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+          },
+          "policySummary": {
+            "approvalStatus": "APPROVED",
+            "reviewStatus": "REVIEWED"
+          }
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroupAd.ad.id,adGroupAd.ad.name,adGroupAd.status,adGroupAd.ad.finalUrls,adGroupAd.ad.finalUrlSuffix,adGroupAd.policySummary.approvalStatus,adGroupAd.policySummary.reviewStatus,adGroupAd.policySummary.policyTopicEntries,adGroup.status,campaign.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "kind": "ad",
+      "id": "222~444",
+      "parentId": "222",
+      "name": "",
+      "status": "removed",
+      "review": "approved",
+      "reviewReasons": [],
+      "dailyMinor": null,
+      "lifetimeMinor": null,
+      "sharedBudgetId": null,
+      "endDay": null,
+      "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=abcdefgh2345"
+    }
+  }
+}

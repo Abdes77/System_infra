@@ -1,0 +1,30 @@
+{
+  "operation": "pollReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/reportrequeststatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No page shows an empty text; msads 13.0.31 treats it like null (bingads/v13/reporting/reporting_operation.py).",
+  "input": {
+    "reportId": "30000000000000901"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ReportRequestStatus": {
+        "Status": "Success",
+        "ReportDownloadUrl": ""
+      }
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "state": "done",
+      "downloadUrl": null
+    }
+  }
+}

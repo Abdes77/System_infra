@@ -89,9 +89,13 @@ export function tableOf(type: RecordTypeDef): string {
   return `tenant."${type.table}"`;
 }
 
-/** A `timestamptz` as the stored date-time form of §2.1: UTC, milliseconds, `Z`. */
-const utcText = (sql: string) =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/**
+ * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
+ * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
+ * with the column again (the cursor of `list`, `cursor.ts`).
+ */
+export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
+  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
 
 /** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
 function storedJson(f: FieldSql): string {
