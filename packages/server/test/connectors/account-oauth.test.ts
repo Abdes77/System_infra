@@ -1943,12 +1943,18 @@ describe('a client of the connection', () => {
       ...(raw === undefined ? {} : { raw }),
     });
     const bearer = { authorization: 'Bearer {{secret:oauthAccessToken}}' };
+    const echoed = operation('echo', '/echo', () => bearer);
     return defineConnector({
       ...base,
       operations: [
         operation('me', '/api/me', () => bearer),
         operation('place', '/echo', (input) => ({ ...bearer, 'x-place': String(input.text) })),
-        operation('echo', '/echo', () => bearer),
+        echoed,
+        {
+          ...echoed,
+          key: 'moved',
+          build: (conn, input) => ({ ...echoed.build(conn, input), policy: { maxRedirects: 1 } }),
+        },
         operation('bytes', '/echo', () => bearer, true),
       ],
       deriveSecrets: (values) => {
@@ -2731,6 +2737,43 @@ describe('a client of the connection', () => {
     expect(await leaksOf(values, { ...answers, output, readers })).toEqual([]);
   }, 60_000);
 
+  it('K08: a second try that the vendor redirects to an address with the first token in it: the record shows neither token', async () => {
+    for (const [n, shape] of SHAPES.entries()) {
+      for (const [host, answered] of [
+        [shape.api, { code: 'http_404', status: 404 }],
+        ['elsewhere.example.test', { code: 'host_not_allowed' }],
+      ] as const) {
+        const at = `${n} ${host}`;
+        const id = await makeOwn(shape, secretsOf(newClient()));
+        expect(await refresh(id)).toEqual({ ok: true, refreshed: true });
+        const values: Record<string, string> = {};
+        let tries = 0;
+        echo = async () => {
+          tries += 1;
+          if (tries === 1) {
+            const [old, next] = await refreshedMeanwhile(id, shape.def);
+            Object.assign(values, { old, next });
+            return { status: 401, body: '{}' };
+          }
+          const location = `https://${host}/moved/${values.old}/${values.next}`;
+          return { status: 302, headers: { location }, body: '' };
+        };
+        const answer = await callOp(id, 'moved');
+        expect(answer, at).toMatchObject({ ok: false, ...answered });
+        expect(tries, at).toBe(2);
+        const records = await ws.asMigrator(
+          `select host, path from tenant.connector_calls
+            where tenant_id = $1::uuid and connection_id = $2::uuid`,
+          [ws.tenantId, id],
+        );
+        // The gate puts the name for the token it filled in; the first one is ours to clean.
+        const path = '/moved/[secret]/{{secret:oauthAccessToken}}';
+        expect(records, at).toEqual([{ host, path }]);
+        expect(await leaksOf(values, { answer }), at).toEqual([]);
+      }
+    }
+  }, 60_000);
+
   it('O07: a read answered 401 goes out no second time when its row was changed meanwhile, in the database only or by an update', async () => {
     const otherFixed = withCode({ fixed: [FIRST] });
     const moves: [Account, Account][] = [
@@ -3131,6 +3174,22 @@ describe('a client of the connection', () => {
       }
     });
     expect(await leaksOf(values, { answers, output })).toEqual([]);
+  });
+
+  it('K13: the code of a sign-in that comes back in a scope is neither stored nor shown', async () => {
+    vendor.stubClient(K13_ENV.clientIdEnv, K13_ENV.clientSecretEnv);
+    const code = 'a/code+that-comes-back-13';
+    for (const encode of [(v: string) => v, percent, lowerHex, form]) {
+      const id = await ws.create({ connector: signInDef.key, settings: { region: 'eu' } });
+      const { state } = await ws.startSignIn(id);
+      const scope = `read ${encode(code)} x-${encode(code)}`;
+      tokenReply = () => ({
+        status: 200,
+        body: { access_token: 'at-13-code', expires_in: 30, scope },
+      });
+      expect(await ws.finishSignIn(state, code)).toBe('ok');
+      expect(await scopesOf(id)).toEqual(['read']);
+    }
   });
 
   it('K13: a client secret or a client id that comes back as error is hidden from the row, the audit, the notice and the answer', async () => {
