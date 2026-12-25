@@ -73,4 +73,9 @@ of just under 5 s leaves the AI search little time) and SL3 (a reading slower th
 call): stand, SL2 as KR6-F4. The second round of neighbours had ended green after all: 355 files,
 7,886 tests.
 
-Next: `pnpm verify`, K1 with fresh databases, KINB9 once more with its full log.
+## 5. Checks on the head
+
+- `pnpm verify` at `69a9ef007`, alone on the machine, first run: exit 0; 2,367 files and 96,820 tests
+  passed, 34 files and 63 tests skipped, 3,143 s.
+
+Next: K1 with fresh databases, KINB9 once more with its full log, the two gates on the head.
