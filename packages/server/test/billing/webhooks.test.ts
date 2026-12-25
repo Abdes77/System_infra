@@ -1029,12 +1029,13 @@ describe('an event whose work failed or is still running', () => {
 
     // The look after the write gets no answer: the clock is put back, and the repeat judges anew.
     const two = await paidDebt();
+    // One look asks for the open invoices once, and for the written-off ones beside them.
     let lists = 0;
     const invoices = new Proxy(rig.stripe.invoices, {
       get: (t, k) =>
         k === 'list'
           ? async (...args: Parameters<typeof t.list>) => {
-              lists += 1;
+              if (args[0]?.status === 'open') lists += 1;
               if (lists === 2) throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
               return t.list(...args);
             }
