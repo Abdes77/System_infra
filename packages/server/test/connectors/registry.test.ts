@@ -1,5 +1,5 @@
 // The registry: the built-in connectors (http, slack, since TINB2S03 whatsapp_cloud and
-// meta_messaging, and the advertising ones), what defineConnector refuses at load, hostOf,
+// meta_messaging, the advertising ones and those of posting), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
@@ -21,6 +21,8 @@ import * as published from '../../src/connectors/types/index.ts';
 
 /** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
 const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];
+/** The connectors of posting (design part 58, 7.3): a sign-in and no operation. */
+const SOCIAL = ['meta_social', 'linkedin_social', 'google_business'];
 /** The built-in connectors, in registration order. */
 const KEYS = [
   // one key per line: a track adds its own
@@ -33,6 +35,7 @@ const KEYS = [
   'microsoft_calendar',
   'pipedrive',
   ...ADS,
+  ...SOCIAL,
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
@@ -40,6 +43,7 @@ const KEYS_WITH_OAUTH: readonly string[] = [
   'google_calendar',
   'microsoft_calendar',
   ...ADS,
+  ...SOCIAL,
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {
@@ -153,8 +157,8 @@ describe('registry', () => {
     expect(scopes('microsoft_calendar')).toEqual(['offline_access', 'Calendars.ReadWrite']);
   });
 
-  it('each advertising connector has oauth, is unusable without connectors.oauth, no operations', () => {
-    for (const key of ADS) {
+  it('each advertising and posting connector has oauth, is unusable without connectors.oauth, no operations', () => {
+    for (const key of [...ADS, ...SOCIAL]) {
       const c = getConnector(key) as ConnectorDef;
       expect(c.oauth, key).toBeDefined();
       expect(oauthUsable(c, [c.feature]), key).toBe(false);

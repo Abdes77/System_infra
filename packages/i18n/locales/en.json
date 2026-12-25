@@ -2788,6 +2788,15 @@
     "linkedin_ads": {
       "name": "LinkedIn Ads"
     },
+    "meta_social": {
+      "name": "Facebook and Instagram"
+    },
+    "linkedin_social": {
+      "name": "LinkedIn"
+    },
+    "google_business": {
+      "name": "Google Business Profile"
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

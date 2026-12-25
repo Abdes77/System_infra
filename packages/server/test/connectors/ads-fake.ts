@@ -1,5 +1,6 @@
-// The five advertising connectors for tests (autobuild/SPEC.md Q41.405) and a fake vendor for each.
-// The connectors are the registered ones; what they must be is held by `ads-connectors.test.ts`.
+// The five advertising connectors for tests (autobuild/SPEC.md Q41.405), the three of posting (design
+// part 58, 7.3) and a fake vendor for each. The connectors are the registered ones; what they must
+// be is held by `ads-connectors.test.ts` and `social-connectors.test.ts`.
 //
 // No request leaves the machine: the gate of `startAdsVendor` maps every host of the connector to
 // the local test server, where the token endpoint answers on the connector's own host and path
@@ -23,8 +24,12 @@ export const ADS_KEYS = [
 ] as const;
 export type AdsKey = (typeof ADS_KEYS)[number];
 
-/** The registered advertising connector of a key. */
-export function adsConnector(key: AdsKey): ConnectorDef {
+/** The connectors of posting. */
+export const SOCIAL_KEYS = ['meta_social', 'linkedin_social', 'google_business'] as const;
+export type SocialKey = (typeof SOCIAL_KEYS)[number];
+
+/** The registered advertising or posting connector of a key. */
+export function adsConnector(key: AdsKey | SocialKey): ConnectorDef {
   const def = getConnector(key);
   if (def === undefined) throw new Error(`adsConnector: ${key} is not registered`);
   return def;
@@ -112,8 +117,8 @@ export async function startAdsVendor(
     redirectUri,
     clientAuth: 'body',
     // Of the vendors' pages, not of `OAUTH_DIALECTS`: a wrong entry there fails here.
-    pkce: def.key === 'google_ads' || def.key === 'microsoft_ads',
-    refreshTokens: def.key !== 'meta_ads',
+    pkce: ['google_ads', 'microsoft_ads', 'google_business'].includes(def.key),
+    refreshTokens: def.key !== 'meta_ads' && def.key !== 'meta_social',
     ...(def.key === 'tiktok_ads'
       ? { tokenEndpoint: (req, vendor) => tiktokToken(req, vendor, options.tiktokAnswer) }
       : {}),

@@ -1,10 +1,11 @@
-// The sign-in dialects (autobuild/SPEC.md Q41.402, design part 41, 8.5): what an advertising vendor
-// wants otherwise than the standard authorization code flow of `flow.ts` and `callback.ts`. A
-// connector without an entry signs in exactly as before; `google_ads` and `microsoft_ads` are
-// standard and have none. The facts are in docs/research/advertising-sign-in.md.
+// The sign-in dialects (autobuild/SPEC.md Q41.402, design part 41, 8.5; design part 58, 7.3): what
+// a connector's sign-in needs otherwise than the standard authorization code flow of `flow.ts`,
+// `callback.ts`, `refresh.ts` and `store.ts`. A connector without an entry signs in exactly as
+// before; `google_ads`, `microsoft_ads` and the calendars are standard and have none. The facts are
+// in docs/research/advertising-sign-in.md and docs/research/posts-sign-in.md.
 //
-// The table is code, never data: it is frozen, holds advertising connectors only and is read
-// through `oauthDialect`, so a connector key such as `constructor` names nothing.
+// The table is code, never data: it is frozen, holds the connectors of advertising and of posting
+// and is read through `oauthDialect`, so a connector key such as `constructor` names nothing.
 
 export interface OAuthDialect {
   /** Query name of the client id in the authorize URL. Default 'client_id'. */
@@ -17,6 +18,16 @@ export interface OAuthDialect {
   pkce?: boolean;
   /** Extra query members of the authorize URL whose values are read from the environment. */
   paramsFromEnv?: Readonly<Record<string, string>>;
+  /**
+   * true: `refresh_token_expires_in` of an answer is the seconds until the refresh token ends
+   * (`OAuthTokens.refreshEndsAt`). Default false: the member is not looked at.
+   */
+  refreshEnd?: boolean;
+  /**
+   * true: of the `scope` an answer names, parted by blanks or commas, only what the connector asks
+   * for is kept. Default false: every well-formed word is, parted by blanks.
+   */
+  onlyAsked?: boolean;
 }
 
 export const OAUTH_DIALECTS: Readonly<Record<string, OAuthDialect>> = Object.freeze({
@@ -31,6 +42,14 @@ export const OAUTH_DIALECTS: Readonly<Record<string, OAuthDialect>> = Object.fre
     pkce: false,
   }),
   linkedin_ads: Object.freeze({ pkce: false }),
+  meta_social: Object.freeze({
+    pkce: false,
+    paramsFromEnv: Object.freeze({ config_id: 'POSTS_META_CONFIG_ID' }),
+    onlyAsked: true,
+  }),
+  linkedin_social: Object.freeze({ pkce: false, refreshEnd: true, onlyAsked: true }),
+  // PKCE stays on, and nothing else differs from the standard.
+  google_business: Object.freeze({ refreshEnd: true, onlyAsked: true }),
 });
 
 /** The dialect of a connector; undefined for every connector that signs in the standard way. */

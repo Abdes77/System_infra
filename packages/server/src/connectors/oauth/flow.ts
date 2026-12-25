@@ -10,7 +10,8 @@
 // gives a refresh token back unchanged gives back the real value. No function here returns,
 // throws or logs a token, a code, a verifier, the client secret or the vendor's error text.
 // What a vendor wants otherwise (no PKCE, another name for the client id, members from the
-// environment) is its connector's entry in `dialects.ts`; without an entry nothing differs.
+// environment, the end of a refresh token, only the scopes asked for) is its connector's entry in
+// `dialects.ts`; without an entry nothing differs.
 // TikTok's token call (`token: 'tiktok'`, Q41.404) is JSON with the app secret in its body, the
 // one place the vendor takes it; like a form body it is neither recorded nor handed over as a
 // secret. Its token has no end and no refresh token, so no other grant is ever built for it.
@@ -47,6 +48,12 @@ export interface OAuthTokens {
   /** null: the vendor gave neither a lifetime nor a refresh token. */
   expiresAt: Date | null;
   scopes: string[];
+  /**
+   * When the refresh token ends, read only where the dialect says so (`refreshEnd`). Left out: the
+   * answer names no end. null: it names one that cannot be read, which counts as not named;
+   * `storeTokens` says so in the log.
+   */
+  refreshEndsAt?: Date | null;
 }
 
 /**
@@ -318,7 +325,10 @@ function tokenOk(value: unknown): value is string {
   );
 }
 
-/** `expires_in` as a positive whole number of seconds (a JSON number, or digits as text), or null. */
+/**
+ * `expires_in` or `refresh_token_expires_in` as a positive whole number of seconds (a JSON number,
+ * or digits as text), or null.
+ */
 function lifetimeOf(value: unknown): number | null | 'bad' {
   if (value === undefined || value === null) return null;
   const n = typeof value === 'string' && /^[0-9]{1,10}$/.test(value) ? Number(value) : value;
@@ -380,15 +390,28 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
 }
 
 /**
+ * The end of the refresh token an answer names, as the member of `OAuthTokens`. A value that cannot
+ * be read never refuses the answer: LinkedIn names the seconds that remain, so the last ones can be
+ * 0, and a refused renewal is never asked again.
+ */
+function refreshEndOf(value: unknown, now: Date): Pick<OAuthTokens, 'refreshEndsAt'> {
+  const seconds = lifetimeOf(value);
+  if (seconds === null) return {};
+  return { refreshEndsAt: seconds === 'bad' ? null : new Date(now.getTime() + seconds * 1000) };
+}
+
+/**
  * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
  * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
- * (`requested`).
+ * (`requested`; at a renewal the caller gives the ones granted, and the connector's own as `asked`,
+ * which a dialect with `onlyAsked` keeps to).
  */
 export function readTokenAnswer(
   res: EgressResponse,
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
+  asked: readonly string[] = requested,
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -415,8 +438,14 @@ export function readTokenAnswer(
   let scopes = [...requested];
   if (answer.scope !== undefined && answer.scope !== null) {
     if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
-    scopes = answer.scope.split(' ').filter((s) => s !== '');
-    if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
+    if (dialect?.onlyAsked === true) {
+      // Our own words, never the vendor's: what else the answer names is dropped here.
+      const named = new Set(answer.scope.split(/[ ,]/));
+      scopes = asked.filter((s) => named.has(s));
+    } else {
+      scopes = answer.scope.split(' ').filter((s) => s !== '');
+      if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
+    }
   }
   const hasRefresh = typeof refresh === 'string';
   const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
@@ -427,6 +456,7 @@ export function readTokenAnswer(
       ...(hasRefresh ? { refreshToken: refresh } : {}),
       expiresAt: seconds === null ? null : new Date(now.getTime() + seconds * 1000),
       scopes,
+      ...(dialect?.refreshEnd === true ? refreshEndOf(answer.refresh_token_expires_in, now) : {}),
     },
   };
 }

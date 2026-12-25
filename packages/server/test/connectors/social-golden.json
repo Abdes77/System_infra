@@ -1,0 +1,159 @@
+{
+  "meta_social": {
+    "authorizeUrl": "https://www.facebook.com/v27.0/dialog/oauth?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&state=golden-state-of-TPO1S05-0123456789-abcdefgh&override_default_response_type=true&config_id=golden%26config%3D1",
+    "authorizationCode": {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v27.0/oauth/access_token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["graph.facebook.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "refreshToken": {
+      "request": {
+        "method": "POST",
+        "url": "https://graph.facebook.com/v27.0/oauth/access_token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["graph.facebook.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "clientCredentials": {
+      "throws": "TypeError"
+    },
+    "revoke": {
+      "throws": "TypeError"
+    }
+  },
+  "linkedin_social": {
+    "authorizeUrl": "https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=w_organization_social+r_organization_social+rw_organization_admin+w_organization_social_feed+r_organization_social_feed&state=golden-state-of-TPO1S05-0123456789-abcdefgh",
+    "authorizationCode": {
+      "request": {
+        "method": "POST",
+        "url": "https://www.linkedin.com/oauth/v2/accessToken",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["www.linkedin.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "refreshToken": {
+      "request": {
+        "method": "POST",
+        "url": "https://www.linkedin.com/oauth/v2/accessToken",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["www.linkedin.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "clientCredentials": {
+      "throws": "TypeError"
+    },
+    "revoke": {
+      "throws": "TypeError"
+    }
+  },
+  "google_business": {
+    "authorizeUrl": "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=golden+client%3A1&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fbusiness.manage&state=golden-state-of-TPO1S05-0123456789-abcdefgh&code_challenge=Ni-iQiXONCiIN4QymOVxhv0pPLSg92yROFtT16GgEFk&code_challenge_method=S256&access_type=offline&prompt=consent",
+    "authorizationCode": {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=authorization_code&code=golden%2Fcode%2Bwith%3Dodd%26chars%3F%C3%A9+%231&redirect_uri=https%3A%2F%2Fapp.example.com%2Fapi%2Fconnections%2Foauth%2Fcallback&code_verifier=golden-verifier.of_TPO1S05%7E0123456789-abcdefghij&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["oauth2.googleapis.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "refreshToken": {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/token",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "grant_type=refresh_token&refresh_token=golden%2Frefresh%2B1%3D%C3%A9&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["oauth2.googleapis.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    },
+    "clientCredentials": {
+      "throws": "TypeError"
+    },
+    "revoke": {
+      "request": {
+        "method": "POST",
+        "url": "https://oauth2.googleapis.com/revoke",
+        "headers": {
+          "content-type": "application/x-www-form-urlencoded",
+          "accept": "application/json"
+        },
+        "body": "token=golden%2Frefresh%2B1%3D%C3%A9&token_type_hint=refresh_token&client_id=golden+client%3A1&client_secret=golden%2Bsecret%2Fof%3Dthis%25file%26%C3%A9"
+      },
+      "secrets": {},
+      "policy": {
+        "hosts": ["oauth2.googleapis.com"],
+        "ports": [443],
+        "maxRedirects": 0,
+        "timeoutMs": 10000,
+        "maxResponseBytes": 65536
+      }
+    }
+  }
+}

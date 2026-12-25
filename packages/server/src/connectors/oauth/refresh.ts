@@ -23,6 +23,7 @@ import { egress } from '../../adapters/egress.ts';
 import { getConnector, oauthFlowUsable } from '../registry.ts';
 import { SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionNotFoundError, readConnection } from '../store.ts';
+import { oauthDialect } from './dialects.ts';
 import {
   OAUTH_TIMEOUT_MS,
   oauthClient,
@@ -226,7 +227,7 @@ export async function refreshConnection(
     // Without `scope` in a refresh answer the scopes are the ones granted (RFC 6749 section 6).
     const requested =
       flow === 'code' && now !== null && now.scopes.length > 0 ? now.scopes : granted;
-    const answer = readTokenAnswer(res, new Date(), requested);
+    const answer = readTokenAnswer(res, new Date(), requested, oauthDialect(def.key), granted);
     if (!answer.ok) return refused(answer.code);
 
     // 9. The tokens, only while this caller still holds the lease.

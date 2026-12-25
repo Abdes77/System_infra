@@ -2985,6 +2985,7 @@ A dialect is what an advertising vendor wants otherwise than the standard code f
 
 1. Read the vendor's page and note address, members, answer and errors in `docs/research/advertising-sign-in.md`, with what is not confirmed.
 2. Add the entry to `OAUTH_DIALECTS` in `packages/server/src/connectors/oauth/dialects.ts` (`clientIdParam`, `codeParam`, `token`, `pkce`, `paramsFromEnv`). A new kind of difference is a new member of `OAuthDialect`, honoured in `flow.ts` and, for the callback's code, `callback.ts`.
+   The connectors of posting (facts in `docs/research/posts-sign-in.md`) also use `refreshEnd` (the answer names when the refresh token ends) and `onlyAsked` (only scopes the connector asks for are kept).
 3. A token answer of another shape: write its fixtures first, then the branch in `flow.ts`. No vendor's message goes into an error.
 4. Give the fake vendor the behaviour from the vendor's page, not from the table (`packages/server/test/connectors/ads-fake.ts`), and add cases in `oauth-dialects.test.ts`, with attacks on state, session and repeated parameters.
 5. A new variable of `paramsFromEnv` goes into `.env.example`.

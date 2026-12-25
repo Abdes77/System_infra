@@ -1,0 +1,50 @@
+// The `google_business` connector (design part 58, 3.1 and 7.3): the sign-in for posts on a Google
+// Business Profile. The facts: docs/research/posts-sign-in.md.
+//
+// The hosts: posts (v4), accounts, places, then the two of the sign-in. The first one is part of the
+// owner of the connection's secret box, so the order never changes.
+//
+// One scope, for which Google shows no checkbox: a person approves the whole request or denies it,
+// so the scope asked for is what was given, and `integration_oauth.scopes` may be read that way.
+// `include_granted_scopes` is left out on purpose: with it the token would hold the rights given to
+// advertising too.
+//
+// Google names the end of a refresh token only when the person grants access for a time
+// (`refreshEnd`); in every other answer there is none.
+//
+// The feature is `posts.core`, not the network's own: the module asks for that one, and a token is
+// renewed while the network is off, so that a post can be taken back. It has no operation.
+
+import { defineConnector } from '../registry.ts';
+
+export const googleBusiness = defineConnector({
+  key: 'google_business',
+  feature: 'posts.core',
+  nameKey: 'connectors:google_business.name',
+  hosts: {
+    fixed: [
+      'mybusiness.googleapis.com',
+      'mybusinessaccountmanagement.googleapis.com',
+      'mybusinessbusinessinformation.googleapis.com',
+      'oauth2.googleapis.com',
+      'accounts.google.com',
+    ],
+  },
+  settings: [],
+  secrets: [],
+  operations: [],
+  oauth: {
+    flow: 'code',
+    authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: 'https://oauth2.googleapis.com/token',
+    // It ends every permission the person gave our project at Google, advertising's and the
+    // calendar's too.
+    revokeUrl: 'https://oauth2.googleapis.com/revoke',
+    scopes: ['https://www.googleapis.com/auth/business.manage'],
+    // Without both, Google gives no refresh token on a repeated sign-in.
+    extraParams: { access_type: 'offline', prompt: 'consent' },
+    clientIdEnv: 'OAUTH_GOOGLE_BUSINESS_ID',
+    clientSecretEnv: 'OAUTH_GOOGLE_BUSINESS_SECRET',
+    clientAuth: 'body',
+  },
+});

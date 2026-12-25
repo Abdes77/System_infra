@@ -96,7 +96,7 @@ Graph API v27.0, introduced on 4 November 2026.
 | Unticking a right | With one scope "users either approve or deny the entire request, and there is no checkbox" [G5] |
 | Offline access | `access_type=offline` and `prompt=consent` [G1]. `include_granted_scopes` would put advertising's and posting's rights into one token [G1]. For us: left out |
 | API hosts | `mybusinessaccountmanagement.googleapis.com` (accounts [G6]), `mybusinessbusinessinformation.googleapis.com` (places [G7]), `mybusiness.googleapis.com` (posts, v4 [G8]) |
-| Refresh token | No fixed end. It dies when revoked, after six months without use, when an administrator restricts it, or above 100 for one account and client id: the oldest goes "without warning" [G2] |
+| Refresh token | No fixed end, unless the person grants access for a time: then the answer names `refresh_token_expires_in`, "This value is only set when the user grants time-based access" [G1], and when that time is over a renewal gets `invalid_grant`. Whether a renewal names it again is not said. For us: the end is stored, and a renewal without it keeps it. Else it dies when revoked, after six months without use, when an administrator restricts it, or above 100 for one account and client id: the oldest goes "without warning" [G2] |
 | Test mode | While the consent screen is external and in "Testing", "a refresh token expiring in 7 days" [G2] [G3]. For us: publish it before a live check lasts longer than a week |
 | Place under review | `metadata.hasVoiceOfMerchant: false`: not in control of the profile, which can also be so during a review [G9]. `metadata.canOperateLocalPost` is "no longer populated" [G9]: never read it |
 

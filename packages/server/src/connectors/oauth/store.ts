@@ -5,9 +5,9 @@
 // Where things live: the tokens only in the connection's own secret box
 // (`tenant.integration_connections.secret_box`) under `oauthAccessToken` and `oauthRefreshToken`,
 // sealed for the row's `boxOwner` exactly as `createConnection` and `updateConnection` seal; the
-// metadata (flow, expiry, scopes, when connected and refreshed, the last refresh failure, the
-// refresh lease) in `tenant.integration_oauth`. No token is written to the table, an audit row, an
-// event, an error or a log.
+// metadata (flow, expiry, the end of the refresh token, scopes, when connected and refreshed, the
+// last refresh failure, the refresh lease) in `tenant.integration_oauth`. No token is written to the
+// table, an audit row, an event, an error or a log.
 //
 // One lock order everywhere: the `integration_connections` row first, then the `integration_oauth`
 // row (`storeTokens`, `claimRefreshLease` with its `for key share`, `ensureRefreshLease`,
@@ -107,6 +107,10 @@ function checkTokens(tokens: OAuthTokens): void {
   if (expires !== null && (!(expires instanceof Date) || Number.isNaN(expires.getTime()))) {
     throw new TypeError('storeTokens: the expiry is not a date');
   }
+  const ends = tokens.refreshEndsAt ?? null;
+  if (ends !== null && (!(ends instanceof Date) || Number.isNaN(ends.getTime()))) {
+    throw new TypeError('storeTokens: the end of the refresh token is not a date');
+  }
   if (
     !Array.isArray(tokens.scopes) ||
     tokens.scopes.length > MAX_SCOPES ||
@@ -172,10 +176,12 @@ export interface StoreTokensInput {
 /**
  * Seals the tokens into the connection's box beside its other secrets and records the expiry and
  * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
- * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
- * the last failure. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
- * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
- * cannot be sealed; nothing written).
+ * connect without one drops the old one (it belonged to an earlier sign-in). The end of the refresh
+ * token goes the same way: a refresh that names none keeps the stored one, a connect replaces it,
+ * with null when it names none or brings no refresh token. Clears the lease and the last failure.
+ * Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`), `OAuthLeaseLostError`
+ * (nothing written) or `SecretsUnavailableError` (the box does not open or cannot be sealed;
+ * nothing written).
  */
 export async function storeTokens(
   db: TenantDb,
@@ -193,7 +199,11 @@ export async function storeTokens(
   const id = connectionId.toLowerCase();
   const expiresAt = tokens.expiresAt;
   const scopes = [...tokens.scopes];
-  return commitChange(db, {
+  // An end without a refresh token at a sign-in is the end of nothing that is kept.
+  const refreshEndsAt =
+    kind === 'connect' && tokens.refreshToken === undefined ? null : (tokens.refreshEndsAt ?? null);
+  let connector = '';
+  const stored = await commitChange(db, {
     actor,
     action: kind === 'connect' ? 'connection.oauth.connect' : 'connection.oauth.refresh',
     object: { kind: 'connection', id },
@@ -204,6 +214,7 @@ export async function storeTokens(
       const row = await lockConnection(tx, id, 'update');
       if (row === null) throw new ConnectionNotFoundError();
       if (flowOf(row) !== flow) throw new TypeError('storeTokens: not the flow of the connector');
+      connector = row.connector;
       const [oauth] = await tx.query<{ refresh_lease_id: string | null }>(
         `select refresh_lease_id::text from tenant.integration_oauth
           where connection_id = $1::uuid for update`,
@@ -235,10 +246,10 @@ export async function storeTokens(
       const connect = kind === 'connect';
       await tx.query(
         `insert into tenant.integration_oauth (tenant_id, connection_id, flow, expires_at, scopes,
-           connected_at, connected_by, refreshed_at)
+           connected_at, connected_by, refreshed_at, refresh_ends_at)
          values ($1::uuid, $2::uuid, $3, $4::timestamptz, $5::text[],
            case when $6::boolean then now() end, case when $6::boolean then $7::uuid end,
-           case when $6::boolean then null else now() end)
+           case when $6::boolean then null else now() end, $8::timestamptz)
          on conflict (tenant_id, connection_id) do update
            set flow = excluded.flow, expires_at = excluded.expires_at, scopes = excluded.scopes,
                connected_at = case when $6::boolean then now()
@@ -246,6 +257,9 @@ export async function storeTokens(
                connected_by = case when $6::boolean then excluded.connected_by
                                    else integration_oauth.connected_by end,
                refreshed_at = excluded.refreshed_at,
+               refresh_ends_at = case when $6::boolean then excluded.refresh_ends_at
+                                      else coalesce(excluded.refresh_ends_at,
+                                                    integration_oauth.refresh_ends_at) end,
                refresh_failed_at = null, refresh_failed_code = null,
                refresh_lease_id = null, refresh_lease_until = null,
                version = integration_oauth.version + 1, updated_at = now()`,
@@ -257,6 +271,7 @@ export async function storeTokens(
           scopes,
           connect,
           actor.userId,
+          refreshEndsAt === null ? null : refreshEndsAt.toISOString(),
         ],
       );
       return { expiresAt };
@@ -273,6 +288,11 @@ export async function storeTokens(
       },
     ],
   });
+  // The tokens are kept; the value is the vendor's and stays out of the log.
+  if (tokens.refreshEndsAt === null) {
+    console.error('connections.oauth.refresh_end_unreadable', { connector });
+  }
+  return stored;
 }
 
 /**

@@ -14,6 +14,9 @@ import './meta-ads.ts';
 import './microsoft-ads.ts';
 import './tiktok-ads.ts';
 import './linkedin-ads.ts';
+import './meta-social.ts';
+import './linkedin-social.ts';
+import './google-business.ts';
 
 export {
   type ConnectionView,

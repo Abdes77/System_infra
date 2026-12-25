@@ -93,6 +93,7 @@ export { connectorText } from './text.ts';
 export { dayExists, instantMs, MAX_TITLE } from './types/calendar-inputs.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export { googleAds } from './types/google-ads.ts';
+export { googleBusiness } from './types/google-business.ts';
 export { GOOGLE_CALENDAR_HOST, googleCalendar } from './types/google-calendar.ts';
 export {
   buildUrl,
@@ -105,6 +106,7 @@ export {
   readPointer,
 } from './types/http.ts';
 export { linkedinAds } from './types/linkedin-ads.ts';
+export { linkedinSocial } from './types/linkedin-social.ts';
 export { metaAds } from './types/meta-ads.ts';
 export {
   HUMAN_AGENT_TAG,
@@ -114,6 +116,7 @@ export {
   RESPONSE,
   SENDER_ACTIONS,
 } from './types/meta-messaging.ts';
+export { metaSocial } from './types/meta-social.ts';
 export { microsoftAds } from './types/microsoft-ads.ts';
 export {
   MICROSOFT_BOOKING_PROPERTY,
