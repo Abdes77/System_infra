@@ -136,3 +136,102 @@ Two buyers in one second, a late lapse job, the clock read after the lock (TSAL1
 - REQUIREMENTS: sections 3, 9, 12, 17 to 24 as text; the rest by search.
 - The designs of parts 48, 49, 50, 53, 54 and 55, `docs/contracts/`, `docs/DECISIONS.md`. Most of what the two parts build on (units, links, payments, advances, purchase cases, module stops) is not in `main`; those joins could only be compared text against text.
 - Code: only the files named above, `packages/db/src/tenant-tables.ts`, `packages/db/src/contract.ts`, and searches for the names the designs quote. No law, no licence, no figure of a KPI was checked.
+
+---
+
+## Second reading: the specs in full (same day, same commit `fbf60c9f6`)
+
+All 39 specs were now read from "Requirements" to the step table, as they stand in `fbf60c9f6` (the repaired texts in another checkout were not looked at). Each was asked: what is false after a restore, in a closed or read-only account, when a job has failed for good, when two act at once, when a price, role or consent changes halfway; whether its test fails when the promise is missing; whether spec and design promise the same. Line numbers are those of `autobuild/specs/<track>/SPEC.md` in that commit. Nothing above is repeated.
+
+Two facts of the code that several findings rest on:
+
+- `packages/server/src/middleware/stage.ts:17-18`: a `shut` workspace refuses every procedure that is not `lockExempt`, a `restricted` (read-only) one every procedure that changes something. Jobs are not asked for the stage; only a closed tenant's jobs are skipped (`packages/jobs/src/run.ts:317`).
+- The word `restricted` stands in TSHO4 (Q56.415), TSHO5 (Q56.517, Q56.521), TSHO6 (Q56.616), TSHO11 (Q56.1101) and TSHO12 (Q56.1219), and in no spec of part 52 and none of the market (TSHO7, 14, 15, 16).
+
+Counts of this reading: part 52: 0 MUST, 4 SHOULD. Part 56: 1 MUST, 4 SHOULD, 1 NOTE.
+
+### Part 52, second reading
+
+#### 52-S7 (SHOULD). The customer of a sale can be changed after the customer said yes, and the sale is then won for somebody else
+
+Place: TSAL8 Q52.804 (line 58): `customer`, `contact` are fixed only "once `state` is not `open`"; Q52.826 (line 103) lets them change on an open sale. TSAL13 Q52.1306 (line 42): "another customer asks the rules again by itself"; Q52.1308 (line 44): the follower is "wanted by … another customer" and then calls `decideSale` with the same units, prices and amount. TSAL2 Q52.240 (line 44): the customer is not part of `terms_sha256`.
+
+Scenario: A says yes by link to offer S-000123/1, 180,000.00. A rule asks a credit check from 100,000.00; A's check ends "not passed". The seller sees only `open` (Q52.1317), the sale waits, the unit is held without an end. The seller sets `customer` to B, a company whose credit check passed last month. The follower runs: the gate is `ok`, the sale is `won` for B, at A's price, on A's yes; `offer_answers` names A, the letter "we have noted your yes" went to A, B never saw the offer, the invoice is drafted to B. No test has the case (TSAL13S08 changes checks, never the customer; TSAL8S07 changes the customer of a reservation only).
+
+Repair: Q52.804, add "and from the moment the sale names an `accepted_offer`, or holds a unit without an end for a yes that waits"; Q52.826, add "after a yes another buyer is a lost sale and a new one". Take "another customer" out of Q52.1308. Test in TSAL13S08: waiting sale, customer changed: refused `sale_decided`.
+
+#### 52-S8 (SHOULD). After a restore nobody can sign an open request by link
+
+Place: TSAL17 Q52.1723 (line 69): "Links of part 50 never come back." TSAL11 Q52.1110 (line 46): the signing tables are `keep`, and `signatures.tell` asks the log of letters for the key `signature:<signerId>:<what>:<n>` "before a new link or code is made". Q52.1125 (line 63), after a restore: completed requests are announced again, requests without a source end; nothing about open ones. Q52.1133 (line 74) makes a new link only when the maker left.
+
+Scenario: an agreement is out for signing on Monday; the company is restored on Tuesday to Sunday night: the request (kept) is `open` with its signer `asked`, the link in the customer's letter is dead, the log says the letter left, so `tell` makes no link. The customer reads the common 404 until `expires_at`; with `won_when` `signed` the sale and its unit wait for 30 days. The test of S09 has "completed after the point: announced again" only.
+
+Repair: Q52.1125, add "for every request that is still `open`, each signer whose turn it is and whose link is ended gets a new link and one letter (the next `<n>`), as Q52.1133 does". Test in TSAL11S09: restored with a request open, the signer signs by the new letter, the old link stays dead.
+
+#### 52-S9 (SHOULD). A merge moves rows of tables that a restore keeps; a restore to before the merge leaves one record with the other's consent and passed check
+
+Place: TSAL6 Q52.611 (line 58) and Q52.625 (line 78): "A restore to a time before the merge? The tables go back with the records; the merge never was." TSAL15 Q52.1518 (line 67): the merger `contacts` moves the rows by record to the survivor; Q52.1527 (line 79): both tables are `keep`. TSAL13 Q52.1321 (line 58): a merger for `customer_checks`, which is `keep` (Q52.1301); Q52.1330 (line 70): "a 'not passed' is never forgotten".
+
+Scenario: contact X (consent to campaigns on paper; identity check passed) is merged into Y on 3 March. On 5 March the company is restored to 1 March. X and Y are two records again, `record_merges` and `record_merge_moves` are gone, and the kept rows still carry Y's id: Y, who never consented, gets the campaign (basis `consent`), and a sale to Y from 100,000.00 passes the gate on X's identity check. X's "not passed", had it been one, would now be forgotten for X. `records.merge.undo` cannot help: its log went with the restore. The tests of TSAL6S08 ("restore to before and to the middle") look at the merge tables only.
+
+Repair: Q52.611, add "a merger moves no row of a table whose restore kind is `keep`; such a table is read for the survivor with the ids of `expandMerged`, and the check `merge-tables` refuses a merger that names one"; say the same in Q52.1518 and Q52.1321. Test: consent and check on X, merge, restore to before: both are X's, none is Y's.
+
+#### 52-S10 (SHOULD). A yes or a signature by link in a read-only or shut workspace: the specs of part 52 say nothing, the portal refuses the same yes
+
+Place: TSAL17 Q52.1705 (line 44) and Q52.1722 (line 68, "the feature or the module is stopped"); TSAL11 Q52.1111 (line 48) and Q52.1134. TSHO4 Q56.415 (line 37): in a `restricted` workspace "answering and asking are refused with one sentence".
+
+Scenario: the company has not paid and is read-only. The customer presses yes on the link: units are held without an end, the sale is won, the letter goes out; no member can hand over, invoice, call off or lose it (`stage.ts:18`). By the portal the same press is refused. Two builders will build the link's stage differently.
+
+Repair: one sentence in Q52.1722 and in Q52.1134: "In a workspace that is `restricted` or `shut` the link shows the offer (the paper) and answers yes, no and signing with 'please speak to us'; nothing is written; the copy of a signed paper goes on." Tests beside "feature off".
+
+### Part 56, second reading
+
+#### 56-M3 (MUST). A deal on the market with a new partner who needs a customer check can never be settled
+
+Place: TSHO15 Q56.1507, step 2 (line 31): "Customer found or made; `openSaleInChange` … All or nothing." Q56.1512 (line 50): on `check_open` "the change is thrown back whole, then a small one writes `blocked`", retried daily and on `customer.check.decided`. Against it TSAL2 Q52.247 (line 70): a module that gets `check_open` for a new buyer "calls [`customerFromBuyerInChange`] in a change of its own and keeps the id there, asks for the check with `askCheckInChange`, and calls `openSaleInChange` again with `customer`"; TSAL13 Q52.1309: a check needs `recordId`. The same hole was closed for the online order (finding A9 of `docs/design/part-52-review.md`; TSHO5 Q56.520), not here.
+
+Scenario: seller A has one rule "company check, stops `won`". B, never a customer of A, wins A's auction at 240,000.00. `market.settle` makes B's company record and calls `openSaleInChange`; the gate is open, `check_open` is thrown, the whole change goes back, **the record with it**. The deal is `blocked`. No reviewer can ask or decide a check: there is no record to name. The daily run does the same again for ever; `customer.check.decided` never comes. B is bound and reads "not in their books yet"; A has a held unit and no sale. `seller.test.ts` promises "every refusal blocked", which passes.
+
+Repair: Q56.1512, add: "After `check_open` the small change also keeps the partner: found, or made with `customerFromBuyerInChange`, its id in `party_id`, and asks `askCheckInChange` with the deal as source. Later runs pass `customer`. The deal's page shows 'waits for the check of the buyer' with the link for a reviewer." Test in `seller.test.ts`: a rule for every company, a new partner: blocked, check passed, settled by the event, one company record.
+
+#### 56-S5 (SHOULD). A market member's own words decide which of the seller's customers the sale is booked on
+
+Place: TSHO15 Q56.1509 (line 44) and design 56, 4.8 (line 285): the record is **found** when registration number, country and `normName` agree; "a found record is never changed"; a notice only when the name differs. C56-3 (design line 576): no staff looks at a company before it trades. TSAL13 Q52.1306: the newest passed check of the party counts.
+
+Scenario: B writes into its profile the legal name, number and country of C, a long-standing customer of A (all three stand in the public register). B's offer is accepted. A's job finds C: the sale is won on C's record, C's passed credit check opens the gate for a stranger, the invoice is drafted to C, and the sale's page shows a customer A trusts. Nothing tells A that the member behind the deal is not C; the deal's page says only "these details are the other company's own words".
+
+Repair: Q56.1509, add: "A found record is used only when a person of the company has confirmed once that this member (`ref`) is this record; until then the deal is `blocked` with `party_to_confirm` and one notice that shows the member's profile beside the record." Test: a copied profile: no sale on C, no check of C used.
+
+#### 56-S6 (SHOULD). A deal can be left by waiting while the other side's workspace is read-only or shut
+
+Place: TSHO15 Q56.1513 and Q56.1514 (lines 54, 55): `market.deals.move` is the only way to say `problem`; "any word of theirs stops it". TSHO18 Q56.1814 (line 38): `no_answer` when the other side "has never said anything" and 14 days have passed. TSHO7 Q56.721 (line 112): a `shut` workspace "stays `active`". No sentence makes `deals.move` `lockExempt`, as Q56.712 does for `consent.off`.
+
+Scenario: A sells by auction to B on 1 March. A is read-only from 3 March (payment overdue). B regrets and presses *Cancel* on 4 March. A gets the notice and the mail, presses *There is a problem*, and reads `TENANT_READ_ONLY` (`stage.ts:18`). On 31 March the deal is `cancelled` (`no_answer`), A's sale gets its undo, and the overview counts A as the silent one.
+
+Repair: Q56.1513, add "`market.deals.move` is `lockExempt` and passes a read-only workspace, as *Turn off* does"; or Q56.1814: "the days do not run while the silent side's workspace is `restricted` or `shut`". Test in `move.test.ts`.
+
+#### 56-S7 (SHOULD). A private person's request that a company won is lost by a restore of that company
+
+Place: TSHO16 Q56.1612 (line 33): the case is written by `openCaseInJob` with the key `market_request:<id>`, the pictures with `storeSystemAttachment`; "from then on they are the company's own data"; the platform's rows are `keep`, `taken_at` is set. TSHO15 Q56.1520 (line 64) repairs deals after a restore; no line of TSHO16 names a restore (its "Owns" lists `restore/outside.ts` only).
+
+Scenario: on Monday the person picks company X, X's job takes name and telephone number and opens the case. On Tuesday X is restored to Sunday. Case and pictures are gone, the kept `market_offer` says `won`, `market_request_won` would still answer X, and nothing asks it. The person was told that X has the details and waits; X's binding offer stands in no book. After 30 days the request is deleted and the details cannot be had again.
+
+Repair: Q56.1612, add: "`market.check`, after the deals (Q56.1520): for each own offer on a request that is `won` and has no case with its key, the job asks `market_request_won` again and writes the case; when the request is gone, one notice to the admins." Test in the restore case of TSHO16.
+
+#### 56-N3 (NOTE). TSHO13 Q56.1306 (line 65) closes a place outside "without an end", by jobs. A closed tenant has no jobs (`run.ts:317`), and only the market has a trigger for closing (TSHO7 Q56.704). A listing at an outside supplier (TLST6) that is `open` when the account closes stays there; the runbook for closing an account should name `unit_channels`, as TSAL19 Q52.1921 does for rented numbers.
+
+### Looked at in this reading and found to hold
+
+- Restore: agreements against their signing (TSAL4 Q52.416), signed files (TSAL11 Q52.1106), campaigns half sent (TSAL7 Q52.727), checks, reports to a register, calls and marketplace enquiries (`keep`, each with its sentence), channels of a unit (TSHO13: the check every 15 minutes asks the rule anew), the whole database (TSHO7 Q56.729).
+- Closed account: leaving the market by a trigger on `platform.tenants` (Q56.704), news of a closed tenant not asked for (Q56.705), a deal whose other side is closed or deleted (`party_gone`, `no_answer`), rented numbers (Q52.1921).
+- A job that failed for good: followers (TSAL0 Q52.007, with the night for holds), `market.moves.finish` (the daily check closes the key), refunds (TSHO5 Q56.528), `signatures.complete` (the night).
+- Two at once: the answer to an offer in a savepoint, invoice against undo (lock order sale, invoice, unit), two bids, pick against falling out, accept against withdraw, merge against merge.
+- Halfway: a release whose giver lost the right (tested, Q56.1511), a role of the campaign's author (looked at before each run), consent refused between claim and letter (TSAL15 Q52.1509), the price of a consigned unit at the yes.
+- Design against spec: the differences found are those named above and N1 of the first reading.
+
+### Not read in this reading
+
+- The step tables of TSHO7, 14, 15, 16 name test files, not cases; whether such a test fails without its promise could be judged only where a requirement lists its cases ("Tests: …").
+- The sections "Screens", "Owns", "Early starts" and "Deploy" were skimmed; TSAL8's Deploy line names 5205 to 5207, 5209 and 5211 and not the platform migration 5210 of Q52.833, which is worth a look by its builder.
+- Long requirement lines of TSAL3, 4, 14, 18, 19, 20 and TSHO1, 2, 10, 12 were read to about 700 to 2,600 characters each; their tails were not.
+- The designs of the parts that parts 52 and 56 call (48, 49, 50, 53, 54) were not read; names taken from them were believed.
