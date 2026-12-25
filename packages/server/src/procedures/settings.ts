@@ -16,8 +16,20 @@ import {
   SettingNotFoundError,
   setTenantValue,
 } from '../settings-module/index.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../voice/settings.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'navigation',
+  place: 'settings',
+  labelKey: 'shell:navigation.menu',
+  icon: 'panel-left',
+  opens: { route: '/settings/navigation' },
+  feature: 'settings.module',
+  right: 'customize',
+  order: 50,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

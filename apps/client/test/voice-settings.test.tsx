@@ -209,7 +209,14 @@ describe('who sees what', () => {
     await loadData(stub.me as PageMe, queryClient);
     await render();
     expect(text()).toContain('Page not found');
-    expect(host.querySelector('[data-slot]')).toBeNull();
+    // Nothing of the page: the only slots are the not-found page's own head and its two places for
+    // buttons, which are empty.
+    const slots = [...host.querySelectorAll('[data-slot]')];
+    expect(slots.map((e) => e.getAttribute('data-slot'))).toEqual([
+      'page-header',
+      'page-actions-page',
+      'page-actions-main',
+    ]);
     expect(stub.list).not.toHaveBeenCalled();
     expect(stub.get).not.toHaveBeenCalled();
   });

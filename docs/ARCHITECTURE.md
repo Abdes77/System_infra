@@ -2560,6 +2560,11 @@ short form of this subsection.
   authoring of these rules, not their effect: without it `builder.draftApply` refuses an operation that
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
+  `builder.rollback` is held to it too (`rollbackFeatureIssues`), and so are platform staff on
+  `tenantConfig.draftApply` and `tenantConfig.rollback`: the refusal `feature_off` has the key as the
+  issue's `message`, which the builder shows in the client and in the staff app, and staff switch the
+  key on first (`overrides.setFeature`). Staff without a user stay free of the delegation rule.
+  `upgrades.rollback` and `rollouts.rollback` have the check of a template upgrade instead.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
   `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
   `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
@@ -3024,7 +3029,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 
 | Group | Procedures |
 | --- | --- |
-| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`) |
+| `me` (lock-exempt) | `get` (user, tenant, roles, grants, features, `permissionsVersion`, `configVersion`, `billingAlert`, `locked`, `stage`, `readOnlyAt`, `shutAt`, `state`, `trialEndsAt`, `support`, `signIn`, `inbox`, `approvals`, `navigation`, `shell`) |
 | `tenants` (scope `app`) | `mine`, `handoff` (`mine` lists `id`, `name`, `subdomain` and `host` of each active workspace of the user) |
 | `signup` (scope `app`) | `start`, `verify`, `status` |
 | `branding` (scope `public`) | `get` (`name`, `logoUrl`; the colours come from `GET /api/branding/colors`, §4) |
@@ -3135,6 +3140,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
+| `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
 | `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
 | `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
 | `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |
@@ -4346,7 +4352,7 @@ Playwright; an install that hangs is cut and tried again. The workflow `.github/
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
-`tests`, a matrix of five shards (`node tools/verify.mjs --only test --shard <n>/5`; Vitest's own
+`tests`, a matrix of eight shards (`node tools/verify.mjs --only test --shard <n>/8`; Vitest's own
 `--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
 that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
@@ -7083,7 +7089,7 @@ Added at the merge of `main` and its review (`autobuild/archive/TINB2/reports/TI
 
 **Three projects.** `vitest.config.ts` runs the node packages and `tools/` in two projects with the same environment (`node`, `.env.test`) and global setup: `node-isolated` keeps Vitest's fresh module context per file, `node` shares each worker's modules between files (`isolate: false`), so a file there does not import the server's module graph again. A file goes to `node-isolated` when `nodeIsolationReasons` finds a reason in it or in a local file it imports (module mocks, env and global stubs, `process.env` writes, working-directory changes, fake timers, spies, module-state seams, process listeners, the isolation and permission suites) or when `MODULE_STATE_FILES` names it. The other packages and the apps stay in `browser` (happy-dom). The reasons found per file are kept in `node_modules/.cache/erp-vitest-isolation.json` by size and change time, so loading the configuration stays fast.
 
-**Order and workers.** `SlowFirstSequencer` orders every project's files together: shared before isolated, each group together (a shared worker is kept only while the next file is a shared one; the shared files then run while the run's own tenants are few, which the tests that walk every active tenant need), failed first, then the longest by the durations of earlier runs (a file that moved between the node projects keeps its duration), a file without one first by size; `--sequence.shuffle` gives an order drawn from `--sequence.seed`. `maxWorkers` is `workersFor(availableParallelism())`: one worker per CPU but one (the CPU left over is PostgreSQL's, on the same machine in verify and CI), at least one, under `pnpm test:split` too ("TVSP close" in `docs/DECISIONS.md`).
+**Order and workers.** `SlowFirstSequencer` orders every project's files together: shared before isolated, each group together (a shared worker is kept only while the next file is a shared one; the shared files then run while the run's own tenants are few, which the tests that walk every active tenant need), failed first, then the longest by the durations of earlier runs (a file that moved between the node projects keeps its duration), a file without one first by size; `--sequence.shuffle` gives an order drawn from `--sequence.seed`. `maxWorkers` is `workersFor(availableParallelism())`: one worker per two CPUs (the others are PostgreSQL's, on the same machine in verify and CI), at least one, under `pnpm test:split` too ("Half of the CPUs" in `docs/DECISIONS.md`).
 
 **The global setup.** `tools/db/global-setup.mjs` runs once per vitest process however many projects name it (`onceForAllProjects`) and leaves nothing running behind it. Its upkeep holds PostgreSQL advisory locks (`TEST_LOCKS` of `tools/db/lib.mjs`, two-key form): the prune of tenants, job pointers and scratch queues a transaction lock each, the delete of closed tenants a session lock (the setup skips the delete when another process holds it; `deleteClosedTestTenants` otherwise waits), the scratch template a session lock in the `postgres` database. The delete works on groups of 100, four tenants at a time, each still with its own `purge_tenant` calls and `deleteTenant`.
 
@@ -7091,11 +7097,11 @@ Added at the merge of `main` and its review (`autobuild/archive/TINB2/reports/TI
 
 ## pnpm verify under its limit (track TVSP)
 
-This section supersedes the "about three minutes" row of `pnpm verify` in the commands table of section 16 (that row is left as it was). `pnpm verify` runs inside 1,000 s on a 4-CPU machine (acceptance suite `verify` of `tools/accept/suites.json`); the last three runs read 682.3 s (cold), 704 s and 677.4 s (`docs/KPI_LOG.md`, KVSP1) with one worker per CPU; with one CPU left to PostgreSQL (`workersFor`, "TVSP close" in `docs/DECISIONS.md`) a 4-CPU verify read 898.3 s (973.0 s with the typecheck cold) and a 2-CPU one 2,601.8 s.
+This section supersedes the "about three minutes" row of `pnpm verify` in the commands table of section 16 (that row is left as it was). `pnpm verify` shall run inside 1,000 s on a 4-CPU machine (acceptance suite `verify` of `tools/accept/suites.json`; since December 2026 it takes longer, `docs/KPI_LOG.md`); the last three runs read 682.3 s (cold), 704 s and 677.4 s (`docs/KPI_LOG.md`, KVSP1) with one worker per CPU; with one CPU left to PostgreSQL ("TVSP close" in `docs/DECISIONS.md`; since 25 December 2026 half of the CPUs are, `workersFor`) a 4-CPU verify read 898.3 s (973.0 s with the typecheck cold) and a 2-CPU one 2,601.8 s.
 
 - **Phases and lanes.** `tools/verify.mjs` defines the phases (`ensure`, `typecheck`, `lint`, `check`, `test`) and takes its lanes from `lanesFor(availableParallelism())` of `tools/verify-run.mjs`: from three CPUs `[typecheck, lint, check]` and `[test]`, on two CPUs or fewer one lane `[typecheck, lint, check, test]` (the tests' one worker and PostgreSQL take both CPUs). `ensure` (`node tools/db/ensure.mjs`) runs alone first, then the lanes run beside each other (the phases of a lane in turn). `tools/verify-run.mjs` is the runner: a phase running beside others is buffered and printed in one block, the `test` phase streams, the first failure prints `verify: FAILED at "<label>"` (phases failing within a short settle time are named too) and every other running phase is stopped with its whole process tree. `node tools/verify.mjs --only <phase>` runs `ensure` and that one phase. Tests: `tools/test/verify-runner.test.ts`, `tools/test/verify-no-browser.test.ts`; `node tools/checks/verify-selftest.mjs` proves that a broken file in each phase makes verify fail at that phase.
 - **`.tmp/verify`.** Emptied when verify starts; the `test` phase writes vitest's JSON report to `.tmp/verify/vitest.json`. It is what the count guard reads.
-- **Vitest layout** (`vitest.config.ts`). Node packages and `tools/` form three projects with the same environment and global setup (`tools/db/global-setup.mjs`): `node` (shared worker modules, `isolate: false`) takes every file that undoes what it changes; `node-isolated` (fresh module context per file) takes the files named by `nodeIsolationReasons`, minus what a file undoes itself (`UNDOABLE_REASONS`, with `KEEP_ISOLATED_FILES`) and the isolation and permission suites (`ISOLATED_SUITES`); `node-alone` (`ALONE_FILES`, `maxWorkers: 1`) runs the few files that must run alone, after the others. The `browser` project (happy-dom) takes the other packages and the apps. `maxWorkers` is one per CPU but one, at least one (`workersFor`), also under `pnpm test:split`: GitHub's verify runner has 4 vCPUs, and one worker per CPU beside PostgreSQL failed a 5 s and a 10 s limit there. A sequencer (`SlowFirstSequencer`) starts the shared files first and the slowest of every project first. The pool is Vitest's default process pool; the global setup builds one migrated scratch database template (`erp_tpl_<hash>`, `buildScratchTemplate`) that test helpers copy with `createFromScratchTemplate`, and `tools/db/prune-test-tenants.mjs` deletes closed test tenants. Tests of the layout: `tools/test/vitest-projects.test.ts`.
+- **Vitest layout** (`vitest.config.ts`). Node packages and `tools/` form three projects with the same environment and global setup (`tools/db/global-setup.mjs`): `node` (shared worker modules, `isolate: false`) takes every file that undoes what it changes; `node-isolated` (fresh module context per file) takes the files named by `nodeIsolationReasons`, minus what a file undoes itself (`UNDOABLE_REASONS`, with `KEEP_ISOLATED_FILES`) and the isolation and permission suites (`ISOLATED_SUITES`); `node-alone` (`ALONE_FILES`, `maxWorkers: 1`) runs the few files that must run alone, after the others. The `browser` project (happy-dom) takes the other packages and the apps. `maxWorkers` is one per two CPUs, at least one (`workersFor`), also under `pnpm test:split`: GitHub's verify runner has 4 vCPUs, and one worker per CPU beside PostgreSQL failed a 5 s and a 10 s limit there. A sequencer (`SlowFirstSequencer`) starts the shared files first and the slowest of every project first. The pool is Vitest's default process pool; the global setup builds one migrated scratch database template (`erp_tpl_<hash>`, `buildScratchTemplate`) that test helpers copy with `createFromScratchTemplate`, and `tools/db/prune-test-tenants.mjs` deletes closed test tenants. Tests of the layout: `tools/test/vitest-projects.test.ts`.
 - **`tools/test/count.mjs`.** The test-count guard: `--write`, `--show`, `--compare <baseline> <reports>` (every baseline test present by file and full name, none newly skipped or failed; the added tests are listed), `--moves`, `--slowest <n>`. The baseline is `tools/test/count-baseline.json`; tests in `tools/test/count.test.ts`.
 - **`tools/test/under-load.mjs`.** Runs one named test again and again while typecheck, lint, check and the whole vitest suite run beside it, and counts a run only when the test passes in under 5,000 ms (KVSP3); tests in `tools/test/under-load.test.ts`.
 - **The licence check's engine.** `tools/checks/licences.mjs` reads every installed package from one `pnpm ls -r --depth Infinity --parseable` pass and follows `dependencies`, optional dependencies and peers from each workspace project (the proof is in `docs/DECISIONS.md`, TVSPS03); results are cached in `node_modules/.cache/erp-licences`.
@@ -8230,10 +8236,10 @@ Moving a meeting (cancel, then book), reminders, rooms, a calendar per member, a
 
 Which navigation the shell shows is chosen for the desktop and for the phone apart: the side menu (`side`), the bottom bar (`bottom`) or both (`both`). The owner's mockups are `autobuild/designs/vanyre/mockups/Nav*.dc.html`; the brief is `autobuild/designs/vanyre/BRIEF.md` section 6.
 
-- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages. An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
+- **Shell** (`packages/ui/src/layout/app-shell.tsx`): `AppShell` takes `navigation: { desktop, mobile }` (`ShellNavigation`; the side menu everywhere when absent), `bottomNavLabel` and `moreLabel`. A phone is a window under the sidebar's breakpoint (`useIsMobile`, 768 px). `side` is the pack's own navigation: the sidebar, or the bar in the header for a pack with the `topbar` layout. `bottom` adds `BottomNav` after the content: attached to the bottom edge on a phone (icon over label), floating and centred under the content in a wider window (icon beside label), in the sidebar's colours. It shows the first entries of the navigation, locked ones last, at most `BOTTOM_NAV_MAX` (5); with more, the last place is a "More" menu of the others; a branch opens a menu of its pages (on a phone a list with every level open). An entry without an icon shows its first letter. Without the side navigation the brand moves to the start of the header and the sidebar button is not drawn. The root element carries `data-navigation`.
 - **Settings** (`packages/server/src/shell/settings.ts`, the first module on the settings registry): module `shell`, keys `navigation.desktop` and `navigation.mobile` (one of `side`, `bottom`, `both`; default `side`; preset and tenant layers) and `navigation.members` (tenant layer only: up to 100 entries `{ user, desktop, mobile }`, a user once, `null` meaning the workspace's choice). They are stored, versioned and audited by `settings.module.set` (feature `settings.module`, grant `customize`); `docs/SETTINGS.md` lists them.
 - **What a member gets** (`packages/server/src/shell/navigation.ts`): `me.get` (and `device.open`, which shares `buildMe`) answers `navigation: { desktop, mobile }` for a tenant with `settings.module`: the member's own entry for a device class when there is one, else the workspace's value in force. Without the feature the field is absent and the shell shows the side menu.
-- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, user menu entry "Navigation" with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
+- **Client**: `apps/client/src/views/shell.tsx` passes `me.navigation` to `RuntimeShell`; `/settings/navigation` (`views/settings/navigation.tsx`, the entry "Navigation" in Settings with the feature and `customize`) has one card per device class with a switch for each navigation (the only one that is on cannot be switched off) and, for a user who also holds `manageMembers`, the members with a choice of their own. A save reads `me` again, so the shell follows without a reload.
 - **Page tabs**: sub-navigation of one page is the existing block `tabs` (one slot per tab, the active tab in the address), set per page in the builder; nothing new was built for it.
 - **Tests**: `packages/ui/test/app-shell-navigation.test.tsx`, `packages/server/test/procedures/me-navigation.test.ts`, `e2e/navigation.spec.ts` (with accessibility scans).
 
@@ -12690,10 +12696,10 @@ than 10 s is not asked for again.
 
 Screens for what was built before without one. No migration, no variable and no new feature key.
 
-**The pages and their conditions.** `apps/client/src/views/settings/data-in-pages.tsx` has the address and route options
-(`router.tsx` only takes them; the app host answers not found). `data-in-access.ts` beside it has the menu label key,
-feature and grant; `loadData` and the page both ask its `pageAllowed`. Two files, because a module that the router and a
-page share is cut into a chunk of the first load: no page imports the first, and the router does not import the second.
+**The pages and their conditions.** Each page is a file of `apps/client/src/screens/` ("The shell (track TUI01)" below;
+the app host answers not found). `apps/client/src/views/settings/data-in-access.ts` has the menu label key,
+feature and grant; `loadData` and the page both ask its `pageAllowed`. The router does not import it, because a module
+that the router and a page share is cut into a chunk of the first load.
 
 | Address | Label key | Feature | Grant |
 | --- | --- | --- | --- |
@@ -12701,7 +12707,8 @@ page share is cut into a chunk of the first load: no page imports the first, and
 | `/settings/currencies` | `money:currencies.menu` | `money.currencies` | `customize` |
 | `/settings/imports` | `imports:menu` | `imports.scheduled` | `config.edit.workflows` |
 
-No menu entry leads to them yet. Each page is its own chunk. With `money.packs` the company page also shows each
+Each has an entry in Settings with this label, feature and grant, registered in `packages/server/src/procedures/money.ts`
+(two) and `import-schedules.ts`. Each page is its own chunk. With `money.packs` the company page also shows each
 company's country pack, with "Apply" and "Update".
 
 **Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
@@ -12921,7 +12928,7 @@ The daily job `voice.recordings.sweep` (feature `core`, so it runs without `assi
 
 `apps/client/vercel.json` sends `Permissions-Policy` with `microphone=(self)` and a policy with `media-src 'self' blob:`; admin and portal keep `microphone=()` and no `media-src` (`packages/server/test/security/F-07-headers.test.ts`, check `deploy-config`).
 
-The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, menu entry with `assistant.voice`): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
+The page `/settings/voice` (`apps/client/src/views/settings/voice.tsx`, found by file in `screens/`; entry in Settings with `assistant.voice`, for every member): the switch for a user with the feature `settings.module` and the right `customize`, the own recordings with "Remove" for everyone with the feature; in a support session neither. It records and plays nothing.
 
 ### What leaves for the provider
 
@@ -13223,3 +13230,58 @@ refuses in `enforce` as before; use already above the allowance is still reporte
 **`meter`.** The staff procedure `usage.daily` returns, beside the days, `meter`: what was reported
 (above 0) for each month the range touches (`metric`, `month`, `reported`). Deleting a tenant removes
 its rows; a tenant restore keeps them (`restore/outside.ts`), because they record the outside world.
+
+## The shell (track TUI01)
+
+The frame of the client, in the look of `autobuild/designs/vanyre/`. How a screen uses it: `docs/HOWTO.md`, "Add a screen to the shell". Which navigation a workspace shows is "Navigation choice" above.
+
+### The answer `me.shell`, and who decides what
+
+- **The server decides.** A module registers its entries in its own handler file (`registerShellEntries`, `packages/server/src/shell/registry.ts`); there is no list of modules to edit. `shellOf` (`shell/answer.ts`) builds, for `me.get` and `device.open`: `user`, `settings` and `menu` (entries in order, each `key`, `labelKey`, `to`, and as it applies `icon`, `group`, `locked`, `pageId`), `numbers` (1 to 100, with `textKey` and for a page its `pageId`) and `ask` (the feature `ai.chat`). The member has an entry when one of its features is on and the right is held by the published grants (never a preview's) or the record policy (`shell/rights.ts`). A workspace shut for non-payment gets no `shell`.
+- **The client draws** it beside `config.navigation` and computes no right. Every page and procedure behind an entry checks again.
+- **A `me` without `shell`** (an older copy kept on the device) means "not known yet", never "no right".
+
+### The lock
+
+`locksOf` (`shell/locks.ts`) is asked by `me.shell` and by `shell.module`, so what is shown locked and what a locked module answers cannot differ. A module declared `soldApart` is locked while the workspace has none of its features, the billing stage is `ok` or `past_due`, a public plan contains one of them, the member holds the right or is the billing user (where the app lacks the record type of the right: holds `customize`), and the setting `shell.modules.locked` (staff's, on a preset) is `show`. The reason is `trial` when the plan in force has the module and the trial leaves it out, else `plan`; nothing that a public plan in force holds is offered again. What a plan that is not public contains is not in `plans_public`, so on such a plan the reason is always `plan`, also where the plan has the module and staff switched it off. A locked entry has the address `/module/<key>`, never a number, and nothing that names or counts records. `shell.module` answers the module's texts, up to three plans with their prices, whether the caller may buy and else whom to ask; anything not locked is the same `NOT_FOUND`.
+
+### The menu, the user menu, Settings
+
+- **One function builds the menu.** `menuOf(navigation, shell, options)` (`packages/runtime/src/nav/menu.ts`): the company's own items, then the modules (open before locked), then the group "Administration"; a locked module stands in place of the company's items of its page; a member's own arrangement (`own`, which nothing passes yet).
+- **One "Settings".** A top-level company item with the label of an admin entry becomes one branch with it, "All settings" first. `/settings` lists `me.shell.settings`, and its entry is there only while that list is not empty. The user menu is `me.shell.user` and signing out.
+- **Texts and icons.** `useShellTexts` loads the catalog namespaces the answer names; an entry without its text is left out, never drawn as its key. `NAV_ICONS` of `@erp/ui` has a picture for every name of `NAV_ICON_NAMES` of `@erp/config`; `navIcon` of `@erp/runtime`, which imports both, does not compile while one is missing. All pictures are in the first load (81 cost 8.8 kB).
+- **Numbers and locks** are drawn wherever the menu is; the list of `/settings` draws the locks but no number, the user menu neither. Screen readers hear their text after the label. "More" and a group of the bottom bar show a dot when an entry under them has a number.
+- **Phone and right to left.** Rows, buttons and bar entries are at least 44 px. "More" and a group of the bottom bar open one list with every level open. Menus are not modal (no `aria-hidden` on focusable content); a layer takes the press outside. `viewport-fit=cover` is set, so what fills the screen keeps the safe area free itself. `scan()` (`e2e/a11y/scan.ts`) reads that windows stand in the middle and knobs inside their switches, since `translate-x` does not turn with the direction as `start` does.
+
+### Pages with an address, and the module page
+
+A screen is one file, `apps/client/src/screens/<address>.tsx`; `screens.tsx` makes a lazy route of each, and `gate.ts` (`gateOf`) says from the answer alone: open, locked, closed, or unknown. `/module/<key>` (`views/module.tsx`) asks `shell.module`; `/p/<pageId>` of a locked entry draws it in the page's place without reading the page.
+
+### Landing
+
+`landingPageOf` (`packages/runtime/src/nav/landing.ts`) is the one place: the member's own page (nothing passes it yet), the home page of their roles, the page with the key `today`, the first page of the menu, else the welcome. A page that does not open or is locked is passed over. The redirect from `/`, the warm-up and the preload from the device copy all use it. Today is a page of the CRM template; its blocks filter on `user.id`.
+
+### The buttons of a page, and the bar of the main button
+
+- **Two parts, used anywhere.** A block or page writes `MainAction` (its main button) or `PageAction` (a further one) of `@erp/ui` where it has the button. Inside `AppShell` it is drawn, by a portal, at the page's place for it: the main one at the end of the title row, on a phone in the bar at the bottom; a further one in the title row before it, on a phone in the row under the title. Events, state and React context stay those of the block (`packages/ui/src/layout/page-actions.tsx`). A moved button is outside its `<form>`: a submit button needs `form`.
+- **Which main button.** The last mounted one without `suggested`; else the only `suggested` one.
+- **`PageHeader`** draws the title and the places of the title row; `PageView` draws it for every page. Without it the buttons stay in place, except the main one on a phone.
+- **`InlineActions`** keeps both in place: the drawer, the window, the builder's preview and its visual canvas.
+- **One sticky area** (`shell-bottom`) holds the phone's bar and the bottom bar. It takes its own room after the content, so it covers no row.
+- **Ask.** `AppShell` takes `ask`; the client gives it when `me.shell.ask`. The panel (`apps/client/src/views/ask-panel.tsx`) draws the registry's `chat` block into an element of its own, so the conversation outlives the closing.
+
+### When a read fails
+
+| Read | What happens |
+| --- | --- |
+| a `number`'s count | the number is left out and logged; `me.get` answers |
+| the public plans, the lock setting or the page ids | no locks, logged |
+| the navigation settings | the side menu, logged |
+| a price (Stripe) in `shell.module` | the plan is shown with "Price on request" |
+| `shell.module` | the module page says so and offers another try |
+| `me` anew, for a screen whose verdict is unknown | the screen says so and offers another try |
+| a catalog namespace of an entry | the entry is left out; the read is not kept, so it is tried again |
+
+### Cost
+
+`me.get` reads nothing more for the entries themselves. A `number` costs what its `count` reads, on every poll (none is registered for a module yet). Locks read only when an entry could be locked: the public plans (kept five minutes in the process), one setting, and the member's configuration again only when a locked module's page is not in it. Stripe is asked only when a module page is opened. In the browser the shell adds no request at its opening; the module page, the screens and the Ask panel are chunks of their own.

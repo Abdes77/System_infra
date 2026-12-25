@@ -15,6 +15,8 @@ import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withShell } from './shell-of.ts';
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 type Gate = { promise: Promise<void>; release: () => void };
@@ -249,19 +251,20 @@ const FEATURES = [
   'schedule.core',
   'assistant.voice',
 ];
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: FEATURES,
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: FEATURES,
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 const withoutFeature = (feature: string) =>
   meOf({ features: FEATURES.filter((f) => f !== feature) });
 const withoutGrant = (grant: string) => meOf({ grants: { ...GRANTS, [grant]: false } });
@@ -590,6 +593,9 @@ beforeAll(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   await import('../src/router.tsx');
+  // The files of these screens are chunks before the pages' modules.
+  await import('../src/screens/settings.connections.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   for (const spec of PAGES) await vi.importActual(spec.module);
   vi.unstubAllGlobals();
 }, 30_000);
@@ -619,8 +625,9 @@ describe('the settings pages that are their own chunks load chunk and data in th
       const shell = app.shell();
 
       await app.go(spec.path);
-      // The chunk is held: the welcome page and the shell stay; no data is asked for yet.
-      expect(fake.chunkRequests[spec.name], spec.name).toBe(1);
+      // The chunk is held: the welcome page and the shell stay; no data is asked for yet. The
+      // own file of a screen (connections, scheduling) comes before it: asked for a moment later.
+      await vi.waitFor(() => expect(fake.chunkRequests[spec.name], spec.name).toBe(1));
       expect(dataCalls(), spec.name).toEqual([]);
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();

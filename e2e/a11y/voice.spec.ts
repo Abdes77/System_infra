@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn, tenantHost } from '../helpers';
+import { type ApiSession, apiSignIn, call, openSettings, signIn, tenantHost } from '../helpers';
 import { scan, scanBoth } from './scan';
 
 const GALLERY = tenantHost('gallery');
@@ -50,10 +50,8 @@ test('Voice: the switch, and removing one of my own recordings', async ({ page, 
     await putBack(admin);
     await signIn(page, ADMIN, GALLERY);
 
-    // Through the menu to the page: off, and nothing kept.
-    await page.goto(`http://${GALLERY}/`);
-    await page.locator('[data-slot="user-menu"]').click();
-    await page.getByRole('menuitem', { name: 'Voice', exact: true }).click();
+    // Through Settings to the page: off, and nothing kept.
+    await openSettings(page, GALLERY, 'Voice');
     await expect(page).toHaveURL(`http://${GALLERY}/settings/voice`);
     await expect(page.getByRole('heading', { name: 'Voice', level: 1 })).toBeVisible();
     const keep = page.getByRole('switch', { name: 'Keep voice recordings' });

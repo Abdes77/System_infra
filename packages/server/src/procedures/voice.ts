@@ -5,12 +5,24 @@ import { ForbiddenError, ValidationError } from '@erp/db';
 import { SpeechUnavailableError } from '../adapters/speech.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { keepsRecordings, listRecordings, removeRecording } from '../voice/recordings.ts';
 import { speak } from '../voice/speak.ts';
 import { transcribe } from '../voice/transcribe.ts';
 import { impl } from './base.ts';
 import { decodeCursor, encodeCursor } from './print.ts';
 import { mapped } from './records.ts';
+
+// For every member with the feature: his own recordings are there.
+registerShellEntries({
+  key: 'voice',
+  place: 'settings',
+  labelKey: 'assistant:voice.page.menu',
+  icon: 'message-circle',
+  opens: { route: '/settings/voice' },
+  feature: 'assistant.voice',
+  order: 98,
+});
 
 function refuseStaffAndPreview(ctx: TenantContext): void {
   if (ctx.session.supportStaffId || previewAsked(ctx.headers)) throw new ForbiddenError();

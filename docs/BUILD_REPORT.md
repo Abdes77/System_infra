@@ -8094,3 +8094,45 @@ answers to a repeated identifier, how soon its summary shows an event, the billi
 account's subscriptions, the grace period and the customer portal are known only from Stripe's pages
 and the stand-in (`docs/HUMAN_TODO.md` item 5.3). What the platform cannot promise is listed as (a)
 to (j) in `docs/RUNBOOK.md`.
+
+## Final build, track TUI01, part A
+
+Track TUI01, part A, built the shared shell: the frame of the mock-ups and what every screen hangs on. `docs/ARCHITECTURE.md`, "The shell (track TUI01)", describes it; `docs/HOWTO.md`, "Add a screen to the shell", says how a screen track uses it. No migration, no online step, no new feature key, no new variable.
+
+What a user notices:
+
+- The frame has the look and sizes of the mock-ups, with icons in the menu, a group "Administration" with one "Settings", and on a phone a bottom bar whose groups open as a list.
+- A page "Today" in the CRM template shows what waits for this member: their own due and open tasks and their deals. A member lands there unless their role names another home page.
+- A module that is sold apart and missing is shown with a lock, with a page that says what it does, what the plans with it cost and whom to ask. No module of the menu is locked yet: the only one sold apart today is the custom domain, in Settings.
+- The main button of a page stands at the title on a desktop and above the bottom edge on a phone. "Ask" in the header opens the assistant over the page (with `ai.chat`).
+
+Rollout of Today: `pnpm seed:templates` publishes the new version of `crm`; from then on a new workspace has Today at once. An existing workspace gets it when staff upgrade its template; until then the member lands on the first page of the menu. The index of `task.assignee` and `deal.owner` is filled by the job `record-index-fill`.
+
+Readings (TUI01S08, 25 December 2026, on main 0f415bde3 merged; `docs/KPI_LOG.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | 0 leaks (3,982 cases; tables 133 of 133, procedures 317 of 317, jobs 69 of 69) | pass |
+| K2, permission cases | 100 % (23,864 of 23,864) | pass |
+| K6, navigation p95 and shell | 88.7 ms; shell 339.76 kB gzip (at most 350) | pass |
+| Full `pnpm verify` | exit 0 in 3,585 s; 114,643 passed, 63 skipped | pass; far over 1,000 s on that machine |
+| Browser suite | 216 passed in 2,291.6 s (at most 2,400) | pass |
+| Accessibility suite | 33 passed | pass |
+
+Deviations from the plan:
+
+- The icons cost 8.83 kB of the first load, not at most 8 kB (all 81 pictures kept).
+- For a role without the right on tasks or deals the blocks of Today are left out by the server, not drawn as "not available" (`docs/contracts/configuration.md` 5.9); the text at the top of the page says so.
+- Menus are no longer modal (an accessibility finding); a mouse wheel can scroll the page while a menu is open.
+
+Known and open (details in the step reports, `autobuild/reports/`):
+
+- "Owner" shows an id instead of a name in the list and on the detail page (seen in TUI01S07; block of another track).
+- A member with only a role of the company sees tasks on Today, but a press on a row opens nothing where the detail page is limited to the three CRM roles.
+- Two margins are thin: the shell (339.76 kB) and the browser suite (108 s left).
+- Tests went red by chance in full runs on a slow machine (`autobuild/archive/TUI01A/reports/TUI01-chance-reds.md`).
+
+Not verified: a real iPhone's safe area, a real screen reader, Safari, a real Stripe price; the pictures for the owner's page were taken before main 0f415bde3 was merged.
+
+Deploy: nothing to set. `pnpm seed:templates`, then the template upgrade of existing workspaces.
+

@@ -26,6 +26,14 @@ export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
+export { navIcon } from './nav/icons.ts';
+export {
+  type LandingOptions,
+  landingPageOf,
+  lockedPagesOf,
+  TODAY_PAGE_KEY,
+} from './nav/landing.ts';
+export { type MenuOptions, menuOf, type OwnOrder } from './nav/menu.ts';
 export {
   loadPage,
   type PageSource,
@@ -34,6 +42,7 @@ export {
   prefetchPage,
 } from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { type ShellText, type ShellTexts, useShellTexts } from './nav/texts.ts';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';

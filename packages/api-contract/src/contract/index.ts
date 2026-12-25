@@ -44,6 +44,7 @@ import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
@@ -105,6 +106,7 @@ export const contract = {
   apiKeys,
   reports,
   settings,
+  shell,
   changes,
   portalSettings,
   portalUsers,

@@ -463,3 +463,12 @@ The procedures are built and tested; no screen was built.
 | --- | --- | --- | --- |
 | TAB2 | TAB2S12 | Figures inside *One test*: what the test says now (verdict, winner, leads with their range, units, missing results, what it waits for, up to which day it is settled) and the totals per goal, stage and version, amounts in their currency, with the number of sources | `experiments.report` |
 | TAB2 | TAB2S12 | Forecast inside *One test*: how many days it needs for a lead of 20 and of 50 percent, with a note when there is little history; for a draft worked out now, for a started test as stored at its start | `experiments.forecast` |
+
+### Sign-in pages no track names (order 603 of the board, chain F; noted by TUI01 on 25 December 2026)
+
+Read by chain F, not by TUI01. Until both exist no customer may be REQUIRED to use a second factor. Not built by TUI01 by the chain session's ruling of 25 December.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| none yet | order 603 | A person signed in renews lost or used backup codes of the second factor and sees the new ones once | sign-in's own |
+| none yet | order 603 | The forgotten password of a person with a second factor: the step that asks for it before the new password counts | sign-in's own |

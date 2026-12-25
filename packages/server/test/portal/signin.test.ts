@@ -1287,8 +1287,10 @@ describe('attacks on what a challenge id tells', () => {
           await vi.waitFor(
             async () => {
               const [row] = await c.query<{ n: number }>(
-                `select count(*)::int as n from pg_stat_activity
-                  where pg_backend_pid() = any(pg_blocking_pids(pid))`,
+                `select count(*)::int as n from pg_locks
+                  where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))
+                    -- not an index built concurrently by another file: it waits for all
+                    and locktype <> 'virtualxid'`,
               );
               expect(row?.n, email).toBe(1);
             },

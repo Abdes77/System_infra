@@ -1036,8 +1036,8 @@ asks (decision 025).
 11.TUI06-1 (from TUI06S17a, track TUI06; Claude at go-live, not owner work) **Put the features of the setup and data
 screens in the plans** whose customers should see them: `money.entities`, `money.currencies`, `money.packs`, `records.csv`,
 `datasources.core`, `imports.scheduled`, with `connectors.core` and a connector (`connectors.http`, for example). The keys
-start off. No menu entry leads to the three settings pages yet: open `/settings/legal-entities`, `/settings/currencies` and
-`/settings/imports` by address. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only. The
+start off. The three settings pages are listed in Settings: `/settings/legal-entities`, `/settings/currencies` and
+`/settings/imports`. Connecting an outside account (`connectors.oauth`) was tried with a stand-in only. The
 calendar and advertising connectors sign in that way: check "Connect" on the Connections page with the first of them whose
 client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Microsoft).
    - Confirm: in a workspace of such a plan, an admin with `customize` sees the company and currencies pages, one with

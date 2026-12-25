@@ -47,6 +47,7 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
+import { shell } from './shell.ts';
 import { signin } from './signin.ts';
 import { signinNetwork } from './signin-network.ts';
 import { signinCompany } from './signin-sso.ts';
@@ -106,6 +107,7 @@ export const procedures = {
   publicApi,
   reports,
   settings,
+  shell,
   notifications,
   push,
   signin: { ...signin, ...signinNetwork, ...signinCompany },

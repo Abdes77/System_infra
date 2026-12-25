@@ -112,8 +112,34 @@
     }
   },
   "shell": {
+    "ask": "Ask",
+    "settings": {
+      "menu": "Settings",
+      "all": "All settings",
+      "administration": "Administration"
+    },
+    "modules": {
+      "notInPlan": "Not in your plan",
+      "notInTrial": "Not in the free trial",
+      "locked": "Modules that are not in the plan",
+      "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
+      "show": "Show with a lock",
+      "hide": "Hide",
+      "trialNote": "This is part of your plan. It opens when the trial ends and the plan is paid.",
+      "plans": "Plans with this module",
+      "perMonth": "{{price}} per person and month",
+      "perYear": "{{price}} per person and year",
+      "priceOnRequest": "Price on request",
+      "current": "You pay now: {{price}}",
+      "seePlans": "See plans",
+      "ask": "Ask {{name}}",
+      "askAdmin": "Ask your administrator",
+      "loadFailed": "This could not be loaded.",
+      "retry": "Try again"
+    },
     "navigation": {
       "label": "Navigation",
+      "waiting": "Something is waiting",
       "menu": "Navigation",
       "title": "Navigation",
       "intro": "Choose how people move around the workspace. The desktop and the phone are set apart.",
@@ -157,6 +183,7 @@
     "workspaceOpenFailed": "The workspace could not be opened. Try again.",
     "appTitle": "Workspace",
     "welcome": "Welcome to {{name}}",
+    "nothingSetUp": "Nothing has been set up for you here yet. An admin of the workspace can do that.",
     "error": "Something went wrong",
     "blockUnknown": "This block cannot be shown: the block type \"{{type}}\" is unknown.",
     "blockMigrate": "This block cannot be shown: its settings could not be upgraded.",
@@ -344,6 +371,7 @@
     },
     "domain": {
       "menu": "Domain",
+      "about": "Let your workspace answer on your company's own domain, such as app.example.com, instead of its address on the platform.",
       "title": "Custom domain",
       "intro": "Let this workspace answer on your own domain. Enter the domain, create the DNS record shown below at your DNS provider, then verify.",
       "loading": "Loading domains…",

@@ -2952,3 +2952,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T06D | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 262488177, whole run 65.6 s |
 | 2026-12-25 | T06Dmerge1 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 1986206185, whole run 67.8 s |
 | 2026-12-25 | T06Dmerge1 | KM1-T06D | 0 tenants with another sum, 0 units twice, 0 units astray | target met; pnpm kpi:meter, seed 934409000, whole run 68.6 s |
+| 2026-12-25 | TUI01S08 | K6 | navigation p95 88.7 ms; shell 339.76 kB gzip | target met; visited p95 68.3 ms, hovered p95 88.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI01S08 | K6 | navigation p95 88.2 ms; shell 339.76 kB gzip | target met; visited p95 88.2 ms, hovered p95 83.8 ms; browser test e2e/perf/navigation.spec.ts |
