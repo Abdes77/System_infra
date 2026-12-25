@@ -2,7 +2,7 @@
 
 Branch `claude/keeper-repairs-6-c`, from main `b069e2035`; helper of chain C, accepted by the chain
 session on 25 December 2026 at `232bcc493`. No pull request yet (order 675): it is opened at its turn
-from the pushed head. After `232bcc493` only this file was added; the last commit with code or tests
+from the pushed head. After `232bcc493` only this file and the words of KR6-F5 changed; the last commit with code or tests
 is `69a9ef007`.
 
 - Report: `autobuild/reports/keeper-repairs-6.md`. Review: `autobuild/reports/keeper-repairs-6.review.md`.
@@ -107,10 +107,12 @@ Four busy loops beside it (one run) did not bring it out.
 
 What the one dump showed (batch 30): `inbox.reply` 20 `done` and 6 `again`; `webhooks.fanout`,
 `workflows.trigger` and `formula.recompute` 130 each; `inbox.send` 20, `inbox.ingest` 10, `@settle` 4: 450
-jobs. In green runs every second batch from the third on ran 454 or 455 jobs, the others after the first 171. So four jobs are missing,
-and they are the four replies.
+jobs. In three green runs the
+batches alternate: 25 of 60 ran 454 jobs, 28 ran 171, seven another number (184 to 456). A batch of 454 with
+these same counts leaves 30 for `inbox.reply`; here there were 26. So four jobs seem to be missing, the
+four replies. The red batch was the fourth, which in green runs is one of 171, so the order had shifted.
 
-- Ruled out by that count: that the replies came more than 5 s after the message and ended `done`
+- Spoken against by that count (inferred, one dump): that the replies came more than 5 s after the message and ended `done`
   (that was my first idea; there would be 24 `done`).
 - Not likely: that the stored messages' pointers were not dispatched, since the other subscribers ran
   their full number. This is by the count, not by looking at each event.
