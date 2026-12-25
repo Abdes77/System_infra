@@ -2603,3 +2603,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | S066 | K5 | signup 8.67 s; provisioning 1.36 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-24 | S081 | K6 | navigation p95 69.8 ms; shell 331.47 kB gzip | target met; visited p95 69.8 ms, hovered p95 46 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-24 | TS6CS14b | KDB9 | queries while asleep 0; 10 s from a touch to awake; pointers lost 0 | target met; suite `sleep` (`pnpm test packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts`), local PostgreSQL through a counting TCP proxy, injected clock |
+| 2026-12-24 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 1276 ms, p95 4617 ms; queue empty after 16 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |

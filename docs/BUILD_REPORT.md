@@ -6914,6 +6914,12 @@ TS6CS14b. Sleeping is off until an operator switches it on.
 | K7 | 100 % | 70 of 70 | 100 % |
 | KDB9 queries asleep, touch to awake, pointers lost | 0, 10 s, 0 | 0, 10 s, 0 | - |
 
+At the closing, on main 72a6fb265 merged in (commit 0119ad14f, 24 and 25 December 2026): `pnpm verify`
+exit 0 in 2,401 s (96,763 tests passed, 63 skipped), `pnpm test:e2e` exit 0 in 1,889 s (196 tests), K1
+0 leaks in 3,851 cases (298 s run directly, over the 240 s its suite has: not met on time), K2 23,830
+of 23,830, K4 0 of 5,116 requests failed with 3020 to 3023 applied under load, KJ1 to KJ3 met. K3, K5,
+K6 and K7 were not measured again.
+
 The jobs KPIs (KJ1 to KJ3) met their targets (`docs/KPI_LOG.md`, TS6CS14a). The first acceptance
 run missed KJ2 by the measuring tool, which now waits for an empty queue. `pnpm test:split` has
 the nine failures main has (finding TS6A-F5) and no new one.
