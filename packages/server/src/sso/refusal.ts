@@ -3,6 +3,10 @@
 
 /**
  * - `sso_domain_not_verified`: the address is not of a verified domain of the tenant.
+ * - `sso_account_not_company`: a Google account that is not of an organisation with a verified
+ *   domain of the tenant (`hd`); for a known person too.
+ * - `sso_email_unproven`: the provider says that the address is not confirmed; or it says nothing of
+ *   it, its issuer is not known to be the company's own, and nobody has the address yet.
  * - `sso_claims_invalid`: no usable subject, or an address that is not one plain address.
  * - `sso_code_limit`: the address had its codes for this hour.
  * - `sso_code_invalid`: a wrong, expired, used or used-up link code.
@@ -22,6 +26,8 @@
  */
 export type SsoRefusalCode =
   | 'sso_domain_not_verified'
+  | 'sso_account_not_company'
+  | 'sso_email_unproven'
   | 'sso_claims_invalid'
   | 'sso_code_limit'
   | 'sso_code_invalid'
@@ -36,7 +42,7 @@ export type SsoRefusalCode =
   | 'saml_replayed'
   | 'seat_limit';
 
-/** A single sign-on the rules refuse; `cause` is the error of the protocol library, for the log. */
+/** A single sign-on the rules refuse; `cause` says which check failed, for the log. */
 export class SsoRefused extends Error {
   constructor(
     readonly code: SsoRefusalCode,

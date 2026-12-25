@@ -26,7 +26,13 @@ import { newId } from '@erp/db/id';
 import { scrubSecrets, sendEmail } from '@erp/server/adapters';
 import { authAdapter } from '@erp/server/auth/adapter';
 import { sameCodeRefusal } from '@erp/server/auth/code-refusal';
-import { limitCodeRequests, rateLimitStorage } from '@erp/server/auth/rate-limit';
+import {
+  CLIENT_ADDRESS_HEADER,
+  limitCodeRequests,
+  rateLimitStorage,
+  unmailedCodeRequest,
+  withClientAddress,
+} from '@erp/server/auth/rate-limit';
 import { widenTwoFactorAfter } from '@erp/server/auth/two-factor';
 import { notingAuthDb, surfacingUnavailable } from '@erp/server/auth/unavailable';
 import { adminHost, deployModeTest } from '@erp/server/domain';
@@ -200,12 +206,14 @@ function build(deps: StaffAuthDeps) {
       useSecureCookies: secureCookies(),
       crossSubDomainCookies: { enabled: false },
       database: { generateId: () => newId() },
-      // The client address the host forwards; the key of the rate limits.
-      ipAddress: { ipAddressHeaders: ['x-forwarded-for'] },
+      // The client address, the key of the rate limits: ours (`withClientAddress`), never the
+      // library's own reading of `x-forwarded-for`.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         // At most five sign-in codes an hour for one address, from any client address.
+        if (unmailedCodeRequest(ctx)) return ctx.json({ success: true });
         await limitCodeRequests(ctx, db, 'staff');
         if (ctx.path !== VERIFY_TOTP_PATH) return;
         // A trusted device would skip the authenticator code at the next sign-in.
@@ -303,7 +311,7 @@ export function createStaffAuthInstance(deps: StaffAuthDeps = {}): StaffAuth {
   const auth: StaffAuth = {
     // A staff code goes to staff addresses only: one refusal, staff address or not.
     handler: async (request: Request) =>
-      sameCodeRefusal(request, SIGN_IN_PATH, await instance.handler(request)),
+      sameCodeRefusal(request, SIGN_IN_PATH, await instance.handler(withClientAddress(request))),
     api: instance.api as unknown as Record<string, StaffAuthEndpoint>,
   };
   instances.set(auth, instance);

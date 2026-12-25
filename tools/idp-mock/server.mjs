@@ -35,15 +35,19 @@
 //        tid?, fault?}   what the next authorize of that provider returns (used once);
 //        fault is 'audience' | 'issuer' | 'nonce' | 'signature' | 'expired' and breaks exactly
 //        that claim, or the signature (signed by a key the key set does not hold).
-//   POST /control/next {provider: 'oidc:<name>', sub, email, name?, groups?, emailVerified?, fault?}
-//        the same for a generic issuer (faults as above)
+//   POST /control/next {provider: 'oidc:<name>', sub, email, name?, groups?, emailVerified?, claims?,
+//        fault?}   the same for a generic issuer (faults as above); `claims` is an object of further
+//        claims of the ID token, as they are (`hd`, an `email_verified` that is text), never one of
+//        RESERVED_CLAIMS
 //   POST /control/next {provider: 'saml:<name>', nameId?, email?, attributes?, fault?}   what the
 //        next response of that identity provider carries (used once); fault is one of
 //        saml.mjs's SAML_FAULTS (unsigned, wrapped, expired, audience, recipient, encrypted) or
 //        'replay' (the previous response of that identity provider again, byte for byte) or
 //        'unsolicited' (an InResponseTo no request had)
-//   POST /control/oidc-client {issuer: <name>, clientId, clientSecret, redirectUris}   registers a
-//        client of the issuer `<url>/oidc/<name>` (answers { issuer, clientId })
+//   POST /control/oidc-client {issuer: <name>, clientId, clientSecret, redirectUris, tokenIssuer?}
+//        registers a client of the issuer `<url>/oidc/<name>` (answers { issuer, clientId });
+//        `tokenIssuer` is the `iss` of the ID tokens this client gets, for a test that answers the
+//        discovery document of another issuer itself
 //   POST /control/saml-idp {name}   registers an identity provider (answers { entityId,
 //        ssoUrl: '<url>/saml/sso?idp=<name>', certificate })
 //   POST /control/reset  forgets what was set, every registered client and identity provider, and
@@ -73,6 +77,8 @@ const { DOMParser } = createRequire(createRequire(import.meta.url).resolve('xml-
 export const DEFAULT_PORT = 12112;
 export const PROVIDERS = ['google', 'microsoft'];
 export const FAULTS = ['audience', 'issuer', 'nonce', 'signature', 'expired'];
+/** The claims `claims` of a `next` may not name: they say whose token it is and how long it lasts. */
+export const RESERVED_CLAIMS = ['iss', 'aud', 'sub', 'exp', 'iat', 'nonce'];
 /** The faults of a SAML response: those of saml.mjs, and the two that need the stand-in's memory. */
 export const SAML_NEXT_FAULTS = [
   'unsigned',
@@ -133,6 +139,15 @@ function signJwt(claims, privateKey) {
   const body = b64url(JSON.stringify(claims));
   const signature = sign('RSA-SHA256', Buffer.from(`${head}.${body}`), privateKey);
   return `${head}.${body}.${b64url(signature)}`;
+}
+
+/** True for a text the engine reads as an address. */
+function isAddress(value) {
+  try {
+    return typeof value === 'string' && Boolean(new URL(value));
+  } catch {
+    return false;
+  }
 }
 
 const isRedirectUri = (value) => {
@@ -219,8 +234,11 @@ export async function startIdpMock(options = {}) {
   /** access token -> userinfo claims. */
   const accessTokens = new Map();
 
-  const issuerOf = (provider, tid) => {
-    if (provider.startsWith('oidc:')) return `${base}/oidc/${provider.slice(5)}`;
+  const issuerOf = (provider, tid, clientId) => {
+    if (provider.startsWith('oidc:')) {
+      const name = provider.slice(5);
+      return oidcClientOf(name, clientId)?.tokenIssuer ?? `${base}/oidc/${name}`;
+    }
     return provider === 'google' ? `${base}/google` : `${base}/microsoft/${tid}/v2.0`;
   };
 
@@ -230,7 +248,7 @@ export async function startIdpMock(options = {}) {
     const now = Math.floor(Date.now() / 1000);
     const tid = identity.tid ?? DEFAULT_TID;
     const claims = {
-      iss: fault === 'issuer' ? 'https://issuer.invalid' : issuerOf(provider, tid),
+      iss: fault === 'issuer' ? 'https://issuer.invalid' : issuerOf(provider, tid, clientId),
       aud: fault === 'audience' ? 'another-client-id' : clientId,
       sub: identity.sub,
       email: identity.email,
@@ -244,6 +262,7 @@ export async function startIdpMock(options = {}) {
         claims.email_verified = identity.emailVerified;
       if (identity.name !== undefined) claims.name = identity.name;
       if (identity.groups !== undefined) claims.groups = identity.groups;
+      Object.assign(claims, identity.claims);
     } else if (provider === 'google') {
       claims.email_verified = identity.emailVerified === true;
     } else {
@@ -611,9 +630,16 @@ export async function startIdpMock(options = {}) {
     const uris = input.redirectUris;
     if (!Array.isArray(uris) || uris.length === 0 || !uris.every(isRedirectUri))
       return bad('redirectUris is a list of absolute http or https addresses');
+    const { tokenIssuer } = input;
+    if (tokenIssuer !== undefined && !isAddress(tokenIssuer))
+      return bad('tokenIssuer is an absolute address');
     const clients = oidcClients.get(input.issuer) ?? new Map();
     oidcClients.set(input.issuer, clients);
-    clients.set(input.clientId, { clientSecret: input.clientSecret, redirectUris: [...uris] });
+    clients.set(input.clientId, {
+      clientSecret: input.clientSecret,
+      redirectUris: [...uris],
+      tokenIssuer,
+    });
     json(res, 200, { issuer: `${base}/oidc/${input.issuer}`, clientId: input.clientId });
   }
 
@@ -640,6 +666,11 @@ export async function startIdpMock(options = {}) {
       !(Array.isArray(input.groups) && input.groups.every((v) => typeof v === 'string'))
     )
       return bad('groups must be a list of strings');
+    const extra = input.claims;
+    if (extra !== undefined && !(extra && typeof extra === 'object' && !Array.isArray(extra)))
+      return bad('claims must be an object');
+    if (extra !== undefined && RESERVED_CLAIMS.some((name) => Object.hasOwn(extra, name)))
+      return bad(`claims may not name ${RESERVED_CLAIMS.join(', ')}`);
     if (input.fault !== undefined && !FAULTS.includes(input.fault))
       return bad(`fault is one of ${FAULTS.join(', ')}`);
     const { provider, ...identity } = input;

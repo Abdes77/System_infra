@@ -306,7 +306,12 @@ async function restore(name: keyof typeof world): Promise<JsonObject> {
   const preview = await runToEnd(dry.runId);
   expect([preview.state, preview.errorCode]).toEqual(['done', null]);
   const { runId } = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    {
+      previewRunId: dry.runId,
+      confirmSubdomain: tenant.subdomain,
+      confirmAccessChanges: true,
+      confirmDeleted: true,
+    },
     staff.actor(),
     { source: kit.source },
   );
@@ -672,7 +677,8 @@ describe('a restore of the tenant', () => {
   );
 
   it('the step’s name cannot be registered by another part', () => {
-    expect(restoreReplays()).toEqual([]);
+    // The step is none of the registered hooks, and its name is refused all the same.
+    expect(restoreReplays().map((h) => h.name)).toEqual(['knowledge.audience']);
     expect(() => registerRestoreReplay({ name: TOTALS_REBUILD, run: async () => {} })).toThrow(
       'already registered',
     );

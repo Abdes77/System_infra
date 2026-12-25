@@ -9,7 +9,9 @@
 // cannot read a record of the tenant. Every change leaves the tenant's `audit_log` row with the staff
 // id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
 // staff are checked by their own permission `config.edit`, so no builder grant or per-operation
-// check of the tenant handlers refuses them.
+// check of the tenant handlers refuses them. The tenant's feature keys are asked of staff too, in
+// `draftApply` and in `rollback` (TUI02-F3): the refusal `feature_off` names the key, and staff who
+// may switch it switch it on first.
 import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
 import { type Actor, authDb, platformApi } from '@erp/db';
 import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';

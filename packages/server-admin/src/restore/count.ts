@@ -9,12 +9,16 @@
 //   the layout live and in the snapshot again and refuses the run as the check phase would
 //   (`records_copying`, `changed_since:storage_state`) when they no longer agree, so a layout
 //   that changes after the check never gives a report counted per type in two tables;
+// - `deleted`: the records deleted since the restore point that a restore would bring back, per type,
+//   with up to 10,000 ids; `changedRecords`: per type, how many go back to an earlier content
+//   (`kept` above counts keys only);
 // - `keepLive`: the live row count of every `keep` table;
 // - `outbox`: the unprocessed events made after the restore point (point.ts) that the swap sets
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
-// - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
-//   `user_org_units` differ; `access.roleDefinitionsChanged`: the roles the restore gives back
-//   otherwise than they are now, with what is bound to each and stays (roles.ts); and the lists of the sign-in plan (access.ts, TRST1S07):
+// - `access`: what may give a right back (review.ts): `tenantRolesChanged`,
+//   `roleDefinitionsChanged`, `orgUnitsChanged`, `configAccessChanged`, and `review`, one entry per
+//   change with a print of how it is now; `giveBack`, what `restoreRemovedAccess` would give back
+//   to people; and the lists of the sign-in plan (access.ts, TRST1S07):
 //   `membersRemoved`, `membersNotRestored` (`membersGone`: those no option gives back),
 //   `membersRestored`, `rolesLowered`, `rolesRaised`, `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,
@@ -40,12 +44,19 @@ import {
   type TenantDb,
 } from '@erp/db';
 import type { ObjectStore } from '@erp/server/adapters';
-import { accessLists, accessPlan } from './access.ts';
+import { accessLists, accessPlan, keepAccessPoint, wouldGiveBack } from './access.ts';
+import { checkFilesReviewed, countDeleted, countTaken } from './deleted.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
-import { accessToReview, roleDefinitionsChanged } from './roles.ts';
+import {
+  accessReview,
+  accessToReview,
+  confirmedAccess,
+  reviewPoint,
+  unconfirmed,
+} from './review.ts';
 
 /** Keys per page of the counting phase. */
 export const COUNT_PAGE_KEYS = 500;
@@ -55,19 +66,13 @@ export const OUTBOX_IDS_MAX = 10_000;
 export const OBJECT_IDS_MAX = 1_000;
 /** Object `stat` calls at once. */
 const STAT_CONCURRENCY = 8;
-/** The tables whose rows name a user's access in the tenant. */
-export const ACCESS_TABLES: readonly string[] = [
-  'user_roles',
-  'user_group_members',
-  'user_org_units',
-];
 const COUNTED = new Set(['restore', 'guard', 'counter']);
 const TABLE = /^[a-z_][a-z0-9_]{0,62}$/;
 const SCHEMA = /^[a-z_][a-z0-9_]{0,62}$/;
 const MISSING_RELATION = new Set(['42P01', '3F000']);
 
 type Query = (text: string, params?: readonly unknown[]) => Promise<Row[]>;
-type Step = 'tables' | 'keep' | 'outbox' | 'access' | 'objects' | 'schema' | 'done';
+type Step = 'tables' | 'deleted' | 'keep' | 'outbox' | 'access' | 'objects' | 'schema' | 'done';
 
 interface Cursor {
   step: Step;
@@ -254,9 +259,18 @@ function emptyCount(): JsonObject {
   return {
     tables: {},
     records: {},
+    deleted: { total: 0, byType: {}, ids: [], complete: true },
+    changedRecords: {},
     keepLive: {},
     outbox: { setAside: 0, byTopic: {}, ids: [] },
-    access: { tenantRolesChanged: [], roleDefinitionsChanged: [] },
+    access: {
+      tenantRolesChanged: [],
+      roleDefinitionsChanged: [],
+      orgUnitsChanged: [],
+      configAccessChanged: [],
+      review: [],
+      giveBack: [],
+    },
     objects: { checked: false, missing: 0, missingIds: [], newerKept: 0, newerIds: [] },
     schema: { migrationsSince: [], onlineStepsSince: [] },
   };
@@ -270,7 +284,16 @@ function setPart(ctx: PhaseContext, part: string, value: JsonObject): void {
 const part = (ctx: PhaseContext, name: string): JsonObject => asObject(ctx.run.report[name]);
 
 function readCursor(value: JsonObject): Cursor | null {
-  const steps: Step[] = ['tables', 'keep', 'outbox', 'access', 'objects', 'schema', 'done'];
+  const steps: Step[] = [
+    'tables',
+    'deleted',
+    'keep',
+    'outbox',
+    'access',
+    'objects',
+    'schema',
+    'done',
+  ];
   if (typeof value.step !== 'string' || !steps.includes(value.step as Step)) return null;
   const cursor: Cursor = { step: value.step as Step };
   if (typeof value.table === 'string') cursor.table = value.table;
@@ -299,7 +322,8 @@ function countedTables(ctx: PhaseContext): string[] {
 async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
   const names = countedTables(ctx);
   const table = cursor.table ?? names[0];
-  if (table === undefined || !names.includes(table)) return { used: 0, cursor: { step: 'keep' } };
+  if (table === undefined || !names.includes(table))
+    return { used: 0, cursor: { step: 'deleted' } };
   const info = ctx.manifest[table];
   const after = cursor.after ?? null;
   const limit = Math.max(1, budget);
@@ -404,8 +428,20 @@ async function tablesStep(ctx: PhaseContext, cursor: Cursor, budget: number): Pr
   const next = names[names.indexOf(table) + 1];
   return {
     used,
-    cursor: next === undefined ? { step: 'keep' } : { step: 'tables', table: next, after: null },
+    cursor: next === undefined ? { step: 'deleted' } : { step: 'tables', table: next, after: null },
   };
+}
+
+// ---- deleted records ----
+
+/** One page of the records deleted, or changed, since the restore point (deleted.ts). */
+async function deletedStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promise<StepResult> {
+  const table = await typedTable(ctx);
+  const page = await countDeleted(ctx, table, cursor.after?.[0] ?? null, Math.max(1, budget));
+  if (page.after === null) await countTaken(ctx, table);
+  const next: Cursor =
+    page.after === null ? { step: 'keep' } : { step: 'deleted', after: [page.after] };
+  return { used: Math.max(1, page.used), cursor: next };
 }
 
 // ---- keep, outbox, access ----
@@ -476,54 +512,12 @@ async function outboxStep(ctx: PhaseContext): Promise<StepResult> {
   return { used: 0, cursor: { step: 'access' } };
 }
 
-/** Per user, one hash of the user's rows of `table`, the columns in `leaveOut` left out. */
-async function accessPrints(
-  q: Query,
-  table: string,
-  tenantId: string,
-  leaveOut: readonly string[],
-): Promise<Map<string, string>> {
-  const rows = await q(
-    `select s.user_id, md5(string_agg(s.r, '|' order by s.r collate "C")) as h
-       from (select t.user_id::text as user_id, (to_jsonb(t) - $2::text[])::text as r
-               from ${tableName(table)} t where t.tenant_id = $1::uuid) s
-      group by s.user_id`,
-    [tenantId, [...leaveOut]],
-  );
-  return new Map(rows.map((r) => [String(r.user_id), String(r.h)]));
-}
-
 async function accessStep(ctx: PhaseContext): Promise<StepResult> {
-  const tenantId = ctx.run.tenantId;
-  const changed = new Set<string>();
-  for (const table of ACCESS_TABLES) {
-    const before = await onDb(await ctx.snapshotTenant(), async (q) => {
-      const columns = await columnsOf(q, table);
-      return {
-        columns,
-        prints:
-          columns === null ? new Map<string, string>() : await accessPrints(q, table, tenantId, []),
-      };
-    });
-    const now = await onDb(live(ctx), async (q) => {
-      const columns = await columnsOf(q, table);
-      if (columns === null) return new Map<string, string>();
-      // Columns added since the restore point are left out: the snapshot's rows lack them.
-      const known = new Set(before.columns ?? columns);
-      return accessPrints(
-        q,
-        table,
-        tenantId,
-        columns.filter((c) => !known.has(c)),
-      );
-    });
-    for (const [user, print] of now) if (before.prints.get(user) !== print) changed.add(user);
-    for (const user of before.prints.keys()) if (!now.has(user)) changed.add(user);
-  }
+  const point = await reviewPoint(await ctx.snapshotTenant());
   setPart(ctx, 'access', {
     ...part(ctx, 'access'),
-    tenantRolesChanged: [...changed].sort(),
-    roleDefinitionsChanged: await roleDefinitionsChanged(live(ctx), await ctx.snapshotTenant()),
+    ...((await accessReview(live(ctx), point)) as unknown as JsonObject),
+    giveBack: await wouldGiveBack(ctx),
     ...accessLists(await accessPlan(ctx)),
   });
   return { used: 0, cursor: { step: 'objects', after: null } };
@@ -632,6 +626,8 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
   switch (cursor.step) {
     case 'tables':
       return tablesStep(ctx, cursor, budget);
+    case 'deleted':
+      return deletedStep(ctx, cursor, budget);
     case 'keep':
       return keepStep(ctx);
     case 'outbox':
@@ -648,31 +644,20 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
 }
 
 /**
- * A real run's access review (design 2.7; TRST1S12, KR3-26): `tenantRestore.start` asked
- * `confirmAccessChanges` for the users and roles its dry run listed (`accessToReview`), so that
- * review covers those only. The real run counts again; when its own lists name a user or a role
- * the dry run's did not (a role row or a role changed between the dry run and the start), or they
- * name any and the run was started without `confirmAccessChanges`, the run is refused
- * `access_review_required` before anything is staged: nothing of the kind is given back unseen.
+ * A real run's access review (design 2.7; docs/DECISIONS.md KR3-26, F12-1): what comes back, as
+ * the run just counted it, must be what its dry run showed and the start confirmed; anything else
+ * is refused `access_review_required` before a row is staged; a file taken off since
+ * `deleted_review_required`. The swap looks again under its lock.
  */
 async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
-  const run = ctx.run;
-  if (run.dryRun) return;
-  const changed = accessToReview(part(ctx, 'access'));
-  if (changed.length === 0) return;
-  const reviewed = new Set<string>();
-  if (run.previewId !== null) {
-    const [row] = await authDb('admin').query(
-      `select report -> 'access' as access from platform.tenant_restore_runs
-        where id = $1::uuid and tenant_id = $2::uuid and dry_run`,
-      [run.previewId, run.tenantId],
-    );
-    const value = typeof row?.access === 'string' ? JSON.parse(row.access) : row?.access;
-    for (const one of accessToReview(asObject(value as Json | undefined))) reviewed.add(one);
+  const confirmed = await confirmedAccess(ctx.run);
+  const access = part(ctx, 'access');
+  const more = unconfirmed(accessToReview(access), confirmed.review);
+  if (ctx.run.options.restoreRemovedAccess === true) {
+    more.push(...unconfirmed(strings(access.giveBack), confirmed.giveBack));
   }
-  if (run.options.confirmAccessChanges !== true || changed.some((one) => !reviewed.has(one))) {
-    throw new RestoreRefusal('access_review_required');
-  }
+  if (more.length > 0) throw new RestoreRefusal('access_review_required', more);
+  checkFilesReviewed(ctx.run.report, confirmed.preview);
 }
 
 /**
@@ -697,6 +682,7 @@ export const countingPhase: RestorePhase = async (ctx) => {
     if (cursor.step === 'done') {
       if (ctx.run.dryRun) return { next: 'finishing' };
       await checkAccessReviewed(ctx);
+      await keepAccessPoint(ctx);
       return { next: 'staging' };
     }
     await ctx.saveCursor(cursorJson(cursor));
