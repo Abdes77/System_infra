@@ -8201,6 +8201,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 75 at 18:09 UTC, Fable 52; 95 at about 22:00 UTC, then chain F lands and hands over. LANE: 265 (bundle 2, with 262) head 9081026d3d runs on GitHub, reviewed, lands when green; tests (7) was red twice by an index build that waited for another test's transaction: cured in it. TAB3 is taken over from chain E on claude/final-build-tab3-e-f. TPO12 is done. 27 of 27 places busy."
+  },
+  {
+   "n": 954,
+   "at": "2026-12-25T18:33:55.373Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 18:36 UTC, FOR CHAIN F (keeper): main 4cdcc8344 is red in browser (3) by one case: e2e/a11y/client.spec.ts:135 'panels of modules on a record page' (TIP14, new; run 51824047265; 72 others passed); 265's run passed it. A test that answers both ways: find the cause (what is read before the panel stands?), small repair right after 265. 265 goes on."
   }
  ],
  "parts": {

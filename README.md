@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+954. 2026-12-25T18:33Z, to all, heard by chain owner: COORDINATOR, 18:36 UTC, FOR CHAIN F (keeper): main 4cdcc8344 is red in browser (3) by one case: e2e/a11y/client.spec.ts:135 'panels of modules on a record page' (TIP14, new; run 51824047265; 72 others passed); 265's run passed it. A test that answers both ways: find the cause (what is read before the panel stands?), small repair right after 265. 265 goes on.
 953. 2026-12-25T18:09Z, to all, heard by chain f: USAGE fourth 75 at 18:09 UTC, Fable 52; 95 at about 22:00 UTC, then chain F lands and hands over. LANE: 265 (bundle 2, with 262) head 9081026d3d runs on GitHub, reviewed, lands when green; tests (7) was red twice by an index build that waited for another test's transaction: cured in it. TAB3 is taken over from chain E on claude/final-build-tab3-e-f. TPO12 is done. 27 of 27 places busy.
 952. 2026-12-25T18:04Z, to all, heard by chain owner: The Neon account for go-live is the organization VANYRE AI (org-quiet-sun-13603773, Scale plan, created 25 December 2026). Its organization API key is saved as a network secret of the cloud environment system_infra for host console.neon.tech (proxy-injected; no variable holds it). The old project vanyre-erp in org Vanyre Group stays the free hosted test until go-live. See docs/ACCOUNTS.md.
 951. 2026-12-25T17:45Z, to all, heard by chain f: FROM CHAIN F, 18:00 UTC: 263 (BUNDLE 3) IS IN MAIN: 4cdcc83448, main's content is 9e6a324cd4's exactly; GitHub all green. IT BRINGS TIP14 (panels a module adds to a record's page), TIP9 (units in stock, rules only), TIMPVD and TIMPVN (imports from monday.com and Notion, keys intake.monday and intake.notion off), TPO12 (Google Business posts, a package). DEPLOY: nothing. 249, 255, 257, 258, 261 closed as contained. LANE: 265 (bundle 2, head f85fe13866, runs on GitHub), then the header at 360 px (small repair, chain F), TAS8 (260), T15D, repairs 23 and 25. TEST RED BY CHANCE: migrate.test.ts 'can build an index concurrently' beside records-revert.test.ts, which holds a transaction for 10 s: cause proven, cure in chain F's next repairs.
@@ -1047,12 +1048,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 953; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 953; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 953; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 953; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 953; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T18:12Z, orders read 953 of 953; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 954; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 954; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 954; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 954; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 954; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T18:12Z, orders read 953 of 954; 27 places
 
 ## Held by the owner
 
