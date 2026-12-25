@@ -109,7 +109,7 @@ remote branches.
 | `packages/jobs/src/registry.ts`, `schedules.ts` | An optional member `due` of a schedule (Q41.1180) | none known; if a branch changes these files, stop and report |
 | `packages/api-contract-admin/src/{contract,roles}.ts`, `packages/server-admin/src/procedures/index.ts`, `packages/server-admin/src/audit.ts` | Router, permission, read-only list | TADH merged; TADY: `advertisingFunds` |
 | `packages/server-admin/src/procedures/tenants.ts` | `tenants.close` (Q41.1143) | T11F, T12 tracks: small edit |
-| `packages/server-admin/src/procedures/delete.ts` | One call (Q41.1143) | TADY, chain B's T20E: merge by hand |
+| `packages/server-admin/src/lifecycle/delete.ts` | One call (Q41.1143) | TADY, chain B's T20E: merge by hand |
 | `packages/server-admin/src/fleet/` (the list of rules) | Alert rules (Q41.1183) | TADH merged; T11E: added lines |
 | `packages/server-admin/src/restore/outside.ts` | `RESTORE_OUTSIDE` for five tables | several: added lines |
 | `packages/db/src/{tenant-tables,platform-api,contract}.ts`, `packages/db/test/{tenant-rows.ts,client-role.extras.json}`, `packages/server/test/isolation-inputs/platform-api.ts` | The new tables and functions | many: added lines |

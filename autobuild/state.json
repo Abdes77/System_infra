@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNewzsregN9UaHT8MzNgx",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TADSS01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d9897720bc66ade6abfdefede430b82c8ca1a30f",
+    "issued": true,
+    "issued_at": "2026-12-25T02:57:23Z"
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -144,7 +151,7 @@
     },
     "TADSS01": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS02b": {
       "status": "todo",
@@ -345,6 +352,38 @@
     "TADSS08c": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADSS25a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS02d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS07d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS07c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS10d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS22d": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -419,6 +458,5 @@
   ],
   "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-25T01:38:14Z",
-  "reason": "parked: every step left needs TADK and TADH in main"
+  "taken_over_at": "2026-12-25T01:38:14Z"
 }
