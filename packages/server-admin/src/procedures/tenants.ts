@@ -3,12 +3,14 @@
 // sign-in functions of `@erp/server/auth`, never the `auth` tables) and the pinned template
 // versions of the published configuration. `create` is a paid signup made by staff: it finds or
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
-// `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant.
+// `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant; `reopen`
+// (./reopen.ts) opens it again.
 import { getPublished } from '@erp/config/server';
 import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
+import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
@@ -224,12 +226,16 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       plan_name: string;
       created_at: Date;
       closed_at: Date | null;
+      removal_started_at: Date | null;
+      had_trial: boolean;
       grace_days: number | null;
       shut_days: number | null;
     }
   >(
     `select t.id::text as id, t.name, t.subdomain, t.status, t.plan_key, p.name as plan_name,
-            t.created_at, t.closed_at, o.grace_days, o.shut_days
+            t.created_at, t.closed_at, t.removal_started_at, o.grace_days, o.shut_days,
+            exists (select 1 from platform.tenant_billing b
+                     where b.tenant_id = t.id and b.trial_ends_at is not null) as had_trial
        from platform.tenants t
        join platform.plans p on p.key = t.plan_key
        left join platform.tenant_overrides o on o.tenant_id = t.id
@@ -262,6 +268,13 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
     planName: row.plan_name,
     createdAt: iso(row.created_at) as string,
     closedAt: iso(row.closed_at),
+    reopen:
+      row.status === 'closed'
+        ? {
+            needsUntil: row.had_trial && (await neverPaid(db, id)),
+            deletionStarted: row.removal_started_at !== null,
+          }
+        : null,
     hostnames: domains.map((d) => ({ ...d, url: workspaceOrigin(d.hostname) })),
     billing: {
       pastDueSince: iso(runtime?.pastDueSince),

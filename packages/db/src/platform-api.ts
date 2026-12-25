@@ -13,6 +13,7 @@ import type {
   BillingState,
   BillingStateName,
   Branding,
+  ClosedTenant,
   CustomDomain,
   DatabaseEntry,
   DbRole,
@@ -465,6 +466,17 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         active: r.active as boolean,
         features: r.features as string[],
       };
+    },
+    async closed_tenants_of(userId) {
+      const list = await rows('select * from platform_api.closed_tenants_of($1::uuid)', [userId]);
+      return list.map(
+        (r): ClosedTenant => ({
+          tenantId: r.tenant_id as string,
+          name: r.name as string,
+          closedAt: r.closed_at as Date | null,
+          reason: r.reason as ClosedTenant['reason'],
+        }),
+      );
     },
     async billing_advance(limit) {
       const list = await rows('select * from platform_api.billing_advance($1::int)', [limit]);

@@ -51,6 +51,7 @@ import {
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import { tenantsReopen } from './reopen.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -142,6 +143,7 @@ export const implemented: Tree = {
     plans: tenantsPlans,
     create: tenantsCreate,
     close: tenantsClose,
+    reopen: tenantsReopen,
     export: tenantsExport,
     delete: tenantsDelete,
   },

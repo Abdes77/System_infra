@@ -56,9 +56,13 @@ your copy.
 Deleting is final and only works on a closed tenant. First export the tenant (above) and keep
 the archive. Then, in the staff application: open the tenant, choose Close, then Delete and type the
 subdomain to confirm. All its rows, its files and its sign-in rows are removed; people who also
-belong to other customers keep their accounts. Nothing is cancelled at Stripe: the delete answer
-and the audit entry give the Stripe customer and subscription ids; cancel them by hand in the
-Stripe dashboard. Practise on your computer with `pnpm rehearse:restore`.
+belong to other customers keep their accounts. Its subscriptions at Stripe are cancelled first, at once
+and without paying anything back; the Stripe customer stays. When Stripe does not cancel one, nothing is
+removed and the page says only "The tenant was not deleted": see "Deleting a tenant cancels its
+subscriptions" below. The audit entry gives the Stripe customer and subscription ids. Practise on your
+computer with `pnpm rehearse:restore`.
+
+A deletion that fails later has removed a part already. Choose Delete again: it goes on where it stopped.
 
 When to delete: a customer who closed their account is deleted 30 days after closing
 (`docs/REQUIREMENTS.md` section 9, B4). Nothing deletes
@@ -66,6 +70,44 @@ accounts by itself yet (planned in roadmap group S5), so once a week open the cl
 in Tenants (each tenant's overview shows the date it was closed), and export and delete each one
 closed more than 30 days ago. Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
+
+## Open a closed tenant again
+
+A closed tenant can be opened again until its data is deleted (`docs/OPEN_QUESTIONS.md`, C59-3). Closing removes
+nothing, so its members find everything as it was, and a session that has not run out goes on.
+
+1. In the staff application open the tenant (Tenants, state "Closed"), tab Overview, and choose **Open tenant
+   again**. It needs the right to close one (`tenants.write`, the owner role).
+2. Type a reason. For a trial nobody paid for, also say until when the trial runs: the old one is over, and without
+   a new end the workspace would stay shut. After that day it can be read for the days of its billing policy
+   (30), then it closes again.
+3. It reaches the members within 30 seconds. An overdue payment still counts: such a workspace opens read-only or
+   shut, as before (tab Billing). One whose subscription has ended opens in full, and nothing is charged until the
+   customer subscribes again: agree on that with him first.
+
+It is refused when somebody else opened or closed the tenant since the page was read; while its data is being
+restored; and once **Delete** has begun to remove data, also when that failed half-way: then only Delete, again,
+helps (a restore brings its rows back but not its files, so it does not make such a tenant open again). If staff open
+the tenant while Delete is still cancelling at Stripe, nothing is deleted, but the subscriptions may be cancelled
+already: look at the customer in Stripe.
+
+- A restore of a closed tenant does not go on by itself, because the job workers skip closed tenants. While it waits,
+  neither opening nor deleting works. Finish it with `pnpm tenant:restore resume`, or end it with `cancel` (see the
+  section on restoring one tenant).
+- A deletion that failed before migration `5989` is not marked, and a failed one leaves no row in the staff audit log.
+  Before you open a tenant that was closed before that release, export it and look into `manifest.json`. Its data is
+  gone already, and it can only be deleted, when nearly every count whose name begins with `tenant.` is 0, or when
+  `objects` (the uploaded files in the archive) is 0 although `tenant.file_objects` counts some.
+
+"Extend the trial" and "Change the rules" do not open a closed tenant (the first is refused; the second is stored
+and opens nothing).
+
+What passed the tenant by while it was closed does not come back by itself: messages and webhooks from outside were
+refused (the sender may repeat them), an access to a mailbox, calendar or channel may have run out at the provider
+(the customer connects it again). An online step that ran in that time skipped the tenant, and `pnpm db:online` does
+not repeat a finished step: before you open a tenant that was closed during a release, look in this runbook how each
+step of that release is repaired for one tenant. The events that waited are sent again; when the server's log says
+`tenants.reopen_events_failed`, run `pnpm jobs:rebuild --tenant <id>`.
 
 ## Run migrations and online steps
 
@@ -231,8 +273,8 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
 Before it, in Stripe's test mode: check 9.TUI08-1 (10) of `docs/HUMAN_TODO.md`. On a payment page of our own `payment_link` must
 be empty; were it not, nobody who pays would get a workspace.
 
-1. Apply the platform migrations 5980 to 5988 (`pnpm db:migrate`). First, because the new code calls their
-   functions; without 5986, for example, a signup that names a plan that is not public gets an error (500), and
+1. Apply the platform migrations 5980 to 5989 (`pnpm db:migrate`). First, because the new code calls their
+   functions; without 5989 **nobody gets from the list of workspaces into one**, and the staff page of a workspace fails (500); without 5986, for example, a signup that names a plan that is not public gets an error (500), and
    without 5988 so do the list of plans on `/billing` and the payment of a workspace whose own plan is not public.
    - Without 5987 the new code still makes the workspace of a signup that paid its own page. A payment that belongs to no
      signup, and an event that would end an overdue debt, answer 500, change nothing and come again (Stripe tries for up
@@ -248,7 +290,10 @@ be empty; were it not, nobody who pays would get a workspace.
    From here until a day after step 4 change no price at Stripe: a payment page of the old code can be paid for 24 hours.
    When the price has moved to another product or lookup key meanwhile, a new customer who pays such a page gets no workspace
    but the alert `billing_unmatched`, and a workspace that buys another plan on it stays on the plan it had.
+   From here until step 4 is done, delete no workspace and open no closed one again: an old server that deletes sets no mark, so
+   a half deleted workspace could be opened. The same holds after going back to the old code.
 4. Stop every server of the old version.
+   A deletion that failed before this release has no mark either. Before you open such a workspace again, export it and look whether its data is whole.
 5. Run `pnpm db:repair-5984` with the address of the database it is meant for; without one it refuses.
 6. Run the two read-only queries below ("Look yourself"): no row, except a description that is plain text. The next
    day, run step 5 and these two once more, and the queries for "one day after the release".
@@ -2453,7 +2498,7 @@ The staff pages for these are deferred (`autobuild/UI_DEFERRED.md`); until they 
 
 **Override a stage.** `overrides.setStage` for a tenant: `policy` (a key of `billingPolicies.list`, or null for the plan's), `graceDays` and `shutDays` (0 to 3650, or null for the policy's), `graceUntil` and `shutUntil` (a future ISO time, or null to clear) and a `reason` (1 to 500 characters; required with an `until`; at least one field must be sent). Who, when and why are stored and shown by `overrides.get`. It changes what the tenant may do at once (the state is computed, not stored by a job); the tenant's cached state is at most 30 s old. The two dates end with the debt: they are cleared when the overdue payment is settled (migration `5985`), while the policy and the day counts stay; given to a tenant that owes nothing they stay, and count for its next debt unless they passed before that began.
 
-**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it).
+**Extend a trial.** `trials.extend` with `tenantId`, a new end `until` (an ISO time) and a `reason`: only for a card-less trial that never paid and is not yet closed (`no_trial` otherwise; a tenant already past its read-only days is refused, even before the sweep has closed it; see "Open a closed tenant again").
 
 **What the sweep does.** `billing-advance` runs from the every-minute cron but at most once in ten minutes for the whole installation. It stores each tenant's computed state, closes a card-less trial whose read-only time is over (never a failed payment), and sends the reminder notices: payment failed (policy days after the failure), trial ending (days before the end) and the moves to `restricted`, `shut` and `closed`. Each notice is mailed once per recipient. To see what it sent: the audit rows with action `billing.notice` in the tenant's audit log, the `platform.billing_notices` rows (`sent_at` null means not yet mailed; it is claimed again after an hour, three times at most) and the mail provider's log (idempotency key `billing-notice:<tenant>:<key>:<recipient>`). A failed notice is logged as `billing.notice_failed` with its kind and error code. `pnpm kpi:billing` runs the sweep against 200 tenants and kills the worker five times.
 

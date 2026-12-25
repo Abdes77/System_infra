@@ -183,6 +183,11 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // By user id (migration 5989): a workspace of B, open or closed, is no row of A's owner; B's ids of
+  // another kind name no user.
+  closed_tenants_of: {
+    args: [{ type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: FOREIGN }],
+  },
   // Take no id (ACROSS_TENANTS, migration 0644): each has its own case in platform-api.test.ts,
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },

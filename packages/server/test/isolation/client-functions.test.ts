@@ -126,6 +126,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-7 too: the workspace's present plan, of the second reading of that step (migration 5988; pg_temp
   // last): by tenant id, its key, whether it is active, its seat bounds and feature keys.
   tenant_own_plan: at('CF-7'),
+  // CF-3 too: the closed workspaces of a user (track TUI08, migration 5989; pg_temp last): by user id,
+  // those the user is a member of, with id, name, closing time and one of two reasons.
+  closed_tenants_of: at('CF-3'),
   // CF-7 too: the trial without card of track T06B (migration 0643; pg_temp last): a started
   // signup with a card-less offer marked `trial` under the abuse rules, then provisioned unpaid.
   signup_mark_trial: at('CF-7', 'recommended'),

@@ -129,6 +129,8 @@ export const tenants = platformSchema.table(
     branding: jsonb('branding').notNull().default({}),
     createdAt: at('created_at').notNull().defaultNow(),
     closedAt: at('closed_at'),
+    /** When `tenants.delete` began to remove its data; never cleared (migration 5989). */
+    removalStartedAt: at('removal_started_at'),
   },
   (t) => [
     unique('tenants_subdomain_key').on(t.subdomain),
