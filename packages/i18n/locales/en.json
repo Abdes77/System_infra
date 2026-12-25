@@ -2500,6 +2500,7 @@
         "about": "About this version",
         "inUse": "In use",
         "setAside": "Set aside by staff",
+        "switched": "\"Use the version of the code\" is switched on: every run uses the version of the code, not the version in use.",
         "origin": "Origin",
         "state": "State",
         "inUseSince": "In use since",
@@ -2555,7 +2556,9 @@
         "button": "Put this version back",
         "title": "Put version {{number}} back?",
         "text": "Version {{number}} takes the place of version {{from}}. It holds from the next run on.",
+        "textSwitched": "Version {{number}} takes the place of version {{from}}. Runs use it only when \"Use the version of the code\" is switched off.",
         "textNone": "Version {{number}} comes into use. It holds from the next run on.",
+        "textNoneSwitched": "Version {{number}} comes into use. Runs use it only when \"Use the version of the code\" is switched off.",
         "reason": "Reason, at least 3 characters",
         "confirm": "Put it back",
         "tooShort": "Give a reason of at least 3 characters.",
@@ -2566,7 +2569,8 @@
         "eventFailed": "What sent it back could not be loaded.",
         "eventNone": "No event says what sent it back.",
         "again": "Put it back anyway",
-        "done": "Version {{number}} is put back. It holds from the next run on."
+        "done": "Version {{number}} is put back. It holds from the next run on.",
+        "doneSwitched": "Version {{number}} is put back. Runs use it only when \"Use the version of the code\" is switched off."
       },
       "issue": {
         "not_an_object": "The content could not be read.",

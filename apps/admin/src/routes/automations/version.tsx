@@ -220,7 +220,11 @@ export function VersionPage({
           onClose={() => setAsking(false)}
           onDone={() => {
             setAsking(false);
-            setSaid(t('automations.putting.done', { number: version.number }));
+            setSaid(
+              t(`automations.putting.${data.base ? 'doneSwitched' : 'done'}`, {
+                number: version.number,
+              }),
+            );
           }}
         />
       ) : null}
@@ -295,6 +299,12 @@ function About({
       {data.inCode ? null : (
         <p className="m-0 text-sm text-muted-foreground">{t('automations.notInCode')}</p>
       )}
+      {/* The switch for all or of this automation: no run uses the version in use then. */}
+      {data.base ? (
+        <p role="note" data-slot="version-switched" className="m-0 text-sm font-semibold">
+          {t('automations.detail.switched')}
+        </p>
+      ) : null}
       <dl className="m-0 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map(([label, value]) => (
           <div key={label} className="flex min-w-0 flex-col gap-1">
@@ -447,8 +457,11 @@ function PutBack({
         title={t('automations.putting.title', { number })}
         text={
           data.inUse && data.inUse.number !== number
-            ? t('automations.putting.text', { number, from: data.inUse.number })
-            : t('automations.putting.textNone', { number })
+            ? t(`automations.putting.${data.base ? 'textSwitched' : 'text'}`, {
+                number,
+                from: data.inUse.number,
+              })
+            : t(`automations.putting.${data.base ? 'textNoneSwitched' : 'textNone'}`, { number })
         }
         confirm={t('automations.putting.confirm')}
         reason={t('automations.putting.reason')}

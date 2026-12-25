@@ -103,6 +103,8 @@ let versions: AutomationVersionHead[];
 let contents: Map<number, Record<string, AutomationPartValue>>;
 let inUse: number;
 let rev: number;
+/** "Use the version of the code" is switched on. */
+let base: boolean;
 
 const detail = (number: number): AutomationDetail => {
   const found = versions.find((v) => v.number === number);
@@ -116,7 +118,7 @@ const detail = (number: number): AutomationDetail => {
     previous: null,
     isBase: false,
     freeze: false,
-    base: false,
+    base,
     switch: off,
     replacedAt: '2026-12-02T10:00:00.000Z',
     rev,
@@ -172,6 +174,7 @@ beforeEach(() => {
   contents = new Map();
   inUse = 2;
   rev = 7;
+  base = false;
   for (const mock of Object.values(fake)) mock.mockReset();
   may(...MANAGER);
   fake.get.mockImplementation(async ({ number }: { number: number }) => detail(number));
@@ -533,7 +536,20 @@ describe('putting a version back', () => {
     expect(dialogs()).toBe(0);
     expect(said(host)).toBe(tx('automations.putting.done', { number: 1 }));
     expect(buttonsIn(host, putName())).toHaveLength(0);
+    expect(host.querySelector('[data-slot="version-switched"]')).toBeNull();
     expect(slot(host, 'version-about').textContent).toContain(tx('automations.detail.inUse'));
+  });
+
+  it('does not say that it holds while every run uses the version of the code', async () => {
+    base = true;
+    const host = await open(1);
+    expect(slot(host, 'version-switched').textContent).toBe(tx('automations.detail.switched'));
+    expect(dialog().textContent).toContain(
+      tx('automations.putting.textSwitched', { number: 1, from: 2 }),
+    );
+    await type(reason(), 'It read more');
+    await click(button(dialog(), confirmName()));
+    expect(said(host)).toBe(tx('automations.putting.doneSwitched', { number: 1 }));
   });
 
   it('sends no reason that is too short', async () => {
