@@ -21,7 +21,7 @@ export function edit(account: WireAccount, externalId: string, text: string): Wi
 /**
  * Careful with a 404 (`not_found`): it says that the post is gone, but Google may also give it when the
  * place is no longer reachable, and then the post still stands there. Before a post is booked as removed, a
- * look by the list of its place must answer `candidates`.
+ * look by the list of its place must answer `candidates` on every page, and none may be this post.
  */
 export const remove = (account: WireAccount, externalId: string): WireRequest =>
   del(POSTS_HOST, postPath(account, externalId));

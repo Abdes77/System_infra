@@ -172,6 +172,13 @@ describe('by the id', () => {
     }
   });
 
+  it('is unclear when a list comes back, whatever id the plan holds', () => {
+    for (const externalId of [NAME, 'p', '']) {
+      const said = read({ localPosts: [entry()] }, plan({ externalId }));
+      expect(said).toStrictEqual(UNCLEAR);
+    }
+  });
+
   it.each(['searchUrl', 'callToAction', 'offer', 'createTime'])(
     'is published whatever stands in %s',
     (member) => {
