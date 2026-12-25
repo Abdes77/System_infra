@@ -179,6 +179,126 @@
       "code": null
     },
     {
+      "id": "create_campaign.managed_country_ch",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "A managed campaign for Switzerland: nothing is sent.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "CH" }] } } },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.managed_one_of_two_abroad",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "One of the two places lies outside the United States: nothing is sent.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "US" }, { "country": "ES" }] } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "Nobody knows the places of the campaign: nothing is sent.",
+      "facts": { "campaign": { "targeting": { "places": null } } },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.managed_circle_abroad",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "A circle around Basel is called one of the United States: nothing is sent.",
+      "facts": {
+        "campaign": {
+          "targeting": {
+            "places": [
+              { "country": "US", "latitude": 47.5596, "longitude": 7.5886, "radiusKm": 20 }
+            ]
+          }
+        }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.managed_circle_81",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "A circle around New York of more than 80 km: nothing is sent.",
+      "facts": {
+        "campaign": {
+          "targeting": {
+            "places": [
+              { "country": "US", "latitude": 40.7128, "longitude": -74.006, "radiusKm": 81 }
+            ]
+          }
+        }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.managed_found_abroad",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "managed",
+      "given": "Meta finds the city of the plan outside the United States: no campaign is made.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "US", "region": "Ontario", "city": "London" }] }
+        },
+        "assets": {}
+      },
+      "steps": [
+        {
+          "key": null,
+          "from": "core",
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": [{ "id": "city:CA:2490299", "label": "London, Ontario, Canada" }]
+        }
+      ],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_campaign.connected_country_ch",
+      "requirement": "Q41.1547",
+      "change": "create_campaign",
+      "origin": "connected",
+      "given": "A connected account pays Meta itself, so a campaign for Switzerland is made.",
+      "facts": { "campaign": { "targeting": { "places": [{ "country": "CH" }] } } },
+      "steps": [
+        {
+          "key": "create_campaign",
+          "from": "core",
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
       "id": "create_ad_group.no_european_place",
       "requirement": "Q41.1547.1",
       "change": "create_ad_group",
@@ -208,7 +328,8 @@
       "facts": {
         "campaign": { "targeting": { "places": [{ "country": "FR" }] } },
         "assets": { "FR": "country:FR" },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -259,7 +380,8 @@
       "given": "One place is in the United States and one in Spain: one European place is enough.",
       "facts": {
         "campaign": { "targeting": { "places": [{ "country": "US" }, { "country": "ES" }] } },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -316,7 +438,8 @@
             ]
           }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -369,7 +492,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -395,7 +519,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -421,7 +546,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "CH", "region": "Basel-City", "city": "Basel" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -448,7 +574,8 @@
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
         "assets": {},
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -510,7 +637,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -563,7 +691,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -616,7 +745,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -669,7 +799,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -704,7 +835,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -770,7 +902,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -846,7 +979,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -902,7 +1036,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -984,7 +1119,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -1028,7 +1164,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -1072,7 +1209,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -1274,7 +1412,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": null }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": null },
+        "managedPlaces": "any"
       },
       "steps": [],
       "end": "waiting",
@@ -1316,7 +1455,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": null, "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": null, "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [],
       "end": "waiting",
@@ -1335,7 +1475,8 @@
         "advertiser": {
           "payerName": "Example Ads Ltd",
           "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX"
-        }
+        },
+        "managedPlaces": "any"
       },
       "steps": [],
       "end": "failed",
@@ -1382,7 +1523,8 @@
         "advertiser": {
           "payerName": "Example Ads Ltd",
           "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
-        }
+        },
+        "managedPlaces": "any"
       },
       "steps": [
         {
@@ -1528,7 +1670,8 @@
         "campaign": {
           "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
         },
-        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
+        "managedPlaces": "any"
       },
       "steps": [],
       "end": "failed",
@@ -1662,7 +1805,8 @@
           "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 300 }
         },
         "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" },
-        "points": { "bid_unit": "open" }
+        "points": { "bid_unit": "open" },
+        "managedPlaces": "any"
       },
       "steps": [],
       "end": "failed",
@@ -1674,7 +1818,10 @@
       "change": "create_ad_group",
       "origin": "managed",
       "given": "Meta wants the persons of a campaign in Singapore verified by hand: we do not refuse beforehand, Meta does.",
-      "facts": { "campaign": { "targeting": { "places": [{ "country": "SG" }] } } },
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "SG" }] } },
+        "managedPlaces": "any"
+      },
       "steps": [
         {
           "key": "create_ad_group",
@@ -1709,6 +1856,98 @@
       ],
       "end": "failed",
       "code": "3858636"
+    },
+    {
+      "id": "create_ad_group.managed_country_fr",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "A managed ad set for France: nothing is sent, not even the names are read.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "FR" }] } },
+        "assets": { "FR": "country:FR" },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_ad_group.managed_country_pr",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "Puerto Rico is no place of the United States for this rule: nothing is sent.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "PR" }] } },
+        "advertiser": { "payerName": "Example Ads Ltd", "legalName": "Example Café GmbH" }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "create_ad_group.managed_circle_us",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "A circle of 80 km around New York: no names are read or set.",
+      "facts": {
+        "campaign": {
+          "targeting": {
+            "places": [
+              { "country": "US", "latitude": 40.7128, "longitude": -74.006, "radiusKm": 80 }
+            ]
+          }
+        }
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad_group.connected_country_fr",
+      "requirement": "Q41.1547",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "A connected ad set for France, where both names of the customer stand already.",
+      "facts": {
+        "campaign": { "targeting": { "places": [{ "country": "FR" }] } },
+        "assets": { "FR": "country:FR" },
+        "advertiser": { "legalName": "Example Café GmbH" }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" }
+        },
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
     },
     {
       "id": "create_ad.picture",
@@ -2632,6 +2871,133 @@
       "code": "200"
     },
     {
+      "id": "create_ad.text_1024",
+      "requirement": "Q41.1550",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A main text of 1,024 characters, the longest that passes.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [
+        {
+          "key": "upload_image",
+          "from": "core",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "id": "a1b2c3d4e5f60718293a4b5c6d7e8f90" }
+        },
+        {
+          "key": "create_ad",
+          "from": "core",
+          "operation": "createAd",
+          "after": "marker",
+          "raises": false,
+          "names": ["page", "ad_set", "picture"],
+          "answer": { "id": "6001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "create_ad.text_1500",
+      "requirement": "Q41.1550",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A main text of 1,500 characters passes the plan but not the text check: nothing is uploaded.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "text_too_long"
+    },
+    {
+      "id": "create_ad.headline_256",
+      "requirement": "Q41.1550",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A headline one character longer than 255: nothing is uploaded.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "text_too_long"
+    },
+    {
+      "id": "create_ad.description_256",
+      "requirement": "Q41.1550",
+      "change": "create_ad",
+      "origin": "managed",
+      "given": "A description one character longer than 255: nothing is uploaded.",
+      "facts": {
+        "action": {
+          "ad": {
+            "headlines": ["Fresh coffee"],
+            "primaryTexts": ["Open every day."],
+            "descriptions": [
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "images": ["picture"],
+            "videos": [],
+            "leadFormKey": null,
+            "phone": null
+          }
+        },
+        "assets": {},
+        "media": { "picture": { "mime": "image/jpeg", "bytes": 300000 } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "text_too_long"
+    },
+    {
       "id": "create_lead_form.with_page",
       "requirement": "Q41.1551.1",
       "change": "create_lead_form",
@@ -3318,6 +3684,119 @@
       "code": null
     },
     {
+      "id": "set_status.start_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A start of a managed campaign shown in Germany: nothing is read or sent.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 },
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "set_status.start_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A start of a managed campaign whose places nobody knows: nothing is read or sent.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 10000 },
+        "campaign": { "targeting": { "places": null } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "set_status.pause_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A campaign shown in Germany is paused like any other.",
+      "facts": {
+        "action": { "status": "paused" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": null },
+        "account": { "shareLeftMinor": null },
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.pause_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A campaign whose places nobody knows is paused like any other.",
+      "facts": {
+        "action": { "status": "paused" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": null },
+        "account": { "shareLeftMinor": null },
+        "campaign": { "targeting": { "places": null } }
+      },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_status.removed_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "A campaign shown in Germany is removed like any other.",
+      "facts": {
+        "action": { "status": "removed" },
+        "objectRow": { "kind": "campaign" },
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [
+        {
+          "key": "set_status",
+          "from": "binding",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": false,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
       "id": "set_budget.raise",
       "requirement": "Q41.1545",
       "change": "set_budget",
@@ -3345,6 +3824,82 @@
       "origin": "managed",
       "given": "The budget goes down to 10.00 a day: the operation counts as raising all the same.",
       "facts": { "action": { "fromMinor": 2000, "toMinor": 1000 } },
+      "steps": [
+        {
+          "key": "set_budget",
+          "from": "binding",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_budget.raise_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "A higher budget for a campaign shown in Germany: nothing is sent.",
+      "facts": {
+        "action": { "fromMinor": 2000, "toMinor": 3000 },
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "set_budget.raise_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "A higher budget where nobody knows the places: nothing is sent.",
+      "facts": {
+        "action": { "fromMinor": 2000, "toMinor": 3000 },
+        "campaign": { "targeting": { "places": null } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "set_budget.lower_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "A lower budget leaves for a campaign shown in Germany.",
+      "facts": {
+        "action": { "fromMinor": 2000, "toMinor": 1000 },
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [
+        {
+          "key": "set_budget",
+          "from": "binding",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_budget.lower_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_budget",
+      "origin": "managed",
+      "given": "A lower budget leaves where nobody knows the places.",
+      "facts": {
+        "action": { "fromMinor": 2000, "toMinor": 1000 },
+        "campaign": { "targeting": { "places": null } }
+      },
       "steps": [
         {
           "key": "set_budget",
@@ -3629,6 +4184,145 @@
       "steps": [],
       "end": "failed",
       "code": "no_ad_group"
+    },
+    {
+      "id": "set_end_day.earlier_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "An earlier end leaves for a campaign shown in Germany.",
+      "facts": {
+        "action": { "toDay": "2027-01-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.earlier_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "An earlier end leaves where nobody knows the places.",
+      "facts": {
+        "action": { "toDay": "2027-01-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "campaign": { "targeting": { "places": null } }
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.first_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "The one ad set has no end day and gets one for a campaign shown in Germany.",
+      "facts": {
+        "action": { "toDay": "2027-01-31" },
+        "adGroupRows": [{ "id": "<A>", "externalId": "5001", "status": "active", "endDay": null }],
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.first_managed_no_plan",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "The one ad set has no end day and gets one where nobody knows the places.",
+      "facts": {
+        "action": { "toDay": "2027-01-31" },
+        "adGroupRows": [{ "id": "<A>", "externalId": "5001", "status": "active", "endDay": null }],
+        "campaign": { "targeting": { "places": null } }
+      },
+      "steps": [
+        {
+          "key": "end_day:<A>",
+          "from": "binding",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "5001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_end_day.later_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "A later end would let the ad set run longer in Germany: nothing is sent.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
+    },
+    {
+      "id": "set_end_day.mixed_managed_abroad",
+      "requirement": "Q41.1547",
+      "change": "set_end_day",
+      "origin": "managed",
+      "given": "One ad set has no end day and one ends before the new day, which would run longer: nothing is sent.",
+      "facts": {
+        "action": { "toDay": "2027-02-28" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": null },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-31" }
+        ],
+        "campaign": { "targeting": { "places": [{ "country": "DE" }] } }
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "place_not_allowed"
     },
     {
       "id": "set_bid.unit_open",

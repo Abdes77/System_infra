@@ -59,7 +59,10 @@ export const FACTS = {
   action: 'what the change asks for: status, toMinor, toDay, endDay, bid, moreMinor, ad',
   objectRow: 'the kind of the object that a status is for',
   goal: 'the goal of the campaign; left out: visits',
-  campaign: 'of the plan: targeting.places, categories, bid',
+  campaign:
+    'of the plan: categories, bid, and targeting.places: left out, the United States; null, nobody knows them',
+  managedPlaces:
+    "'any': played without the shared rule, as on the day it is lifted; left out: with it",
   campaignRow: 'of the mirror: the last day of the campaign',
   adGroupRows: 'of the mirror: the ad sets that are not removed now, in the order they are served',
   appliedBid: 'the last bid of the campaign that was applied; null: unknown',

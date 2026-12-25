@@ -8,7 +8,9 @@ import { type OrderCase, type OrderStep, orderCases, readOrderCases } from './or
 /** Every case, by its change: a case that is lost, renamed or added shows here. */
 const IDS: Readonly<Record<string, string>> = {
   create_campaign: `
-    plain places_to_find category bid_click bid_target bid_confirmed no_amount`,
+    plain places_to_find category bid_click bid_target bid_confirmed no_amount managed_country_ch
+    managed_one_of_two_abroad managed_no_plan managed_circle_abroad managed_circle_81
+    managed_found_abroad connected_country_ch`,
   create_ad_group: `
     no_european_place country_fr one_of_two_places radius_ch city_ch no_payor_at_meta
     no_beneficiary_at_meta place_to_find managed_names_missing managed_names_other
@@ -18,21 +20,28 @@ const IDS: Readonly<Record<string, string>> = {
     connected_name_missing our_name_missing name_513 connected_name_513 name_512 end_day_from_mirror
     end_day_from_change end_day_first_ad_set end_day_unknown end_day_unknown_first
     end_day_none_there end_day_one_missing leads calls
-    category bid_click verify_sg verify_br`,
+    category bid_click verify_sg verify_br managed_country_fr managed_country_pr managed_circle_us
+    connected_country_fr`,
   create_ad: `
     picture picture_known picture_largest picture_too_large gif video video_failed_once
     video_failed_twice video_3_hours video_second_3_hours two_headlines two_texts two_descriptions
-    two_pictures lead_form phone names_missing_at_meta no_page_access`,
+    two_pictures lead_form phone names_missing_at_meta no_page_access text_1024 text_1500
+    headline_256 description_256`,
   create_lead_form: `
     with_page no_page no_page_access`,
   set_status: `
     start_managed start_connected start_removed_set start_no_end start_later_end start_second_page
     start_day_unknown start_no_cap start_cap_5_over start_cap_under_5_over start_share_unknown
-    start_share_below_unit start_share_zero start_one_unit start_ad_set start_ad pause removed`,
+    start_share_below_unit start_share_zero start_one_unit start_ad_set start_ad pause removed
+    start_managed_abroad start_managed_no_plan pause_managed_abroad pause_managed_no_plan
+    removed_managed_abroad`,
   set_budget: `
-    raise lower`,
+    raise lower raise_managed_abroad raise_managed_no_plan lower_managed_abroad
+    lower_managed_no_plan`,
   set_end_day: `
-    three earlier without_end done_one_archived next_one_archived one_added no_ad_set`,
+    three earlier without_end done_one_archived next_one_archived one_added no_ad_set
+    earlier_managed_abroad earlier_managed_no_plan first_managed_abroad first_managed_no_plan
+    later_managed_abroad mixed_managed_abroad`,
   set_bid: `
     unit_open unit_open_lower unit_differs unit_confirmed cap_taken_away no_way_back
     no_way_back_unknown`,
@@ -351,6 +360,81 @@ describe('the numbers of the spec', () => {
       } else
         expect(c.code).toBe(visible && !lower ? null : second ? 'cap_unclear' : 'not_confirmed');
     });
+  });
+});
+
+describe('managed places', () => {
+  /** By kind of change, whether this case asks for nothing that could raise spending. */
+  const DOES_NOT_RAISE: Readonly<Record<string, (c: OrderCase) => boolean>> = {
+    create_campaign: () => false,
+    create_ad_group: () => false,
+    set_status: (c) => statusOf(c) !== 'active',
+    set_budget: (c) => {
+      const { fromMinor, toMinor } = c.facts.action as { fromMinor: number; toMinor: number };
+      return toMinor < fromMinor;
+    },
+    // No ad set runs longer: each has no end day yet, or one that is not before the new day.
+    set_end_day: (c) => {
+      const { toDay } = c.facts.action as { toDay: string };
+      const rows = c.facts.adGroupRows as { endDay: string | null }[];
+      return rows.every((row) => row.endDay === null || toDay <= row.endDay);
+    },
+  };
+  const placesOf = (c: OrderCase) =>
+    (c.facts.campaign as { targeting?: { places?: { country: string }[] | null } } | undefined)
+      ?.targeting?.places;
+  const inUs = (c: OrderCase) => {
+    const places = placesOf(c);
+    return places === undefined || (places?.every((p) => p.country === 'US') ?? false);
+  };
+
+  it('plays only a managed case without the shared rule', () => {
+    for (const c of cases.filter((k) => 'managedPlaces' in k.facts)) {
+      expect([c.origin, c.facts.managedPlaces], c.id).toEqual(['managed', 'any']);
+    }
+  });
+
+  const ruled = cases.filter((c) => c.origin === 'managed' && c.change in DOES_NOT_RAISE);
+  it.each(ruled.map((c): [string, OrderCase] => [c.id, c]))('%s', (_id, c) => {
+    if (inUs(c)) {
+      expect(c.facts.managedPlaces).toBeUndefined();
+      return;
+    }
+    if (c.facts.managedPlaces === 'any') return;
+    if (c.code === 'place_not_allowed') {
+      expect(c.steps).toEqual([]);
+      return;
+    }
+    expect(DOES_NOT_RAISE[c.change]?.(c), 'raises abroad').toBe(true);
+    expect(c.end).toBe('applied');
+  });
+
+  it('makes nothing of a place that Meta finds abroad', () => {
+    const found = named('create_campaign.managed_found_abroad');
+    expect(found.steps.map((s) => s.operation)).toEqual(['findTargets']);
+    expect([found.end, found.code]).toEqual(['failed', 'place_not_allowed']);
+  });
+});
+
+describe('texts that one of two checks refuses', () => {
+  const MOST: Readonly<Record<string, number>> = {
+    primaryTexts: 1024,
+    headlines: 255,
+    descriptions: 255,
+  };
+
+  it('never has a step for a text that is too long', () => {
+    let long = 0;
+    for (const c of cases.filter((k) => k.change === 'create_ad')) {
+      const { ad } = c.facts.action as { ad: Record<string, string[]> };
+      const over = Object.entries(MOST).some(([member, most]) =>
+        ad[member]?.some((text) => [...text].length > most),
+      );
+      if (!over) continue;
+      long += 1;
+      expect([c.steps, c.code], c.id).toEqual([[], 'text_too_long']);
+    }
+    expect(long).toBe(3);
   });
 });
 
