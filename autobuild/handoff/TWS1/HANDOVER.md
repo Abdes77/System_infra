@@ -4,13 +4,13 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (24 December 2026, 23:34 UTC)
+## Where it stands (25 December 2026, 01:49 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, 8 of 18. The last full run, of S07's review: exit 0 in 3,574 s, 92,083 passed. That review found no way online without a valid yes, and repaired one fault: a private link still opened a version of a site that staff had stopped. Next: S08a1.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, 8 of 18. S08a1 is built, its gate passed (verify exit 0 in 3,194 s, 92,152 passed), its review has not begun. Half done: the merge of main 2e056ed73 is committed and pushed, its checks are running.
 
 ## What comes next
 
-1. The loop: S08a1 to S13b as `autobuild/plan.json` has them. The briefs were corrected after the merge.
+1. The review of S08a1 together with the merge of main 2e056ed73, with a full verify; then S08a2, S08b and on to S13b. The run is paused during a merge: `node autobuild/ab.mjs resume` after it. What each prompt must say, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`.
 2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
 3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 
@@ -26,6 +26,7 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 ## Merges of main
 
 - Done before S06: main 0255113b2 and TWS18 18d94bb5c (0e3f77d39, 7c8b38fdd), reviewed: `autobuild/reports/TWS1-merge-1.md` and `.review.md`. One word in TWS18's `door/browser/ticket.ts` was changed by a ruling of the chain session; TWS18 makes the same change.
+- Second: main 2e056ed73 (8fc571972), after S08a1 was built; not reviewed yet, no full verify on it yet: `autobuild/reports/TWS1-merge-2.md`.
 - The next one, at the closing: between two steps, a real merge commit, lists keep both sides, order 250 (explain or put back every line of main that is gone), `fingerprint` in `packages/server/test/isolation/world.ts` main's whole plus our `platform.site_domains`; pull request 184 (order 338) then refuses platform tables with a tenant column that are in neither list. Pull request 207: main's priority values, our side of the part file.
 - `pnpm kpi:k1` only with `--gate`. `ab.mjs`: "nothing decided" means run the same gate again.
 

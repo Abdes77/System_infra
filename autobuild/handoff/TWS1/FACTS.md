@@ -1,0 +1,12 @@
+# Facts about this machine and branch (for builders and reviewers of TWS1)
+- The gate wants a line `Verify: exit 0 in <seconds> s` at the start of a line in the report, from a full `pnpm verify` after your last change of code or tests. Write it only if it is true. If a run ends red, say so with the test and the output. A reviewer who changed nothing outside autobuild/ and docs/ needs no full verify.
+- A full verify takes about 65 minutes. Get typecheck, lint, check and your own tests green first, then run it in the background as the brief shows (last line of the log `VERIFY EXIT <code>`; a reviewer's log is `.tmp/verify-<step>-review.out`), nothing beside it.
+- A run that crosses midnight UTC turned a test red once: if it would, start it after 00:00 UTC, and until then test by hand.
+- Before each full verify: `su postgres -c "psql -c 'drop database erp_test'"`, `pnpm db:setup`, `pnpm db:migrate`, `vacuum analyze` on erp_test, and apps/client/test/page-data-settings.test.tsx alone until green. On a database rebuilt like this `tools/db/prune-test-tenants.mjs --all` exits 1 because platform.tenants does not exist yet: write "0 test tenants before and after". A used database is pruned first; write both numbers.
+- Red by chance, not this track's: the list in the brief. Run such a file alone on a pruned database, note both results, run the full verify again. packages/server/test/inbox/ai/kpi.test.ts (KINB9) red: note WHICH LINE failed (215 = time, 166 = missing answers, with the count) and keep that run's full log under another name in .tmp. Never loosen a test, a limit or a check.
+- Your own experiments use the database erp_test, never erp_dev.
+- PostgreSQL down: `pg_ctlcluster 16 main start`.
+- Do not commit or push; the gate does that. Take every mutation out again.
+- Add no row to autobuild/UI_DEFERRED.md and build no screen; name in the report the screens the step leaves owed.
+- Change no file of TWS7 (packages/site/**, tools/build/site-script.mjs, tools/kpi/sites*) or TWS18 (packages/server/src/sites/door/**, packages/server/src/images/**); a fault there goes into the report under "For the chain session:" with a way to repeat it.
+- A reviewer RUNS the step's tests, tries to break the code (races, another tenant, another site, wrong input), follows each new function to ALL its callers, and lists what was run and what was read.
