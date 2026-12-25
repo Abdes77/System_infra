@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "ac940f8e18a5a0a326ed1da2c792c97817986c48",
-    "issued": false,
-    "issued_at": "2026-12-25T12:11:55Z"
+    "issued": true,
+    "issued_at": "2026-12-25T12:12:01Z"
   },
   "steps": {
     "T20DS01": {
@@ -95,7 +95,7 @@
     "T20DS06",
     "T20DS07"
   ],
-  "watchdog": null,
+  "watchdog": "trig_012EBHb8aCwVo5VG1U2JofVZ",
   "runner_started_at": "2026-12-25T00:30:41Z",
   "taken_over_at": "2026-12-25T12:11:58Z"
 }
