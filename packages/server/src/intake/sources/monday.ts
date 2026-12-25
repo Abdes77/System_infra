@@ -5,8 +5,8 @@
 // row nobody reads is noticed by nobody, so what cannot be read whole ends with a code.
 //
 // Objects. Every active board, by its id. The subitems of a classic board stand on a hidden board of
-// their own: `<parent>.<child>`. A multi-level board holds its lower levels itself. The rows of
-// `<parent>.<child>` are not read here yet: `read` refuses such an object.
+// their own: `<parent>.<child>`, read in monday-subitems.ts. A multi-level board holds its lower
+// levels itself.
 //
 // Lists by page number (boards, users) move when an entry comes or goes. So each question also asks
 // for the ids of the page before, whose last one must be the last one handed on.
@@ -69,6 +69,7 @@ import {
   stepAfter,
   stepAfterDeath,
 } from './monday-long.ts';
+import { readSubitems } from './monday-subitems.ts';
 import type { Cell } from './table.ts';
 
 /** Rows of a page, and the largest page the vendor gives. */
@@ -89,8 +90,8 @@ const BUDGET_PART = 0.8;
 const MINUTE_MS = 60_000;
 
 type Failure = Extract<Outcome<never>, { ok: false }>;
-const failed = (code: Failure['code']): Failure => ({ ok: false, code });
-const good = <T>(value: T): Outcome<T> => ({ ok: true, value });
+export const failed = (code: Failure['code']): Failure => ({ ok: false, code });
+export const good = <T>(value: T): Outcome<T> => ({ ok: true, value });
 
 // ---------- the objects ----------
 
@@ -136,7 +137,7 @@ const PLACE = z
 export type Place = z.infer<typeof PLACE>;
 
 /** A cursor as it was written here; anything else is `cursor_expired`, and is read anew. */
-function parsed<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
+export function parsed<T>(schema: z.ZodType<T>, cursor: string): Outcome<T> {
   try {
     const place = schema.safeParse(JSON.parse(cursor));
     if (place.success) return good(place.data);
@@ -155,7 +156,7 @@ export function placeIn(object: string, cursor: string): Outcome<Place> {
 export const cursorOf = (place: Place): string => JSON.stringify(place);
 
 /** A clock that ran backwards by as much says no more about the cursor than one that ran on. */
-const isDead = ({ at, from }: Place, now: Date): boolean =>
+export const isDead = ({ at, from }: Place, now: Date): boolean =>
   at !== null && Math.abs(now.getTime() - from) >= CURSOR_LIFE_MS;
 
 // ---------- one answer ----------
@@ -165,7 +166,11 @@ const isDead = ({ at, from }: Place, now: Date): boolean =>
  * rows, finished". `asked`: how many rows were asked for. A field limit goes with fewer of them; at one
  * only time helps.
  */
-function answered(answer: CallOutcome, asked: number, first: boolean): Outcome<JsonObject | null> {
+export function answered(
+  answer: CallOutcome,
+  asked: number,
+  first: boolean,
+): Outcome<JsonObject | null> {
   if (!answer.ok) return failed(answer.code);
   const { value } = answer;
   if (value.empty === true) return first ? good(null) : failed('bad_answer');
@@ -174,18 +179,21 @@ function answered(answer: CallOutcome, asked: number, first: boolean): Outcome<J
 }
 
 /** A list of objects; `null` when it is none, or has more of them than were asked for. */
-function listIn(value: Json | undefined, most = Number.POSITIVE_INFINITY): JsonObject[] | null {
+export function listIn(
+  value: Json | undefined,
+  most = Number.POSITIVE_INFINITY,
+): JsonObject[] | null {
   if (!Array.isArray(value) || value.length > most) return null;
   return value.every(isObject) ? (value as JsonObject[]) : null;
 }
 
 /** The board of an answer, held against the one that was asked for. */
-function boardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
+export function boardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
   if (!isObject(value) || value.id !== id) return failed('bad_answer');
   return value.state === 'active' ? good(value) : failed('not_found');
 }
 /** The same for an object of its own: the id of a document or of a board of subitems is none. */
-function ownBoardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
+export function ownBoardIn(value: Json | undefined, id: string): Outcome<JsonObject> {
   const board = boardIn(value, id);
   return board.ok && board.value.type !== 'board' ? failed('not_found') : board;
 }
@@ -300,7 +308,7 @@ function objectsOf(board: JsonObject): Outcome<{ items: SourceObject[]; notices:
 
 const textIn = (value: Json | undefined): string =>
   typeof value === 'string' ? cleanText(value) : '';
-const countIn = (value: Json | undefined): number | null =>
+export const countIn = (value: Json | undefined): number | null =>
   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
 
 // ---------- the rows of a board ----------
@@ -316,7 +324,7 @@ const numberIn = (value: Json | undefined): number | null =>
  * The largest limit whose cost, at the price of a row of the first page, stays under eight tenths of
  * what may be spent. A dearer query is refused, and nobody would ask for less after an HTTP 429.
  */
-function capBy({ cost, budget }: JsonObject, asked: number): number {
+export function capBy({ cost, budget }: JsonObject, asked: number): number {
   const price = (numberIn(cost) ?? 0) / asked;
   if (!(price > 0)) return PAGE;
   const most = BUDGET_PART * Math.min(numberIn(budget) ?? SMALLEST_BUDGET, QUERY_POINTS);
@@ -336,11 +344,11 @@ export function waitBefore(answer: JsonObject, asked: number, next: number): num
 }
 
 /** One digest for the types of the columns: as text they could fill the cursor. */
-const digestOf = (types: readonly string[]): string =>
+export const digestOf = (types: readonly string[]): string =>
   createHash('sha256').update(JSON.stringify(types)).digest('base64url').slice(0, 22);
 
 /** The groups of a board, each once; `null` when one has an id that cannot be asked for. */
-function groupsIn(value: Json | undefined): string[] | null {
+export function groupsIn(value: Json | undefined): string[] | null {
   const ids = new Set<string>();
   for (const { id } of listIn(value) ?? []) {
     // The connector takes no other: a longer one, or one that looks like a placeholder.
@@ -367,7 +375,7 @@ const seenIn = (rows: readonly JsonObject[]): Seen[] => {
 };
 
 /** The rows of a page as cells; one that came twice counts once, as it came last. */
-function pageOf(
+export function pageOf(
   q: ReadQuery,
   rows: readonly JsonObject[],
   columns: Json | undefined,
@@ -414,7 +422,7 @@ const tooLong = (q: ReadQuery, place: Place, step: Refused) =>
   ]);
 
 /** What the end of a read has to say of its rows. */
-const endNotices = (object: string, step: Step): MondayNotice[] => {
+export const endNotices = (object: string, step: Step): MondayNotice[] => {
   if (step.to !== 'end') return [];
   const { moved, notCompared } = step;
   return [
@@ -597,11 +605,11 @@ export const monday = defineIntakeSource({
   async read(ctx, q) {
     const key = keyIn(q.object);
     if (key === null) return failed('not_found');
+    // Never rows of the parent under the name of its subitems.
+    if (key.child !== null) return readSubitems(ctx, q, { board: key.board, child: key.child });
     const read = q.cursor === null ? null : placeIn(q.object, q.cursor);
     if (read !== null && !read.ok) return read;
     const place = read?.value ?? null;
-    // Never rows of the parent under the name of its subitems.
-    if (key.child !== null) return failed('refused');
     if (place === null) return readBoard(ctx, q, key.board, null);
     if (place.course.refused) return failed('too_large');
     if (!isDead(place, ctx.now)) return readBoard(ctx, q, key.board, place);

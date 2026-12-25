@@ -11251,3 +11251,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVDS03c: a board with a group whose id the connector cannot ask for (empty, over 200 characters, with `{{`), or with no groups at all, is read as one: by groups its rows would be left out. Where such a group turns up while the board is read by groups, the answer is `bad_answer`.
 - TIMPVDS03c: where the vendor gives no number and a read of several pages brought no row, `rows_not_compared` says 1: a notice counts from 1, and a plain `done` would say that nothing can be missing.
 - TIMPVDS03c: the first page of a later group can lower the largest limit (`cap`), never raise it, so an answer without a cost does not lift a limit that is known.
+- TIMPVDS03d: monday-subitems.ts reads with the helpers of monday.ts, which now exports them; the two files import each other, and neither uses the other before a call. A copy of the guards, or moving them to a third file, would have been more code to keep in step.
+- TIMPVDS03d: "more than 1,000 subitems on a page" counts every subitem the page's parents name, sent or not, so several parents with cut lists are asked again fewer at a time and the ids of at most one parent's worth wait.
+- TIMPVDS03d: after `too_large` on a page of ids the next limit is the first one below the number that was asked, not below the limit, so the same request never goes out twice; the smaller limit stays for the rest of the object's read.
+- TIMPVDS03d: a subitem's id is held to the form of an id only where it has to wait in the cursor and be asked for by id; a nested row's id is cleaned as a board row's is (V3).
+- TIMPVDS03d: a page of ids counts as a call of the present cursor (monday-long.ts) once that cursor has a page of parents; an empty page after `too_large` does not count.
+- TIMPVDS03d: the sentences of the notices put the number after a colon where one and many would need two forms, so no plural keys are added.
