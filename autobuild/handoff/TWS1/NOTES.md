@@ -2,9 +2,16 @@
 
 The hand-over is HANDOVER.md; facts for every builder and reviewer are FACTS.md. This file holds what the coming steps and other tracks must be told, and the lines of the closing.
 
+## Rulings of the chain session, 25 December 2026, 05:00 UTC: one small new step before S08b, with a review
+
+Not in the plan yet: add it (for example `TWS1S08a3`, Opus high, reviewed) with `node autobuild/ab.mjs replan` after S08a2's review is closed. Both are deviations from the spec's letter: a line each in `docs/DECISIONS.md` with the reason.
+
+1. **An old style address answers with today's file for 60 s**, as the script already does, so that a page the network still keeps never shows without style after a release. Test as ruled: a release that changes the style, then the old address: 200 with today's bytes inside the window, 404 after it. To settle when building: the script's rule as built is a cache time of 60 s on the answer for any other hash, not a window that ends in a 404; look at `routes.ts`, and if the two cannot both hold, say so to the chain session.
+2. **robots.txt allows `/_s/style/`, `/_s/script/` and `/_s/i/`**, the rest of `/_s/` stays disallowed: search engines must see a page as people do. Test: the three allowed, every other `/_s/` path refused, and nothing private served under the three (the test names what lives there).
+
 ## Put into the prompts of the coming steps (besides the brief)
 
-- **S08a2 review**: a full verify only if it changes code or tests. Two consequences of the brief to judge, named in the report under "Deviations" and "For the chain session": after a release that changes `siteCss` a page the network still keeps can lack its style for a short time; `Disallow: /_s/` also keeps search engines from the style and the pictures.
+- **S08a2 review**: a full verify only if it changes code or tests. The style after a release and robots.txt are ruled on above; not the review's work.
 - **S08b**: the function needs a folder `site/` beside its bundle with the script and two fonts; `SITE_ASSET_FILES` (S08a2) names them. `setDbLimits({ tenantConnections: 3, platformConnections: 2, statementMs: 2000 })` before anything touches a database. The 503 for a missing `SITES_DOMAIN` is the entry's. Two `Host` headers, or none, were not tried on a real server. The door can hold both platform connections for 1.5 s. `SITES_RISK_CHECK=stand-in` only in the local stack.
 - **S09**: a yes only by a member of the tenant with `customize`: `approveVersion` sees only `staffId` and `userId`, so a workflow or portal actor would pass; `goBack` and `resumeSite` ask nobody. Site ids in lower case, an id that is no UUID refused by the contract. `SiteDomainMissingError` is a fault of the settings. Check the quota `storage.bytes` before adding a picture; `putSitePicture` with no transaction open, change with `addSiteImage`, `dropStoredPicture` after a failure or `repeated`; after a drop start again at `putSitePicture`. No rows in UI_DEFERRED.md.
 - **From the merge of main 2e056ed73** (details in `autobuild/reports/TWS1-merge-2.md`): S08b: `health.ts` also refuses main's new advertising and finder secrets. S10: main has 13 more browser tests, so "310 s free" and "191 to 192" no longer hold: measure. S11a, S11b: connections opened by scripts in `tools/kpi` need `JSON_TYPES`.
