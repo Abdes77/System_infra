@@ -7,13 +7,15 @@
 import type { ConfigObject, DraftOp } from '@erp/config';
 import {
   applyDraftOps,
+  commitVersion,
   discardDraft,
   getDraft,
   publish,
   resetLoaderCaches,
 } from '@erp/config/server';
+import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { ROLES_PER_USER_DEFAULT } from '@erp/permissions';
 import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -247,6 +249,61 @@ describe('a member who has a portal role through a raw row', () => {
     const gone = await delegationOf(ws.tenantId);
     expect(gone.version).toBe(version);
     expect(gone.uncovered([ADMIN], given)).toEqual([issue]);
+  });
+
+  it('the kept rule cannot be changed by who holds it', async () => {
+    const rule = await delegationOf(ws.tenantId);
+    const managers = [...rule.managers];
+    const portal = new Set(rule.portalRoles);
+    const set = rule.portalRoles as Set<string>;
+    const changes: (() => unknown)[] = [
+      () => (rule.managers as string[]).push(VIEWER),
+      () => (rule.managers as string[]).splice(0),
+      () => set.add(VIEWER),
+      () => set.delete(CUSTOMER),
+      () => set.clear(),
+      () => Object.assign(rule, { uncovered: () => [] }),
+      () => Object.assign(rule, { managers: [] }),
+    ];
+    for (const change of changes) expect(change, String(change)).toThrow(TypeError);
+    const again = await delegationOf(ws.tenantId);
+    expect([again.managers, again.portalRoles]).toEqual([managers, portal]);
+  });
+
+  it('two tenants at the same version have each their own rule', async () => {
+    const made: { tenantId: string; id: string }[] = [];
+    try {
+      for (const key of ['x_one', 'x_two']) {
+        const { tenantId } = await createTestTenant();
+        const id = newId();
+        made.push({ tenantId, id });
+        await commitVersion(getTenantDb(tenantId), seedActor, {
+          source: 'provision',
+          expectedVersion: null,
+          pins: [],
+          doc: { schemaVersion: 1, objects: [role(id, key, { grants: { manageMembers: true } })] },
+        });
+      }
+      const [one, two] = made as [(typeof made)[0], (typeof made)[0]];
+      const first = await delegationOf(one.tenantId);
+      const second = await delegationOf(two.tenantId);
+      expect(second.version).toBe(first.version);
+      for (const [rule, own, other] of [
+        [first, one.id, two.id],
+        [second, two.id, one.id],
+        [await delegationOf(one.tenantId), one.id, two.id],
+      ] as const) {
+        expect(rule.managers).toEqual([own]);
+        // The holder of its own role covers it; the other tenant's role is unknown and gives nothing.
+        const refused = (actor: string, id: string) =>
+          rule.uncovered([actor], { before: [], after: [id] }).map((i) => i.path);
+        expect(refused(own, own)).toEqual([]);
+        expect(refused(own, other)).toEqual([`roleIds.${other}`]);
+        expect(refused(other, own)).toEqual([`roleIds.${own}`]);
+      }
+    } finally {
+      for (const { tenantId } of made) await purgeTenant(tenantId);
+    }
   });
 
   it('loses it by a setRoles of somebody who does not cover it', async () => {

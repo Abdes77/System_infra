@@ -44,7 +44,8 @@ type Published = Awaited<ReturnType<typeof loadConfigInput>>;
  * The rule of a loaded stack, made once per stack object: `loadConfigInput` keeps one per tenant
  * and published version and asks the database for that version each time, so a publish, a rollback
  * or another tenant is another object and never reads this one's rule. Reading the whole stack
- * again for every role write cost more than the write itself.
+ * again for every role write cost more than the write itself. Every request of the tenant shares
+ * it, so nobody can change it (`delegationIn` freezes it).
  */
 const delegations = new WeakMap<Published, Delegation>();
 
@@ -58,6 +59,20 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
   return delegation;
 }
 
+/** A set that refuses to be changed: freezing alone leaves a `Set` open to `add` and `delete`. */
+function frozenSet(ids: readonly string[]): ReadonlySet<string> {
+  const refuse = () => {
+    throw new TypeError('the kept delegation rule cannot be changed');
+  };
+  return Object.freeze(
+    Object.defineProperties(new Set(ids), {
+      add: { value: refuse },
+      delete: { value: refuse },
+      clear: { value: refuse },
+    }),
+  );
+}
+
 function delegationIn(loaded: Published): Delegation {
   const effective = effectiveConfig({ layers: loaded.layers, doc: loaded.doc });
   let schema: ReturnType<typeof toSchemaView> | undefined;
@@ -68,16 +83,17 @@ function delegationIn(loaded: Published): Delegation {
   const live = effective.objects.filter((o) => o.kind === 'role');
   const liveIds = live.map((o) => o.id);
   const roles = rolesOf(effective, liveIds, schemaOf, 'any');
-  const portalRoles = new Set(live.filter((o) => isPortalRole(o.body)).map((o) => o.id));
+  const portalRoles = frozenSet(live.filter((o) => isPortalRole(o.body)).map((o) => o.id));
   const memberRoles = new Set(live.filter((o) => isMemberRole(o.body)).map((o) => o.id));
   const rolesFor = (ids: ReadonlySet<string>) =>
     new Map(roles.filter((r) => ids.has(r.id)).map((r) => [r.id, r]));
   const byAudience = { members: rolesFor(memberRoles), portal: rolesFor(portalRoles) };
-  return {
+  const managers = [...byAudience.members.values()]
+    .filter((r) => grantsOf([r]).manageMembers)
+    .map((r) => r.id);
+  return Object.freeze<Delegation>({
     version: loaded.version,
-    managers: [...byAudience.members.values()]
-      .filter((r) => grantsOf([r]).manageMembers)
-      .map((r) => r.id),
+    managers: Object.freeze(managers),
     portalRoles,
     uncovered(actorRoleIds, { before, after }, audience = 'members') {
       const actorRoles = actorRoleIds.flatMap((id) => byAudience.members.get(id) ?? []);
@@ -95,7 +111,7 @@ function delegationIn(loaded: Published): Delegation {
         .sort()
         .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
     },
-  };
+  });
 }
 
 /** The role ids a member holds, read in the transaction `tx` (`RoleChange.roleIdsOf` in any write). */
