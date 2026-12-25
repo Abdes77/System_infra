@@ -12,8 +12,9 @@
 import type { JsonObject } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
+import type { TestReply } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -220,6 +221,8 @@ const rowChanges = (to: Account): [string, { host?: string; settings?: JsonObjec
 let vendor: AccountVendor;
 let ws: AccountWorkspace;
 let secondClient: VendorClient;
+/** What `/own/token` answers on any host; set by a test, gone after it. */
+let ownAnswer: () => TestReply;
 
 beforeAll(async () => {
   const goodHosts = GOOD_NAMES.map((name) => `${name}.my.${SITE}`);
@@ -230,6 +233,7 @@ beforeAll(async () => {
       ...goodHosts,
     ],
     oauth: [REGIONS.eu.oauth, REGIONS.us.oauth, COMPANY_OAUTH, FIRST, SECOND],
+    other: (req) => (req.path === '/own/token' ? ownAnswer() : { status: 404, body: '' }),
   });
   secondClient = vendor.addClient('second-client');
   setEgressForTests(vendor.gate);
@@ -238,7 +242,10 @@ beforeAll(async () => {
   ws = await accountWorkspace();
 }, 120_000);
 
-beforeEach(() => vendor.reset());
+beforeEach(() => {
+  vendor.reset();
+  ownAnswer = () => ({ status: 500, body: '' });
+});
 
 afterAll(async () => {
   setEgressForTests(null);
@@ -615,7 +622,7 @@ describe('the start and the finish', () => {
     }
   });
 
-  it('O02: the state names the connector and both hosts in a box of its own', async () => {
+  it('O02: the state names the connection, the connector and both hosts in a box of its own', async () => {
     const boxOf = async (state: string) => {
       const row = await platformApi().oauth_state_peek(stateHash(state));
       if (row === null) throw new Error('no such state');
@@ -628,7 +635,8 @@ describe('the start and the finish', () => {
       [region('sa'), { apiHost: REGIONS.sa.api, oauthHost: REGIONS.sa.oauth }],
       [{ def: firstDef, settings: {} }, {}],
     ] as const) {
-      const { state } = await ws.startSignIn(await make(account));
+      const connectionId = await make(account);
+      const { state } = await ws.startSignIn(connectionId);
       const { box, connection } = await boxOf(state);
       const owner = oauthStateOwner(stateHash(state));
       // The workspace's own host stays what it is.
@@ -639,6 +647,7 @@ describe('the start and the finish', () => {
         'verifier',
       ]);
       expect(openSecrets(ws.tenantId, `${owner}:connection`, connection)).toEqual({
+        connectionId,
         connector: account.def.key,
         ...hosts,
       });
@@ -768,6 +777,201 @@ describe('the start and the finish', () => {
       expect(await ws.finishSignIn(state, code), `${account.def.key}: ${what}`).toBe(outcome);
       expect(vendor.asked, what).toHaveLength(outcome === 'ok' ? 1 : 0);
     }
+  });
+
+  const inPlatform = (sql: string, params: readonly unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(sql, [...params]));
+
+  it('O04: a state led to another connection of the same account in the database: oauth_state_invalid, and no token call', async () => {
+    for (const account of [region('eu'), { def: firstDef, settings: {} }]) {
+      const [id, other] = [await make(account), await make(account)];
+      const { url, state } = await ws.startSignIn(id);
+      const code = vendor.codeFor(url);
+      const led = `update platform.oauth_states set connection_id = $2::uuid where state_hash = $1
+                   returning connection_id`;
+      expect(await inPlatform(led, [stateHash(state), other])).toHaveLength(1);
+      expect(await ws.finishSignIn(state, code), account.def.key).toBe('oauth_state_invalid');
+      expect(asked()).toEqual([]);
+      for (const one of [id, other]) expect(await stored(one)).toEqual(NOTHING);
+    }
+  });
+
+  it('O04: a box that names no connection is good for fixed hosts only', async () => {
+    const { eu } = REGIONS;
+    for (const [account, target, outcome] of [
+      [{ def: firstDef, settings: {} }, {}, 'ok'],
+      [region('eu'), { apiHost: eu.api, oauthHost: eu.oauth }, 'oauth_state_invalid'],
+    ] as const) {
+      const { url, state } = await ws.startSignIn(await make(account));
+      const hash = stateHash(state);
+      const box = sealSecrets(ws.tenantId, `${oauthStateOwner(hash)}:connection`, {
+        connector: account.def.key,
+        ...target,
+      });
+      await inPlatform(
+        `update platform.oauth_states
+            set code_verifier_box = jsonb_set(code_verifier_box, '{connection}', $2::text::jsonb)
+          where state_hash = $1`,
+        [hash, JSON.stringify(box)],
+      );
+      expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe(outcome);
+    }
+  });
+
+  it('O04: the second box is that of the state as it was taken, not as it was looked up before', async () => {
+    const { url, state } = await ws.startSignIn(await make({ def: firstDef, settings: {} }));
+    const code = vendor.codeFor(url);
+    const hash = stateHash(state);
+    const waiting = async () => {
+      const [row] = await inPlatform(
+        `select count(*)::int as n from pg_locks
+          where not granted and $1 = any(pg_blocking_pids(pid)::text[])`,
+        [blocker],
+      );
+      return Number(row?.n) > 0;
+    };
+    let blocker = '';
+    const finish = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      const [own] = await c.query<{ pid: string }>('select pg_backend_pid()::text as pid');
+      blocker = own?.pid ?? '';
+      // Not yet seen by the look-up; the take waits for it.
+      await c.query(
+        `update platform.oauth_states
+            set code_verifier_box = jsonb_set(code_verifier_box, '{connection}', '{}')
+          where state_hash = $1`,
+        [hash],
+      );
+      const finishing = ws.finishSignIn(state, code);
+      try {
+        await vi.waitFor(async () => expect(await waiting()).toBe(true), { timeout: 8_000 });
+      } finally {
+        await c.query('commit');
+      }
+      return finishing;
+    });
+    expect(finish).toBe('oauth_state_invalid');
+    expect(asked()).toEqual([]);
+  }, 20_000);
+
+  it('O04: a connector that is gone answers oauth_off, also for a state of before the second box', async () => {
+    for (const account of [region('eu'), { def: firstDef, settings: {} }]) {
+      for (const without of [false, true]) {
+        const id = await make(account);
+        const { url, state } = await ws.startSignIn(id);
+        if (without) {
+          await inPlatform(
+            `update platform.oauth_states set code_verifier_box = code_verifier_box - 'connection'
+              where state_hash = $1`,
+            [stateHash(state)],
+          );
+        }
+        await ws.changeRow(id, { connector: 'timpvhs07_gone' });
+        expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('oauth_off');
+        expect(asked()).toEqual([]);
+      }
+    }
+  });
+
+  it('O04: a start and a move at once: the sign-in is good for the account of its address, or for none', async () => {
+    const [, before, after] = MOVES[0] as (typeof MOVES)[number];
+    for (let turn = 0; turn < 6; turn += 1) {
+      const id = await make(before);
+      const both = [() => ws.startSignIn(id), () => moveByUpdate(id, after)] as const;
+      const first = both[turn % 2]?.();
+      const second = both[(turn + 1) % 2]?.();
+      const [one, two] = await Promise.all([first, second]);
+      const started = one ?? two;
+      if (!started) throw new Error('no start');
+      const at = new URL(started.url).host;
+      expect([before.oauth, after.oauth]).toContain(at);
+      forget();
+      const outcome = await ws.finishSignIn(started.state, vendor.codeFor(started.url));
+      // The row names the second account by now, whichever came first.
+      if (at === after.oauth) {
+        expect(outcome).toBe('ok');
+        expect(asked()).toEqual([[after.oauth, after.oauth]]);
+      } else {
+        expect(outcome).toBe('oauth_state_invalid');
+        expect(asked()).toEqual([]);
+        expect(await stored(id)).toEqual(NOTHING);
+      }
+    }
+  });
+
+  it('O04: a connection disabled in between gets no token call, and the state is spent', async () => {
+    const id = await make(region('eu'));
+    const { url, state } = await ws.startSignIn(id);
+    const code = vendor.codeFor(url);
+    expect((await ws.update(id, { status: 'disabled' })).status).toBe(200);
+    expect(await ws.finishSignIn(state, code)).toBe('connection_disabled');
+    expect(asked()).toEqual([]);
+    expect((await ws.update(id, { status: 'active' })).status).toBe(200);
+    expect(await ws.finishSignIn(state, code)).toBe('http_400');
+    expect(await stored(id)).toEqual(NOTHING);
+  });
+
+  it('O02: a redirect of the token address is not followed, and what is no token answer stores nothing', async () => {
+    const own = defineConnector(
+      definition(
+        { account: regions },
+        codeFlow('{oauth}', { tokenUrl: 'https://{oauth}/own/token' }),
+      ),
+    );
+    const account = { def: own, settings: { region: 'eu' } };
+    const tokens = JSON.stringify({ access_token: 'at-07', refresh_token: 'rt-07' });
+    const json = { 'content-type': 'application/json' };
+    const answers: [string, TestReply][] = [
+      ...[301, 302, 307, 308].flatMap((status) =>
+        [REGIONS.us.oauth, REGIONS.eu.api, REGIONS.eu.oauth, 'evil.example'].map(
+          (host): [string, TestReply] => [
+            `${status} to ${host}`,
+            { status, headers: { ...json, location: `https://${host}/token` }, body: tokens },
+          ],
+        ),
+      ),
+      ['HTML', { status: 200, headers: { 'content-type': 'text/html' }, body: '<p>Sign in</p>' }],
+      ['HTML named JSON', { status: 200, headers: json, body: '<p>Sign in</p>' }],
+      ['a form', { status: 200, headers: json, body: 'access_token=at-07&token_type=bearer' }],
+      ['nothing', { status: 200, headers: json, body: '' }],
+    ];
+    for (const [what, reply] of answers) {
+      ownAnswer = () => reply;
+      const id = await make(account);
+      const { url, state } = await ws.startSignIn(id);
+      forget();
+      expect(await ws.finishSignIn(state, vendor.codeFor(url)), what).toBe('oauth_bad_answer');
+      expect(got(), what).toEqual([[`${REGIONS.eu.oauth}/own/token`, 'clientSecret']]);
+      expect(asked(), what).toEqual([[REGIONS.eu.oauth, REGIONS.eu.oauth]]);
+      expect(await stored(id), what).toEqual(NOTHING);
+    }
+    // The type of the answer alone decides nothing: tokens under another name are tokens.
+    ownAnswer = () => ({ status: 200, headers: { 'content-type': 'text/html' }, body: tokens });
+    const id = await make(account);
+    const { url, state } = await ws.startSignIn(id);
+    expect(await ws.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
+  }, 30_000);
+
+  it('O02: the longest name there is signs in at its own account; a longer one is refused without being told', async () => {
+    const suffix = `.my.${SITE}`;
+    const label = { pattern: NAME, suffix, oauth: COMPANY_OAUTH };
+    const def = defineConnector(
+      definition({ account: { setting: 'account', label } }, codeFlow('{oauth}')),
+    );
+    const longest = 'a'.repeat(63);
+    const id = await signedIn({ def, settings: { account: longest } });
+    await expire(id);
+    expect(await call(id)).toMatchObject({ ok: true });
+    expect(got().map(([at]) => at)).toEqual([
+      `${COMPANY_OAUTH}/token`,
+      `${longest}${suffix}/api/me`,
+    ]);
+    for (const long of ['b'.repeat(64), 'b'.repeat(254), 'b'.repeat(300), 'b.'.repeat(4_000)]) {
+      const answer = await ws.update(id, { settings: { account: long } });
+      expect(answer.issues).toEqual([{ path: 'settings.account', code: 'invalid_setting' }]);
+      expect(JSON.stringify(answer.data)).not.toContain('bbb');
+    }
+    expect(await rowOf(id)).toMatchObject({ host: `${longest}${suffix}` });
   });
 
   it('O05: the host changed by an update while the vendor answers: oauth_state_invalid, nothing stored', async () => {
@@ -968,6 +1172,197 @@ describe('the refresh and the revoke', () => {
       }
     }
   });
+
+  const noticesOf = (id: string) =>
+    ws.asMigrator(
+      `select subject from tenant.notifications
+        where tenant_id = $1::uuid and subject->>'connectionId' = $2`,
+      [ws.tenantId, id],
+    );
+
+  it('O06: changed in the database only while the vendor refuses: nothing is marked, and nobody is told', async () => {
+    // Somebody to tell: the workspace has no role that manages members.
+    await grantTenantFeature(ws.tenantId, 'notifications.inbox');
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_billing (tenant_id, billing_user_id, updated_at)
+         values ($1::uuid, $2::uuid, now())
+         on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+        [ws.tenantId, ws.actor.userId],
+      ),
+    );
+    const refused = async (account: Pick<Account, 'def' | 'settings'>, change?: object) => {
+      vendor.mode.error = null;
+      const id = await signedIn(account);
+      await expire(id);
+      vendor.mode.error = { status: 400, error: 'invalid_grant' };
+      const hold = vendor.hold();
+      const refreshing = refresh(id);
+      try {
+        await hold.reached;
+        if (change !== undefined) await ws.changeRow(id, change);
+      } finally {
+        hold.release();
+      }
+      return { id, result: await refreshing, row: await ws.oauthRow(id) };
+    };
+    const cases: [string, Pick<Account, 'def' | 'settings'>, object][] = [
+      ...MOVES.flatMap(([what, before, after]) =>
+        rowChanges(after).map(([how, change]): (typeof cases)[number] => [
+          `${what}, ${how}`,
+          before,
+          change,
+        ]),
+      ),
+      ['another vendor', { def: firstDef, settings: {} }, { connector: secondDef.key }],
+      ['no vendor', { def: firstDef, settings: {} }, { connector: 'timpvhs07_gone' }],
+    ];
+    for (const [what, account, change] of cases) {
+      const { id, result, row } = await refused(account, change);
+      expect(result, what).toEqual(SECRETS_UNAVAILABLE);
+      expect(row, what).toMatchObject({
+        ...NO_LEASE,
+        refresh_failed_at: null,
+        refresh_failed_code: null,
+      });
+      expect(await noticesOf(id), what).toEqual([]);
+    }
+    // Positive control: the row as it was is marked, and the administrators are told.
+    for (const account of [region('eu'), { def: firstDef, settings: {} }]) {
+      const { id, result, row } = await refused(account);
+      expect(result).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
+      expect(row).toMatchObject({ ...NO_LEASE, refresh_failed_code: 'oauth_invalid_grant' });
+      expect((await noticesOf(id)).length).toBeGreaterThan(0);
+    }
+  }, 60_000);
+
+  it('O06: two updates at once while the vendor answers: one wins, and the tokens are those of its host', async () => {
+    const [, before, after] = MOVES[0] as (typeof MOVES)[number];
+    const moved = after.settings;
+    const kept = { ...before.settings, tenantId: '42' };
+    for (const order of [
+      [moved, kept],
+      [kept, moved],
+      [moved, moved],
+      [kept, kept],
+    ]) {
+      const id = await signedIn(before);
+      await expire(id);
+      const expectedVersion = (await rowOf(id)).version;
+      const hold = vendor.hold();
+      const refreshing = refresh(id);
+      let statuses: number[] = [];
+      try {
+        await hold.reached;
+        const answers = await Promise.all(
+          order.map((settings) => ws.call('connections.update', { id, expectedVersion, settings })),
+        );
+        statuses = answers.map(({ status }) => status);
+      } finally {
+        hold.release();
+      }
+      expect([...statuses].sort()).toEqual([200, 409]);
+      const row = await rowOf(id);
+      const at = JSON.stringify([order, statuses]);
+      expect(row.settings, at).toEqual(order[statuses.indexOf(200)]);
+      expect(row.version, at).toBe(expectedVersion + 1);
+      if (row.host === before.api) {
+        expect(await refreshing, at).toEqual({ ok: true, refreshed: true });
+        expect(await call(id), at).toMatchObject({ ok: true });
+      } else {
+        expect(row.host, at).toBe(after.api);
+        expect(await refreshing, at).toEqual(BUSY);
+        expect(await stored(id), at).toEqual(NOTHING);
+      }
+      expect(vendor.asked.filter((r) => r.path === '/token').map((r) => r.host)).toEqual([
+        before.oauth,
+      ]);
+      vendor.reset();
+    }
+  });
+
+  it('O06: disabled while the vendor answers: the call goes nowhere, and the new token is kept for later', async () => {
+    const account = region('eu');
+    const id = await signedIn(account);
+    await expire(id);
+    const hold = vendor.hold();
+    const calling = call(id);
+    try {
+      await hold.reached;
+      expect((await ws.update(id, { status: 'disabled' })).status).toBe(200);
+    } finally {
+      hold.release();
+    }
+    expect(await calling).toMatchObject({ ok: false, code: 'connection_disabled' });
+    expect(got().map(([at]) => at)).toEqual([`${account.oauth}/token`]);
+    // The vendor has ended the old refresh token: without the new one the connection were lost.
+    expect((await ws.update(id, { status: 'active' })).status).toBe(200);
+    expect(await call(id)).toMatchObject({ ok: true });
+    expect(got().map(([at]) => at)).toEqual([`${account.oauth}/token`, `${account.api}/api/me`]);
+  });
+
+  it('O06: twenty broken rows, which stay due and come first, keep the job from no other connection', async () => {
+    const own = await accountWorkspace();
+    const signIn = async (account: Account) => {
+      const id = await own.create({ connector: account.def.key, settings: account.settings });
+      const { url, state } = await own.startSignIn(id);
+      expect(await own.finishSignIn(state, vendor.codeFor(url))).toBe('ok');
+      return id;
+    };
+    const good = [await signIn(region('eu')), await signIn(company('acme'))];
+    const broken: string[] = [];
+    for (let i = 0; i < 23; i += 1) {
+      const { def, settings } = region('us');
+      broken.push(await own.create({ connector: def.key, settings }));
+    }
+    await own.asMigrator(
+      `update tenant.integration_connections
+          set host = 'evil.example', secret_names = '{oauthAccessToken,oauthRefreshToken}'
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [own.tenantId, broken],
+    );
+    await own.asMigrator(
+      `insert into tenant.integration_oauth (tenant_id, connection_id, flow, expires_at, connected_at)
+       select $1::uuid, id, 'code', now() + interval '1 minute', now() - interval '10 minutes'
+         from unnest($2::uuid[]) as id`,
+      [own.tenantId, broken],
+    );
+    await own.asMigrator(
+      `update tenant.integration_oauth
+          set expires_at = now() + interval '20 minutes', connected_at = now() - interval '10 minutes'
+        where tenant_id = $1::uuid and connection_id = any($2::uuid[])`,
+      [own.tenantId, good],
+    );
+    const auditOf = () =>
+      own.asMigrator(
+        `select object_id, action from tenant.audit_log
+          where tenant_id = $1::uuid and object_id = any($2::text[]) and action like '%oauth%'`,
+        [own.tenantId, broken],
+      );
+    forget();
+    const ctx = {
+      job: 'connections.oauth.refresh',
+      tenantId: own.tenantId,
+      attempt: 1,
+      lastAttempt: false,
+      signal: new AbortController().signal,
+      db: own.db,
+      actor: { userId: null, staffId: null, requestId: 'timpvhs07-job' },
+      idempotencyKey: 'timpvhs07',
+    } as unknown as JobContext;
+    // Every due connection was tried, so nothing is left for another run.
+    await expect(refreshOAuthConnections(ctx)).resolves.toBeUndefined();
+    expect(got()).toEqual([
+      [`${REGIONS.eu.oauth}/token`, 'clientSecret refreshToken'],
+      [`${COMPANY_OAUTH}/token`, 'clientSecret refreshToken'],
+    ]);
+    for (const id of good) expect((await own.oauthRow(id))?.refreshed_at).not.toBeNull();
+    for (const id of broken) {
+      expect(await own.oauthRow(id)).toMatchObject({ ...NO_LEASE, refresh_failed_at: null });
+    }
+    // And a broken row leaves no trace, however often it is tried.
+    expect(await auditOf()).toEqual([]);
+  }, 60_000);
 
   it('O06: the host changed between the first read and the claim: no host is asked for a token', async () => {
     const [, before, after] = MOVES[0] as (typeof MOVES)[number];
@@ -1920,6 +2315,25 @@ describe('a client of the connection', () => {
         }
       }
       expect(got()).toEqual([]);
+    }
+  });
+
+  it("K09: with the platform's client, secrets of those names are the connector's own, as before", async () => {
+    const def = withCode({ account: regions }, { oauth: codeFlow('{oauth}') });
+    const id = await signedIn({ def, settings: { region: 'eu' } });
+    const values = {
+      clientId: 'typed-id-of-its-own-09',
+      clientSecret: 'typed-secret-of-its-own-09',
+    };
+    saw.length = 0;
+    await give(id, values);
+    for (const [name, value] of Object.entries(values)) {
+      expect(await callOp(id, 'place', { text: `{{secret:${name}}}` })).toMatchObject({ ok: true });
+      expect(vendor.requests.at(-1)?.headers['x-place']).toBe(value);
+    }
+    for (const by of ['deriveSecrets', 'cleanSecrets']) {
+      const given = saw.filter((s) => s.by === by).at(-1)?.text;
+      expect(JSON.parse(given ?? '{}'), by).toMatchObject(values);
     }
   });
 

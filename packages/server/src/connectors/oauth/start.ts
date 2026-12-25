@@ -7,10 +7,11 @@
 // copied to another row opens nowhere.
 //
 // Beside it a second box, sealed for `oauth_state:<state hash>:connection`, names what the sign-in
-// is for: the connector, and for account hosts the hosts the authorize URL was built from
-// (`apiHost`, `oauthHost`). The finish compares them with the row as it is then, so a code goes to
-// no other vendor or account than the one the person signed in at. The `host` of the first box is
-// another thing: the workspace's own host.
+// is for: the connection, its connector, and for account hosts the hosts the authorize URL was
+// built from (`apiHost`, `oauthHost`). The finish compares them with the row as it is then, so a
+// code goes to no other vendor or account than the one the person signed in at, and its tokens to no
+// other connection than the one they started from, whatever the state row's own `connection_id`
+// says. The `host` of the first box is another thing: the workspace's own host.
 //
 // The answer is the vendor's authorize URL and nothing else; the verifier and the state hash
 // appear in no answer, audit row, event or error. The redirect URI comes from the environment
@@ -50,7 +51,7 @@ export function oauthStateOwner(hash: string): string {
   return `oauth_state:${hash}`;
 }
 
-/** The owner the state's second box is sealed for (`signInTarget` of the connection). */
+/** The owner the state's second box is sealed for (the connection's id and its `signInTarget`). */
 const targetOwner = (hash: string): string => `${oauthStateOwner(hash)}:connection`;
 
 /**
@@ -116,7 +117,7 @@ export async function startOAuthFlow(
   // it is found by the finish.
   let target: Record<string, string>;
   try {
-    target = signInTarget(connection, def);
+    target = { connectionId: connection.id, ...signInTarget(connection, def) };
   } catch (error) {
     if (error instanceof OAuthHostChangedError) return refuse('secrets_unavailable');
     throw error;

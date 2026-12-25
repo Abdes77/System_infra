@@ -334,9 +334,9 @@ function checkApiHost(row: ConnectionRow, apiHost: string | undefined): void {
 
 /**
  * What a sign-in or a refresh of this row is for: its connector, and for account hosts its two
- * hosts. The start seals it into the state, the finish compares it, and `storeTokens` takes it from
- * the finish and the refresh. Throws `OAuthHostChangedError` when the row's `host` column is not the
- * host its settings give, or they give none.
+ * hosts. The start seals it into the state, the finish compares it, and `storeTokens` and
+ * `markRefreshFailed` take it from the finish and the refresh. Throws `OAuthHostChangedError` when
+ * the row's `host` column is not the host its settings give, or they give none.
  */
 export function signInTarget(
   row: ConnectionRow,
@@ -478,6 +478,10 @@ async function lockLeased(
  * only. They are read before the change, and only when the state read first shows a turn (the
  * state read inside the change decides). A refusal found by a workflow's call and one found by
  * the schedule `connections.oauth.refresh` notify alike.
+ *
+ * `refusedBy` is what the refused request was built for (`signInTarget`). A row that names another
+ * connector or account host by now, changed by something other than `updateConnection` (which ends the
+ * lease), is not the one that was refused: `OAuthHostChangedError`, nothing written, nobody told.
  */
 export async function markRefreshFailed(
   db: TenantDb,
@@ -485,6 +489,7 @@ export async function markRefreshFailed(
   connectionId: string,
   code: string,
   leaseId: string,
+  refusedBy?: { connector: string; apiHost?: string },
 ): Promise<{ turned: boolean }> {
   if (typeof code !== 'string' || !CODE.test(code)) {
     throw new TypeError('markRefreshFailed: the code is not [a-z0-9_]{1,60}');
@@ -505,6 +510,13 @@ export async function markRefreshFailed(
     validate: async () => {},
     apply: async (tx) => {
       const before = await lockLeased(tx, id, leaseId);
+      if (refusedBy !== undefined) {
+        const row = await lockConnection(tx, id, 'key share');
+        if (row === null || row.connector !== refusedBy.connector) {
+          throw new OAuthHostChangedError();
+        }
+        checkApiHost(row, refusedBy.apiHost);
+      }
       // A client-credentials connection is tried again 15 minutes after its last refusal
       // (`refresh.ts`), so each refusal sets the time again; a code-flow one keeps its first.
       await tx.query(

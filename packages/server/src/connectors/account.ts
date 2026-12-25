@@ -160,6 +160,13 @@ function choicesIssue(
     if (seen.has(api)) return `has two choices with the api host ${api}`;
     seen.add(api);
   }
+  // As with `label`: an API call of the one would carry its token to where the other signs in.
+  for (const name of names) {
+    const { oauth } = choices[name] ?? {};
+    if (oauth !== undefined && oauth !== choices[name]?.api && seen.has(oauth)) {
+      return `choice ${name} has the api host of another choice as its sign-in host: ${oauth}`;
+    }
+  }
   return null;
 }
 

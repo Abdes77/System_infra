@@ -265,6 +265,30 @@ describe('the hosts of an account', () => {
     }
   });
 
+  it('H01: the finished hosts are proven for a constant too, in a form that is never registered', () => {
+    const bad = [
+      'evil.example/x',
+      '*.vendor.example',
+      'Api.vendor.example',
+      'evil.example#',
+      'evil',
+    ];
+    const good = `good.${SITE}`;
+    for (const host of bad) {
+      for (const hosts of [{ api: host }, { api: host, oauth: good }, { api: good, oauth: host }]) {
+        const def = accountDef({ setting: 'region', choices: { eu: hosts, us: { api: good } } });
+        const at = JSON.stringify(hosts);
+        expect(hostsFor(def, { region: 'eu' }), at).toBe('invalid_setting at settings.region');
+        expect(() => policyFor(def, { region: 'eu' }), at).toThrow(ConnectorInputError);
+        expect(hostsFor(def, { region: 'us' })).toEqual({ api: good, oauth: good });
+      }
+      const label = { pattern: NAME, suffix: SUFFIX, oauth: host };
+      const def = accountDef({ setting: 'account', label });
+      expect(hostsFor(def, { account: 'acme' }), host).toBe(REFUSED);
+      expect(() => policyFor(def, { account: 'acme' }), host).toThrow(ConnectorInputError);
+    }
+  });
+
   it('H01: a call reaches the host of its choice, with its secret, and no other', async () => {
     const id = await ws.create({
       connector: regionDef.key,
@@ -485,6 +509,47 @@ describe('the definitions that are refused', () => {
     }
   });
 
+  it('H13: hosts in no known form, which would else be read as a URL the tenant gives', () => {
+    const before = connectorTypes().length;
+    const baseUrl = { name: 'baseUrl', type: 'url', labelKey, required: true } as const;
+    const account = { setting: 'account', label };
+    for (const [hosts, why] of [
+      [{}, /names no hosts/],
+      [null, /names no hosts/],
+      [undefined, /names no hosts/],
+      [{ acount: account }, /no known form: acount/],
+      [{ account: undefined }, /no known form: account/],
+      [{ fixed: SITE }, /no known form: fixed/],
+      [{ fromSetting: 'url' }, /no known form: fromSetting/],
+      [{ account, fixed: undefined }, /two forms/],
+      [{ fixed: [`a.${SITE}`], fromSetting: 'baseUrl' }, /two forms/],
+    ] as const) {
+      expectNo(names, why, { hosts: hosts as never, settings: [text, baseUrl] });
+    }
+    expect(connectorTypes()).toHaveLength(before);
+    // Nor does a definition that was never registered become an open host.
+    const typo = accountDef(names, { hosts: { acount: account } as never, settings: [baseUrl] });
+    const settings = { baseUrl: 'https://evil.example/' };
+    for (const use of [() => hostOf(typo, settings), () => policyFor(typo, settings)]) {
+      expect(use).toThrow('names its hosts in no known form');
+    }
+  });
+
+  it('H13: the sign-in host of one choice that is the api host of another', () => {
+    const { eu, us } = REGIONS;
+    const crossed = { setting: 'region', choices: { eu, us: { api: eu.oauth } } };
+    expectNo(crossed, /choice eu has the api host of another choice as its sign-in host/);
+    const other = { setting: 'region', choices: { eu: { api: us.oauth, oauth: eu.oauth }, us } };
+    expectNo(other, /choice us has the api host of another choice as its sign-in host/);
+    // One that signs in where it calls is no such choice, said or not.
+    const own = { eu, us: { api: us.api, oauth: us.api }, lab: REGIONS.lab };
+    expect(
+      accountHosts(defineConnector(accountDef({ setting: 'region', choices: own })), {
+        region: 'us',
+      }),
+    ).toEqual({ api: us.api, oauth: us.api });
+  });
+
   it('H13: options that differ from the keys, and a setting of another type', () => {
     const region = { name: 'region', type: 'choice', labelKey, required: true } as const;
     const keys = Object.keys(REGIONS);
@@ -568,11 +633,12 @@ describe('a connection of an account', () => {
     const own = ws.host;
     const dot = own.indexOf('.');
     const good = `api-own.${SITE}`;
-    const region = defineConnector(
-      accountDef({
-        setting: 'region',
-        choices: { api: { api: own, oauth: good }, oauth: { api: good, oauth: own } },
-      }),
+    // Two connectors: in one, a choice would sign in where the other one calls (H13).
+    const atApi = defineConnector(
+      accountDef({ setting: 'region', choices: { api: { api: own, oauth: good } } }),
+    );
+    const atOauth = defineConnector(
+      accountDef({ setting: 'region', choices: { oauth: { api: good, oauth: own } } }),
     );
     const typed = defineConnector(
       accountDef({ setting: 'account', label: { pattern: NAME, suffix: own.slice(dot) } }),
@@ -581,8 +647,8 @@ describe('a connection of an account', () => {
       status: 422,
       issues: [{ path, code: 'host', message: 'self_host' }],
     });
-    expect(await tryCreate(region, { region: 'api' })).toEqual(refused('settings.region'));
-    expect(await tryCreate(region, { region: 'oauth' })).toEqual(refused('settings.region'));
+    expect(await tryCreate(atApi, { region: 'api' })).toEqual(refused('settings.region'));
+    expect(await tryCreate(atOauth, { region: 'oauth' })).toEqual(refused('settings.region'));
     expect(await tryCreate(typed, { account: own.slice(0, dot) })).toEqual(
       refused('settings.account'),
     );
@@ -1315,6 +1381,15 @@ describe("the platform's values for the gate", () => {
       output: { answer: { a: 'key [secret]' } },
       data: { a: 'key [secret]' },
     });
+    // The same in the detail of a refusal, which is read from the answer too.
+    for (const body of [hidden, APP_KEY, punctuation]) {
+      reply = () => json(`{"a":"key ${body}"}`, {}, 404);
+      expect(await callWith(id, 'without', {}), body).toMatchObject({
+        ok: false,
+        code: 'http_404',
+        detail: { a: 'key [secret]' },
+      });
+    }
     for (const clean of [['P'], ['+'], ['Q'], ['Key'], ['y P']]) {
       for (const body of [APP_KEY, APP_KEY.replaceAll('+', '\\u002B'), punctuation]) {
         expect(await calls(body, clean), `${clean} ${body}`).toMatchObject({
@@ -1323,6 +1398,45 @@ describe("the platform's values for the gate", () => {
         });
       }
     }
+  });
+
+  it('V01: the size in the record is that of the answer without the value; without values it is as received', async () => {
+    const escaped = escapeAll(APP_KEY);
+    const said = (t: string) => `{"error":"unknown key ${t}"}`;
+    const sizeOf = async (id: string) => {
+      const rows = await ws.asMigrator(
+        `select response_bytes from tenant.connector_calls
+          where connection_id = $1::uuid order by at desc, id desc limit 1`,
+        [id],
+      );
+      return rows[0]?.response_bytes;
+    };
+    const titanId = await makeTitan({}).then((made) => made.id);
+    for (const status of [200, 404]) {
+      for (const echo of [APP_KEY, escaped, APP_KEY.replaceAll('+', '\\u002B')]) {
+        reply = () => json(said(echo), {}, status);
+        for (const id of [titanId, await makeFixed()]) {
+          expect(await call(id, 'without'), echo).toMatchObject({ ok: status === 200 });
+          expect(await sizeOf(id), echo).toBe(said('[secret]').length);
+        }
+      }
+    }
+    // The second pass, of what is the tenant's own, changes no size; nor does any for a connector
+    // without values of the platform: the gate's answer counts.
+    const { id, client } = await makeTitan();
+    reply = () => json(said(client.secret));
+    expect(await call(id)).toMatchObject({
+      output: { answer: { error: 'unknown key [secret]' } },
+    });
+    expect(await sizeOf(id)).toBe(said(client.secret).length);
+    const plain = defineConnector(typed({ cleanSecrets: () => [APP_KEY] }));
+    const plainId = await makeFixed(plain, { token: OWN_TOKEN });
+    reply = () => json(said(APP_KEY));
+    expect(await call(plainId)).toMatchObject({ ok: false, code: 'secret_unknown' });
+    expect(await call(plainId, 'without')).toMatchObject({
+      output: { answer: { error: 'unknown key [secret]' } },
+    });
+    expect(await sizeOf(plainId)).toBe(said(APP_KEY).length);
   });
 
   // ---------- V01: the forms of the value ----------
@@ -1414,6 +1528,10 @@ describe("the platform's values for the gate", () => {
       [`u${repeating}`, '\\\\\\\\u'],
       [`u${repeating}`, '%75'],
       [`u${repeating}`, '\\u0026'],
+      // Forms of the first character of a value that holds what they are made of.
+      [`+u20${repeating}`, '%20'],
+      [`+u20${repeating}`, ' '],
+      [`(28)${repeating}`, '%28'],
     ] as const) {
       const body = piece.repeat(Math.ceil(5_242_880 / piece.length));
       const clean = platformCleaner([value]);
@@ -1444,6 +1562,27 @@ describe("the platform's values for the gate", () => {
         expect(cleanLast(`<${echoed}>`), echoed).toBe('<[secret]>');
       }
     }
+  });
+
+  it('V01: no sign a value may have lets a URL change it beyond finding', async () => {
+    const id = await makeFixed();
+    const signs = Array.from({ length: 0x7e - 0x20 }, (_, i) => String.fromCharCode(0x21 + i));
+    const taken: string[] = [];
+    for (const sign of signs) {
+      const value = `Wxyz${sign}Klmn0pq`;
+      vi.stubEnv(APP_ENV, value);
+      if (!(await call(id)).ok) continue;
+      taken.push(sign);
+      const clean = platformCleaner([value]);
+      for (const text of [`/of/${value}/items`, `/of/${value}`, `/of?q=${value}&r=1`]) {
+        const { pathname, search } = new URL(`https://${FIXED}${text}`);
+        // Of a request the record keeps the path alone.
+        const cleaned = text.includes('?q=') ? clean(search) : clean(pathname);
+        expect(cleaned, text).toContain('[secret]');
+        expect(cleaned, text).not.toMatch(/Wxyz|Klmn/);
+      }
+    }
+    expect(signs.filter((sign) => !taken.includes(sign))).toEqual(['#', '%', '&', '?', '\\']);
   });
 
   // ---------- V02: a missing value, and the connector's own code ----------
@@ -1492,6 +1631,11 @@ describe("the platform's values for the gate", () => {
       ...['abcd\\efgh', `${'0'.repeat(31)}a`, 'abcdefabcd', 'abcdefABCD', 'aaaaabcdef'],
       // The gate would take `abcd` out of an echo by itself.
       'abcd#efgh',
+      // Its own first character once more, encoded: a body of `%41` kept the search busy for 19 s.
+      ...[`A${'%41'.repeat(65)}Z!Z!`, 'abcd%efgh', 'abcd&efgh', `&${'&amp;'.repeat(39)}Z!Z`],
+      // A URL ends its path at the `?`, and takes a dot segment out with what stands before it.
+      ...['abcd?efgh', 'abcdefgh?', 'abcd/../efgh', 'abcd/./efgh', '../abcdefgh', './abcdefgh'],
+      ...['abcdefgh/..', 'abcdefgh/.'],
     ];
     expect(refused.map((value) => value.length).slice(0, 3)).toEqual([3, 7, 201]);
     for (const value of refused) {
@@ -1507,11 +1651,14 @@ describe("the platform's values for the gate", () => {
     expect(saw.filter((line) => line.startsWith('build'))).toEqual([]);
     expect(titans.asked).toEqual([]);
     expect(await written()).toEqual(before);
-    for (const value of ['abc', 'abcdefg', 'abcdefabcd']) {
+    for (const value of ['abc', 'abcdefg', 'abcdefabcd', 'abcd%efgh', 'abcd/../efgh']) {
       vi.stubEnv(APP_ENV, value);
       expect(cleanScopes(['read', value]), value).toEqual(['read']);
     }
-    for (const value of ['abcdefgh', `abcd${'e'.repeat(196)}`, 'abcxabcyabcz', '~!{}|[]^']) {
+    for (const value of [
+      ...['abcdefgh', `abcd${'e'.repeat(196)}`, 'abcxabcyabcz', '~!{}|[]^', 'abcd/..efgh'],
+      ...['abcd//efgh', 'abcd../efgh.', '..abcdefgh', '.a/b.c/.de'],
+    ]) {
       vi.stubEnv(APP_ENV, value);
       expect(await call(plainId), value).toMatchObject({ ok: true });
       expect(titans.requests.at(-1)?.headers['st-app-key']).toBe(value);
@@ -1872,6 +2019,92 @@ describe("the platform's values for the gate", () => {
     expect(titans.asked).toEqual([]);
     // The two halves are looked at apart: `{` at the end of one and `{` at the start of the next.
     expect(await call(id, 'copy', { text: 'ok', list: ['{', '{'] })).toMatchObject({ ok: true });
+  });
+
+  it('V05: a % and at most one hex digit straight before a placeholder is refused, for the vendor would read into the value', async () => {
+    const before = (at: string, t: unknown) => ({ url: `${at}/copy/${text(t)}${PLACEHOLDER}` });
+    const beside = (at: string, t: unknown) => ({ url: `${at}/copy?q=${text(t)}${PLACEHOLDER}` });
+    const operations = [
+      operation('path', null, (at, { text: t }) => before(at, t)),
+      operation('query', null, (at, { text: t }) => beside(at, t)),
+    ];
+    const id = await makeFixed(defineConnector(fixed({ operations })));
+    const refused = { ok: false, code: 'invalid_input', transient: false };
+    vi.stubEnv(APP_ENV, '50f3a9c1d2e4b6a7988f');
+    const rows = await written();
+    for (const op of ['path', 'query']) {
+      for (const typedText of ['%', '%5', '%f', '%F', 'a%', '%25%4', '%\t', '%\n5', '5%\r\n']) {
+        expect(await call(id, op, { text: typedText }), `${op} ${typedText}`).toMatchObject(
+          refused,
+        );
+      }
+    }
+    expect(titans.asked).toEqual([]);
+    expect(await written()).toEqual(rows);
+    // Positive controls: two digits are a character of their own, and other texts are none.
+    for (const typedText of ['', '5', '%25', '%2f', '%g', 'a-']) {
+      expect(await call(id, 'path', { text: typedText }), typedText).toMatchObject({ ok: true });
+    }
+    // A connector without values of the platform is asked nothing.
+    const own = defineConnector(
+      typed({
+        operations: [
+          operation('path', null, (at, { text: t }) => ({
+            url: `${at}/copy/${text(t)}{{secret:token}}`,
+          })),
+        ],
+      }),
+    );
+    const ownId = await makeFixed(own, { token: OWN_TOKEN });
+    expect(await call(ownId, 'path', { text: '%5' })).toMatchObject({ ok: true });
+  });
+
+  it('V05: a .. in a path that holds a placeholder is refused, for it takes a part of a value with a slash', async () => {
+    const operations = [
+      operation('after', null, (at, { text: t }) => ({
+        url: `${at}/of/${PLACEHOLDER}/${text(t)}`,
+      })),
+      operation('query', null, (at, { text: t }) => ({
+        url: `${at}/of/${PLACEHOLDER}?q=/${text(t)}/`,
+      })),
+      operation('none', null, (at, { text: t }) => ({
+        url: `${at}/of/${text(t)}`,
+        headers: appKey,
+      })),
+    ];
+    const id = await makeFixed(defineConnector(fixed({ operations })));
+    reply = (req) => json({ error: `no route ${req.path}` }, {}, 404);
+    const dots = [
+      '..',
+      '.',
+      '../x',
+      './x',
+      'x/../../y',
+      '%2e%2E',
+      '.%2e/',
+      '..\\x',
+      '.\t.',
+      '..?q=1',
+      '..#x',
+    ];
+    for (const typedText of dots) {
+      // An encoder leaves the dots as they are.
+      expect(await call(id, 'after', { text: typedText }), typedText).toMatchObject({
+        ok: false,
+        code: 'invalid_input',
+      });
+    }
+    expect(titans.asked).toEqual([]);
+    // Positive controls: dots that are no such part, or not in the path of a placeholder.
+    for (const [op, typedText] of [
+      ...['...', 'a..b', '..a', '.a', 'a.', '%2e%2e%2e'].map((t) => ['after', t] as const),
+      ...['..', '.'].map((t) => ['query', t] as const),
+      ...['..', 'x/../y'].map((t) => ['none', t] as const),
+    ]) {
+      const result = await call(id, op, { text: typedText });
+      expect(result, `${op} ${typedText}`).toMatchObject({ code: 'http_404' });
+      expect(piecesIn(JSON.stringify(result))).toEqual([]);
+    }
   });
 
   it("V05: a vendor's cursor that is JSON text ending in }} arrives unchanged", async () => {

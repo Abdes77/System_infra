@@ -226,15 +226,21 @@ export function splitSecrets(
   };
 }
 
+/** The `.` and `..` of a path, which a URL takes out together with what stands before them. */
+const DOT_SEGMENT = /(?:^|\/)\.{1,2}(?:\/|$)/;
+
 /**
- * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space,
- * a backslash or a `#`, whose first 4 do not stand a second time in it, in either case. A shorter one
- * stands in texts by chance, and a beginning that comes again lets a hostile answer keep the search
- * busy at every place for as long as it repeats. The gate looks for the part before a `#` by itself
- * (a URL ends there), which would cut the value in every form the gate does not know.
+ * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space
+ * or one of `\ # ? % &`, without a dot segment, whose first 4 do not stand a second time in it, in
+ * either case. A shorter one stands in texts by chance, and a beginning that comes again lets a hostile
+ * answer keep the search busy at every place for as long as it repeats. So does a `%` or a `&`: with
+ * one a value can hold its own first character once more, encoded (`A%41%41`). In a URL a `#` or a `?`
+ * ends the path in the middle of the value, a `&` the member of a query, and a dot segment shortens it:
+ * what is left of the value there is found by nobody. Every other sign stays, or is percent-encoded.
  */
 function cleanable(value: string): boolean {
-  if (!/^[\x21\x22\x24-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
+  if (!/^[\x21\x22\x24\x27-\x3E\x40-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
+  if (DOT_SEGMENT.test(value)) return false;
   const small = value.toLowerCase();
   return !small.includes(small.slice(0, 4), 1);
 }
@@ -286,8 +292,8 @@ const XML_NAMES: ReadonlyMap<string, string> = new Map([
  * so inside the percent and entity forms too (`\u0026#43;`), and reading its JSON gives those forms
  * back: found only then, a text the tenant typed could have cut them before. The character itself comes
  * last, for it begins some of its own forms (`%25`, `&amp;`, `\u0075`): taken first at the end of a
- * value, it would leave the rest of the form standing. Every repetition has an upper bound, so the
- * search stays quick on a hostile answer.
+ * value, it would leave the rest of the form standing. Every repetition has an upper bound; that the
+ * search is quick on a hostile answer too holds only for values `cleanable` lets through.
  */
 function characterForms(character: string): string {
   const hexOf = (code: number) => code.toString(16);
@@ -310,7 +316,8 @@ function characterForms(character: string): string {
 /**
  * Replaces the platform's values (`platformValues`, complete) in a text by the gate's `[secret]`, each
  * looked for character by character (`characterForms`), so that forms mixed in one echo are found too.
- * All are in one expression, the longest first: a value that begins or holds another is found whole.
+ * All are in one expression, the longest first: a value that begins or holds another is found whole. Of
+ * two that overlap end to start (`abcdXYZ1` and `XYZ12345` in `abcdXYZ12345`) only the first one is.
  * Nothing a tenant typed may be looked for in the same pass, or in one before it: a typed text that
  * overlaps a value would cut it, or widen what is replaced, and so tell which guess was right.
  */
@@ -398,17 +405,22 @@ export interface ConnectorDef {
    *
    * Known limits. Not found in an answer: base64, named entities other than the five of XML, an entity
    * without its `;` or written twice, JSON three deep, JSON escapes for the digits of a percent form or
-   * an entity or for a backslash (`\u005cu002B`), a UTF-16 body. In the scopes and the error of a token
+   * an entity or for a backslash (`\u005cu002B`), a UTF-16 body, the rest of the second of two values
+   * written over each other, end to start. In the scopes and the error of a token
    * answer a value is found plain and percent-encoded, in its own case. The time of a call is not equal
    * for every body.
    *
    * No tenant may name one, so a text of a setting or an input that holds `{{` or `{secret:` is
    * refused (`namesGateValue`). For that to be enough, `build` of such a connector never joins two
    * texts of settings or input without a fixed character between them, never puts one directly
-   * after a brace of its own, and never decodes one (base64, percent, JSON escapes) into a URL or
-   * a header; nor takes characters out of the middle of one or normalizes it there (`{ {sec ret:`
-   * without its spaces, full-width braces). A vendor's text is held to the same rule, for it comes
-   * back as an input: a cursor that does hold `{{` or `{secret:` ends a read as `refused`.
+   * after a brace of its own, never puts one straight before or after the placeholder of a platform
+   * value (a typed `%` before a value that begins with two hex digits makes the vendor read one
+   * character of the three, and the rest of the value comes back alone; `callConnector` refuses such
+   * a URL, and one with a `.` or `..` in a path that holds a placeholder), and never decodes one
+   * (base64, percent, JSON escapes) into a URL or a header; nor takes characters out of the middle of
+   * one or normalizes it there (`{ {sec ret:` without its spaces, full-width braces). A vendor's text
+   * is held to the same rule, for it comes back as an input: a cursor that does hold `{{` or
+   * `{secret:` ends a read as `refused`.
    */
   platformSecrets?: Readonly<Record<string, string>>;
   /** OAuth 2 sign-in of the connection; usable only with `connectors.oauth` (`oauthUsable`). */
@@ -433,6 +445,24 @@ export const CONNECTOR_PORTS: readonly number[] = [443];
 
 const registry = new Map<string, ConnectorDef>();
 
+/**
+ * Why `ConnectorDef.hosts` is refused, or null: it has exactly one member, one of the three forms. A
+ * misspelled one (`acount`), behind a cast, would else be read as a host the tenant gives.
+ */
+function hostsFormIssue(hosts: unknown): string | null {
+  if (typeof hosts !== 'object' || hosts === null) return 'names no hosts';
+  const names = Object.keys(hosts);
+  if (names.length > 1) return 'names its hosts in two forms';
+  const [name] = names;
+  if (name === undefined) return 'names no hosts';
+  const value = (hosts as Record<string, unknown>)[name];
+  const known =
+    (name === 'fixed' && Array.isArray(value)) ||
+    (name === 'fromSetting' && value === 'baseUrl') ||
+    (name === 'account' && typeof value === 'object' && value !== null);
+  return known ? null : `names its hosts in no known form: ${name}`;
+}
+
 /** Registers a connector at module load; a duplicate key, unknown feature or missing build throws. */
 export function defineConnector(def: ConnectorDef): ConnectorDef {
   if (typeof def.key !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(def.key)) {
@@ -442,6 +472,8 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
   if (!(FEATURE_KEYS as readonly string[]).includes(def.feature)) {
     throw new TypeError(`defineConnector: ${def.key} names an unknown feature key ${def.feature}`);
   }
+  const hostsIssue = hostsFormIssue(def.hosts);
+  if (hostsIssue !== null) throw new TypeError(`defineConnector: ${def.key} ${hostsIssue}`);
   if ('fixed' in def.hosts && def.hosts.fixed.length === 0) {
     throw new TypeError(`defineConnector: ${def.key} lists no fixed host`);
   }
@@ -449,9 +481,6 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
     throw new TypeError(`defineConnector: ${def.key} takes its host from a missing setting`);
   }
   if ('account' in def.hosts) {
-    if (Object.keys(def.hosts).length !== 1) {
-      throw new TypeError(`defineConnector: ${def.key} names its hosts in two forms`);
-    }
     const issue = accountFormIssue(def.hosts.account, def.settings);
     if (issue !== null) {
       throw new TypeError(`defineConnector: ${def.key} account hosts ${issue}`);
@@ -737,12 +766,16 @@ type HostsForm =
 /** The forms an OAuth connector may have. */
 type OAuthHostsForm = Exclude<HostsForm, { form: 'fromSetting' }>;
 
-/** The one place that tells the forms apart: a form added to `ConnectorDef` does not compile here. */
+/**
+ * The one place that tells the forms apart: a form added to `ConnectorDef` does not compile here, and
+ * an object of none is an error, never a host the tenant gives.
+ */
 export function hostsForm(def: ConnectorDef): HostsForm {
   const { hosts } = def;
   if ('fixed' in hosts) return { form: 'fixed', fixed: hosts.fixed };
   if ('account' in hosts) return { form: 'account', account: hosts.account };
-  return { form: 'fromSetting', setting: hosts.fromSetting };
+  if ('fromSetting' in hosts) return { form: 'fromSetting', setting: hosts.fromSetting };
+  throw new TypeError(`${def.key} names its hosts in no known form`);
 }
 
 /**

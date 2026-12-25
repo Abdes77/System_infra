@@ -476,6 +476,35 @@ describe('a signed-in connection changed in its row only', () => {
       }
     }, 60_000);
 
+    it(`O07: ${form}: a refresh of a row that fits no host claims no lease and writes nothing`, async () => {
+      const id = await signedIn(a, def, own);
+      const written = async () => {
+        const [row] = await a.asMigrator(
+          `select (select count(*)::int from tenant.audit_log
+                    where tenant_id = $1::uuid and object_id = $2) as audit,
+                  (select count(*)::int from tenant.outbox
+                    where tenant_id = $1::uuid and payload->>'connectionId' = $2) as outbox`,
+          [a.tenantId, id],
+        );
+        return row as { audit: number; outbox: number };
+      };
+      const unavailable = { ok: false, code: 'secrets_unavailable', transient: false };
+      const { host } = await rowOf(a, id);
+      const before = { rows: await written(), oauth: await a.oauthRow(id) };
+      expect(before.rows.audit).toBeGreaterThan(0);
+      vendor.asked.length = 0;
+      for (const [what, change, fits] of changes) {
+        if (fits) continue;
+        await a.changeRow(id, change);
+        expect(await refresh(a, id), what).toEqual(unavailable);
+        expect(await written(), what).toEqual(before.rows);
+        expect(await a.oauthRow(id), what).toEqual(before.oauth);
+        await a.changeRow(id, { host, settings: own });
+      }
+      expect(vendor.asked).toEqual([]);
+      expect(await refresh(a, id)).toEqual({ ok: true, refreshed: true });
+    });
+
     it(`O07: ${form}: the row as it was works again, at its own host`, async () => {
       const id = await signedIn(a, def, own);
       const { host } = await rowOf(a, id);

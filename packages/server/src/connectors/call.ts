@@ -329,6 +329,22 @@ function pathWithPlaceholders(url: string): string {
   );
 }
 
+/** A `.` or `..` of a path as the URL parser knows them: with `%2e` for a dot and `\` for a slash. */
+const DOT_SEGMENT = /[\\/](?:\.|%2e){1,2}(?:[\\/]|$)/i;
+
+/**
+ * Whether a built URL would make the vendor see a part of a value: a `%`, alone or with one hex digit,
+ * straight before the placeholder is read as one character with the first of the value, and a `..` in
+ * the path takes the last part of a value that holds a `/`. The vendor could name the rest, which no
+ * cleaning finds. Tabs and line ends are passed over, for the URL parser drops them.
+ */
+function cutsPlaceholder(url: string): boolean {
+  const text = url.replace(/[\t\r\n]/g, '');
+  if (/%[0-9a-f]?\{\{secret:/i.test(text)) return true;
+  const [path = ''] = text.split(/[?#]/);
+  return path.includes('{{secret:') && DOT_SEGMENT.test(path);
+}
+
 /** What a call is remembered as when the gate made no record: the built request, no query. */
 function recordOfBuilt(connection: ConnectionRow, req: EgressRequest): EgressCallRecord {
   return { method: req.method, host: connection.host, path: pathWithPlaceholders(req.url) };
@@ -519,6 +535,11 @@ function secretsOf(
 ):
   | {
       secrets: Record<string, string>;
+      /** The first pass: the platform's values alone; null for a connector without. */
+      ours: Clean | null;
+      /** The second pass alone, for what the first has been over. */
+      others: Clean;
+      /** Both passes. */
       clean: Clean;
       /** `clean` that also cleans the `more` values, in its second pass. */
       cleanWith: (more: readonly string[]) => Clean;
@@ -560,11 +581,20 @@ function secretsOf(
     const secrets: Record<string, string> = { ...derived, ...own, ...platform };
     // Two passes, never one: `kept` and `fromCaller` may hold what a tenant typed.
     const ours = platformCleaner(Object.values(platform));
-    const cleanWith = (more: readonly string[]): Clean => {
-      const others = cleanOf(def, own, [...kept, ...fromCaller, ...more]);
-      return (text) => others(ours(text));
+    const secondPass = (more: readonly string[]) =>
+      cleanOf(def, own, [...kept, ...fromCaller, ...more]);
+    const both =
+      (others: Clean): Clean =>
+      (text) =>
+        others(ours(text));
+    const others = secondPass([]);
+    return {
+      secrets,
+      ours: def.platformSecrets === undefined ? null : ours,
+      others,
+      clean: both(others),
+      cleanWith: (more) => both(secondPass(more)),
     };
-    return { secrets, clean: cleanWith([]), cleanWith };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -614,7 +644,7 @@ export async function callConnector(
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
   const opened = secretsOf(prepared, c.clean ?? []);
   if ('refusal' in opened) return refused(opened.refusal, started);
-  const { secrets, clean, cleanWith } = opened;
+  const { secrets, ours, others, clean, cleanWith } = opened;
   const record = (row: CallRow) =>
     writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, clean) });
 
@@ -632,6 +662,9 @@ export async function callConnector(
     ...rest,
     headers: withIdempotencyKey(rest.headers, c.idempotencyKey),
   };
+  if (def.platformSecrets !== undefined && cutsPlaceholder(req.url)) {
+    return refused('invalid_input', started);
+  }
   const requestBytes = bodyBytes(req.body);
 
   // 4. Never the platform's own hosts; then the gate, with no transaction open.
@@ -693,8 +726,11 @@ export async function callConnector(
     return { ok: false, code: error.code, ms, transient: TRANSIENT_CODES.has(error.code) };
   }
 
-  // 5. The answer, cleaned of the values the connector names, recorded before it is read.
-  const res = cleanResponse(received, clean);
+  // 5. The answer, cleaned of the values the connector names, recorded before it is read. The size in
+  //    the record is that of the answer as the gate gave it; with values of the platform that of the
+  //    answer without them, or the difference to what the caller sees would tell how long one is.
+  const answered = ours === null ? received : cleanResponse(received, ours);
+  const res = cleanResponse(answered, others);
   const failed = res.status >= 400;
   const code = failed ? `http_${res.status}` : null;
   await record({
@@ -703,7 +739,7 @@ export async function callConnector(
     code,
     ms: res.ms,
     requestBytes,
-    responseBytes: received.body.byteLength,
+    responseBytes: answered.body.byteLength,
   });
   if (code !== null) {
     const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));

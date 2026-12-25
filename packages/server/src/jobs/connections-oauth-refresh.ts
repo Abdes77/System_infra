@@ -18,6 +18,8 @@
 // connections per run, and the run stops when its signal aborts or 15 seconds have passed; when
 // rows are left it returns `again` after 60 seconds, provided the run refreshed or marked at least
 // one connection (a slice that only failed for a passing reason waits for the next tick).
+// A row changed by something other than the store answers `secrets_unavailable`. It stays due and
+// sorts first, so it takes no place of the 20: twenty such rows would keep every other one waiting.
 //
 // Each connection goes through `refreshConnection` (`connectors/oauth/refresh.ts`), which claims
 // the lease, calls the vendor through the egress gate with no transaction open and writes through
@@ -62,11 +64,13 @@ export const OAUTH_REFRESH_AGAIN_SECONDS = 60;
 
 const ACCESS = 'oauthAccessToken';
 
-/** The ids of the connections due now, at most `SLICE + 1` (the extra one says rows are left). */
+/** The ids of the connections due now without those `tried` in this run, at most `limit`. */
 async function dueConnections(
   ctx: JobContext,
   usable: readonly string[],
   clientCredentials: readonly string[],
+  tried: readonly string[],
+  limit: number,
 ): Promise<string[]> {
   const rows = await ctx.db.read((tx) =>
     tx.query<{ id: string }>(
@@ -86,6 +90,7 @@ async function dueConnections(
                      or greatest(o.connected_at, o.refreshed_at)
                           < now() - make_interval(secs => $7::int)))
                or (c.connector = any($2::text[]) and not ($5::text = any(c.secret_names))))
+          and not (c.id = any($8::uuid[]))
         order by o.expires_at asc nulls first, c.id
         limit $6`,
       [
@@ -94,8 +99,9 @@ async function dueConnections(
         Math.floor(CLIENT_CREDENTIALS_RETRY_MS / 1000),
         OAUTH_REFRESH_WITHIN_SECONDS,
         ACCESS,
-        OAUTH_REFRESH_SLICE + 1,
+        limit,
         OAUTH_REFRESH_SETTLE_SECONDS,
+        tried,
       ],
     ),
   );
@@ -110,39 +116,50 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
     (def) => def.oauth !== undefined && oauthFlowUsable(def, features) && oauthClient(def) !== null,
   );
   if (usable.length === 0) return;
-  const due = await dueConnections(
-    ctx,
-    usable.map((def) => def.key),
-    usable.filter((def) => def.oauth?.flow === 'client_credentials').map((def) => def.key),
-  );
-  const slice = due.slice(0, OAUTH_REFRESH_SLICE);
+  const keys = usable.map((def) => def.key);
+  const clientCredentials = usable
+    .filter((def) => def.oauth?.flow === 'client_credentials')
+    .map((def) => def.key);
   const started = Date.now();
-  let done = 0;
+  const over = () => ctx.signal.aborted || Date.now() - started >= OAUTH_REFRESH_BUDGET_MS;
+  const tried: string[] = [];
+  let counted = 0;
   let settled = 0;
   let failure: string | null = null;
-  for (const id of slice) {
-    if (ctx.signal.aborted || Date.now() - started >= OAUTH_REFRESH_BUDGET_MS) break;
-    done += 1;
-    try {
-      const result = await refreshConnection(ctx.db, ctx.actor, id, {
-        within: OAUTH_REFRESH_WITHIN_SECONDS,
-        features,
-      });
-      if (leftDue(result)) continue;
-      settled += 1;
-    } catch (error) {
-      // One connection's error never stops the others; only its class is kept.
-      failure = error instanceof Error ? error.name : 'Error';
+  /** Due connections this run did not try. */
+  let left = true;
+  while (left && counted < OAUTH_REFRESH_SLICE) {
+    const room = OAUTH_REFRESH_SLICE - counted;
+    // One more than there is room for says that rows are left.
+    const due = await dueConnections(ctx, keys, clientCredentials, tried, room + 1);
+    let done = 0;
+    for (const id of due.slice(0, room)) {
+      if (over()) break;
+      done += 1;
+      tried.push(id);
+      counted += 1;
+      try {
+        const result = await refreshConnection(ctx.db, ctx.actor, id, {
+          within: OAUTH_REFRESH_WITHIN_SECONDS,
+          features,
+        });
+        // A row nobody can refresh takes no place.
+        if (!result.ok && result.code === 'secrets_unavailable') counted -= 1;
+        if (!leftDue(result)) settled += 1;
+      } catch (error) {
+        // One connection's error never stops the others; only its class is kept.
+        failure = error instanceof Error ? error.name : 'Error';
+      }
     }
+    left = done < due.length;
+    if (over()) break;
   }
   if (failure !== null)
     throw new Error(`${CONNECTIONS_OAUTH_REFRESH_JOB}: a refresh failed (${failure})`);
   // `again` only when this run moved something out of the due list: a slice that failed for a
   // passing reason only (the vendor down, a 5xx, a timeout) stays due, and an `again` would ask
   // the vendor for the same connections every minute; the next tick of the schedule tries them.
-  return done < due.length && settled > 0
-    ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } }
-    : undefined;
+  return left && settled > 0 ? { again: { afterSeconds: OAUTH_REFRESH_AGAIN_SECONDS } } : undefined;
 }
 
 /**

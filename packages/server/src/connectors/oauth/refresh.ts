@@ -16,9 +16,10 @@
 // minutes. A still-valid token is used whatever the failure state.
 //
 // The request is built from the row read under the lease. With account hosts its host must be the
-// one its settings give, there and again under the row lock of `storeTokens`: otherwise the row was
-// changed by something other than `updateConnection` (which ends the lease), and the answer is
-// `secrets_unavailable` with nothing stored or marked and the lease given back.
+// one its settings give, there and again under the row lock of `storeTokens` or, when the vendor
+// refused, of `markRefreshFailed`: otherwise the row was changed by something other than
+// `updateConnection` (which ends the lease), and the answer is `secrets_unavailable` with nothing
+// stored or marked and the lease given back. A row that does not fit at the first read gets no lease.
 //
 // A client of the connection (`ConnectionOAuth`) is read twice. The first read only finds what needs
 // no lease: no client, or a box that does not open. The client that is sent is the one of the row
@@ -199,6 +200,14 @@ export async function refreshConnection(
     throw error;
   }
   if (early === null) return refusal('oauth_not_configured');
+  // A row whose host no longer fits stays so until somebody changes it, and it stays due: refused
+  // here, before a lease is claimed and given back (two audit rows and two events every time).
+  try {
+    signInTarget(connection, def);
+  } catch (error) {
+    if (error instanceof OAuthHostChangedError) return refusal('secrets_unavailable');
+    throw error;
+  }
 
   // 6. One refresh at a time.
   const leaseId = await claimRefreshLease(db, actor, id, def);
@@ -221,9 +230,9 @@ export async function refreshConnection(
     const client = clientOf(row, def);
     if (client === null) return refusal('oauth_not_configured');
 
-    /** The vendor refused: its code only in the row. */
+    /** The vendor refused: its code only in the row, while that is still the row it refused. */
     const refused = async (code: string): Promise<RefreshResult> => {
-      await markRefreshFailed(db, actor, id, code, leaseId);
+      await markRefreshFailed(db, actor, id, code, leaseId, target);
       settled = true;
       return refusal('oauth_refresh_failed');
     };
