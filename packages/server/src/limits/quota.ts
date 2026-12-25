@@ -9,7 +9,7 @@
 // month (`ai_tokens`). A quota without a value is no quota. `checkQuota` refuses in `enforce` mode
 // and only counts `over.<key>` in `observe` mode (`mode.ts`).
 import { ERRORS } from '@erp/api-contract';
-import { FAIR_USE } from '@erp/config';
+import { FAIR_USE, isLimitValue } from '@erp/config';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { ttlCache } from '../middleware/cache.ts';
@@ -70,19 +70,16 @@ export const AI_TOKENS_MONTH = defineQuota({
   period: 'month',
 });
 
-const positive = (v: unknown): v is number =>
-  typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
-
 /**
  * The limit of a quota key in a tenant's limits (plan, then override), read as `fairUseOf` reads
- * its keys: a positive whole number counts; anything else takes the key's default of `FAIR_USE`,
- * and a key without a default there is no quota (`null`).
+ * its keys: a whole number of 0 or more counts (0 allows nothing more); anything else takes the
+ * key's default of `FAIR_USE`, and a key without a default there is no quota (`null`).
  */
 export function quotaLimit(limits: Readonly<Record<string, number>>, key: string): number | null {
   const own = Object.hasOwn(limits, key) ? limits[key] : undefined;
-  if (positive(own)) return own;
+  if (isLimitValue(own)) return own;
   const fallback = Object.values(FAIR_USE).find((entry) => entry.key === key)?.default;
-  return positive(fallback) ? fallback : null;
+  return fallback ?? null;
 }
 
 /** One metric of a tenant as a quota reads it: the newest day's value and the month's sum. */

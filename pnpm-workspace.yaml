@@ -133,6 +133,9 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
+  # The open-source Workers runtime: runs the script runtime's own files as Cloudflare does
+  # (packages/script-sdk/test/workerd.test.ts; Apache-2.0, development only; no install script runs).
+  workerd: 1.20261223.1
 
 onlyBuiltDependencies:
   - esbuild

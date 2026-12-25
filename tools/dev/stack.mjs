@@ -51,6 +51,9 @@ const env = {
   // Connector calls of a local stack never leave the machine: the file fake of the egress gate
   // writes each call into this folder (relative to the repository root) and answers 200 {}.
   FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
+  // The file scanner of a local stack is the stand-in, named on purpose: without a value no upload
+  // is ever called clean (packages/server/src/adapters/scan.ts).
+  FILES_SCAN: process.env.FILES_SCAN || 'eicar',
   // Google and Microsoft sign-in against the stand-in identity provider (tools/idp-mock) in the
   // target `dev` only; `e2e` stays dormant so its browser suite runs the release configuration
   // (docs/DECISIONS.md, T05). Any text serves as client id and secret. A method not yet built is

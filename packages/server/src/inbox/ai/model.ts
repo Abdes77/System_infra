@@ -8,7 +8,8 @@
 // the day, `limits.aiRequests` (default 200) of the platform runtime, on the same counter as `ai.ask`
 // (`ai-requests:<tenant id>:<UTC day>`). Past either the turn throws `InboxAiLimitError`, the model is
 // not asked and no usage is written. Each turn that reached the model writes one `ai_requests` and its
-// tokens as `ai_tokens`, also when the model failed.
+// tokens as `ai_tokens`, also when the model failed; a step cut off with the job has no known tokens and
+// is counted as one `ai_turns_unmetered`.
 //
 // A turn in a website chat, which anyone may open, is first counted against the website chats' own
 // part of that allowance (`WIDGET_AI_SHARE`, the counter `inbox-widget-ai:<tenant id>:<UTC day>`);
@@ -33,6 +34,7 @@ import {
 } from '../../adapters/model.ts';
 import { dailyRequestsOf, refuseAiCall, writeAiUsage } from '../../ai/allowance.ts';
 import { routeOf } from '../../ai/route.ts';
+import { AI_TURNS_UNMETERED, cutOff } from '../../ai/usage.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../../usage.ts';
 import type { ChannelKind } from '../channels/contract.ts';
@@ -140,6 +142,9 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
       spent,
       ...(input.signal ? { abortSignal: input.signal } : {}),
     });
+  } catch (error) {
+    if (cutOff(error, input.signal)) counters.add(AI_TURNS_UNMETERED, 1);
+    throw error;
   } finally {
     if (spent.tokens > 0) counters.add('ai_tokens', spent.tokens);
     await writeAiUsage(inboxModelHooks.writeUsage, input.tenantId, counters, at);

@@ -57,6 +57,8 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'stripe_cancel_failed',
   'no_store',
   'cursor_lost',
+  'purge_refused',
+  'rows_left',
   'deletion_running',
   'no_primary_key',
   'too_many_attempts',
@@ -91,6 +93,9 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
       kind: string;
       error_code: string | null;
     }>(
+      // Which came later is asked of created_at: one clock, the database's, and in the order they were
+      // made, as only one of a tenant and kind is open at a time. finished_at is the tick's clock for a
+      // failed one and the database's for a deletion that is done.
       `select o.id::text as id, o.tenant_id::text as tenant_id, o.kind, o.error_code
          from platform.tenant_operations o
         where o.state = 'failed'
@@ -99,8 +104,7 @@ export const LIFECYCLE_FAILED_RULE: AlertRule = defineAlertRule({
           and not exists (
                 select 1 from platform.tenant_operations d
                  where d.tenant_id = o.tenant_id and d.kind = o.kind and d.state = 'done'
-                   and coalesce(d.finished_at, d.created_at)
-                       > coalesce(o.finished_at, o.created_at))
+                   and d.created_at > o.created_at)
         order by o.id`,
       [since.toISOString(), restriction(ctx.tenantIds)],
     );

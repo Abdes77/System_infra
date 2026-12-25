@@ -36,6 +36,7 @@
 // - Nothing of the file, the answer or an error is logged or returned: an error of the SDK can quote
 //   the request, and the `path` of a `planSchema` error holds a cell. The log gets the kind of a
 //   failure, from a closed list.
+import { limitOr } from '@erp/config';
 import {
   type Dictionary,
   type IntakePlan,
@@ -449,7 +450,7 @@ async function admit({ input, counters, left }: Call): Promise<AiRoute | null> {
     intakeAiHooks.quota({ tenantId, limits, usage: counters }, 'ai.tokens_month'),
   );
   if (refusal !== null) return null;
-  const limit = limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+  const limit = limitOr(limits.aiRequests, DEFAULT_DAILY_REQUESTS);
   return (await read(() => intakeAiHooks.countDaily(tenantId, limit))) ? route : null;
 }
 

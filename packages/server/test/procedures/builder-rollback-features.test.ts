@@ -27,7 +27,7 @@ import {
   ROLE_APPS_FEATURE,
   rollbackFeatureIssues,
 } from '../../src/config-edit-rules.ts';
-import { publishCheck } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';

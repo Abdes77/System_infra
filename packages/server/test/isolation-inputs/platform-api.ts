@@ -281,6 +281,29 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // The same ids, taken for a run, finished and released (migration 0647): global too. The
+  // token is the run's own, of no tenant.
+  billing_event_begin: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_finish: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_release: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {
@@ -1139,6 +1162,14 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
+  // same way; A's owner holds no invitation in B, so nothing of B changes.
+  signin_invitations_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
   // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
   // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
   // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
@@ -1365,6 +1396,41 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'amazon' },
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
       { type: 'text', value: () => 'wrong_account' },
+    ],
+  },
+  // That a vendor refused our own OAuth client (migration 3742): one row per connector type, of no
+  // tenant. The id rides in the connector's name, which its check then refuses: nothing is written.
+  oauth_client_refusal_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'oauth_invalid_client' },
+    ],
+  },
+  // What refreshes came to per connector type (migration 3743), of no tenant: as above.
+  oauth_refresh_outcome_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refreshed' },
+    ],
+  },
+  oauth_refreshed_at: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
     ],
   },
   // Our manager credential at each advertising platform (TADHS07): one row per platform, of no

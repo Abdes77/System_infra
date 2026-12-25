@@ -1,0 +1,124 @@
+// Persons and steps of the second-factor tests (`pnpm test:second-factor`). Every test makes a
+// member of its own: an authenticator, once set up, cannot be taken off again by a test.
+import { randomUUID } from 'node:crypto';
+import { expect, type Page } from '@playwright/test';
+import { literal, psql } from '../../tools/db/lib.mjs';
+import { totpCode } from '../admin/helpers';
+import { browserFetch, tenantHost, unique } from '../helpers';
+import { messagesTo, signInOnPage } from '../ui';
+
+export const ACME = tenantHost('acme');
+export const GLOBEX = tenantHost('globex');
+export const APP = 'app.localhost:3000';
+export const PATH = '/login/second-factor';
+
+const db = { db: 'erp_e2e' };
+
+/** A new member of the workspaces, with the roles their viewer has; resolves to the email. */
+export function newMember(...workspaces: ('acme' | 'globex')[]): string {
+  const email = `${unique('two-factor')}@e2e.test`;
+  const id = literal(randomUUID());
+  psql(
+    [
+      `insert into auth."user" (id, name, email, email_verified) values (${id}, '', ${literal(email)}, true)`,
+      ...workspaces.flatMap((name) => {
+        const viewer = `(select id from auth."user" where email = ${literal(`viewer@${name}.test`)})`;
+        return [
+          `insert into auth.member (id, organization_id, user_id, role, created_at)
+           select gen_random_uuid(), organization_id, ${id}, role, now()
+             from auth.member where user_id = ${viewer}`,
+          `insert into tenant.user_roles (tenant_id, user_id, role_id)
+           select tenant_id, ${id}, role_id from tenant.user_roles where user_id = ${viewer}`,
+        ];
+      }),
+    ],
+    db,
+  );
+  return email;
+}
+
+/**
+ * Leaves the person as a first code refused with `policy_changed` does (the sign-in policy changed
+ * while it was checked): marked as having an authenticator that was never confirmed.
+ */
+export function leaveHalfEnrolled(email: string): void {
+  psql(
+    `update auth.two_factor set verified = false
+      where user_id = (select id from auth."user" where email = ${literal(email)})`,
+    db,
+  );
+}
+
+/** The state of the page, as its form names it. */
+export const view = (page: Page, name: string) => page.locator(`form[data-view="${name}"]`);
+export const field = (page: Page) => page.locator('#second-factor-field');
+export const problem = (page: Page) => page.locator('#second-factor-problem');
+/** The key under the QR code. */
+export const keyOf = async (page: Page) =>
+  (await view(page, 'scan').locator('code').textContent()) ?? '';
+export const codesOf = (page: Page) => view(page, 'codes').locator('ol li').allTextContents();
+
+export async function enter(page: Page, value: string): Promise<void> {
+  await field(page).fill(value);
+  await field(page).press('Enter');
+}
+
+/** A code that is not the one of now, before or after. */
+export function wrongCode(secret: string): string {
+  const near = [-30_000, 0, 30_000].map((ms) => totpCode(secret, Date.now() + ms));
+  return ['000000', '111111', '222222', '333333'].find((c) => !near.includes(c)) as string;
+}
+
+/** Signs in on globex, sets an authenticator up and stops at the backup codes. */
+export async function enrolToCodes(page: Page, email: string): Promise<string> {
+  await signInOnPage(page, GLOBEX, email);
+  await page.getByRole('button', { name: 'Set up' }).click();
+  const secret = await keyOf(page);
+  await enter(page, totpCode(secret));
+  await expect(view(page, 'codes')).toBeVisible();
+  return secret;
+}
+
+export interface Enrolled {
+  secret: string;
+  codes: string[];
+}
+
+/** Sets an authenticator up through the API, signed in on `host`; signed out afterwards. */
+export async function enrolThroughApi(page: Page, host: string, email: string): Promise<Enrolled> {
+  await signInOnPage(page, host, email);
+  await expect(page).toHaveURL(`http://${host}/`);
+  const made = await browserFetch(page, host, '/api/auth/two-factor/enable', { issuer: 'E2E' });
+  expect(made.status).toBe(200);
+  const { totpURI, backupCodes } = made.body as { totpURI: string; backupCodes: string[] };
+  const secret = new URL(totpURI).searchParams.get('secret') ?? '';
+  const confirmed = await browserFetch(page, host, '/api/auth/two-factor/verify-totp', {
+    code: totpCode(secret),
+  });
+  expect(confirmed.status).toBe(200);
+  await page.context().clearCookies();
+  return { secret, codes: backupCodes };
+}
+
+/** Sets a password on the platform address with the emailed code. */
+export async function setPassword(page: Page, email: string, password: string): Promise<void> {
+  const before = messagesTo(email).length;
+  const asked = await browserFetch(page, APP, '/api/auth/email-otp/request-password-reset', {
+    email,
+  });
+  expect(asked.status).toBe(200);
+  let otp = '';
+  await expect
+    .poll(() => {
+      const mail = messagesTo(email).slice(before).at(-1);
+      otp = /\b\d{6}\b/.exec(`${mail?.subject} ${mail?.text}`)?.[0] ?? '';
+      return otp;
+    })
+    .not.toBe('');
+  const set = await browserFetch(page, APP, '/api/auth/email-otp/reset-password', {
+    email,
+    otp,
+    password,
+  });
+  expect(set.status).toBe(200);
+}

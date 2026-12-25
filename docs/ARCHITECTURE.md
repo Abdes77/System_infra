@@ -2499,6 +2499,20 @@ short form of this subsection.
   `totals`, `labels`) and writes (`create` and `update` on the new row, `update` and `remove` on the
   stored row) apply branches as they apply `when`. A record outside the scope is answered as one that
   does not exist: `records.get` gives `null` (status 200) and `records.list` leaves it out.
+- What a link rule asks of the linked record (chain F repair F3). An entry may be `{ field, action }`
+  with `action` `read` or `update` (`BRANCH_ACTIONS` of `@erp/records/model`); without `action` it is
+  `read`, the rule above, unchanged. With `update` the branch holds only when the linked record passes
+  the target type's read rule and its update rule (`targetConditions` in `condition.ts`), so "a line
+  on a parent the person may change" is one rule of the record store and every way in obeys it:
+  create, update, remove, a line moved to another parent (the update is judged on the stored row and
+  on the new row), imports, workflows, the public API. The member is carried by every place that
+  rebuilds a branch (`viaEntries`, `combine`, `checkedRule` in `packages/permissions/src/policy.ts`,
+  `canonicalVia` in `rule-compare.ts`, the publish check of workflows, the schemas of `@erp/config`
+  and `@erp/api-contract`); a branch that asks for `update` is never merged with one that asks for
+  `read`, and an action nobody knows never allows. The only rules that use it are those of the role
+  `sales` for `quote_line` in `templates/crm/objects/roles.json`: the lines of a quote, whose stored
+  total is their sum, follow the quote. The browser gets such a rule as `opaque` (§5.8 of the
+  configuration contract), as it gets every link rule: the server decides.
 - The readers of a policy outside the store treat branches as follows. `intersectPolicies` intersects the
   `when` and the branches of an action (a rule with `via` and no `when` is read as a false `when`).
   `buildServicePolicy` rewrites only a condition that `parseRoleCondition` accepts, and any other allowing
@@ -2572,6 +2586,12 @@ Since this track there are also named actions, and a fourth file,
   (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
   `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
   record where it is refused or opaque; the server cannot tell it from a read.
+- **Hidden fields in definitions** (review of 24 December 2026). Nobody makes live or hands out a
+  definition that would tell them a hidden value. `covers` refuses a condition over a field hidden
+  from the actor; `formulaPublishIssues` (`packages/server/src/procedures/formula-publish.ts`), in
+  the check of publish and rollback, refuses a changed default, show-when condition or rule over
+  one, and a change that opens a field its formula kept hidden, both by `draftPolicy` and
+  `effectivePolicy`; `effectivePolicy` hides a field whose default reads a hidden one.
 - **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder
   of these roles hand out that role. Grants, each action and named action, and the visible and writable
   fields after tag expansion; conditions and branches are compared as written, never by meaning. Each
@@ -2693,7 +2713,7 @@ and the patch entry: section "Part 4 (track T04): one app per role".)
   `meta` (no feature: `NOT_FOUND`; no grant: `FORBIDDEN`), and `builder.draftApply` checks
   every operation against the grant of the kind it touches (`grantOfKind`, run by the store
   under its lock on the draft it writes); the builder shows a section only with its grant and
-  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` only calls
+  the publish, discard and rollback buttons only with `config.publish`; `packages/server/src/procedures/builder.ts` (and `publishing.ts` for the last two) only calls
   the tenant store and maps its errors (`ConfigConflictError` to `CONFLICT`, format and
   validation errors to `VALIDATION`). `builder.draftGet` returns the draft view with the
   documents of its pinned layers (`{ draft, layers }`). `Builder({ api, registry, source?,
@@ -2967,6 +2987,10 @@ today: `core`, `builder`; extras add their own, all off by default. (Part 4 adds
 "Part 4 (track T04): one app per role".) Admin procedures use
 `admin.core` and also name a staff permission.
 `calendar.view` (block `calendar`, off unless granted).
+`lifecycle.auto_delete` (chain-f-lifecycle-1; off, in no plan): whether a closed tenant is deleted by
+itself (section 13, "Data lifecycle"). Only an override of the tenant counts; a plan that holds it changes nothing. It is a switch of the platform, listed in `STAFF_ONLY_FEATURES`
+of the same file: `me.get` and `billing.plans` leave such keys out of what they answer
+(`customerFeatures`).
 
 Track T01C adds the key `staff` last in `FEATURES`: it is off, in no plan, and no code reads it
 yet; tenant number one gets it by an override (`docs/HUMAN_TODO.md` item 8.2). Plan `standard`
@@ -3225,6 +3249,13 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   code (the fake inbox `FAKE_INBOX_DIR` when `RESEND_API_KEY` is unset), `POST
   /api/auth/sign-in/email-otp` sets the session cookie of that host; the client's `/login`
   page does both, and `POST /api/auth/sign-out` ends the session.
+- Second factor in the client: `/login/second-factor` (`views/login-second-factor.tsx`, a chunk of
+  its own) sets an authenticator up in a session that may only enrol, and asks for its code or a
+  backup code after a sign-in the server answers with `twoFactorRedirect`. That case is marked in
+  the history entry (`toChallenge`), never in the address. `needsSecondFactor` (`api.ts`) recognises
+  the 403 `SIGNIN_REQUIRED` with reason `second-factor`; the router's guard, the workspace picker and
+  the invitation page act on it. Every `next` passes `safeNext` (`next-path.ts`): a path of this
+  application only. Key, codes and password live in the state of the page and nowhere else.
 - Containment: `packages/server/src/auth/allow-list.ts` names the reachable endpoints;
   everything else under `/api/auth` is `404`. A test lists every route the library registers
   and fails on one that is neither allowed nor explicitly blocked.
@@ -3363,11 +3394,28 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
-  `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second only when staff
+  forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+- A payment event is processed once, and counts as processed only when its work is done. A row
+  in `platform.billing_events` means done. In front of it stands
+  `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
+  token)` takes the event for one run (`run`), answers `done` for an event whose work was
+  finished (the route then answers 200, `processed: false`) and `busy` while another run took it
+  less than 300 seconds ago (the route answers 409, so Stripe sends it again). After the work
+  `billing_event_finish(event_id, token)` records the event and ends the claim as one step; when
+  the work throws, `billing_event_release(event_id, token)` frees it and the route answers 500,
+  so Stripe's retry does what is left. Both act only for the token that holds the claim: a run
+  that was taken over after the 300 seconds can neither free nor finish the event under the run
+  at work. The handlers are each safe to run twice and beside themselves. No run saves what an
+  event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
+  (an event that says the end is saved as it is); the non-payment clock starts when the
+  subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
+  still open after an attempt, and it is cleared only when no attempted invoice of the
+  subscription is left open; after either write Stripe is asked once more, because another event may
+  have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
+  raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
+  changed: a build that still calls it records an event before its work, and does not see claims.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -3889,19 +3937,26 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
 
-**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest; each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
 **Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
 
-**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
 **The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
 
-**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. An owner run whose lease ran out answers `waits for another run`, and one that gives up leaves the mark `dropping` of another, so a month that is gone is always noted `done` by the next run. `pnpm rehearse:archive` rehearses it under load.
 
-**Automatic deletion.** Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once; without a billing user or a usable address the operation notes `no_billing_user` and goes on without a mail. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time. Without an ops store (production without `OPS_S3_BUCKET`) the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`.
+**Automatic deletion.** It is off for every tenant until staff give the tenant the key `lifecycle.auto_delete` by an override. Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time.
+
+- **Nobody told, nothing deleted.** For a tenant without a billing user with a usable address no operation is made. The part looks again each hour, and `deletion_untold` tells staff once the day has passed.
+- **Key off.** A waiting automatic operation gets the mark `progress.paused` and stays `queued`. *Paused* has one definition, `pausedDeletionSql` of `@erp/db` (`queued`, no `requested_by`, reason `automatic`, the mark present), used by the tick, the hourly part, the alerts, the archive drop and the restore guard; a paused operation holds up none of them. Once the key is on again the hourly part ends it `switched_off` and makes a new one, with a new notice, in one transaction. A key switched off and on again counts as off for every operation made before (`keyOffSinceSql` reads the switch from `platform.staff_audit`). The key is read from `platform.tenant_overrides` alone (`autoDeleteOnSql`), not from the plan.
+- **The clock.** When the tick's time and the platform database's are more than 5 minutes apart, the part only withdraws (cancels for a tenant no longer closed, marks for a key that is off) and reports `skipped: 'clock'`.
+- **No ops store** (production without `OPS_S3_BUCKET`): the part makes no operation and sends no notice and reports `skipped: 'no_store'`: the deletion could not keep the audit rows and would end `no_store`. Without a mail provider likewise, `skipped: 'no_mail'`. While an account waits, both are logged and reported as errors.
+- **Cancel codes that are no hold:** `not_closed`, `extended`, `switched_off`, `not_due`. Any other holds until the tenant is closed again.
+- **Financial documents.** Nothing here knows a customer's invoice: it is a record of a type the customer made. A question about posted documents has its named place in `mayDelete`, for automatic deletions only, and asks nothing yet; it is connected after T15D. Until then the key is given to no tenant, and never to a plan (`docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it").
 
 **Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
 
@@ -3911,7 +3966,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report) and `deletion_due` (info, an automatic deletion within 7 days).
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one) and `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ## 14. Client platform
 
@@ -4012,9 +4067,14 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   more file after the folder's own (the upgrade rehearsal's
   `tools/rehearse/migrations/9999_rehearsal.sql`). `pnpm check:migrations` runs squawk and
   rejects table rewrites and blocking index builds.
+  The lock belongs to one connection, and the driver replaces a cut one without an error: every
+  file is applied only on the connection that took the lock; after a cut the run takes it again,
+  waits for a run that has it by now, and reads anew what is applied.
 - Online steps live in `packages/db/online/NNNN_name.ts` and are resumable; their context
   offers `forEachTenant(fn)`, which runs `fn` inside each tenant's context; `pnpm db:online`
-  runs them and tracks them in `meta.online_steps` of the platform database. The folder holds
+  runs them and tracks them in `meta.online_steps` of the platform database. A run whose
+  connection was cut has lost its advisory lock: it stops before its next write of the state or
+  of the tenant cursor, and the next run continues the step. The folder holds
   real steps only; the example to copy is the test fixture
   `packages/db/test/fixtures/online/0001_example.ts`. A step recorded in `meta.online_steps`
   whose file is gone (`0001_example` on databases where the former example ran) is left as it
@@ -4165,6 +4225,7 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 | `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
+| `pnpm test:second-factor` | the tests of the page `/login/second-factor` (`e2e/second-factor`, `playwright.second-factor.config.ts`): the stack of `pnpm test:e2e` with `SIGNIN_METHODS=password,totp`, and globex requiring a second factor; on GitHub the job `second-factor`, which `e2e` waits for |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference rates older than the hourly job takes, or repairs one stored day, as `erp_migrator` (see "Exchange rates (track T14R)"; `docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | client and admin apps with their APIs on `*.localhost` (ports 3000, 3001, 3100, 3101) and the Stripe stand-in (12111) |
@@ -4208,7 +4269,8 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 
 `pnpm dev:stack` also starts the renderer stand-in on port 3120 and gives the APIs `PDF_RENDERER_URL` (`http://127.0.0.1:3120`); it stops with the stack.
 
-The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`) and `pnpm kpi:k5` and
+The browser suites (`test:e2e`, `test:a11y`, `test:pwa`, `test:perf`,
+`test:second-factor`) and `pnpm kpi:k5` and
 `pnpm kpi:k6` each drop, migrate and seed database `erp_e2e`, free the stack's ports first
 (`tools/e2e/reset.mjs`) and start their own servers, which Playwright stops at the end. They
 share those ports, the database and `apps/client/dist`, so they run one at a time, and never
@@ -4273,12 +4335,20 @@ empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks a
 Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
-deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
+deployment, and `queue: max`, so no waiting job is cancelled by a later one), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested
 commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `pull`, `build`,
-`deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+`deploy --prebuilt`). It skips itself while the secrets `RELEASE_VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
 `ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
+Both jobs first ask `tools/deploy/release.mjs` whether their commit may go live: an older commit never
+replaces a newer one. What is live is the newest GitHub deployment of the environment
+`hosted-release`, which `deploy` adds right before its first deploy command; GitHub's comparison of
+the two commits decides. An overtaken commit is skipped without an error, with a notice on the run's page, or a
+warning when the newest deployment did not end with `success`; an unclear answer is an error. A
+rollback on purpose names its commit in the repository variable `RELEASE_ROLLBACK_TO`
+(`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
+so the one taken back does not return by a late run.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
@@ -4543,7 +4613,7 @@ answer 503 `tenant-domain-invalid`); `HOSTING_CNAME_TARGET` (client; the DNS tar
 tenants for custom domains, §5; required in production once `HOSTING_API_TOKEN` is set, or the
 client API answers 503 `hosting-cname-missing`); `AUTH_CENSUS_FILE` (tests only; the file the
 sign-in adapter's census appends to, §11; empty writes nothing). The CI job `deploy` reads the
-secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
+secrets `RELEASE_VERCEL_TOKEN` (as `VERCEL_TOKEN`), `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID`, `VERCEL_ADMIN_PROJECT_ID`
 (§16).
 
 Track T11C adds three variables for the admin project only: `UPTIME_SOURCE` (`file:<path>` to a
@@ -4725,7 +4795,7 @@ The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and pro
 
 `POST /api/hooks/:hookId` (`src/routes/hooks.ts`, `receiveHook`) starts a webhook workflow. The tenant comes from the host and no session is read. The header is `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with a 300-second window. Answers: `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the endpoint, and one identical `404` for every other refusal (unknown or other tenant's hook, a workflow not published or enabled, keys `workflows.core` or `workflows.incoming` off, a bad or old signature, a replayed signature, a body that is not a JSON object).
 
-The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a positive integer, else the default:
+The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a whole number of 0 or more (0 allows none), else the default:
 
 | Key | Default | Over it |
 | --- | --- | --- |
@@ -4733,6 +4803,8 @@ The limits are keys of the plan's limits map, raised per tenant with the staff o
 | `workflows.callsPerMonth` | 5000 | a step fails `limit_calls` |
 | `workflows.emailsPerDay` | 200 | a step fails `limit_emails` |
 | `workflows.active` | 50 | `builder.publish` refuses with `too_many_active` |
+
+A `createRecord` step also asks the workspace's record limit, `records.count`, as `records.create` does; over it the step fails `limit_records`.
 
 A read-only tenant (billing stage `restricted` or `shut`) starts no run (`read_only`), and a run whose next step writes goes to status `paused`; it goes on when the tenant can write again. The notification kinds are `workflow.notify` (the `notify` step), `workflow.approval` (an approval asked) and `workflow.approval_escalated` (passed on after its due time); the approval's decision is audited as `approval.decide` and `approval.escalate`.
 
@@ -4805,7 +4877,9 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    { runAt? })` inside `Change.apply`, or `jobEvent(job, payload, { runAt? })` in
    `Change.events`. `cancelJob(tx, outboxId)` marks a waiting one processed. Nothing is queued
    outside a tenant write transaction. App roles may only insert pointers, for the tenant set
-   for their transaction; `erp_client` never one of topic `job.staff.*`.
+   for their transaction; `erp_client` never one of topic `job.staff.*`. Nor does it write an outbox
+   row of that topic (triggers of migration `1124`): it may only end one for good (`failEvent`) and
+   delete one that ended (`lifecycle.sweep`).
 2. **Dispatch.** `dispatchOnce(queue, { tenantIds?, workerIds? })` claims up to `MAX_CLAIM`
    (500) due pointers with `queue.claimDue` (their `run_at` moves 60 seconds ahead, `tries`
    + 1) and reads no tenant table. Per pointer: `job.staff.<…>` goes to queue `staff` whether
@@ -4839,7 +4913,22 @@ Every process that imports `@erp/jobs` loads pg-boss (the API processes too, thr
    (`parseQueueData`), takes the tenant only from it and opens `getTenantDb(tenantId, role)`.
    It ends quietly (`skipped`) for a closed or gone tenant, for an outbox row that is missing,
    processed or already in `jobs_done` for this job; a job whose feature the tenant lacks is
-   recorded done without running (staff jobs are not checked). The handler gets a
+   recorded done without running (staff jobs are not checked). **An account that does not
+   pay** (`packages/jobs/src/account.ts`; design part 49, 4.6; review I): the runner reads
+   `billing_state` on every run of a tenant job. A running trial loses the features its offer
+   switches off (`jobFeatures`). An account is open when its status is `active` and its stage
+   is neither `restricted` nor `shut` (`accountOpen`); for one that is not, the job does what
+   its `account` says: `records` goes on, `drops` is recorded done without running, `waits`
+   (the default) is queued again after 3,600 seconds on the other of two keys, neither done nor
+   failed, and `runSchedules` queues only `records` jobs for that tenant. A job that is
+   dropped can end what waits for its event: its `dropped(ctx)` (at `defineJob`, or by name in
+   `nameJobDropped`) runs before the event is recorded done; `inbox.send` ends its queued
+   message (`inbox/send/unsent.ts`), so nothing sends it after the payment: `sent` when every
+   part had left before, `failed` with `inbox_send_cut_off` when some had, else `failed` with
+   `account_not_active`. A job names its
+   account at `defineJob`, or by name in `nameJobAccounts` (the server's
+   `jobs/accounts.ts` lists every job defined before the rule); the check `job-account` and
+   `packages/server/test/jobs/accounts.test.ts` hold both complete. The handler gets a
    `JobContext`: `job`, `tenantId`, `attempt`, `lastAttempt`, `signal`, `db`, the system
    `actor` with request id `job:<queue job id>`, `event` (none when scheduled),
    `idempotencyKey` (`<job>:<event id>`, or `<job>:<tenant id>:<scheduled time>`) and
@@ -4907,6 +4996,15 @@ all with policy `exclusive` (`QUEUE_POLICY`):
   the failed job's id, its queue, job, tenant, outbox id, attempts, code, message; `expired`
   after an expiry, when it also calls `failEvent`). `queue.failures.deleteOlderThan(90)` runs at
   start and hourly in every worker.
+- **A job's own "failed for good".** `defineJob` takes `failed(ctx)` (`packages/jobs/src/failed.ts`):
+  the runner calls it after the last attempt failed, and `consumeDead` calls it for a job that
+  expired without a runner, in the job's tenant, with the event and the failure's code, within
+  5 seconds; what it throws is logged (`job.failed_hook`, names only) and changes nothing. It
+  closes what the handler could not when the run failed outside it: `workflows.step` ends the
+  step and its run `failed` with `retries_exhausted`, `workflows.fire` queues `workflows.arm`,
+  `formula.recalc` sets the type's `filling` fields `failed`. It may run twice or never, so each
+  of them also has a daily pass: `workflows.cleanup` (`closeLost`) and the daily run of
+  `formula.reconcile` (`requeueLostRecalcs`).
 
 ### 20.5 The names of `@erp/db/queue`
 
@@ -4928,7 +5026,7 @@ superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database
 | `work(queue, handler)` | pg-boss's worker loop with the limits above; a thrown `JobFailure` keeps its code and message, anything else becomes `internal` |
 | `beat(worker, { at? })` | the process's row of `jobs.workers` |
 | `liveWorker(kind, seconds, { now?, ids? })`, `liveBuilds(seconds, { now?, ids? })` | heartbeats younger than `seconds`; the distinct builds of `worker` and `drain` rows |
-| `syncSchedules(defs)`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
+| `syncSchedules(defs)`, `dueSchedules(names, { now? })`, `claimSchedules(names, { now? })` | the rows of `jobs.schedules` (`QueueSchedule`: the job by name) |
 | `failures.add`, `failures.get`, `failures.list`, `failures.resolve`, `failures.deleteOlderThan` | `jobs.failures` |
 | `stats()` | the numbers of the staff overview (`QueueOverview`) |
 | `close({ timeoutMs? })` | stops pg-boss (running `work` handlers may end within `timeoutMs`, default 25000) |
@@ -5023,8 +5121,12 @@ dedicated one may sleep: see "Worker, copies and capacity over the registry (tra
 
 `syncSchedules(queue, { scheduleNames?, tenantIds? })` writes the registered schedules (the job
 by name, `QueueSchedule`) into the queue's `jobs.schedules`. `runSchedules(queue, { tenantIds?,
-scheduleNames? })` claims, with `queue.claimSchedules`, only names registered in this process
-(or the subset `scheduleNames`) and sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
+scheduleNames? })` asks first which of the names registered in this process (or the subset
+`scheduleNames`) are due (`queue.dueSchedules`, which changes nothing), reads the tenants, and
+only then claims with `queue.claimSchedules`: a tick that cannot read the tenants leaves the
+schedule due for the next tick. A claim sets the next time to the time the schedule was due plus
+as many whole intervals as it takes to pass now, so a late claim does not move the later times.
+It sends one job `{ v: 1, job, tenantId, ref: null, n: 0 }` per
 active tenant (`sweep_tenants` in pages) whose `tenant_runtime(…).databaseId` is the queue's
 database; the exclusive key keeps a second job away while an earlier run for that tenant still
 waits or runs. It resolves to `{ claimed, sent, waiting }`. With `tenantIds` and no
@@ -5261,7 +5363,8 @@ caller: `create` neither reports it missing nor refuses a caller whose policy lo
 `packages/records/test/numbering/`, `packages/server/test/record-jobs/number-fill.test.ts`,
 `packages/server/test/csv/csv-dry-numbered.test.ts`.
 
-`records.uniqueStatus` and `records.uniqueRecheck` judge a field by the published configuration,
+`records.uniqueStatus` and `records.uniqueRecheck` leave out a field hidden from the caller and
+judge a field by the published configuration,
 which they load themselves (`packages/server/src/procedures/records-unique.ts`), with its version.
 A state row for a field only a draft marks
 would be found by the reconcile of the later publish as known, so no build would ever start. For
@@ -5280,17 +5383,24 @@ ends the run. `scanFile` is asked outside any transaction. `clean` or `infected`
 the update asks for `status = 'scanning'`, so a verdict already written rolls the change back and
 the run ends. `pending`: nothing is written and the run ends with `again`, after 5, 15, 60, then
 300 seconds counted from the event's `createdAt` (`scanDelaySeconds`); a file `scanning` 24 hours
-after `created_at` becomes `failed` the same way. For `infected` and `failed` the status is
+after `created_at` that no record ever held becomes `failed` the same way. A file a record holds never
+loses its bytes for want of a verdict, whether there is no scanner or a silent one: it stays
+`scanning` (shown as such, never served) and the run ends. When GuardDuty answers `UNSUPPORTED` (it can
+never judge the file: password-protected, too large), a held file ends as `failed` with `scan_detail`
+`cannot be scanned`: it keeps its record and its bytes, is not asked for again, `files.info` says
+`uncheckable` and a download is refused with `file_not_checkable`. For `infected` and `failed` the status is
 written first (it already blocks claims and links), then the object is removed, then a second
 change (`file.bytes.remove`, event `files.swept`) sets `deleted_at`.
 `files.sweep` (queue `bulk`, schedule every 86,400 seconds) runs its rules in order, in pages of
 200, each page one `commitChange(ctx.db, …)` behind a `ctx.signal` check, with `again` after a
 slice of 15 seconds: `expired` (`uploading` over 24 hours to `failed`), `scan_timed_out`
-(`scanning` over 24 hours to `failed`, event `files.scanned`), `bytes_left` (`infected` or
+(`scanning` over 24 hours and never held by a record to `failed`, event `files.scanned`), `bytes_left` (`infected` or
 `failed`, older than an hour, `deleted_at` null: bytes removed, then `deleted_at`), `unattached`
 (no record within 24 hours) and `detached` (`detached_at` over 30 days ago): `deleted_at` first,
 then the bytes; `scan_lost` (`scanning` over an hour, not asked again within the hour: a new
-`files.scan`, and `scanned_at` set as the time it was asked again). Every rule asks for
+`files.scan`, and `scanned_at` set as the time it was asked again; so a held file is asked for once a
+day). A sweep that finds attached files without a verdict for 24 hours fails at its end with their
+number and `FILES_SCAN`, so staff see it among the failed jobs. Every rule asks for
 `kind = 'attachment'`, so logos are never touched; `unattached` and `detached` take only
 `scanning` and `clean` files (`infected` and `failed` ones are `bytes_left`'s). An object the store
 fails to remove does not stop the sweep: its file keeps `deleted_at` null where the order allows,
@@ -5488,7 +5598,10 @@ production it is the local stand-in: a folder (`FILES_DIR`) with HMAC-signed rou
 (`routes/files-local.ts`, which send `X-Content-Type-Options: nosniff`). In production
 (`NODE_ENV` or `APP_ENV` is `production`) without a bucket it is `null`: the routes are not
 mounted and `files.uploadStart` answers `CONFLICT`, `reason: 'files_not_configured'`. `scanFile`
-(`scan.ts`): the stand-in calls a file infected exactly when it holds the EICAR test string; with
+(`scan.ts`): the stand-in (`FILES_SCAN=eicar`; only without a bucket, with `APP_ENV` `development` or
+`test` and no sign of a host, so a missing or mistyped `APP_ENV` never allows it) calls a file infected
+exactly when it holds the EICAR test string; without a named scanner the verdict is pending
+(`no scanner`), never clean, and a production with a bucket is not ready (`health/facts.ts`); with
 `FILES_SCAN=guardduty` the verdict is the object's `GuardDutyMalwareScanStatus` tag
 (`NO_THREATS_FOUND` clean, `THREATS_FOUND` infected, no tag or any other value pending, never
 clean). A presigned S3 link cannot carry `X-Content-Type-Options`, so every type that is not shown
@@ -5540,9 +5653,14 @@ no store.
 
 **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
-whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+whose status is neither `uploading` nor `failed`, and the `failed` ones a record keeps because the
+scanner can never judge them (`KEEPS_BYTES`, `files/stored.ts`, which the storage limit's own sum reads
+too). The staff export (`tenants.export`) holds the bytes
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
-row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
+row whose object is missing gets no entry. The export holds the tenant's own data whatever the scanner
+said, so files still `scanning` and files nobody can check (`failed`, `cannot be scanned`) are in it,
+although the platform never serves them: `notClean` of `manifest.json` counts those entries by status,
+and `status` and `scan_detail` of each are in the lines of `file_objects`. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
 **Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
@@ -5645,7 +5763,8 @@ with `fields`; the condition editor converts `hasAny` and `hasAll` on the two ne
 
 `FILES_S3_BUCKET`, `FILES_S3_REGION` (default `eu-central-1`), `FILES_S3_ACCESS_KEY_ID` and
 `FILES_S3_SECRET_ACCESS_KEY` (secret; empty uses the host's own AWS credentials) select the S3
-store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (default
+store; `FILES_SCAN` (`guardduty`, or `eicar` for the stand-in of local runs without a bucket; anything else
+is no scanner); `FILES_DIR` (default
 `.tmp/objects`) and `FILES_SIGNING_SECRET` for the local stand-in; `NODE_ENV` (`production` switches
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
@@ -6164,7 +6283,12 @@ up to 100), the number the bell is to show; the shell already polls `me.get`.
 `recipientAccess(db, tenantId, userId)` (`notifications/recipient.ts`) gives a job the same
 access object a request of that user would have, or null when the person is no longer an active
 member or the tenant is not active. It shares one function with `withAccess` (`accessFor`), so the
-two cannot drift: the rule that decides what a person may read lives once.
+two cannot drift: the rule that decides what a person may read lives once. A job that writes
+records as a person for work a support session left it passes that session's staff member as the
+fifth argument (`staffId`), and a workflow run that acts as the person who started it does the same
+through its principal: the rows then carry `actor_staff_id` beside the person, as the session's own
+requests do. The id is kept where the job reads it (`tenant.imports.started_by_staff`,
+`tenant.workflow_runs.started_by_staff`); it names who was acting and gives no right.
 
 ### 23.6 Jobs
 
@@ -7067,13 +7191,42 @@ local and Cloudflare sandboxes and, at `./testing`, the stand-in for tests. The 
 **The runtime.** `runtime/core.mjs` is plain JavaScript used by both sandboxes, so a test against the stand-in tests the
 code that runs at Cloudflare. It builds `ctx`, wraps `fetch` (the fetch guard: only the run's API base is reachable,
 every call is counted, `redirect: 'manual'` and any 3xx or opaque redirect answer is refused, a call after the run ended
-is refused), captures `console.*` and `ctx.log`, enforces the output size and loads the script with the literal
+is refused), captures the console and `ctx.log`, enforces the output size and loads the script with the literal
 `await import('./script.mjs')`. `worker.mjs` is the Workers entry; `node.mjs` the stand-in's entry (one JSON request on
 standard input, one JSON answer on standard output; invalid input answers `bad_request`). `core.d.mts` declares the
 exports of `core.mjs` for TypeScript tests; it is types only and is never uploaded. `worker.mjs` runs one run at a time
 per isolate: a run holds the isolate until it settles or until its `wallMs` plus 1 s has passed (not an endless queue).
-When runs overlap, `core.mjs` restores the global `fetch` and the console only if they still hold its own guard and log
-capture. Module state of an isolate persists between runs of one script version, so nothing secret is kept in it.
+The requests behind it get their turn in the order they came; one that has not looked for 200 ms is taken for cancelled and passed over, and has its old place again if it does look.
+`packages/script-sdk/test/workerd.test.ts` runs `core.mjs` and `worker.mjs` in `workerd`, the open-source Workers runtime
+(a development dependency), with the adapter's compatibility date; Cloudflare's hosted service itself is still the
+owner's live check.
+
+**What a script sees.** At load, before any script, both entries call `closeGlobals`: every global that is not on the list
+`SCRIPT_GLOBALS` of `core.mjs` is deleted from `globalThis` and from its prototypes (in the Workers runtime `fetch` and the
+classes live there). A script has:
+- network: `fetch` only, which reaches the run's API and nothing else and counts each call;
+- output: `console` only, an object of ours. `log`, `info`, `warn`, `error`, `debug`, `trace`, `dir`, `dirxml`, `table`,
+  `group`, `groupCollapsed` and a failed `assert` write into the run's log; `groupEnd`, `clear`, `count`, `countReset`,
+  `time`, `timeLog`, `timeEnd`, `timeStamp`, `profile` and `profileEnd` do nothing;
+- the language itself (`Object`, `Array`, `Map`, `Promise`, `JSON`, `Intl`, `Math`, `Date`, the typed arrays, the errors);
+- time: `setTimeout`, `setInterval`, `setImmediate` and their `clear…`, `queueMicrotask`, `performance`;
+- data: `URL`, `URLSearchParams`, `URLPattern`, `Headers`, `Request`, `Response`, `FormData`, `Blob`, `File`, `Buffer`,
+  the text encoders and decoders, the streams and compression streams, `crypto`, `atob`, `btoa`, `structuredClone`, `Event`,
+  `EventTarget`, `AbortController`, `AbortSignal`, `DOMException`.
+It has no `WebSocket`, `EventSource`, `navigator` (`sendBeacon`), `caches`, `reportError`, `scheduler`, `Cloudflare` or
+`process`. A name the platform adds later is missing until it is put on the list. Imports, which could name the platform's
+socket modules, are refused by the compiler, not here. The local stand-in leaves its scripts Node's `process` as well, so it
+is no security boundary. An error a script throws outside its run (in a timer) is still reported by the platform itself.
+
+**One run and the next.** Every run has its own state, and timers and promise callbacks carry the run they were made in
+(`AsyncLocalStorage`). When a run ends, or when the next run takes the place of one that never settled, its state is closed
+and its timers are stopped: a `fetch` its timers or promises still try is refused and their lines are dropped, whichever run is
+live. A listener, callback or replaced built-in it left behind that the live run itself calls acts as the live run, with that
+run's guard and log. The
+platform's own `fetch` and console are never put back. The runtime reads a request and sends the token with what it took at
+load. Module state of an isolate persists between runs of one script version, and a script can share its own data between
+its own runs through it or through `globalThis`, or break its own later runs (T19C); nothing secret of the platform is kept
+in it.
 
 **Limits** (`src/limits.ts`): defaults `cpuMs` 200, `wallMs` 10,000, `calls` 50; ceilings 5,000, 15,000 and 200
 (`effectiveLimits` clamps what a version stores); fixed: 128 MB memory, 1 MB input and output, 200 log lines of at most 2
@@ -7486,10 +7639,17 @@ not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`), `finder_canary_missing` (track TLFC, warning,
+after the month ended; key `credits_pending:<month>`), `billing_event_open` (chain F repairs 14, warning,
+platform, hourly, `fleet/billing-events.ts`: payment events of Stripe first taken more than an hour ago, by
+the database's clock, and still not done; the condition carries their number; key `billing_event_open`), `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
-of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`) and
+of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`),
+`oauth_client_refused` (critical, platform, every 5 minutes, `fleet/oauth-rules.ts`: within two hours a
+vendor refused the platform's own OAuth client at a refresh; one row per connector in
+`platform.oauth_client_refusals`, migration 3742; key `oauth_client_refused:<connector>`),
+`oauth_refusal_unlisted` (warning, the same way: a code nobody listed, from `platform.oauth_refresh_outcomes`,
+migration 3743) and
 `signin_rule_unmet` (J-3, warning, platform, hourly, `fleet/signin-rules.ts`: workspaces whose saved sign-in
 rule the client cannot meet; param `count`, no workspace named; key `signin_rule_unmet`). The staff project has
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
@@ -8637,13 +8797,24 @@ that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 ou
 
 **Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
 (with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
-block shows one text for each (`error.declined`, `error.unavailable`).
+block shows one text for each (`error.declined`, `error.unavailable`). A request the provider refuses
+as too large for the model (`requestRefusal`) ends the answer as `stopped: 'step_limit'`, as the end
+of the time does (`CONVERSE_TIME_MS`, for `ai.ask` and `ai.converse`); one it refuses for another
+reason (a wrong key, a malformed request) stays an error of the server: reported and answered 500.
+
+**The size of a tool result.** `packages/server/src/ai/bound.ts` bounds each tool result of the chat
+as a whole: at most 32,000 bytes of JSON (`MAX_RESULT_BYTES`). What does not fit is left out in whole
+parts and a `note` in the result says what and how to ask for it (`nextCursor` and `fieldIds` of
+`list_records`; `typeIds`, `fieldIds` and `skip` of `describe_schema`). A new tool of the loop needs
+its own cut there; without one a larger result becomes the error `result_too_large`.
 
 **Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
 counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
 `ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
 and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
-against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`). `ai_turns_unmetered` counts
+the turns cut off while the model worked (`countFailedAsk`): the provider tells the tokens of a turn
+only at its end, so theirs are in no figure.
 
 **The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
 `cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
@@ -9548,7 +9719,7 @@ expired conversation. A conversation takes at most 40 messages (`MAX_CONVERSATIO
 
 **Retention limit.** `ai.conversationDays` (member `aiConversationDays` of `FAIR_USE`, default 90),
 read by `conversationDaysOf` (`packages/server/src/ai/history.ts`): at most 3,650, and a value that
-is not a positive whole number counts as 90. Every stored answer sets `expires_at` to now plus that
+is not a whole number of 0 or more counts as 90. Every stored answer sets `expires_at` to now plus that
 many days.
 
 **Procedures** (`packages/api-contract/src/contract/ai.ts`, `packages/server/src/procedures/ai.ts`).
@@ -9866,7 +10037,7 @@ For any signed-in member who is given the data source; there is no grant. In thi
 
 **Cache.** In the process, at most 200 entries of at most 256 KB, for `cacheSeconds` (default 60, at most 3,600, 0 keeps nothing). The key is tenant, data source, configuration version, the connection's pin (its version and creation time) and the params. Roles are not in the key: they are judged before the cache on every call. Errors are not kept; equal calls at the same moment share one outside call. At most 500 rows are answered.
 
-**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A cached answer and a refusal before the call do not count. A firing of a schedule does not count.
+**Quota.** `datasources.calls_month` (metric `datasource_calls`, default 20,000 a calendar month) counts every call of `dataSources.rows` and `importSchedules.preview` that left the platform. A firing of a schedule asks it before its call (over: the code `quota_exceeded`, no call, the next firing armed) and counts the same way. A cached answer and a refusal before the call do not count.
 
 In the browser, `useDataSourceRows(dataSourceId, params)` of `@erp/blocks` gives the rows, columns, `truncated`, `fetchedAt`, the error and `refetch`; it does not poll or refetch by itself.
 
@@ -11250,7 +11421,9 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 
 ## Deleting a tenant as an operation (track T11F)
 
-**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything read the tenant again and end `cancelled` `not_closed` when it was reopened), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
+
+**The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 
 ## The AI's part in mapping a file (track TIMPA)
 

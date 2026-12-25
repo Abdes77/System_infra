@@ -246,6 +246,50 @@ describe('the rules', () => {
         { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
       ],
       ['finder_canary_missing', 'warning', 'platform', 3600, {}],
+      ['billing_event_open', 'warning', 'platform', 3600, { open: 'count' }],
+      [
+        'oauth_client_refused',
+        'critical',
+        'platform',
+        300,
+        {
+          connector: [
+            'google_calendar',
+            'microsoft_calendar',
+            'google_ads',
+            'meta_ads',
+            'microsoft_ads',
+            'tiktok_ads',
+            'linkedin_ads',
+          ],
+          code: [
+            'oauth_invalid_client',
+            'oauth_unauthorized_client',
+            'oauth_invalid_request',
+            'oauth_invalid_scope',
+            'oauth_unsupported_grant_type',
+            'http_401',
+          ],
+        },
+      ],
+      [
+        'oauth_refusal_unlisted',
+        'warning',
+        'platform',
+        300,
+        {
+          connector: [
+            'google_calendar',
+            'microsoft_calendar',
+            'google_ads',
+            'meta_ads',
+            'microsoft_ads',
+            'tiktok_ads',
+            'linkedin_ads',
+          ],
+          code: 'code',
+        },
+      ],
       ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
       [
         'ads_wrong_account',
@@ -407,7 +451,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 9 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 12 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

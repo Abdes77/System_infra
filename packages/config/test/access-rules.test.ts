@@ -221,6 +221,42 @@ describe('link rules (§2.8; design 2.9)', () => {
     ]);
   });
 
+  it('accepts what an entry asks of the linked record: read or update (chain F repair F3)', () => {
+    for (const action of ['read', 'update']) {
+      expect(formatIssues(linked([{ field: LINK, action }]))).toEqual([]);
+      expect(issuesOf(linked([{ field: LINK, action }]))).toEqual([]);
+      expect(issuesOf(linked([{ field: LINKS, action }, { field: LINK }]))).toEqual([]);
+    }
+    // The link field is still a reference of the role, and still judged as a link field.
+    const [roleObject] = linked([{ field: LINKS, action: 'update' }]).slice(-1);
+    expect(referencedIds(roleObject as ConfigObject)).toContain(LINKS);
+    expect(issuesOf(linked([{ field: NAME, action: 'update' }]))).toEqual([
+      `objects.${ROLE} invalid_condition`,
+    ]);
+    expect(issuesOf(linked([{ field: MISSING, action: 'update' }]))).toEqual([
+      `objects.${ROLE} missing_ref`,
+    ]);
+  });
+
+  it('refuses any other action, and any other member, as invalid_shape', () => {
+    for (const entry of [
+      { field: LINK, action: 'delete' },
+      { field: LINK, action: 'create' },
+      { field: LINK, action: 'export' },
+      { field: LINK, action: 'Update' },
+      { field: LINK, action: '' },
+      { field: LINK, action: null },
+      { field: LINK, action: 1 },
+      { field: LINK, action: ['update'] },
+      { field: LINK, action: 'update', actions: 'read' },
+      { action: 'update' },
+    ]) {
+      expect(formatIssues(linked([entry])), JSON.stringify(entry)).toEqual([
+        `objects.${ROLE} invalid_shape`,
+      ]);
+    }
+  });
+
   it('refuses 21 entries, none, an entry with `when` and the object form as invalid_shape', () => {
     const many = Array.from({ length: 21 }, () => ({ field: LINK }));
     expect(formatIssues(linked(many.slice(0, 20)))).toEqual([]);
@@ -533,6 +569,9 @@ const BEFORE: Record<string, string> = {
   'v2/tenant-data-sources.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
+/** The role `sales` and the record type `quote_line` of the CRM template. */
+const CRM_SALES = '0190f200-0000-7000-8000-000000002002';
+const CRM_QUOTE_LINE = '0190f200-0000-7000-8000-000000000107';
 
 /** §5.8 as it read before T12CS06: opaque only for a condition that reads a hidden field. */
 function accessBefore(rule: AccessRule, hidden: ReadonlySet<string>): ResolvedAccess {
@@ -561,6 +600,8 @@ describe('every fixture and the CRM template resolve exactly as before', () => {
     '%s: every action reads as the rule of before',
     (_name, stack) => {
       const effective = effectiveConfig(stack);
+      /** The link rules met, as `<role ids>:<type id>.<action>`. */
+      const linked: string[] = [];
       for (const roles of roleSets(stack)) {
         const policy = buildAccessPolicy(rolesOf(effective, roles), { id: USER });
         const result = resolveConfig({ ...stack, features: [] }, roles, { id: USER });
@@ -569,10 +610,26 @@ describe('every fixture and the CRM template resolve exactly as before', () => {
           if (!p) throw new Error(`no policy for ${type.id}`);
           const hidden = new Set(p.hidden);
           for (const action of ['read', 'create', 'update', 'delete'] as const) {
-            expect(type.access[action]).toEqual(accessBefore(p[action], hidden));
+            if (p[action].via === undefined) {
+              expect(type.access[action]).toEqual(accessBefore(p[action], hidden));
+            } else {
+              // A link rule did not exist before T12CS06; the browser cannot decide it (§5.8).
+              expect(type.access[action]).toEqual({ allow: true, opaque: true });
+              linked.push(`${roles.join('+')}:${type.id}.${action}`);
+            }
           }
         }
       }
+      // Every rule but these reads as before. The only link rules of a fixture or of the CRM
+      // template are those of the role `sales` on the lines of a quote (chain F repair F3): a line
+      // follows the quote it belongs to. With the administrator's role beside it they are absorbed.
+      expect(linked).toEqual(
+        _name === 'crm template'
+          ? ['create', 'update', 'delete'].map(
+              (action) => `${CRM_SALES}:${CRM_QUOTE_LINE}.${action}`,
+            )
+          : [],
+      );
     },
   );
 });

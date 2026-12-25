@@ -10,7 +10,8 @@
 //   database_last_open warning, database  300 s   the last shared database of a region that takes
 //                                                 new tenants is 90 % full
 //
-// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s) and
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+// `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s) and
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s).
 //
 // The rules of this file read platform tables only (`tenant_health` joined to the active tenants,
@@ -59,9 +60,11 @@ import {
   evaluateRules,
   fitsParamKind,
 } from './alerts.ts';
+import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
+import { OAUTH_CLIENT_REFUSED_RULE, OAUTH_REFUSAL_UNLISTED_RULE } from './oauth-rules.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
 import {
@@ -474,6 +477,9 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   CREDITS_PENDING_RULE,
   DATABASE_LAST_OPEN_RULE,
   FINDER_CANARY_RULE,
+  BILLING_EVENT_OPEN_RULE,
+  OAUTH_CLIENT_REFUSED_RULE,
+  OAUTH_REFUSAL_UNLISTED_RULE,
   SIGNIN_RULE_UNMET_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);

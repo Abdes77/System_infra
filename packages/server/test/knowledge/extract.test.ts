@@ -18,7 +18,11 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
+import {
+  type AskModelInput,
+  type ModelTurn,
+  ModelUnavailableError,
+} from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
   extractHooks,
@@ -800,7 +804,11 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(ms).toBeLessThan(limitMs + 500);
     expect(asked).toHaveLength(1);
     expect(asked[0]?.abortSignal).toBe(controller.signal);
-    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
+    // The cut-off call told no tokens: it is counted as such (chain F, repairs 13).
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_turns_unmetered', 1],
+    ]);
     expect(await pageRow(t, page)).toEqual({
       content_hash: null,
       error_code: 'knowledge_extract_failed',
@@ -827,6 +835,22 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     await expect(extract(t, page)).rejects.toThrow('overloaded');
     expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
     expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+  });
+
+  it('writes the tokens of a declined ask whose fallback failed', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const spent = { input: 30, output: 2, cacheRead: 0, cacheWrite: 0 };
+    useModel({
+      ask: async () => {
+        throw new ModelUnavailableError('provider', 'busy', spent);
+      },
+    });
+    await expect(extract(t, pageOf(site, '/'))).rejects.toThrow('busy');
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_tokens', 32],
+    ]);
   });
 
   it('ends without a call or a write for a superseded page, a missing page or source, a bad payload', async () => {

@@ -13,6 +13,7 @@
 // The quota is a measured amount, not a reservation (design 2.12): calls already under way when the
 // limit is reached end and are counted; the first call asked after their usage is written is
 // refused, in this process at once (`writeAiUsage`), in another within 60 seconds.
+import { limitOr } from '@erp/config';
 import { countDaily, countDailyKey, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { AI_TOKENS_MONTH, noteLocalUsage, quotaRefusal } from '../limits/quota.ts';
 import { type UsageCounters, type UsageWriter, writeUsage } from '../usage.ts';
@@ -37,7 +38,7 @@ export interface AiCall {
 
 /** The daily AI requests of a tenant's limits. */
 export const dailyRequestsOf = (limits: Readonly<Record<string, number>>): number =>
-  limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+  limitOr(limits.aiRequests, DEFAULT_DAILY_REQUESTS);
 
 /** Null: the model may be asked, and the request is counted. Else nothing may be sent or written. */
 export async function refuseAiCall(call: AiCall): Promise<AiRefusal | null> {

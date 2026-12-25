@@ -49,6 +49,8 @@ import type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+import { lastFieldsIn } from './last-fields.ts';
+import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
 
 // ---------- rows ----------
@@ -150,7 +152,7 @@ export async function layersOf(pins: readonly Pin[]): Promise<ConfigLayer[]> {
 
 // ---------- the view ----------
 
-interface Shown {
+export interface Shown {
   open: boolean;
   baseVersion: number;
   pins: Pin[];
@@ -252,8 +254,69 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
 }
 
 /**
- * `lastHeld` of a draft check (§7.12; TUI02-F1) and of a publish check (TUI02-F2): per id the object as the newest version that has
- * it has it. Versions are never deleted and each is read in the form it was written in: the
+ * The type each field of `typeOf` (field id → record type id) had in the newest version of the
+ * tenant that held it on that record type, by its id: in the tenant's own document (either storage)
+ * or in a template layer the version pinned. An id no version held a field of that record type
+ * under is absent; what it was on another record type says nothing about the values of this one.
+ * Read in the write's transaction; for a publish check that asks what the values stored under a
+ * field added again were written as.
+ */
+export async function lastFieldTypesIn(
+  tx: TenantTx,
+  typeOf: ReadonlyMap<string, string>,
+): Promise<Map<string, string>> {
+  const asked = [...typeOf.keys()].filter((id) => ID_PATTERN.test(id)).sort();
+  const last = new Map<string, { version: number; type: string }>();
+  if (asked.length === 0) return new Map();
+  const note = (id: string, version: number, type: unknown) => {
+    if (typeof type !== 'string') return;
+    if ((last.get(id)?.version ?? 0) < version) last.set(id, { version, type });
+  };
+  const own = await tx.query(
+    `select distinct on (h.id) h.id, h.version, h.type
+       from (select o ->> 'id' as id, v.version, o -> 'body' ->> 'type' as type,
+                    o -> 'body' ->> 'typeId' as type_id
+               from tenant.config_versions v
+              cross join lateral jsonb_array_elements(
+                case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
+                     else '[]'::jsonb end) as o
+              where v.tenant_id = $1::uuid and o ->> 'kind' = 'field'
+                and o ->> 'id' = any($2::text[])
+             union all
+             select object_id::text, from_version, entry -> 'body' ->> 'type',
+                    entry -> 'body' ->> 'typeId'
+               from tenant.config_object_revs
+              where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])
+                and entry ->> 'kind' = 'field') as h
+       join unnest($2::text[], $3::text[]) as a (id, type_id)
+         on a.id = h.id and a.type_id = h.type_id
+      where h.type is not null
+      order by h.id, h.version desc`,
+    [tx.tenantId, asked, asked.map((id) => typeOf.get(id))],
+  );
+  for (const row of own) note(String(row.id), Number(row.version), row.type);
+  const pinned = await tx.query(
+    `select pins, max(version) as version from tenant.config_versions
+      where tenant_id = $1::uuid group by pins`,
+    [tx.tenantId],
+  );
+  for (const row of pinned) {
+    for (const layer of await layersOf(json<Pin[]>(row.pins))) {
+      for (const object of parseConfigDoc(layer.doc).objects) {
+        if (object.kind !== 'field' || !typeOf.has(object.id)) continue;
+        const body = object.body as { type?: unknown; typeId?: unknown } | undefined;
+        if (body?.typeId !== typeOf.get(object.id)) continue;
+        note(object.id, Number(row.version), body?.type);
+      }
+    }
+  }
+  return new Map([...last].map(([id, { type }]) => [id, type]));
+}
+
+/**
+ * `lastHeld` of a draft check (§7.12; TUI02-F1) and of a publish check (TUI02-F2): per id the
+ * object as the newest version that has it has it. Versions are never deleted and each is read in
+ * the form it was written in: the
  * documents of storage 1, and the rows of storage 2 in the versions stored as rows that each row
  * is the entry of. A version has an object by its own entry with a body, or, without an entry of
  * its own, live in a layer it pinned; a version whose own entry is a removal does not have it.
@@ -404,12 +467,15 @@ async function runPublishCheck(
     roleIdsOf: roleIdsIn(tx),
     inTransaction: (run) => run(tx),
     neverHeld: neverHeldIn(tx),
+    lastFields: lastFieldsIn(tx, layersOf),
     lastHeld: lastHeldIn(tx),
   });
 }
 
 async function viewOf(state: State, published: PublishedConfig): Promise<DraftView> {
   const shown = shownOf(state, published);
+  // The rules on the whole stack: several readings of every document. A reader that shows no
+  // issues takes `shownOf`.
   return { ...shown, issues: await issuesOf(shown.pins, shown.doc, published) };
 }
 
@@ -472,6 +538,7 @@ interface Locked {
  * calls the other store).
  */
 async function lock(tx: TenantTx): Promise<Locked | null> {
+  await takeConfigTurn(tx);
   const state = await loadState(tx, true);
   if (!state) return null;
   if (state.storage !== 1) throw new ConfigStorageMoved(state.storage);
@@ -849,7 +916,7 @@ export function commitVersion(
 }
 
 // What `object-store.ts` (storage 2) and the dispatcher (`store.ts`) share with this store.
-export type { Locked, Shown, State };
+export type { Locked, State };
 export {
   checkNote,
   conflict,

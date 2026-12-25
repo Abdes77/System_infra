@@ -382,13 +382,13 @@ describe('refresh before the call', () => {
           where connection_id = $1::uuid`,
         [id],
       );
-    fake.mode.error = { status: 400, error: 'unauthorized_client' };
+    fake.mode.error = { status: 400, error: 'invalid_grant' };
     expect(await call(id)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
     expect(tokenRequests()).toHaveLength(1);
     const first = await readOAuthStatus(db, id);
     expect(first).toMatchObject({
       connected: false,
-      refreshFailedCode: 'oauth_unauthorized_client',
+      refreshFailedCode: 'oauth_invalid_grant',
     });
     expect(await call(id)).toMatchObject({ ok: false, code: 'oauth_refresh_failed' });
     expect(tokenRequests()).toHaveLength(1);

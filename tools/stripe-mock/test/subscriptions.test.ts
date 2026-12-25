@@ -360,3 +360,44 @@ describe('GET /v1/subscriptions', () => {
     expect(unknown.code).toBe('resource_missing');
   });
 });
+
+describe('an invoice that failed', () => {
+  it('stays open when a later renewal is paid, and its own payment makes the subscription active', async () => {
+    const { sub } = await subscribe(2);
+    const renewal = async (outcome: 'failed' | 'paid') =>
+      (await (
+        await control(`/mock/subscriptions/${sub.id}/invoice`, { outcome })
+      ).json()) as Stripe.Invoice;
+    const statusOf = async (id: string) => (await stripe.invoices.retrieve(id)).status;
+    const older = await renewal('failed');
+    const newer = await renewal('failed');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('past_due');
+
+    // An older one is paid: the status follows the most recent invoice, which is still open.
+    const before = sent.length;
+    expect((await control(`/mock/invoices/${older.id}/pay`, {})).status).toBe(200);
+    expect(since(before).map((e) => e.type)).toEqual(['invoice.paid']);
+    expect(await statusOf(older.id)).toBe('paid');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('past_due');
+
+    // A paid renewal pays its own invoice only: the one that failed before it stays open.
+    await renewal('paid');
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('active');
+    expect(await statusOf(newer.id)).toBe('open');
+    const open = await stripe.invoices.list({ subscription: sub.id, status: 'open' });
+    expect(open.data.map((invoice) => invoice.id)).toEqual([newer.id]);
+
+    // The most recent one fails and is paid then: the subscription is active again.
+    const last = await renewal('failed');
+    const from = sent.length;
+    expect((await control(`/mock/invoices/${last.id}/pay`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'invoice.paid',
+      'customer.subscription.updated',
+    ]);
+    expect((await stripe.subscriptions.retrieve(sub.id)).status).toBe('active');
+    // An invoice that is not open cannot be paid, an unknown one is not found.
+    expect((await control(`/mock/invoices/${last.id}/pay`, {})).status).toBe(400);
+    expect((await control('/mock/invoices/in_unknown/pay', {})).status).toBe(404);
+  });
+});

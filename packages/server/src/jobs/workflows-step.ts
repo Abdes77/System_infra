@@ -20,7 +20,13 @@
 // text, which may hold a record value). The last attempt gives the runner 15 seconds, so a step
 // that always runs too long still fails within the job's 20 (detail `timeout`).
 import { type Change, commitChange, type JsonObject, type TenantDb } from '@erp/db';
-import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import {
+  defineJob,
+  type FailedContext,
+  type JobContext,
+  type JobResult,
+  jobByName,
+} from '@erp/jobs';
 import { stepTypes, type WorkflowBody } from '@erp/workflow';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import {
@@ -34,6 +40,7 @@ import { RunFailure } from '../workflows/errors.ts';
 import { bindEvaluator, stepEvaluator } from '../workflows/plans.ts';
 import { principalFor } from '../workflows/principal.ts';
 import {
+  ACCOUNT_WAITED_VAR,
   RUN_COLUMNS,
   RUN_ENDED,
   type RunRow,
@@ -75,7 +82,7 @@ interface Loaded {
   body: WorkflowBody | null;
 }
 
-function payloadOf(ctx: JobContext): { runId: string; stepRunId: string } | null {
+function payloadOf(ctx: Pick<JobContext, 'event'>): { runId: string; stepRunId: string } | null {
   const p = ctx.event?.payload as { runId?: unknown; stepRunId?: unknown } | null | undefined;
   if (typeof p !== 'object' || p === null) return null;
   const { runId, stepRunId } = p;
@@ -155,6 +162,50 @@ async function record(
     if (error instanceof StaleStepError) return;
     throw error;
   }
+}
+
+/**
+ * A run paused for the account longer than this sends nothing by itself when it goes on: neither
+ * the step it paused at nor a step after it.
+ */
+export const ACCOUNT_WAIT_LIMIT_MS = 24 * 3_600_000;
+/** The step types that send to people or to an outside system. */
+export const SENDING_STEP_TYPES: ReadonlySet<string> = new Set([
+  'email',
+  'notify',
+  'callConnector',
+]);
+
+/**
+ * The run goes on after a pause longer than `ACCOUNT_WAIT_LIMIT_MS`: it remembers the wait in its
+ * `vars` (`ACCOUNT_WAITED_VAR`) until a person retries it (`retryRun` forgets it). A change of its
+ * own before the step runs, once; the step's end moves the run on (`advanceRun`), so a step that
+ * is tried again still finds the run `paused` since the same time.
+ */
+async function resumeAfterLongWait(
+  ctx: JobContext,
+  run: RunRow,
+  stepRun: StepRunRow,
+): Promise<void> {
+  if (run.vars[ACCOUNT_WAITED_VAR] === true) return;
+  await commitChange(ctx.db, {
+    actor: stepActor(run, stepRun),
+    action: 'workflow.run.resume',
+    object: { kind: 'workflow_run', id: run.id },
+    authorize: noCheck,
+    validate: noCheck,
+    async apply(tx) {
+      await tx.query(
+        `update tenant.workflow_runs
+            set vars = vars || jsonb_build_object($3::text, true)
+          where tenant_id = $1::uuid and id = $2::uuid and finished_at is null`,
+        [tx.tenantId, run.id, ACCOUNT_WAITED_VAR],
+      );
+      return { runId: run.id, stepRunId: stepRun.id };
+    },
+    audit: (r) => r,
+    events: (r) => [{ topic: 'workflow.run.resume', payload: r }],
+  });
 }
 
 /** The run is `paused` (a change of its own, so the event stays open for the next attempt). */
@@ -248,12 +299,28 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     if (!state) return;
     const feature = featureOf(step.type);
     const needed = ['workflows.core', ...(feature ? [feature] : [])];
-    if (!needed.every((key) => state.features.includes(key))) return fail('feature_off');
     const stage = state.billing.stage;
-    if (WRITING_STEP_TYPES.has(step.type) && (stage === 'restricted' || stage === 'shut')) {
+    const cannotWrite = stage === 'restricted' || stage === 'shut';
+    const featuresOn = needed.every((key) => state.features.includes(key));
+    // A read-only tenant may have lost the features to its billing policy (`readonly_features`):
+    // that is a wait until the company pays, never the final `feature_off` (review I, the trap).
+    if (cannotWrite && (WRITING_STEP_TYPES.has(step.type) || !featuresOn)) {
       await pause(ctx, run, stepRun);
       return { again: { afterSeconds: PAUSE_SECONDS } };
     }
+    // The account is open again. What the run would have sent more than a day ago is not sent
+    // late by itself (review R5, MUST 2 and SHOULD A): judged where the run goes on, whatever that
+    // step is, and kept on the run, so that it stops before the first step that sends, this one or
+    // a later one. It ends `failed`, `account_waited`, named in its history, and a person retries
+    // it (`workflows.retry`) or leaves it. `updated_at` is the time of the pause: nothing moves
+    // it while the run is paused.
+    const waitedNow =
+      run.status === 'paused' && Date.now() - run.updatedAt.getTime() > ACCOUNT_WAIT_LIMIT_MS;
+    if (SENDING_STEP_TYPES.has(step.type) && (waitedNow || run.vars[ACCOUNT_WAITED_VAR] === true)) {
+      return fail('account_waited');
+    }
+    if (waitedNow) await resumeAfterLongWait(ctx, run, stepRun);
+    if (!featuresOn) return fail('feature_off');
     if (run.stepsDone >= STEP_LIMIT) return fail('step_limit');
     const principal = await principalFor(ctx.db, run, stepRun.id);
     const runner = runnerOf(step.type);
@@ -287,6 +354,44 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
   }
 }
 
+/**
+ * Ends the step run and its run `failed` with `retries_exhausted` when the job of the event
+ * `outboxId` failed for good outside the handler (review G, G2: the runner failed before the
+ * handler started, the run was cut off at its limit, or the job expired without a runner). Only
+ * while that event is still the one the open step run waits for; a run that ended, a step run
+ * that is closed or one that waits for another job is left alone. Safe to repeat. Resolves to
+ * whether it ended the run.
+ */
+export async function failStepForGood(
+  db: TenantDb,
+  ids: { runId: string; stepRunId: string; outboxId: string },
+  detail?: string,
+): Promise<boolean> {
+  const loaded = await load(db, ids.runId, ids.stepRunId);
+  if (!loaded) return false;
+  const { run, stepRun, body } = loaded;
+  if (RUN_ENDED.includes(run.status) || !STEP_RUN_OPEN.includes(stepRun.status)) return false;
+  if (stepRun.outboxId !== ids.outboxId) return false;
+  const outcome: StepOutcome =
+    detail !== undefined && CODE.test(detail)
+      ? { kind: 'fail', code: 'retries_exhausted', detail }
+      : { kind: 'fail', code: 'retries_exhausted' };
+  try {
+    await commitChange(db, finishChange(run, stepRun, outcome, body ? { body } : {}));
+    return true;
+  } catch (error) {
+    if (error instanceof StaleStepError) return false;
+    throw error;
+  }
+}
+
+/** The job's own "failed for good" (`@erp/jobs` `failed.ts`). */
+async function stepFailed(ctx: FailedContext): Promise<void> {
+  const payload = payloadOf(ctx);
+  if (!payload || !ctx.event) return;
+  await failStepForGood(ctx.db, { ...payload, outboxId: ctx.event.id }, ctx.code);
+}
+
 /** Defines the job `workflows.step` once; a second call changes nothing. */
 export function registerWorkflowsStepJob(): void {
   if (jobByName(WORKFLOWS_STEP_JOB)) return;
@@ -295,5 +400,6 @@ export function registerWorkflowsStepJob(): void {
     queue: 'automation',
     feature: 'core',
     handler: runStep,
+    failed: stepFailed,
   });
 }

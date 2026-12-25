@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 import { writeCursor } from '../src/cursor.ts';
+import { isUrl } from '../src/url.ts';
 import type { WireContext, WireLeadHook, WireRequest, WireResponse } from '../src/wire.ts';
 import { jsonBody, readQuery, unknownNames } from './fields.ts';
 
@@ -269,7 +270,7 @@ const HOOK = ['body', 'key', 'verify', 'leads'];
 const ROUTE = ['routeKind', 'routeId', 'leadIds'];
 
 function isGooglePage(page: unknown): boolean {
-  if (typeof page !== 'string' || !URL.canParse(page)) return false;
+  if (typeof page !== 'string' || !isUrl(page)) return false;
   const { protocol, host, pathname } = new URL(page);
   if (protocol !== 'https:') return false;
   return (
@@ -477,7 +478,7 @@ function privacyProblems(file: string, raw: Json): string[] {
     }
     if (['page', 'note'].includes(path[0] ?? '')) continue;
     for (const [address] of text.matchAll(/https?:\/\/[^\s"'<>\\]+/gi)) {
-      const host = URL.canParse(address) ? new URL(address).hostname : '';
+      const host = isUrl(address) ? new URL(address).hostname : '';
       if (!/^(?:.+\.)?(?:example\.com|google\.com|googleapis\.com)$/.test(host)) {
         problems.push(`${place} holds a web address outside example.com`);
       }

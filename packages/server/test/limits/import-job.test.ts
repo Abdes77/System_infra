@@ -447,6 +447,47 @@ describe("records.import: the importer's present rights", () => {
 });
 
 describe('records.import: every row once', () => {
+  // A run that stood still past its job's expiry: the queue gives the job to another worker, which
+  // writes on; then the first run wakes and finds the import ahead of it (review G, G7).
+  it.each([
+    ['at a progress commit', 4],
+    ['at the commit that ends the import', 100],
+  ])(
+    'a run overtaken by another one leaves the event open, and the import ends: %s',
+    async (tag, sliceMs) => {
+      smallSlices();
+      // Both runs read the bad second row; only the run whose progress counts may count it.
+      const rows = deals(12, `Overtaken ${sliceMs}`).split('\r\n');
+      rows[2] = `Overtaken ${sliceMs} bad,no_such_stage`;
+      const id = await start(ws.members.admin, rows.join('\r\n'));
+      // The queue's own run of the job sleeps after its first write; the run that took over writes
+      // one slice of four rows.
+      let slept = false;
+      hooks.afterWrite = async () => {
+        if (slept) return;
+        slept = true;
+        let t = 0;
+        const other = { ...opts, clock: () => t++, sliceMs: 4 };
+        expect(await runImport(contextOf({ importId: id }), other), tag).toEqual({
+          again: { afterSeconds: 0 },
+        });
+        opts.sliceMs = sliceMs;
+      };
+      const outcomes = await runAll();
+      expect(outcomes[0]).toBe('again');
+      expect(outcomes.at(-1)).toBe('done');
+      expect(outcomes.length).toBeLessThan(6);
+      expect(await stateOf(id)).toMatchObject({
+        status: 'done',
+        next_row: 12,
+        created: 11,
+        failed: 1,
+        chunks: 0,
+      });
+      expect(await dealCount(`Overtaken ${sliceMs}`)).toBe(11);
+    },
+  );
+
   it('a crash between rows and the progress commit writes every row once on the next run and counts it once', async () => {
     let crashed = 0;
     hooks.afterWrite = (n) => {
