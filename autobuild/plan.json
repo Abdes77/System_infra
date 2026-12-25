@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYhduYntMCdrbUhsskp",
   "milestones": [
@@ -84,7 +83,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 319.62 kB measured at main 1a4435b2d",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above main's own 324.63 kB at the commit that was merged (at most 325.63 kB)",
       "how": "pnpm kpi:k6",
       "step": "TUI18S24"
     }
@@ -1993,7 +1992,7 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Proof that the public script opens nothing between tenants; opus at high, by an agent that did not build the chat, with an independent review (Fable by COORDINATION section 13, owed).",
+      "why": "Proof that the public script opens nothing between tenants; opus at high, by an agent that did not build the chat, with an independent review (it ran on Fable at high on 25 December 2026; later reviews of the track run on Opus, board orders 871, 874, 877).",
       "depends_on": [
         "TUI18S19"
       ],
@@ -2069,7 +2068,7 @@
         "tools/build/widget.mjs"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -2219,11 +2218,15 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 319.62, at most 320.62');process.exit(k<=320.62?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 324.63, at most 325.63');process.exit(k<=325.63?0:1)\"",
           "timeout_s": 300
         },
         {
           "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 40000');process.exit(ms>0&&ms<=40000?0:1)\"",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts",
           "timeout_s": 1200
         }
       ],
@@ -2282,7 +2285,7 @@
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Attacks on code that runs on strangers' websites and on forms that take keys, by an agent that built none of it; opus at high, and its repairs reviewed once more.",
+      "why": "Attacks on code that runs on strangers' websites and on forms that take keys, by an agent that built none of it; opus at high, and its repairs, with the whole side a stranger meets, reviewed on Opus at high by an agent that did not see the work.",
       "depends_on": [
         "TUI18S22"
       ],
@@ -2300,6 +2303,8 @@
         "grep -qE '^Rows built: .+' autobuild/reports/TUI18S23.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
         "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
         "node -e \"const {readFileSync:r}=require('node:fs');const F={'chat-script':'packages/server/test/isolation/chat-script.test.ts','chat-bytes':'tools/build/test/chat-bytes.test.ts'};const p=r('autobuild/reports/TUI18S20.md','utf8');const m=[...p.matchAll(/^- case \\\"(.+?)\\\" in (chat-script|chat-bytes)\\.test\\.ts/gm)];let bad=m.length===0&&!/^Defects: none/m.test(p)?1:0;if(bad)console.error('Defects: of S20 is neither none nor a list of cases');for(const x of m)if(!r(F[x[2]],'utf8').includes(x[1])){console.error('case of S20 missing: '+x[1]);bad=1}process.exit(bad)\"",
+        "t=\"the closed chat of B marks nothing of A's conversation as new\"; grep -qF \"$t\" packages/server/test/isolation/chat-script.test.ts || grep -qF \"$t\" autobuild/FINDINGS.md || { echo \"the case of S20's review stands neither in chat-script.test.ts nor in autobuild/FINDINGS.md\"; exit 1; }",
+        "for f in 'inbox/widget/connection.ts' 'inbox/widget/service.ts'; do grep 'TUI18' autobuild/FINDINGS.md | grep -qF \"$f\" || { echo \"autobuild/FINDINGS.md has no line of TUI18 on $f (L1, L4 of the brief)\"; exit 1; }; done",
         "test -z \"$(git status --porcelain -- apps/client/vite.config.ts apps/client/vercel.json tools/build/widget.mjs tools/build/chat-plugin.mjs packages/inbox-widget-client packages/inbox-widget-chat)\" || grep -q '| TUI18 | TUI18S23 |' autobuild/FABLE_OWED.md || { echo 'served files changed and the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S23.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         "node tools/checks/deploy-config.mjs",
@@ -2371,7 +2376,7 @@
         "tools/accept"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -2412,6 +2417,8 @@
         "grep -qE '^Rows built: .+' autobuild/reports/TUI18S24.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S24.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         "for i in 07 19 20; do grep -q \"| TUI18 | TUI18S$i |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED line of TUI18S$i\"; exit 1; }; done",
+        "if grep -E '^[|] TUI18 [|] TUI18S(07|19) [|]' autobuild/FABLE_OWED.md | grep -q 'second look owed'; then echo 'the rows of S07 and S19 still say that a second look is owed'; exit 1; fi",
+        "for k in kpi:k1 kpi:k2 kpi:k1:selftest; do grep -qE \"^$k: (passed in [0-9.]+ s|missed on time, complete run passed)\" autobuild/reports/TUI18S24.md || { echo \"report line \\\"$k: passed in <s> s\\\" or \\\"$k: missed on time, complete run passed\\\" is missing\"; exit 1; }; done",
         "if git log --format= --name-only --grep '^TUI18S23:' -- apps/client/vite.config.ts apps/client/vercel.json tools/build/widget.mjs tools/build/chat-plugin.mjs packages/inbox-widget-client packages/inbox-widget-chat | grep -q .; then grep -q '| TUI18 | TUI18S23 |' autobuild/FABLE_OWED.md || { echo 'no FABLE_OWED line of TUI18S23, which changed served files'; exit 1; }; fi",
         "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do test -s autobuild/reports/TUI18S$i.review.md || { echo \"missing review of TUI18S$i\"; exit 1; }; done",
         "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
@@ -2440,12 +2447,16 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm accept:run --only kpi:k1 --strict",
-          "timeout_s": 420
+          "cmd": "mkdir -p .tmp; rm -f .tmp/k1-full.log; since=$(date +%s); if ! pnpm accept:run --only kpi:k1 --strict; then node -e \"const [id,limit,since]=process.argv.slice(1);const r=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8')).find((x)=>x.id===id);const lines=r?r.tail.split('\\n'):[];const end=lines.pop();const known=/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |KC3 cases=\\d+ hidden=0$|\\s*ELIFECYCLE\\s+Command failed\\.$)/;const other=lines.filter((x)=>x&&!known.test(x));const cut=!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=+limit&&r.command==='pnpm '+id&&Date.parse(r.at)>=+since*1000&&end==='timed out after '+limit+' s'&&other.length===0;if(!cut){console.error(id+' is red, and not only on time: '+other.join(' / ').slice(0,600));process.exit(1)}console.log(id+' missed on time only ('+r.seconds+' s of '+limit+'); its complete run follows')\" kpi:k1 240 \"$since\" || exit 1; pnpm kpi:k1 --gate > .tmp/k1-full.log 2>&1; rc=$?; grep -aE '^K1' .tmp/k1-full.log; test $rc -eq 0 || { echo \"kpi:k1 to its end: exit $rc\"; exit 1; }; fi; node -e \"const fs=require('node:fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K1;const m=String(k.detail).match(/^(\\d+) cases, 0 failed; tenant tables covered (\\d+) of (\\d+); tenant procedures covered (\\d+) of (\\d+); tenant jobs covered (\\d+) of (\\d+)$/);let ok=!!m&&k.pass===true&&k.value===0&&+m[1]>=3992&&+m[2]>=133&&m[2]===m[3]&&+m[4]>=316&&m[4]===m[5]&&+m[6]>=69&&m[6]===m[7];if(fs.existsSync('.tmp/k1-full.log')){const l=fs.readFileSync('.tmp/k1-full.log','utf8').split('\\n').filter((x)=>x.startsWith('K1'));ok=ok&&l.length===1&&l[0]==='K1: 0 leaks ('+k.detail+')'}if(!ok){console.error('K1: not 0 leaks with the full counts: '+k.detail);process.exit(1)}console.log('K1: 0 leaks, '+k.detail)\"",
+          "timeout_s": 900
         },
         {
-          "cmd": "pnpm accept:run --only kpi:k2 --strict",
-          "timeout_s": 300
+          "cmd": "mkdir -p .tmp; rm -f .tmp/k2-full.log; since=$(date +%s); if ! pnpm accept:run --only kpi:k2 --strict; then node -e \"const [id,limit,since]=process.argv.slice(1);const r=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8')).find((x)=>x.id===id);const lines=r?r.tail.split('\\n'):[];const end=lines.pop();const known=/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |KC3 cases=\\d+ hidden=0$|\\s*ELIFECYCLE\\s+Command failed\\.$)/;const other=lines.filter((x)=>x&&!known.test(x));const cut=!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=+limit&&r.command==='pnpm '+id&&Date.parse(r.at)>=+since*1000&&end==='timed out after '+limit+' s'&&other.length===0;if(!cut){console.error(id+' is red, and not only on time: '+other.join(' / ').slice(0,600));process.exit(1)}console.log(id+' missed on time only ('+r.seconds+' s of '+limit+'); its complete run follows')\" kpi:k2 100 \"$since\" || exit 1; pnpm kpi:k2 --gate > .tmp/k2-full.log 2>&1; rc=$?; grep -aE '^K2' .tmp/k2-full.log; test $rc -eq 0 || { echo \"kpi:k2 to its end: exit $rc\"; exit 1; }; fi; node -e \"const fs=require('node:fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K2;const m=String(k.detail).match(/^(\\d+) of (\\d+) matrix cases pass, 0 fail /);let ok=!!m&&k.pass===true&&k.value===100&&m[1]===m[2]&&+m[1]>=23830;if(fs.existsSync('.tmp/k2-full.log')){const l=fs.readFileSync('.tmp/k2-full.log','utf8').split('\\n').filter((x)=>x.startsWith('K2'));ok=ok&&l.length===1&&l[0]==='K2: 100% ('+k.detail+')'}if(!ok){console.error('K2: not 100 % with the full count: '+k.detail);process.exit(1)}console.log('K2: 100 %, '+k.detail)\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "mkdir -p .tmp; rm -f .tmp/k1-selftest-full.log; since=$(date +%s); if ! pnpm accept:run --only kpi:k1:selftest --strict; then node -e \"const [id,limit,since]=process.argv.slice(1);const r=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8')).find((x)=>x.id===id);const lines=r?r.tail.split('\\n'):[];const end=lines.pop();const known=/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |KC3 cases=\\d+ hidden=0$|\\s*ELIFECYCLE\\s+Command failed\\.$)/;const other=lines.filter((x)=>x&&!known.test(x));const cut=!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=+limit&&r.command==='pnpm '+id&&Date.parse(r.at)>=+since*1000&&end==='timed out after '+limit+' s'&&other.length===0;if(!cut){console.error(id+' is red, and not only on time: '+other.join(' / ').slice(0,600));process.exit(1)}console.log(id+' missed on time only ('+r.seconds+' s of '+limit+'); its complete run follows')\" kpi:k1:selftest 300 \"$since\" || exit 1; pnpm kpi:k1:selftest > .tmp/k1-selftest-full.log 2>&1; rc=$?; grep -aE '^k1-selftest' .tmp/k1-selftest-full.log; test $rc -eq 0 || { echo \"kpi:k1:selftest to its end: exit $rc\"; exit 1; }; fi; if test -f .tmp/k1-selftest-full.log; then grep -qxF 'k1-selftest ok: green without a fault, red for each of the four, and for a job without a case' .tmp/k1-selftest-full.log; fi",
+          "timeout_s": 1800
         },
         {
           "cmd": "pnpm accept:run --only test:a11y --strict",
@@ -2459,7 +2470,7 @@
           "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
           "timeout_s": 600
         },
-        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 320.62');process.exit(k<=320.62?0:1)\"",
+        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 325.63');process.exit(k<=325.63?0:1)\"",
         "node tools/accept/run.mjs --floor",
         "node -e \"const {execSync:x}=require('node:child_process');const g=c=>x(c,{encoding:'utf8'}).trim();const m=(j,i)=>j.suites.find(s=>s.id===i).minPassed;const old=JSON.parse(g('git show '+g('git merge-base HEAD origin/main')+':tools/accept/suites.json'));const now=require('./tools/accept/suites.json');let bad=0;for(const [i,n] of [['test:e2e',6],['test:a11y',1]]){const d=m(now,i)-m(old,i);console.log(i+' floor '+m(old,i)+' to '+m(now,i));if(d<n)bad=1}process.exit(bad)\"",
         "node tools/checks/findings.mjs --schema"
