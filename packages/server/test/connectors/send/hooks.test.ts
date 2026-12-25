@@ -425,6 +425,34 @@ describe('a Page call', () => {
     }
   });
 
+  it('takes the id of a Page alone: the address of the read is made from it', async () => {
+    const first = vi.fn();
+    const fake = vi.fn(() => null);
+    const h = hooks();
+    const strange = [
+      '',
+      'me',
+      `${PAGE}/accounts`,
+      `${PAGE}?fields=id`,
+      `${PAGE}&x=1`,
+      `${PAGE}#`,
+      `../${PAGE}`,
+      ` ${PAGE}`,
+      `${PAGE}\n`,
+      '{{secret:oauthAccessToken}}',
+      17,
+      null,
+      undefined,
+    ];
+    for (const id of strange)
+      await expect(
+        sendAsPage(callFor({ ...h, fake }), { first, after: first }, id as string),
+        String(id),
+      ).rejects.toThrow(new TypeError('posting request: no id of a Page'));
+    expect([first.mock.calls.length, fake.mock.calls.length, h.asked()]).toEqual([0, 0, 0]);
+    expect(reached()).toEqual([0, 0]);
+  });
+
   it('is Meta’s alone', async () => {
     const source = sourceOf(await signIn(tenant, 'meta'));
     await expect(sendAsPage(callFor({ vendor: 'linkedin' }), source, PAGE)).rejects.toThrow(

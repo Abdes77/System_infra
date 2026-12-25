@@ -4,20 +4,15 @@
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "016RdqYifDTcz8omrf4YQ44H",
   "lean": true,
-  "current": {
-    "id": "TPO1S01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "6e6cfd92e32d72d8fc7c776ba091e9203df06736",
-    "issued": false,
-    "issued_at": "2026-12-25T02:41:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO1S01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T04:16:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO1S02": {
       "status": "todo",
@@ -165,13 +160,5 @@
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
   "runner_started_at": "2026-12-24T23:58:13Z",
-  "last_failure": {
-    "id": "TPO1S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"test -f packages/server/src/connectors/send/index.ts && test -f packages/server/test/connectors/send/moved.test.ts && test -f packages/server/test/connectors/send/moved-golden.json\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TPO1S01.build.1.log",
-    "at": "2026-12-25T02:41:02Z"
-  },
   "reason": "replan"
 }

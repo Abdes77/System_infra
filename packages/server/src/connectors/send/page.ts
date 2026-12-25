@@ -28,6 +28,9 @@ const tokenRead = (pageId: string): SendRequest => ({
 /**
  * Sends a checked request at Meta with the token of the Page, which `source` must be able to read.
  * The read is an attempt of its own: it takes a slot, and both hooks of the call hear of it.
+ *
+ * Whose Page it is, is the caller's to check. That `pageId` is the id of one is checked here as
+ * well: the address of the read is made from it, and no `checkRequest` of a caller sees that one.
  */
 export async function sendAsPage(
   call: Call,
@@ -36,6 +39,7 @@ export async function sendAsPage(
 ): Promise<Outcome> {
   checkVendor(call.vendor);
   if (call.vendor !== 'meta') throw new TypeError(`${call.name.text} request: only Meta has Pages`);
+  if (!isPageId(pageId)) throw new TypeError(`${call.name.text} request: no id of a Page`);
   const faked = call.fake?.() ?? null;
   if (faked !== null) return faked;
   const read = await exchange(
