@@ -403,10 +403,17 @@ describe('managed places', () => {
     if (c.facts.managedPlaces === 'any') return;
     if (c.code === 'place_not_allowed') {
       expect(c.steps).toEqual([]);
+      expect(DOES_NOT_RAISE[c.change]?.(c), 'holds up what lowers').toBe(false);
       return;
     }
     expect(DOES_NOT_RAISE[c.change]?.(c), 'raises abroad').toBe(true);
     expect(c.end).toBe('applied');
+  });
+
+  // Their country says US, so the rule above does not see them.
+  it.each(['managed_circle_abroad', 'managed_circle_81'])('sends nothing for %s', (what) => {
+    const { steps, end, code } = named(`create_campaign.${what}`);
+    expect([steps, end, code]).toEqual([[], 'failed', 'place_not_allowed']);
   });
 
   it('makes nothing of a place that Meta finds abroad', () => {
