@@ -1,0 +1,8 @@
+Full pnpm verify of the code of 024d98e84 (merge of main d4c2ca2bc after S09), erp_test rebuilt first.
+RESULT: exit 0 in 2952 s, ended 05:22 UTC 25 December 2026
+Product files changed meanwhile: 0
+verify: pnpm check ok in 91.7 s
+ Test Files  2518 passed | 34 skipped (2552)
+      Tests  111116 passed | 63 skipped (111179)
+verify: pnpm test ok in 2950.4 s
+verify: ok in 2950.5 s
