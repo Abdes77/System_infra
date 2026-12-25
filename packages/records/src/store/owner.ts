@@ -73,6 +73,7 @@ export async function setRecordOwner(
     actor: deps.actor,
     now: deps.now ?? (() => new Date()),
     ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
+    ...(deps.beforeWrite ? { beforeWrite: deps.beforeWrite } : {}),
   };
   const type = typeOf(ctx, typeId);
   const step = locked(ctx, type, id, 'update');

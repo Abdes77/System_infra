@@ -667,9 +667,10 @@ export interface RecordStoreDeps {
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
   /**
-   * Runs first in the transaction of `create`, `update`, `remove` and `setRecordOwner` (not of
-   * `recompute`), before anything is locked or claimed; what it throws refuses the write and reaches the caller, and nothing is written. For a caller that must know, in the
-   * write itself, that what this store was built from still holds (`records.importCsv`).
+   * Runs first in the transaction of `create`, `update`, `remove` and the hand-over of a record
+   * (§6.17), not of `recompute`, before anything is locked or claimed; what it throws refuses the
+   * write and reaches the caller, and nothing is written. For a caller that must know, in the write
+   * itself, that what this store was built from still holds (`records.importCsv`).
    */
   beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /**
