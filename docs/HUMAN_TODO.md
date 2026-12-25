@@ -1440,6 +1440,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - (from TWS9) The notices to a tenant's admins are mails from the platform unless the tenant has the notification centre: set `RESEND_API_KEY` and `EMAIL_FROM` in the worker too.
    - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. `countStranger` is filled; `isActiveSiteAddress` is not (track TWS1), so no payment can start yet.
    - (from TWS9) The hosting company's own request log shows paths, and the token of a pay address is part of the path. Check who may read the logs of the project `client`, and give it to nobody who does not need it.
+   - (from TWS9) **Close or delete no workspace with payments in production** until the follow-up of finding TWS9-F1 is in `main`: a refund that was asked for before the workspace is closed is never sent today. Until then send such a refund first, or make it by hand in the tenant's Stripe account.
    - (from TWS9) The live check is `pnpm test:live payments` with `LIVE_STRIPE_CONNECT_ACCOUNT`, and a second run with `LIVE_STRIPE_CONNECT_SESSIONS` (the line "from TWS9S01b" above says how). Nothing was compared with the real Stripe. Tick each when seen:
      - [ ] the smallest amount of each currency (`packages/server/src/tenant-payments/amounts.ts`, written from memory) against Stripe's page
      - [ ] Stripe accepts that it takes the losses for the accounts of this platform
