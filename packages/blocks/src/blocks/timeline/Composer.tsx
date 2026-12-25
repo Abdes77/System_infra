@@ -5,7 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import { Button, Textarea } from '@erp/ui';
 import {
   type Dispatch,
-  type KeyboardEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type SetStateAction,
   useEffect,
   useId,
@@ -16,10 +16,12 @@ import {
 import { formatNumber } from '../../fields/format.ts';
 import { hasPeople, type Person, usePeople } from '../../hooks.ts';
 import {
+  asShown,
   BODY_MAX,
   type Draft,
   EMPTY_DRAFT,
   edit,
+  inMention,
   insertMention,
   length,
   PEOPLE_MAX,
@@ -82,16 +84,20 @@ export interface ComposerProps {
   kept?: ComposerKept;
 }
 
+/** Keys of an input method that is composing a word belong to it (229: Safari's last one). */
+const inComposition = (e: KeyboardEvent) => e.isComposing || e.keyCode === 229;
+
 export function Composer({ initial, kept, ...props }: ComposerProps) {
   const own = useComposerState(initial);
   const [state, setState] = kept ?? own;
   const { draft, sending, refusal, posted } = state;
+  const shown = asShown(draft);
   const { t, i18n } = useTranslation('records');
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const nextCaret = useRef<number | null>(null);
-  const [caret, setCaret] = useState(draft.text.length);
+  const [caret, setCaret] = useState(shown.text.length);
   const [focused, setFocused] = useState(false);
   const [scrolled, setScrolled] = useState(0);
   const [active, setActive] = useState(0);
@@ -99,15 +105,10 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
   const [dismissed, setDismissed] = useState<number | null>(null);
 
   const lookup = hasPeople();
-  const word = lookup ? queryAt(draft.text, caret) : null;
+  const word = lookup ? queryAt(shown.text, caret) : null;
   const at = word === null ? null : caret - word.length - 1;
-  // The `@` of a mention that is already there asks for nobody.
-  const asking =
-    focused &&
-    !sending &&
-    at !== null &&
-    at !== dismissed &&
-    !draft.mentions.some((m) => m.start === at);
+  // An `@` of a mention that is already there (a name may hold one too) asks for nobody.
+  const asking = focused && !sending && at !== null && at !== dismissed && !inMention(shown, at);
   const found = usePeople(asking ? (word ?? '') : '');
   const people = asking && word ? found.people : [];
   const open = people.length > 0;
@@ -169,7 +170,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
 
   const choose = (person: Person) => {
     if (at === null) return;
-    const next = insertMention(draft, { start: at, end: caret }, person);
+    const next = insertMention(shown, { start: at, end: caret }, person);
     nextCaret.current = next.caret;
     setCaret(next.caret);
     setActive(0);
@@ -182,15 +183,41 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
     props.onSubmit(toBody(draft)).then(
       () => {
         setCaret(0);
+        setDismissed(null);
         setState({ draft: EMPTY_DRAFT, sending: false, refusal: null, posted: true });
       },
       (error) => setState((s) => ({ ...s, sending: false, refusal: refusalOf(error) })),
     );
   };
 
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // Keys of an input method that is composing a word belong to it.
-    if (e.nativeEvent.isComposing) return;
+  // Escape belongs to the list, then to "Cancel". A drawer or a window listens on the document while
+  // the event goes down and would close with the text in it, so it is stopped one step earlier, on
+  // the window (as `FormulaEditor` does).
+  useEffect(() => {
+    const listed = open || note !== '';
+    const { onCancel } = props;
+    if (!listed && !onCancel) return;
+    const stop = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || inComposition(e) || e.target !== area.current) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (listed) setDismissed(at);
+      else onCancel?.();
+    };
+    window.addEventListener('keydown', stop, true);
+    return () => window.removeEventListener('keydown', stop, true);
+  });
+
+  // The list is lower than ten people are: the active one is scrolled into it.
+  const listId = `${id}-list`;
+  const optionId = (i: number) => `${id}-option-${i}`;
+  const activeId = open ? optionId(current) : undefined;
+  useEffect(() => {
+    if (activeId) document.getElementById(activeId)?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeId]);
+
+  const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (inComposition(e.nativeEvent)) return;
     if (open) {
       const person = people[current];
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -205,23 +232,12 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
         return;
       }
     }
-    if (e.key === 'Escape') {
-      if (open || note) {
-        e.preventDefault();
-        e.stopPropagation();
-        setDismissed(at);
-      } else if (props.onCancel) {
-        e.preventDefault();
-        props.onCancel();
-      }
-    } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       send();
     }
   };
 
-  const listId = `${id}-list`;
-  const optionId = (i: number) => `${id}-option-${i}`;
   return (
     <div ref={root} data-slot="timeline-composer" className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium">
@@ -232,7 +248,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
           ref={area}
           id={id}
           dir="auto"
-          value={draft.text}
+          value={shown.text}
           readOnly={sending}
           aria-invalid={tooLong || tooMany || undefined}
           {...(lookup
@@ -241,7 +257,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
                 'aria-expanded': open,
                 'aria-controls': listId,
                 'aria-autocomplete': 'list' as const,
-                'aria-activedescendant': open ? optionId(current) : undefined,
+                'aria-activedescendant': activeId,
               }
             : {})}
           onFocus={() => setFocused(true)}
@@ -259,7 +275,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
             setActive(0);
             setState((s) => ({
               ...s,
-              draft: edit(s.draft, value, selectionStart),
+              draft: edit(asShown(s.draft), value, selectionStart),
               refusal: null,
               posted: false,
             }));
@@ -271,7 +287,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
           className="pointer-events-none invisible absolute inset-x-0 top-0 border border-transparent px-3 pt-2 text-base break-words whitespace-pre-wrap md:text-sm"
           style={{ marginTop: -scrolled }}
         >
-          <span aria-hidden="true">{asking ? draft.text.slice(0, caret) : ''}</span>
+          <span aria-hidden="true">{asking ? shown.text.slice(0, caret) : ''}</span>
           <div
             id={listId}
             role="listbox"
@@ -286,7 +302,7 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
                 role="option"
                 aria-selected={i === current}
                 tabIndex={-1}
-                className="cursor-pointer px-3 py-1.5 hover:bg-accent aria-selected:bg-accent"
+                className="cursor-pointer px-3 py-2 hover:bg-accent aria-selected:bg-accent"
                 // The focus stays in the text.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(p)}

@@ -1,7 +1,7 @@
 // Writing a comment in the timeline: mentions by keyboard and pointer, sending, the limits, each
 // refusal with the draft kept, and no writing at all where the comments may not be read.
 import { act } from 'react';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createORPCClient } from '../../../../apps/client/node_modules/@orpc/client/dist/index.mjs';
 import {
   BlockBoundary,
@@ -10,7 +10,9 @@ import {
   loadBlock,
   registerStandardBlocks,
 } from '../../src';
+import { Composer } from '../../src/blocks/timeline/Composer.tsx';
 import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
+import { type Draft, fromBody } from '../../src/blocks/timeline/mentions.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import { click } from '../list/helpers.tsx';
 import {
@@ -238,6 +240,15 @@ describe('the composer', () => {
     },
   );
 
+  it('drops a half typed text when another person takes over the session', async () => {
+    const rt = timelineRuntime();
+    await show(rt);
+    type('Of Sara');
+    rt.scope = { ...rt.scope, scope: { ...rt.scope.scope, user: { id: BEN } } };
+    await show(rt);
+    expect(area().value).toBe('');
+  });
+
   // Blocks may not import the runtime: its `post` is stood in for by the same call on a real
   // client, over a faked link, so that a call that sends nothing is seen.
   it('reaches the server through the real client', async () => {
@@ -374,6 +385,75 @@ describe('mentions', () => {
     expect(key('Escape').defaultPrevented).toBe(false);
   });
 
+  it('keeps Escape from the drawer around while there is a list or a hint to close', async () => {
+    await show(timelineRuntime());
+    // A drawer listens on the document, while the event goes down.
+    const drawer = vi.fn<(e: KeyboardEvent) => void>();
+    document.addEventListener('keydown', drawer, true);
+    try {
+      for (const text of ['Hi @be', 'Hi @', 'Hi @zz']) {
+        type('');
+        type(text);
+        key('Escape');
+        expect(drawer).not.toHaveBeenCalled();
+        expect(note()).toBe('');
+        expect(area().value).toBe(text);
+      }
+      expect(options()).toEqual([]);
+      key('Escape');
+      expect(drawer).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener('keydown', drawer, true);
+    }
+  });
+
+  it('opens the list in the next comment although it was closed in the one sent', async () => {
+    const rt = timelineRuntime();
+    await show(rt);
+    type('@be');
+    key('Escape');
+    await sendKeys();
+    expect(rt.post).toHaveBeenCalledTimes(1);
+    type('@');
+    type('@be');
+    expect(options()).toHaveLength(1);
+  });
+
+  it('asks for nobody at an "@" inside the name of a mention', async () => {
+    const rt = timelineRuntime();
+    rt.members = [
+      { id: SARA, name: 'Sara @Ben' },
+      { id: BEN, name: 'Ben' },
+    ];
+    await show(rt);
+    type('@sa');
+    key('Enter');
+    expect(area().value).toBe('@Sara @Ben ');
+    type('@Sara @Ben');
+    expect(options()).toEqual([]);
+    await sendKeys();
+    expect(rt.post.mock.calls[0]?.[0].body).toBe(`@[${SARA}]`);
+  });
+
+  it('scrolls the active person into the list', async () => {
+    const seen: (string | null)[] = [];
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const before = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.textContent);
+    };
+    try {
+      const rt = timelineRuntime();
+      rt.members = Array.from({ length: 10 }, (_, i) => ({ id: `${i}`, name: `Sam ${i}` }));
+      await show(rt);
+      type('@sam');
+      key('ArrowUp');
+      expect(seen).toEqual(['Sam 0', 'Sam 9']);
+    } finally {
+      proto.scrollIntoView = before;
+    }
+  });
+
   it('works without the people lookup, and "@" opens nothing', async () => {
     const rt = timelineRuntime({ lookup: false });
     await show(rt);
@@ -383,5 +463,50 @@ describe('mentions', () => {
     expect(note()).toBe('');
     await sendKeys();
     expect(rt.post).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ body: '@be' }));
+  });
+});
+
+describe('a composer that starts with a stored body', () => {
+  async function compose(initial: Draft, onCancel?: () => void) {
+    const onSubmit = vi.fn<(body: string) => Promise<void>>(async () => {});
+    m = mount();
+    await m.render(
+      <BlockRuntimeContext.Provider value={timelineRuntime().runtime()}>
+        <Composer
+          initial={initial}
+          label="Edit"
+          submitLabel="Save"
+          onSubmit={onSubmit}
+          onCancel={onCancel}
+          autoFocus
+        />
+      </BlockRuntimeContext.Provider>,
+    );
+    return onSubmit;
+  }
+  const BODY = `One\r\n@[${BEN}]\r\ntwo`;
+
+  it('sends it as it was when nothing was typed', async () => {
+    const onSubmit = await compose(fromBody(BODY, { [BEN]: 'Ben' }));
+    await sendKeys();
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(BODY);
+  });
+
+  it('keeps the mentions between Windows line ends when something is typed', async () => {
+    const onSubmit = await compose(fromBody(BODY, { [BEN]: 'Ben' }));
+    expect(area().value).toBe('One\n@Ben\ntwo');
+    type('One\n@Ben\ntwo!');
+    await sendKeys();
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(`One\n@[${BEN}]\ntwo!`);
+  });
+
+  it('gives Escape to the list first, then to "Cancel"', async () => {
+    const onCancel = vi.fn<() => void>();
+    await compose(fromBody('Hi', {}), onCancel);
+    type('Hi @be');
+    key('Escape');
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(key('Escape').defaultPrevented).toBe(true);
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

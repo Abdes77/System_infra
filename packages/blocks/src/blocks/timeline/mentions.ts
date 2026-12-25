@@ -1,6 +1,5 @@
 // A comment as it is written: the text the person sees, where a mention reads `@Name`, and which
 // ranges of it are mentions. What is sent holds `@[<user id>]` in their place (QU09.5). No React.
-import { mentionedIn } from './body.ts';
 
 /** Characters (code points) of a sent body at most, as `comments.create` takes them. */
 export const BODY_MAX = 10_000;
@@ -22,6 +21,23 @@ export interface Draft {
   mentions: readonly Mention[];
 }
 export const EMPTY_DRAFT: Draft = Object.freeze({ text: '', mentions: Object.freeze([]) });
+
+/**
+ * The draft as a text area gives it back: with `\n` for each `\r\n` or `\r` of a stored body. What is
+ * typed is compared with this one; compared with the stored text, two such line ends make all that
+ * stands between them look changed, and its mentions would be lost.
+ */
+export function asShown(draft: Draft): Draft {
+  if (!draft.text.includes('\r')) return draft;
+  const shown = (text: string) => text.replace(/\r\n?/g, '\n');
+  return {
+    text: shown(draft.text),
+    mentions: draft.mentions.map((m) => {
+      const start = shown(draft.text.slice(0, m.start)).length;
+      return { ...m, start, end: start + shown(draft.text.slice(m.start, m.end)).length };
+    }),
+  };
+}
 
 function commonPrefix(a: string, b: string): number {
   const max = Math.min(a.length, b.length);
@@ -107,6 +123,11 @@ export function queryAt(text: string, caret: number): string | null {
   return word === undefined || [...word].length > QUERY_MAX ? null : word;
 }
 
+/** Whether the character at `at` belongs to a mention that is already there. */
+export function inMention(draft: Draft, at: number): boolean {
+  return draft.mentions.some((m) => m.start <= at && at < m.end);
+}
+
 /** The body to send: every mention as `@[<user id>]`. */
 export function toBody(draft: Draft): string {
   let body = '';
@@ -146,7 +167,7 @@ export function length(draft: Draft): number {
   return [...toBody(draft)].length;
 }
 
-/** How many different people the sent body mentions. */
+/** How many different people the sent body mentions: every token counts, as the server reads them. */
 export function peopleCount(draft: Draft): number {
-  return mentionedIn(toBody(draft)).length;
+  return new Set(Array.from(toBody(draft).matchAll(TOKEN), (m) => m[1]?.toLowerCase())).size;
 }

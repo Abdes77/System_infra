@@ -2,6 +2,7 @@
 // for after an `@`, and the way to the sent body and back.
 import { describe, expect, it } from 'vitest';
 import {
+  asShown,
   type Draft,
   EMPTY_DRAFT,
   edit,
@@ -53,6 +54,24 @@ describe('edit', () => {
   it('counts emoji before a mention as it should', () => {
     const next = edit(hi(), '👩‍👩‍👦 Hi @Ben!', 9);
     expect(toBody(next)).toBe(`👩‍👩‍👦 Hi @[${BEN}]!`);
+  });
+});
+
+describe('asShown', () => {
+  it('has the line ends of a text area and the mentions at their places', () => {
+    const stored = fromBody(`a\r\n@[${ANA}]\r\r\n@[${BEN}]`, NAMES);
+    const shown = asShown(stored);
+    expect(shown.text).toBe('a\n@Ana Silva\n\n@Ben');
+    expect(shown.mentions.map((m) => shown.text.slice(m.start, m.end))).toEqual([
+      '@Ana Silva',
+      '@Ben',
+    ]);
+    expect(toBody(shown)).toBe(`a\n@[${ANA}]\n\n@[${BEN}]`);
+  });
+
+  it('is the same draft without them', () => {
+    const draft = hi();
+    expect(asShown(draft)).toBe(draft);
   });
 });
 
@@ -131,6 +150,11 @@ describe('toBody and fromBody', () => {
       const body = Array.from({ length: below(12) }, () => pieces[below(pieces.length)]).join('');
       expect(toBody(fromBody(body, NAMES))).toBe(body);
     }
+  });
+
+  it('counts the people as the server does, also in an address', () => {
+    const body = `https://x.test/@[${ANA}] @[${BEN}] @[${BEN.toUpperCase()}]`;
+    expect(peopleCount(edit(EMPTY_DRAFT, body))).toBe(2);
   });
 
   it('counts the code points of the sent body', () => {

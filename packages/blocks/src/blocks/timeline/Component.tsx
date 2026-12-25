@@ -36,10 +36,11 @@ export default function TimelineBlock({ id, settings }: BlockProps<TimelineSetti
   const recordId = resolveRecordId(settings.recordId, scope);
   if (!type) return <Notice id={id}>{t('detail.unavailable')}</Notice>;
   if (!recordId) return <Notice id={id}>{t('detail.noRecord')}</Notice>;
-  // Another record or page size starts anew: how much shows belongs to them.
+  // Another record, page size or person starts anew: how much shows belongs to the first two, what
+  // is half typed to who typed it (a session may change hands while the page stays open).
   return (
     <RecordTimeline
-      key={`${type.id}:${recordId}:${settings.pageSize}`}
+      key={`${scope.user.id}:${type.id}:${recordId}:${settings.pageSize}`}
       id={id}
       settings={settings}
       type={type}
@@ -56,9 +57,9 @@ interface TimelineProps {
 }
 
 /**
- * Keeps how many entries show and what a person is writing, and gives the timeline a key that says whether the runtime offers a
- * history: the tenant may gain or lose `records.history` while the block is on screen, and the
- * number of hooks behind `useRecordHistory` changes with it.
+ * Keeps how many entries show and what a person is writing, and gives the timeline a key that says
+ * whether the runtime offers a history: the tenant may gain or lose `records.history` while the
+ * block is on screen, and the number of hooks behind `useRecordHistory` changes with it.
  */
 function RecordTimeline(props: TimelineProps) {
   const [limit, setLimit] = useState(props.settings.pageSize);

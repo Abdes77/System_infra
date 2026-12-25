@@ -11304,3 +11304,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TUI09S08: The list hangs under an unseen copy of the text up to the caret (no measuring, no new dependency).
 - TUI09S08: `component.test.tsx` "is empty, under its heading" now runs with `compose: false`; its expected text is unchanged and the composer's own texts are covered by `composer.test.tsx`.
 - TUI09S08: Blocks may not import the runtime (check `imports`), so the test of the real client calls `comments.create` on an `@orpc/client` over a faked link from the fake `post`, not through `createTimelineAccess`.
+- TUI09S08 (review): The composer takes Escape on the window while its list, hint or "Cancel" is there (as `FormulaEditor`): a drawer listens on the document in the capture phase, so it closed with the text in it.
+- TUI09S08 (review): Line ends of a stored body stay as they are until something is typed, then they are those of the text area (`\n`); an untouched body is sent unchanged.
+- TUI09S08 (review): What is half typed is dropped when the user of the page changes (the block's key holds the user id).
