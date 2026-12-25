@@ -58,8 +58,14 @@ here case by case, alone, with the new setup: the slowest case of
 `packages/records/test/rollup/store-answer.test.ts` takes 483 ms, of
 `packages/server-admin/test/export-delete/export-delete.test.ts` 2,086 ms (median on GitHub in 14
 runs 2,114 ms). A case at 5,006 ms therefore waited; it did not work. Nothing was changed in them.
-Not known: which cases they were and whether that machine's server waited for its disk. If one
-runs out again with the new setup, the server's log of that run is the place to look.
+That machine had `fsync` on; its log shows no checkpoint near 5 s (the longest whole one 2.0 s), and
+a slow commit would not have shown. So for the builders' lost runs a wait for the disk is likely,
+not proven; which cases they were is not known. With the new setup the server's log will tell.
+
+NEXT TO LOOK AT if a run is still lost with this setup in main: nearly all checkpoints are asked
+for (2,410 of 2,426 there on one day, 337 in one verify here), the kind `create database` and
+`drop database` ask for; each makes its caller wait. Fewer databases made and dropped in a run, or
+`strategy file_copy` against `wal_log`, counted, not timed.
 
 ## What was repaired: the follow-on
 
@@ -94,6 +100,10 @@ things to repair, both done: the guard now reads every variable that leads `psql
 (`PGHOST` lists, `PGHOSTADDR`, `PGSERVICE`, `PGPORT`), and a developer's server with other
 databases does not fail the test. These last repairs had no second reading (order 874).
 
-`pnpm verify` on the final tree (main 1f09ff9b0 merged): running. Two earlier runs were stopped
-because the tree changed (after 42 minutes with 1,599 test files green and none red, and after
-3 minutes).
+`pnpm verify` on d817f63a5 (main 1f09ff9b0 merged): exit 0 in 3,494 s; 2,651 test files passed and 34
+skipped, 114,642 tests passed and 63 skipped (this change skips none). `frozen --reviewed` and
+`e2e-gate --reviewed`: exit 0. After it only this file changed. The run is far over the 1,000 s
+goal of the whole gate; that is not looked at here. Two earlier runs were stopped because the tree
+changed (after 42 minutes with 1,599 test files green and none red, and after 3 minutes).
+
+Not verified: a run on GitHub with this branch; the browser suite; main after 1f09ff9b0.
