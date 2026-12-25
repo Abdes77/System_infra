@@ -235,3 +235,45 @@ Repair: Q56.1612, add: "`market.check`, after the deals (Q56.1520): for each own
 - The sections "Screens", "Owns", "Early starts" and "Deploy" were skimmed; TSAL8's Deploy line names 5205 to 5207, 5209 and 5211 and not the platform migration 5210 of Q52.833, which is worth a look by its builder.
 - Long requirement lines of TSAL3, 4, 14, 18, 19, 20 and TSHO1, 2, 10, 12 were read to about 700 to 2,600 characters each; their tails were not.
 - The designs of the parts that parts 52 and 56 call (48, 49, 50, 53, 54) were not read; names taken from them were believed.
+
+---
+
+## Second reading: the answers (the repairs branch in `/home/user/designs2`, head `942d7e6e23`)
+
+Read: `autobuild/reviews/chain-f/D1-answers.md`, the whole difference `fbf60c9f6..942d7e6e23` of the 39 specs of parts 52 and 56 (every added passage), `autobuild/tracks/part-52.json` and `part-56.json` (needs, step counts), and the places of the two designs the answers name (52: 5.4, 6.11; 56: D34, 5, 12). Nothing was changed there, nothing run. Asked of each finding: closed in design, spec and a step with a test; and whether the repair opened something new.
+
+### Open
+
+1. **56-M3, the repair has no need behind it.** TSHO15 Q56.1512 now calls `askCheckInChange` (TSAL13) and waits for `customer.check.decided`. `part-56.json`: TSHO15 needs TSHO7, TSAL10, TBUY1; TSAL10 needs TSAL2, T15Q, TFIN13. TSAL13 is reached by nobody on that path, and the spec names no stand-in. Repair: add TSAL13 to the needs of TSHO15, or the sentence "while TSAL13 is not in `main` no gate is registered, `check_open` cannot occur, and the later of the two connects the call, with the test". The test itself is named (rule for every company, new partner).
+2. **Chain C's point 7 (limit per seller), one door left.** TSHO7 Q56.714: `party` is the seller's member `ref`. Q56.725 (unchanged): for a listing that hides the seller's name `seller_ref` is null, and in an auction too. Neither text says what `party` is then. Built as null: three offers of 60,000.00 on three listings of one seller with a hidden name pass a limit of 100,000.00 before the deals, and at the settling `above_limit` is "a note, never a refusal". Built as the true `ref`: the answer `approval_needed`, which "names the sum and how many", tells the buyer that anonymous listings share a seller, against D27. Repair: one sentence in Q56.714: with a hidden name the sum is taken inside the platform's function and the answer names no number; or say plainly that such a listing counts alone and D34 accepts it.
+3. **52-S9, undo is not told to clear the mark.** TSAL6 Q52.628: a merger writes `merged_from`, `merged_at`; after a restore rows with `merged_at` later than the point "whose record `merged_from` is there again" go back and what allows is void. `records.merge.undo` (Q52.615) gives the rows back and is not told to empty the two columns. Merge on day 3, undo on day 4, restore on day 6 to day 2: X's own consent and passed check, already back with X, are voided. Safe side, but a wrong notice and a second asking. Repair: Q52.615 "the undo empties `merged_from` and `merged_at` of the rows it gives back"; one case in S08.
+
+### Closed, with design, spec and a named test
+
+| Finding | Where it is closed | New hole looked for |
+| --- | --- | --- |
+| 52-M1 | TSAL2 Q52.239 (key with `terms_sha256`), Q52.242 (`other_terms`), new Q52.252, S13; TSAL17 Q52.1723 | two rows for one offer only with two hashes; nothing applied by itself: none |
+| 52-S1 | TSAL2 Q52.251, S05, S06 | a cut by a holder of `approve_discount` counts at once, by intent: none |
+| 52-S2 | TSAL8 Q52.812 (counted from the first reservation of the same party, 90 days), S06 | second sale of the same contact tested: none |
+| 52-S3 | TSAL13 Q52.1332, `lockBuyer` in TSAL8 Q52.809, S02, S03, S07 | lock stands at the customer's place in the order of locks, 200 rounds tested: none; a buyer entered anew each time is said to be unseen |
+| 52-S4 | TSAL11 Q52.1140, S05 | a stranger can lock a signer (15 wrong codes); *Remind* frees it: accepted |
+| 52-S5 | TSAL17 Q52.1729, 5231, S04 | a link by hand without any address takes a yes without a code, and the evidence says so: accepted |
+| 52-S6, 56-S3 | A44-52-1, A44-56-1, TSAL17 Q52.1728 | none |
+| 52-S7 | TSAL8 Q52.804, Q52.826 (*Another buyer* = lost and opened again), TSAL13 Q52.1308, S07, S08 | the old yes cannot win: tested |
+| 52-S8 | TSAL11 Q52.1125, S09 (by a person's button, `terms_changed` looked at first) | none |
+| 52-S10 | TSAL0 Q52.022 to Q52.024, 5212, S03; TSAL2 Q52.253; TSAL11 Q52.1134; TSAL17 Q52.1722; design 6.11 | jobs that give money back are `records`; a time limit that ends in a pause is not over: none. TSAL1 (holds that lapse by reading) is not among those that register `onReopen`; TSAL8 takes a lapsed reservation again, so the unit is not lost |
+| 56-M1 | TSHO5 Q56.532, S14 (`restore.test.ts`) | a yes with an advance since the point refuses the restore; a refused re-run pays nothing back by itself: no money twice |
+| 56-M2 | TSHO5 Q56.533, TSHO13 Q56.1306 (`whenClosed`), S14 (`closed.test.ts`) | `online_orders.closed` and the old deadline both call `refundWhole`, one row a payment: no money twice; after a yes staff are told (`orders_owed`) |
+| 56-S1, S2, S4, N1 to N3 | TSHO15 Q56.1505, TSHO7 Q56.711, TSAL8 Q52.812 with TSHO5 Q56.524, TSHO13 Q56.1306 | none |
+| 56-S5 | TSHO15 Q56.1509 (a member's words never find a record), S11 | the limit per seller follows `party_id` of the member: none |
+| 56-S6 | TSHO15 Q56.1513 (`lockExempt`), new Q56.1524, TSHO18 Q56.1814, S04 | a locked side keeps its whole 14 days; a closed one is gone as before: none |
+| 56-S7 | TSHO16 Q56.1612, S06 | none |
+
+No circle of needs was found (TSAL0 now stands before TWRK1; `whenClosed` and `registerAccountClosing` are TSHO13's, which TSHO5 needs). Migration numbers 5212 and 5231 are used once; TSHO5 has 22 step rows and `steps_estimate` 22.
+
+### Chain C's reader, points 3, 4, 6, 7 in parts 52 and 56
+
+- **3 (command id of money on account): closed.** TSAL10 Q52.1006 and design 52 A53-52-3 use all that was ever received; S06 has the case 5,000, 10,000, 15,000.
+- **4 (`marginAllowed` with the buyer): closed.** TSAL2 Q52.210 (`{ allowed, assumed }`, the page says "for a private buyer in this country", sending asks with the customer), TSHO15 Q56.1507, design 56 A56-53-2.
+- **6 (the old margin rule in part 52): closed.** Design 52 A53-52-1 now says the lower of price and what is left of the line.
+- **7 (limit per seller by the market): closed for listings with a name, open for hidden names** (point 2 above). Cases `ordered` and `taken_in` count (TSHO15 Q56.1511, test S02).
