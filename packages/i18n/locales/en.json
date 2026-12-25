@@ -2232,6 +2232,7 @@
         "emails_sent": "Emails sent",
         "ai_requests": "AI requests",
         "ai_tokens": "AI tokens",
+        "assistant_turns": "Turns with the assistant",
         "datasource_calls": "Calls to outside systems"
       }
     },

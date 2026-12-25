@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the nineteen keys of the design with their defaults', () => {
+  it('names the twenty-one keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -16,6 +16,8 @@ describe('fairUseOf', () => {
       ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
       ['ai.conversationDays', 90],
+      ['assistant.user_day', 200],
+      ['assistant.tenant_day', 5000],
       ['datasources.calls_month', 20000],
       ['imports.schedules', 10],
       ['api.calls_month', 100_000],
@@ -40,6 +42,8 @@ describe('fairUseOf', () => {
       webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
       aiConversationDays: 90,
+      assistantUserDay: 200,
+      assistantTenantDay: 5000,
       dataSourceCallsMonth: 20000,
       importSchedules: 10,
       apiCallsMonth: 100_000,
@@ -60,6 +64,8 @@ describe('fairUseOf', () => {
       'ai.tokens_month': 2_000_000,
       'import.rows': 20000,
       'ai.conversationDays': 30,
+      'assistant.user_day': 201,
+      'assistant.tenant_day': 0,
       'datasources.calls_month': 7,
       'imports.schedules': 25,
       'api.calls_month': 250_000,
@@ -78,6 +84,8 @@ describe('fairUseOf', () => {
       aiTokensMonth: 2_000_000,
       importRows: 20000,
       aiConversationDays: 30,
+      assistantUserDay: 201,
+      assistantTenantDay: 0,
       dataSourceCallsMonth: 7,
       importSchedules: 25,
       apiCallsMonth: 250_000,
@@ -99,6 +107,8 @@ describe('fairUseOf', () => {
         'db.concurrent': bad,
         'import.rows': bad,
         'ai.conversationDays': bad,
+        'assistant.user_day': bad,
+        'assistant.tenant_day': bad,
         'datasources.calls_month': bad,
         'imports.schedules': bad,
         'api.calls_month': bad,

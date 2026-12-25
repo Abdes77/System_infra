@@ -7,7 +7,8 @@
 // the user's id before anything of it is read. A stored turn is never refused for the staff's stop or
 // a feature that is gone: `continue` then ends it with what was saved. A support session is the
 // looked-at user, and a preview has another access than the user's own, which would end the turn:
-// both are refused everywhere.
+// both are refused everywhere. A turn counts once, when its row is new (`countTurn`): towards the
+// day of its user and that of the workspace, in both modes of the limits, as the day of `ai.ask` does.
 //
 // The switch (section 3, track TAS8): every statement names the request's tenant and `t.user.id`; no
 // input names a user. `settingsSet` is refused to a support session, whose user is the looked-at one,
@@ -15,16 +16,18 @@
 // asking off. Without the feature `assistant.autosave` every save is asked: `settingsGet` says so,
 // and "do not ask" is refused, or it would wait unseen until the day the feature comes.
 import type { schemas } from '@erp/api-contract';
+import { fairUseOf } from '@erp/config';
 import { commitChange } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { ModelUnavailableError } from '../adapters/model.ts';
 import { actorOf, closedFor, digestOf, findAsked, findConversation } from '../ai/conversations.ts';
 import { MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
+import { countDailyKey } from '../ai-limit.ts';
 import { checkFile } from '../assistant/files/store.ts';
 import { assistantMode } from '../assistant/mode.ts';
 import { outsideAssistant } from '../assistant/run.ts';
 import { assistantText } from '../assistant/text.ts';
-import { runCall } from '../assistant/turns/call.ts';
+import { reportRunError, runCall } from '../assistant/turns/call.ts';
 import { type Lease, readTurn, type TurnRow, takeLease } from '../assistant/turns/store.ts';
 import {
   cancelAndEnd,
@@ -49,6 +52,10 @@ type SendErrors = Parameters<Parameters<typeof impl.assistant.send.handler>[0]>[
 const PARTS = ['ai.chat', 'ai.history', 'ai.actions'];
 const hasParts = ({ features }: TenantContext): boolean =>
   PARTS.every((key) => features.includes(key));
+
+/** The limits of a day (`countTurn`), as the codes of their refusal. */
+const DAY_LIMITS = ['user_day', 'tenant_day'] as const satisfies schemas.TurnRefusal[];
+type DayLimit = (typeof DAY_LIMITS)[number];
 
 /** How long a turn waits that found three others of its user at work. */
 const NO_ROOM_MS = 5_000;
@@ -97,6 +104,31 @@ async function worked(
     throw errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
   }
 }
+
+/**
+ * Counts a new turn towards the day of its user and, when that has room, the day of the workspace;
+ * answers the limit that has none. `countDailyKey` counts when it is asked, so it is asked once a
+ * turn. While its store is down the turn runs all the same: reported once, and not counted.
+ */
+async function countTurn(t: TenantContext): Promise<DayLimit | null> {
+  const { assistantUserDay, assistantTenantDay } = fairUseOf(t.limits);
+  const at = new Date();
+  try {
+    const ofUser = `assistant-user-turns:${t.tenant.id}:${t.user.id}`;
+    if (!(await countDailyKey(ofUser, assistantUserDay, at))) return 'user_day';
+    const ofTenant = `assistant-turns:${t.tenant.id}`;
+    if (!(await countDailyKey(ofTenant, assistantTenantDay, at))) return 'tenant_day';
+  } catch (error) {
+    reportRunError(t, error);
+    return null;
+  }
+  t.usage?.add('assistant_turns', 1);
+  return null;
+}
+
+/** The limit of a day that ended the turn before it began. */
+const dayLimitOf = ({ state, code }: TurnRow): DayLimit | undefined =>
+  state === 'failed' ? DAY_LIMITS.find((limit) => limit === code) : undefined;
 
 /** Whether the caller has sent this turn before; its row goes after a day, its answer stays. */
 const isKnown = async (t: TenantContext, turnId: string): Promise<boolean> =>
@@ -170,9 +202,11 @@ export const assistant = {
 
       await endLeft(t, depsOf(t));
       await checkGiven(errors, t, input);
-      const started = await startTurn(t, input, async () => null);
+      const started = await startTurn(t, input, () => countTurn(t));
       if ('answer' in started) return started.answer;
       const { row, lease } = started;
+      const spent = dayLimitOf(row);
+      if (spent) throw refusal(errors, '', spent);
       if (lease) return worked(errors, t, { row, lease }, startedAt);
       // Never worked on: it found no room.
       return shown(t, row, row.attempts === 0 ? NO_ROOM_MS : 0);

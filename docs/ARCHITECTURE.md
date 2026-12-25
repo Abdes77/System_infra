@@ -9180,6 +9180,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `ai.conversationDays` | 90 | days a stored chat conversation is kept (track T13D; 3,650 at most) |
   | `api.calls_month` | 100000 | calls by API key per UTC calendar month (T09AS08) |
   | `api.keys_max` | 10 | API keys of the tenant (T09AS08; used by T09AS09) |
+  | `assistant.user_day` | 200 | turns with the assistant of one user per UTC day (TAS1S04c); refused in both modes |
+  | `assistant.tenant_day` | 5000 | the same of the whole workspace (TAS1S04c); refused in both modes |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
 
   Track T13D added an eleventh key, `ai.conversationDays` (section 28); the "ten" above counts the

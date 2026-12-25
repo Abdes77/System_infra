@@ -247,10 +247,10 @@ async function work(turn: Turn, steps: Step[], more: More = {}) {
     (outcome) => ({ outcome, error: undefined }),
     (error: unknown) => ({ outcome: undefined, error }),
   );
-  const tokens = usage
-    .items(user.tenantId, new Date())
-    .find(({ metric }) => metric === 'ai_tokens')?.value;
-  return { ...settled, asked: requests.length, requests, tokens: tokens ?? 0 };
+  const counted = (name: string) =>
+    usage.items(user.tenantId, new Date()).find(({ metric }) => metric === name)?.value ?? 0;
+  const [tokens, unmetered] = [counted('ai_tokens'), counted('ai_turns_unmetered')];
+  return { ...settled, asked: requests.length, requests, tokens, unmetered };
 }
 
 const start = (): Promise<Turn> => leasedTurn(user);
@@ -499,7 +499,7 @@ describe('the time of a call', () => {
 // ---------- tokens of a step without an end ----------
 
 describe('the tokens of a step without an end', () => {
-  it('are estimated once when our own end cut it, though nothing is written', async () => {
+  it('are estimated once when our own end cut it, though nothing is written, and counted as one estimate', async () => {
     const turn = await start();
     let held: ToolRun | undefined;
     let cutBySignal: boolean | undefined;
@@ -507,7 +507,7 @@ describe('the tokens of a step without an end', () => {
       held = run;
       return read();
     };
-    const { outcome, tokens } = await work(turn, [
+    const { outcome, tokens, unmetered } = await work(turn, [
       probes(),
       (options) => {
         held?.end('cancelled');
@@ -520,26 +520,28 @@ describe('the tokens of a step without an end', () => {
     expect(outcome).toEqual({ kind: 'cancelled' });
     expect(tokens).toBeGreaterThan(120 + firstEstimate());
     expect(tokens).toBeLessThan(120 + firstEstimate() + 500);
+    expect(unmetered).toBe(1);
     expect(await writes(turn)).toEqual(['start', 'calls']);
   });
 
   it.each([429, 529, 400])('are none when the provider answered %i', async (status) => {
     const turn = await startWith('cut_steps = 1');
-    const { tokens } = await work(turn, [refusedWith(status)]);
-    expect(tokens).toBe(0);
+    const { tokens, unmetered } = await work(turn, [refusedWith(status)]);
+    expect([tokens, unmetered]).toEqual([0, 0]);
     expect(await now(turn.row.id)).toMatchObject({ tokens: 0, cutSteps: 1 });
   });
 
   it('are counted when the connection broke, and the steps before it only once', async () => {
     const turn = await start();
-    const { tokens, error } = await work(turn, [probes(), refusedWith(200)]);
+    const { tokens, error, unmetered } = await work(turn, [probes(), refusedWith(200)]);
+    expect(unmetered).toBe(1);
     expect(error).toBeInstanceOf(ModelUnavailableError);
     const row = await now(turn.row.id);
     expect(row.tokens).toBe(tokens);
     expect(tokens).toBeGreaterThan(120 + firstEstimate());
     const again = await work(await start(), [probes(), refusedWith(500)]);
     expect(again.error).toMatchObject({ tokens: 120 });
-    expect(again.tokens).toBe(120);
+    expect([again.tokens, again.unmetered]).toEqual([120, 0]);
   });
 });
 

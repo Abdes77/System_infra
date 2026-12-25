@@ -100,7 +100,8 @@ const rowNow = async (ctx: TenantContext, row: TurnRow): Promise<TurnRow> =>
  * Stores the turn of a message and gives it its first lease (null when the user has no room). The same
  * message again answers what is there, a stored answer also after the row is gone, and is not counted:
  * no lease then, so nothing of it is run. `counted` counts a new one; what it refuses ends the turn as
- * `failed` with that code. An id that is not the user's to ask is `NotFoundError`.
+ * `failed` with that code, also when a `continue` took it in the meantime (it found no room and then
+ * there was some): that call then loses it. An id that is not the user's to ask is `NotFoundError`.
  */
 export async function startTurn(
   ctx: TenantContext,
@@ -130,15 +131,22 @@ export async function startTurn(
   if (!created) return { row, lease };
   const refused = await counted();
   if (refused === null) return { row, lease };
+  let held = lease;
   for (let tries = 1; ; tries += 1) {
     try {
       // A turn that has just begun has saved nothing, so its end has no text.
-      const ended = await endTurn(portOf(ctx, row, ''), { row, lease }, without('failed', refused));
+      const end = without('failed', refused);
+      const ended = await endTurn(portOf(ctx, row, ''), { row, lease: held }, end);
       return { row: ended.row, lease: null };
     } catch (error) {
-      if (isLost(error)) return { row: await rowNow(ctx, row), lease: null };
       // Left `working` it would be run without having been counted.
-      if (reasonOf(error) !== 'busy' || tries > 1) throw error;
+      if (isLost(error)) {
+        const now = await rowNow(ctx, row);
+        if (now.state !== 'working') return { row: now, lease: null };
+        const { id: turnId, userId, leaseId } = now;
+        held = leaseId === null ? null : { turnId, userId, leaseId };
+      } else if (reasonOf(error) !== 'busy') throw error;
+      if (tries > 2) throw error;
     }
   }
 }

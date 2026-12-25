@@ -34,7 +34,7 @@ import {
 } from '../../adapters/model.ts';
 import type { GroundsCollector } from '../../ai/grounds.ts';
 import { routeOf } from '../../ai/route.ts';
-import { countModelUsage } from '../../ai/usage.ts';
+import { AI_TURNS_UNMETERED, countModelUsage } from '../../ai/usage.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { reportError } from '../../middleware/report.ts';
 import { parseStack } from '../../middleware/stack.ts';
@@ -302,11 +302,15 @@ class Call {
     this.used.toolCalls += Math.max(0, Math.min(room, turn.toolCalls.length - answered));
   }
 
-  /** The tokens of a step without an end, by estimate: no provider said what it cost. */
+  /**
+   * The tokens of a step without an end, by estimate: no provider said what it cost. The limits of the
+   * turn need the estimate; `ai_turns_unmetered` says how many of the figures are one.
+   */
   private countCut({ system, messages }: StepPrompt, model: string): void {
     const tokens = quarter(system.length + JSON.stringify(messages).length);
     const usage = { input: tokens, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.count({ tokens, usage, model });
+    this.ctx.usage?.add(AI_TURNS_UNMETERED, 1);
   }
 
   /** The whole call. */

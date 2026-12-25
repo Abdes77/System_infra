@@ -17,11 +17,13 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
+/** Keys newer than the migration: their 0 always meant "none", so it stays. */
+const NEWER: readonly string[] = [FAIR_USE.assistantUserDay.key, FAIR_USE.assistantTenantDay.key];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
     .map((limit) => limit.key as string)
-    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage'),
+    .filter((key) => key !== 'limits.enforce' && key !== 'ai.overage' && !NEWER.includes(key)),
   ...Object.values(CONFIG_LIMIT_KEYS),
   ROLES_PER_USER_KEY,
   PORTAL_ROLES_PER_USER_KEY,
@@ -33,6 +35,7 @@ const KEYS = [
   'voice.seconds_month',
 ];
 const STAYS = {
+  ...Object.fromEntries(NEWER.map((key) => [key, 0])),
   seats: 0,
   aiRequests: 0,
   'money.entities': 0,

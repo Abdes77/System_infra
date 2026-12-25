@@ -32,6 +32,10 @@ export const FAIR_USE = {
   importRows: { key: 'import.rows', default: 5000 },
   /** Days a stored chat conversation is kept after its last answer (T13D; the server caps it). */
   aiConversationDays: { key: 'ai.conversationDays', default: 90 },
+  /** Turns with the assistant per user and UTC day; refused in both modes of the limits. */
+  assistantUserDay: { key: 'assistant.user_day', default: 200 },
+  /** Turns with the assistant of the workspace per UTC day; refused in both modes too. */
+  assistantTenantDay: { key: 'assistant.tenant_day', default: 5000 },
   /** Calls of data sources to outside systems per calendar month (UTC). */
   dataSourceCallsMonth: { key: 'datasources.calls_month', default: 20000 },
   /** Import schedules of the workspace. */
@@ -63,6 +67,8 @@ export interface FairUse {
   webhooksDeliveriesMonth: number;
   importRows: number;
   aiConversationDays: number;
+  assistantUserDay: number;
+  assistantTenantDay: number;
   dataSourceCallsMonth: number;
   importSchedules: number;
   apiCallsMonth: number;
@@ -87,6 +93,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'webhooksDeliveriesMonth'
       | 'importRows'
       | 'aiConversationDays'
+      | 'assistantUserDay'
+      | 'assistantTenantDay'
       | 'dataSourceCallsMonth'
       | 'importSchedules'
       | 'apiCallsMonth'
@@ -115,6 +123,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     webhooksDeliveriesMonth: orDefault('webhooksDeliveriesMonth'),
     importRows: orDefault('importRows'),
     aiConversationDays: orDefault('aiConversationDays'),
+    assistantUserDay: orDefault('assistantUserDay'),
+    assistantTenantDay: orDefault('assistantTenantDay'),
     dataSourceCallsMonth: orDefault('dataSourceCallsMonth'),
     importSchedules: orDefault('importSchedules'),
     apiCallsMonth: orDefault('apiCallsMonth'),
