@@ -143,8 +143,15 @@
       "review": "applied"
     },
     "TAB3S11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db"
+      ],
+      "done_at": "2026-12-25T15:48:06Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB3S12": {
       "status": "todo",
@@ -222,5 +229,5 @@
   "watchdog": "trig_01UhDjh9gxTABYf1LNH7fato",
   "runner_started_at": "2026-12-23T07:50:22Z",
   "taken_over_at": "2026-12-24T21:19:15Z",
-  "reason": "after the review of TAB3S10a: whether TAB3S11 can end before the account's park (about 13:00 UTC)"
+  "reason": "park of the account until Thursday 31 December 2026, 21:10 UTC; read autobuild/handoff/TAB3/HANDOVER.md"
 }

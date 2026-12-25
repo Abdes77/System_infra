@@ -9,6 +9,7 @@ import {
   ForbiddenError,
   getTenantDb,
   platformApi,
+  type TenantDb,
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -650,6 +651,55 @@ describe('two at once, and one that dies', () => {
     expect([one.errors, two.errors]).toEqual([[], []]);
     await isDone(some);
     expect(await told(some[3]?.kind as Stand)).toEqual(['b engine.worse 1']);
+  });
+
+  it.each(['the return', 'a stop by staff'])(
+    '%s of another process between the row of the test and the one of its apply: the look is lost',
+    async (who) => {
+      const one = await watched(await stand(t));
+      const isReturn = who === 'the return';
+      if (isReturn) await wantBack(one);
+      const why = { outcome: 'stopped', code: 'by_staff' } as const;
+      const takeBack = () =>
+        isReturn
+          ? tick({ steps: [returnsStep()] })
+          : stopTenantTest(dbOf(), actsAs(STAFF)[0], one.id, why);
+      let isFirst = true;
+      const real = dbOf();
+      const db: TenantDb = {
+        ...real,
+        read: (fn) =>
+          real.read((tx) =>
+            fn({
+              ...tx,
+              query: async (text, params) => {
+                const rows = await tx.query(text, params);
+                if (isFirst && /from tenant\.experiments\b/.test(text)) {
+                  isFirst = false;
+                  await takeBack();
+                }
+                return rows as never;
+              },
+            }),
+          ),
+      };
+      expect(await watchTenantTest(db, SYSTEM, one.id, new Date())).toBe('stay');
+      expect(isFirst).toBe(false);
+      expect((await one.row()).state).toBe('ended');
+      expect(await names(one)).toEqual(['applied', isReturn ? 'returned' : 'stopped']);
+      expect(await one.inUse()).toBe('old');
+    },
+  );
+
+  it('a watched winner without its record is said, whoever looks', async () => {
+    const one = await watched(await stand(t));
+    await wantBack(one);
+    await asTenantOwner(
+      t,
+      'delete from tenant.experiment_applies where tenant_id = $1::uuid and test_id = $2::uuid',
+      [t.tenantId, one.id],
+    );
+    await expect(watchTenantTest(dbOf(), SYSTEM, one.id, new Date())).rejects.toThrow('no_apply');
   });
 
   it.each([1, 2, 3, 4, 5])('killed after change %i, the next run does the rest', async (n) => {

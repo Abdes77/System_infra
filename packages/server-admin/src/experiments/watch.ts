@@ -38,6 +38,7 @@ import {
   lockedForEnd,
   makeMove,
   movePlatformTest,
+  readPlatformTest,
   record,
   stopPlatformTest,
 } from './store.ts';
@@ -191,15 +192,23 @@ const FIRST_LOOK: WatchMoves = {
   verdict: ({ id }, now) => answerOf(firstVerdictOf(id, now)),
 };
 
-/** `lookAtTest` for a test of the platform. */
-export const lookAt = (
+/**
+ * `lookAtTest` for a test of the platform. Its row is read before the record of its apply: another process may have
+ * taken the winner back in between, so a watched test without one is read again, and is lost when it moved on.
+ */
+export async function lookAt(
   kind: TestKind,
   test: TestRow,
   watched: WatchedHere,
   policy: Policy,
   now: Date,
-): Promise<Looked> =>
-  lookAtTest(watched.isJudged ? MOVES : FIRST_LOOK, kind, test, watched, policy, now);
+): Promise<Looked> {
+  if (test.state === 'watching' && watched.apply === null) {
+    const is = await readPlatformTest(authDb('admin'), test.id);
+    if (is?.rev !== test.rev) return { did: 'stay', isLost: true };
+  }
+  return lookAtTest(watched.isJudged ? MOVES : FIRST_LOOK, kind, test, watched, policy, now);
+}
 
 /** Mode, limits and switch of a kind, read now. */
 export const policyNow = (kind: string): Promise<Policy> =>

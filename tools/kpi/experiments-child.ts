@@ -36,7 +36,6 @@
 //
 // The process ends when its input ends, so none outlives a harness that was killed; `even`, which
 // uses no database, first counts to its end.
-import { writeSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -85,7 +84,9 @@ import {
   testInput,
   version,
 } from '../../packages/server-admin/test/experiments/stories/input.ts';
-import { refuseOtherDatabases } from './experiments.mjs';
+import { refuseOtherDatabases, writeLine } from './experiments/child-tools.mjs';
+
+export { writeLine } from './experiments/child-tools.mjs';
 
 type Shares = Stage['shares'];
 
@@ -1706,25 +1707,6 @@ async function work() {
 }
 
 // ---------------------------------------------------------------------------------------------
-
-/**
- * Writes a whole line before it returns. The output does not block (tsx makes it so), and a plan is up to
- * 100 KB: when the harness is slow to read, a write takes a part of the line, or none (`EAGAIN`).
- */
-export function writeLine(
-  line: string,
-  write: (rest: Uint8Array) => number = (rest) => writeSync(1, rest),
-): void {
-  let rest: Uint8Array = Buffer.from(`${line}\n`);
-  while (rest.length > 0) {
-    try {
-      rest = rest.subarray(write(rest));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EAGAIN') throw error;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1);
-    }
-  }
-}
 
 /** Written at once: a line said before a kill is never lost in a buffer of this process. */
 const say = (line: string) => writeLine(line);

@@ -17,7 +17,7 @@ import { isInUse } from './gates.ts';
 import { type TestKind, testKind } from './kinds.ts';
 import { dropMove, watchedUntil } from './moves.ts';
 import { type Policy, policyOf, tenantOff } from './policy.ts';
-import { isOpen, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
+import { isOpen, type TestRow } from './row.ts';
 import { standingApply } from './tenant-applies.ts';
 import {
   applyTenantVersion,
@@ -30,6 +30,7 @@ import {
   type Commit,
   commitMove,
   endOf,
+  findTenantTest,
   locked,
   lockedForUse,
   moveStored,
@@ -161,13 +162,13 @@ interface Stored {
 
 const stored = (db: TenantDb, testId: string): Promise<Stored | null> =>
   db.read(async (tx) => {
-    const [row] = await tx.query(
-      `select ${TEST_COLUMNS} from tenant.experiments where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, testId],
-    );
-    if (!row) return null;
-    const test = testRowOf(row);
-    const apply = await standingApply(tx, test.id, '');
+    const found = await findTenantTest(tx, tx.tenantId, testId);
+    if (!found) return null;
+    const apply = await standingApply(tx, found.id, '');
+    // Another process may have taken the winner back between the two statements. The test is over then, and its row
+    // says so; one that is still watched really lacks its record.
+    const isTakenBack = found.state === 'watching' && apply === null;
+    const test = (isTakenBack && (await findTenantTest(tx, tx.tenantId, testId))) || found;
     return { test, apply, events: await eventsOf(tx, test.id, WATCHED_EVENTS) };
   });
 

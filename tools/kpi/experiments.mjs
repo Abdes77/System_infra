@@ -27,26 +27,38 @@
 //    30 seconds each, every one timed (the value is the longest); then one hourly round of the job of
 //    the tenants, run by two client workers and timed by the queue's own rows. The kinds are stand-ins whose
 //    answers cost nothing; what the reading of revenue costs on top is measured beside it.
+//  - KTB7, the eight rules of design 5.7 (track TAB3): 1,000 random histories of one test each, decided by
+//    figures that are stored through the product's own functions, or measured by it. Two processes at once ask
+//    for versions, move the test, change limits, modes and what is in use, and tick; in 300 one of them is
+//    killed with SIGKILL in a call. After each step a judge that calls no product function says from the answers
+//    and the rows whether a rule is broken. Histories, judge, faults and the play are in tools/kpi/experiments/.
+//    `--history <n>` plays that history of `KTB_SEED` alone and `--figures given` gives the verdicts instead of
+//    storing totals; neither is recorded. A broken history is written to .tmp/experiments-found/<id>.json: while
+//    the product files are the same every later run ends at once with exit 1, on other code the history is
+//    played 20 times first and closed when it holds. `--close-found <id> "<why>"` closes one by hand that was a
+//    mistake of the harness.
 //  - KTB10, what companies paid is right to the minor unit: tools/kpi/revenue.mjs with its own database
 //    and deadline. `--histories <n>` hands the number on, and then nothing is recorded.
 //
-// The work is done by child processes (tools/kpi/experiments-child.ts) with NODE_ENV=test, so that a
-// stand-in kind the engine refuses is an error and not left out. Its tests pass the real start and
-// stage gates. Database `erp_experiments_kpi` and no other: dropped and created at the start (so one
-// a killed run left goes too), dropped at the end, after a failure, on SIGINT and on SIGTERM.
+// The work is done by child processes (tools/kpi/experiments-child.ts, for KTB7 experiments-guard-child.ts)
+// with NODE_ENV=test, so that a stand-in kind the engine refuses is an error and not left out. Its tests
+// pass the real start and stage gates. Database `erp_experiments_kpi` and no other: dropped and created at
+// the start (so one a killed run left goes too), dropped at the end, after a failure, on SIGINT and on
+// SIGTERM.
 //
 // `KTB_SEED` repeats the random choices of a run; the ids of `newId()` and the moments at which the
 // machine runs two processes stay its own. Readings go to autobuild/kpi.json and docs/KPI_LOG.md
 // (step from `KTB_STEP`), those of KTB3 and KTB4 with their sizes and counts to
 // docs/acceptance/experiments.json too. One that broke or was cut off at the deadline (1,000 s for
-// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4, 5,400 s for its part `tick`;
+// KTB1 and KTB2 together, 1,500 s for KTB3, 5,000 s for KTB4, 5,400 s for its part `tick`, 600 s for KTB7;
 // `KTB_DEADLINE_S` can only shorten it) is `value: null, pass: false`. Exit: 1 when a measurement broke
 // or the database was not dropped; with `--gate` also 1 when a target is missed; else 0.
 //
 // `--fault overwrite|early-ack` (KTB2 only) plants a fault that KTB2 must find in 200 histories:
 // exit 0 when it was found, 1 when not; no reading is recorded. `--fault two-transactions|no-comparison`
 // does the same for the part `results`, whose run stops at the first history that broke. Histories that
-// broke are written to .tmp/kpi-experiments/history-<n>.json.
+// broke are written to .tmp/kpi-experiments/history-<n>.json. `--only KTB7 --fault <name>|all` plays histories
+// until its judge finds each of the twelve faults of experiments/guard-faults.mjs, `all` within 800 s.
 import { spawn, spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import {
@@ -68,12 +80,15 @@ import { parseArgs as parseOptions } from 'node:util';
 import postgres from 'postgres';
 import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
 import { literal, psql } from '../db/lib.mjs';
+import { DATABASE } from './experiments/child-tools.mjs';
+import { FAULTS as GUARD_FAULTS } from './experiments/guard-faults.mjs';
+import { closeFinding, measureGuard, openFindings } from './experiments/guard-run.mjs';
 import { logRow } from './k3.mjs';
 import { isMain, kpiVerdict, record, repoRoot } from './lib.mjs';
 import { brokenReading, exitCodeOf, limitsEnv, p95, percentile } from './limits.mjs';
 import { measureKtb10, TARGET as REVENUE_TARGET, argsOf as revenueArgs } from './revenue.mjs';
 
-export const DATABASE = 'erp_experiments_kpi';
+export { DATABASE, refuseOtherDatabases } from './experiments/child-tools.mjs';
 export const FAULTS = ['overwrite', 'early-ack'];
 
 export const KTB1_SIZE = { tests: 200, units: 1_000_000, asked: 10_000, splits: 1000, least: 5000 };
@@ -180,6 +195,15 @@ export const KPIS = {
     run: 'ask',
     step: 'TAB1S12',
   },
+  KTB7: {
+    target:
+      '0 broken in 1,000 histories with the database, two ticks at once and stored figures, >= 200 of them with a process killed inside a call; 12 of 12 planted faults found',
+    parts: [],
+    faults: [...Object.keys(GUARD_FAULTS), 'all'],
+    measure: measureKtb7,
+    run: 'guard',
+    step: 'TAB3S11',
+  },
   KTB10: {
     target: REVENUE_TARGET,
     parts: [],
@@ -191,7 +215,11 @@ export const KPIS = {
   },
 };
 /** The seconds each run may take, from the making of its database on. */
-export const DEADLINES_S = { kept: 1000, pages: 1500, ask: 5000, tick: 5400 };
+export const DEADLINES_S = {
+  ...{ kept: 1000, pages: 1500, ask: 5000, tick: 5400, guard: 600 },
+  /** All faults of KTB7. */
+  'guard-faults': 800,
+};
 
 /** The deadline of a run in seconds. `KTB_DEADLINE_S` can only shorten it. */
 export const deadlineOf = (run, asked) => Math.min(DEADLINES_S[run], Number(asked) || Infinity);
@@ -222,7 +250,7 @@ const n = (value) => value.toLocaleString('en-US');
 
 /** What to run; an unknown option, KPI, part or fault throws. */
 export function parseArgs(argv = process.argv.slice(2)) {
-  const { values } = parseOptions({
+  const { values, positionals } = parseOptions({
     args: argv,
     options: {
       only: { type: 'string' },
@@ -230,9 +258,22 @@ export function parseArgs(argv = process.argv.slice(2)) {
       fault: { type: 'string' },
       histories: { type: 'string' },
       units: { type: 'string' },
+      history: { type: 'string' },
+      figures: { type: 'string' },
+      'close-found': { type: 'string' },
       gate: { type: 'boolean', default: false },
     },
+    allowPositionals: true,
   });
+  const closing = values['close-found'];
+  if (positionals.length !== (closing === undefined ? 0 : 1)) {
+    throw new Error(
+      closing === undefined
+        ? `unknown argument "${positionals[0]}"`
+        : '--close-found takes the id of a finding and the reason, in quotes',
+    );
+  }
+  if (closing !== undefined) return { closing, why: positionals[0] };
   const { only, part = null, fault = null, histories, gate } = values;
   const all = Object.keys(KPIS);
   const asked = only === undefined ? all : only.split(',').map((id) => id.trim().toUpperCase());
@@ -242,9 +283,16 @@ export function parseArgs(argv = process.argv.slice(2)) {
   if (part !== null && !(kpis.length === 1 && KPIS[kpis[0]].parts.includes(part))) {
     throw new Error(`${kpis.join(' and ')} has no part "${part}"`);
   }
+  const guard = guardArgs(values, kpis);
   const own = PART_KPIS[`${kpis[0]}-${part}`]?.faults;
   const faults = own ?? FAULTS;
-  if (fault !== null && !(faults.includes(fault) && kpis.join() === 'KTB2')) {
+  if (fault !== null && kpis.join() === 'KTB7') {
+    if (!KPIS.KTB7.faults.includes(fault)) {
+      throw new Error(
+        `--fault takes ${KPIS.KTB7.faults.join(', ')} with --only KTB7; got "${fault}"`,
+      );
+    }
+  } else if (fault !== null && !(faults.includes(fault) && kpis.join() === 'KTB2')) {
     const more = own ? ` --part ${part}` : '';
     throw new Error(
       `--fault takes ${faults.join(' or ')}, with --only KTB2${more}; got "${fault}"`,
@@ -260,10 +308,27 @@ export function parseArgs(argv = process.argv.slice(2)) {
       `--units takes a multiple of ${platformTests} below ${n(full)}, with --only KTB4; got "${values.units}"`,
     );
   }
-  if (histories === undefined) return { kpis, part, fault, units, gate };
+  if (histories === undefined) return { kpis, part, fault, units, gate, ...guard };
   if (kpis.join() !== 'KTB10') throw new Error('--histories goes with --only KTB10');
   const { histories: count } = revenueArgs(['--histories', histories]);
   return { kpis, part, fault, units, gate, histories: count };
+}
+
+/** The options of KTB7 alone: one history, and whether its figures are stored. */
+function guardArgs({ history, figures }, kpis) {
+  if (history === undefined && figures === undefined) return {};
+  if (kpis.join() !== 'KTB7') throw new Error('--history and --figures go with --only KTB7');
+  const index = Number(history ?? 0);
+  if (!/^\d+$/.test(history ?? '0') || !Number.isSafeInteger(index)) {
+    throw new Error(`--history takes the number of a history; got "${history}"`);
+  }
+  if (!['stored', 'given'].includes(figures ?? 'stored')) {
+    throw new Error(`--figures takes stored or given; got "${figures}"`);
+  }
+  return {
+    ...(history === undefined ? {} : { history: index }),
+    ...(figures === undefined ? {} : { figures }),
+  };
 }
 
 /** Throws when a measurement did less than it must: a small number of errors would mean nothing. */
@@ -837,14 +902,6 @@ export function experimentsEnv(base = process.env) {
   return out;
 }
 
-/** Throws unless every database URL of `env` names the measurement's own database. */
-export function refuseOtherDatabases(env) {
-  const urls = Object.entries(env).filter(([name]) => name.includes('DATABASE_URL'));
-  const other = urls.find(([, url]) => new URL(url).pathname !== `/${DATABASE}`);
-  if (other) throw new Error(`${other[0]} does not name ${DATABASE}`);
-  if (urls.length === 0) throw new Error(`no database URL names ${DATABASE}`);
-}
-
 /** The KPI_LOG row of a reading. */
 export function logLine(date, step, id, entry, extra) {
   // A `|` or a new line would end the cell or the row.
@@ -873,9 +930,9 @@ let env = null;
  */
 const crew = { procs: new Set(), closed: false, apart: false };
 
-function start(args, stdio) {
+function start(args, stdio, more = {}) {
   if (crew.closed) throw new Error('the run is stopping');
-  const proc = spawn(process.execPath, args, { cwd: repoRoot, env, stdio });
+  const proc = spawn(process.execPath, args, { cwd: repoRoot, env: { ...env, ...more }, stdio });
   crew.procs.add(proc);
   proc.once('close', () => crew.procs.delete(proc));
   return proc;
@@ -901,13 +958,22 @@ class Child {
   killed = false;
   onCall = () => {};
   onAnswered = () => {};
+  /** KTB7: the kind has written what is in use; the answer to one of the acts of a call. */
+  onPut = () => {};
+  onTold = () => {};
   #asked = new Map();
   #no = 0;
 
-  /** `load`: a module loaded before the program. */
-  constructor({ load } = {}) {
-    const before = load ? ['--import', load] : [];
-    this.proc = start(['--import', 'tsx', ...before, CHILD_FILE], ['pipe', 'pipe', 'inherit']);
+  /**
+   * `load`: a module loaded before the program, `first`: those loaded before `loader`, which reads TypeScript (null:
+   * the program needs none). `file`: the program. `name`: that of its connections in the database.
+   */
+  constructor({ load, first = [], loader = 'tsx', file = CHILD_FILE, name } = {}) {
+    const all = [...first, loader, load].filter(Boolean);
+    const loaded = all.flatMap((one) => ['--import', one]);
+    this.name = name;
+    const more = name ? { PGAPPNAME: name } : {};
+    this.proc = start([...loaded, file], ['pipe', 'pipe', 'inherit'], more);
     // The answer of a call that was sent to a killed child is `null`, not a broken pipe.
     this.proc.stdin.on('error', () => {});
     this.ready = new Promise((resolve, reject) => {
@@ -939,7 +1005,9 @@ class Child {
     else if (word === 'ANSWERED') {
       this.answered = true;
       this.onAnswered();
-    } else if (word === 'ACK') {
+    } else if (word === 'PUT') this.onPut();
+    else if (word === 'TOLD') this.#told(rest);
+    else if (word === 'ACK') {
       this.acks.push({ unit: rest[0], version: rest[1], stage: Number(rest[2]) });
     } else if (word === 'NONE') this.none.push(rest[0]);
     else if (word === 'DONE' || word === 'FAIL') {
@@ -955,6 +1023,13 @@ class Child {
       if (word === 'DONE') asked?.resolve({ value });
       else asked?.reject(new Error(value));
     } else console.log(`  [${this.proc.pid}] ${line}`);
+  }
+
+  /** `TOLD <no> <i> <json>`; one that the kill cut off was not told. */
+  #told([, i, ...words]) {
+    const told = answerOf([i, ...words]);
+    if (told) this.onTold(told.no, told.value);
+    else if (!this.killed) this.#break(new Error('a child process said half a line: TOLD'));
   }
 
   /** Every open call fails: nobody knows whose answer was lost. */
@@ -1010,17 +1085,25 @@ async function killAfter(child, ms) {
 class Pool {
   #ready = [];
   #warm;
-  /** `warm`: a call every child gets first, before anyone waits for it. */
-  constructor(size, warm = null) {
+  #make;
+  #isStack;
+  /**
+   * `warm`: a call every child gets first, before anyone waits for it. `make`: starts one. `isStack`: the child that
+   * came back last goes first, so that the spare ones hold no connections; else each has its turn.
+   */
+  constructor(size, { warm = null, make = () => new Child(), isStack = false } = {}) {
     this.#warm = warm;
+    this.#make = make;
+    this.#isStack = isStack;
     for (let i = 0; i < size; i += 1) this.#more();
   }
   #more() {
-    const child = new Child();
+    const child = this.#make();
     if (this.#warm) child.ready = child.ready.then(() => child.get(this.#warm).then(() => child));
     // Asked at once, so that a child that dies unused does not end this process.
     child.ready.catch(() => {});
-    this.#ready.push(child);
+    if (this.#isStack) this.#ready.unshift(child);
+    else this.#ready.push(child);
   }
   /** `child` back for the next history, or another one in its place. */
   give(child) {
@@ -1028,7 +1111,11 @@ class Pool {
     else this.#ready.push(child);
   }
   take() {
-    return this.#ready.shift().ready;
+    return (this.#isStack ? this.#ready.pop() : this.#ready.shift()).ready;
+  }
+  /** Stops the children that wait here. */
+  async end() {
+    await Promise.all(this.#ready.splice(0).map((child) => child.kill()));
   }
 }
 
@@ -1632,6 +1719,28 @@ function writeHistory(id, index, history, what) {
   log(`${id}: history ${index}: ${what}: ${file}`);
 }
 
+/** The run that is on, for what a deadline cuts off: the faults of KTB7 that were not found yet. */
+const guard = { left: [] };
+
+async function measureKtb7({ seed, fault, history = null, figures }) {
+  const sql = postgres(env.MIGRATOR_PLATFORM_DATABASE_URL, {
+    max: 2 * AT_ONCE,
+    onnotice: () => {},
+    types: JSON_TYPES,
+  });
+  try {
+    return await measureGuard(
+      {
+        ...{ Child, Pool, killAfter, sql, log, root: repoRoot, progress: guard },
+        isClosed: () => crew.closed,
+      },
+      { seed, fault, history, figures, step: process.env.KTB_STEP || KPIS.KTB7.step },
+    );
+  } finally {
+    await sql.end({ timeout: 1 }).catch(() => {});
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // KTB2, part results.
 
@@ -1809,7 +1918,7 @@ async function measureResults({ seed, fault }) {
   });
   try {
     const keeper = await new Child().ready;
-    const pool = new Pool(2 * AT_ONCE + SPARE_CHILDREN, 'warm');
+    const pool = new Pool(2 * AT_ONCE + SPARE_CHILDREN, { warm: 'warm' });
     const usual = { slice: new Usual(), write: new Usual() };
     let next = 0;
     const slot = async () => {
@@ -1884,7 +1993,8 @@ export function saveReading(id, reading, { seed, units = null, step, root = repo
   const by = step || own;
   const { value, pass, detail } = reading;
   const { entry } = record(id, { value, pass, detail, target }, [], root);
-  if (run !== 'kept' && !apart) writeRecord(id, reading, { step: by, root });
+  // The acceptance list has no room for KTB1, KTB2 and KTB7.
+  if (!['kept', 'guard'].includes(run) && !apart) writeRecord(id, reading, { step: by, root });
   const date = new Date().toISOString().slice(0, 10);
   // One that runs apart names its seeds itself.
   const extra = `${apart ? '' : `seed ${seed}, `}${since()}`;
@@ -1903,7 +2013,8 @@ async function measureRun(run, ids, options) {
   crew.apart = ids.every((id) => rowOf(id).apart);
   const inTime = (work) => {
     if (crew.apart) return work;
-    const limit = deadlineOf(run, process.env.KTB_DEADLINE_S) * 1000;
+    const own = run === 'guard' && options.fault === 'all' ? 'guard-faults' : run;
+    const limit = deadlineOf(own, process.env.KTB_DEADLINE_S) * 1000;
     return withDeadline(work, limit - (performance.now() - from));
   };
   const readings = {};
@@ -1932,12 +2043,32 @@ async function main() {
     console.error(`kpi:experiments: ${error.message}`);
     process.exit(2);
   }
-  const { part, fault, units, histories, gate } = args;
+  if (args.closing !== undefined) {
+    try {
+      closeFinding(repoRoot, args.closing, args.why);
+    } catch (error) {
+      console.error(`kpi:experiments: ${error.message}`);
+      process.exit(1);
+    }
+    log(`the finding ${args.closing} is closed: ${args.why}`);
+    process.exit(0);
+  }
+  const { part, fault, units, histories, history, figures, gate } = args;
+  // Not at full size, or not by the figures of the KPI: said, never written.
+  const isTold = history !== undefined || figures === 'given';
   // A part without a reading of its own is the reading of its KPI.
   const kpis = args.kpis.map((id) => (PART_KPIS[`${id}-${part}`] ? `${id}-${part}` : id));
   const seed = process.env.KTB_SEED ? Number(process.env.KTB_SEED) : randomInt(2 ** 31);
   if (!Number.isSafeInteger(seed)) throw new Error('KTB_SEED must be a whole number');
   env = experimentsEnv();
+  if (kpis.includes('KTB7') && !fault && !isTold) {
+    const { same } = openFindings(repoRoot);
+    if (same.length > 0) {
+      const all = same.map(({ id, rule, why }) => `${id} (rule ${rule}: ${why})`).join(', ');
+      console.error(`kpi:experiments: KTB7: open findings of this code: ${all}`);
+      process.exit(1);
+    }
+  }
 
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
@@ -1955,20 +2086,24 @@ async function main() {
   for (const [run, ids] of Map.groupBy(kpis, (id) => rowOf(id).run)) {
     // Work of a run that broke may still be ending: nothing is measured beside it.
     if (failure) break;
-    const done = await measureRun(run, ids, { seed, part, fault, units, histories });
+    const done = await measureRun(run, ids, {
+      ...{ seed, part, fault, units, histories, history, figures },
+    });
     Object.assign(readings, done.readings);
     failure = done.failure;
     dropped = dropped && done.dropped;
   }
 
   if (fault) {
-    const { found, detail } = readings[kpis[0]] ?? { found: false, detail: 'measurement broke' };
+    const left = guard.left.length > 0 ? `; not found yet: ${guard.left.join(', ')}` : '';
+    const cut = `measurement broke: ${failure?.message}${left}`;
+    const { found, detail } = readings[kpis[0]] ?? { found: false, detail: cut };
     log(`fault ${fault}: ${found ? 'found' : 'NOT found'}; ${detail}`);
     process.exit(found && dropped ? 0 : 1);
   }
   // The first line of an error: a stack does not fit in a row.
   const readingOf = (id) => readings[id] ?? brokenReading(String(failure?.message).split('\n')[0]);
-  if (histories !== undefined) {
+  if (histories !== undefined || isTold) {
     const entries = kpis.map(readingOf);
     for (const { value, detail } of entries)
       log(`${value ?? 'no reading'}: ${detail}; not recorded`);

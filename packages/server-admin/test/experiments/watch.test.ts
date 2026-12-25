@@ -694,6 +694,35 @@ describe('two at once, and one that dies', () => {
     expect(said()).toEqual([]);
   });
 
+  it.each(['the return', 'a stop by staff'])(
+    '%s of another process between the row of the test and the one of its apply: the look is lost',
+    async (who) => {
+      const kind = await stand();
+      const one = await watched(kind);
+      const isReturn = who === 'the return';
+      if (isReturn) await touch(one, 'b', 'price_floor', true);
+      const read = await one.row();
+      if (isReturn) await tick(kind, { steps: [returnsStep] });
+      else {
+        const why = { outcome: 'stopped', code: 'by_staff' } as const;
+        await db.transaction((tx) => stopPlatformTest(tx, one.id, why, STAFF));
+      }
+      const before = await one.all();
+      expect(await watchPlatformTest(read, new Date())).toBe('stay');
+      expect(await one.all()).toEqual(before);
+      expect(before).toMatchObject({ test: { state: 'ended' }, inUse: 'old' });
+    },
+  );
+
+  it('a watched winner without its record is said, whoever looks', async () => {
+    const one = await watched(await stand());
+    await touch(one, 'b', 'price_floor', true);
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.experiment_applies where test_id = $1::uuid', [one.id]),
+    );
+    await expect(watchPlatformTest(await one.row(), new Date())).rejects.toThrow('no_apply');
+  });
+
   it.each([1, 2, 3, 4, 5])(
     'killed after transaction %i, the next tick does the rest',
     async (n) => {
