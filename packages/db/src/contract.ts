@@ -785,7 +785,7 @@ export interface PlatformApi {
    * only tests pass their own.
    */
   ads_hold_get(
-    platform: AdsPlatformKey,
+    platform: PaceVendorKey,
     account: string,
     platformAccount?: string,
   ): Promise<AdsHold>;
@@ -794,17 +794,17 @@ export interface PlatformApi {
    * with null, or below 1, for 60 seconds, doubled each time to 30 minutes. Never shortens a stop.
    */
   ads_hold_put(
-    platform: AdsPlatformKey,
+    platform: PaceVendorKey,
     account: string,
     retryAfterMs: number | null,
   ): Promise<void>;
   /** Resets the streak of the account; a stop that still runs keeps its time. */
-  ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
+  ads_hold_clear(platform: PaceVendorKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
    * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
    */
-  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(platform: PaceVendorKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
   /**
    * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
    * (`inbox`); null without a row. This and the next four are the client role's alone.
@@ -831,13 +831,19 @@ export interface PlatformApi {
   ads_manager_verified(platform: AdsPlatformKey): Promise<boolean>;
 }
 
-/** The advertising platforms the checks of migrations 4100 and 4101 know. */
+/** The advertising platforms, the closed list of `ads_managers` (migration 4101). */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+/**
+ * The vendors that pacing, stops and the staff alarm know: a key names an app of ours, and `meta` and
+ * `linkedin` are shared by advertising and posting. The tables take any word of this shape
+ * (migration 5801), so a new key needs a line here and one in the rule `ads_wrong_account`.
+ */
+export type PaceVendorKey = AdsPlatformKey | 'google_business' | 'tiktok_social' | 'youtube' | 'x';
 /** What `platform.ads_alarms` counts. */
 export type AdsAlarmCode = 'wrong_account';
 /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
 export interface AdsPaceTake {
-  platform: AdsPlatformKey;
+  platform: PaceVendorKey;
   /** At most 120 characters. */
   bucket: string;
   windowSeconds: number;

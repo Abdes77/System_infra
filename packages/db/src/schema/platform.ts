@@ -959,9 +959,12 @@ export const experimentIndex = platformSchema.table(
   ],
 );
 
+/** The platforms of `ads_managers`, a closed list (migration 4101). */
 const ADS_PLATFORM_KEYS = sql.raw(
   "('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')",
 );
+/** What a vendor key looks like in the four pacing tables (migration 5801); the code closes the list. */
+const VENDOR_KEY = sql.raw("'^[a-z][a-z0-9_]{0,39}$'");
 
 /**
  * Requests our whole app sent to an advertising platform, per bucket and window (track TADH,
@@ -979,7 +982,7 @@ export const adsPace = platformSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.bucket, t.windowStart] }),
-    check('ads_pace_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_vendor_check', sql`${t.platform} ~ ${VENDOR_KEY}`),
     check('ads_pace_bucket_check', sql`char_length(${t.bucket}) between 1 and 120`),
     check('ads_pace_used_check', sql`${t.used} >= 0`),
     // On the expression: the clean-up alone uses it, never a statement that names a row.
@@ -1000,7 +1003,7 @@ export const adsPaceTenants = platformSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.windowStart, t.tenantId] }),
-    check('ads_pace_tenants_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_pace_tenants_vendor_check', sql`${t.platform} ~ ${VENDOR_KEY}`),
     check('ads_pace_tenants_used_check', sql`${t.used} >= 0`),
     index('ads_pace_tenants_window_idx').on(sql`(${t.windowStart} at time zone 'UTC')`),
   ],
@@ -1023,7 +1026,7 @@ export const adsHolds = platformSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.platform, t.account] }),
-    check('ads_holds_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_holds_vendor_check', sql`${t.platform} ~ ${VENDOR_KEY}`),
     check('ads_holds_account_check', sql`char_length(${t.account}) between 1 and 100`),
     check('ads_holds_streak_check', sql`${t.streak} >= 0`),
   ],
@@ -1047,7 +1050,7 @@ export const adsAlarms = platformSchema.table(
   (t) => [
     primaryKey({ columns: [t.platform, t.tenantId, t.day, t.code] }),
     index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
-    check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
+    check('ads_alarms_vendor_check', sql`${t.platform} ~ ${VENDOR_KEY}`),
     check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],

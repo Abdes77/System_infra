@@ -1,29 +1,39 @@
 // Pacing, stops and the staff alarm of the advertising transport (TADHS06, autobuild/SPEC.md
 // Q41.407 and Q41.409): the four tables of platform migration 4100 and their five functions,
-// called as erp_client. A bucket gives at most its maximum however many ask at once; a tenant
+// called as erp_client, and the vendor keys migration 5801 lets in (TPO1S02, Q58.102). A bucket gives at most its maximum however many ask at once; a tenant
 // gets its share, all or nothing; a stop holds for every caller, doubles, and is never shortened;
 // an alarm is counted for a tenant that exists only.
 // Other files share the tables: every bucket, account and tenant here is this file's own. The one
 // case that needs the real platform-wide account `*` runs on `amazon`, on which nothing else sends.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   type AdsHold,
   type AdsPaceTake,
-  type AdsPlatformKey,
   type DbRole,
+  type PaceVendorKey,
   PlatformApiError,
   type SqlRunner,
 } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
+import { connect, defaultMigrationsDir } from '../src/migrate.ts';
 import { platformApi } from '../src/platform-api.ts';
 import { createTestTenant, newTenantId, withConn } from '../src/testing.ts';
+import {
+  createScratch,
+  dropScratch,
+  platformUrlFor,
+  SCRATCH_TIMEOUT_MS,
+} from './registry/scratch.ts';
 
 const CHECK = '23514';
 const DENIED = '42501';
 const RUN = newId().replaceAll('-', '').slice(-10);
 const TABLES = ['ads_alarms', 'ads_holds', 'ads_pace', 'ads_pace_tenants'];
 const NAMES = ['ads_alarm_note', 'ads_hold_clear', 'ads_hold_get', 'ads_hold_put', 'ads_pace_take'];
-const PLATFORMS: AdsPlatformKey[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'];
+const SIX: PaceVendorKey[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'];
+const POSTING: PaceVendorKey[] = ['google_business', 'tiktok_social', 'youtube', 'x'];
 const HOUR = 3_600_000;
 
 const pa = (role: DbRole = 'client') => platformApi(role);
@@ -169,20 +179,172 @@ describe('the advertising pacing tables and functions', () => {
     expect(row).toEqual({ key: keys[table], fks: 0, times: 2 });
   });
 
-  it('knows the six platforms and refuses another one', async () => {
+  it('takes the six platforms and the four keys of posting', async () => {
     const t = await createTestTenant();
-    for (const platform of PLATFORMS) {
-      expect(await take({ platform, bucket: own('known') }), platform).toBe(0);
-      await pa().ads_hold_put(platform, own('known'), 1000);
+    for (const platform of [...SIX, ...POSTING]) {
+      const [bucket, account] = [own('known'), own('known')];
+      expect(await take({ platform, bucket }), platform).toBe(0);
+      await pa().ads_hold_put(platform, account, 1000);
       await pa().ads_alarm_note(platform, t.tenantId, 'wrong_account');
+      expect(await usedOf(bucket), platform).toBe(1);
+      expect(
+        await sql('select platform from platform.ads_holds where account = $1', [account]),
+      ).toEqual([{ platform }]);
     }
-    const bad = 'pinterest' as AdsPlatformKey;
-    const [bucket, account] = [own('unknown'), own('unknown')];
-    expect(await failure(take({ platform: bad, bucket }))).toBe(CHECK);
-    expect(await failure(pa().ads_hold_put(bad, account, null))).toBe(CHECK);
-    expect(await failure(pa().ads_alarm_note(bad, t.tenantId, 'wrong_account'))).toBe(CHECK);
-    expect(await usedOf(bucket)).toBe(0);
-    expect(await sql('select 1 from platform.ads_holds where account = $1', [account])).toEqual([]);
+    const noted = await sql(
+      'select platform from platform.ads_alarms where tenant_id = $1::uuid order by 1',
+      [t.tenantId],
+    );
+    expect(noted.map((r) => r.platform).sort()).toEqual([...SIX, ...POSTING].sort());
+  });
+
+  // A well-formed key of nobody passes here since migration 5801: the closed list is the table of
+  // rates in `takeSlot` (packages/server/test/connectors/send/vendors.test.ts, `pinterest`).
+  it.each(['', '*', 'Meta', 'a-b', 'a'.repeat(41), '1a', '_a', 'meta\n', ' meta', 'é'])(
+    'refuses %j, which is no key, and writes nothing',
+    async (key) => {
+      const t = await createTestTenant();
+      const bad = key as PaceVendorKey;
+      const [bucket, account] = [own('unknown'), own('unknown')];
+      expect(await failure(take({ platform: bad, bucket }))).toBe(CHECK);
+      expect(
+        await failure(take({ platform: bad, bucket, tenant: { id: t.tenantId, max: 1 } })),
+      ).toBe(CHECK);
+      expect(await failure(pa().ads_hold_put(bad, account, null))).toBe(CHECK);
+      expect(await failure(pa().ads_alarm_note(bad, t.tenantId, 'wrong_account'))).toBe(CHECK);
+      expect([await usedOf(bucket), await usedBy(t.tenantId)]).toEqual([0, 0]);
+      const left = await sql(
+        `select 1 from platform.ads_holds where account = $1
+          union all select 1 from platform.ads_alarms where tenant_id = $2::uuid`,
+        [account, t.tenantId],
+      );
+      expect(left).toEqual([]);
+    },
+  );
+});
+
+describe('migration 5801 on the tables of 4100', () => {
+  const file = (name: string) => readFileSync(join(defaultMigrationsDir, 'platform', name), 'utf8');
+  const TENANT = newTenantId();
+  type Conn = ReturnType<typeof connect>;
+  let database = '';
+  let runner: Conn;
+  let deletion: Conn;
+  let watcher: Conn;
+
+  beforeAll(async () => {
+    database = await createScratch('erp_ts6a_vendor_');
+    const url = platformUrlFor('migrator', database).toString();
+    [runner, deletion, watcher] = [connect(url), connect(url), connect(url)];
+  }, SCRATCH_TIMEOUT_MS);
+  afterAll(async () => {
+    await Promise.all([runner, deletion, watcher].map((c) => c?.end({ timeout: 5 })));
+    dropScratch(database);
+  }, SCRATCH_TIMEOUT_MS);
+
+  /** The tables and functions as 4100 leaves them, by its own file. */
+  beforeEach(async () => {
+    const functions = NAMES.map((name) => `drop function platform_api.${name};`).join(' ');
+    const tables = TABLES.map((name) => `platform.${name}`).join(', ');
+    await runner.begin(async (tx) => {
+      await tx.unsafe(`${functions} drop table ${tables};`).simple();
+      await tx.unsafe(file('4100_ads_pace.sql')).simple();
+    });
+  });
+
+  /** As the migrator runs a file: one transaction, with its limit for a lock. */
+  const run5801 = () =>
+    runner.begin(async (tx) => {
+      await tx.unsafe('set local lock_timeout = 5000');
+      await tx.unsafe(file('5801_vendor_keys.sql')).simple();
+    });
+  /** The checks of the four tables that name a platform or a code, and whether they are validated. */
+  const checks = async () =>
+    (
+      await watcher.unsafe(
+        `select conname::text as name, convalidated as valid, pg_get_constraintdef(oid) as def
+           from pg_constraint
+          where contype = 'c' and conrelid = any ($1::text[]::regclass[])
+            and pg_get_constraintdef(oid) ~ '(platform|code)' order by conname::text collate "C"`,
+        [`{${TABLES.map((name) => `platform.${name}`).join(',')}}`],
+      )
+    ).map((row) => ({ ...row }));
+  const fill = () => {
+    const keys = `unnest(array['${SIX.join("','")}']) p`;
+    return runner
+      .unsafe(`
+      insert into platform.ads_alarms (platform, tenant_id, day, code)
+        select p, '${TENANT}', current_date, 'wrong_account' from ${keys};
+      insert into platform.ads_pace (platform, bucket, window_start)
+        select p, 'app', now() from ${keys};
+      insert into platform.ads_pace_tenants (platform, window_start, tenant_id)
+        select p, now(), '${TENANT}' from ${keys};
+      insert into platform.ads_holds (platform, account, until, safety_until)
+        select p, '*', now(), now() from ${keys};`)
+      .simple();
+  };
+  /** The rows of each table, in the order of `TABLES`. */
+  const rows = async () => {
+    const all: unknown[][] = [];
+    for (const name of TABLES) {
+      const found = await watcher.unsafe(`select x::text as r from platform.${name} x order by 1`);
+      all.push(found.map((row) => row.r));
+    }
+    return all;
+  };
+  const shape = "CHECK ((platform ~ '^[a-z][a-z0-9_]{0,39}$'::text))";
+  const after = [
+    { name: 'ads_alarms_code_check', valid: true, def: "CHECK ((code = 'wrong_account'::text))" },
+    { name: 'ads_alarms_vendor_check', valid: true, def: shape },
+    { name: 'ads_holds_vendor_check', valid: true, def: shape },
+    { name: 'ads_pace_tenants_vendor_check', valid: true, def: shape },
+    { name: 'ads_pace_vendor_check', valid: true, def: shape },
+  ];
+
+  it.each(['empty', 'with rows of 4100'])('runs twice, %s', async (state) => {
+    expect((await checks()).map((c) => c.name)).toEqual([
+      'ads_alarms_code_check',
+      'ads_alarms_platform_check',
+      'ads_holds_platform_check',
+      'ads_pace_platform_check',
+      'ads_pace_tenants_platform_check',
+    ]);
+    if (state !== 'empty') await fill();
+    const before = await rows();
+    expect(before.map((r) => r.length)).toEqual(TABLES.map(() => (state === 'empty' ? 0 : 6)));
+    for (let time = 0; time < 2; time++) {
+      await run5801();
+      expect(await checks()).toEqual(after);
+      expect(await rows()).toEqual(before);
+    }
+  });
+
+  it('waits for a deletion of a tenant that holds its alarms, and both finish', async () => {
+    await fill();
+    const [me] = await runner.unsafe('select pg_backend_pid() as pid');
+    let ran: Promise<unknown> = Promise.resolve();
+    // The two statements of `deleteTenant` (packages/server-admin/src/lifecycle/delete.ts).
+    await deletion.begin(async (tx) => {
+      await tx.unsafe('delete from platform.ads_alarms where tenant_id = $1::uuid', [TENANT]);
+      ran = run5801().then(
+        () => 'done',
+        (e: { code?: string }) => e.code,
+      );
+      const waitsFor = async () => {
+        const locks = await watcher.unsafe(
+          `select relation::regclass::text as t from pg_locks
+            where pid = $1 and not granted and locktype = 'relation'`,
+          [me?.pid],
+        );
+        return locks.map((row) => row.t);
+      };
+      await expect.poll(waitsFor, { timeout: 4000, interval: 20 }).toEqual(['platform.ads_alarms']);
+      await tx.unsafe('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [TENANT]);
+    });
+    expect(await ran).toBe('done');
+    expect(await checks()).toEqual(after);
+    // TABLES: alarms, holds, pace, pace_tenants.
+    expect((await rows()).map((r) => r.length)).toEqual([0, 6, 6, 0]);
   });
 });
 

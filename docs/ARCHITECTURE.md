@@ -11212,6 +11212,8 @@ For track TADO (the staff screen "Manager accounts"): it calls `advertisingManag
 
 The client role holds no privilege on these tables and reaches them only through the functions. The platform check lists of 4100 and 4101 are closed (`docs/DECISIONS.md`, order 82).
 
+Since migration `5801_vendor_keys.sql` (TPO1S02) the four tables of 4100 take any key of the shape `^[a-z][a-z0-9_]{0,39}$`; 4101 stays closed. A key names an app of ours: `meta` and `linkedin` are shared with posting, `google_business`, `tiktok_social`, `youtube` and `x` are their own. The closed list is `VENDOR_RATE` in `packages/server/src/connectors/send/pacing.ts` (with `google_business`, 4 a second): `takeSlot` throws for any other key before it asks the database. A new key needs its rate there, its name in `PaceVendorKey` (`packages/db/src/contract.ts`) and in the rule `ads_wrong_account`.
+
 ### Pacing and stops
 
 Windows of one second, over all processes. A fifth of a platform's rate, rounded down and at least 1, is the most one tenant takes, and the same fifth is kept back for pauses (`priority: 'safety'`), which skips the tenant's share only:

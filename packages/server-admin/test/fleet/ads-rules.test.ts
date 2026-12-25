@@ -1,11 +1,11 @@
-// The staff alarm `ads_wrong_account` (autobuild/SPEC.md Q41.409, step TADHS13): what its rule
+// The staff alarm `ads_wrong_account` (autobuild/SPEC.md Q41.409, TADHS13 and TPO1S02): what its rule
 // opens and resolves from `platform.ads_alarms`. Everything is the file's own: two tenants, every
 // evaluation restricted to them, days of a year no other file uses, its own alert address.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ADS_WRONG_ACCOUNT_RULE } from '../../src/fleet/ads-rules.ts';
 import { FLEET_RULES } from '../../src/fleet/alert-rules.ts';
 import { evaluateRules } from '../../src/fleet/alerts.ts';
@@ -95,6 +95,76 @@ describe('ads_wrong_account', () => {
     await platformApi().ads_alarm_note('linkedin', two, 'wrong_account');
     await platformApi().ads_alarm_note('linkedin', two, 'wrong_account');
     expect(await conditions(new Date())).toEqual([condition(two, 'linkedin', 2)]);
+  });
+
+  it('a posting channel and advertising each get their alert, beside a key the rule does not know', async () => {
+    const now = new Date();
+    const run = () =>
+      evaluateRules({
+        rules: [ADS_WRONG_ACCOUNT_RULE],
+        now,
+        tenantIds: [one, two],
+        deps: { env: {} },
+      });
+    const open = async () =>
+      (
+        await sql(
+          `select key from platform.alerts
+            where rule = 'ads_wrong_account' and resolved_at is null
+              and subject_id = any($1::text[])`,
+          [[one, two]],
+        )
+      )
+        .map((row) => row.key)
+        .sort();
+    const both = [`ads_wrong_account:${one}:meta`, `ads_wrong_account:${two}:google_business`];
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const unknownLines = () =>
+      log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('ads_wrong_account'));
+    try {
+      await platformApi().ads_alarm_note('meta', one, 'wrong_account');
+      await platformApi().ads_alarm_note('google_business', two, 'wrong_account');
+      expect(await run()).toMatchObject({ opened: 2, updated: 0, resolved: 0 });
+      expect(await open()).toEqual(both);
+      expect(unknownLines()).toEqual([]);
+
+      // Two rows of a key of nobody, which the table takes: one line, and it names no tenant.
+      for (const id of [one, two])
+        await platformApi().ads_alarm_note('nobodys_key' as 'x', id, 'wrong_account');
+      await sql('delete from platform.alerts where key = any($1::text[])', [both]);
+      expect(await run()).toMatchObject({ opened: 2, updated: 0, resolved: 0 });
+      expect(await open()).toEqual(both);
+      expect(unknownLines()).toEqual([
+        'fleet: alert.unknown_platform rule ads_wrong_account: nobodys_key',
+      ]);
+    } finally {
+      log.mockRestore();
+      await sql('delete from platform.alerts where key = any($1::text[])', [both]);
+    }
+  });
+
+  it('has a condition for every key it declares', async () => {
+    const keys = ADS_WRONG_ACCOUNT_RULE.params.platform as readonly string[];
+    for (const key of keys) await plant(one, TODAY, 1, key);
+    const found = await conditions();
+    expect(found.map((c) => c.params.platform).sort()).toEqual([...keys].sort());
+  });
+
+  it('its text sends staff to the row of the channel and to the log lines of posting', () => {
+    const { title, body } = alertText('ads_wrong_account', {
+      tenantId: two,
+      platform: 'google_business',
+      count: 3,
+    });
+    expect(title).not.toContain('advertising');
+    for (const part of [
+      two,
+      'google_business',
+      '3 requests',
+      'the row of the channel in post_channels',
+      'posts.wrong_account',
+    ])
+      expect(body).toContain(part);
   });
 
   it('opens one alert with its mail and text, and resolves it when the count is old', async () => {

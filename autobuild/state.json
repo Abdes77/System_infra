@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "016RdqYifDTcz8omrf4YQ44H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO1S02",
+    "phase": "build",
+    "attempt": 1,
+    "base": "3a036198ae19fb88b497c4bbb88f926e8d35b47e",
+    "issued": true,
+    "issued_at": "2026-12-25T04:21:19Z"
+  },
   "steps": {
     "TPO1S01": {
       "status": "done",
@@ -16,7 +23,7 @@
     },
     "TPO1S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO1S03": {
       "status": "todo",
@@ -125,6 +132,26 @@
     "TPO1S21": {
       "status": "todo",
       "attempts": 0
+    },
+    "TPO1S07d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S07e": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S06c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S08c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TPO1S09d": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -164,6 +191,5 @@
     "TPO1S21"
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
-  "runner_started_at": "2026-12-24T23:58:13Z",
-  "reason": "replan"
+  "runner_started_at": "2026-12-24T23:58:13Z"
 }

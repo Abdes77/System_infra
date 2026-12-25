@@ -19,7 +19,8 @@ import { type PlatformApi, platformApi } from '@erp/db';
 
 /**
  * The vendors, each with the requests a second of our whole app there. A closed table: a vendor is
- * an app of ours, and all senders of that app share its rate, its stops and its seal.
+ * an app of ours, and all senders of that app share its rate, its stops and its seal. The database
+ * takes any well-formed key (migration 5801), so this table is what refuses a misspelled one.
  */
 export const VENDOR_RATE = Object.freeze({
   tiktok: 8,
@@ -27,6 +28,8 @@ export const VENDOR_RATE = Object.freeze({
   microsoft: 5,
   linkedin: 5,
   meta: 20,
+  // Posting to a Google Business Profile: 300 a minute, an app of its own beside `google`.
+  google_business: 4,
 });
 export type Vendor = keyof typeof VENDOR_RATE;
 
