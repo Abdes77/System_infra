@@ -310,7 +310,7 @@
     "TUI05S29",
     "TUI05S28"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01X1h5wfkEtJi7ojnrf2g9XM",
   "runner_started_at": "2026-12-23T21:04:05Z",
   "reason": "merge of main",
   "taken_over_at": "2026-12-25T09:35:47Z"
