@@ -34,6 +34,7 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
   (1) the mapping screen shows such columns as waiting for the person, one plain sentence each on why, catalog text in both locales (owed screen; this track builds none; the source is `issues`, code `column_not_used`);
   (2) a test shows that the start of an import with such a column asks or names it in what the person confirms (owed by TIMPS, whose are preview and load; here a test that `plan.get` and `plan.save` name it in `issues` in both cases).
   Both go into the open list of the pull request.
-- S10c: verify 3,480 s (97,577 passed). Attempt 1 failed on the form of three report labels only. Repaired: `reportError` got the database's error of a failed `files.start` or `plan.save` whole, with file names and cells of the plan;
-  every procedure outside `intake.*` still reports such an error whole (tell the chain session: a finding outside this track).
+- S10c: verify 3,480 s (97,577 passed). Attempt 1 failed on the form of three report labels only. Repaired as a precaution: the error object of a failed `files.start` or `plan.save` was handed
+  to `reportError` whole. **No leak was seen**: the test looks at the argument, with an error the test itself made; the default reporter sends only name, message (`messageText`) and frames. What stays possible outside `intake.*` is a
+  PostgreSQL message that quotes a value; no statement of the product was shown to do so (told the chain session, 25 December, 02:25 UTC). Word it so in BUILD_REPORT.
 - Deploy: the two limits and the 1 GB of memory concern the client API's cron too, for it runs the collect job while no worker is alive (review of S10c).
