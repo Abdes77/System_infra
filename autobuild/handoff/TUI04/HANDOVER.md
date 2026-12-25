@@ -1,4 +1,4 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 12:28 UTC (chain E)
+# Hand-over of track TUI04, renewed 25 December 2026, 14:00 UTC (chain E)
 
 **The chain session of chain E is `session_01LiNex3EWvEKm6pVDSwp3dq`** (board line 888); reports go there.
 
@@ -12,11 +12,12 @@ Whoever takes over needs only this branch and this file. The board's order 808 g
 
 ## Where the track is
 
-- **Closed and reviewed (11 of 28):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e, S01f.
+- **Closed and reviewed (12 of 28):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d, S03b, S01e, S01f, S05.
 - **S01e's review** (did not see the work): no fault in the product; it added tests for three behaviours nothing tested. Full verify exit 0 in 2,861 s.
 - **S01f** (finding TUI04S01e-R1, permissions, low, given to this track by the chain session): the notice of S01e also covers API keys and outgoing webhooks. Its review ran on Opus at high (orders 871 and 872; 27 planted faults, all red, no fault in the code); **the reading on the stronger model is owed, `autobuild/FABLE_OWED.md`, after the reset.** Two points of the review (permissions, low): TUI04S01f-R1 accepted for a notice, not built; TUI04S01f-R2 goes to the keeper. The chain session has the steps.
-- **Under way: S05** (the step tree): built, gate passed (full verify exit 0 in 3,468 s, 114,867 passed); its review (Opus, high) began 12:28 UTC on 25 December. Interrupted: look at the working tree for planted faults first, then run the review again from `ab.mjs next`.
-- **After it:** S06, S07, S08 (step forms). No pull request exists.
+- **S05** (the step tree): its review repaired seven problems; full verify after them exit 0 in 3,827 s. Left for S10: a refused tree change shows its alert twice, above the page and in the tree.
+- **Under way: S06** (step forms: condition, create, change, wait), begun 14:00 UTC on 25 December. How far: `ab.mjs status`, `git log`.
+- **After it:** S07, S08 (step forms), S09a. No pull request exists.
 - **Main `0f415bde3` is merged** (25 December, 09:12 UTC, `fea51e838`): conflicts only in shared lists and documents, both sides kept; typecheck, lint and check exit 0 on it. Order 705 asked nothing here: this track has no list sorted by a time.
 
 ## Verified, and on what
