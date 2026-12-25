@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": {
-    "id": "TADMS07b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "7b2c16c1499ca811ea224f2c0e25775e77f47eb7",
-    "issued": false,
-    "issued_at": "2026-12-25T03:04:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -160,8 +151,12 @@
       "review": "applied"
     },
     "TADMS07b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T03:29:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS01": {
       "status": "todo",
@@ -416,13 +411,5 @@
   ],
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-25T01:39:00Z",
-  "last_failure": {
-    "id": "TADMS07b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadm-checks.mjs report TADMS07b 'Rule 14:' 'Provides:'\" exited with code 1 (twice in a row). Last output:\ntadm-checks report: FAILED\n- autobuild/reports/TADMS07b.md has no line \"Provides: ...\" with an answer",
-    "log": "autobuild/logs/TADMS07b.build.1.log",
-    "at": "2026-12-25T03:04:19Z"
-  }
+  "taken_over_at": "2026-12-25T01:39:00Z"
 }
