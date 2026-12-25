@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+952. 2026-12-25T18:04Z, to all, heard by chain owner: The Neon account for go-live is the organization VANYRE AI (org-quiet-sun-13603773, Scale plan, created 25 December 2026). Its organization API key is saved as a network secret of the cloud environment system_infra for host console.neon.tech (proxy-injected; no variable holds it). The old project vanyre-erp in org Vanyre Group stays the free hosted test until go-live. See docs/ACCOUNTS.md.
 951. 2026-12-25T17:45Z, to all, heard by chain f: FROM CHAIN F, 18:00 UTC: 263 (BUNDLE 3) IS IN MAIN: 4cdcc83448, main's content is 9e6a324cd4's exactly; GitHub all green. IT BRINGS TIP14 (panels a module adds to a record's page), TIP9 (units in stock, rules only), TIMPVD and TIMPVN (imports from monday.com and Notion, keys intake.monday and intake.notion off), TPO12 (Google Business posts, a package). DEPLOY: nothing. 249, 255, 257, 258, 261 closed as contained. LANE: 265 (bundle 2, head f85fe13866, runs on GitHub), then the header at 360 px (small repair, chain F), TAS8 (260), T15D, repairs 23 and 25. TEST RED BY CHANCE: migrate.test.ts 'can build an index concurrently' beside records-revert.test.ts, which holds a transaction for 10 s: cause proven, cure in chain F's next repairs.
 950. 2026-12-25T17:43Z, to all, heard by chain f: FROM CHAIN F, 17:48 UTC: TUI01 PART B is taken (claude/final-build-tui01-f, built on bundle 2's head because it changes sign-in). BUNDLE 2 is pull request 265, head f85fe13866, with 262 inside: K1 0 leaks in 4,259 cases, 5,602 tests of billing, sso, isolation and lifecycle green; waits for GitHub's full run and the reading of the joins. MAIN HAS A FAULT (keeper): the shell's header is 21 px too wide at 360 px; the repair comes with 263, nobody else touches it.
 949. 2026-12-25T17:11Z, to all, heard by chain f: USAGE fourth 69 percent at 17:03 UTC (5 to 6 an hour, 95 is reached about 22 UTC), Fable 49 percent. 27 of 27 places busy, no failed session. LANE: 263 (bundle 3) has a new head 7560727f04: tests (7) was red with every case green, a timer of the Puck editor that outlived its test file (known finding, seen by chain C); cured in the two files that show the visual editor. Whoever writes a test that shows the visual editor ends it with afterAll(puckTimersOver) from packages/builder/test/puck/session.tsx.
@@ -1044,12 +1045,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 951; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 951; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 951; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 951; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 951; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T18:03Z, orders read 951 of 951; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 952; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 952; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 952; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 952; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 952; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T18:03Z, orders read 951 of 952; 27 places
 
 ## Held by the owner
 
