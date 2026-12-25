@@ -20,6 +20,7 @@ import type { Json, JsonObject } from '@erp/config';
 import { type Change, commitChange, platformApi } from '@erp/db';
 import { enqueueJob, type JobContext, type JobResult } from '@erp/jobs';
 import { callConnector } from '../../connectors/index.ts';
+import { withoutText } from './copies.ts';
 import {
   ANOTHER_SIGN_IN,
   addPage,
@@ -66,13 +67,6 @@ class RowMoved extends Error {}
 const sameRow = (a: StoredProfile, b: StoredProfile): boolean =>
   a.version === b.version && a.createdAt === b.createdAt;
 
-/** An error of PostgreSQL can quote the row: only its code goes on. */
-function withoutText(error: unknown): unknown {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code !== 'string' || !/^[0-9A-Z]{5}$/.test(code)) return error;
-  return Object.assign(new Error(`${BUSINESS_PROFILE_JOB}: a write failed (${code})`), { code });
-}
-
 /** Writes an outcome in one transaction; `RowMoved` when the row is no longer as it was read. */
 async function write(run: Run, outcome: Outcome): Promise<void> {
   const { ctx, row } = run;
@@ -102,7 +96,7 @@ async function write(run: Run, outcome: Outcome): Promise<void> {
   try {
     await (outcome.again === undefined ? ctx.commit(change) : commitChange(ctx.db, change));
   } catch (error) {
-    throw withoutText(error);
+    throw withoutText(error, BUSINESS_PROFILE_JOB);
   }
   if (set !== null) run.row = { ...row, version: row.version + 1 };
 }

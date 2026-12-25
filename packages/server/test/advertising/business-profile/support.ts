@@ -2,6 +2,7 @@
 // (`cases/cases.ts`) as the code has them, a tenant with a row, and what a run left behind.
 import { getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { expect } from 'vitest';
 import type { BusinessProfileFacts } from '../../../src/advertising/business-profile/facts.ts';
@@ -197,6 +198,70 @@ export async function written(
   );
   return rows.map((row) => ({ ...row, at: row.at.toISOString() }));
 }
+
+// --- Accounts that do not pay ---
+
+/** Days since the payment is overdue, or since a trial without a card has ended. */
+export type Unpaid = { overdue: number } | { trialEnded: number };
+
+/** Sets what the billing knows of the tenant and answers the state it computes from that. */
+export async function setUnpaid(tenantId: string, unpaid: Unpaid): Promise<string> {
+  const [column, days] =
+    'overdue' in unpaid ? ['past_due_since', unpaid.overdue] : ['trial_ends_at', unpaid.trialEnded];
+  return withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.tenant_billing (tenant_id, ${column})
+       values ($1::uuid, now() - make_interval(days => $2::int))
+       on conflict (tenant_id) do update set ${column} = excluded.${column}`,
+      [tenantId, days],
+    );
+    const [row] = await c.query('select state from platform_api.billing_state($1::uuid)', [
+      tenantId,
+    ]);
+    return String(row?.state);
+  });
+}
+
+/**
+ * Closes the tenant as the billing closes a trial that ended unpaid: `billing_advance`, which walks
+ * over the tenants of every test file. The rows of the others are held meanwhile, and it passes held
+ * rows over; what it does is kept only when it did it to this tenant alone.
+ */
+export async function closeByBilling(tenantId: string): Promise<void> {
+  const state = await setUnpaid(tenantId, { trialEnded: 40 });
+  if (state !== 'closed') throw new Error(`the trial counts as ${state}, not as closed`);
+  for (let left = 20; left > 0; left -= 1) {
+    const closed = await withConn('migrator', 'platform', async (others) => {
+      await others.query('begin');
+      try {
+        await others.query(
+          `select 1 from platform.tenant_billing where tenant_id <> $1::uuid
+            order by tenant_id for update skip locked`,
+          [tenantId],
+        );
+        return await withConn('migrator', 'platform', async (c) => {
+          await c.query('begin');
+          const rows = await c.query('select * from platform_api.billing_advance(1)');
+          const alone = rows.length === 1 && rows[0]?.tenant_id === tenantId;
+          await c.query(alone ? 'commit' : 'rollback');
+          return alone;
+        });
+      } finally {
+        await others.query('rollback');
+      }
+    });
+    if (closed) return;
+  }
+  throw new Error('billing_advance did not come to the tenant');
+}
+
+export const statusOf = async (tenantId: string): Promise<string> =>
+  withConn('migrator', 'platform', async (c) => {
+    const [row] = await c.query('select status from platform.tenants where id = $1::uuid', [
+      tenantId,
+    ]);
+    return String(row?.status);
+  });
 
 /** The context of a run; `payload` is that of the event that queued it, the schedule has none. */
 export function contextOf(

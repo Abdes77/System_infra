@@ -52,8 +52,17 @@ interface Tenant {
   ids: string[];
 }
 
-/** The derived index tables and the copy bookkeeping of the split: the archive leaves them out. */
-const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'records_copy_dirty'];
+/**
+ * The derived index tables, the copy bookkeeping of the split and the copy of the Google Business
+ * Profile (Q41.2304: an export would keep it for longer than 28 days): the archive leaves them out.
+ */
+const DERIVED = [
+  'record_index',
+  'record_index_v2',
+  'record_index_fields',
+  'records_copy_dirty',
+  'ads_business_profiles',
+];
 /**
  * The record table a tenant's layout does not use (design part-02 2.15): the archive leaves it
  * out too, so a split tenant's archive never holds the stale rows of the old table.

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./advertising/business-profile": "./src/advertising/business-profile/index.ts",
     "./auth": "./src/auth/index.ts",
     "./testing": "./src/testing.ts",
     "./adapters": "./src/adapters/index.ts",

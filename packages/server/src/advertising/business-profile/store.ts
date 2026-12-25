@@ -2,6 +2,7 @@
 // `refresh` alone does, so a run that goes on after a removal or the closing of a tenant brings
 // nothing back.
 import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import { tooOldAt } from './copies.ts';
 import type { ProfileChange, ProfileRow } from './states.ts';
 
 /** The row, and when somebody last signed in to its connection (null: nobody is signed in). */
@@ -28,6 +29,24 @@ export async function readProfile(db: TenantDb): Promise<StoredProfile | null> {
     ),
   );
   return row ?? null;
+}
+
+/**
+ * The row for whoever shows or uses it. The facts are there only in `ready`, and facts and candidates
+ * only while they are younger than 28 days and not older than the sign-in (C5), whether or not a job
+ * has run since. The state is the stored one: `ready` without facts means that there are none.
+ */
+export async function readFresh(db: TenantDb, now: Date): Promise<StoredProfile | null> {
+  const row = await readProfile(db);
+  if (row === null) return null;
+  const { connectedAt } = row;
+  const fresh = (at: Date | null): boolean =>
+    at !== null && at > tooOldAt(now) && (connectedAt === null || at >= connectedAt);
+  return {
+    ...row,
+    facts: row.state === 'ready' && fresh(row.readAt) ? row.facts : null,
+    candidates: fresh(row.listedAt) ? row.candidates : null,
+  };
 }
 
 const COLUMNS: Record<keyof ProfileChange, string> = {

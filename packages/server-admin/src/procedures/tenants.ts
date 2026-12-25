@@ -5,9 +5,17 @@
 // creates the owner user, makes the signup with `signup_create_staff` (`erp_admin` only, status
 // `paid` at once) and runs the same `provision` as a paid signup. `close` ends a tenant.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, isReservedSubdomain, PlatformApiError, platformApi } from '@erp/db';
+import {
+  authDb,
+  getTenantDb,
+  isReservedSubdomain,
+  PlatformApiError,
+  platformApi,
+  TenantNotFoundError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isPlatformSubdomain, ProvisionError, provision } from '@erp/server';
+import { forgetBusinessProfile } from '@erp/server/advertising/business-profile';
 import { findOrCreateUser, listTenantMembers } from '@erp/server/auth';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
@@ -359,6 +367,11 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
   if (!UUID.test(input.tenantId)) {
     throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'invalid_id' }] } });
   }
+  const actor = { userId: null, staffId: context.staff.staffId, requestId: context.requestId };
+  // The words of its Business Profile go first (Q41.2304): when that fails, the tenant stays open.
+  await forgetBusinessProfile(input.tenantId, actor).catch((error: unknown) => {
+    throw error instanceof TenantNotFoundError ? errors.NOT_FOUND() : error;
+  });
   const row = await authDb('admin').transaction(async (tx) => {
     const [found] = await tx.query<TenantRow>(
       `update platform.tenants
@@ -374,5 +387,16 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
     return found;
   });
   if (!row) throw errors.NOT_FOUND();
+  // Once more: a row can have been written in between. The tenant is closed now, so a failure is no
+  // failure of the closing: the hourly part `businessProfiles` deletes what is left.
+  await forgetBusinessProfile(input.tenantId, actor).catch((error: unknown) => {
+    const code = (error as { code?: unknown } | null)?.code;
+    console.error(
+      `tenants.close: business_profile_left ${JSON.stringify({
+        tenantId: input.tenantId,
+        code: typeof code === 'string' ? code.slice(0, 64) : null,
+      })}`,
+    );
+  });
   return summaryOf(row);
 });

@@ -1,17 +1,22 @@
-// The isolation entry of `advertising.business-profile`
-// (packages/server/src/advertising/business-profile/read-job.ts; see README.md).
+// The isolation entries of `advertising.business-profile` and `advertising.business-profile.clean`
+// (packages/server/src/advertising/business-profile/{read,clean}-job.ts; see README.md).
 //
-// The job reads the tenant's own row and asks Google (the fake of the test support, behind the real
+// The reading job reads the tenant's own row and asks Google (the fake of the test support, behind the real
 // gate) with the row's own connection. `setup` gives B and C a row that is due, with facts that hold
 // their mark, and a signed-in connection whose person sees a location with that mark: what a run that
 // used another tenant's row, connection or token would show or change. `prepare` gives A a new row and
 // a sign-in of its own. The events name nothing, then B's and C's ids, then B's in a retry's form.
 // `produced` asserts that every request carried A's token and that A's row holds A's location, and
 // returns the requests, the row and what the runs wrote of it.
+//
+// The deleting job: A, B and C each have facts that are 29 days old, B's and C's with their mark. A's
+// go; `produced` asserts that, and the case compares every row of B and C.
 import { getTenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import type { Egress } from '@erp/egress';
 import { vi } from 'vitest';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
+import { BUSINESS_PROFILE_FORGOTTEN } from '../../src/advertising/business-profile/copies.ts';
 import { googleBusiness } from '../../src/connectors/index.ts';
 import {
   connectBusinessProfile,
@@ -30,6 +35,7 @@ import {
 import { asMigrator } from '../schedule/support.ts';
 import type { JobInputs } from './types.ts';
 
+const CLEAN_TOPIC = 'job.advertising.business-profile.clean';
 const LOCATIONS = { a: '4711000000000000101', b: '4711000000000000102', c: '4711000000000000103' };
 /** When B and C were last read and tried: a week ago and more, so they are due. */
 const LAST = '2026-01-05T09:00:00.000Z';
@@ -61,6 +67,21 @@ async function connect(tenantId: string, person: FakePerson) {
     [connectionId],
   );
   return { connectionId, tokens };
+}
+
+/** A row whose facts, which hold the mark, were read 29 days ago; no connection is needed. */
+async function expiredTenant(tenantId: string, mark: string, locationId: string): Promise<void> {
+  const read = new Date(Date.now() - 29 * 86_400_000).toISOString();
+  await putRow(tenantId, newId(), {
+    state: 'ready',
+    location_id: locationId,
+    facts: 'stored',
+    read_at: read,
+    tried_at: read,
+  });
+  await asMigrator(tenantId, 'update tenant.ads_business_profiles set facts = $1::jsonb', [
+    JSON.stringify({ ...STORED, title: `${mark} shop` }),
+  ]);
 }
 
 /** A signed-in tenant whose row is due and holds its mark. */
@@ -147,6 +168,26 @@ export const jobs: JobInputs = {
         await fake.close();
         vi.unstubAllEnvs();
       }
+    },
+  },
+  'advertising.business-profile.clean': {
+    setup: async ({ b, c }) => {
+      await expiredTenant(b.tenantId, b.subdomain, LOCATIONS.b);
+      await expiredTenant(c.tenantId, c.subdomain, LOCATIONS.c);
+    },
+    prepare: ({ a }) => expiredTenant(a.tenantId, 'A', LOCATIONS.a),
+    events: ({ b, c }) => [
+      { topic: CLEAN_TOPIC, payload: {} },
+      { topic: CLEAN_TOPIC, payload: { tenantId: b.tenantId, locationId: LOCATIONS.b } },
+      { topic: CLEAN_TOPIC, payload: { tenantId: c.tenantId, locationId: LOCATIONS.c } },
+    ],
+    produced: async ({ a }) => {
+      const row = await columnsOf(a.tenantId);
+      if (row?.location_id !== LOCATIONS.a || row.facts !== null || row.state !== 'failed') {
+        throw new Error("A's old facts did not go");
+      }
+      const events = await written(a.tenantId, 'event', BUSINESS_PROFILE_FORGOTTEN);
+      return { row, audit: await written(a.tenantId, 'audit', BUSINESS_PROFILE_FORGOTTEN), events };
     },
   },
 };

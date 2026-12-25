@@ -88,7 +88,7 @@ export const PLATFORM_TABLES = [
   { table: 'usage_daily', column: 'tenant_id', order: 'day, metric' },
 ] as const;
 
-/** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
+/** Tables that are no tenant content (derived from the records, or a copy of another's data). */
 export const DERIVED_TABLES: readonly string[] = [
   'record_index',
   'record_index_v2',
@@ -96,6 +96,9 @@ export const DERIVED_TABLES: readonly string[] = [
   // Bookkeeping of the move to the split table (design part-02 2.15), not tenant content; the
   // admin role may not read it.
   'records_copy_dirty',
+  // Google's words about the tenant's Business Profile, kept for 28 days (Q41.2304). An export is
+  // kept for 7 days more, so what was read 27 days ago would live to day 34; it can be read again.
+  'ads_business_profiles',
 ];
 
 /**

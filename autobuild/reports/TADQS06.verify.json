@@ -1,0 +1,33 @@
+{
+ "step": "TADQS06",
+ "at": "2026-12-25T12:05:39.275Z",
+ "exit": 0,
+ "seconds": 2992,
+ "files": 2502,
+ "tests": 106720,
+ "failed": 0,
+ "head": "8a5b1351a50d26ed56c9e187aa409568c6429840",
+ "code": {
+  "packages/server-admin/src/lifecycle/business-profiles.ts": "f1c7371c72d9a22b699619b7702b69753044cc5dd1336fcf8455d6f438ed61b1",
+  "packages/server-admin/src/lifecycle/export.ts": "71977cc32287cd4778abe3e16d92189247cdaf5918237b8e18537bb8d9ff7903",
+  "packages/server-admin/src/lifecycle/index.ts": "d7cb7e75beba3a94be7c85be097287647f7e9d002246407d7d445ae292e0783d",
+  "packages/server-admin/src/procedures/tenants.ts": "3e7ba06b48de79620f78b5461bf2fac4584bdf9adc38cd2b92463d824a40d696",
+  "packages/server-admin/test/export-delete/export-delete.test.ts": "b31eae1ee51fea402d7eb7c8dd43b160dec3df1e5ff6ee8833b319f3c57ac65f",
+  "packages/server-admin/test/lifecycle/business-profile-support.ts": "bc8e521fcfe17b6c9d7710e080627f081df2dd2e466f3192d8c51118cf4a1c79",
+  "packages/server-admin/test/lifecycle/business-profiles.test.ts": "90168b08893df58b14350b966319d5bee583c8ff172e8d39e11cc879c0a651cb",
+  "packages/server-admin/test/tenants/close-business-profile.test.ts": "c33f5d90f36c30fd248c8a3d2c2e711464937ebe8b7ceef6fa3b62f771046e25",
+  "packages/server/package.json": "c95cc9b207d2f1d3f00ffe557cbeaf86110e9f23be2602ba31c2b73fe252fdce",
+  "packages/server/src/advertising/business-profile/clean-job.ts": "23dd2e1ac417ed53a1f5bd59a3cb704557d8bffb09007a236ee9ba7568972e3a",
+  "packages/server/src/advertising/business-profile/copies.ts": "de971d2aa2f6ba3334b528371f49d23701084a9e11724791427d9cabb1f726fc",
+  "packages/server/src/advertising/business-profile/forget.ts": "ca65f6e2fe63673b967903df24ad840f23462ab235d9c7a7554f1659af3cfea7",
+  "packages/server/src/advertising/business-profile/index.ts": "b16501d5d90d0d31b662f3868205b65ed8ecefc57f2f09ffd08cb2a699e1972b",
+  "packages/server/src/advertising/business-profile/jobs.ts": "98036c62b580ab93bf12788539b241f1a3806f0ee653fce7be47af77bcedeed3",
+  "packages/server/src/advertising/business-profile/read-job.ts": "a9ab12bf2bd08925d6c753232361d5d64c657407b6b82112cc5a409673f51c52",
+  "packages/server/src/advertising/business-profile/store.ts": "79d0e84ab4fa41a4b885f7b023ec114ebddf5d7b4ef34e24b5a2efe12bf24588",
+  "packages/server/test/advertising/business-profile/clean-job.test.ts": "3655ba9bf536af476f8f7f35cb02ddea598e226f300b3caf32d093c8a1920fc3",
+  "packages/server/test/advertising/business-profile/copies.test.ts": "153506169b964889a6be85e94297d01bc86dc385e9e4fe0b8008e04f69da8702",
+  "packages/server/test/advertising/business-profile/day-29.test.ts": "df433168d9fa6888e30428434f652c6184f15933606030d089322efb36f2063c",
+  "packages/server/test/advertising/business-profile/support.ts": "9b96422ed76c811c30be46c77c3429acd98ffaed1a7af71b5147f52259b72593",
+  "packages/server/test/isolation-jobs/advertising-business-profile.ts": "ae80e20a01e233e7e81f17e34b68ead303aaf6733cb1189ff86f6bcf250f28a7"
+ }
+}

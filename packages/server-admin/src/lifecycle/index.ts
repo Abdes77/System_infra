@@ -7,6 +7,7 @@
 import { archiveRuns, archiveSlice, retainedExpiry } from './archive.ts';
 import { autoDeletions } from './auto.ts';
 import { exportBranches } from './branch.ts';
+import { businessProfiles } from './business-profiles.ts';
 import { deleteRunner } from './delete.ts';
 import { exportExpiry, exportRunner } from './export.ts';
 import type {
@@ -29,4 +30,5 @@ export const LIFECYCLE_HOURLY: Readonly<Record<string, LifecyclePartRun>> = {
   exportBranches,
   archiveRuns,
   retainedExpiry,
+  businessProfiles,
 };
