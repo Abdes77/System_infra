@@ -94,6 +94,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_RANGE',
   'ADS_PACE_INPUT',
   'ADS_MANAGER_INPUT',
+  'POST_COST_INPUT',
+  'POST_COST_TAKEN',
   'TOO_MANY_OFFERS',
   'INVALID_OFFER',
   'SHELF_BUSY',
@@ -1487,6 +1489,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         network,
         configured,
       ]);
+    },
+    async post_cost_begin(id, tenantId, purpose, microUsd) {
+      const r = await first(
+        'select platform_api.post_cost_begin($1::uuid, $2::uuid, $3::text, $4::bigint) as id',
+        [id, tenantId, purpose, microUsd],
+      );
+      return (r?.id ?? null) as string | null;
+    },
+    async post_cost_end(id, tenantId, microUsd) {
+      const r = await first(
+        'select platform_api.post_cost_end($1::uuid, $2::uuid, $3::bigint) as settled',
+        [id, tenantId, microUsd],
+      );
+      return r?.settled === true;
     },
   };
 }

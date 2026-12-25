@@ -1198,6 +1198,14 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} posting`, newId()],
     );
+    // What posting cost the tenant (TPO1S04b): settled and of a past month, so that no figure of a
+    // running month counts it beside this suite.
+    await c.query(
+      `insert into platform.post_costs
+         (id, purpose, month, tenant_id, reserved_micro_usd, cost_micro_usd, at, ended_at)
+       values ($1::uuid, 'x', '2020-01-01', $2::uuid, 15000, 15000, '2020-01-15', '2020-01-15')`,
+      [newId(), seeded.tenantId],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -2508,6 +2516,7 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     ],
     'platform.post_switches': ['x::text', 'platform.post_switches x where x.tenant_id = $1::uuid'],
     'platform.post_expiries': ['x::text', 'platform.post_expiries x where x.tenant_id = $1::uuid'],
+    'platform.post_costs': ['x::text', 'platform.post_costs x where x.tenant_id = $1::uuid'],
     'platform.intake_profile_offers': [
       'x::text',
       'platform.intake_profile_offers x where x.tenant_id = $1::uuid',

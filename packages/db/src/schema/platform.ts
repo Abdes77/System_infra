@@ -1261,3 +1261,67 @@ export const postNetworks = platformSchema.table(
     ),
   ],
 );
+
+/** An amount in millionths of a US dollar; the checks of the tables keep it below 2^53. */
+const microUsd = (name: string) => bigint(name, { mode: 'number' });
+
+/**
+ * The ceiling of costs of posting for all tenants together, per purpose and UTC month (track TPO1,
+ * migration 5804). Staff change the ceiling under the lock of the purpose, which the migration
+ * describes; erp_client reaches it only through `platform_api.post_cost_begin` and `post_cost_end`.
+ */
+export const postCostLimits = platformSchema.table(
+  'post_cost_limits',
+  {
+    purpose: text('purpose', { enum: ['x', 'pictures'] }).notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    ceilingMicroUsd: microUsd('ceiling_micro_usd'),
+    usedMicroUsd: microUsd('used_micro_usd').notNull().default(0),
+    rev: bigint('rev', { mode: 'number' }).notNull().default(1),
+    setBy: uuid('set_by').notNull(),
+    at: at('at').notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.purpose, t.month] }),
+    check('post_cost_limits_purpose_check', sql`${t.purpose} in ('x', 'pictures')`),
+    check('post_cost_limits_month_check', sql`extract(day from ${t.month}) = 1`),
+    check(
+      'post_cost_limits_ceiling_check',
+      sql`${t.ceilingMicroUsd} between 0 and 9007199254740991`,
+    ),
+    check('post_cost_limits_used_check', sql`${t.usedMicroUsd} between 0 and 9007199254740991`),
+    check('post_cost_limits_rev_check', sql`${t.rev} between 1 and 9007199254740991`),
+  ],
+);
+
+/**
+ * What each tenant reserved and spent under those ceilings (migration 5804); `cost_micro_usd` is null
+ * until it is settled. Written by erp_client only through the same two functions.
+ */
+export const postCosts = platformSchema.table(
+  'post_costs',
+  {
+    id: uuid('id').primaryKey(),
+    purpose: text('purpose', { enum: ['x', 'pictures'] }).notNull(),
+    month: date('month', { mode: 'string' }).notNull(),
+    tenantId: uuid('tenant_id').notNull(),
+    reservedMicroUsd: microUsd('reserved_micro_usd').notNull(),
+    costMicroUsd: microUsd('cost_micro_usd'),
+    excessMicroUsd: microUsd('excess_micro_usd').notNull().default(0),
+    at: at('at').notNull(),
+    endedAt: at('ended_at'),
+  },
+  (t) => [
+    index('post_costs_tenant_idx').on(t.tenantId),
+    index('post_costs_unsettled_idx').on(t.purpose, t.month).where(sql`${t.costMicroUsd} is null`),
+    check('post_costs_purpose_check', sql`${t.purpose} in ('x', 'pictures')`),
+    check('post_costs_month_check', sql`extract(day from ${t.month}) = 1`),
+    check('post_costs_reserved_check', sql`${t.reservedMicroUsd} between 1 and 1000000000`),
+    check('post_costs_cost_check', sql`${t.costMicroUsd} between 0 and 1000000000000`),
+    check(
+      'post_costs_excess_check',
+      sql`${t.excessMicroUsd} = greatest(coalesce(${t.costMicroUsd}, 0) - ${t.reservedMicroUsd}, 0)`,
+    ),
+    check('post_costs_ended_check', sql`(${t.costMicroUsd} is null) = (${t.endedAt} is null)`),
+  ],
+);

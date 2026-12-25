@@ -80,6 +80,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
   'platform.post_switches': { treatment: 'keep', reason: 'switching posting off is a staff decision a tenant moment does not change' },
   'platform.post_expiries': { treatment: 'keep', reason: 'the hour by which data must be gone is set by the networks; an hour noted since must not be forgotten' },
+  'platform.post_costs': { treatment: 'keep', reason: 'money already spent at a network or a maker of pictures; a restore cannot unspend it' },
   'platform.intake_profile_offers': { treatment: 'keep', reason: 'a withdrawal must survive a restore, and offers record what the workspace agreed to share' },
 };
 

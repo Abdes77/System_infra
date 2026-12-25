@@ -25,9 +25,11 @@ const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_tem
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
   signup_set_offer signup_mark_trial billing_subscription_attach
   experiments_open experiment_unit_note experiment_index_put experiment_off
-  post_switch post_expiry_put post_network_note`).sort();
-/** For `erp_client` alone (§3 marks them; migrations 5800, 5805, 5806). */
-const CLIENT_ONLY = words('post_switch post_expiry_put post_network_note');
+  post_switch post_expiry_put post_network_note post_cost_begin post_cost_end`).sort();
+/** For `erp_client` alone (§3 marks them; migrations 5800, 5804, 5805, 5806). */
+const CLIENT_ONLY = words(
+  'post_switch post_expiry_put post_network_note post_cost_begin post_cost_end',
+);
 const TABLES = words(`databases tenants tenant_domains features plans plan_features
   tenant_overrides tenant_billing signups funnel_events handoffs usage_daily templates
   template_versions staff_audit job_cursors billing_policy trial_offers trial_uses

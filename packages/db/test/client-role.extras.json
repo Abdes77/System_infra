@@ -52,6 +52,8 @@
   "EXECUTE on platform_api.post_switch",
   "EXECUTE on platform_api.post_expiry_put",
   "EXECUTE on platform_api.post_network_note",
+  "EXECUTE on platform_api.post_cost_begin",
+  "EXECUTE on platform_api.post_cost_end",
   "EXECUTE on platform_api.billing_stage",
   "SELECT, INSERT, UPDATE, DELETE on tenant.search_index",
   "EXECUTE on platform_api.handoff_staff",

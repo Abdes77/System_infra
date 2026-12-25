@@ -125,6 +125,12 @@ describe('two staff transactions on one tenant', () => {
        values ($1::uuid, 'comments', now() + interval '1 day', 1)`,
       [tenantId],
     );
+    await sql(
+      `insert into platform.post_costs
+         (id, purpose, month, tenant_id, reserved_micro_usd, cost_micro_usd, at, ended_at)
+       values ($1::uuid, 'x', '2020-01-01', $2::uuid, 15000, 15000, now(), now())`,
+      [newId(), tenantId],
+    );
     // Every table that names a tenant, so that one a later deletion adds is looked at too.
     const tables = await sql<{ name: string }>(
       `select c.relname as name from pg_class c
@@ -146,6 +152,7 @@ describe('two staff transactions on one tenant', () => {
       expect.arrayContaining([
         'ads_alarms',
         'ads_pace_tenants',
+        'post_costs',
         'post_expiries',
         'post_switches',
         'tenant_billing',
@@ -171,7 +178,11 @@ describe('two staff transactions on one tenant', () => {
     expect(deleted).toBe(true);
     expect(await left(tenantId)).toBe(0);
     const after = await rowsIn('');
-    expect([after.post_switches, after.post_expiries]).toEqual([undefined, undefined]);
+    expect([after.post_switches, after.post_expiries, after.post_costs]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 
   it('a deletion holds off a row that would come to name the tenant', async () => {

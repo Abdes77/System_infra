@@ -36,7 +36,9 @@ type ThreatRow =
   | 'CF-TS6C-1'
   | 'CF-TPO1-1'
   | 'CF-TPO1-2'
-  | 'CF-TPO1-3';
+  | 'CF-TPO1-3'
+  | 'CF-TPO1-4'
+  | 'CF-TPO1-5';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -305,6 +307,12 @@ const SURFACE: Record<string, Surface> = {
   // CF-TPO1-3: whether a network is set up in the client's process (migration 5806; pg_temp last), of
   // no tenant.
   post_network_note: at('CF-TPO1-3'),
+  // CF-TPO1-4: a reservation under the ceiling of costs all tenants share (migration 5804; pg_temp
+  // last): the id or nothing, never an amount.
+  post_cost_begin: at('CF-TPO1-4'),
+  // CF-TPO1-5: its settlement at what it cost (migration 5804; pg_temp last): once, and only by the
+  // tenant that reserved.
+  post_cost_end: at('CF-TPO1-5'),
 };
 
 /**

@@ -1581,6 +1581,29 @@ export const functions: PlatformInputs = {
       { type: 'boolean', value: () => true },
     ],
   },
+  // The ceiling of costs (TPO1S04b, migration 5804), one for the whole test database: the purpose
+  // names no real one and is refused, so no call here touches its row. What the two do, another
+  // tenant's reservation included: packages/db/test/post-costs.test.ts.
+  post_cost_begin: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'bigint', value: () => 1 },
+    ],
+  },
+  post_cost_end: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'bigint', value: () => 0 },
+    ],
+  },
   // Takes no id (ACROSS_TENANTS): its own case in platform-api.test.ts.
   intake_profiles_by_signature: {
     args: [{ type: 'text[]', value: () => `{${sha256('k1 signature')}}` }],

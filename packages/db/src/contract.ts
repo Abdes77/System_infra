@@ -879,7 +879,7 @@ export interface PlatformApi {
   /**
    * Whether staff switched posting off (true: off) for all, for this network or for this tenant;
    * never which, why or by whom. A null and a network outside the list answer true. This and the next
-   * two are the client role's alone.
+   * four are the client role's alone.
    */
   post_switch(tenantId: string, network: PostNetworkKey): Promise<boolean>;
   /**
@@ -890,6 +890,26 @@ export interface PlatformApi {
   post_expiry_put(tenantId: string, what: PostExpiryKind, due: Date): Promise<void>;
   /** Notes whether this process is set up for the network, for the staff page; the last call counts. */
   post_network_note(network: PostNetworkKey, configured: boolean): Promise<void>;
+  /**
+   * Reserves `microUsd` millionths of a US dollar (1 to 1,000,000,000) under the ceiling all tenants
+   * share for this purpose and UTC month. The id when it is booked; null when it would pass the
+   * ceiling or none is set. Made again with the same id and values it counts once.
+   * `POST_COST_INPUT` for a value out of its limits, `POST_COST_TAKEN` when the id is settled or
+   * stands for something else, `TENANT_NOT_FOUND`.
+   */
+  post_cost_begin(
+    id: string,
+    tenantId: string,
+    purpose: PostCostPurpose,
+    microUsd: number,
+  ): Promise<string | null>;
+  /**
+   * Settles a reservation at what it really cost (0 to 1,000,000,000,000; 0: nothing was sent). True
+   * once; false when it is settled already or no reservation of this tenant. After an error it counts
+   * in full. `POST_COST_INPUT`; `TENANT_NOT_FOUND` when the tenant was deleted meanwhile: the
+   * reservation stays booked, do not repeat the call.
+   */
+  post_cost_end(id: string, tenantId: string, microUsd: number): Promise<boolean>;
 }
 
 /** The networks a company posts on: `NETWORKS` of `@erp/posts`, the closed list of 5800 and 5806. */
@@ -903,6 +923,8 @@ export type PostNetworkKey =
   | 'youtube';
 /** What `platform.post_expiries` keeps a time for. */
 export type PostExpiryKind = 'comments' | 'figures' | 'renditions';
+/** What a ceiling of costs stands for, the closed list of `post_cost_limits` (migration 5804). */
+export type PostCostPurpose = 'x' | 'pictures';
 
 /** The advertising platforms, the closed list of `ads_managers` (migration 4101). */
 export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
@@ -1339,6 +1361,8 @@ export type PlatformErrorCode =
   | 'INVALID_RANGE'
   | 'ADS_PACE_INPUT'
   | 'ADS_MANAGER_INPUT'
+  | 'POST_COST_INPUT'
+  | 'POST_COST_TAKEN'
   | 'TOO_MANY_OFFERS'
   | 'INVALID_OFFER'
   /** The workspace's row or the shelf of import profiles is held: nothing changed, try again. */
