@@ -1160,6 +1160,34 @@ const totalsRollups = {
     .output(z.object({ ok: z.literal(true) })),
 };
 
+// The reporting copies (docs/design/part-32.md 2.13 and 4, "Staff"; track TS9C): what this staff
+// process sees of the copy of each tenant database. Database ids, numbers, times and a fixed word
+// only: no URL, no host, no error text, nothing of a tenant.
+export const reportingStatusSchema = z.object({
+  /** One entry per tenant database of the platform, `main` first, then by id. */
+  databases: z.array(
+    z.object({
+      id: z.string(),
+      /** Whether this process has a reporting copy set for the database. */
+      configured: z.boolean(),
+      /** Whether reads of reports and exports may use the copy now. */
+      usable: z.boolean(),
+      /** Seconds the copy is behind the database itself; null when not known. */
+      lagSeconds: z.number().nullable(),
+      /** ISO time up to which the copy's data reaches; null when `lagSeconds` is null. */
+      asOf: z.string().nullable(),
+      /** Why the copy is not used; null when it is. */
+      reason: z.enum(['not_configured', 'lag', 'error']).nullable(),
+    }),
+  ),
+});
+export type ReportingStatus = z.infer<typeof reportingStatusSchema>;
+
+const reporting = {
+  /** Whether each tenant database has a reporting copy, how far it is behind and why it is not used. */
+  status: adminProcedure('jobs.read').output(reportingStatusSchema),
+};
+
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
 // (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
 // only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
@@ -2229,6 +2257,7 @@ export const adminContract = {
   limits,
   recordStorage,
   totalsRollups,
+  reporting,
   emailOps,
   connectorTypes,
   jobs,

@@ -218,6 +218,7 @@ describe('no record data in a staff answer', () => {
       },
       'totalsRollups.rebuild': { tenantId, rollupId: newId() },
       'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
+      'reporting.status': undefined,
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},

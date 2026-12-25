@@ -41,6 +41,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'limits.report',
   'recordStorage.tenant',
   'totalsRollups.tenant',
+  'reporting.status',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',

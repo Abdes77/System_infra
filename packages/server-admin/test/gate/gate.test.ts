@@ -225,6 +225,7 @@ describe('the gate', () => {
       'plans.setFeature',
       'plans.setLimit',
       'recordStorage.tenant',
+      'reporting.status',
       'rollouts.cancel',
       'rollouts.create',
       'rollouts.get',
