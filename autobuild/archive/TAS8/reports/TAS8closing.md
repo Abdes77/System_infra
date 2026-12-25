@@ -78,3 +78,9 @@ I did not look into which tests the 8 skipped ones are.
 ## Skipped
 
 The full `pnpm verify`, `pnpm test:e2e` and `pnpm test:a11y` were not run, as the brief says.
+
+## Closing checks on 69e9ed2f7 (added by the orchestrator, 25 December 2026)
+
+- `pnpm verify`: exit 1 after 4609 s. 1 of 116,782 tests failed: `packages/server/test/permissions/harden-t12d.test.ts`, "cannot strip or raise anybody, in no preview of a draft that would allow it either", 5188 ms of its 5000 ms limit. The track does not change that test; order 783 of the board lists it as a random red of main.
+- `pnpm accept:run --only test:e2e --strict`: stopped at its limit of 2400 s after test 209 of about 216, none failed. Recorded as `fail`, `timedOut`, in `docs/acceptance/suites.json`.
+- `main` moved by 751 commits meanwhile (89761460390f), with new procedures and changes to `middleware/rpc.ts`. The checks are therefore run again after a second closing merge, not on this head.

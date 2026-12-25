@@ -12,18 +12,19 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 2354.4,
-    "at": "2026-12-25T12:24:40.657Z",
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 2400,
+    "at": "2026-12-25T16:42:35.639Z",
     "counts": {
-      "passed": 212,
+      "passed": 0,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n  ✓  211 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (9.8s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n  ✓  212 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (3.6s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2ad05-584b-74ea-86fc-45417100ec7f\",\"key\":\"db.concurrent\"}\n\n  212 passed (38.8m)"
+    "timedOut": true,
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n  ✓  205 [chromium] › e2e/two-users.spec.ts:513:1 › another role: the first person’s list stays until the poll of 30 s, then is gone (5.4s)\n  ✓  206 [chromium] › e2e/two-users.spec.ts:527:1 › another role: the focus of the window gives the tab, shell and all, to the second person (3.3s)\n  ✓  207 [chromium] › e2e/two-users.spec.ts:544:1 › the same role: the focus of the window gives the tab, shell and all, to the second person (3.7s)\n  ✓  208 [chromium] › e2e/two-users.spec.ts:561:1 › the same role: once the shell knows, no entry of the first person is served (5.1s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2adf0-c024-75af-b365-2f9b937d50dd\",\"key\":\"db.concurrent\"}\n  ✓  209 [chromium] › e2e/two-users.spec.ts:572:1 › the preview of the builder: another role, then a preview of the second person (4.1s)\n ELIFECYCLE  Command failed.\n\ntimed out after 2400 s"
   },
   {
     "id": "test:a11y",
