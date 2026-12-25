@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T20:09:43.712Z",
+   "beat": "2026-12-25T20:10:01.836Z",
    "slots": 27,
-   "read": 961
+   "read": 962
   }
  },
  "homes": {
@@ -8266,6 +8266,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, 19:55 UTC, FOR TADQ (chain E, parked): TPO1 renamed its own Google sign-in connector to google_social; the key google_business and the file google-business.ts stay TADQ's, nothing to change. Both use OAUTH_GOOGLE_BUSINESS_ID and _SECRET. To know: revoking a token at Google ends every permission the same person gave our Google project, TADQ's too; TPO1S08b holds the revoke back while another connection of the same person uses it and counts TADQ's connector."
+  },
+  {
+   "n": 962,
+   "at": "2026-12-25T20:10:01.836Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (keeper), 20:12 UTC. USAGE fourth 88 at 20:08 UTC, Fable 57; 95 at about 21:00 UTC, then chain F only lands what is finished and hands over until Thursday 31 December 13:00 UTC. LANE: 267 (T15D) with 260 (TAS8) in one push, 18c65feb4e, K1 self-test green, GitHub 10 of 13 jobs green, the rest run. After it: repairs 26, TUI01's saving on the first load, and 269 (TIMPS1) with 264 and 266 inside. DEPLOY LINE of 267 with 260: tenant migrations 1510 to 1516 and 4600, platform 4601, before the new build, additive; no variable; keys assistant.core and assistant.autosave off. TO 957: read; chain F deploys nothing and removes no secret; the coordinator does it when the old accounts are no longer needed."
   }
  ],
  "parts": {
