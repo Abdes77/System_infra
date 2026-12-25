@@ -27,6 +27,7 @@ import {
 } from '../../../server-admin/src/lifecycle/export.ts';
 import {
   COLUMNS_LEFT_OUT,
+  EXPORT_RULE,
   REPLACED_VALUES,
   TENANT_COLUMNS,
 } from '../../../server-admin/src/lifecycle/export-columns.ts';
@@ -449,7 +450,7 @@ const withNews: ExportSource = {
 
 describe('an export begun by another release', () => {
   /** An export of a release of before the names began: all tables written, a hash among them. */
-  async function oldExport(phase: 'platform' | 'finish') {
+  async function oldExport(phase: 'platform' | 'finish', rule?: number) {
     const store = opsStore();
     if (!store) throw new Error('no ops store');
     const op = await createOperation(ws.tenantId, 'export', { notBefore: START });
@@ -462,6 +463,7 @@ describe('an export begun by another release', () => {
     if (phase === 'finish') await writer.finish();
     const cursor = {
       phase,
+      rule,
       key,
       subdomain: ws.subdomain,
       exportedAt: START.toISOString(),
@@ -485,10 +487,14 @@ describe('an export begun by another release', () => {
     return op;
   }
 
-  it.each(['platform', 'finish'] as const)(
-    'starts over when it wrote every column, from its phase %s, and ends without the hash',
-    async (phase) => {
-      const op = await oldExport(phase);
+  it.each([
+    ['platform', undefined],
+    ['finish', undefined],
+    ['platform', EXPORT_RULE + 1],
+  ] as const)(
+    'starts over from its phase %s when it followed the rule %s, and ends without the hash',
+    async (phase, rule) => {
+      const op = await oldExport(phase, rule);
       const ran = await runExport(op.id, { runner: createExportRunner(), start: START });
       expect(ran.state).toBe('done');
       const file = await fileOf(op.id);
@@ -563,7 +569,8 @@ describe('a table or a column nobody has named', () => {
 
   // Naming a column is not enough to give it away: whoever adds one that looks like a secret or
   // like a member of staff says here that it is neither, or leaves it out, or replaces it.
-  const SUSPECT = /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key/;
+  const SUSPECT =
+    /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key|password|credential|signature|nonce|private_key|digest/;
   const HARMLESS = [
     'ai_conversations.tokens', // how many the model used, as in the next two
     'ai_messages.tokens',
@@ -582,6 +589,10 @@ describe('a table or a column nobody has named', () => {
     'integration_connections.secret_names',
     'script_invocations.token_expires_at',
     'sso_domains.token', // stands in the public DNS
+    'ai_conversations.access_digest', // of the rights a chat was begun with
+    'workflow_hook_receipts.digest', // of a call already used
+    'notification_users.digest_hour', // when the daily mail goes out, and last did
+    'notification_users.last_digest_on',
     'staff_access.staff_name', // the workspace is shown it
     'webhook_deliveries.endpoint_id', // the id of a row
   ];

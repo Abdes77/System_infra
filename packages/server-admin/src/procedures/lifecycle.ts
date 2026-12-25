@@ -14,9 +14,10 @@
 //                 15 minutes (`signGet`), the file's size and name. `CONFLICT` `not_ready` while the
 //                 export is queued or running, `CONFLICT` `export_failed` (its code in `fields`)
 //                 once it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was
-//                 removed (`exportExpiry`, 7 days) , is missing or follows another rule (`EXPORT_RULE`); `NOT_FOUND` for an id that is no
-//                 export. Audited: the link opens record data, so the tenant's own log gets its
-//                 `staff_access.export` row first (`logLink`), each time a link is made.
+//                 removed (`exportExpiry`, 7 days), is missing or follows another rule
+//                 (`EXPORT_RULE`); `NOT_FOUND` for an id that is no export. Audited: the link opens
+//                 record data, so the tenant's own log gets its `staff_access.export` row first
+//                 (`logLink`), each time a link is made.
 //   retention     (`tenants.read`) the tenant's `closed_keep_days` and `audit_keep_years` (30 and
 //                 7 without a row), when a closed tenant is deleted, and its open deletion.
 //   setRetention  (`tenants.write`) staff lengthen them on the tenant's request: `closedKeepDays`
