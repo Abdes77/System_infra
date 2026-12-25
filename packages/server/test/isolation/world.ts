@@ -31,7 +31,7 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06).
+// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -1260,6 +1260,17 @@ async function buildTenant(
     },
   );
 
+  // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
+  // has no country, so the product would refuse it until a country pack is applied.
+  const taxRegistrationId = newId();
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.tax_registrations
+       (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
+     values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
+    [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
+  );
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',
@@ -1661,6 +1672,7 @@ async function buildTenant(
     groupVersion: group.version,
     entityId: entity.id,
     entityVersion: entity.version,
+    taxRegistrationId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1758,6 +1770,7 @@ async function buildTenant(
       ids.orgUnitId,
       ids.groupId,
       ids.entityId,
+      ids.taxRegistrationId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

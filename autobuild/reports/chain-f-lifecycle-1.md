@@ -341,3 +341,9 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   account yet" in seven documents and the code `posted_documents`. BUILD_REPORT gets the results of verify and reviews.
 - *Next, in this order:* commit S2's repairs, commit S3, merge main, fable review of the whole diff, repairs, full verify,
   K1 gate, frozen `--reviewed`, report. No full verify that would end after 04:55 UTC today.
+- 04:24 UTC. **S2's review repairs (15b6067e6), S3 (c23d57154) and the merge of main d4c2ca2bc0 (95fb29761b) are committed.** The builder planted 13 more
+  faults, all red. On the merged tree: typecheck, lint, check 0; 99 files, 2,155 tests (contract, config, lifecycle,
+  export-delete, db write path) passed. Conflicts: five files, two additions at one place each, both kept.
+- 04:24 UTC: the whole-diff review (fable, high, did not see the work) runs in /home/user/f-review, due 04:55.
+- *Left for part 1:* its repairs; a full verify of the final head (after the reset); K1 gate; frozen `--reviewed`; report.
+  Remove at the end: worktrees /home/user/s1-verify and /home/user/f-review, /var/lib/postgresql/16/s1verify.

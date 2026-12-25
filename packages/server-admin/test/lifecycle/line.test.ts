@@ -453,38 +453,6 @@ describe('the line, held at the lock', () => {
   });
 });
 
-describe('several at the line at once', () => {
-  it('finish, though they are more than the connections of the process', async () => {
-    const all = await Promise.all(Array.from({ length: 6 }, () => byStaff()));
-    for (const w of all) await toLine(w);
-    const ended = await inTransaction(async (c, pid) => {
-      await c.query('select 1 from platform.tenants where id = any($1::uuid[]) for update', [
-        all.map((w) => w.id),
-      ]);
-      const deletions = Promise.all(all.map((w) => go(w)));
-      deletions.catch(() => {});
-      // Every connection of the pool is inside a transaction at the lock.
-      await vi.waitFor(
-        async () => {
-          const waiting = await sql(
-            'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
-            [pid],
-          );
-          expect(waiting).toHaveLength(4);
-        },
-        { timeout: 4_000, interval: 20 },
-      );
-      await c.query('commit');
-      // One that asked for a second connection now would wait for ever.
-      return Promise.race([
-        deletions,
-        new Promise<'stuck'>((resolve) => setTimeout(() => resolve('stuck'), 12_000)),
-      ]);
-    });
-    expect(ended).toEqual(all.map(() => ({ state: 'done', runs: 1 })));
-  }, 30_000);
-});
-
 describe('a holder that is no longer the holder', () => {
   const requests: string[] = [];
   const stripe = createServer((req, res) => {

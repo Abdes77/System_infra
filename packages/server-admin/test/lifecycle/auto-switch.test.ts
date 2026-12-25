@@ -727,7 +727,8 @@ describe('the 7 days of the notice', () => {
   it('sent across midnight: the mail names the day after, from which it is deleted', async () => {
     const midnight = at(14 * HOUR);
     const { op, subject, sent } = await announce(
-      new Date(midnight.getTime() - MINUTE),
+      // Nearly 5 minutes behind: by this process no send could reach the next day.
+      new Date(midnight.getTime() - 5 * MINUTE - 500),
       new Date(midnight.getTime() - 1_000),
     );
     expect(Date.parse(op.not_before)).toBeGreaterThanOrEqual(sent + 7 * DAY);
