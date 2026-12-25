@@ -159,4 +159,12 @@ describe('time', () => {
     held.release();
     expect((await first).status).toBe(200);
   });
+
+  it('clear lets a held answer go, also one whose request already waits', async () => {
+    const held = google.hold('list_accounts');
+    const waiting = ask(`${ACCOUNTS}/accounts`);
+    await held.reached;
+    google.clear();
+    expect((await waiting).status).toBe(200);
+  });
 });

@@ -46,7 +46,7 @@ export interface FakePerson {
 /** An answer in place of the good one; `cut` is the good one, cut in the middle. */
 export type NextReply = { operation: Operation } & (
   | { answer: string }
-  | { status: number; body: unknown }
+  | { status: number; body: unknown; headers?: Record<string, string> }
   | { raw: string }
   | { cut: true }
 );
@@ -95,9 +95,9 @@ export function harbourBikes(): FakePerson {
 
 const idOf = (name: string): string => name.slice(name.indexOf('/') + 1);
 
-const json = (status: number, body: unknown): TestReply => ({
+const json = (status: number, body: unknown, headers: Record<string, string> = {}): TestReply => ({
   status,
-  headers: { 'content-type': 'application/json; charset=UTF-8' },
+  headers: { 'content-type': 'application/json; charset=UTF-8', ...headers },
   body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 const recorded = (id: string): TestReply => json(answerById(id).status, answerById(id).body);
@@ -172,6 +172,8 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
   let prepared: NextReply[] = [];
   let holds: { operation: Operation; reach(): void; released: Promise<void>; release(): void }[] =
     [];
+  /** The holds that a request has reached: `clear` lets these go too, or it would wait on. */
+  let reached: typeof holds = [];
 
   async function answer(req: RecordedRequest): Promise<TestReply> {
     const asked = operationOf(req);
@@ -188,6 +190,7 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
     const [reply] = at < 0 ? [] : prepared.splice(at, 1);
     const heldAt = holds.findIndex((hold) => hold.operation === operation);
     const [held] = heldAt < 0 ? [] : holds.splice(heldAt, 1);
+    if (held !== undefined) reached.push(held);
 
     await google.onRequest?.({ operation, nth: counts[operation], accessToken });
     held?.reach();
@@ -195,7 +198,9 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
 
     if (!signedIn) return recorded('error-401');
     if (reply !== undefined && 'answer' in reply) return recorded(reply.answer);
-    if (reply !== undefined && 'status' in reply) return json(reply.status, reply.body);
+    if (reply !== undefined && 'status' in reply) {
+      return json(reply.status, reply.body, reply.headers);
+    }
     if (reply !== undefined && 'raw' in reply) return json(200, reply.raw);
     const good = goodAnswer(req, asked, google.people.get(accessToken) ?? google.person);
     if (reply === undefined || !('body' in good)) return good;
@@ -251,8 +256,9 @@ export async function startFakeGoogle(): Promise<FakeGoogle> {
       strays.length = 0;
       vendor.requests.length = 0;
       prepared = [];
-      for (const hold of holds) hold.release();
+      for (const hold of [...holds, ...reached]) hold.release();
       holds = [];
+      reached = [];
       google.onRequest = null;
     },
     async close() {

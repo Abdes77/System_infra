@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01LiNex4G8vra4gAcnGafEcB",
   "lean": true,
-  "current": {
-    "id": "TADQS03b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a5de8a8e296e1d4a4f1aac15d3e5233372410062",
-    "issued": false,
-    "issued_at": "2026-12-25T07:39:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADQS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TADQS03b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T07:49:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADQS04": {
       "status": "todo",
@@ -111,12 +106,5 @@
     "TADQS15"
   ],
   "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE",
-  "last_failure": {
-    "id": "TADQS03b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadq-checks.mjs report TADQS03b 'Rule 14:' 'Provides:' 'Verify: exit 0'\" exited with code 1 (twice in a row). Last output:\ntadq-checks report: FAILED\n- autobuild/reports/TADQS03b.md has no line \"Provides: ...\" with an answer",
-    "log": "autobuild/logs/TADQS03b.build.1.log",
-    "at": "2026-12-25T07:39:00Z"
-  }
+  "reason": "brief corrections"
 }

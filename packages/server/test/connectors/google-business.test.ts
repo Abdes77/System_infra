@@ -428,9 +428,11 @@ describe('the answers without a case', () => {
   });
 
   it('a redirect of Google is not followed', async () => {
-    google.next({ operation: 'list_accounts', status: 302, body: {} });
+    // To a place on the same host that would answer: only not following it ends in one request.
+    const location = `https://${HOSTS[1]}/v1/accounts?pageSize=1`;
+    google.next({ operation: 'list_accounts', status: 302, body: {}, headers: { location } });
     expect(await call('list_accounts', {})).toMatchObject({ ok: false, code: 'invalid_answer' });
-    expect(sent()).toHaveLength(1);
+    expect(sent()).toEqual([`GET https://${HOSTS[1]}/v1/accounts?pageSize=20`]);
   });
 
   it.each([
