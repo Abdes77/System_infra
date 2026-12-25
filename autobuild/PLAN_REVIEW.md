@@ -413,8 +413,8 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 | TADM 1, 2 | remove a campaign of an account that is left, again after a failure | 15b | `removeLeaving`; contract section 12 |
 | TADM 3 | a raised cap counts as raising, a lowered one as lowering | 13b, 15c, 07d | `capEffect`, `effectOfChange`; not in the kernel (contract section 13) |
 | TADM, on demand | a balance is asked for when a start needs it | 07d, 13c, 15c | `registerBalance(platform, { read, refresh })`; `balanceRead` wakes what waits |
-| TADR 09 | what a cap does while its units are not confirmed | 07d, 13b, 15c | `registerCapUnits`, `capEffect`: null is held by the claim itself |
-| TADF2, cap cases 1 to 5 | contract section 12 of round four | 07b, 10c, 13b, 20b, 22b | `capTraits`, `CapReading`; cases by name in `cap-day.test.ts` |
+| TADR 09, and its finding on raw amounts | while the unit of a cap is not confirmed every cap waits, higher or lower | 07d, 10c, 13b, 13c, 15c | **the port is `registerCapUnits(platform, { confirmed })`** (07d), filled with `moneyFactsHold(platform)`; asked at each judgement; `capEffect` null; `protectionOf` `unknown` |
+| TADF2, cap cases 1 to 7 | contract section 12 (round five) | 07b, 10c, 13b, 17, 20b, 22b | `capTraits`, `CapReading`; cases by name in `cap-day.test.ts` |
 | TADM 4, 5 | a need of a request; links by registration; platforms without an account | 07d; forms 25a | `registerNeedLinks`; `registerPlatformStates` |
 | TADM 6 | the sweep in every stage, with lines of others | 24a | `registerSweep` |
 | Chain F (order 652) | which jobs must run in a locked workspace | contract section 8; 24b, 31 | eight names; `every-stage.test.ts` |
@@ -598,11 +598,51 @@ minutes to the next try, and a step from 5 % that was written and not sent is ca
 | P2 (5) below the least limit | taken: `leastLimitMinor`; contract 12, 7: pause at once, nothing written, nothing tried again. 13b, 20b |
 | P4 | taken: contract 8, 24b (`jobs-account.test.ts`), a line in each step that defines a job, 31, 33 |
 | P5, P6, P9, P10 | contract 1 and 4; 32; 15c (the two nulls) |
-| P7, P8 | taken: contract 13; 07b (`RawLimit`, `capTraits.raw`), 07d (`registerCapUnits`), 13b (`capEffect`, `compareRaw`), 15c (held), 10c and 17 (both raw texts on the change's row, so no further column). Equal values are null and end in the pause at once, never in waiting for ever |
+| P7, P8 | taken in round four with raw texts of the platform; **taken out again in round five**: while the platform is not confirmed every cap waits |
 | P11 | `autobuild/LANE_2.md`, `autobuild/steps/lane.mjs` |
 
-**The models have not been run on the rule of round four yet** (the machine was held by a gate). What round three reports was run on the rule of round three and assumed figures that are never late, which case P2 (4) shows to be wrong. Until this paragraph is replaced by readings, TADSS13b, 15c and 20b are not built.
+The models were run in round five, which corrects this rule; what is written there holds.
 
+### Round five (the models run on the rule, the ruling on units, cases 6 and 7, the cap that waits; 25 December 2026)
+
+Contract section 12 is written anew as one rule once more. What the models and the rulings changed in it:
+
+| What | Found by | Now | Steps |
+| --- | --- | --- | --- |
+| **The key**: somebody takes the limit away at the platform, the same cap had the same cause (`<received>:<limit>`) and was never written again | planner's model | cause = last applied cap, limit that stands there, limit to set | 15b, 13b, 20b `limit-taken-away` |
+| **A counter that fell and has grown past the last reading** was not seen | planner's model | figures above base + counter mean "began anew" too | 13b, 20b `anew-unseen` |
+| **Another account's raise** used the money of an account whose counter had just begun anew | planner's model | no raise and no start of any account of the tenant while one base is not settled | 13b, 15c |
+| **The replaced limit while a lowering is in doubt**: a reading shows the new limit, the old one still works | critic's model | the replaced limit counts from the moment the cap leaves until `worksAfterMinutes` after it was found applied, and as the step read it there | 13b, 20b `replaced-in-doubt` |
+| **A start after somebody took the limit away** left on a reading of 46 minutes | planner's model | a start needs a cap reading of at most 60 minutes, and the binding's check reads limit and counter anew | 15c, 16b |
+| A pause although the new, lower limit already stood there | critic's model | the pause asks what the account *leaves*, not what it may leave | 13b |
+| **A cap that waits** (ruling (a)) | chain session | the row's age, not its reason: at once or minute 12; the clock is taken over by a changed amount; every reason in a table | 13b `capPause`, 20b, 23 |
+| **Who wakes at minute 15**: nobody did for a cap that was never sent; "every minute" stood only for one under way | ruling (a), 2 | `end_days` is due every minute while the caps do not fit; the watch is the second net; a run that dies costs 10 minutes more | 20b, 23 |
+| **Units** (replaces P7, P8) | TADR | while `confirmed()` is not `true` every cap waits; no raw texts are kept or compared. Seen in the code of `main`: `readCap` (ads-wire-meta/src/accounts.ts) reads whole smallest units, `capText` with `toDecimalText` (change.ts, money.ts) writes whole units with decimals; Google (`src/cap.ts`) proposes one field and reads another; Microsoft, TikTok and LinkedIn have no cap in the wire | 04b, 07b, 07d, 10c, 13b, 13c, 15c, 17 |
+| **A reading while not confirmed** would show a limit ten times too low, and the room went to another account | planner's model | such a reading gives the figures alone; the last confirmed limit and counter stay | 13b, 22b |
+| **A counter that begins anew while not confirmed** was never seen: the caps stood above the money until the fact came back (measured: 41 hours) | critic's model | another id or a lower number is looked at all the same; the limit then counts as untouched, so the pause follows | 13b, 22b, 20b `not-confirmed-counter-anew` |
+| **Case 6** of TADF2 | TADF2 | TRUE. A step that left keeps the facts it left with; the newest reading holds for claims and new steps | 10c, 17, 20b `doubt-then-grew` |
+| **Case 7** of TADF2 | TADF2 | TRUE, and the base does it: at the first complete reading, when nothing of ours ever ran, figures less counter, also below 0; else 0 until the counter stood still for the lag | 13b, 20b `older-counter` |
+
+**The verdicts of round four, read again.** P2 (1) a lower step always leaves: **narrower**, only while confirmed. P2 (2) the newest reading: **narrower**, not for a step that left. P2 (3) no limit there: stands, **with** the live look before a start. P2 (4) figures behind the counter: stands, the base may be below 0. P2 (5) below the least limit: stands. P8: **replaced** (above).
+
+**Planned tests that go, and what stands in their place.** These were tests of a mechanism nobody has built; no existing check is touched. Gone: the table of `capEffect` over raw values (`1000` against `999.99`, `1e3`, another field) in 13b, `cannot-say-it-lowers` in 20b, the raw texts read back in 10c and 17. Instead: "a cap never leaves while the platform is not confirmed, whatever the two numbers say", with Meta's numbers higher, lower and equal and the fact going away between writing, claim, sending and reading back (13b, 10c, 15c, 20b `not-confirmed`).
+
+**The models, and what is still missing.** Files of the planner, not of the repository: `mine4.mjs` (events; truth, counter and figures are three numbers) and `critic4.mjs` (the critic's, in minutes, 3 days a run; 18 marked changes; its measures "over", "shut", "repeat", "daily cap cancelled" and LITERAL are kept, "over" is now measured on the truth and only while campaigns run). All runs at low priority, one at a time.
+
+| Model | Run | Result |
+| --- | --- | --- |
+| planner's, the rule without the reading while not confirmed | 600,000 days, seeds from 1 | 0 violations |
+| planner's, the whole rule but for "judged at the claim by what it is now" | 200,000 days, seeds from 1; 830,208 days, seeds from 2,000,001 | 0; **4 days with a violation: "a raise let out more than there is" once (9.65), "a raise after a new counter" three times (at most 36.75)** |
+| critic's, the same rule | 2,625 runs, 35,466 events, seeds from 3,001 | after a refund at most 29 minutes with campaigns running, after a new counter 84, with a pause that cannot be sent 240; nothing above without either; no repeated writing, nobody shut |
+
+Minutes above the money after a refund, by what alone held the lowering cap (critic's, the same run): nothing 4; applied and not at work yet 21; not confirmed, the least time between two changes, breaker, plan or stage 2; in doubt 8; lock lost 13; another change under way 14; job did not run 14; sign-in expired: until it works again (111).
+
+**Not settled: the 4 days are not read yet**, because the machine was held by a full verify. Two causes were found by reading: a cap written as a lowering one was judged as one at the claim although it raised by then (mended: number 4 of section 12); and a second new counter inside the lag of the first may hide behind it (then the spent is too low by at most what the first counter held; not mended, no trace yet). Also not read: why "daily cap cancelled by an ordinary run" is not 0 any more (55 in 2,625 runs; probably a cap whose platform, money or reading changed).
+
+**Planted faults found** (planner's: 100,000 or 700,000 days; critic's: 900 runs): the platform's fact ignored; asked at the claim alone; a reading believed while not confirmed; a counter that began anew while not confirmed; the newest reading for a step in doubt; the base left out; the base taken while figures lag; figures alone as spent; a new counter as money back; raise right after it, of this account, of another one; figures ahead of the counter not looked at; the live counter; the replaced limit forgotten, also in doubt, or taken from our books and not from the platform; the higher of two; room; fee; other account; 5 %; shut; cancelled; stop; the old and the counter's cause of the key; `cap_full` that waits for a cap; no pause, none in doubt, none while not confirmed, **none for a cap that waits (above the money for 190 minutes and more, instead of 14)**; nobody wakes the run (39 instead of 13); a known wait treated as an unknown one (14 instead of 2); start without a cap, start without the live look; "no limit" as nothing; a lowering blocked by a new counter.
+**Not shown yet**: the clock started anew by each amount (its case is in the model, not run); the reading's limit forgotten before the next reading (seen as a violation while the rule was written so; its plant not run); the claim that trusts the row (new).
+
+**Missing runs**, about 15 minutes, one after another under the machine's lock: `bash /tmp/claude-0/s/820859868534/scratchpad/try/cap3/missing.sh`. **Until they are read and this part says 0, TADSS13b, 15c and 20b are not built.** 07b, 07d, 04b and 15b may be: nothing in them hangs on the open days.
 ### Warnings of `validate`, answered
 
 15a and 11a: ten "Done when" items, both done. 13, 02c, 02d, 29a, 29b, 30 and 31: protected paths that are not in this checkout: `fixtures/guard-input*` is made by 02b before 13; the paths of `packages/ads*` come with the merge of `main`.
@@ -643,4 +683,8 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 | **TADQ** | the module `advertising` of both contracts and the staff router; `core/clock.ts`; the domains `savePlan` accepts (`plans/context.ts`) | 25c, 26a; done; 18a |
 | **TADX** | `proposeChanges` with the basis `test` (`<uuid>:<n>`); `figuresOf`, `outcomesOf`; its line in `changes/checks.ts`; its line after a complete daily reading in `sync/figures.ts`; `paused_by` `policy` is not started again | 15b; done; 07d; 22b; 16, 18b |
 | TADY | `funds-port.ts` (unchanged); **`funds-view-port.ts` `FundsViewPort` (`quote`, `setBudgetUpTo`, `openCharge`), `registerFundsView`**; `registerNeeds` for `pay`; `chargeRefusal` before its own monthly charge; its router mounted as `funds` | done; **07d**; 07d; 12b; 26a |
+| **TADV** | `report/report.ts` `adsReport`, `ReportRow` with `platform` in every row (both built; `known`, `customersKnown`, `total`, `figuresReadAt` come later) | done; 25a, 07d |
+| | the four events of Q41.1181, names and payloads in `events.ts`: `advertising.started { only }`, `.stopped { level, cause }`, `.change.applied { changeId, accountId, kind }`, `.limit.near { accountId }` | 27 (`started` is sent by 19d, `limit.near` by 23) |
+| | `advertising.results`: the form in `api-contract/src/schemas/advertising.ts` is built; the handler, mounted | done; 25c |
+| | `packages/server-admin/src/advertising/switch.ts` `platformSwitch(tx, input)`, `platformSwitchOverview`, and `tools/ads/platform-switch.mjs`: TADV adds its four commands to the closed list. Its migration is **4193** (4192 is TADR's), which replaces the 4192 of its Q41.2030 | done (19b) |
 | TADU1, TADU2 | the forms and unmounted contracts; the handlers | **25a**; 25c, 26a, 26b |

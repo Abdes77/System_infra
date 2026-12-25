@@ -60,6 +60,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
   needs no second call.
 - **Names beside staff ids** (TADSS25a): `staffNames` answers the **email address** when a name is blank, so it is not used. New in packages/server-admin/src/auth/names.ts: `staffDisplayNames(ids: readonly string[]): Promise<Map<string, string | null>>`, the rule of `staffDisplayName` (trimmed; null when blank or holding an address, by the file's own `EMAIL`; null for an unknown id), one query, read once per answer. The two functions there stay word for word. Only for ids the answer holds anyway.
 - **The money is mounted as `funds`**, `{ ...advertisingFunds.funds, fees: advertisingFunds.fees }`, the old name stays (TADSS25a). Without TADY in `main`: a line under `Open points:` with this very text.
+- **From 25a:** the forms and contracts are exported already (`advertisingTenant`, `advertisingLimits`, `advertisingForms`). The table holds only the kind of who set a limit (`ads_limits.set_by`) and nobody for a mode: `setBy` and `modeSetBy` come from the audit rows, else null. Mount: `admin.advertising = { tenant, limits, plans, changes, managers, funds: { ...advertisingFunds.funds, fees: advertisingFunds.fees } }`.
 
 ## Done when
 

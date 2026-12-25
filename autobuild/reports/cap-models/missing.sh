@@ -1,0 +1,10 @@
+# The runs still missing, one at a time under the machine's lock. bash missing.sh <folder for the outputs>
+cd "$(dirname "$0")"; O=${1:-out}; mkdir -p "$O"; L="flock "${LOCK:-/home/user/System_infra/.tmp/machine.lock}" nice -n 19"
+X=1 $L node mine4.mjs 60000000 2000001 > "$O/1-mine-trace.txt"
+$L node mine4.mjs 60000000 5000001 > "$O/2-mine.txt"
+for p in $(grep -o "P('[a-z0-9]*')" mine4.mjs | sort -u | tr -d "P()'"); do $L node mine4.mjs 100000 500001 $p; done > "$O/3-mine-plants.txt"
+K=1 X="daily cap" $L node critic4.mjs 60000 all 100001 > "$O/4-critic-all.txt"
+K=1 X="after a refund" $L node critic4.mjs 60000 all 200001 > "$O/5-critic-all.txt"
+K=1 X="WITHOUT" $L node critic4.mjs 60000 norefund 300001 > "$O/6-critic-norefund.txt"
+K=1 X="WITHOUT" $L node critic4.mjs 60000 norefundnoanew 400001 > "$O/7-critic-calm.txt"
+for p in '' $(grep -o "P('[a-z0-9]*')" critic4.mjs | sort -u | tr -d "P()'"); do echo "== ${p:-the rule}"; K=1 $L node critic4.mjs 900 all 9001 $p | head -4; done > "$O/8-critic-plants.txt"

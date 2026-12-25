@@ -112,7 +112,7 @@ const ALLOWED = [
 /** Steps that can land on `main` alone (contract section 16): what each may change, reports and FINDINGS.md aside. */
 const ONLY = {
   TADSS02c: /^packages\/ads\/(src\/(capabilities|plan-rules)|test\/(capabilities|plan-rules)\.test)\.ts$/,
-  TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports)\.test)\.ts$/,
+  TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports|hostile)\.test)\.ts$/,
   TADSS25a: /^(packages\/api-contract\/(src\/(schemas\/(advertising|index)|contract\/advertising\/core|index)|test\/advertising-schemas\.test)|packages\/api-contract-admin\/(src\/(advertising\/(schemas|tenant|plans|changes)|index)|test\/advertising-schemas\.test))\.ts$/,
 };
 

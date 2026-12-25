@@ -61,6 +61,7 @@ a lower one is in force at once.
   moment it was asked; `setBudget` judges again under the locks. (A plan's preview, TADSS18a, does take them and rolls back, because the
   guard decides on it.)
 - The tenant's ceiling and the budget hold no fee of a platform (contract section 11).
+- **From 25a:** `notKnown` as in Deviations 1 to 3 of `autobuild/reports/TADSS25a.md`: a null amount is always named there; `paymentUrl` may be null without a line only when nothing is left to pay.
 
 ## Done when
 

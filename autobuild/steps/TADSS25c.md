@@ -82,6 +82,7 @@ right it needs, and nothing by an API key.
   is not there, the report says so under `Open points:`.
 - `advertising/index.ts` also exports what the waiting tracks need since the replan: `registerLeadTasks`, `platformFees`, `registerOurPlace`, `chargeRefusal` (TADY's monthly charge), and for the
   bindings `dearestRatePpm`, `mostWithFee` and the types of binding.ts. `runnerBasis` is not exported: the basis `runner` stays ours.
+- **From 25a:** `results` answers `advertisingResultsAnswerSchema`; refusals are of `advertisingErrors`; `total_changed` and `DAYS_NOT_KEPT` carry their figure in `message`.
 
 ## Done when
 
