@@ -95,9 +95,10 @@ export type CallOutcome =
   | { kind: 'cancelled' };
 
 /** The longest a client is told to wait after something was busy. */
-const RETRY_MOST_MS = 10_000;
+export const RETRY_MOST_MS = 10_000;
 
-const retryAfterMs = (error: unknown): number =>
+/** How long to wait after an error that says "busy". */
+export const retryAfterMs = (error: unknown): number =>
   error instanceof TenantBusyError
     ? Math.min(RETRY_MOST_MS, error.retryAfterSeconds * 1000)
     : RETRY_MOST_MS;
@@ -153,6 +154,12 @@ class AssistantRunError extends Error {
       ...frames.map((f) => `    at ${f.function} (${f.filename}:${f.lineno}:${f.colno})`),
     ].join('\n');
   }
+}
+
+/** Reports an error of our own without its data; like every report it is not waited for. */
+export function reportRunError(ctx: Pick<TenantContext, 'actor'>, error: unknown): void {
+  const { requestId } = ctx.actor;
+  Promise.resolve(reportError(new AssistantRunError(error), { requestId })).catch(() => {});
 }
 
 // ---------- the call ----------
@@ -467,12 +474,9 @@ class Call {
     return { kind: 'stopped', code, last: this.last() };
   }
 
-  /** An `error` is reported, once; like every report it is not waited for. */
+  /** An `error` is reported, once. */
   private failed(code: string, error?: unknown): CallOutcome {
-    if (error !== undefined) {
-      const { requestId } = this.ctx.actor;
-      Promise.resolve(reportError(new AssistantRunError(error), { requestId })).catch(() => {});
-    }
+    if (error !== undefined) reportRunError(this.ctx, error);
     return { kind: 'failed', code, last: this.last() };
   }
 

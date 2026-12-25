@@ -40,7 +40,16 @@ import { storableJson } from '../storable-text.ts';
 import { textIn } from '../workflows/render.ts';
 import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
-import { actorOf, closedFor, digestOf, findConversation, readerOf } from './conversations.ts';
+import {
+  type AskedAnswer,
+  actorOf,
+  answerShown,
+  closedFor,
+  digestOf,
+  findConversation,
+  type OwnWriter,
+  readerOf,
+} from './conversations.ts';
 import { checkGrounds, type Grounds } from './grounds.ts';
 import type { AnswerPart, StoredPart } from './parts.ts';
 
@@ -266,6 +275,31 @@ export async function proposalsOfTurn(
   return rows.map(rowOf);
 }
 
+/**
+ * Gives the proposals of a turn that stand in no conversation the message that tells of them, in the
+ * transaction that writes it, after the turn (lock order). Answers their ids.
+ */
+export async function placeProposals(
+  tx: TenantWriteTx,
+  of: { userId: string; turnId: string },
+  at: { conversationId: string; seq: number },
+): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `with untold as materialized (
+       select id from tenant.ai_proposals
+        where tenant_id = $1::uuid and user_id = $2::uuid and turn_id = $3::uuid
+          and conversation_id is null
+        order by id
+          for update
+     )
+     update tenant.ai_proposals p set conversation_id = $4::uuid, message_seq = $5
+       from untold where p.tenant_id = $1::uuid and p.id = untold.id
+     returning p.id::text as id`,
+    [tx.tenantId, of.userId, of.turnId, at.conversationId, at.seq],
+  );
+  return rows.map(({ id }) => id);
+}
+
 // ---------- confirm and dismiss (T13BS03A) ----------
 
 /** Why a proposal could not be confirmed or dismissed. */
@@ -467,7 +501,7 @@ interface Written {
  * answers null when there is nothing to write; then nothing is, no audit row either.
  */
 async function decide(
-  ctx: TenantContext,
+  ctx: OwnWriter,
   id: string,
   action: keyof typeof TOPICS,
   write: (tx: TenantWriteTx) => Promise<Written | null>,
@@ -651,7 +685,7 @@ export async function beginProposal(
  * turn may still say what it saved.
  */
 export async function finishProposal(
-  ctx: TenantContext,
+  ctx: OwnWriter,
   row: ProposalRow,
   outcome: { done: ProposalResult } | { refused: ProposalRefusalCode },
 ): Promise<ProposalResult | null> {
@@ -661,7 +695,7 @@ export async function finishProposal(
 
 /** Marks the proposal `failed`, unless its action was carried out: then what it gave. */
 async function markFailed(
-  ctx: TenantContext,
+  ctx: OwnWriter,
   row: ProposalRow,
   code: ProposalRefusalCode,
 ): Promise<ProposalResult | null> {
@@ -682,7 +716,7 @@ async function markFailed(
  * wrote: the answer to a repeated command is the record as it is now, which may be a later one.
  */
 async function markConfirmed(
-  ctx: TenantContext,
+  ctx: OwnWriter,
   row: ProposalRow,
   done: ProposalResult,
 ): Promise<ProposalResult> {
@@ -872,6 +906,20 @@ function partOf(
   return part;
 }
 
+const proposalIdsOf = (parts: readonly (readonly StoredPart[])[]): string[] =>
+  parts.flat().flatMap((p) => (p.kind === 'proposal' ? [p.proposalId] : []));
+
+/** Makes every begun row of `all` whose action was carried out `confirmed`; nothing is written. */
+async function confirmByEvidence(ctx: TenantContext, all: Map<string, ProposalRow>): Promise<void> {
+  const begun = [...all.values()].filter(isBegun);
+  if (begun.length === 0) return;
+  const done = await ctx.db.read((tx) => allCarriedOut(tx, begun));
+  for (const row of begun) {
+    const result = done.get(row.id);
+    if (result) all.set(row.id, { ...row, state: 'confirmed', result });
+  }
+}
+
 /**
  * The stored parts of messages as the person is shown them, one list per message: the part of a
  * proposal is made from its row as it is now, and left out when this user has no such row. A begun
@@ -882,16 +930,9 @@ export async function showParts(
   ctx: TenantContext,
   parts: readonly (readonly StoredPart[])[],
 ): Promise<AnswerPart[][]> {
-  const ids = parts.flat().flatMap((p) => (p.kind === 'proposal' ? [p.proposalId] : []));
+  const ids = proposalIdsOf(parts);
   const all = await withEarlier(ctx, ids);
-  const begun = [...all.values()].filter(isBegun);
-  if (begun.length > 0) {
-    const done = await ctx.db.read((tx) => allCarriedOut(tx, begun));
-    for (const row of begun) {
-      const result = done.get(row.id);
-      if (result) all.set(row.id, { ...row, state: 'confirmed', result });
-    }
-  }
+  await confirmByEvidence(ctx, all);
   const rows = [...new Set(ids)].flatMap((id) => all.get(id) ?? []);
   const readableIds = await readableRecords(ctx, rows);
   const workflows = await shownWorkflows(ctx, rows);
@@ -902,4 +943,75 @@ export async function showParts(
       return row ? [partOf(ctx, row, stateNow(row, all), readableIds, workflows)] : [];
     }),
   );
+}
+
+/** Those of `typeIds` that are in the caller's schema and that they may read. */
+export async function readableTypes(
+  ctx: TenantContext,
+  typeIds: Iterable<string>,
+): Promise<ReadonlySet<string>> {
+  const known = new Set(ctx.config.recordTypes.map(({ id }) => id));
+  const found = new Set<string>();
+  for (const id of new Set(typeIds)) {
+    if (known.has(id) && (await readable(readerOf(ctx), id))) found.add(id);
+  }
+  return found;
+}
+
+/**
+ * What is told of answers that may not be shown (withheld, or in a conversation that is closed for
+ * the person), one list per message: a proposal of a turn of the assistant that is saved, or of which
+ * nobody can say yet whether it is, as a bare part. Never a value, a name, a text, a component or an
+ * open proposal: they may hold what was read in a record or field that is out of reach now. An answer
+ * of the chat has no such proposal, so nothing is told of it.
+ */
+export async function savedParts(
+  ctx: TenantContext,
+  parts: readonly (readonly StoredPart[])[],
+): Promise<AnswerPart[][]> {
+  const read = await readProposals(ctx.db, ctx.user.id, proposalIdsOf(parts));
+  const all = new Map([...read].filter(([, { turnId }]) => turnId !== null));
+  if (all.size === 0) return parts.map(() => []);
+  await confirmByEvidence(ctx, all);
+  const rows = [...all.values()];
+  const types = await readableTypes(
+    ctx,
+    rows.flatMap(({ typeId }) => typeId ?? []),
+  );
+  const records = await readableRecords(ctx, rows);
+  const barePart = (row: ProposalRow): ProposalPart[] => {
+    // Begun in the form of the chat, as older rows of a turn are: nobody can say yet.
+    const state = row.state === 'proposed' && isBegun(row) ? 'running' : row.state;
+    if (state !== 'confirmed' && state !== 'running' && state !== 'unknown') return [];
+    const { id: proposalId, kind: action, typeId, recordId, expiresAt } = row;
+    const part: ProposalPart = { kind: 'proposal', proposalId, action, state, expiresAt };
+    if (typeId === null || !types.has(typeId)) return [part];
+    part.typeId = typeId;
+    if (state === 'confirmed' && recordId !== null && records.has(recordId)) {
+      part.recordId = recordId;
+    }
+    return [part];
+  };
+  return parts.map((message) =>
+    message.flatMap((p): AnswerPart[] => {
+      const row = p.kind === 'proposal' ? all.get(p.proposalId) : undefined;
+      return row ? barePart(row) : [];
+    }),
+  );
+}
+
+/**
+ * The parts of an answer that was stored before, as the person may see them now: all of them, or only
+ * `savedParts` when the answer is withheld or its conversation is closed for them, which this look
+ * closes when their access is another one now.
+ */
+export async function partsNow(
+  ctx: TenantContext,
+  asked: AskedAnswer,
+): Promise<{ closed: boolean; parts: AnswerPart[] }> {
+  const { conversationId, message } = asked.answer;
+  const closed = await closedFor(ctx, { id: conversationId, ...asked.conversation }, digestOf(ctx));
+  const whole = !closed && (await answerShown(readerOf(ctx), asked));
+  const [parts = []] = await (whole ? showParts : savedParts)(ctx, [message.parts]);
+  return { closed, parts };
 }

@@ -19,7 +19,9 @@
 // `ai.conversationGet` (T13DS04, §2.23, §2.24) shows one stored conversation of the caller. Both it
 // and `converse` compare the caller's access digest with the stored one and close the conversation
 // for good when it differs; a stored answer whose grounds do not all come back from the caller's
-// store is withheld, and `converse` gives the model only what `Get` would show.
+// store is withheld, and `converse` gives the model only what `Get` would show. Of a withheld or closed
+// answer that the assistant gave (a turn, track TAS1) only that something was saved is told
+// (`savedParts`).
 //
 // With feature `ai.actions` (track T13B, §4.5) the model of `ai.converse` may also propose changes.
 // They are stored with the answer and nothing is written until the user confirms one. Every answer
@@ -37,7 +39,6 @@ import {
 } from '../ai/actions.ts';
 import {
   actorOf,
-  answerShown,
   appendExchange,
   type ConverseAnswer,
   closedFor,
@@ -49,6 +50,7 @@ import {
   findConversation,
   groundsWithHistory,
   type HistoryMessage,
+  isUniqueViolation,
   listConversations,
   readerOf,
   readHistory,
@@ -58,8 +60,8 @@ import {
 } from '../ai/conversations.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
-import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
-import { showParts } from '../ai/proposals.ts';
+import { answerPartsOf } from '../ai/parts.ts';
+import { partsNow, savedParts, showParts } from '../ai/proposals.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
@@ -89,10 +91,6 @@ export const CONVERSE_TIME_MS = 24_000;
 /** The messages of a conversation the model is given: their texts in `seq` order, none empty. */
 const modelHistory = (history: readonly HistoryMessage[]) =>
   history.filter((m) => m.text !== '').map((m) => ({ role: m.role, content: m.text }));
-
-/** A write that failed on a message id already stored (`tenant.ai_messages` is unique on it). */
-const isUniqueViolation = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
 /** Writes the question and its answer: a new conversation, or the next exchange of one. */
 function storeExchange(
@@ -210,17 +208,9 @@ export const ai = {
         throw errors.NOT_FOUND();
       }
       // A stored answer, shown again only as `ai.conversationGet` would show it.
-      const state = { id: asked.answer.conversationId, ...asked.conversation };
-      if (await closedFor(ctx, state, digest)) {
-        throw refuse('conversationId', 'conversation_closed');
-      }
-      if (!(await answerShown(reader, asked))) {
-        return {
-          ...asked.answer,
-          message: { ...asked.answer.message, parts: [] as AnswerPart[] },
-        };
-      }
-      return shownAnswer(ctx, asked.answer);
+      const { closed, parts } = await partsNow(ctx, asked);
+      if (closed) throw refuse('conversationId', 'conversation_closed');
+      return { ...asked.answer, message: { ...asked.answer.message, parts } };
     };
     const stored = await replay();
     if (stored) return stored;
@@ -312,27 +302,41 @@ export const ai = {
     const conversation = await findConversation(ctx.db, ctx.user.id, input.id);
     if (!conversation) throw errors.NOT_FOUND();
     const base = { id: conversation.id, title: conversation.title };
-    if (await closedFor(ctx, conversation, digestOf(ctx))) {
+    const closed = await closedFor(ctx, conversation, digestOf(ctx));
+    const stored = await readMessages(ctx.db, conversation.id);
+    if (closed) {
+      const saved = await savedParts(
+        ctx,
+        stored.map((m) => m.parts),
+      );
       return {
         ...base,
-        closed: true,
+        closed,
         closedReason: conversation.closedReason ?? ('access_changed' as const),
-        messages: [],
+        // Only an answer has a proposal: no question is given.
+        messages: stored.flatMap(({ seq, role, stopped, createdAt }, at) => {
+          const parts = saved[at] ?? [];
+          return parts.length > 0 ? [{ seq, role, parts, stopped, withheld: true, createdAt }] : [];
+        }),
       };
     }
-    const messages = await visibleMessages(
-      readerOf(ctx),
-      await readMessages(ctx.db, conversation.id),
-    );
+    const messages = await visibleMessages(readerOf(ctx), stored);
     const parts = await showParts(
       ctx,
       messages.map((m) => m.parts),
     );
+    const saved = await savedParts(
+      ctx,
+      messages.map((m, at) => (m.withheld ? (stored[at]?.parts ?? []) : [])),
+    );
     return {
       ...base,
-      closed: false,
+      closed,
       closedReason: null,
-      messages: messages.map((m, at) => ({ ...m, parts: parts[at] ?? [] })),
+      messages: messages.map((m, at) => ({
+        ...m,
+        parts: (m.withheld ? saved[at] : parts[at]) ?? [],
+      })),
     };
   }),
   conversationList: impl.ai.conversationList.handler(async ({ input, context, errors }) => {

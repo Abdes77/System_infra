@@ -101,8 +101,13 @@ export const ai = {
    * conversation is closed for good: `closed: true`, `closedReason: 'access_changed'` and no
    * messages. An answer whose records do not all come back from the caller's store (or that drew
    * on more than 200) is `withheld`, with no parts; questions are returned as stored, `stopped`
-   * null. Refusals: `NOT_FOUND` (another user's conversation or an unknown id); `VALIDATION` as
-   * for `conversationList`, before anything is read or closed.
+   * null. The one exception is what the assistant (a turn, `assistant.send`) saved: its proposals
+   * that are `confirmed`, `running` or `unknown` are parts of a withheld answer too, each with
+   * `proposalId`, `action`, `state`, `expiresAt` and, only while the caller may read them, `typeId`
+   * and the `recordId` of a confirmed one; never a value, a name or an open proposal. A closed
+   * conversation has only such answers in `messages`, with `withheld: true`. Refusals: `NOT_FOUND`
+   * (another user's conversation or an unknown id); `VALIDATION` as for `conversationList`, before
+   * anything is read or closed.
    */
   conversationGet: procedure({ ...history, effect: 'read' })
     .input(z.object({ id: z.uuid() }))

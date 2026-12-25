@@ -37,6 +37,7 @@ import {
   startButton,
 } from '../procedures/workflows.ts';
 import { cutAt, MAX_TEXT } from './clip.ts';
+import type { OwnWriter } from './conversations.ts';
 import { failure } from './parts.ts';
 import {
   actionOf,
@@ -615,7 +616,7 @@ async function ownProposal(ctx: TenantContext, id: string): Promise<ProposalRow>
  * What a proposal that is done gave: the stored result of a confirmed one; one that was begun and
  * carried out, but not marked, is marked now. Null when it is not done. Never performs the action.
  */
-async function settle(ctx: TenantContext, row: ProposalRow): Promise<ProposalResult | null> {
+export async function settle(ctx: OwnWriter, row: ProposalRow): Promise<ProposalResult | null> {
   if (!isBegun(row)) return resultOf(row);
   const done = await ctx.db.read((tx) => carriedOut(tx, row));
   return done && finishProposal(ctx, row, { done });

@@ -22,6 +22,7 @@
 import {
   type Actor,
   commitChange,
+  type OutboxEvent,
   type TenantDb,
   type TenantWriteTx,
   ValidationError,
@@ -197,8 +198,11 @@ export async function closeConversation(
   }
 }
 
+/** What a write in a user's name takes of a context; the end of an assistant's turn has no more. */
+export type OwnWriter = Pick<TenantContext, 'db' | 'actor'> & { user: { id: string } };
+
 /** The request's actor with the caller's user id, as the conversation writes take it. */
-export const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
+export const actorOf = (ctx: Omit<OwnWriter, 'db'>) => ({ ...ctx.actor, userId: ctx.user.id });
 
 /** The caller's policy and own record store, which the grounds of stored answers are read with. */
 export const readerOf = (ctx: TenantContext): GroundsReader => ({
@@ -618,7 +622,17 @@ export interface Exchange {
   };
   /** Days the conversation is kept after this answer (`conversationDaysOf(ctx.limits)`). */
   keepDays: number;
+  /**
+   * Runs in the same transaction, after the messages; `seq` is the one of the answer. What it throws
+   * rolls all of it back. The events it answers go out with the conversation's own. Only the end of
+   * an assistant's turn has one (`../assistant/turns/end.ts`).
+   */
+  also?(tx: TenantWriteTx, at: { conversationId: string; seq: number }): Promise<OutboxEvent[]>;
 }
+
+/** A write that failed on a message id already stored (`tenant.ai_messages` is unique on it). */
+export const isUniqueViolation = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
 interface Stored {
   conversationId: string;
@@ -633,6 +647,8 @@ interface Stored {
   tokens: number;
   groundsCount: number;
   proposalIds: string[];
+  /** Of `Exchange.also`. */
+  events: OutboxEvent[];
 }
 
 const answerOf = (stored: Stored, exchange: Exchange): ConverseAnswer => ({
@@ -680,7 +696,10 @@ export async function createConversation(
       return writeMessages(tx, id, actor.userId, title, 0, true, exchange);
     },
     audit: auditOf,
-    events: (r) => [{ topic: 'ai.conversation_created', payload: eventOf(r, actor.userId) }],
+    events: (r) => [
+      { topic: 'ai.conversation_created', payload: eventOf(r, actor.userId) },
+      ...r.events,
+    ],
   });
   return answerOf(stored, exchange);
 }
@@ -738,14 +757,14 @@ export async function appendExchange(
       return writeMessages(tx, conversationId, actor.userId, title, messageCount, false, exchange);
     },
     audit: auditOf,
-    events: (r) => [{ topic: 'ai.message_added', payload: eventOf(r, actor.userId) }],
+    events: (r) => [{ topic: 'ai.message_added', payload: eventOf(r, actor.userId) }, ...r.events],
   });
   return answerOf(stored, exchange);
 }
 
 /**
- * Writes the question (`seq` after `before`) and the answer (the next) of a conversation, and the
- * proposals of the answer.
+ * Writes the question (`seq` after `before`) and the answer (the next) of a conversation, the
+ * proposals of the answer, and what goes with them (`Exchange.also`).
  */
 async function writeMessages(
   tx: TenantWriteTx,
@@ -794,6 +813,7 @@ async function writeMessages(
     { conversationId, messageSeq: questionSeq + 1, userId },
     answer.proposals,
   );
+  const events = (await exchange.also?.(tx, { conversationId, seq: questionSeq + 1 })) ?? [];
   return {
     conversationId,
     title,
@@ -807,6 +827,7 @@ async function writeMessages(
     tokens: answer.tokens,
     groundsCount: Object.values(answer.grounds).reduce((n, ids) => n + ids.length, 0),
     proposalIds: answer.proposals.map((p) => p.id),
+    events,
   };
 }
 

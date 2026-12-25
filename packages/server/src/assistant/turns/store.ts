@@ -320,6 +320,13 @@ export function readTurn(db: TenantDb, userId: string, turnId: string): Promise<
 
 // ---------- what a turn owes ----------
 
+/** The states of a proposal that the user has to be told of; the others say themselves that nothing came. */
+const TOLD_OF = ['proposed', 'running', 'unknown', 'confirmed'];
+
+/** `owesEnd` of rows that were read. */
+export const isOwed = (row: { conversationId: string | null; state: string }): boolean =>
+  row.conversationId === null && TOLD_OF.includes(row.state);
+
 /**
  * The condition that a turn (the alias `turn` of `tenant.assistant_turns`) still owes its end: a
  * change it proposed or made stands in no conversation yet, so the user was not told of it. Nothing
@@ -329,7 +336,7 @@ export function readTurn(db: TenantDb, userId: string, turnId: string): Promise<
 export const owesEnd = (turn: string): string => `exists (
   select from tenant.ai_proposals p
    where p.tenant_id = ${turn}.tenant_id and p.turn_id = ${turn}.id and p.conversation_id is null
-     and p.state in ('proposed', 'running', 'unknown', 'confirmed'))`;
+     and p.state in (${TOLD_OF.map((state) => `'${state}'`).join(', ')}))`;
 
 /**
  * The condition that a cancelled turn is not ended yet: it owes its end, or it did (a proposal was
@@ -359,6 +366,20 @@ async function isTrue(
   );
   return row?.found === true;
 }
+
+/** `owesEnd` of the turn as this transaction sees it. */
+export const stillOwes = (tx: Runner, turnId: string): Promise<boolean> =>
+  isTrue(tx, turnId, owesEnd('t'));
+
+/** Whether the end of the turn is written: a cancel alone is no end while something is owed. */
+export const hasEnded = (db: TenantDb, turnId: string): Promise<boolean> =>
+  db.read((tx) =>
+    isTrue(
+      tx,
+      turnId,
+      `(t.state <> 'working' and not (t.state = 'cancelled' and ${notEnded('t')}))`,
+    ),
+  );
 
 // ---------- one change ----------
 
@@ -393,7 +414,7 @@ export const turnEvent = (row: TurnRow): OutboxEvent => ({
 export async function commitTurn(
   db: TenantDb,
   actor: Actor,
-  verb: 'start' | 'lease' | 'calls' | 'release' | 'cancel',
+  verb: 'start' | 'lease' | 'calls' | 'release' | 'cancel' | 'end',
   turnId: string,
   write: (tx: TenantWriteTx) => Promise<TurnRow | null>,
 ): Promise<TurnRow | null> {
@@ -804,18 +825,12 @@ export function hasRoom(
   return fits(tx, turn.id, numbered(calls, turn.calls.length), parts);
 }
 
-/** The locked row with what a call adds to it. */
-async function join(
-  tx: TenantWriteTx,
+/** What a call used, read and cut since its last write, joined to what the row has. */
+export function joinedTo(
   row: TurnRow,
-  calls: readonly NewCall[],
-  more: MoreOfCall,
-  patch: TurnPatch = {},
-  beside: Beside = {},
-): Promise<TurnRow> {
-  const parts = more.parts ?? [];
-  if (!(await hasRoom(tx, row, calls, parts))) throw new TurnFullError();
-  const joined: TurnPatch = { ...patch };
+  more: Pick<MoreOfCall, 'counters' | 'grounds' | 'cutSteps'>,
+): TurnPatch {
+  const joined: TurnPatch = {};
   for (const key of ['steps', 'toolCalls', 'saves', 'tokens', 'costMicroUsd'] as const) {
     const used = more.counters?.[key];
     if (used) joined[key] = row[key] + used;
@@ -829,6 +844,21 @@ async function join(
     joined.groundsOverflow = overflow;
   }
   if (more.cutSteps !== undefined) joined.cutSteps = more.cutSteps;
+  return joined;
+}
+
+/** The locked row with what a call adds to it. */
+async function join(
+  tx: TenantWriteTx,
+  row: TurnRow,
+  calls: readonly NewCall[],
+  more: MoreOfCall,
+  patch: TurnPatch = {},
+  beside: Beside = {},
+): Promise<TurnRow> {
+  const parts = more.parts ?? [];
+  if (!(await hasRoom(tx, row, calls, parts))) throw new TurnFullError();
+  const joined: TurnPatch = { ...patch, ...joinedTo(row, more) };
   return update(tx, row, joined, { ...beside, calls: numbered(calls, row.calls.length), parts });
 }
 
