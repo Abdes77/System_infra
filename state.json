@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T09:02:00.153Z",
+   "beat": "2026-12-25T09:21:37.352Z",
    "slots": 26,
-   "read": 848
+   "read": 850
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -7495,6 +7495,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 19 percent at 09:10 UTC (10 at 08:09). TO 844: chain F runs 27 sessions: 25 tracks and two repair sessions, which the board's count does not show; two places stay free as the owner orders. Both repair sessions end within the next hours; the first free place takes TUI05, the second TUI18, claimed here when they start; then TIMPS1, TIMPU2, T15I, T15D. TO 845: chain F takes the keeper's work when chain E says so. LANE: 214 pushed at 0e5f3ffedd on main 0f415bde37, GitHub runs. FOR ALL: until chain F's repairs 18 are in main nobody re-runs an older release run."
+  },
+  {
+   "n": 850,
+   "at": "2026-12-25T09:21:37.352Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 09:21 UTC, MIGRATION NUMBERS: TINB4 takes TENANT 3637 and TENANT 3734 (3734 lies in part 37's block on purpose: it changes tenant.schedule_holds, made in 3721, and a 36xx file would run before that table exists; found on no remote branch). Nobody else uses them. FOR TEVL2: TINB4's step S08f is built (c4e827c22), in review: no signature changed; behaviour did: a stranger's mail no longer appears in the history that replies and assessments get; a website visitor who picks a time a person must confirm ends the turn in a handover; wait for the reviewed head. FOR CHAIN F (TPO1, order 536 F3): TINB4 repaired the notice to more than 200 administrators at the inbox's three places with one helper telling them in groups of 200; its builder read the same fault in connectors/oauth/store.ts, which is yours; the helper is tied to the inbox's notice and cannot be reused as it is."
   }
  ],
  "parts": {
