@@ -179,11 +179,11 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
-| kpi:payments | `node tools/kpi/payments.mjs --only KWS20 --gate` | pass | 222.5 | KWS20, money (track TWS9): reading of 25 December 2026 |
-| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 13.8 | a sign-in cannot take over another account; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
-| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 6.5 | the sign-in routes; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
-| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 6.7 | sessions that exist keep working; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
-| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 6.5 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 24 December 2026 (row added by TWS9S10b) |
+| kpi:payments | `node tools/kpi/payments.mjs --only KWS20 --gate` | pass | 199.9 | KWS20, money (track TWS9): reading of 25 December 2026, after the closing merge |
+| signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 25.9 | a sign-in cannot take over another account; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 7.9 | the sign-in routes; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 18.6 | sessions that exist keep working; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
+| signin:library-facts | `pnpm test packages/server/test/auth/signin-library-facts.test.ts` | pass | 19.8 | what the sign-in library does; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
 | lifecycle:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts` | pass | 24.4 | the slow tests of the data lifecycle (track T11F) |
 | kpi:lifecycle:kl3 | `pnpm kpi:lifecycle --only KL3 --gate` | pass | 29.5 | T11F-KL3: list speed and deletion transactions while a tenant is deleted (track T11F) |
 | kpi:lifecycle:kl4 | `pnpm kpi:lifecycle --only KL4 --gate` | pass | 150 | T11F-KL4: export slices, counts and memory (track T11F) |
@@ -7377,6 +7377,11 @@ says fail: that reading is of 23 December (main's), and this track did not run i
 Not verified: everything of `docs/HUMAN_TODO.md`, 12.TWS9-1 (the real Stripe, the two runs of
 `pnpm test:live payments`), and the lookup of a site's address, which does not exist. A full `pnpm verify` of the
 closing is still to run.
+
+Closing merge of `main` f4948a84c (25 December 2026, `autobuild/reports/TWS9merge.md`): K1 0 leaks in 3,924 cases
+(133 of 133 tables, 310 of 310 procedures, 73 of 73 jobs), run directly in 283 s, so **missed on time, complete run
+passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in two runs (206.7 and
+199.9 s). The other readings above are of the tree before that merge.
 
 Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
 accepts a sum that differs (TWS10 offers it).

@@ -1135,6 +1135,67 @@ describe('tenant export and deletion', () => {
     expect(await accountsOfB()).toEqual(before);
   });
 
+  it('leaves no payment account that was stored while the tenant was deleted (TWS9, closing merge)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xp'),
+        plan: 'standard',
+        users: [`${unique('p')}@example.test`],
+      });
+    const accountsOf = (tenantId: string) =>
+      platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // An account that is being stored when the deletion begins: the deletion waits, then sees it.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(`select platform_api.payment_account_put($1::uuid, 'stripe', $2)`, [
+        tenantId,
+        `under_way_${tenantId.replaceAll('-', '')}`,
+      ]);
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await accountsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').payment_account_put(
+        next,
+        'stripe',
+        `late_${next.replaceAll('-', '')}`,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await accountsOf(next)).toBe(0);
+  });
+
   it('deletes the test index and the off switch of the tenant (TAB1S03) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xt'),

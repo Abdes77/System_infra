@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3831 cases, 0 failed; tenant tables covered 130 of 130; tenant procedures covered 306 of 306; tenant jobs covered 69 of 69"
+    "detail": "3924 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 310 of 310; tenant jobs covered 73 of 73"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "23830 of 23830 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15529)"
+    "detail": "24131 of 24131 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 15830)"
   },
   "K3": {
     "value": 50.6,
@@ -430,5 +430,17 @@
     "target": "0 violations of Q41.129 in 100,000 histories with the shares of Q41.130; guardChanges <= 5 ms at the median; at most 30 minutes",
     "pass": true,
     "detail": "100000 histories, seed 19: 0 violations (0 without the watchdog); 941729 months and 55716071 moments checked, 233839 guard calls asked again in another order; a raise allowed in 87345 (87.3 %), refused in 94311 (94.3 %), held back in two months in 18231 (18.2 %); an account month of 95 % of its limit in 8979 (9.0 %); rarest crash point after_recording 21459 (21.5 %), platform linkedin 28879 (28.9 %), reason not_lowering 1831 (1.8 %); 6018 months above the limit in force at their end (no_raise 955, limit_lowered 4986, account_joined 77, not_explained 0); with the watchdog 50306 (50.3 %), paused in 24144 (24.1 %), resumed in 36524 (36.5 %); without the watchdog 49694 (49.7 %); guardChanges 0.58 ms at the median, 0.62 ms at a month end; 746 s on 4 processors"
+  },
+  "KWS20": {
+    "value": {
+      "paidWithoutEffect": 0,
+      "effectWithoutPayment": 0,
+      "foreignAccount": 0,
+      "refundedBeyond": 0,
+      "wrongState": 0
+    },
+    "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state",
+    "pass": true,
+    "detail": "1000 histories (seed 202837), 194 kills with SIGKILL (28 session.received, 29 session.done, 25 refund.received, 21 refund.done, 29 handler, 30 committed, 32 random), 1233 lost events, 286 foreign ones, 272 races for refunds; 97 payments waited, 197 differed (70 accepted), 384 had a refund or dispute made in Stripe, 96 refunds failed later; not judged: 1 events our hook did not take in six deliveries, 33 payments given back beyond the amount by hand after our look, 153 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
   }
 }
