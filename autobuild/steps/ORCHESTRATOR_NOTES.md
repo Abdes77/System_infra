@@ -54,7 +54,7 @@ The repairs are three steps, split by file (the table in autobuild/steps/TS6BS14
 
 Its builder makes every long run once and the gate reads the records; only K1, K2 and the split runs are made again by the gate. Its last command is the full `pnpm verify`; run no `tools/verify.mjs` command between its report and the end of the gate, because that empties `.tmp/verify`. The gate's own checks do not.
 
-After the merge of main the core suites stand at 12,594 of 12,600 s, all at 15,849 of 16,200 s, before this track adds its two; the caps are never raised, and TS6BS15 can end `BLOCKED` for lack of room.
+After the merge of main the core suites stand at 12,596 of 12,600 s, all at 15,851 of 16,200 s, before this track adds its two; the caps are never raised, and TS6BS15 can end `BLOCKED` for lack of room.
 
 The text of the pull request repeats the sentence of its report: "packages/db/test/contract/sql-isolation.test.ts: not verified in split mode (fails by time there on main too, TS6A-F5)", and, when it is so, "kpi:k1: missed on time, complete run passed" with both readings.
 
