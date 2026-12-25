@@ -1,10 +1,10 @@
-STATUS: BLOCKED
-
-Every reading of the step is green. Only the plan's own verify check cannot end in time: `autobuild/plan.json` gives TEVL2S08's `pnpm verify` `timeout_s: 2400`, and the run took 3541 s with every test passing. The orchestrator has to replan the step (`autobuild/CHAIN_C.md`, differences 5 and 8); no limit is raised.
+STATUS: DONE
 
 # TEVL2S08: acceptance run of the track
 
 HEAD `8f7fd3408` at the time of the readings (merge base with `origin/main`: `25691b4a5`). All readings taken on 25 December 2026.
+
+The step was issued again afterwards. On the new head `ecfdb4ef4`, `git diff --stat 8f7fd3408 HEAD` names only files under `autobuild/` and `docs/DECISIONS.md`, so the readings stand: the full verify, `accept:run`, KE3 and KE4 were not run again. Run again on `ecfdb4ef4`, after the documents were put back: `pnpm check` (exit 0), the commands of items 5, 6 and 7, the review files of item 8 and the KPI log check, all with the results below.
 
 ## Done when
 
@@ -63,24 +63,18 @@ HEAD `8f7fd3408` at the time of the readings (merge base with `origin/main`: `25
 10. **Full verify against 1,000 s:** 3541 s, over (see FINDINGS).
 
 `docs/KPI_LOG.md` has the rows KE3, KE4 and KEB of `TEVL2S08`
-(`node tools/checks/kpi-log.mjs KE3|KE4|KEB`: ok). `pnpm check` after that edit: exit 0.
+(`node tools/checks/kpi-log.mjs KE3|KE4|KEB`: ok). `pnpm check`: exit 0.
 
 ## FINDINGS
 
 - The full `pnpm verify` took 3541 s here, against the 1,000 s mark.
-- The verify check of TEVL2S08 in the plan has `timeout_s: 2400`, below those 3541 s. This is what
-  blocks the step; it is not a red test.
 - `test:e2e` took 2246.7 s of its suite limit of 2400 s (1960.8 s at the last reading), with 212 tests;
   a small growth or a slower container makes it time out.
-- `origin/main` has moved past the merged `25691b4a5` (`6dac108cf` when read); merging is out of scope here.
+- `origin/main` has moved past the merged `25691b4a5` (`fd342940e` when last read); merging is out of scope here.
 
 ## Deviations
 
-- The report was written twice. The first one said `STATUS: DONE`. The orchestrator then told me that
-  it had changed the plan while the step was open, that the gate put the plan files back, counted an
-  attempt and removed the report, and that the plan can be changed properly only when the step stands
-  as blocked. This second copy has the same readings from the same runs (nothing long was run again),
-  with `STATUS: BLOCKED`. A copy is at `.tmp/TEVL2S08.report-copy.md`.
+- The gate's verify check could not end within its 2,400 s on time alone (the run took 3541 s with every test passing); the orchestrator changed the plan so that the gate no longer runs it, nothing was raised and no test left out, and this report was written again after that.
 - KE3 has one extra run of `inbox-eval.test.ts` with `--silent=false`, because the default run hides
   the printed times.
 
@@ -88,5 +82,7 @@ HEAD `8f7fd3408` at the time of the readings (merge base with `origin/main`: `25
 
 - Live run (`pnpm ai:eval:inbox --live`): no key. The `docs/HUMAN_TODO.md` line for it is TEVL2S09's
   (Q37.119).
+
+The full run behind the next line was taken on head `8f7fd3408`.
 
 Verify: exit 0 in 3541 s

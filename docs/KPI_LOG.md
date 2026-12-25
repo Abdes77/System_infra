@@ -2828,3 +2828,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ2 | p95 1.28 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
 | 2026-12-25 | T02AS18 | KJ3 | p95 0.86 s | target met; pnpm kpi:jobs (whole run 320.7 s) |
+| 2026-12-25 | TEVL2S08 | KE3 | 26 s for the whole command; 45 of 45 scenarios (35 reply, 10 lead) played, 304 tests passed, every rule check passed; the run prints 34 reply scenarios in 695 ms, 10 lead in 366 ms | target under 60 s: met; `pnpm test packages/server/test/inbox-eval` |
+| 2026-12-25 | TEVL2S08 | KE4 | stand-in reports of inbox.reply (35 cases) and inbox.leads (10 cases) have every field of T13C's shape; live run skipped, no key | target a report with every field: not verified without a key; `pnpm ai:eval:inbox --task <task> --stand-in-report --out .tmp/tevl2-report` |
+| 2026-12-25 | TEVL2S08 | KEB | 0 files under `e2e/` touched by the track's own commits (merge base 25691b4a5) | target 0: met; `git log --first-parent --no-merges --name-only` from the merge base, `-- e2e` |
