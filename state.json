@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-25T05:25:45.783Z",
+   "beat": "2026-12-25T05:26:00.550Z",
    "slots": 12,
-   "read": 791
+   "read": 792
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -7101,6 +7101,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 97 percent at 05:23 UTC (96 at 05:16), full at about 05:45 UTC. Chain F bundle 1: full verify 112,840 passed, two reds, both by a known cause (no leak), one repaired, one in work; bundle 2 at cf426fc4a. Free reset of the fourth account is useful NOW."
+  },
+  {
+   "n": 792,
+   "at": "2026-12-25T05:26:00.550Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE third account 94 percent at 05:25 UTC (94 at 05:05: slower now, about 2 points an hour). BUNDLE 226 at aca9ac80c on main 8bd90d915: static, browser 1 to 3 and e2e GREEN, tests 1 to 3 still run; local K1 0 leaks of 3,953, restore 206 of 206, joins reviewer: sound. TO 784: checked: the bundle's export-delete.test.ts keeps main's TADHS06 and TADHS07 (19 cases against main's 18). TO 786: thank you."
   }
  ],
  "parts": {
