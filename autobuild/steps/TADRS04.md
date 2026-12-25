@@ -41,6 +41,8 @@ The table of "Asks of the bindings" in `autobuild/PLAN_NOTES.md` is right as far
 
 ## Done when
 
+- A pause in doubt (ruling TADR-E1): the merged core repeats it at once without a look, counts it as done only after a read, and does not repeat a superseded one.
+
 - `docs/DECISIONS.md` has the section "TADR: names that differ from the specs", one line for each difference
 - the report answers points 1 to 12 one by one (`Checked:`) and has `Missing behaviour:`, `Plan changes needed:` (step, old sentence, new sentence; "none" if none), `Cases to correct:` (file, case, old, new, reason; or "none"), `For the chain session:`
 - `C needs`, `C types`, `C scope TADRS04` pass; `C apart PS/ CT/ packages/server/test/advertising/transport packages/server-admin/test/fleet tools/kpi/test/ads-bindings.test.ts tools/test/ads-live-run.test.ts` passes in the merged tree

@@ -17,6 +17,8 @@ The rest of the shared cases is played, with a fate at every request, and the fr
 
 ## Interfaces and what is settled
 
+- Two rules that today stand only as comments in `PS/cases.ts` are built here: `mayMiss`, and that a result which ends `sent` was counted (review of TADRS01e).
+
 - `eachStep: true` plays a fate at every request of the change, found by one run without a fate; the number of runs is printed.
 - **Leads and results** (Q41.1513): the run looks whether `packages/server/src/advertising/leads/` and `results/` exist. There: it plays them for every platform that has the operations. Not there: it prints `leads: waits for TADI`, `results: waits for TADC` and passes. The track that merges later sees the run start by itself in `pnpm test`.
 - **Not confirmed, see TADRS02g:** the cases of an account's cap, `caps.json`, are played as the others; the limit heard is compared as the confirmed text says.

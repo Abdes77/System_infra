@@ -13,8 +13,17 @@ The expected answers of the two rules this track adds to the running product, as
 
 - `CT/cases.ts`, `CT/cases.test.ts`, `CT/cases/limit.json`, `CT/cases/places.json`
 - `PS/facts-cases.ts`, `PS/facts-cases.test.ts`, `PS/cases-facts/live-file.json`, `PS/cases-facts/claim.json`
+- `PS/cases/errors.json`: only `pause_transient` and `pause_unknown`, with the words and tests of `PS/cases.ts` and `PS/cases.test.ts` they need
 
 ## Interfaces and what is settled
+
+**Correction to two cases of TADRS01e (ruling TADR-E1 of the chain session, 25 December 2026).** A pause whose answer was lost is sent again without a look first: the first repeat at once, then every minute without an end (Q41.1176), alarm `pause_failed` after the third try.
+
+1. It is never done because its answer was lost: done only when a read shows it paused, and its money counts until then.
+2. Only while the pause is still wanted: one that was superseded is not repeated.
+3. Nothing in doubt that creates, starts, raises, or sets a budget, an end day or a cap is sent again without a look.
+
+`pause_transient` and `pause_unknown` ask for the repeat before any look, and for a read before the change is done. Add a case for bound 2 if none of the files has one. No other case of the shared files changes; the report names each changed case under `Corrected:`.
 
 - **`limit.json`**: a stored value and the platform → the limit, the setting in force and the keys that were broken. The table of defaults of Q41.2209 with its limits (200, 1,200, 1,215, 3,370, 1,150); `dailyRequests / perAccountDaily` rounded down (15,000 / 75; 15,074 / 75; 74 / 75 is 0); one of the two missing: it does not narrow; each member broken alone (a text, a fraction, below 0, above 1,000,000,
   a further member, `passes` with 101 entries or no id): that member has its default, the others stay; the whole value broken: all defaults; `perAccountDaily` 0 is broken, never a division.
