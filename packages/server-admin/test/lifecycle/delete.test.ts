@@ -655,6 +655,8 @@ describe('the deletion operation', () => {
   });
 
   it('cleans up after a stop: aborts an unfinished retained file, registers a finished one', async () => {
+    // A deletion is only made for a closed tenant.
+    await setStatus(r.tenantId, 'closed');
     const store = opsStore();
     if (!store) throw new Error('no ops store');
     const op = await createOperation(r.tenantId, 'delete', {

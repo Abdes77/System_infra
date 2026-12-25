@@ -61,6 +61,7 @@ import { lockTenant } from '../tenant-lock.ts';
 import {
   type ClaimedOperation,
   DELETE_AT_SQL,
+  type DeletionClosing,
   EXTENDED,
   keyOffSinceSql,
   LifecycleError,
@@ -323,10 +324,11 @@ interface DeleteCursor {
   /** The files registered so far, in order. */
   retained: RetainedEntry[];
   /**
-   * The closing of the tenant this deletion was found under, and who asked for the deletion then:
-   * another closing since is not the one that was decided on. Null in cursors of an earlier release.
+   * The closing of the tenant this deletion was asked for (`closingToDelete`; the hourly part's: found
+   * under at its first look), and by whom: another closing since is not the one that was decided on.
+   * Null in cursors of an earlier release.
    */
-  closing: { at: string | null; by: string | null } | null;
+  closing: DeletionClosing | null;
   /** When `beginRemoval` let the removal begin, ISO UTC on the database's clock; null before. */
   removalStartedAt: string | null;
   filesRemoved: number | null;
@@ -468,8 +470,8 @@ export type DeletionLook =
 
 /**
  * The one question whether `operation` may delete its tenant now, `now` being the database's time.
- * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was found
- * under; one without a date that was dated since is the same), and has no open restore run. An
+ * For every deletion: the tenant is closed, still under `closing` (the closing the deletion was made
+ * for; one without a date that was dated since is the same), and has no open restore run. An
  * automatic one also asks: closed when it was made, not marked paused, its key on and not switched off
  * since it was made, its day reached, its `not_before` reached and its notice sent NOTICE_LEAD_DAYS ago
  * (only a notice that went out counts). A deletion staff asked for or took over never looks at these.
@@ -528,6 +530,9 @@ export async function mayDelete(
   });
   if (row.status !== 'closed') return no(NOT_CLOSED);
   if (closing && closing.at !== null && closing.at !== tenant.closedAt) return no(NOT_CLOSED);
+  // One of an earlier release, without its closing: closed since it was made, it cannot be told from
+  // one that staff took over under the new closing, so it ends and staff ask again.
+  if (!closing && tenant.closedAt !== null && row.closed_since) return no(NOT_CLOSED);
   if (automatic) {
     if (row.closed_since) return no(NOT_CLOSED);
     if (row.switched_off) return no(SWITCHED_OFF, row.not_before);
@@ -587,7 +592,6 @@ async function beginRemoval(
       if (!look.ok) return { refused: refusedAs(look) };
       const mark = now.toISOString();
       const marked: DeleteCursor = { ...c, removalStartedAt: mark };
-      // TUI08: `tenants.removal_started_at` is set here, on `tx`.
       const kept = await ctx.checkpointOn(
         tx,
         marked as unknown as Record<string, unknown>,
@@ -725,8 +729,6 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
-          // Staff who took the deletion over asked about the closing they saw.
-          if (c.closing && c.closing.by !== operation.requestedBy) c.closing = null;
           const look = await mayDelete(
             authDb('admin'),
             operation,

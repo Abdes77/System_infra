@@ -11,6 +11,7 @@ import {
   registerRestoreGuard,
   restoreGuards,
 } from '../restore/replay.ts';
+import { lockTenant } from '../tenant-lock.ts';
 
 export type OperationKind = 'delete' | 'export';
 export type OperationState = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
@@ -46,6 +47,7 @@ export type LifecycleErrorCode =
   | 'cancelled'
   | 'lease_lost'
   | 'not_cancellable'
+  | 'not_closed'
   | 'not_found';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
@@ -129,9 +131,40 @@ export function claimedOf(row: OperationRow): ClaimedOperation {
   };
 }
 
+/** The closing of a tenant a deletion is made for: its `closed_at` (ISO UTC) and who asked. */
+export interface DeletionClosing {
+  at: string | null;
+  by: string | null;
+}
+
+/**
+ * The closing a request for a deletion of `tenantId` is made for, `tx` being the transaction that
+ * writes the request into `cursor.closing`. It locks the tenant's row first (the order of
+ * tenant-lock.ts: nothing that holds a row of `tenant_operations` may wait for a tenant's), so a
+ * reopening either committed, and this throws `not_closed`, or waits and finds the request. Null for a
+ * tenant that is gone: its deletion only answers its certificate.
+ */
+export async function closingToDelete(
+  tx: SqlRunner,
+  tenantId: string,
+  by: string | null,
+): Promise<DeletionClosing | null> {
+  const tenant = await lockTenant(tx, tenantId);
+  if (!tenant) return null;
+  if (tenant.status !== 'closed') throw new LifecycleError('not_closed');
+  const [row] = await tx.query<{ at: string | null }>(
+    `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as at
+       from platform.tenants where id = $1::uuid`,
+    [tenantId],
+  );
+  return { at: row?.at ?? null, by };
+}
+
 /**
  * A new `queued` operation of `tenantId`. A second open operation of the same tenant and kind
- * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now.
+ * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now. A
+ * deletion is made under the lock on its tenant and for its closing (`closingToDelete`): a tenant that
+ * is not closed (any more) throws `not_closed`. A `db` given for a deletion must be a transaction.
  */
 export async function createOperation(
   tenantId: string,
@@ -139,24 +172,33 @@ export async function createOperation(
   input: { requestedBy?: string | null; reason?: string | null; notBefore?: Date } = {},
   opts?: OperationsDbOption,
 ): Promise<Operation> {
-  const rows = await dbOf(opts).query<OperationRow>(
-    `insert into platform.tenant_operations
-       (id, tenant_id, kind, state, requested_by, reason, not_before)
-     values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, now()))
-     on conflict do nothing
-     returning ${OPERATION_COLUMNS}`,
-    [
-      newId(),
-      tenantId,
-      kind,
-      input.requestedBy ?? null,
-      input.reason ?? null,
-      input.notBefore ? input.notBefore.toISOString() : null,
-    ],
-  );
-  const row = rows[0];
-  if (!row) throw new LifecycleError('operation_open');
-  return operationOf(row);
+  const insert = async (db: SqlRunner, cursor: Record<string, unknown>): Promise<Operation> => {
+    const rows = await db.query<OperationRow>(
+      `insert into platform.tenant_operations
+         (id, tenant_id, kind, state, requested_by, reason, not_before, cursor)
+       values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, now()), $7::text::jsonb)
+       on conflict do nothing
+       returning ${OPERATION_COLUMNS}`,
+      [
+        newId(),
+        tenantId,
+        kind,
+        input.requestedBy ?? null,
+        input.reason ?? null,
+        input.notBefore ? input.notBefore.toISOString() : null,
+        JSON.stringify(cursor),
+      ],
+    );
+    const row = rows[0];
+    if (!row) throw new LifecycleError('operation_open');
+    return operationOf(row);
+  };
+  if (kind !== 'delete') return insert(dbOf(opts), {});
+  const forClosing = async (tx: SqlRunner): Promise<Operation> => {
+    const closing = await closingToDelete(tx, tenantId, input.requestedBy ?? null);
+    return insert(tx, closing ? { closing } : {});
+  };
+  return opts?.db ? forClosing(opts.db) : authDb('admin').transaction(forClosing);
 }
 
 /** The operation `id`; null when there is none. */

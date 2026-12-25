@@ -286,3 +286,38 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   `beginRemoval` takes the tenant, then the operation: read, no ring; a test holds it. TUI08 has no column
   `removal_started_at` any more; what S2 had for it is taken out. For TUI08 later: its own `removalBegun` is
   to be replaced by the one of `lifecycle/delete.ts`.
+- 03:47 UTC. **S2 is built** (`beginRemoval`, `removalBegun`, `mayDelete`, `checkpointOn`; S1's two review points; the
+  two faults of order 711). By the builder: 56 planted faults, one at a time, each turned a test red; server-admin,
+  lifecycle isolation and db lifecycle 159 files, 2,220 tests passed; typecheck, lint, check 0. `ERP_SLOW_TESTS=1`:
+  18 passed, 2 failed, the two "drops the old month" that S1's builder saw failing on main 2e056ed73 too. Not
+  run: full verify, `export-full.slow`, `tools/perf/lifecycle-run.ts`. Open: independent review, then S3 (the
+  builder's sentences for `[CHECK S2]` are below).
+- Lock order against TUI08's reopening: nothing holds a row or write lock on `tenant_operations` and then waits
+  for a tenant's row (every file read; one test with the exact table lock; the reversed order gave a real deadlock).
+- **For chain D:** `removalBegun(tenantId, conn)` from `lifecycle/delete.ts` (their own has the arguments the other way
+  round and also looks at `deletion_certificates`; mine does not). It stays true after a half-way failure, also when
+  staff restored the account since: such an account is not reopened.
+
+### S2's answers to `[CHECK S2]` in the S3 texts
+1. Line: add "Its mark is `removalStartedAt` in the operation's `progress`."
+2. Reopening list: `running`/`failed` with `progress.removalStartedAt`, or phase `purge`/`platform`: do not reopen. Phase
+   `objects` without it: `running`: reopen at once and read again; `failed`: nothing was removed. An earlier release's
+   deletion with `filesRemoved` above 0 also counts as begun.
+3. Failed half-way: `lifecycle_failed` stays open until a later deletion is done, whoever asked for it; key off: nothing
+   starts by itself.
+4. Running deletion and the switch: before the line it ends `cancelled`/`switched_off`; in `check` it is marked paused and
+   waits. Off and on again counts as switched off (new email, 7 full days); only a switch through a plan is not seen
+   before the hourly job. The older sentence on this in the texts and DECISIONS goes.
+5. Clock: day and 7 days judged on the database's clock at both looks; too early: first look waits, last look `not_due`.
+6. More time: in `check` a new day at most 7 days away makes it wait; from `retain` on a day not reached ends it `extended`.
+7. Codes: `not_closed`, `extended`, `switched_off`, `not_due` (cancelled), `restore_open` (failed); `posted_documents` with S4.
+8. Posted documents: a named place in `mayDelete`, automatic only; one comment today, asks nothing.
+9. The closing is written with the request under the tenant's lock; a takeover replaces it; a request right before a
+   reopening is refused `not_closed`; an earlier release's deletion whose tenant was closed after it was made ends
+   `not_closed`: ask again.
+10. THREAT_MODEL: new row "a request in the instant before a reopening": lock and closing; proof `line.test.ts`; for the
+    runners add `tick.test.ts` "checkpointOn".
+11. No migration. 12. Deploy: one in `retain`, or in `objects` before its file count, is asked again and ends
+    `switched_off`; its Stripe subscriptions are already cancelled.
+13. No bucket or no mail provider: the log says `lifecycle: auto_deletion.skipped no_store` / `no_mail`, with an error report.
+Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated since" from "closed again since".
