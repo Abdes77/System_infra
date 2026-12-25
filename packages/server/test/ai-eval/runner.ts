@@ -124,7 +124,7 @@ async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<
     (await answer<unknown>(client.call(procedure, input))).data;
   const out: unknown[] = [];
   for (const part of parts) {
-    if (part.kind === 'text') continue;
+    if (part.kind === 'text' || part.kind === 'page') continue;
     if (part.kind === 'chart') {
       out.push(await read('records.totals', part.query));
       continue;

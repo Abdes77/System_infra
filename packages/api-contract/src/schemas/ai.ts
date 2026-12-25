@@ -17,8 +17,19 @@ export const MAX_TABLE_FIELDS = 6;
 export const ANSWER_CHARTS = ['bar', 'line', 'pie'] as const;
 /** What a proposal would do when the user confirms it. */
 export const PROPOSAL_ACTIONS = ['create', 'update', 'workflow'] as const;
-/** Where a proposal stands. */
-export const PROPOSAL_STATES = ['proposed', 'confirmed', 'dismissed', 'failed', 'expired'] as const;
+/**
+ * Where a proposal stands. `running` (being carried out) and `unknown` (nobody can say whether it
+ * was) are only of the assistant's own turns.
+ */
+export const PROPOSAL_STATES = [
+  'proposed',
+  'confirmed',
+  'dismissed',
+  'failed',
+  'expired',
+  'running',
+  'unknown',
+] as const;
 
 export const answerTextPartSchema = z.object({
   kind: z.literal('text'),
@@ -62,6 +73,12 @@ export const answerProposalPartSchema = z.object({
   /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
   begun: z.literal(true).optional(),
 });
+/** A page the person can open by pressing it; of a record page also the record. */
+export const answerPagePartSchema = z.object({
+  kind: z.literal('page'),
+  pageId: z.uuid(),
+  recordId: z.uuid().optional(),
+});
 
 export const answerPartSchema = z.discriminatedUnion('kind', [
   answerTextPartSchema,
@@ -69,5 +86,6 @@ export const answerPartSchema = z.discriminatedUnion('kind', [
   answerTablePartSchema,
   answerChartPartSchema,
   answerProposalPartSchema,
+  answerPagePartSchema,
 ]);
 export type AnswerPart = z.infer<typeof answerPartSchema>;

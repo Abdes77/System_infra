@@ -26,7 +26,7 @@ export type StoredPart =
   | Exclude<AnswerPart, { kind: 'proposal' }>
   | { kind: 'proposal'; proposalId: string };
 /** A part chosen by a display tool: a record, a table or a chart. */
-export type ComponentPart = Exclude<AnswerPart, { kind: 'text' | 'proposal' }>;
+export type ComponentPart = Exclude<AnswerPart, { kind: 'text' | 'proposal' | 'page' }>;
 /** What the display checks read of the caller's context; unit tests pass a small fake. */
 export type DisplayContext = Pick<TenantContext, 'config' | 'policy' | 'store'>;
 

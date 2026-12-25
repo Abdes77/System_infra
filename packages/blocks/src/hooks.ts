@@ -246,8 +246,8 @@ export interface AskMessage {
 }
 /**
  * One part of an answer (`AnswerPart` of the API contract): the text, a component the model chose,
- * or a change it proposed. A component holds only references; every value is read again with the
- * viewer's rights. A proposal changes nothing until the user confirms it.
+ * a change it proposed, or a page the user can open. A component holds only references; every value
+ * is read again with the viewer's rights. A proposal changes nothing until the user confirms it.
  */
 export type AskPart =
   | { kind: 'text'; text: string }
@@ -264,7 +264,7 @@ export type AskPart =
       kind: 'proposal';
       proposalId: string;
       action: 'create' | 'update' | 'workflow';
-      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired';
+      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired' | 'running' | 'unknown';
       /** Until when it can be confirmed. */
       expiresAt: string;
       typeId?: string;
@@ -280,7 +280,8 @@ export type AskPart =
       code?: string;
       /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
       begun?: true;
-    };
+    }
+  | { kind: 'page'; pageId: string; recordId?: string };
 
 /**
  * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,
