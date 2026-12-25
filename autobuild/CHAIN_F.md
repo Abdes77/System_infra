@@ -96,3 +96,7 @@ file wins, then `CHAIN_C.md`, then `CHAIN.md`.
   `autobuild/COORDINATION.md` section 7). TPO9's own record of fewer runs is no permission here.
   Small steps that belong together are joined, and the run goes on in a clean worktree of the
   step's commit while the review runs. The same holds for chain F's repair branches.
+
+## Before a session is archived: its hourly check-in goes off (25 December, 19:50 UTC)
+
+A scheduled task whose session is archived starts a NEW session at its next firing, without the repository: it takes a place, does nothing and sends the owner a notification every time. So the chain session first switches the track's scheduled task off (`update_trigger`, `enabled: false`; never delete it: deleting removes its sessions too) and then archives. When a parked session is taken up again: unarchive, then switch its task on and check that `persistent_session_id` is that session; if not, the session makes a new one. At every hourly check-in: `list_triggers` (enabled, recurring) holds only tasks of sessions that run.
