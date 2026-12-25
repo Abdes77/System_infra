@@ -56,11 +56,15 @@ page's end; a row without a readable time is kept and ends nothing (if Jobber so
 Jobs read this way stop early on purpose, so `seen` is not held against `total`. The other half of the rule of TIMPVJS06 holds: a later page with a smaller `total` gives `rows_fewer` with the difference, because a job deleted between two pages may have hidden a changed one, and the next `since` is later. A job made in the same
 moment can hide the difference: say so in the head.
 
+**A sentence of the head that is wrong, to correct first.** It says that a row passed over comes with the next read of changes. True only of the row that changed itself. If Jobber's cursor is a place in the list and a row already read moves behind our place, its **unchanged** neighbour is passed over: the sum stays, no notice
+shows it (tried: 163 clients, 163 rows handed on, 162 distinct), and its old `updatedAt` keeps it out of every read of changes; only a full read brings it. Say this in the head, and add the case to its list of what no number shows.
+
 ## Done when
 
 - `sourceCases(source, jobberFake)` passes: every case of cases.ts and cases-extra.ts; `figures` shows 0 missing, repeated, badRequests, badBuilds and found
 - describe `reading`: expected cells typed by hand, not taken from the source; every standard column has its path in the connector's document, so none is always empty; the `query` of every request is the one meant for that question, not only one of the set: a read of changes of clients, requests, quotes and invoices sends only the text with `filter: { updatedAt`, one of jobs only the text with `sort: [{ key: UPDATED_AT` and exactly two requests in the kit's data; a full read sends neither
 - describe `what changed`: equal times on both sides of a page's end, a row 1 ms older, a job without a time, a filter that takes the moment and one that does not; with `shift()` a job deleted between two pages of a read of changes gives `rows_fewer`; clients since 2026-03-02T08:30:00Z, client 3 touched after page 1 and client 40 deleted after page 2, give `rows_fewer` 1; a job outside the first page touched between two pages gives `rows_moved` 1; neither notice without a change; `since.at` with and without `.000`
+- two tests added to the describes of TIMPVJS06 that they belong to, each seen red with the named change of the source: `insertRow('clients', 'first')` twice after page 1 gives `rows_moved` 1 (red when only the first row of the next page is looked at); in the test of pages without rows the sum falls from 5 to 4 on the empty page and gives `rows_fewer` 1 (red when it is counted on pages with rows only)
 - the describes of TIMPVJS06 and TIMPVJS07a still pass; the type check and the phases; last, the full run
 
 ## Out of scope

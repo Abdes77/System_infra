@@ -148,6 +148,19 @@ A reader built a throwaway source from briefs 06, 07a and 07b over the real conn
 - **TIMPVJS06 goes to Opus high.** Its rules now act on each other (three signs in one cursor, an empty answer by our cursor and not Jobber's, the ends of two questions the runner does not end), and 07a and 07b build on them; both high findings were in this logic. Splitting would not help, since the runner takes a source only with `fields`, `users` and `read` together.
   TIMPVJS07a stays on Sonnet medium: one mechanism, every case written out, on code that was reviewed, and this round changes one rule in it and adds a few cases.
 
+## Ninth round: a second reading of the source of TIMPVJS06
+
+Commit e2a4d1278, read and run by an agent that had not seen the work. No high finding. Three medium, one low, four gaps of the tests.
+
+| No. | Result |
+| --- | --- |
+| 1 medium, a neighbour lost when a row moves | The source cannot see it. TIMPVJS07b corrects the head before reading by time goes in; test and known limit in TIMPVJS08 J6, owner TIMPVW |
+| 2 medium, definitions lost between two pages | Repair in TIMPVJS08 J6, connector and source |
+| 3 medium, the user's own `status` | Repair in TIMPVJS08 J4 |
+| 4 low, two cursors in turn with rows | No repair: the proposed end trusts `totalCount`, and a sum that is too small would cut an honest read. The runner ends it; known limit in J5 |
+| 5 and 7, tests | TIMPVJS07b |
+| 6 and 8, tests | TIMPVJS08 J6 and J15 |
+
 ## One reading of a decision, for the coordinator
 
 "Earlier steps run every test file of the packages they touch": packages/server has 875 test files, more than a third of the suite. TIMPVJS05, which changes shared lists, runs them all once, plus
