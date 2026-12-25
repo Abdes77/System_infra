@@ -499,14 +499,17 @@ describe('never in the way', () => {
     const answers: Record<string, (req: IncomingMessage, res: ServerResponse) => void> = {
       late: (_, res) => void setTimeout(() => res.end('{}'), 6000),
       // Four calls of 2 seconds each: the time is one for all of them.
-      each: (req, res) =>
-        void setTimeout(async () => {
+      each: (req, res) => {
+        const timer = setTimeout(async () => {
           const answer = await fetch(`${rig.mock.url}${req.url}`, {
             headers: { authorization: req.headers.authorization ?? '' },
           });
           res.writeHead(answer.status, { 'content-type': 'application/json' });
           res.end(await answer.text());
-        }, 2000),
+        }, 2000);
+        // The caller gives up in the third call: its answer would be fetched after the file has ended.
+        res.on('close', () => clearTimeout(timer));
+      },
       // Never silent, never done: every byte would start the client's own timeout again.
       drip: (_, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });

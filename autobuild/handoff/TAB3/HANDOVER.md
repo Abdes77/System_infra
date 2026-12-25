@@ -10,7 +10,7 @@ If autobuild/state.json shows TAB3S12 with its build passed, the gate ran after 
 - in the same container with a dirty tree: `git status`, look whether `.tmp/tab3/verify-TAB3S12.log` ends in VERIFY-END and whether autobuild/reports/TAB3S12.md exists; if the builder has stopped, run the gate. Pull the WIP commit in afterwards (`git fetch`, `git merge --no-edit FETCH_HEAD`), its content is the same.
 - in a new container: install, databases (as below), `ab start`; the step is issued afresh and its builder finds the code in the tree: it checks it, runs the full verify and writes the report.
 
-Readings so far (docs/KPI_LOG.md): KTB8 0.97 to 0.99 of its targets, KTB9 0 too late; both red before the repairs, by causes in the watch, repaired in packages/server-admin/src/experiments/steps/watch.ts and packages/server/src/experiments/steps/watch.ts with cases. The full verify began at 20:07 UTC and had not ended.
+Readings so far (docs/KPI_LOG.md): KTB8 0.97 to 0.99 of its targets, KTB9 0 too late; both red before the repairs, by causes in the watch, repaired in packages/server-admin/src/experiments/steps/watch.ts and packages/server/src/experiments/steps/watch.ts with cases. A first full verify began at 20:07 UTC; the builder began a second at 21:05 after a last change, and it had not ended at 21:43.
 **For the reviewer, open:** KTB7 read 1 broken history in 1,000 once in this step and 0 in the next run, and tools/kpi/experiments/guard-judge.mjs is changed in this step. It must be shown whether the product or the measure was repaired; a broken history is never settled by a second run.
 
 ## Next, in this order
