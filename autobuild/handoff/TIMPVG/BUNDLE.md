@@ -10,6 +10,7 @@
 | main | 3709b473e919b6a3034ac9cde4d580947a1a17f7 |
 | TIMPVM (238) | a0a4b3c6606d2bfcc4fe0478d3df0325c311ef22 |
 | main, second merge | 8a8fd3a7b (a34641293); one conflict, DECISIONS: main's, then the tracks' |
+| main, third merge | b0f3c081f (T20C); five conflicts, FABLE_OWED, FINDINGS, BUILD_REPORT, DECISIONS, KPI_LOG: main's, then the tracks'; no code file |
 
 ## THE TRAP: a fault git does not show
 
@@ -41,7 +42,7 @@ One difference to look at: TIMPVM turns the commented `# OAUTH_MICROSOFT_CLIENT_
 | tests of config, api-contract, i18n, egress, ads-text, server intake and connectors | a34641293, the review's changes in from its start | exit 0: 8,095 passed, 3 skipped, 0 failed |
 | `pnpm kpi:k1 --gate` | the same | exit 0 at the first run: 0 leaks, 3,953 cases; tables 133 of 133, procedures 316 of 316, jobs 69 of 69 |
 
-The full verify was not run again after the second merge of main. Not run on the join: K6 and every other KPI, the live tests, `test:a11y`. Nothing of either track was ever checked against the real Google or Microsoft.
+The full verify, the browser suite, the touched tests and K1 were NOT run again after the third merge of main (b0f3c081f); the full verify not after the second either. On the third merge: typecheck, lint, check, frozen and e2e-gate --reviewed exit 0, on the whole tree and with the changes made after the review. Not run on the join: K6 and every other KPI, the live tests, `test:a11y`. Nothing of either track was ever checked against the real Google or Microsoft.
 
 ## Independent review
 
@@ -49,5 +50,5 @@ The full verify was not run again after the second merge of main. Not run on the
 
 ## Owed
 
-- TIMPVM's S13 repair by its own reviewer still wants an independent second look (asked of TIMPVM by the chain session).
+- TIMPVM's S13 repair had its independent second look (25 December, 05:49 UTC, told by the chain session: the repair is right). One missing test and three low cases are listed in the text of pull request 238 and are built at its turn.
 - The two rules until TIMPVH differ: the Google keys are granted to no workspace at all, the Outlook key to no customer (a test workspace with made-up contacts is allowed).
