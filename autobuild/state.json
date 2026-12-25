@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:45:07Z",
   "runner": "016RdqYmk1GTFEK8bqcYL78Y",
   "lean": true,
-  "current": {
-    "id": "TIMPVHS04a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8acae2c025c2c2e6746d98f78b35877463772d2c",
-    "issued": false,
-    "issued_at": "2026-12-25T03:28:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVHS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TIMPVHS04a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T04:57:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVHS04b": {
       "status": "todo",
@@ -86,5 +81,6 @@
     "TIMPVHS09"
   ],
   "watchdog": "trig_01W7mXM3Bh8gxVVkKa3Mepns",
-  "runner_started_at": "2026-12-24T23:45:11Z"
+  "runner_started_at": "2026-12-24T23:45:11Z",
+  "reason": "usage limit near; briefs of S04b on after the second reading of S04a"
 }

@@ -2110,6 +2110,24 @@ describe('a client of the connection', () => {
     }
   });
 
+  it('K13: the longest tokens beside the most scopes one answer can hold are cleaned at once', () => {
+    // Every character is one the encoded forms escape.
+    const [accessToken, refreshToken, sent] = ['a', 'r', 's'].map(
+      (end) => `${'/'.repeat(16_000)}${end}`,
+    ) as [string, string, string];
+    const client = { id: 'client-id-13', secret: 'client-secret-13' };
+    const scopes = [...Array.from({ length: 2_000 }, () => 'r'), client.secret, accessToken];
+    const started = performance.now();
+    const answer = cleanTokenAnswer(
+      orgDef,
+      { ok: true, tokens: { accessToken, refreshToken, expiresAt: null, scopes } },
+      { client, refreshToken: sent },
+    );
+    // About 10 ms; 12 s when each token is encoded again for every scope.
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(answer).toMatchObject({ ok: true, tokens: { scopes: scopes.slice(0, 2_000) } });
+  });
+
   /** Connectors whose token address the test answers; the flow of S03 with the platform's client. */
   const K13_ENV = {
     clientIdEnv: 'OAUTH_TIMPVHS04A_CLIENT_ID',

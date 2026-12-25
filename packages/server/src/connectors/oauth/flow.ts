@@ -512,6 +512,9 @@ function readingsOf(text: string): string[] {
 
 /** Whether a text holds the value, or with `whole` is the value: plain, percent- or form-encoded. */
 function repeats(text: string, value: string, whole: boolean): boolean {
+  // No reading is longer than the text and no form shorter than the value. Asked first, because a
+  // token of 16 KB encoded anew for each of 2,000 scopes would hold the one thread for seconds.
+  if (value.length > text.length) return false;
   // The encoded forms too: a `%` right before one would spoil its decoding.
   const form = formEncode(value);
   const encoded = [form, form.replaceAll('+', '%20')];
