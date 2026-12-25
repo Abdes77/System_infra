@@ -89,7 +89,7 @@ export function publishCheck(
   memberIds?: () => Promise<readonly string[]>,
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastLive }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastFields }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -148,16 +148,17 @@ export function publishCheck(
       );
       const refused = exceeding.some((i) => roles.has(i.path));
       const rights = { was: rightsIn(was), ...(refused ? {} : { now: rightsIn(now) }) };
-      // A field that comes back under its id shows what is stored under it: judged by the newest
-      // version that held it, with the roles of that version. Read only when a field is added that
-      // they would see.
-      const back = new Set(fieldsAdded(prev, next, rightsIn(now)(next)));
-      if (back.size > 0) for (const id of await neverHeld([...back])) back.delete(id);
+      // A field that comes back under its id shows what is stored under it: judged by the versions
+      // that held it as a field, with the roles of each. Read only when the write adds a field.
+      const back = fieldsAdded(prev, next);
       const earlier = new Map(
-        [...(await lastLive([...back]))].map(([id, stack]) => {
-          const held = effectiveConfig(stack);
-          return [id, [{ schema: toSchemaView(held), rights: rightsIn(held) }]];
-        }),
+        [...(back.length > 0 ? await lastFields(back) : [])].map(([id, stacks]) => [
+          id,
+          stacks.map((stack) => {
+            const held = effectiveConfig(stack);
+            return { schema: toSchemaView(held), rights: rightsIn(held) };
+          }),
+        ]),
       );
       const opened = fieldsShown({ prev, next, rights, earlier });
       const said = new Set(opened.map((i) => i.path));

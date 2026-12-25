@@ -24,6 +24,7 @@ const CODE = id(2);
 const TAGGED = id(3);
 const LINK = id(4);
 const LOOSE = id(5);
+const TOTAL = id(6);
 const ALLOW = { allow: true };
 const role = (hidden: string[]) => ({
   name: en('Data editor'),
@@ -81,5 +82,25 @@ describe('what was hidden from the publisher stays judged', () => {
   it('who saw the field then brings it back', async () => {
     ok(await desk.publishAs(admin, [add(CODE, 'x_code', text)]));
     expect(await desk.sees(admin, deal)).toContain(CODE);
+  });
+
+  const plain = { type: 'money' };
+  it('by the version that held the id as a field: a calculated field goes', async () => {
+    ok(
+      await desk.publishAs(editor, [
+        add(TOTAL, 'x_total', { ...plain, computed: { formula: 'amount' } }),
+      ]),
+    );
+    ok(await desk.publishAs(editor, [remove(TOTAL)]));
+  });
+  it('by the version that held the id as a field: another object had the id since', async () => {
+    const body = { name: en('Other'), pluralName: en('Others'), storage: 'json' };
+    const object = { id: TOTAL, kind: 'record_type', key: 'x_other', body };
+    ok(await desk.publishAs(editor, [{ op: 'add', object }]));
+    ok(await desk.publishAs(editor, [remove(TOTAL)]));
+  });
+  it('by the version that held the id as a field: it comes back', async () => {
+    const res = await desk.publishAs(editor, [add(TOTAL, 'x_total', plain)]);
+    expect(refusals(res)).toEqual([shown(TOTAL)]);
   });
 });

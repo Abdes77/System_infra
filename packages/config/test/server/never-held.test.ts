@@ -4,9 +4,25 @@
 // an unpinned template holds does not count. The same after the tenant moved between the storages.
 import { newId } from '@erp/db/id';
 import { afterAll, describe, expect, it } from 'vitest';
-import type { ConfigDoc, ConfigObject, DraftOp, Pin } from '../../src/index.ts';
+import {
+  type ConfigDoc,
+  type ConfigObject,
+  type ConfigStack,
+  type DraftOp,
+  effectiveConfig,
+  type Pin,
+} from '../../src/index.ts';
 import { toDocuments, toRows } from '../../src/server/convert.ts';
-import { applyDraftOps, commitVersion, getDraft, publish } from '../../src/server/index.ts';
+import {
+  applyDraftOps,
+  commitVersion,
+  discardDraft,
+  getDraft,
+  getPublished,
+  publish,
+} from '../../src/server/index.ts';
+import { lastFieldsIn } from '../../src/server/last-fields.ts';
+import { layersOf } from '../../src/server/tenant-store.ts';
 import {
   publishVersion,
   purgeTenants,
@@ -88,34 +104,122 @@ describe('neverHeld', () => {
   }, 60_000);
 });
 
-// `lastLive` (§7.3): the newest version that had an object live, in both forms.
-describe('lastLive', () => {
-  it('gives the stack of the newest version that had each id live, before and after a move', async () => {
-    const [kept, gone, never] = [newId(), newId(), newId()];
-    const t = await tenantWith(docOf(type(kept)));
-    await publish(t.db, staffActor, await draftWith(t, [add(gone)]));
-    await publish(t.db, staffActor, await draftWith(t, [{ op: 'remove', id: gone }]));
-    const asked = async () => {
-      const stop = new Error('stop');
-      let got = new Map<string, { doc: unknown }>();
-      const view = await draftWith(t, [add(newId())]);
-      await expect(
-        publish(t.db, staffActor, view, async (input) => {
-          got = await input.lastLive([kept, gone, never]);
-          throw stop;
+// `lastFields` (§7.3): the newest versions that held an id as a field, in both forms.
+describe('lastFields', () => {
+  const field = (id: string, typeId: string, name: string, prefix = 'x_'): ConfigObject =>
+    ({
+      id,
+      kind: 'field',
+      key: `${prefix}f${id.slice(-8)}`,
+      rev: 1,
+      body: { typeId, type: 'text', name: { en: name }, order: 1 },
+    }) as ConfigObject;
+  const adding = ({ rev: _rev, ...object }: ConfigObject): DraftOp =>
+    ({ op: 'add', object }) as DraftOp;
+  const renaming = (o: ConfigObject): DraftOp =>
+    ({ op: 'update', id: o.id, body: (o as { body: unknown }).body }) as DraftOp;
+  const removing = (id: string): DraftOp => ({ op: 'remove', id });
+  const write = async (t: Tenant, ...ops: DraftOp[]) =>
+    publish(t.db, staffActor, await draftWith(t, ops));
+
+  /** By id, the names the field has in the stacks `lastFields` gives, in their order. */
+  async function lastNames(t: Tenant, ids: string[]): Promise<Record<string, string[]>> {
+    const stop = new Error('stop');
+    let got = new Map<string, ConfigStack[]>();
+    const view = await draftWith(t, [add(newId())]);
+    await expect(
+      publish(t.db, staffActor, view, async (input) => {
+        got = await input.lastFields([...ids, 'no id']);
+        throw stop;
+      }),
+    ).rejects.toBe(stop);
+    const { rev } = (await getDraft(t.db)) as { rev: number };
+    await discardDraft(t.db, staffActor, { expectedRev: rev });
+    return Object.fromEntries(
+      [...got].map(([id, stacks]) => [
+        id,
+        stacks.map((stack) => {
+          const found = effectiveConfig(stack).objects.find((o) => o.id === id);
+          return found?.kind === 'field' ? String(found.body.name.en) : `no field: ${found?.kind}`;
         }),
-      ).rejects.toBe(stop);
-      return [kept, gone, never].map((id) => {
-        const doc = got.get(id)?.doc as ConfigDoc | undefined;
-        return doc?.objects
-          .filter((o) => !('removed' in o))
-          .map((o) => o.id)
-          .sort();
-      });
-    };
-    const expected = [[kept], [kept, gone].sort(), undefined];
-    expect(await asked()).toEqual(expected);
+      ]),
+    );
+  }
+
+  it('gives the newest of them for each record type, past every other object under the id', async () => {
+    const [here, there, id, kept, never] = [newId(), newId(), newId(), newId(), newId()];
+    const t = await tenantWith(docOf(type(here), type(there), field(kept, here, 'kept 1')), []);
+    const asked = () => lastNames(t, [id, kept, here, never]);
+    await write(t, adding(field(id, here, 'first')));
+    await write(t, renaming(field(id, here, 'second')), renaming(field(kept, here, 'kept 2')));
+    await write(t, removing(id));
+    expect(await asked()).toEqual({ [id]: ['second'], [kept]: ['kept 2'] });
+    await write(t, add(id));
+    await write(t, removing(id));
+    expect(await asked()).toEqual({ [id]: ['second'], [kept]: ['kept 2'] });
+
     await toRows(t.db);
-    expect(await asked()).toEqual(expected);
-  });
+    expect(await asked()).toEqual({ [id]: ['second'], [kept]: ['kept 2'] });
+    await write(t, adding(field(id, there, 'moved')));
+    await write(t, removing(id));
+    await write(t, add(id));
+    await write(t, removing(id));
+    expect(await asked()).toEqual({ [id]: ['moved', 'second'], [kept]: ['kept 2'] });
+    await toDocuments(t.db);
+    await write(t, adding(field(id, here, 'third')));
+    await write(t, removing(id));
+    expect(await asked()).toEqual({ [id]: ['third', 'moved'], [kept]: ['kept 2'] });
+  }, 60_000);
+
+  it('reads the fields of a template as well, changed or taken away by the workspace', async () => {
+    const [template, deal, given] = [newId(), newId(), newId()];
+    const layer = (name: string) => docOf(type(deal, ''), field(given, deal, name, ''));
+    await publishVersion(template, 1, layer('given'));
+    await publishVersion(template, 2, docOf(type(deal, '')));
+    const pin = (version: number): Pin[] => [{ templateId: template, version }];
+    for (const move of [toRows, toDocuments]) {
+      const t = await tenantWith(docOf(), pin(1));
+      await move(t.db);
+      const asked = () => lastNames(t, [given]);
+      expect(await asked()).toEqual({ [given]: ['given'] });
+      await write(t, removing(given));
+      expect(await asked()).toEqual({ [given]: ['given'] });
+      await write(t, { op: 'restore', id: given } as DraftOp);
+      await write(t, renaming(field(given, deal, 'renamed')));
+      await write(t, removing(given));
+      expect(await asked()).toEqual({ [given]: ['renamed'] });
+      const { version } = (await getPublished(t.db)) as { version: number };
+      await commitVersion(t.db, staffActor, {
+        source: 'upgrade',
+        expectedVersion: version,
+        pins: pin(2),
+        doc: docOf(),
+      });
+      expect(await asked()).toEqual({ [given]: ['renamed'] });
+    }
+  }, 60_000);
+
+  it('asks the database as often for a long history as for a short one', async () => {
+    const [deal, id] = [newId(), newId()];
+    const t = await tenantWith(docOf(type(deal), field(id, deal, 'gone')), []);
+    await write(t, removing(id));
+    const asked = () =>
+      t.db.read(async (tx) => {
+        let count = 0;
+        const counted = {
+          tenantId: t.tenantId,
+          query: (...args: Parameters<typeof tx.query>) => {
+            count += 1;
+            return tx.query(...args);
+          },
+        } as Parameters<typeof lastFieldsIn>[0];
+        const found = await lastFieldsIn(counted, layersOf)([id]);
+        return { count, versions: found.get(id)?.length };
+      });
+    const short = await asked();
+    expect(short.versions).toBe(1);
+    for (let i = 0; i < 12; i++)
+      await write(t, renaming({ ...type(deal), rev: i } as ConfigObject));
+    expect(await asked()).toEqual(short);
+  }, 60_000);
 });

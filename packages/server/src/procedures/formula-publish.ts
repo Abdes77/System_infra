@@ -190,13 +190,10 @@ export function fieldsFilled({ prev, next, policy, below }: FieldsFilledInput): 
   return issues.sort(byPath);
 }
 
-/** The fields `next` has and `prev` has not, and that `policy` shows: what may be brought back. */
-export function fieldsAdded(prev: SchemaView, next: SchemaView, policy: AccessPolicy): string[] {
+/** The fields `next` has and `prev` has not: what may be brought back. */
+export function fieldsAdded(prev: SchemaView, next: SchemaView): string[] {
   const home = homesOf(prev);
-  const hidden = hiddenIn(policy, next);
-  return next.types.flatMap((t) =>
-    t.fields.flatMap((f) => (home.has(f.id) || hidden(t.id, f.id) ? [] : [f.id])),
-  );
+  return next.types.flatMap((t) => t.fields.flatMap((f) => (home.has(f.id) ? [] : [f.id])));
 }
 
 /** A formula of a schema: its type, its place and the id of its field or rule. */
