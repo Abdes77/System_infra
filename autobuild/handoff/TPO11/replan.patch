@@ -1,5 +1,5 @@
 diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
-index 0d00a8116..8d89234fc 100644
+index 0d00a8116..0dee77c1a 100644
 --- a/autobuild/PLAN_REVIEW.md
 +++ b/autobuild/PLAN_REVIEW.md
 @@ -18,12 +18,12 @@
@@ -32,7 +32,7 @@ index 0d00a8116..8d89234fc 100644
  | C12, C13 | S07: reason and reading list | Yes. It stays on Opus: it models the caller of design section 6 |
  | C14 | No word on Fable | Yes, below and in S10 |
  | Z1 (second look, MUST) | `comments.answer` cannot pass the run; its rule on `actor` cannot be built | Yes, S15: the id comes from `commentUrn` alone, `needs` is `body.commentUrn` and `body.actor`; `actor` must be an organisation. Checked: LinkedIn's sample holds `commentUrn`, `id` and `object` together, and `read` in `wire.ts` gets no account |
-@@ -48,16 +48,46 @@
+@@ -48,16 +48,49 @@
  | Z4 (SHOULD) | What a comment without answers returns in the small LinkedIn | Yes, S12a: 200 with empty `elements`. Checked in `contract-beside.ts` (`answered`) |
  | T1 (track TPO1) | One organisation in several rows, a weak role hides a strong one | Yes, S14: merged by the wire itself over all pages, for `next` is opaque and can carry what was seen. The first plan gave it twice, which `accountsFound` of the shared contract fails ("an account stands there twice"). A test over two pages in both orders |
  | T2 (track TPO1) | One account asked for by its id | Yes: `wire.ts` offers `facts` and `readFacts`. S14 builds them on `organizationsLookup`, the 30th key `accounts.facts` (its section is written by S01b), `account_one` in the table of S03. Only LinkedIn's own entry of 404 for this number is `not_found`; missing, unreadable or a 404 to the whole request is `unclear` |
@@ -66,6 +66,9 @@ index 0d00a8116..8d89234fc 100644
 +| H9 | An exception prints an upload address | Yes, S11a |
 +| H10 | A file that is not in the tree | Yes, common file |
 +| V1 (chain F's chain session, 25 December 2026, for TPO11; handed on by the session that runs this build) | A local full verify takes about 70 minutes: a step may be closed by GitHub's green job `verify` on its commit | Yes, from S02b to S11b: mode `closed` in the gate of the next step; S02a and S13 keep the run on this machine. The bar stays, one full green verify and one review for every step with code; it comes after the report and not before it. **That departs from the letter** of `CLAUDE.md` ("Run `pnpm verify` before you report a step") and of `autobuild/COORDINATION.md` section 7 (the builder's line `Verify: exit 0`). No line of the owner and no line in `docs/DECISIONS.md` for it was found on 25 December 2026; the session has it recorded. Two things were added to the order. The job starts only in an open pull request without a conflict with `main`, and on that day this branch had no pull request and conflicts in `docs/DECISIONS.md` and `tools/checks/layout.mjs`: so `closed` also takes the merge of `main` right after the final commit. And `.github` is protected in these steps, because its workflow is now the judge |
++| R1 (reading of the corrections, 25 December 2026) | MUST: the look cut a link in the text at a bracket or a letter outside Latin, before its code, so a post that stands was not found and could be sent twice | Yes, S07: the address is taken from its beginning to the end of the code, whatever stands between; tests with brackets, Cyrillic and Arabic |
++| R2 | S11a asks whether S12b is closed and did not depend on it: with S12b blocked its gate never opens | Yes, plan: S11a depends on S12b |
++| R3 | S14 is the longest brief and on Sonnet, medium | Yes, plan: Opus, high |
  
  Refused as a whole: C6. Taken in another form: D1 (see A3).
  
@@ -81,7 +84,7 @@ index 0d00a8116..8d89234fc 100644
  
  | Join | Decision |
  | --- | --- |
-@@ -65,9 +95,11 @@ One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in
+@@ -65,9 +98,11 @@ One full `pnpm verify` in each of the steps from S02a on, and fewer steps: 15 in
  | S03 with S04 | Refused. One wrong cell of the table of errors doubles a public post; a step and a review have it alone. S01b, which stays as it is, judges against `TPO11S03.md` |
  | S05 with S06 | Refused. About 600 lines, twelve keys with some forty recorded files, 2,000 hostile texts and the borders of video parts: more than one sitting on Sonnet, and Opus for both costs more than the join saves |
  | S12a with S12b | Refused. D11 split it because it was too big, and nothing in it became smaller |
@@ -96,7 +99,7 @@ index 0d00a8116..8d89234fc 100644
  ## Warnings of `validate` that remain
  
 diff --git a/autobuild/SPEC.md b/autobuild/SPEC.md
-index cd9079e31..28abbff79 100644
+index cd9079e31..2cf900c54 100644
 --- a/autobuild/SPEC.md
 +++ b/autobuild/SPEC.md
 @@ -21,7 +21,7 @@ Needs: TPO9.
@@ -108,6 +111,15 @@ index cd9079e31..28abbff79 100644
  
  ## Requirements
  
+@@ -71,7 +71,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
+ | TPO11S02a | The packages, requests and reading | build | `linkedin-restli`, advertising's suite unchanged | Opus, high | Opus, high | Q58.1101, Q58.1108 |
+ | TPO11S02b | The run over recorded answers | build | the judge of the KPI | Opus, high | Opus, high | Q58.1101, Q58.1108 |
+ | TPO11S03 | Errors | build | classes, the closed list of codes | Sonnet, medium | Opus, high | Q58.1108 |
+-| TPO11S14 | Accounts and figures, and whose account a request names | build | organisations, roles, statistics, `accountOf` | Sonnet, medium | Opus, high | Q58.1102, Q58.1107, Q58.1108 |
++| TPO11S14 | Accounts and figures, and whose account a request names | build | organisations, roles, statistics, `accountOf` | Opus, high | Opus, high | Q58.1102, Q58.1107, Q58.1108 |
+ | TPO11S05 | Words, an article with our own picture, pictures | build | escaping, 2,000 hostile texts, nothing of a post lost | Sonnet, medium | Opus, high | Q58.1103 |
+ | TPO11S06 | Video, in parts | build | parts and state | Sonnet, medium | Opus, high | Q58.1103, Q58.1108 |
+ | TPO11S07 | Look, change, delete; the wire exists | build | `readLook`, the entry `linkedin` | Opus, high | Opus, high | Q58.1104, Q58.1105 |
 @@ -79,5 +79,6 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
  | TPO11S10 | The whole wire | integrate | foreign ids, hostile answers, closed codes | Opus, high | Opus, high | Q58.1103, Q58.1106, Q58.1108 |
  | TPO11S12a | A small LinkedIn before the pretended network, and the shared cases | integrate | the contract every wire passes | Opus, high | Opus, high | Q58.1103 to Q58.1107 |
@@ -118,7 +130,7 @@ index cd9079e31..28abbff79 100644
 +| TPO11S11b | The live tool: every form and the open questions | build | 42 questions in two parts, written and not run | Sonnet, medium | Opus, high | Q58.1101, Q58.1105 |
 +| TPO11S13 | Documents and acceptance | accept | documents, KPI, the closing runs, the full verify | Sonnet, medium | Opus, high | all |
 diff --git a/autobuild/plan.json b/autobuild/plan.json
-index 1e3c72216..8d1ac80b1 100644
+index 1e3c72216..659fa364a 100644
 --- a/autobuild/plan.json
 +++ b/autobuild/plan.json
 @@ -264,10 +264,6 @@
@@ -170,6 +182,19 @@ index 1e3c72216..8d1ac80b1 100644
          "packages/posts",
          "packages/ads-signals",
          "packages/ads-wire-meta",
+@@ -375,9 +373,9 @@
+       "title": "Accounts and figures, and whose account a request names",
+       "milestone": "M3",
+       "kind": "build",
+-      "model": "sonnet",
+-      "effort": "medium",
+-      "why": "Three small files in one package, each field, shape and null written down and the tests named; the review attacks accountOf and looks for a null that became 0.",
++      "model": "opus",
++      "effort": "high",
++      "why": "Three files and countOf, on which the look and the comments rest: the merge of roles over pages, accountOf as the guard against a foreign organisation, and when an account may be called gone are each a quiet mistake when read wrongly.",
+       "depends_on": [
+         "TPO11S03"
+       ],
 @@ -387,6 +385,10 @@
          "Q58.1108"
        ],
@@ -391,56 +416,7 @@ index 1e3c72216..8d1ac80b1 100644
          {
            "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12b",
            "timeout_s": 600
-@@ -922,10 +931,6 @@
-         {
-           "cmd": "node tools/verify.mjs --only check",
-           "timeout_s": 900
--        },
--        {
--          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12b",
--          "timeout_s": 60
-         }
-       ],
-       "review": {
-@@ -944,6 +949,7 @@
-         "tsconfig.base.json",
-         "tools/verify.mjs",
-         "tools/verify-run.mjs",
-+        ".github",
-         "packages/posts",
-         "packages/ads-signals",
-         "packages/ads-wire-meta",
-@@ -962,13 +968,13 @@
-       ]
-     },
-     {
--      "id": "TPO11S11",
--      "title": "The live tool, written and not run",
-+      "id": "TPO11S11a",
-+      "title": "The live tool: nothing stays on the page",
-       "milestone": "M6",
-       "kind": "build",
-       "model": "sonnet",
-       "effort": "medium",
--      "why": "A caller of finished functions with its order, variables and tests written down; the review looks for a post left on the page and a secret printed.",
-+      "why": "One file with its guards, order, exit codes and tests written down; opus looks for a post left on the page, a send without the page's number and a secret printed.",
-       "depends_on": [
-         "TPO11S10"
-       ],
-@@ -978,7 +984,11 @@
-       ],
-       "checks": [
-         {
--          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
-+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12b",
-+          "timeout_s": 60
-+        },
-+        {
-+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live TPO11S11a",
-           "timeout_s": 600
-         },
-         {
-@@ -996,10 +1006,81 @@
+@@ -922,10 +931,81 @@
          {
            "cmd": "node tools/verify.mjs --only check",
            "timeout_s": 900
@@ -482,15 +458,15 @@ index 1e3c72216..8d1ac80b1 100644
 +      ]
 +    },
 +    {
-+      "id": "TPO11S11b",
-+      "title": "The live tool: every form and the open questions",
++      "id": "TPO11S11a",
++      "title": "The live tool: nothing stays on the page",
 +      "milestone": "M6",
 +      "kind": "build",
 +      "model": "sonnet",
 +      "effort": "medium",
-+      "why": "A table of 42 questions with their answers written down, on top of guards that are built and reviewed; opus looks for an answer that proves nothing.",
++      "why": "One file with its guards, order, exit codes and tests written down; opus looks for a post left on the page, a send without the page's number and a secret printed.",
 +      "depends_on": [
-+        "TPO11S11a"
++        "TPO11S12b"
 +      ],
 +      "covers": [
 +        "Q58.1101",
@@ -498,12 +474,12 @@ index 1e3c72216..8d1ac80b1 100644
 +      ],
 +      "checks": [
          {
--          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S11",
-+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11a",
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S12b",
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12b",
            "timeout_s": 60
 +        },
 +        {
-+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
++          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live TPO11S11a",
 +          "timeout_s": 600
 +        },
 +        {
@@ -521,6 +497,55 @@ index 1e3c72216..8d1ac80b1 100644
 +        {
 +          "cmd": "node tools/verify.mjs --only check",
 +          "timeout_s": 900
+         }
+       ],
+       "review": {
+@@ -944,6 +1024,7 @@
+         "tsconfig.base.json",
+         "tools/verify.mjs",
+         "tools/verify-run.mjs",
++        ".github",
+         "packages/posts",
+         "packages/ads-signals",
+         "packages/ads-wire-meta",
+@@ -962,21 +1043,25 @@
+       ]
+     },
+     {
+-      "id": "TPO11S11",
+-      "title": "The live tool, written and not run",
++      "id": "TPO11S11b",
++      "title": "The live tool: every form and the open questions",
+       "milestone": "M6",
+       "kind": "build",
+       "model": "sonnet",
+       "effort": "medium",
+-      "why": "A caller of finished functions with its order, variables and tests written down; the review looks for a post left on the page and a secret printed.",
++      "why": "A table of 42 questions with their answers written down, on top of guards that are built and reviewed; opus looks for an answer that proves nothing.",
+       "depends_on": [
+-        "TPO11S10"
++        "TPO11S11a"
+       ],
+       "covers": [
+         "Q58.1101",
+         "Q58.1105"
+       ],
+       "checks": [
++        {
++          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11a",
++          "timeout_s": 60
++        },
+         {
+           "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
+           "timeout_s": 600
+@@ -996,10 +1081,6 @@
+         {
+           "cmd": "node tools/verify.mjs --only check",
+           "timeout_s": 900
+-        },
+-        {
+-          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S11",
+-          "timeout_s": 60
          }
        ],
        "review": {
@@ -758,7 +783,7 @@ index 1c63347c2..192eb6c9b 100644
  ## Out of scope
  
 diff --git a/autobuild/steps/TPO11S07.md b/autobuild/steps/TPO11S07.md
-index 57a010c45..f5035fb23 100644
+index 57a010c45..f3796016d 100644
 --- a/autobuild/steps/TPO11S07.md
 +++ b/autobuild/steps/TPO11S07.md
 @@ -2,7 +2,7 @@
@@ -783,7 +808,7 @@ index 57a010c45..f5035fb23 100644
 -- `state`: `PUBLISHED`, `PUBLISHED_EDITED` `public`; `PUBLISH_REQUESTED`, `PROCESSING` `working`; `PUBLISH_FAILED`, `PROCESSING_FAILED` `refused`; `ARCHIVED`, `DELETED` and every other as above;
 -- `text`: `fromLittle(commentary)`, `''` for an empty or missing one (the page gives a hashtag back as a template, also when it was sent as `#word`); `content` may be `{}` or missing; the `author` read back is not compared, for one page writes it as `urn:li:company:`; `link`: the article's `source`; else, with `t.linkCode`, the first `https` address of the text that holds the code; else the first address of the text; else null. No address is opened;
 +- `state`: `PUBLISHED`, `PUBLISHED_EDITED` `public`; `PUBLISH_REQUESTED`, `PROCESSING` `working`; `PUBLISH_FAILED`, `PROCESSING_FAILED` `refused`, with the same exception, which counts as a state nobody named; `ARCHIVED`, `DELETED` and every other as above;
-+- `text`: `fromLittle(commentary)`, `''` for an empty or missing one (the page gives a hashtag back as a template, also when it was sent as `#word`); `content` may be `{}` or missing; the `author` read back is not compared here, for the request names the organisation; `link`: the article's `source`; else, with `t.linkCode`, the first `https` address of the text that holds the code; else the first address of the text; else null. An address in the text goes as far as the signs reach that `PATH` in `packages/posts/src/finders.ts` allows (no blank, no bracket, no `"`), less those at its end that `PATH_END` there does not: `(https://a.example/x?c=abc).` gives `https://a.example/x?c=abc`. No address is opened;
++- `text`: `fromLittle(commentary)`, `''` for an empty or missing one (the page gives a hashtag back as a template, also when it was sent as `#word`); `content` may be `{}` or missing; the `author` read back is not compared here, for the request names the organisation; `link`: the article's `source`; else, with `t.linkCode`, the address in the text that holds the code: it begins at the last `http://` or `https://` in front of the code with no blank between the two, takes every sign from there to the end of the code, whatever it is (a customer's link may have brackets or letters of any script in its path, and `linkStands` in `packages/posts/src/text.ts` lets it out as it is written), and goes on behind the code by the rule of the next sentence; else the first `http` or `https` address of the text; else null. Where no code says more, an address goes as far as the signs reach that `PATH` in `packages/posts/src/finders.ts` allows (no blank, no bracket, no `"`), less those at its end that `PATH_END` there does not: `(https://a.example/x?c=abc).` gives `https://a.example/x?c=abc`, and with the code `abc` `https://a.example/x_(y)?c=abc).` gives `https://a.example/x_(y)?c=abc`. No address is opened;
  - `at` from `publishedAt`, else `createdAt`; `ours` null, for LinkedIn names no app;
 -- `next`: `${start + 50}` when `pageOf` names a next page, which it also does for a page with fewer entries than asked for; null when there is none or when the last entry is older than `sentAt` less 2 minutes (`t.sentAt ?? t.now`). An entry without a time ends nothing. A list that cannot be read is `unclear`, never empty. A step of another form is a `TypeError`.
 +- `next`: the `next` of `pageOf(json, start, countOf(json, 50))` as text (`countOf` of `src/read.ts`, TPO11S14: a start counted too far leaves out rows in silence, and the lost post can be one of them), also for a page with fewer entries than asked for; null when there is none or when the last entry is older than `sentAt` less 2 minutes (`t.sentAt ?? t.now`). An entry without a time ends nothing. A list that cannot be read is `unclear`, never empty. A step of another form is a `TypeError`.
@@ -802,7 +827,7 @@ index 57a010c45..f5035fb23 100644
  - The four keys have their recorded answers and are out of `open.json`; `Object.keys` of the entry is exactly `linkedin`.
 -- `test/look.test.ts`: a post found by its code in the article's address, in the text, by its text alone with hashtags and escaped signs; one written by hand beside it; an advertisement and a reshare left out; two pages, a page shorter than asked with a next one, the end by time and by the last page; every state for both looks; an unknown state and an unknown kind of id, each young, old and without a time; a post of each form that is `PUBLISH_FAILED` after its 201; the errors 400, 401, 403, 404 for both, each `ok: false`; the answer of another post.
 -- `test/lost.ts`, a small driver of our own: `walk` of TPO9 stops at a `publish` that was `unclear` and never looks. It goes on from there by `look` step for step. With it a lost `publish` for each of words, article, picture, pictures and video, once done and once not done, says what stands there, with the exact calls; so does a `publish` answered by a readable 404, 409 and 422, and by a 401, 404 and 429 without a body. **What the driver does stands in design section 6 and is modelled here, not guessed:** it writes `sentAt` before the sending, looks at 1, 5, 15 and 60 minutes, takes only a public post not older than `sentAt` less 2 minutes with the code in its link or exactly the text, treats an error in answer to a look as no move, and never sends a second time.
-+- `test/look.test.ts`: a post found by its code in the article's address, in the text, by its text alone with hashtags and escaped signs; one written by hand beside it; an advertisement and a reshare left out; two pages, a page shorter than asked with a next one, one answered with `paging.count` 10 and ten rows, once with a `next` link and once with empty `links` (the next start is 10, and the lost post in row 12 is found), the end by time and by the last page; every state for both looks; an unknown state and an unknown kind of id, each young, old and without a time; a post of each form that is `PUBLISH_FAILED` after its 201; the errors 400, 401, 403, 404 for both, each `ok: false`; the answer of another post; the author by its id: the account's number in both forms, another number in both forms, a person, none; both failed states with `publishedAt` and with `isEditedByAuthor` true, for both looks. For each form with a link, in its field and in the text (at its end, in brackets, before a full stop, with `_`, `&` and `#` inside), `LookPost.link` is sign for sign the address that was sent.
++- `test/look.test.ts`: a post found by its code in the article's address, in the text, by its text alone with hashtags and escaped signs; one written by hand beside it; an advertisement and a reshare left out; two pages, a page shorter than asked with a next one, one answered with `paging.count` 10 and ten rows, once with a `next` link and once with empty `links` (the next start is 10, and the lost post in row 12 is found), the end by time and by the last page; every state for both looks; an unknown state and an unknown kind of id, each young, old and without a time; a post of each form that is `PUBLISH_FAILED` after its 201; the errors 400, 401, 403, 404 for both, each `ok: false`; the answer of another post; the author by its id: the account's number in both forms, another number in both forms, a person, none; both failed states with `publishedAt` and with `isEditedByAuthor` true, for both looks. For each form with a link, in its field and in the text (at its end, in brackets, before a full stop, with `_`, `&` and `#` inside, and, in front of the code, with `(` and `)` and with Cyrillic and Arabic letters in the path), `LookPost.link` is sign for sign the address that was sent.
 +- `test/lost.ts`, a small driver of our own: `walk` of TPO9 stops at a `publish` that was `unclear` and never looks. It goes on from there by `look` step for step. With it a lost `publish` for each of words, article, picture, pictures and video, once done and once not done, says what stands there, with the exact calls; so does a `publish` answered by a readable 404, 409 and 422, and by a 401, 404 and 429 without a body. **What the driver does stands in design section 6 and is modelled here, not guessed:** it writes `sentAt` before the sending, looks at 1, 5, 15 and 60 minutes, reads every page of a look and counts each id once, takes only a public post not older than `sentAt` less 2 minutes that is not yet another target's, **with the code in its link where the plan has a `linkCode`, and only without one exactly the text (`normalText` of `@erp/posts` on both sides) and the same link, if any**; two that fit are not found; one that fits and is `working` is not found either, but no end: it is probably ours and is reported as "may still appear". It treats an error in answer to a look as no move, and never sends a second time. Tests of these rules: the same words with another link beside the lost post; two posts of the same words; one that belongs to another target; one id on two pages; one that stays `working` through all four looks.
  - `test/change.test.ts`: change and delete with 204, 200, 202, 500, 404, 403, 409, 401, each with and without a readable body; a delete twice; an id that is no post's URN; a text with every reserved sign.
 -- The gate's commands exit 0, and the report has its line `Verify: exit 0`.

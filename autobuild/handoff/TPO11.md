@@ -1,4 +1,4 @@
-# Hand-over of track TPO11, 25 December 2026, 02:15 UTC
+# Hand-over of track TPO11, 25 December 2026, 02:55 UTC
 
 Kept current because the account may stop at its weekly limit (orders 492, 627). Session: session_016RdqYiekRyqCdXyACGjXB7, check-in trig_012a5FLAVjoJsxBMN12ko5vA (minute 44).
 
@@ -7,8 +7,8 @@ Kept current because the account may stop at its weekly limit (orders 492, 627).
 
 **Next, in this order**
 1. When the reviewer has written `autobuild/reports/TPO11S02a.review.md`: `node autobuild/ab.mjs pause "boundary"`, then `node autobuild/ab.mjs gate --wait 540`. Without a reviewer (new container): `node autobuild/ab.mjs next` and start the review again; the patch may be given to it.
-2. Merge TPO9's reviewed head 5985e7ba2 (branch claude/final-build-tpo9-e) without its run files (`autobuild/{plan,state}.json`, `SPEC.md`, `PLAN_REVIEW.md`, `steps/`, `reports/TPO9*`, `handoff/TPO9.md`), then `origin/main` (conflicts in `docs/DECISIONS.md` and `tools/checks/layout.mjs`: keep both sides); `pnpm install`; typecheck, lint, check, `packages/posts*`.
-3. Install the corrected plan: `git apply autobuild/handoff/TPO11/replan.patch` (30 defects repaired, the live tool split into S11a and S11b), `node autobuild/ab.mjs replan`, commit, push. Do not build S02b or later from the briefs in `autobuild/steps/` before that.
+2. In a clean tree: `bash autobuild/handoff/TPO11/merge-tpo9.sh 84ea1fda2` (copy it out of the tree first). TPO9 is finished and holds `main` fccd63fb6, so this is one merge for both; it leaves the merge staged: everything as in TPO9's head plus this track's own files and lines. Then `pnpm install`, typecheck, lint, check, tests of `packages/posts*`; commit. Tried at 02:45 in a copy: lint, check and the typecheck of the four packages exit 0, 5,690 tests passed.
+3. Install the corrected plan: `git apply autobuild/handoff/TPO11/replan.patch` (33 defects repaired, the live tool split into S11a and S11b), `node autobuild/ab.mjs replan`, commit, push. Do not build S02b or later from the briefs in `autobuild/steps/` before that.
 4. Drop and rebuild the local test database (order 165), `node autobuild/ab.mjs resume`, open the draft pull request, go on with the loop.
 
 **From S02b on** a step is closed by GitHub's green job `verify` on its final commit (chain F's chain session, 25 December): push once per step, nothing while a run that closes a step is going. The gate of the next step asks for it (`tpo11-checks.mjs closed <id>`, finished and tried by reading; run it by hand before each gate, for a run still going costs the waiting step an attempt).
