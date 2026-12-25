@@ -5,7 +5,8 @@ after 70 minutes), so the list can be incomplete. Read from the code, each assum
 (autobuild/FINDINGS.md 192 and 204 record the first five). Not listed, because nothing excuses
 them: two cases that missed their time (export-delete, KINB9) and three that were red only because
 `erp_test` had not been migrated before the run (migrate.test.ts, k1.test.ts). A name is added
-only when the same test is shown red on main.
+only when the same test is shown red on main. The last one was run red on main 495fd1887 on
+25 December 2026: it looks for functions of the tenant schemas in the platform database.
 
 - packages/server/test/health/ready-route.test.ts > gatherReadinessFacts with seams > a queue whose reads never answer is closed at its deadline
 - packages/server/test/health/ready-route.test.ts > gatherReadinessFacts with seams > lag is the oldest wait of the client queues and the due pointers; dead jobs are the last hour outside staff
@@ -17,3 +18,4 @@ only when the same test is shown red on main.
 - packages/server/test/health/queue-lag.test.ts > GET /api/health/ready and the pointers of the queue > stays 200 with a pointer due 9 minutes ago
 - packages/server/test/health/queue-lag.test.ts > GET /api/health/ready and the pointers of the queue > answers 503 queue-lag when every send throws for more than ten minutes of claims
 - packages/server/test/health/queue-lag.test.ts > GET /api/health/ready and the pointers of the queue > stays 200 with a pointer claimed once and sent
+- packages/server/test/isolation/not-compared.test.ts > the tables a fingerprint leaves out > no function erp_client reaches names one of them
