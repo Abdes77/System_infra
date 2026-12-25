@@ -1,0 +1,166 @@
+// What the tests of the rights of erp_ops share (T12HS02a): migrate runs over one scratch database
+// (both sides in one) or two, more files after those of the checkout, what a role holds, and a private
+// cluster for the cases that change a role itself.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import postgres from 'postgres';
+import { afterAll } from 'vitest';
+import { envOf, startCluster } from '../../../../tools/standby/pg-local.mjs';
+import type { SqlRunner } from '../../src/contract.ts';
+import { JSON_TYPES } from '../../src/json-types.ts';
+import { type MigrateOptions, type MigrateResult, migrate } from '../../src/migrate.ts';
+import { type ReachDifference, reachDifference } from '../../src/ops-reach.ts';
+import { rightsOf } from '../finder-import.ts';
+
+export type Env = Record<string, string>;
+
+/** A connection to `url`; the caller ends it. */
+export const open = (url: string) =>
+  postgres(url, { max: 1, onnotice: () => {}, types: JSON_TYPES });
+
+/** `fn` on one connection to `url`. */
+export async function on<T>(url: string, fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const sql = open(url);
+  try {
+    return await fn(sql);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
+const runner = (sql: postgres.ISql): SqlRunner => ({
+  query: async (text, params = []) => [...(await sql.unsafe(text, params as never[]))] as never[],
+});
+
+/** The sides whose schemas `erp_ops` does not get from `erp_admin`. */
+const PLATFORM_SIDE = / (schema )?(platform|platform_api|staff|auth)([.]|$)/;
+
+/** What `role` holds in effect outside the platform side; what names it by oid is left out. */
+export const tenantRights = async (sql: postgres.ISql, role: string): Promise<string[]> =>
+  (await rightsOf(runner(sql), role)).filter(
+    (r) => !PLATFORM_SIDE.test(r) && !r.startsWith('named in ') && !r.startsWith('default '),
+  );
+
+/** What `role` holds in effect on the platform side. */
+export const platformRights = async (sql: postgres.ISql, role: string): Promise<string[]> =>
+  (await rightsOf(runner(sql), role)).filter((r) => PLATFORM_SIDE.test(r));
+
+/** Each policy that names `role`, and each default privilege of the migrator for it. */
+export async function namedFor(sql: postgres.ISql, role: string): Promise<string[]> {
+  const rows = await sql.unsafe(
+    `select 'policy ' || p.polname || ' on ' || p.polrelid::regclass as line
+       from pg_policy p where $1::regrole = any (p.polroles)
+     union all
+     select 'default ' || a.privilege_type || ' on ' || d.defaclobjtype::text || ' in ' || n.nspname
+       from pg_default_acl d join pg_namespace n on n.oid = d.defaclnamespace,
+            aclexplode(d.defaclacl) a
+      where a.grantee = $1::regrole and d.defaclrole = 'erp_migrator'::regrole
+        and n.nspname not in ('platform', 'platform_api', 'staff', 'auth')
+     order by 1`,
+    [role],
+  );
+  return rows.map((row) => String(row.line));
+}
+
+/** Everything the comparison of the two roles is about, of one role. */
+export const reachOf = async (sql: postgres.ISql, role: string): Promise<string[]> => [
+  ...(await tenantRights(sql, role)),
+  ...(await namedFor(sql, role)),
+];
+
+/** The version of every catalog row that holds a right, and of the record: equal, nothing was written. */
+export async function written(sql: postgres.ISql): Promise<string[]> {
+  const rows = await sql.unsafe(
+    `select 'class ' || oid::regclass || ' ' || xmin || ' ' || ctid as line from pg_class
+      where relnamespace::regnamespace::text !~ '^pg_' and relkind in ('r', 'p', 'v', 'S')
+     union all select 'function ' || oid || ' ' || xmin || ' ' || ctid from pg_proc where oid > 16383
+     union all select 'schema ' || nspname || ' ' || xmin || ' ' || ctid from pg_namespace
+     union all select 'column ' || attrelid || ' ' || attname || ' ' || xmin from pg_attribute
+                where attacl is not null
+     union all select 'policy ' || oid || ' ' || xmin || ' ' || ctid from pg_policy
+     union all select 'default ' || oid || ' ' || xmin || ' ' || ctid from pg_default_acl
+     union all select 'record ' || xmin || ' ' || ctid from staff_reach.record
+     order by 1`,
+  );
+  return rows.map((row) => String(row.line));
+}
+
+export const tenantUrl = (env: Env, role: 'MIGRATOR' | 'CLIENT' | 'ADMIN' | 'OPS' = 'MIGRATOR') =>
+  env[`${role}_TENANT_DATABASE_URL`] ?? '';
+export const platformUrl = (env: Env, role: 'MIGRATOR' | 'OPS' = 'MIGRATOR') =>
+  env[`${role}_PLATFORM_DATABASE_URL`] ?? '';
+
+export const differences = (env: Env): Promise<ReachDifference[]> =>
+  on(tenantUrl(env), reachDifference);
+
+export interface Ran extends MigrateResult {
+  lines: string[];
+}
+
+/** A migrate run over `env`, its lines kept. */
+export async function run(env: Env, options: MigrateOptions = {}): Promise<Ran> {
+  const lines: string[] = [];
+  const result = await migrate({
+    env,
+    generated: 'skip',
+    retryPauseMs: 50,
+    log: (line) => lines.push(line),
+    ...options,
+  });
+  return { ...result, lines };
+}
+
+/** Tenant files after those of the checkout, by name and SQL (`extraFiles` of `migrate`). */
+export function tenantFiles(): (files: Record<string, string>) => MigrateOptions['extraFiles'] {
+  const dir = mkdtempSync(join(tmpdir(), 'erp-t12h-reach-'));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  return (files) =>
+    Object.entries(files).map(([name, sql]) => {
+      writeFileSync(join(dir, name), sql);
+      return { kind: 'tenant' as const, path: join(dir, name) };
+    });
+}
+
+type Cluster = Awaited<ReturnType<typeof startCluster>>;
+
+export interface RoleCluster {
+  /** Statements as the superuser, one after another, in the database `postgres`. */
+  sql(...statements: string[]): Promise<void>;
+  /** A database migrated while `erp_ops` did not exist, as every hosted database is today. */
+  migrated(name: string): Promise<Env>;
+  /** An empty database. */
+  empty(name: string): Promise<Env>;
+  stop(): Promise<void>;
+}
+
+/** `create role erp_ops` as `pnpm db:setup` makes it, with more attributes. */
+export const makeOps = (attrs = '') =>
+  `create role erp_ops login ${attrs} password 'erp_ops_local'`;
+
+/** A cluster of its own, whose role `erp_ops` is dropped before anything is migrated. */
+export async function roleCluster(): Promise<RoleCluster & { base: Ran }> {
+  const cluster: Cluster = await startCluster();
+  const sql = async (...statements: string[]) => {
+    for (const statement of statements) await cluster.query('postgres', statement);
+  };
+  await sql('drop role erp_ops');
+  const empty = async (name: string): Promise<Env> => {
+    await cluster.createDatabase(name);
+    return envOf(cluster, name) as Env;
+  };
+  const base = await run(await empty('base'));
+  return {
+    base,
+    sql,
+    empty,
+    // A copy takes the privileges of the database not over by itself (`createFromScratchTemplate`).
+    migrated: async (name) => {
+      await sql(`create database ${name} template base owner erp_migrator`);
+      await sql(`update pg_database set datacl = (select datacl from pg_database where datname = 'base')
+                  where datname = '${name}'`);
+      return envOf(cluster, name) as Env;
+    },
+    stop: () => cluster.stop(),
+  };
+}

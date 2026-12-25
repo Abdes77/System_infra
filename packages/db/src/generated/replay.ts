@@ -22,10 +22,13 @@ import {
   assertDirectUrl,
   assertLockHolder,
   connect,
+  databaseName,
   ensureMetaTables,
   quoteIdent,
+  reachLines,
   withTryLock,
 } from '../migrate.ts';
+import { reachPass } from '../ops-reach.ts';
 import {
   dropGeneratedIndex,
   expectedIndexDef,
@@ -327,6 +330,7 @@ export async function replayGeneratedMigrations(
       result.applied.push(v.row.name);
       log(`replay: generated applied ${v.row.name}`);
     }
+    await reachPass(to, reachLines(databaseName(toUrl), { log }));
   };
   try {
     await withTryLock(

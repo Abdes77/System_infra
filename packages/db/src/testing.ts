@@ -384,16 +384,32 @@ export const SCRATCH_TEMPLATE_PREFIX = 'erp_tpl_';
 const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..');
 let templateName: string | undefined;
 
+/** `file` and every file it imports by a relative path, directly or through one another. */
+function withImports(file: string, found = new Set<string>()): Set<string> {
+  if (found.has(file)) return found;
+  found.add(file);
+  for (const [, path] of readFileSync(file, 'utf8').matchAll(/\bfrom '(\.[^']+)'/g)) {
+    withImports(join(dirname(file), path as string), found);
+  }
+  return found;
+}
+
 /**
  * The name of the scratch template of this checkout: `erp_tpl_` and 16 hex of a SHA-256 over the
- * files of `packages/db/migrations` (path and content, in path order) and the migration runner,
- * so a changed migration names a new template, and the run's log flag (`testLogFlag()`, T11AS03),
+ * files of `packages/db/migrations` (path and content, in path order), the migration runner and the
+ * code that gives `erp_ops` its rights (`ops-reach.ts` with what it imports), so a changed migration
+ * or right names a new template, and the run's log flag (`testLogFlag()`, T11AS03),
  * which the template's `lifecycle.settings` holds. The global setup builds it (fully migrated, one
  * database for the platform and the tenant schemas, as `pnpm db:migrate` does when every URL
  * names one database).
  */
 export function scratchTemplateName(): string {
-  if (templateName) return templateName;
+  templateName ??= scratchTemplateNameOf(dbPackage);
+  return templateName;
+}
+
+/** `scratchTemplateName` of the package folder `root` (a test edits a copy); nothing is remembered. */
+export function scratchTemplateNameOf(root: string): string {
   const hash = createHash('sha256');
   const files: string[] = [];
   const walk = (dir: string): void => {
@@ -403,17 +419,21 @@ export function scratchTemplateName(): string {
       else if (e.isFile()) files.push(full);
     }
   };
-  walk(join(dbPackage, 'migrations'));
-  files.push(join(dbPackage, 'src', 'migrate.ts'));
+  walk(join(root, 'migrations'));
+  files.push(
+    ...new Set([
+      join(root, 'src', 'migrate.ts'),
+      ...withImports(join(root, 'src', 'ops-reach.ts')),
+    ]),
+  );
   for (const file of files.sort()) {
-    hash.update(`${relative(dbPackage, file).split('\\').join('/')}\0`);
+    hash.update(`${relative(root, file).split('\\').join('/')}\0`);
     hash.update(readFileSync(file));
     hash.update('\0');
   }
   // A copy writes its log rows as the shared test databases do: the flag is part of the name.
   hash.update(`logs=${testLogFlag()}\0`);
-  templateName = `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
-  return templateName;
+  return `${SCRATCH_TEMPLATE_PREFIX}${hash.digest('hex').slice(0, 16)}`;
 }
 
 const quoteIdent = (name: string): string => `"${name.replaceAll('"', '""')}"`;

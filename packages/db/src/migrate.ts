@@ -8,6 +8,9 @@
 // of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
 // which never belongs in packages/db/migrations. Then the generated-migrations phase (design part
 // 33, 2.2): `--generated` runs that phase alone, `--no-generated` leaves it out.
+// `erp_ops` holds in each tenant database what `erp_admin` holds there (track T12H, ops-reach.ts):
+// inside the transaction of each file and once more at the end of each database's run. The last
+// lines name the state of each tenant database, as `pnpm db:ops-reach --state` does.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -18,6 +21,16 @@ import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
 import { JSON_TYPES } from './json-types.ts';
+import {
+  followInFile,
+  formatReachState,
+  hasReachRecord,
+  lockReach,
+  mayGiveToOps,
+  ownDatabaseId,
+  reachPass,
+  reachState,
+} from './ops-reach.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -293,32 +306,69 @@ export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path:
   return out;
 }
 
+/**
+ * The bookkeeping schema and its tables, and who on the staff side reads them: `erp_admin` where the
+ * database has the platform side or no record of a state, and the role of the state where it has the
+ * record (`staff_reach.staff_role()`). In state A `erp_ops` follows `erp_admin` at once, on these
+ * objects alone: an online run has no pass after it. It reads the state to write rights, so it runs
+ * in one transaction under the lock of ops-reach.ts.
+ */
 export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promise<void> {
   const s = quoteIdent(schema);
-  await sql.unsafe(`create schema if not exists ${s}`);
-  await sql.unsafe(`create table if not exists ${s}.schema_migrations (
-    kind text not null check (kind in ('platform', 'tenant')),
-    name text not null,
-    checksum text not null,
-    applied_at timestamptz not null default now(),
-    primary key (kind, name)
-  )`);
-  await sql.unsafe(`create table if not exists ${s}.online_steps (
-    id text primary key,
-    status text not null default 'running' check (status in ('running', 'done')),
-    state jsonb,
-    started_at timestamptz not null default now(),
-    updated_at timestamptz not null default now()
-  )`);
-  // The tenant restore (design part 38, 2.11) reads which migrations and online steps a database
-  // and its snapshot have, as the admin role: reading only, and only these two tables.
-  await sql.unsafe(`do $grant$ begin
-    if exists (select from pg_catalog.pg_roles where rolname = 'erp_admin') then
-      grant usage on schema ${s} to erp_admin;
-      grant select on ${s}.schema_migrations, ${s}.online_steps to erp_admin;
-    end if;
-  end $grant$`);
-  await ensureGeneratedLedger(sql, schema);
+  await sql.begin(async (tx) => {
+    const state = await lockReach(tx);
+    await tx.unsafe(`create schema if not exists ${s}`);
+    await tx.unsafe(`create table if not exists ${s}.schema_migrations (
+      kind text not null check (kind in ('platform', 'tenant')),
+      name text not null,
+      checksum text not null,
+      applied_at timestamptz not null default now(),
+      primary key (kind, name)
+    )`);
+    await tx.unsafe(`create table if not exists ${s}.online_steps (
+      id text primary key,
+      status text not null default 'running' check (status in ('running', 'done')),
+      state jsonb,
+      started_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    )`);
+    // The tenant restore (design part 38, 2.11) reads which migrations and online steps a database
+    // and its snapshot have, as the staff role: reading only, and only these two tables. A grant
+    // writes its catalog row even when it is there already, so only what lacks is granted.
+    const staffRole = state === null ? 'null' : 'staff_reach.staff_role()';
+    const [ops] = await tx.unsafe(
+      `select pg_catalog.has_schema_privilege(r.oid, '${schema}', 'USAGE')
+              and pg_catalog.has_table_privilege(r.oid, '${s}.schema_migrations', 'SELECT')
+              and pg_catalog.has_table_privilege(r.oid, '${s}.online_steps', 'SELECT') as reads
+         from pg_catalog.pg_roles r where r.rolname = 'erp_ops'`,
+    );
+    const follows = state === 'A' && ops?.reads === false && (await mayGiveToOps(tx));
+    await tx.unsafe(`do $grant$
+    declare
+      v_platform boolean := pg_catalog.to_regnamespace('platform') is not null;
+      v_staff name := ${staffRole};
+      v_role name;
+      v_table regclass;
+    begin
+      for v_role in
+        select r.rolname from pg_catalog.pg_roles r
+         where r.rolname = v_staff
+            or (r.rolname = 'erp_admin' and (v_platform or v_staff is null))
+            or (r.rolname = 'erp_ops' and ${follows})
+      loop
+        if not pg_catalog.has_schema_privilege(v_role, '${schema}', 'USAGE') then
+          execute pg_catalog.format('grant usage on schema ${s} to %I', v_role);
+        end if;
+        foreach v_table in array array['${s}.schema_migrations', '${s}.online_steps']::regclass[]
+        loop
+          if not pg_catalog.has_table_privilege(v_role, v_table, 'SELECT') then
+            execute pg_catalog.format('grant select on %s to %I', v_table, v_role);
+          end if;
+        end loop;
+      end loop;
+    end $grant$`);
+    await ensureGeneratedLedger(tx, schema);
+  });
 }
 
 /**
@@ -326,7 +376,7 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
  * purpose: generated migrations differ per database, and `pnpm db:versions` compares
  * `schema_migrations` with the build's files. No app role is granted anything on it.
  */
-export async function ensureGeneratedLedger(sql: postgres.Sql, schema: string): Promise<void> {
+export async function ensureGeneratedLedger(sql: postgres.ISql, schema: string): Promise<void> {
   await sql.unsafe(`create table if not exists ${quoteIdent(schema)}.generated_migrations (
     name text primary key,
     tenant_id uuid,
@@ -344,6 +394,22 @@ interface Settings {
   retries: number;
   retryPauseMs: number;
   log: (line: string) => void;
+  /** Whether a job of GitHub runs it on databases of its environment: a warning is then the job's too. */
+  onGitHub: boolean;
+}
+
+/** The lines of the pass over `database`, as those of the runner. */
+export function reachLines(
+  database: string,
+  s: { log: (line: string) => void; onGitHub?: boolean },
+): { log: (line: string) => void; warn: (line: string) => void } {
+  return {
+    log: (line) => s.log(`migrate: reach ${database}: ${line}`),
+    warn: (line) => {
+      s.log(`migrate: reach ${database}: warning: ${line}`);
+      if (s.onGitHub) s.log(`::warning::migrate: reach ${database}: ${line}`);
+    },
+  };
 }
 
 /** A name as SQL writes it, its quotes included. */
@@ -407,9 +473,15 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
     return;
   }
   await sql.begin(async (tx) => {
+    // Before the lock timeout: waiting for another run is no failure of the file.
+    const recorded = await hasReachRecord(tx);
+    let state = recorded ? await lockReach(tx) : null;
     await tx.unsafe(`set local lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     await tx.unsafe(file.sql).simple();
     await tx.unsafe(record, params);
+    // The file that makes the record: nobody else sees it before this transaction ends.
+    if (!recorded) state = await reachState(tx);
+    await followInFile(tx, state);
   });
 }
 
@@ -417,14 +489,6 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
 function whereIs(url: string): string {
   const parsed = new URL(url);
   return `${parsed.host}/${databaseName(url)}`;
-}
-
-/** The own id a database holds in `hosting.settings`, or null (no row, or no such table). */
-async function ownDatabaseId(sql: postgres.Sql): Promise<string | null> {
-  const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
-  if (!table?.present) return null;
-  const [row] = await sql.unsafe(`select value from hosting.settings where key = 'database_id'`);
-  return row ? String(row.value) : null;
 }
 
 /**
@@ -562,6 +626,7 @@ async function migrateDatabase(
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
+      await reachPass(sql, reachLines(database, s));
     };
     await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
       s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
@@ -604,6 +669,9 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     retries: options.retries ?? 5,
     retryPauseMs: options.retryPauseMs ?? 500,
     log: options.log ?? ((line) => console.log(line)),
+    // The local databases of a named target are nobody's news.
+    onGitHub:
+      options.target === undefined && (options.env ?? process.env).GITHUB_ACTIONS === 'true',
   };
   // Refuse before any connection is made.
   for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
@@ -635,7 +703,38 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   }
   if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
+  for (const { line, state } of await reachStates(
+    targetName(options.target, options.env),
+    tenantUrls,
+  )) {
+    s.log(line);
+    if (s.onGitHub && state !== 'B') s.log(`::warning::${line}`);
+  }
   return result;
+}
+
+/** What a run calls its databases: the target, `dev` when `env` names none, else `env`. */
+export function targetName(target: string | undefined, env: Env = process.env): string {
+  if (target !== undefined) return target;
+  return commandEnv(undefined, env) === env ? 'env' : 'dev';
+}
+
+/** The state of each tenant database, with its line; a database of several ids has one for each. */
+export async function reachStates(
+  target: string,
+  tenantUrls: Record<string, string>,
+): Promise<{ line: string; state: 'A' | 'B' | null }[]> {
+  const out: { line: string; state: 'A' | 'B' | null }[] = [];
+  for (const [databaseId, url] of Object.entries(tenantUrls)) {
+    const sql = connect(url);
+    try {
+      const state = await reachState(sql);
+      out.push({ line: formatReachState(target, databaseId, state), state });
+    } finally {
+      await sql.end({ timeout: 5 });
+    }
+  }
+  return out;
 }
 
 /** What `pnpm db:migrate` says when it refuses (docs/design/part-31.md 2.4). */
@@ -665,6 +764,7 @@ function migrateGenerated(
     retries: s.retries,
     retryPauseMs: s.retryPauseMs,
     log: s.log,
+    onGitHub: s.onGitHub,
     ...(options.generatedTenantIds ? { tenantIds: options.generatedTenantIds } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
   });

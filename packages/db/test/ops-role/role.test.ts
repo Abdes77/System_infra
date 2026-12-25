@@ -1,5 +1,5 @@
-// The login role `erp_ops` (docs/contracts/tenancy.md §1, §1.1, §4.1, §4.3): its flags, that it holds
-// nothing yet, how the package connects as it, and what the check of a role refuses for it, over the
+// The login role `erp_ops` (docs/contracts/tenancy.md §1, §1.1, §1.7, §4.1, §4.3): its flags, what it
+// holds after a migrate run (more in reach.test.ts), how the package connects as it, and what the check of a role refuses for it, over the
 // addresses of the environment (`assertSafeDbRole`) and over an open connection (`unsafeRoleReason`).
 //
 // The unsafe roles are roles of this file (never `erp_*`, whose list other files read), and what they
@@ -26,6 +26,7 @@ import { JSON_TYPES } from '../../src/json-types.ts';
 import { databaseUrl, resetRegistryCaches } from '../../src/registry.ts';
 import { roleAdministrators, unsafeRoleReason } from '../../src/role-safety.ts';
 import {
+  createTestTenant,
   dbUrlEnv,
   LOCAL_SUPERUSER,
   newTenantId,
@@ -405,29 +406,34 @@ describe('erp_ops as `pnpm db:setup` makes it', () => {
     }
   });
 
-  it('holds nothing but what PUBLIC has, or besides exactly the two registry functions', async () => {
-    const PUBLIC = ['CONNECT on database', 'USAGE on schema public'];
-    // A database built after the role was made: 3000_database_registry.sql grants both.
-    const REGISTRY = [
+  it('holds on the platform side the fixed list of functions and no right on a table', async () => {
+    const PLATFORM = [
       'EXECUTE on platform_api.database_endpoint',
+      'EXECUTE on platform_api.database_touch',
       'EXECUTE on platform_api.databases_list',
+      'EXECUTE on platform_api.staff_reach_seen',
+      'EXECUTE on platform_api.sweep_tenants',
+      'EXECUTE on platform_api.tenant_runtime',
+      'USAGE on schema platform_api',
     ];
-    const allowed = [PUBLIC, [...PUBLIC, ...REGISTRY].sort()];
-    for (const target of ['platform', ...tenantDatabases().map((d) => d.target)] as const) {
-      const held = await withConn('migrator', target, (c) => rightsOf(c, 'erp_ops'));
-      expect(allowed, `${target}: ${held.join(', ')}`).toContainEqual(held);
-    }
+    const held = await withConn('migrator', 'platform', (c) => rightsOf(c, 'erp_ops'));
+    const ofPlatform = / (schema )?(platform|platform_api|staff|auth)([.]|$)/;
+    expect(held.filter((r) => ofPlatform.test(r))).toEqual(PLATFORM);
+    // On the database and in schema `public` only what PUBLIC has.
+    expect(held.filter((r) => / on database$| (schema )?public([.]|$)/.test(r))).toEqual([
+      'CONNECT on database',
+      'USAGE on schema public',
+    ]);
   });
 
   it('is what getTenantDb and platformApi connect as when they are asked for it', async () => {
-    // It holds no function of the platform yet, so both are refused by the database; with a fallback
-    // to the address of another role they would answer.
-    await expect(platformApi('ops').tenant_runtime(newTenantId())).rejects.toThrow(
-      /permission denied/,
+    // Both answer now that the migrate run gives erp_ops its rights (T12HS02a), and as that role.
+    expect(await platformApi('ops').tenant_runtime(newTenantId())).toBeNull();
+    const { tenantId } = await createTestTenant();
+    const [row] = await getTenantDb(tenantId, 'ops').read((tx) =>
+      tx.query<{ me: string }>('select session_user::text as me'),
     );
-    await expect(getTenantDb(newTenantId(), 'ops').read(async () => 1)).rejects.toThrow(
-      /permission denied/,
-    );
+    expect(row).toEqual({ me: 'erp_ops' });
     for (const key of ['OPS_PLATFORM_DATABASE_URL', 'OPS_TENANT_DATABASE_URL']) vi.stubEnv(key, '');
     await expect(getTenantDb(newTenantId(), 'ops').read(async () => 1)).rejects.toThrow(
       /OPS_PLATFORM_DATABASE_URL is not set/,
@@ -469,12 +475,7 @@ describe('a registry credential of role ops', () => {
       [id],
     );
     await setCredential(sql, { id, role: 'ops' }, url, loadSecretKeys(env));
-    // What the migration after the role gives (T12HS02); the functions tell the caller by who signed in.
-    await sql.unsafe('grant usage on schema platform_api to erp_ops');
-    await sql.unsafe(
-      `grant execute on function platform_api.databases_list(), platform_api.database_endpoint(text)
-         to erp_ops`,
-    );
+    // The migrate run gave erp_ops both functions; they tell the caller by who signed in.
     expect(await databaseUrl(id, 'ops', env)).toBe(url);
     await expect(databaseUrl(id, 'admin', env)).rejects.toThrow(`no tenant database "${id}"`);
     // The environment of the role still wins.

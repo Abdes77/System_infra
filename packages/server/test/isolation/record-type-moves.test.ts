@@ -1120,7 +1120,8 @@ describe('6. on moved, a generated table made by the phase is a tenant table: pr
       },
       movedEnv(),
     );
-    const expected = ['erp_admin', 'erp_client'].flatMap((role) =>
+    // erp_ops holds what erp_admin holds in state A, by the default privileges as well (T12HS02a).
+    const expected = ['erp_admin', 'erp_client', 'erp_ops'].flatMap((role) =>
       ['DELETE', 'INSERT', 'SELECT', 'UPDATE'].map((privilege) => ({ role, privilege })),
     );
     expect(facts).toEqual({

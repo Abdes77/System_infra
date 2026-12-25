@@ -45,7 +45,7 @@ async function undone<T>(c: SqlRunner, fn: () => Promise<T>): Promise<T> {
   }
 }
 
-describe.each(databases)('the record of a state in the tenant database $label', ({ target }) => {
+describe.each(databases)('the record of a state in tenant database $label', ({ id, target }) => {
   it('is one row in state A, with no list, no oid and no second row', async () => {
     await withConn('migrator', target, async (c) => {
       expect(
@@ -78,27 +78,29 @@ describe.each(databases)('the record of a state in the tenant database $label', 
     }
   });
 
-  it('of the whole schema erp_admin holds state() alone, and no other role anything', async () => {
+  it('of the whole schema erp_admin and erp_ops hold state() alone, and no other role anything', async () => {
     const rights: Record<string, string[]> = {};
     for (const role of ['erp_admin', 'erp_client', 'erp_ops', 'erp_dispatch', 'erp_finder_import'])
       rights[role] = await held(target, role, / staff_reach([.]|$)/);
+    const state = ['EXECUTE on staff_reach.state', 'USAGE on schema staff_reach'];
     expect(rights).toEqual({
-      erp_admin: ['EXECUTE on staff_reach.state', 'USAGE on schema staff_reach'],
+      erp_admin: state,
       erp_client: [],
-      erp_ops: [],
+      erp_ops: state,
       erp_dispatch: [],
       erp_finder_import: [],
     });
   });
 
-  it('state() answers erp_admin with the state, since when and the database id, and no other app role', async () => {
+  it('state() answers erp_admin and erp_ops with the state, since when and the database id, and not erp_client', async () => {
     const ask = 'select * from staff_reach.state()';
-    const [row] = await withConn('admin', target, (c) => c.query(ask));
-    expect(Object.keys(row ?? {})).toEqual(['state', 'since', 'database_id']);
-    expect(row?.state).toBe('A');
-    for (const role of ['client', 'ops'] as const) {
-      expect(await outcome(withConn(role, target, (c) => c.query(ask))), role).toMatch(/^42501 /);
+    for (const role of ['admin', 'ops'] as const) {
+      const [row] = await withConn(role, target, (c) => c.query(ask));
+      expect(Object.keys(row ?? {})).toEqual(['state', 'since', 'database_id']);
+      // The id is the one of the run, noted by the pass at the end of every migrate.
+      expect(row, role).toMatchObject({ state: 'A', database_id: id });
     }
+    expect(await outcome(withConn('client', target, (c) => c.query(ask)))).toMatch(/^42501 /);
   });
 });
 
@@ -145,9 +147,12 @@ describe('staff_role() in the migrations', () => {
        and r.rolname in ('erp_admin', 'erp_client', 'erp_ops')
        and has_table_privilege(r.oid, c.oid, 'truncate')
      order by 1, 2`;
-  const TO_ADMIN = [
+  /** The files grant to erp_admin, the role of state A, and the run gives erp_ops the same. */
+  const TO_BOTH = [
     { name: 'staff_role_probe_0', role: 'erp_admin' },
+    { name: 'staff_role_probe_0', role: 'erp_ops' },
     { name: 'staff_role_probe_1', role: 'erp_admin' },
+    { name: 'staff_role_probe_1', role: 'erp_ops' },
   ];
 
   it(
@@ -162,7 +167,7 @@ describe('staff_role() in the migrations', () => {
         `tenant/${PROBES[0]}`,
       ]);
       expect(tenant).toContain(`tenant/${PROBES[1]}`);
-      expect([...(await db.connect().unsafe(GRANTED))]).toEqual(TO_ADMIN);
+      expect([...(await db.connect().unsafe(GRANTED))]).toEqual(TO_BOTH);
       expect(await run(db.env)).toEqual([]);
     },
     SCRATCH_TIMEOUT_MS,
@@ -187,7 +192,7 @@ describe('staff_role() in the migrations', () => {
         `tenant/${PROBES[0]}`,
         `tenant/${PROBES[1]}`,
       ]);
-      expect([...(await sql.unsafe(GRANTED))]).toEqual(TO_ADMIN);
+      expect([...(await sql.unsafe(GRANTED))]).toEqual(TO_BOTH);
       // The default privileges of 0001 were there already, and gave nothing away.
       expect([
         ...(await sql.unsafe(
@@ -364,9 +369,10 @@ describe('platform.staff_reach_use', () => {
     expect(second).toMatchObject({ role: 'erp_admin', first: first?.first, moved: true });
     // Another role that signs in leaves its own row and does not touch the other.
     await platform('migrator', SEEN, [id]);
-    const both = await rows();
-    expect(both.map((r) => r.role)).toEqual(['erp_admin', 'erp_migrator']);
-    expect(both[0]).toEqual(second);
+    await platform('ops', SEEN, [id]);
+    const all = await rows();
+    expect(all.map((r) => r.role)).toEqual(['erp_admin', 'erp_migrator', 'erp_ops']);
+    expect(all[0]).toEqual(second);
   });
 
   it('refuses what is no database id', async () => {
@@ -382,7 +388,9 @@ describe('platform.staff_reach_use', () => {
       'SELECT on platform.staff_reach_use',
     ]);
     expect(await held('platform', 'erp_client', of)).toEqual([]);
-    expect(await held('platform', 'erp_ops', of)).toEqual([]);
+    expect(await held('platform', 'erp_ops', of)).toEqual([
+      'EXECUTE on platform_api.staff_reach_seen',
+    ]);
 
     expect(await outcome(platform('client', SEEN, [id]))).toMatch(/^42501 /);
     for (const role of ['admin', 'client', 'ops'] as const) {

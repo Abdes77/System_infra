@@ -414,6 +414,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'logs-switch.ts',
         'migrate.ts',
         'online.ts',
+        // T12HS02a: grants for erp_ops, from the catalog alone, on the migrator's connection of a
+        // migrate run (not exported from the entry); no row of a tenant is read or written.
+        'ops-reach.ts',
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',

@@ -119,7 +119,7 @@ const never = (): Promise<void> => new Promise(() => {});
 beforeAll(async () => {
   scratch = await createScratch('erp_ts6a_touch_');
   env = envFor(scratch);
-  for (const role of ['client', 'admin', 'migrator'] as const) {
+  for (const role of ['client', 'admin', 'ops', 'migrator'] as const) {
     for (const id of [SH, D1, D2, D3]) {
       env[`${role.toUpperCase()}_TENANT_DATABASE_URL_${id.toUpperCase()}`] = platformUrlFor(
         role,
@@ -212,7 +212,7 @@ describe('which writes touch', () => {
     expect([seam.lists, seam.touches]).toEqual([0, []]);
   });
 
-  it.each(['client', 'admin', 'migrator'] as const)(
+  it.each(['client', 'admin', 'ops', 'migrator'] as const)(
     'touch-once: two writes of %s within 60 s call once, and only the time changes',
     async (role) => {
       const before = await rowOf(D1);

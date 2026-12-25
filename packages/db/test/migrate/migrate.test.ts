@@ -35,12 +35,12 @@ describe('db:migrate', () => {
     expect(lines).toContain('migrate: ok, 2 file(s) applied');
     // The global setup's `db:migrate` made every part of today's horizon; a run in between can
     // only have made the next day's. The second run has nothing to make or drop (an outbox day
-    // with a row still to deliver is reported `kept` at every run).
+    // with a row still to deliver is reported `kept` at every run). The pass over the rights of
+    // erp_ops may meet what another file of the tests just made. The last line is the state (T12H).
     lines.length = 0;
     await migrate({ ...options(s), log });
-    expect(lines.filter((l) => !/^migrate: parts [a-z0-9_]+: kept /.test(l))).toEqual([
-      'migrate: ok, 0 file(s) applied',
-    ]);
+    const told = (l: string) => !/^migrate: (parts [a-z0-9_]+: kept|reach [a-z0-9_]+:) /.test(l);
+    expect(lines.filter(told)).toEqual(['migrate: ok, 0 file(s) applied', 'test main: A']);
   });
 
   it('applies platform and tenant files in order and records them once', async () => {

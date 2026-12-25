@@ -2,22 +2,18 @@
 // login role named `erp_*` except the migrator (the owner, which reads the table directly) and the
 // two that may never reach a tenant database through it: erp_dispatch (tenancy.md §1.8: nothing on
 // platform_api) and erp_finder_import (§1.10: three functions of the place catalogue and no other). A
-// role a later track adds fails here until a migration of that track grants it both functions, or
+// role a later track adds fails here until a migration of that track grants it both functions (erp_ops
+// gets them at the end of every migrate run, ops-reach.ts), or
 // its clause of tenancy.md says that it holds neither; nobody else (PUBLIC) holds them.
 import { describe, expect, it } from 'vitest';
 import { withConn } from '../../src/testing.ts';
 
 const FUNCTIONS = ['platform_api.databases_list()', 'platform_api.database_endpoint(text)'];
-/**
- * erp_ops (T12HS01) is left out until T12HS02 grants it both after every migrate: only a database built
- * after the role was made has them now (the `if exists` block of 3000_database_registry.sql).
- */
-const NOT_YET = ['erp_ops'];
 /** The login roles that hold neither, each by its clause of tenancy.md. */
 const NEITHER = ['erp_dispatch', 'erp_finder_import'];
 
 describe('the grants of the registry functions', () => {
-  it('every erp_* login role but erp_migrator, erp_dispatch, erp_finder_import and (until T12HS02) erp_ops may execute both', async () => {
+  it('every erp_* login role but erp_migrator, erp_dispatch and erp_finder_import may execute both', async () => {
     const rows = await withConn('migrator', 'platform', (c) =>
       c.query<{ role: string; fn: string; held: boolean }>(
         `select r.rolname::text as role, f as fn,
@@ -26,11 +22,11 @@ describe('the grants of the registry functions', () => {
           where r.rolname like 'erp\\_%' and r.rolcanlogin
             and r.rolname <> 'erp_migrator' and r.rolname <> all($2::text[])
           order by 1, 2`,
-        [FUNCTIONS, [...NEITHER, ...NOT_YET]],
+        [FUNCTIONS, NEITHER],
       ),
     );
     const roles = [...new Set(rows.map((r) => r.role))];
-    expect(roles).toEqual(expect.arrayContaining(['erp_admin', 'erp_client']));
+    expect(roles).toEqual(expect.arrayContaining(['erp_admin', 'erp_client', 'erp_ops']));
     const missing = rows.filter((r) => !r.held).map((r) => `${r.role}: EXECUTE on ${r.fn}`);
     expect(missing, 'grant them in a migration of the track that adds the role').toEqual([]);
   });
