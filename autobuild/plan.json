@@ -83,7 +83,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above main's own 324.63 kB at the commit that was merged (at most 325.63 kB)",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above main's own 345.52 kB at the commit that was merged (at most 346.52 kB)",
       "how": "pnpm kpi:k6",
       "step": "TUI18S24"
     }
@@ -2218,7 +2218,7 @@
           "timeout_s": 180
         },
         {
-          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 324.63, at most 325.63');process.exit(k<=325.63?0:1)\"",
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 345.52, at most 346.52');process.exit(k<=346.52?0:1)\"",
           "timeout_s": 300
         },
         {
@@ -2447,7 +2447,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp; rm -f .tmp/k1-full.log; since=$(date +%s); if ! pnpm accept:run --only kpi:k1 --strict; then node -e \"const [id,limit,since]=process.argv.slice(1);const r=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8')).find((x)=>x.id===id);const lines=r?r.tail.split('\\n'):[];const end=lines.pop();const known=/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |KC3 cases=\\d+ hidden=0$|\\s*ELIFECYCLE\\s+Command failed\\.$)/;const other=lines.filter((x)=>x&&!known.test(x));const cut=!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=+limit&&r.command==='pnpm '+id&&Date.parse(r.at)>=+since*1000&&end==='timed out after '+limit+' s'&&other.length===0;if(!cut){console.error(id+' is red, and not only on time: '+other.join(' / ').slice(0,600));process.exit(1)}console.log(id+' missed on time only ('+r.seconds+' s of '+limit+'); its complete run follows')\" kpi:k1 240 \"$since\" || exit 1; pnpm kpi:k1 --gate > .tmp/k1-full.log 2>&1; rc=$?; grep -aE '^K1' .tmp/k1-full.log; test $rc -eq 0 || { echo \"kpi:k1 to its end: exit $rc\"; exit 1; }; fi; node -e \"const fs=require('node:fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K1;const m=String(k.detail).match(/^(\\d+) cases, 0 failed; tenant tables covered (\\d+) of (\\d+); tenant procedures covered (\\d+) of (\\d+); tenant jobs covered (\\d+) of (\\d+)$/);let ok=!!m&&k.pass===true&&k.value===0&&+m[1]>=3992&&+m[2]>=133&&m[2]===m[3]&&+m[4]>=316&&m[4]===m[5]&&+m[6]>=69&&m[6]===m[7];if(fs.existsSync('.tmp/k1-full.log')){const l=fs.readFileSync('.tmp/k1-full.log','utf8').split('\\n').filter((x)=>x.startsWith('K1'));ok=ok&&l.length===1&&l[0]==='K1: 0 leaks ('+k.detail+')'}if(!ok){console.error('K1: not 0 leaks with the full counts: '+k.detail);process.exit(1)}console.log('K1: 0 leaks, '+k.detail)\"",
+          "cmd": "mkdir -p .tmp; rm -f .tmp/k1-full.log; since=$(date +%s); if ! pnpm accept:run --only kpi:k1 --strict; then node -e \"const [id,limit,since]=process.argv.slice(1);const r=JSON.parse(require('node:fs').readFileSync('docs/acceptance/suites.json','utf8')).find((x)=>x.id===id);const lines=r?r.tail.split('\\n'):[];const end=lines.pop();const known=/^(\\(node:\\d+\\) MaxListenersExceededWarning: |\\(Use .node --trace-warnings |<claude-code-hint |> |db ok$|migrate: (ok, |parts |applied |generated ok, \\d+ applied, 0 failed$)|global setup: ok |JSON report written to |KC3 cases=\\d+ hidden=0$|\\s*ELIFECYCLE\\s+Command failed\\.$)/;const other=lines.filter((x)=>x&&!known.test(x));const cut=!!r&&r.result==='fail'&&r.timedOut===true&&r.exitCode===null&&r.seconds>=+limit&&r.command==='pnpm '+id&&Date.parse(r.at)>=+since*1000&&end==='timed out after '+limit+' s'&&other.length===0;if(!cut){console.error(id+' is red, and not only on time: '+other.join(' / ').slice(0,600));process.exit(1)}console.log(id+' missed on time only ('+r.seconds+' s of '+limit+'); its complete run follows')\" kpi:k1 240 \"$since\" || exit 1; pnpm kpi:k1 --gate > .tmp/k1-full.log 2>&1; rc=$?; grep -aE '^K1' .tmp/k1-full.log; test $rc -eq 0 || { echo \"kpi:k1 to its end: exit $rc\"; exit 1; }; fi; node -e \"const fs=require('node:fs');const k=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8')).K1;const m=String(k.detail).match(/^(\\d+) cases, 0 failed; tenant tables covered (\\d+) of (\\d+); tenant procedures covered (\\d+) of (\\d+); tenant jobs covered (\\d+) of (\\d+)$/);let ok=!!m&&k.pass===true&&k.value===0&&+m[1]>=4238&&+m[2]>=133&&m[2]===m[3]&&+m[4]>=316&&m[4]===m[5]&&+m[6]>=69&&m[6]===m[7];if(fs.existsSync('.tmp/k1-full.log')){const l=fs.readFileSync('.tmp/k1-full.log','utf8').split('\\n').filter((x)=>x.startsWith('K1'));ok=ok&&l.length===1&&l[0]==='K1: 0 leaks ('+k.detail+')'}if(!ok){console.error('K1: not 0 leaks with the full counts: '+k.detail);process.exit(1)}console.log('K1: 0 leaks, '+k.detail)\"",
           "timeout_s": 900
         },
         {
@@ -2470,7 +2470,7 @@
           "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
           "timeout_s": 600
         },
-        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 325.63');process.exit(k<=325.63?0:1)\"",
+        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 346.52');process.exit(k<=346.52?0:1)\"",
         "node tools/accept/run.mjs --floor",
         "node -e \"const {execSync:x}=require('node:child_process');const g=c=>x(c,{encoding:'utf8'}).trim();const m=(j,i)=>j.suites.find(s=>s.id===i).minPassed;const old=JSON.parse(g('git show '+g('git merge-base HEAD origin/main')+':tools/accept/suites.json'));const now=require('./tools/accept/suites.json');let bad=0;for(const [i,n] of [['test:e2e',6],['test:a11y',1]]){const d=m(now,i)-m(old,i);console.log(i+' floor '+m(old,i)+' to '+m(now,i));if(d<n)bad=1}process.exit(bad)\"",
         "node tools/checks/findings.mjs --schema"
