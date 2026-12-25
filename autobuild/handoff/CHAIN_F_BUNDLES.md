@@ -103,3 +103,11 @@ Deploy lines so far:
 - Bundle 4: 266 (TIMPVJ), 264 (TIMPVA when ready).
 - Decided: lifecycle.auto_delete to no account before T15D and TWS9-F1 are in main.
 - TIP1: S11 reviewed at aa7ebc9525 (14 of 16). FOR TIP8 and TIP13 when they go on: `checkPack` now refuses an address inside a word in every text; take it from there. Known and accepted until companies write packs or a model reads `ai.about`: see docs/DECISIONS.md, TIP1S11, on that branch (hosts without a path, other schemes, invisible Unicode characters in `ai.about`).
+
+## 25 December, 19:45 UTC
+
+- 268 (repairs 23 + 25) IN MAIN: 44bf6a0d12. Next: T15D's branch joins 260 (4cfe39f73) and this main in one push; it lands 267 and 260 together (then close 260).
+- Repairs 26: APPROVED (R27) at be3e38494b; two gaps, small points and the calendars-flow clock are being repaired in /home/user/repair26; then pr.md in scratchpad/repair26.
+- TUI01 part B: S11 first, by itself (first load 347.96 of 350 kB).
+- TINB4 taken over by TEVL2's session on claude/final-build-tinb4-e-f; TEVL2 (13/13, bad8ac5680) closes after it.
+- F-94: TAS1 closes it in permit.ts before assistant.autosave goes to anyone.
