@@ -7,7 +7,7 @@ orders (two-way or three-way, with tolerances), clearing goods received not invo
 entered stock; a payment block on mismatches and its release; supplier payments; settings per legal
 entity; the purchase kind of tax codes. The design is `docs/design/part-17.md` (D9, D11 to D18, sections
 3.2, 3.3, 4.4, 4.5, 4.6, 5, 6, 7, 8, 9, 10); it holds the exact names and this spec points at them. Step
-ids are `T17IS01` to `T17IS24`. Migrations: tenant `1710_purchasing_invoices.sql`,
+ids are `T17IS01` to `T17IS25`. Migrations: tenant `1710_purchasing_invoices.sql`,
 `1711_purchasing_payments.sql`, `1712_purchasing_settings.sql` (`1713` is not built, re-cut of 9
 December 2026). No online step. Branch `claude/final-build-t17i`. Needs: T17O (orders, receipts, the purchasing group, the
 hooks, `@erp/purchasing` through T17P, and through T15I the document machinery, the pack tax codes of
@@ -247,3 +247,50 @@ T17IS09; T17IS11 after T17IS10; T17IS12 and T17IS13 after T17IS09; T17IS14 after
 T17IS15 after T17IS12 and T17IS13; T17IS16 and T17IS17 after T17IS13 and T17IS11;
 T17IS18 after T17IS02; T17IS19 after T17IS18; then T17IS20 to T17IS24 in
 order.
+
+## Added by the designs of parts 49, 53 and 55
+
+Added 23 December 2026 (chain C; `docs/DECISIONS.md`). Other modules pay a supplier's bill in the same
+transaction as their own rows: a part payment set off against a sale (TBUY3), a line of the bank's file
+(TFIN11). The invoice side has the same functions in TFIN13 (`docs/design/part-53.md` 4.0).
+
+- **Q17.96 Supplier payments inside another module's change.** The two procedures of Q17.46 are cut into a
+  checked inner function and a thin wrapper that opens the change; the checks, codes and events stay the
+  same. `payments.ts` exports `recordSupplierPaymentInChange(c, { documentId, paidOn, amount, method,
+  reference?, note?, origin?: { kind, id } })` → `{ paymentId, openAmount, events }` and
+  `voidSupplierPaymentInChange(c, { paymentId, reason, origin?: { kind, id } })` → `{ openAmount, events }`;
+  `c` is the open change with the caller's store and actor. `tenant.purchasing_payments` gets
+  `origin_kind` and `origin_id`, both or neither, written straight into `1711` (this track is not started),
+  and kept by the payment guard like every other column.
+  - Only the module of the origin undoes such a payment: `purchasing.payments.void`, and
+    `voidSupplierPaymentInChange` without the same origin, answer `linked_payment`. A credit note that would
+    bring the bill under its linked payments answers the same, unless the kind is registered as `allow`.
+    This track knows no kinds: `setSupplierPaymentOrigins(read)` takes the reader of the registered kinds,
+    which TFIN11 connects to TFIN13's; without it every kind counts as `refuse`.
+  - A module may own a bill: `defineBillOwner({ kind, owns(c, billIds): Promise<Map<billId, ownerId>> })`
+    (part 49 for the bills of a settlement). A payment on such a bill, by the procedure or by the function,
+    without an origin of that kind answers `owned_bill` with the kind, so that the same bill is not paid
+    once by hand and once by its owner. No owner registered: nothing is asked.
+  - The answer of `purchasing.payments.list` carries the origin's kind, so that a screen can say why a
+    payment cannot be voided there.
+  - The period guard stays: a payment in a locked month is not voided. The owner of the origin undoes it
+    with `reverseLinkedSupplierPayment(c, { paymentId, reason, origin, on?, way?: 'void' | 'counter' })` →
+    `{ way, paymentId, day, openAmount, events }`: a void in an open month; in a locked one, or on request, a
+    counter-payment of the opposite amount with the same method, currency and origin and `reverses_id`
+    (column in `1711`, unique), on `on` or the first open day after it. `undoDayOfSupplier(db, paymentIds)`
+    tells way and day beforehand. The rules are those of `docs/design/part-53.md` 4.0 on the invoice side:
+    once per payment, neither of the two is voided or countered again, both count together (0) for the
+    credit note, and KP5 counts both. T17L books the counter-payment as the mirror of the first entry, with
+    its base amounts (Q17.97 there).
+  - Without an origin and without an owner nothing differs from Q17.46.
+  - The page of a supplier invoice holds the block `module_panels` with `on: 'supplier_bill'` once
+    (`docs/design/part-48.md` 10.5), so that other modules' panels show there and nobody edits the page.
+
+**This changes who may undo a payment. It is a change of permissions and ships only after its independent
+review** (`CLAUDE.md`; `docs/REQUIREMENTS.md` section 12).
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| T17IS25 | Payments inside another change | build | The functions, the wrappers, the refusals, `payment-origin.test.ts` (both writes in one change or none; void by the procedure, by another origin and by the owner; a credit note under a linked payment of a kind that refuses and of one that allows; an owned bill paid by hand, by another origin and by its owner; a locked month by counter-payment, once; the client role cannot change an origin); K2 case 6 extended. The columns come with T17IS01. Proven by the test, by `payments.test.ts` unchanged and `pnpm kpi:k2 --gate` | opus, high | fable, high | Q17.96 |
+
+Order: T17IS25 after T17IS11 and T17IS13, before T17IS14. The track has 25 steps.

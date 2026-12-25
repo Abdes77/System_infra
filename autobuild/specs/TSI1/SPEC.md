@@ -159,3 +159,7 @@ Trials and returning by itself (TSI3), staff limits (TSI2), cases (TSI2), inbox 
 | TSI1S12 | Measurements | test | `tools/kpi/automations-server.mjs` with the measurements above | Opus high | Opus high | KPIs |
 | TSI1S13 | Licences and acceptance | accept | `pnpm accept:run --only verify,check:selftest --strict`, KPIs, `docs/KPI_LOG.md` | Sonnet medium | none | all |
 | TSI1S14 | Documents | docs | The recipe, ARCHITECTURE, DECISIONS, `UI_DEFERRED.md`; "Deploy: migrations 4400 to 4402 run; nothing behaves differently" | Sonnet medium | none | Q44.209 |
+
+## Note from the design of part 52 (25 December 2026, A44-52-1)
+
+The reminders of an offer (days, way, three letters) are made with `defineAutomation` and registered with `registerAutomation`, so that they have versions; so is the time limit of a new enquiry (TSAL18, `enquiries.limit`), as far as the company has set nothing. The later of TSAL17 and this track connects it (TSAL17, Q52.1728).

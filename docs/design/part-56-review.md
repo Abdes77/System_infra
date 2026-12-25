@@ -78,3 +78,7 @@ Another agent that wrote neither read every repair against its case. First time:
 Second time, on seven of them and two additions agreed with part 52: findings 2, 5 and 16 closed; five places still open (the cancelling of those auctions would have finished them first; who deletes picture files; the stand-ins of the browser suites; a sign of a held auction; three contradictions in TSHO1's Q56.125). They were repaired with the texts it proposed. **Another agent then read that last repair**: two places were still open (an auction could be finished between `--hold` and `--finish`; pictures would have gone after a day) and smaller ones in all five. They were repaired with its texts, and it read those once more: no MUST left, four phrases, put in as it gave them.
 
 Not checked by anybody: law and tax; whether the time targets can be reached; the specs of TSHO2, TSHO8, TSHO9, TSHO10 and TSHO12 in depth in the design review (round 1 read them); `askVisitInChange` and `refusedAll` against part 52's branch, which did not have them yet.
+
+## The adversarial reading D1 (25 December 2026)
+
+A reader who did not see the writing read both designs and all 39 specs. Every finding on this part, its verdict and the places changed stand in `autobuild/reviews/chain-f/D1-answers.md`. The repairs have not been read by anybody else yet.

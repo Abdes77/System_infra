@@ -121,3 +121,7 @@ Asked for by the chain session. Verdict: not yet; five of the nine repairs hold.
 | 9 | NOTE | Closed schema of the country package, several legal entities, a test that could not be written | Taken over (TSAL11, TSAL10) |
 
 The same reviewer then read these repairs: 1 MUST, 4 SHOULD, all repaired in the reviewer's words. The MUST: asking for units that are `sold` stopped every sale that is won by the signature; `reserved` is right while the sale is open. The others: subjects without the units called off, no write of terms that are the same, every way of `below_at` empties the confirmation, and letters to people who refused said openly to the admins. Locks, cancelling by both and an amendment being signed were looked at and found right. These last five repairs were read by nobody else.
+
+## The adversarial reading D1 (25 December 2026)
+
+A reader who did not see the writing read both designs and all 39 specs. Every finding on this part, its verdict and the places changed stand in `autobuild/reviews/chain-f/D1-answers.md`. The repairs have not been read by anybody else yet.

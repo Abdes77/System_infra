@@ -63,7 +63,7 @@
     "TFIN10",
     "TWS10"
    ],
-   "steps_estimate": 21,
+   "steps_estimate": 22,
    "branch": "claude/final-build-tsho5",
    "priority": 6
   },
@@ -187,7 +187,8 @@
    "needs": [
     "TSHO7",
     "TSAL10",
-    "TBUY1"
+    "TBUY1",
+    "TSAL13"
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tsho15",

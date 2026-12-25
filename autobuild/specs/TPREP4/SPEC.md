@@ -36,7 +36,7 @@ Needs: TPREP1 and TWS18 in `main` (`takeFiles` with the rule of records 6.8; `sa
 - **Q50.403 Making and ending.** `createActionLink(c, …)`, `revokeActionLinks(c, …)`: only for modules. Refused: feature off, end less than 1 hour or more than `maxDays` ahead, more than the limit key `action_links.open` (1,000), no portal domain (`links_not_configured`), a maker who is no active member. The address is returned once and stands in no log, audit row or event.
 - **Q50.404 The route.** Module `action-links`, `stage: 'open'`, in `packages/server/src/portal/routes/action-links.ts`, with the five stages of design 6.4 in that order. It calls `portalHostStage` itself for its own paths only. It imports nothing of `session.ts`, `auth/`, `billing/`, `procedures/` or the member's middleware; the bundle test stays as it is and covers every action.
 - **Q50.405 One answer for every miss.** Unknown, ended, expired, other company, feature off, subject gone, maker gone: the same status, body and headers; the time differs by less than 5 ms in the median.
-- **Q50.406 Doing something.** `/run { commandId, input }`: lock on the link's row, checks again, then the uses table: the same command answers the stored answer. `run` gets a `LinkChange` whose actor is the link; the audit row holds link, maker, action and subject. At most `maxUses` of the action; a repeated command does not count. A body holds at most 64 kB; a view sends more in parts.
+- **Q50.406 Doing something.** `/run { commandId, input }`: lock on the link's row, checks again, then the uses table: the same command answers the stored answer. `run` gets a `LinkChange` whose actor is the link and whose `address` (`string | null`) is the network address of who uses it, for the action's own evidence only (part 52, A50-52-3); the audit row holds link, maker, action and subject. At most `maxUses` of the action; a repeated command does not count. A body holds at most 64 kB; a view sends more in parts.
 - **Q50.407 The maker.** At every request the maker must still be an active member; otherwise the link is closed. `memberAccess(db, userId, requestId)` in `packages/server/src/member-access.ts` (design 6.4) answers it and gives the store; membership from `platform_api.auth_member_list(company, user, 1, 0)`, which the portal's role may call.
 - **Q50.420 Locks.** The link's row first, then what the action takes; ending and renewing the same. Nobody holding a card, task or checklist ends a link in the same change (design 6.4). What the maker may see is the action's concern (TPREP7 uses it).
 - **Q50.408 Files.** As design 6.4: `kinds: 'pictures'` JPEG, PNG and WebP to 10 MB, through `safePicture`; `'documents'` PDF to 25 MB. `most` counts every start, so unfinished ones count too, and is freed after 1 hour. `files(ids)` gives only ready files of this link that were not used. Until then the link holds them (`attached_at` set, no uploader), so the 24-hour sweep leaves them; `action_links.sweep` releases what is unused after 7 days. S06 registers the link as a holder with `registerFileHolder` of `packages/server/src/files/take.ts` (state `ready`, `used_at` empty, sets it in the same update).
@@ -84,6 +84,10 @@ None (design section 21). If the work needs one after all, record the clause and
 ## Out of scope
 
 Portal pages (TUI23), links that show records through a role (T20D), passwords and codes on links, any real action.
+
+## Added by another track
+
+`downloads`, `opened`, the route `POST /api/links/file` and the columns `first_opened_at`, `last_opened_at` (design 5.1; part 52, A50-52-1 and -2) are built by TSAL11 with its migration 5244 in this track's route module. This track builds nothing of them; the registry takes the two members later without a change for the actions that exist.
 
 ## Early starts
 
