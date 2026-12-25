@@ -1,6 +1,6 @@
 // Token figures per model turn (design 2.19): a turn's tokens are added to the `UsageCounters` of
 // the request, which `usage_add` writes once into `platform.usage_daily`. Nothing else stores usage.
-import { type ModelTurn, usageBefore } from '../adapters/model.ts';
+import { type ModelTurn, ModelUnavailableError, usageBefore } from '../adapters/model.ts';
 import type { UsageCounters } from '../usage.ts';
 import type { AiTask } from './tasks.ts';
 
@@ -47,6 +47,7 @@ export function countFailedAsk(
  * may abort with an error of its own, so its `signal` is asked too when given.
  */
 export function cutOff(error: unknown, signal?: AbortSignal): boolean {
+  if (error instanceof ModelUnavailableError) return false;
   if (signal?.aborted) return true;
   return error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 }

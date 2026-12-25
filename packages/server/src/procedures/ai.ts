@@ -31,12 +31,7 @@
 // `../ai/actions.ts`, which hold every check; the handlers only map a refusal (`refusalError`).
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
-import {
-  askModel,
-  type ModelTurn,
-  ModelUnavailableError,
-  requestRefusal,
-} from '../adapters/model.ts';
+import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
 import {
   confirmProposal,
   dismissProposal,
@@ -97,24 +92,17 @@ export const CONVERSE_TIME_MS = 24_000;
 type AiErrors = Parameters<Parameters<typeof impl.ai.ask.handler>[0]>[0]['errors'];
 
 /**
- * The answer to a failed model turn: `AI_UNAVAILABLE` when the provider is overloaded, out of reach,
- * not configured or refuses the request (a wrong key, a malformed request); any other error is
- * returned as it is. What the turn is known to have spent is counted, and the usage stage writes it
- * with the turns before. A refusal is logged by its status only: the error holds the whole prompt.
+ * The answer to a failed model turn: `AI_UNAVAILABLE` when the provider is overloaded, out of reach or
+ * not configured. Any other error is returned as it is: a request the provider refuses for another
+ * reason than its size (a wrong key, a malformed request) is an error of the server, reported and
+ * answered 500. What the turn is known to have spent is counted, and the usage stage writes it with
+ * the turns before.
  */
 function modelFailure(ctx: TenantContext, errors: AiErrors, error: unknown): unknown {
   countFailedAsk(ctx.usage, 'chat', error);
-  if (error instanceof ModelUnavailableError) {
-    return errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
-  }
-  if (requestRefusal(error)) {
-    console.error(`ai: the provider refused a request (status ${statusOf(error)})`);
-    return errors.AI_UNAVAILABLE({ data: { reason: 'provider' } });
-  }
-  return error;
+  if (!(error instanceof ModelUnavailableError)) return error;
+  return errors.AI_UNAVAILABLE({ data: { reason: error.reason } });
 }
-
-const statusOf = (error: unknown) => (error as { statusCode?: number }).statusCode ?? 'unknown';
 
 /** The messages of a conversation the model is given: their texts in `seq` order, none empty. */
 const modelHistory = (history: readonly HistoryMessage[]) =>

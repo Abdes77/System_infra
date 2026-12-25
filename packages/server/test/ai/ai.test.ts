@@ -507,8 +507,7 @@ describe('a model turn that fails after one that was paid (chain F, repairs 13)'
     });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      const res = await ask(ws.members.admin, 'How many deals do we have?');
-      return { res, logged: JSON.stringify(log.mock.calls) };
+      return { res: await ask(ws.members.admin, 'How many deals do we have?') };
     } finally {
       turns.mockImplementation(real);
       log.mockRestore();
@@ -519,7 +518,7 @@ describe('a model turn that fails after one that was paid (chain F, repairs 13)'
     new APICallError({
       message,
       url: 'https://provider.test/v1/messages',
-      requestBodyValues: { prompt: 'secret-prompt' },
+      requestBodyValues: {},
       statusCode,
     });
   /** The first turn is written, as one request. */
@@ -538,13 +537,9 @@ describe('a model turn that fails after one that was paid (chain F, repairs 13)'
     expect(metric('ai_turns_unmetered')).toBe(0);
   });
 
-  it('answers AI_UNAVAILABLE for any other refused request and logs the status, not the prompt', async () => {
-    const { res, logged } = await failingSecond(refusal(401, 'invalid x-api-key secret-key'));
-    expect(res.status).toBe(503);
-    expect(res.data.code).toBe('AI_UNAVAILABLE');
-    expect(res.data.data).toEqual({ reason: 'provider' });
-    expect(logged).toContain('status 401');
-    expect(logged).not.toContain('secret');
+  it('leaves any other refused request a 500, with the paid turn written', async () => {
+    const { res } = await failingSecond(refusal(401, 'invalid x-api-key'));
+    expect(res.status).toBe(500);
     paidOnce();
   });
 

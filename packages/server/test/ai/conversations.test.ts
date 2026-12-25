@@ -697,8 +697,7 @@ describe('ai.converse stores a conversation', () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const res = await converse(ws.members.admin, { conversationId: null, text: 'large question' });
     log.mockRestore();
-    expect(res.status).toBe(503);
-    expect(res.data.code).toBe('AI_UNAVAILABLE');
+    expect(res.status).toBe(500);
     expect(await countRows()).toEqual(before);
     expect(metric('ai_tokens')).toBeGreaterThan(0);
   });

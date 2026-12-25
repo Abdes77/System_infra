@@ -8317,9 +8317,9 @@ that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 ou
 **Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
 (with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
 block shows one text for each (`error.declined`, `error.unavailable`). A request the provider refuses
-for what it is (`requestRefusal`: a wrong key, a malformed request) is `AI_UNAVAILABLE` `provider` too;
-one that is too large for the model ends the answer as `stopped: 'step_limit'`, as the end of the
-time does (`CONVERSE_TIME_MS`, for `ai.ask` and `ai.converse`).
+as too large for the model (`requestRefusal`) ends the answer as `stopped: 'step_limit'`, as the end
+of the time does (`CONVERSE_TIME_MS`, for `ai.ask` and `ai.converse`); one it refuses for another
+reason (a wrong key, a malformed request) stays an error of the server: reported and answered 500.
 
 **The size of a tool result.** `packages/server/src/ai/bound.ts` bounds each tool result of the chat
 as a whole: at most 32,000 bytes of JSON (`MAX_RESULT_BYTES`). What does not fit is left out in whole
