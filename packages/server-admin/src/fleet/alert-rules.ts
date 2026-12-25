@@ -485,8 +485,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   BILLING_EVENT_OPEN_RULE,
   OAUTH_CLIENT_REFUSED_RULE,
   OAUTH_REFUSAL_UNLISTED_RULE,
-  figuresMissingRule,
   SIGNIN_RULE_UNMET_RULE,
+  figuresMissingRule,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 
