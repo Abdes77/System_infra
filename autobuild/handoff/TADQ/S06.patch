@@ -1,0 +1,333 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 27af45d544..f86a47fe9b 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11648,3 +11648,4 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TADQ (2026-12-25, TADQS06): an entry of `PROFILE_COPIES` has one member more than the plan names, `holds`: the rows its `forget` would change, as a query. So the daily job, the closing and the hourly part look with one query over all entries and write nothing, no audit row either, when nothing is there. The action and topic of a deletion is `advertising.business_profile.forgotten` with the number of rows by table.
+ - TADQ (2026-12-25, TADQS06): when the second deletion of `tenants.close` fails, the closing still answers success: the tenant is closed then, and an error would say that it is not. One line `tenants.close: business_profile_left` with the tenant's id and the code goes to the log, and the hourly part `businessProfiles` deletes what is left. A first deletion that fails leaves the tenant open and answers the error.
+ - TADQ (2026-12-25, TADQS06): `readFresh` gives facts in the state `ready` only, because facts of a failed read are given to nobody (R7 of the table "States"). It leaves the stored state as it is: between the 28th day and the next daily run a row can be `ready` without facts.
++- TADQ (2026-12-25, TADQS06, review): the hourly part `businessProfiles` has a second walk before the one in order of id: the closed tenants in the order they were closed, at most 500 an hour, each looked at again every hour for a day. With the walk in order of id alone (200 an hour) a tenant closed by `billing_advance` on day 29 waited for the whole round, 26 hours with 5,000 closed tenants and one missed run, so its row reached day 30 and 2 hours; Google allows 30 days. Now it waits 2 hours, or 11 when 5,000 are closed at one moment. The 200 an hour of the plan stay for the walk in order of id.
+diff --git a/packages/server-admin/src/lifecycle/business-profiles.ts b/packages/server-admin/src/lifecycle/business-profiles.ts
+index e2dc1067b0..e302570713 100644
+--- a/packages/server-admin/src/lifecycle/business-profiles.ts
++++ b/packages/server-admin/src/lifecycle/business-profiles.ts
+@@ -4,16 +4,26 @@
+ // the second deletion of a closing can fail, and a run can write late. So every closed tenant is
+ // looked at again, whichever way it was closed: one read each when nothing is there.
+ //
+-// In order of id, at most BATCH an hour, from the place in the job cursor
+-// `<prefix>.business-profiles`; it starts over at the end. The place is written after the work: a
+-// tick that is killed looks at the same tenants again.
++// How old a row can get: Google allows 30 days, and the daily job of an open tenant leaves a row until
++// day 29, so a tenant closed on that day has one day left, however many tenants were closed before it.
++// Hence two walks, each with its place in the job cursor `<prefix>.business-profiles`:
++//   1 `closing`: the tenants in the order they were closed, at most CLOSING_BATCH an hour. At its end
++//     the place goes back to LOOK_BACK_MS ago, so for a day a tenant is looked at every hour: that
++//     heals a deletion that failed, finds what a run wrote late, and passes over no closing that was
++//     committed after a later one.
++//   2 `after`: all closed tenants in order of id, at most BATCH an hour; it starts over at the end.
++// The places are written after the work: a tick that is killed looks at the same tenants again.
+ import { authDb, TenantNotFoundError } from '@erp/db';
+ import { forgetBusinessProfile } from '@erp/server/advertising/business-profile';
+ import { readCursor, updateCursor } from '../fleet/cursors.ts';
+ import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
+ 
+-/** Closed tenants looked at per run at most. */
++/** Closed tenants looked at per run at most by the walk in order of id. */
+ export const BATCH = 200;
++/** The same for the walk in the order of closing: 5,000 closed at once are done in 10 runs. */
++export const CLOSING_BATCH = 500;
++/** How long after its closing a tenant is looked at every hour. */
++export const LOOK_BACK_MS = 24 * 3_600_000;
+ /** With less time left than this no other tenant is begun. */
+ const RESERVE_MS = 1_000;
+ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+@@ -37,34 +47,93 @@ const closedTenants: ClosedTenants = async (after, limit, only) => {
+   return rows.map((row) => row.id);
+ };
+ 
++/** A place in the order of closing: the time in UTC with microseconds, then the id. */
++export interface Closing {
++  at: string;
++  id: string;
++}
++/** The next closed tenants in the order they were closed, after `after` (null: from the first). */
++export type ClosingTenants = (
++  after: Closing | null,
++  limit: number,
++  only: readonly string[] | null,
++) => Promise<Closing[]>;
++
++// `closed_at` is null only until `autoDeletions`, an earlier part of the same tick, has set it.
++const closingTenants: ClosingTenants = (after, limit, only) =>
++  authDb('admin').query<Closing & Record<string, unknown>>(
++    `select id::text as id,
++            to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
++       from platform.tenants
++      where status = 'closed' and closed_at is not null
++        and ($1::timestamptz is null or (closed_at, id) > ($1::timestamptz, $2::uuid))
++        and ($4::uuid[] is null or id = any($4::uuid[]))
++      order by closed_at, id limit $3`,
++    [after?.at ?? null, after?.id ?? null, limit, only === null ? null : [...only]],
++  );
++
++const FIRST_ID = '00000000-0000-0000-0000-000000000000';
++
++/** The stored place in the order of closing; null when there is none that can be read. */
++function closingOf(stored: unknown): Closing | null {
++  const { at, id } = (stored ?? {}) as Partial<Record<keyof Closing, unknown>>;
++  if (typeof at !== 'string' || !Number.isFinite(Date.parse(at))) return null;
++  return typeof id === 'string' && UUID.test(id) ? { at, id } : null;
++}
++
+ export const businessProfilesCursor = (prefix: string): string => `${prefix}.business-profiles`;
+ 
+-/** The part with a seam for the list of closed tenants; the tick's default is `businessProfiles`. */
+-export function createBusinessProfiles(deps: { closed?: ClosedTenants } = {}): LifecyclePartRun {
++/** The part with seams for the lists of closed tenants; the tick's default is `businessProfiles`. */
++export function createBusinessProfiles(
++  deps: { closed?: ClosedTenants; closing?: ClosingTenants } = {},
++): LifecyclePartRun {
+   const closed = deps.closed ?? closedTenants;
++  const closing = deps.closing ?? closingTenants;
+   return async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
+     const cursor = businessProfilesCursor(ctx.cursorPrefix);
+-    const stored = (await readCursor(cursor))?.after;
+-    let after = typeof stored === 'string' && UUID.test(stored) ? stored : null;
+-    const ids = await closed(after, BATCH, ctx.tenantIds ?? null);
++    const only = ctx.tenantIds ?? null;
++    const stored = await readCursor(cursor);
++    let after = typeof stored?.after === 'string' && UUID.test(stored.after) ? stored.after : null;
++    let place = closingOf(stored?.closing);
+     const counts = { looked: 0, forgotten: 0, gone: 0, failed: 0 };
++    const seen = new Set<string>();
+     let stopped = false;
+-    for (const id of ids) {
++    /** Looks at one tenant, once per run; false: there is no time left. */
++    const look = async (id: string): Promise<boolean> => {
++      if (seen.has(id)) return true;
+       if (ctx.left() < RESERVE_MS) {
+         stopped = true;
+-        break;
++        return false;
+       }
++      seen.add(id);
+       counts.looked += 1;
+       try {
+         if (await forgetBusinessProfile(id, ACTOR)) counts.forgotten += 1;
+       } catch (error) {
+-        // Looked at again when the walk comes round; its error can hold data, so it is only counted.
++        // Looked at again at the next run or round; its error can hold data, so it is only counted.
+         counts[error instanceof TenantNotFoundError ? 'gone' : 'failed'] += 1;
+       }
+-      after = id;
++      return true;
++    };
++
++    const justClosed = await closing(place, CLOSING_BATCH, only);
++    for (const next of justClosed) {
++      if (!(await look(next.id))) break;
++      place = { at: next.at, id: next.id };
++    }
++    if (!stopped && justClosed.length < CLOSING_BATCH) {
++      place = { at: new Date(ctx.now.getTime() - LOOK_BACK_MS).toISOString(), id: FIRST_ID };
++    }
++
++    if (!stopped) {
++      const ids = await closed(after, BATCH, only);
++      for (const id of ids) {
++        if (!(await look(id))) break;
++        after = id;
++      }
++      if (!stopped && ids.length < BATCH) after = null;
+     }
+-    if (!stopped && ids.length < BATCH) after = null;
+-    await updateCursor(cursor, () => ({ after }));
++    await updateCursor(cursor, () => ({ after, closing: place }));
+     return {
+       ran: true,
+       units: counts.forgotten,
+diff --git a/packages/server-admin/test/lifecycle/business-profiles.test.ts b/packages/server-admin/test/lifecycle/business-profiles.test.ts
+index e4d3e228e1..1164a6461c 100644
+--- a/packages/server-admin/test/lifecycle/business-profiles.test.ts
++++ b/packages/server-admin/test/lifecycle/business-profiles.test.ts
+@@ -9,7 +9,9 @@ import {
+   BATCH,
+   businessProfiles,
+   businessProfilesCursor,
++  CLOSING_BATCH,
+   type ClosedTenants,
++  type ClosingTenants,
+   createBusinessProfiles,
+ } from '../../src/lifecycle/business-profiles.ts';
+ import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
+@@ -38,13 +40,23 @@ function walk(tenantIds?: readonly string[], left: () => number = () => 60_000)
+   prefixes.push(cursorPrefix);
+   return { now: NOW, left, cursorPrefix, ...(tenantIds ? { tenantIds } : {}) };
+ }
+-const placeOf = async (ctx: LifecyclePartContext) =>
++const cursorOf = async (ctx: LifecyclePartContext) =>
+   withConn('migrator', 'platform', async (c) => {
+     const [found] = await c.query('select cursor from platform.job_cursors where name = $1', [
+       businessProfilesCursor(ctx.cursorPrefix),
+     ]);
+-    return JSON.parse(String(found?.cursor)).after;
++    return JSON.parse(String(found?.cursor));
+   });
++const placeOf = async (ctx: LifecyclePartContext) => (await cursorOf(ctx)).after;
++/** For the tests of the walk in order of id: nobody was closed lately. */
++const nobody: ClosingTenants = async () => [];
++const setClosedAt = (tenantId: string, at: string) =>
++  withConn('migrator', 'platform', (c) =>
++    c.query('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
++      tenantId,
++      at,
++    ]),
++  );
+ 
+ beforeAll(async () => {
+   real = (
+@@ -107,7 +119,7 @@ describe('the hourly part businessProfiles', () => {
+       const from = after === null ? 0 : ids.indexOf(after) + 1;
+       return ids.slice(from, from + limit);
+     };
+-    const part = createBusinessProfiles({ closed });
++    const part = createBusinessProfiles({ closed, closing: nobody });
+     const ctx = walk();
+     const left = async () =>
+       (await Promise.all(tenants.map(profileOf))).map((found) => found !== null);
+@@ -135,9 +147,10 @@ describe('the hourly part businessProfiles', () => {
+     forget.mockImplementation((tenantId, by) =>
+       tenantId === first ? Promise.reject(new Error('its database is away')) : real(tenantId, by),
+     );
++    const part = createBusinessProfiles({ closing: nobody });
+     const times = [5_000, 1_000, 999];
+     const ctx = walk(ids, () => times.shift() ?? 0);
+-    expect(await businessProfiles(ctx)).toEqual({
++    expect(await part(ctx)).toEqual({
+       ran: true,
+       units: 1,
+       detail: { looked: 2, forgotten: 1, gone: 0, failed: 1, stopped: 'budget' },
+@@ -145,16 +158,119 @@ describe('the hourly part businessProfiles', () => {
+     expect(await placeOf(ctx)).toBe(second);
+     expect(await profileOf(third)).not.toBeNull();
+     // No time at all: the place stays.
+-    expect(await businessProfiles(ctx)).toMatchObject({ units: 0, detail: { looked: 0 } });
++    expect(await part(ctx)).toMatchObject({ units: 0, detail: { looked: 0 } });
+     expect(await placeOf(ctx)).toBe(second);
+ 
+     const later = { ...ctx, left: () => 60_000 };
+-    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 1 } });
++    expect(await part(later)).toMatchObject({ units: 1, detail: { looked: 1 } });
+     expect(await profileOf(third)).toBeNull();
+     expect(await placeOf(ctx)).toBeNull();
+     // The next round comes to the one that failed.
+     forget.mockImplementation(real);
+-    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
++    expect(await part(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
+     expect(await profileOf(first)).toBeNull();
+   }, 60_000);
++
++  it('goes in the order of closing first, on from its place when several closed at one moment', async () => {
++    const tenants = [
++      await tenantWithProfile('closed'),
++      await tenantWithProfile('closed'),
++      await tenantWithProfile('closed'),
++    ];
++    const [early, ...late] = [...tenants].sort().reverse() as [string, string, string];
++    const [second, third] = late.sort() as [string, string];
++    // The one with the highest id was closed first, the others in one transaction.
++    await setClosedAt(early, '2027-02-28T10:00:00.000001Z');
++    await setClosedAt(second, '2027-02-28T10:00:00.000002Z');
++    await setClosedAt(third, '2027-02-28T10:00:00.000002Z');
++    const times = [5_000, 1_000, 999];
++    const ctx = walk(tenants, () => times.shift() ?? 0);
++    expect(await businessProfiles(ctx)).toMatchObject({
++      units: 2,
++      detail: { looked: 2, stopped: 'budget' },
++    });
++    expect(forget.mock.calls.map(([id]) => id)).toEqual([early, second]);
++    expect(await cursorOf(ctx)).toEqual({
++      after: null,
++      closing: { at: '2027-02-28T10:00:00.000002Z', id: second },
++    });
++
++    forget.mockClear();
++    const later = { ...ctx, left: () => 60_000 };
++    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
++    // The walk in order of id comes behind it and leaves out the one that was just looked at.
++    expect(forget.mock.calls.map(([id]) => id)).toEqual([third, second, early]);
++    expect((await cursorOf(ctx)).closing.at).toBe('2027-02-28T09:00:00.000Z');
++  }, 60_000);
++
++  it('looks at a tenant every hour for a day after its closing, so a deletion that failed is made up for', async () => {
++    const a = await tenantWithProfile('closed');
++    await setClosedAt(a, NOW.toISOString());
++    // The walk in order of id is somewhere else.
++    const part = createBusinessProfiles({ closed: async () => [] });
++    const ctx = walk([a]);
++    const hour = (n: number) => part({ ...ctx, now: new Date(NOW.getTime() + n * 3_600_000) });
++    forget.mockRejectedValueOnce(new Error('its database is away'));
++    expect(await hour(0)).toMatchObject({ units: 0, detail: { looked: 1, failed: 1 } });
++    expect(await hour(1)).toMatchObject({ units: 1, detail: { looked: 1, failed: 0 } });
++    expect(await profileOf(a)).toBeNull();
++    // What a run writes late is found too.
++    await putProfile(a);
++    expect(await hour(24)).toMatchObject({ units: 1 });
++    expect(await hour(25)).toMatchObject({ units: 0, detail: { looked: 1 } });
++    expect(await hour(26)).toMatchObject({ units: 0, detail: { looked: 0 } });
++  }, 60_000);
++
++  // Google allows 30 days. The daily job of an open tenant leaves a row until day 29.
++  it.each([
++    ['one tenant is closed, after 5,000 others', 1, 2],
++    ['5,000 tenants are closed at one moment', 5_000, 11],
++  ])(
++    'no row reaches day 30 when %s and one hourly run is missed',
++    async (_, closing, hours) => {
++      const at = (hour: number) => new Date(NOW.getTime() + hour * 3_600_000);
++      const sorted = (count: number) => Array.from({ length: count }, () => newId()).sort();
++      const others = sorted(5_000);
++      const now = sorted(closing);
++      const all = [
++        ...others.map((id) => ({ id, at: at(-24 * 20).toISOString() })),
++        ...now.map((id) => ({ id, at: at(1 / 60).toISOString() })),
++      ];
++      let hour = -30;
++      const known = () => all.filter((one) => Date.parse(one.at) <= at(hour).getTime());
++      const part = createBusinessProfiles({
++        closed: async (after, limit) =>
++          known()
++            .map((one) => one.id)
++            .sort()
++            .filter((id) => after === null || id > after)
++            .slice(0, limit),
++        closing: async (after, limit) => {
++          expect(limit).toBe(CLOSING_BATCH);
++          const from = known().filter(
++            (one) =>
++              after === null ||
++              Date.parse(one.at) > Date.parse(after.at) ||
++              (Date.parse(one.at) === Date.parse(after.at) && one.id > after.id),
++          );
++          return from.slice(0, limit);
++        },
++      });
++      const looked = new Map<string, number>();
++      forget.mockImplementation(async (id) => {
++        if (hour > 0 && !looked.has(id)) looked.set(id, hour);
++        return false;
++      });
++      const ctx = walk();
++      // Closed a minute after the run of hour 0; the run of hour 1 is missed.
++      for (hour = -30; hour <= 40; hour += 1) {
++        if (hour === 1) continue;
++        await part({ ...ctx, now: at(hour) });
++      }
++      const last = Math.max(...now.map((id) => looked.get(id) ?? Number.POSITIVE_INFINITY));
++      // Under a day after the closing: day 29 and these hours.
++      expect(last).toBe(hours);
++    },
++    60_000,
++  );
+ });

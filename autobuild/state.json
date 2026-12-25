@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01LiNex4G8vra4gAcnGafEcB",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "8a5b1351a50d26ed56c9e187aa409568c6429840",
-    "issued": false,
-    "issued_at": "2026-12-25T11:46:40Z",
+    "issued": true,
+    "issued_at": "2026-12-25T13:03:32Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "ba94880719f2bf90da8fea501de9292f956b7193"
   },
   "steps": {
     "TADQS01": {
@@ -122,5 +123,6 @@
     "TADQS14",
     "TADQS15"
   ],
-  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE"
+  "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE",
+  "reason": "account parks until 31 December 21:10 UTC"
 }
