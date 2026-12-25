@@ -13,3 +13,5 @@ In order: the files both sides changed, `isQuiet` beside main's record reactions
 Not read: the insides of the two sources, `intake-propose.ts`, most of `intake-sweep.ts` and `stage.ts`, the SQL of the migrations, main's deletion code. The repairs of M1 and S1 were made after the reading.
 
 Found by the local tests of the join, not by the reading: `packages/server/test/assistant/parity.test.ts` knew no form for the id kind `intakeObjectKey` (the key of a staged table), so the whole file could not start. The form is added; nothing it compares is changed.
+
+Found by GitHub on 113479728 (`tests (4)`): `recordTables()` gave the typed tables in the order of `TENANT_TABLES`, where main's invoice tables stand after `rt_sample`; the test compares by name. The code sorts them now; the test is unchanged. The tables were the right ones before, too.

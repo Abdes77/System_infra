@@ -223,8 +223,15 @@ describe('a token refreshed while a read is under way', () => {
   it('two calls at once each go once more with the same new token', async () => {
     const { id, access } = await connected();
     let refresh: Promise<string> | undefined;
+    // The token changes when both calls are on their way with the old one, never before the second.
+    let bothSent = () => {};
+    const sentTwice = new Promise<void>((resolve) => {
+      bothSent = resolve;
+    });
     hook = async (n) => {
       if (n > 2) return undefined;
+      if (n === 2) bothSent();
+      await sentTwice;
       refresh ??= refreshed(id, access);
       await refresh;
       return undefined;

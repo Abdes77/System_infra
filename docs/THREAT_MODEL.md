@@ -1527,10 +1527,9 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
    clean it**: it would stand in a page, which the customer's staff could read.
-2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
-   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
-   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
-   it has the token already.
+2. The same for a token sent back with U+0000 inside (our own cleaning then joins it). In JSON `\u` escapes it is
+   cleaned since repairs 26: `connectors/call.ts` cleans what an operation read of every secret the request
+   carried. Only the vendor can do any of these, and it has the token already.
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their

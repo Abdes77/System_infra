@@ -408,6 +408,7 @@ export const integrationOauth = tenantSchema.table(
     refreshTries: integer('refresh_tries').notNull().default(0),
     refreshRefusedSince: at('refresh_refused_since'),
     refreshRefusedCode: text('refresh_refused_code'),
+    refreshAwaySince: at('refresh_away_since'),
     refreshLeaseId: uuid('refresh_lease_id'),
     refreshLeaseUntil: at('refresh_lease_until'),
     version: integer('version').notNull().default(1),

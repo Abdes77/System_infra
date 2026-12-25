@@ -48,8 +48,10 @@ export async function writtenBy(
   return new Map(found.map(({ id, ...write }) => [id, write]));
 }
 
-/** The tables of the typed record types; a generated one (design part-33) is not among them. */
-const TYPED_TABLES = Object.keys(TENANT_TABLES).filter((name) => /^rt_[a-z0-9_]+$/.test(name));
+/** The tables of the typed record types, by name; a generated one (design part-33) is not among them. */
+const TYPED_TABLES = Object.keys(TENANT_TABLES)
+  .filter((name) => /^rt_[a-z0-9_]+$/.test(name))
+  .sort();
 
 /**
  * The tables the records of the running tenant transaction stand in, whatever their type: that of

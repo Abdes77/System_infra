@@ -180,3 +180,10 @@ With the two corrections in: export, i18n, tenant-payments and harden-t12d, 19 f
 ## GitHub's run on 4daf8cf57 and one repair (added by the orchestrator, 25 December 2026)
 
 One test was red: `packages/server/test/tenant-payments/transport.test.ts`, "runs from the first look at it" (119 in place of 120). It is main's own code (TWS9). Cause: `TimeBudget.left()` computed `now + ms - now`, which rounds below `ms` for about 1 clock value in 7,000 (297 of 2,000,000 tried). It now subtracts the elapsed time. A test with such a clock value was red before and is green now. The local `pnpm verify` of that head was stopped for the repair after 995 test files without a red one; it did not run to its end.
+
+## After the merge (25 December 2026)
+
+Pull request 260 was merged at head 4cfe39f73, green in every job on GitHub (verify, e2e, second-factor). Readings of the same head on the 4-CPU container:
+
+- `test:a11y`: pass, 37 passed, 456.6 s of 566 s.
+- `test:e2e`: stopped at its limit of 2400 s after test 220, none failed before it. Recorded as `fail`, `timedOut`. The suite no longer fits its limit on this container; GitHub runs it in three parts.
