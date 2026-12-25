@@ -1,20 +1,29 @@
 // The turn a model step belongs to (TEVL2S02). `runSuite` plays several conversations at once
 // while the seams of the model adapter are module-wide, so every reply of the bot (`bot.ts`) runs
 // inside a store of its own: the stand-in model reads here which scenario and which customer turn
-// it answers, and the step listener writes here what each step called and cost and how it ended.
+// it answers, and the step listener writes here what each step cost and how it ended. The extraction
+// of a lead's facts (TEVL2S06) is a turn of its own, so its steps are never the reply's.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Scenario } from '@erp/ai-evals';
-import type { ModelStop, ModelToolCall, ModelTurn, ModelUsage } from '../../src/adapters/model.ts';
+import type { ModelStop, ModelTurn, ModelUsage } from '../../src/adapters/model.ts';
+import type { InboxLeadSettings } from '../../src/inbox/leads/settings.ts';
 
-/** One reply of the bot while it runs. */
+/** What an extraction of a lead's facts is made from. */
+export interface EvalExtraction {
+  /** The texts of the customer's messages it is given, oldest first. */
+  readonly said: readonly string[];
+  readonly settings: InboxLeadSettings;
+}
+
+/** One model turn of the bot while it runs: its reply, or the extraction after it. */
 export interface EvalTurn {
   readonly scenario: Scenario;
   /** The customer turn this reply answers, counted from 1. */
   readonly customerTurn: number;
+  /** Set when the steps belong to the extraction; null when they belong to the reply. */
+  readonly extraction: EvalExtraction | null;
   /** Model steps finished so far: the index of the step that runs now. */
   step: number;
-  /** Every tool call of the finished steps, in order, with its input. */
-  readonly toolCalls: ModelToolCall[];
   readonly usage: ModelUsage;
   /** Why the last finished step ended (`refusal`: the model declined); null before the first. */
   stop: ModelStop | null;
@@ -30,12 +39,16 @@ export function runInTurn<T>(turn: EvalTurn, work: () => Promise<T>): Promise<T>
 }
 
 /** A turn before its first model step. */
-export function newTurn(scenario: Scenario, customerTurn: number): EvalTurn {
+export function newTurn(
+  scenario: Scenario,
+  customerTurn: number,
+  extraction: EvalExtraction | null = null,
+): EvalTurn {
   return {
     scenario,
     customerTurn,
+    extraction,
     step: 0,
-    toolCalls: [],
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     stop: null,
     model: null,
@@ -52,7 +65,6 @@ export function recordStep(step: ModelTurn): void {
   const turn = currentTurn();
   if (!turn) return;
   turn.step += 1;
-  turn.toolCalls.push(...step.toolCalls);
   turn.usage.input += step.usage.input;
   turn.usage.output += step.usage.output;
   turn.usage.cacheRead += step.usage.cacheRead;

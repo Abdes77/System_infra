@@ -9,6 +9,8 @@ import { grantFeatures, inboxTenant } from '../inbox/support.ts';
  * `look_up_facts`), `knowledge.playbooks` (the published playbook of the trade) and `schedule.core`
  * (the booking tools). The fixtures hold no rows for them: a business's facts are in its AI settings
  * (`fixtures/businesses.ts`), and one tenant's knowledge base could not speak for six businesses.
+ * Nor `inbox.ai.leads`: it turns on the job of the lead assessment, which `bot.ts` does not run; it
+ * calls what the job calls.
  */
 export const EVAL_FEATURES = ['inbox.core', 'inbox.ai.reply'] as const;
 

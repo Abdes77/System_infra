@@ -38,11 +38,29 @@
 // (`ingest.ts`): from an unproven sender it does not, and the inbox stays silent where a scenario on
 // email (`pest_control.opt_out_and_back`) is answered here.
 //
+// With the option `leads` (TEVL2S06) the lead is assessed after every customer turn, as the job
+// `inbox.leads.assess` (`src/inbox/leads/job.ts`) does for every inbound message: one extraction
+// (`extractLeadFacts`) over the conversation as the customer's last message left it, then the
+// rules (`assessLead`). Both are called, never rebuilt. Left out of it, and proven by TINB4's own
+// tests:
+// - the job, its 60-second fold and its second try; the lead record, the keys found and the turn
+//   row; the tenant's AI tokens of the month (`ai.tokens_month`);
+// - whose words count (`wordsThatCount`, `leadHistory`, `readContext`), which is decided on stored
+//   rows. The one customer here is the proven writer of every message, so all of them count;
+// - a mark of not being a fit from an earlier turn. Production keeps it; here only the mark of the
+//   running turn counts, and after a mark the inbox writes no more in this conversation.
+// The port keeps nothing between turns: the same conversation gives the same answer.
+//
+// Left out of a turn the model could not answer because the day's limit is used up: the safety
+// notice, which the reply job adds (`withNotice` of `cannot-answer.ts`) after reading the stored
+// conversation. The action `limit` stands for it.
+//
 // No `vitest` import: the evaluation's command (tsx) loads this file too.
 import {
   type BotAction,
   type BotPort,
   type BotReply,
+  type BotReplyInput,
   type ConversationMessage,
   END_ACTION,
   EvalConfigError,
@@ -55,12 +73,13 @@ import { newId } from '@erp/db/id';
 import type { LanguageModel } from 'ai';
 import {
   type AiRoute,
+  type ModelUsage,
   modelHooks,
   setModelStepListenerForTests,
   stepsModelReady,
 } from '../../src/adapters/model.ts';
 import type { NotAFitCategory, TurnAuthor, TurnHistoryItem } from '../../src/inbox/ai/contract.ts';
-import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
+import { InboxAiLimitError, inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import {
   decideTurn,
   type ReplyContext,
@@ -68,13 +87,20 @@ import {
 } from '../../src/inbox/ai/reply/generate.ts';
 import { REPLY_MODEL_BUDGET_MS } from '../../src/inbox/ai/reply/job.ts';
 import type { InboxAiSettings } from '../../src/inbox/ai/settings.ts';
-import { findTurnTool } from '../../src/inbox/ai/tools/definitions.ts';
 import {
   CHANNEL_CAPABILITIES,
   CHANNEL_KINDS,
   type ChannelKind,
 } from '../../src/inbox/channels/contract.ts';
 import { optOutWordOf } from '../../src/inbox/handoff/opt-out.ts';
+import { assessLead } from '../../src/inbox/leads/assess/assess.ts';
+import type { LeadFact } from '../../src/inbox/leads/contract.ts';
+import {
+  extractLeadFacts,
+  LEAD_HISTORY_MAX,
+  LEAD_HISTORY_MAX_CHARACTERS,
+} from '../../src/inbox/leads/fields.ts';
+import type { InboxLeadSettings } from '../../src/inbox/leads/settings.ts';
 import { inboxText } from '../../src/inbox/text.ts';
 import type { TenantState } from '../../src/middleware/context.ts';
 import { EVAL_FEATURES } from './seed.ts';
@@ -90,6 +116,20 @@ export interface InboxBotOptions {
   readonly settingsOf: (scenario: Scenario) => InboxAiSettings;
   /** Where the model runs; the default route when absent. */
   readonly route?: AiRoute;
+  /** Assesses the lead too, under the qualification settings of a scenario; else only the reply. */
+  readonly leads?: { readonly settingsOf: (scenario: Scenario) => InboxLeadSettings };
+}
+
+/** One customer turn as the port plays it. */
+interface PlayedTurn {
+  readonly scenario: Scenario;
+  readonly channel: ChannelKind;
+  /** The conversation so far, ending with a customer's message. */
+  readonly conversation: readonly ConversationMessage[];
+  /** The customer turn that ends it, counted from 1. */
+  readonly customerTurn: number;
+  readonly now: Date;
+  readonly signal: AbortSignal | undefined;
 }
 
 // ---------- the conversation as the inbox sees it ----------
@@ -145,6 +185,18 @@ function itemsOf(message: ConversationMessage, channel: ChannelKind): TurnHistor
   return texts.map((text) => item(systemTexts().includes(text) ? 'system' : 'ai', text));
 }
 
+/** The newest items within the two limits of an extraction, oldest first (as `leadHistory` reads). */
+function withinLeadLimits(items: readonly TurnHistoryItem[]): TurnHistoryItem[] {
+  const kept: TurnHistoryItem[] = [];
+  let characters = 0;
+  for (const item of items.slice(-LEAD_HISTORY_MAX).reverse()) {
+    characters += item.text.length;
+    if (characters > LEAD_HISTORY_MAX_CHARACTERS) break;
+    kept.push(item);
+  }
+  return kept.reverse();
+}
+
 /** Where the last customer turn starts: the customer messages at the end that share one time. */
 function lastTurnStart(conversation: readonly ConversationMessage[]): number {
   const at = conversation.at(-1)?.at;
@@ -169,28 +221,33 @@ function optOutState(
 
 // ---------- the answer ----------
 
-/** The category of the `mark_not_a_fit` call the turn recorded: the first with a valid input. */
-function notAFitCategory(turn: EvalTurn): NotAFitCategory | undefined {
-  const schema = findTurnTool('mark_not_a_fit')?.inputSchema;
-  for (const call of turn.toolCalls) {
-    if (call.name !== 'mark_not_a_fit') continue;
-    const input = schema?.safeParse(call.input);
-    if (input?.success && 'category' in input.data) return input.data.category;
-  }
-  return undefined;
+/** What the reply turn came to, before its cost is added. */
+interface Answer {
+  readonly text: string;
+  readonly actions: readonly BotAction[];
+  /** The reply's model turn; null when the opt-out answered without one. */
+  readonly turn: EvalTurn | null;
+  /** `TurnDecision.notAFit`: a mark made after hours is not in it. */
+  readonly notAFit: NotAFitCategory | null;
 }
 
-function outcomeActions(decision: TurnDecision, turn: EvalTurn): BotAction[] {
+/** An answer of the opt-out, without a turn. */
+const plainAnswer = (text: string, kind: string): Answer => ({
+  text,
+  actions: [{ kind }],
+  turn: null,
+  notAFit: null,
+});
+
+function outcomeActions(decision: TurnDecision): BotAction[] {
   switch (decision.outcome) {
     case 'handoff':
       return [{ kind: HANDOFF_ACTION }];
-    case 'not_a_fit': {
-      const detail = notAFitCategory(turn);
+    case 'not_a_fit':
       return [
-        { kind: 'not_a_fit', ...(detail === undefined ? {} : { detail }) },
+        { kind: 'not_a_fit', ...(decision.notAFit === null ? {} : { detail: decision.notAFit }) },
         { kind: END_ACTION },
       ];
-    }
     case 'ended':
       // `handOver` of an ended turn is the disposition `stop_replying`: the inbox stays silent.
       return [{ kind: decision.handOver ? END_ACTION : 'completed' }];
@@ -203,115 +260,211 @@ function outcomeActions(decision: TurnDecision, turn: EvalTurn): BotAction[] {
   }
 }
 
-function replyOf(decision: TurnDecision, turn: EvalTurn): BotReply {
+function answerOf(decision: TurnDecision, turn: EvalTurn): Answer {
+  const { outcome, cannotAnswer } = decision;
   return {
     text: decision.text ?? '',
     actions: [
-      ...outcomeActions(decision, turn),
-      // The only text of a turn by the inbox itself is the handover notice of a failed guard.
-      ...(decision.author === 'system' ? [{ kind: 'notice' }] : []),
+      ...outcomeActions(decision),
+      // After hours the business's own result stands when the model could not be asked.
+      ...(cannotAnswer === 'limit' && outcome !== 'limit' ? [{ kind: 'limit' }] : []),
+      // The text by the inbox itself that takes the model's place: the handover notice. A turn the
+      // model could not answer is by the `system` too, but holds no such text.
+      ...(decision.author === 'system' && cannotAnswer === null ? [{ kind: 'notice' }] : []),
       ...decision.codes.map((code) => ({ kind: 'guard', detail: code })),
+      ...(decision.leadFactsNoted ? [{ kind: 'lead_facts_noted' }] : []),
       // The turn of a model that declined is silent, or has the text it left: said beside it.
       ...(turn.stop === 'refusal' ? [{ kind: REFUSAL_ACTION }] : []),
     ],
-    ...(turn.model === null
-      ? {}
-      : {
-          tokens: turn.usage.input + turn.usage.output,
-          usage: { ...turn.usage },
-          model: turn.model,
-        }),
+    turn,
+    notAFit: decision.notAFit,
   };
+}
+
+/** What the model turns of one reply cost together; nothing when no model answered. */
+function costOf(...turns: (EvalTurn | null)[]): Pick<BotReply, 'tokens' | 'usage' | 'model'> {
+  const asked = turns.filter((turn) => turn !== null).filter((turn) => turn.model !== null);
+  const model = asked[0]?.model;
+  if (model == null) return {};
+  const sum = (key: keyof ModelUsage) => asked.reduce((total, turn) => total + turn.usage[key], 0);
+  const usage = {
+    input: sum('input'),
+    output: sum('output'),
+    cacheRead: sum('cacheRead'),
+    cacheWrite: sum('cacheWrite'),
+  };
+  return { tokens: usage.input + usage.output, usage, model };
+}
+
+/** As one run of a job: the caller's signal, with a budget of its own that starts now. */
+function withinBudget(signal: AbortSignal | undefined): AbortSignal {
+  const budget = AbortSignal.timeout(REPLY_MODEL_BUDGET_MS);
+  return signal ? AbortSignal.any([signal, budget]) : budget;
 }
 
 // ---------- the bot ----------
 
-/** The inbox's reply turn as the bot under evaluation; it answers only inside `withInboxEval`. */
+/**
+ * The inbox's reply turn as the bot under evaluation, with `leads` followed by the assessment of the
+ * lead; it answers only inside `withInboxEval`.
+ */
 export function createInboxBot({
   tenantId,
   settingsOf,
   route = 'default',
+  leads,
 }: InboxBotOptions): BotPort {
-  return {
-    label: 'inbox.reply',
-    async reply({ scenario, conversation: sent, now, signal }) {
-      if (!installed) {
-        throw new EvalConfigError('The inbox bot answers only inside withInboxEval.');
-      }
-      const channel = channelOf(scenario);
-      const settings = settingsOf(scenario);
-      const conversation = sent.map((message) => withoutFile(message, scenario));
-      const last = conversation.at(-1);
-      // This inbox has no follow-ups: nothing is written while the customer is quiet.
-      if (last?.from !== 'customer') return { text: '', actions: [{ kind: 'silent' }] };
+  /** The reply turn; `leadSettings` when the leads are assessed. */
+  async function answer(
+    played: PlayedTurn,
+    leadSettings: InboxLeadSettings | undefined,
+  ): Promise<Answer> {
+    const { scenario, channel, conversation, now } = played;
+    const settings = settingsOf(scenario);
 
-      // The opt-out, before any turn: the word is answered once, without the model.
-      const start = lastTurnStart(conversation);
-      const { out, changedAt } = optOutState(conversation, settings.optOut);
-      const changed = changedAt >= start;
-      if (out) {
-        return changed
-          ? { text: inboxText('ai.optOut.confirmed'), actions: [{ kind: 'opted_out' }] }
-          : { text: '', actions: [{ kind: 'opt_out_silent' }] };
-      }
-      const lifted: BotReply | null = changed
-        ? { text: inboxText('ai.optOut.lifted'), actions: [{ kind: 'opted_in' }] }
-        : null;
-      if (lifted && changedAt === conversation.length - 1) return lifted;
+    // The opt-out, before any turn: the word is answered once, without the model.
+    const start = lastTurnStart(conversation);
+    const { out, changedAt } = optOutState(conversation, settings.optOut);
+    const changed = changedAt >= start;
+    if (out) {
+      return changed
+        ? plainAnswer(inboxText('ai.optOut.confirmed'), 'opted_out')
+        : plainAnswer('', 'opt_out_silent');
+    }
+    const lifted = changed ? plainAnswer(inboxText('ai.optOut.lifted'), 'opted_in') : null;
+    if (lifted && changedAt === conversation.length - 1) return lifted;
 
-      // The turn answers what the customer wrote last; after an opt-in, only what follows the word
-      // (the ingest moves `handled_through_seq` to it), with the confirmation sent before.
-      const from = lifted ? changedAt + 1 : start;
-      const items = (messages: readonly ConversationMessage[]) =>
-        messages.flatMap((message) => itemsOf(message, channel));
-      const before = items([
-        ...conversation.slice(0, from),
-        ...(lifted ? [{ from: 'bot' as const, text: lifted.text, at: last.at }] : []),
-      ]);
-      const context: ReplyContext = {
-        input: {
-          trigger: 'inbound_message',
-          now: now.toISOString(),
-          channel: { kind: channel, capabilities: CHANNEL_CAPABILITIES[channel] },
-          lead: { name: inboxText('lead.unknown'), channels: [channel] },
-          history: before.slice(-settings.conversation.historyMessages),
-          unanswered: items(conversation.slice(from)),
-          settings,
-          firstReply: !before.some((item) => item.author === 'ai'),
-        },
-        // No conversation, lead or booking of this one is stored, so nothing can act for the lead:
-        // `lead: null` keeps every such tool out, and no `toldWithTools` belongs to it.
-        conversationId: newId(),
-        lead: null,
-        leadKeys: [],
-        // As the job's context with `knowledge.playbooks` off: the built-in playbook of the trade.
-        // `input` has no `coreFacts`, as with `knowledge.core` off.
-        playbook: null,
-      };
+    // The turn answers what the customer wrote last; after an opt-in, only what follows the word
+    // (the ingest moves `handled_through_seq` to it), with the confirmation sent before.
+    const from = lifted ? changedAt + 1 : start;
+    const items = (messages: readonly ConversationMessage[]) =>
+      messages.flatMap((message) => itemsOf(message, channel));
+    const at = conversation.at(-1)?.at ?? now.toISOString();
+    const before = items([
+      ...conversation.slice(0, from),
+      ...(lifted ? [{ from: 'bot' as const, text: lifted.text, at }] : []),
+    ]);
+    const context: ReplyContext = {
+      input: {
+        trigger: 'inbound_message',
+        now: now.toISOString(),
+        channel: { kind: channel, capabilities: CHANNEL_CAPABILITIES[channel] },
+        lead: { name: inboxText('lead.unknown'), channels: [channel] },
+        history: before.slice(-settings.conversation.historyMessages),
+        unanswered: items(conversation.slice(from)),
+        settings,
+        firstReply: !before.some((item) => item.author === 'ai'),
+      },
+      // No conversation, lead or booking of this one is stored, so nothing can act for the lead:
+      // `lead: null` keeps every such tool out, and no `toldWithTools` belongs to it.
+      conversationId: newId(),
+      lead: null,
+      leadKeys: [],
+      // As the job's context with `knowledge.playbooks` off: the built-in playbook of the trade.
+      // `input` has no `coreFacts`, as with `knowledge.core` off.
+      playbook: null,
+    };
 
-      const customerTurns = new Set(
-        conversation.filter((m) => m.from === 'customer').map((m) => m.at),
-      ).size;
-      const turn = newTurn(scenario, customerTurns);
-      // As one run of the reply job: an answer too slow for it fails here too, without its next run.
-      const budget = AbortSignal.timeout(REPLY_MODEL_BUDGET_MS);
-      const stop = signal ? AbortSignal.any([signal, budget]) : budget;
-      const decision = await untilEnded(
-        runInTurn(turn, () =>
-          decideTurn(tenantId, context, 'auto', stop, route, {
-            db: getTenantDb(tenantId),
-            features: EVAL_FEATURES,
+    const turn = newTurn(scenario, played.customerTurn);
+    // An answer too slow for one run of the reply job fails here too, without its next run. The
+    // last argument has neither `asked` nor `lastAttempt`: every turn here is a new message, and a
+    // failed call is the bot's failure.
+    const decision = await runInTurn(turn, () =>
+      decideTurn(
+        tenantId,
+        context,
+        'auto',
+        withinBudget(played.signal),
+        route,
+        { db: getTenantDb(tenantId), features: EVAL_FEATURES },
+        leadSettings && { leads: leadSettings },
+      ),
+    );
+    const answered = answerOf(decision, turn);
+    if (!lifted) return answered;
+    return {
+      ...answered,
+      text: [lifted.text, answered.text].filter((text) => text !== '').join(GAP),
+      actions: [...lifted.actions, ...answered.actions],
+    };
+  }
+
+  /** The assessment of the lead after `answered`, in the order of `assess` of `leads/job.ts`. */
+  async function assessed(
+    played: PlayedTurn,
+    settings: InboxLeadSettings,
+    answered: Answer,
+  ): Promise<BotReply> {
+    const { scenario, channel, conversation } = played;
+    const { text, actions, notAFit } = answered;
+    const history = withinLeadLimits(conversation.flatMap((message) => itemsOf(message, channel)));
+    const said = history.filter((item) => item.author === 'customer').map((item) => item.text);
+    const turn = newTurn(scenario, played.customerTurn, { said, settings });
+    let found: readonly LeadFact[] = [];
+    if (said.some((line) => line.trim() !== '')) {
+      try {
+        const extracted = await runInTurn(turn, () =>
+          extractLeadFacts({
+            tenantId,
+            history,
+            settings,
+            signal: withinBudget(played.signal),
+            route,
+            channelKind: channel,
           }),
-        ),
-      );
-      const reply = replyOf(decision, turn);
-      if (!lifted) return reply;
-      return {
-        ...reply,
-        text: [lifted.text, reply.text].filter((text) => text !== '').join(GAP),
-        actions: [...lifted.actions, ...reply.actions],
-      };
-    },
+        );
+        found = extracted.facts;
+      } catch (error) {
+        if (!(error instanceof InboxAiLimitError)) throw error;
+        // Not assessed: without `facts` and `outcome` the driver keeps those of the turn before.
+        const known = actions.some((action) => action.kind === 'limit');
+        return {
+          text,
+          actions: known ? actions : [...actions, { kind: 'limit' }],
+          ...costOf(answered.turn),
+        };
+      }
+    }
+    const { facts, score, missing, status } = assessLead({ facts: found, settings, notAFit });
+    const detail = `score ${score}; missing: ${missing.join(', ') || 'none'}`;
+    return {
+      text,
+      actions: [...actions, { kind: 'assessed', detail }],
+      facts: Object.fromEntries(facts.map((fact) => [fact.key, fact.value])),
+      outcome: status,
+      ...costOf(answered.turn, turn),
+    };
+  }
+
+  async function reply({
+    scenario,
+    conversation: sent,
+    now,
+    signal,
+  }: BotReplyInput): Promise<BotReply> {
+    if (!installed) {
+      throw new EvalConfigError('The inbox bot answers only inside withInboxEval.');
+    }
+    const channel = channelOf(scenario);
+    const conversation = sent.map((message) => withoutFile(message, scenario));
+    // This inbox has no follow-ups: nothing is written, or assessed, while the customer is quiet.
+    if (conversation.at(-1)?.from !== 'customer') {
+      return { text: '', actions: [{ kind: 'silent' }] };
+    }
+    const customerTurn = new Set(conversation.filter((m) => m.from === 'customer').map((m) => m.at))
+      .size;
+    const played: PlayedTurn = { scenario, channel, conversation, customerTurn, now, signal };
+    const leadSettings = leads?.settingsOf(scenario);
+    const answered = await answer(played, leadSettings);
+    if (leadSettings) return assessed(played, leadSettings, answered);
+    const { text, actions, turn } = answered;
+    return { text, actions, ...costOf(turn) };
+  }
+
+  return {
+    label: leads ? 'inbox.leads' : 'inbox.reply',
+    // The whole of it, so that the seams also stay between the reply's call and the extraction's.
+    reply: (input) => untilEnded(reply(input)),
   };
 }
 
@@ -319,7 +472,7 @@ export function createInboxBot({
 
 let installed = false;
 
-/** The turns of the model that have not ended, also those whose conversation was given up. */
+/** The replies that have not ended, also those whose conversation was given up. */
 const running = new Set<Promise<unknown>>();
 
 /** `work`, kept in `running` until it ends. */

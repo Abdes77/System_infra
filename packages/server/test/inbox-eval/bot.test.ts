@@ -524,8 +524,14 @@ describe('without a model call', () => {
     const hours = { afterHoursMessage: 'We are closed, {{business_name}} opens tomorrow.' };
     const auto = { hours: { ...hours, afterHoursMode: 'auto_reply' as const } };
     const message = 'We are closed, Summit Roofing Co. opens tomorrow.';
+    // The model is asked once a turn, to find an emergency (TINB4S06b); its words are not used.
+    const asked = {
+      tokens: 18,
+      usage: { input: 12, output: 6, cacheRead: 0, cacheWrite: 0 },
+      model: 'stand-in-inbox-1',
+    };
     const first = await replyTo([customer('Hello?', CLOSED)], { say: 'never' }, auto);
-    expect(first.reply).toEqual({ text: message, actions: [{ kind: 'after_hours' }] });
+    expect(first.reply).toEqual({ text: message, actions: [{ kind: 'after_hours' }], ...asked });
     const again = await replyTo(
       [
         customer('Hello?', CLOSED),
@@ -535,14 +541,14 @@ describe('without a model call', () => {
       { say: 'never' },
       auto,
     );
-    expect(again.reply).toEqual({ text: '', actions: [{ kind: 'silent' }] });
+    expect(again.reply).toEqual({ text: '', actions: [{ kind: 'silent' }], ...asked });
     const silent = await replyTo(
       [customer('Hello?', CLOSED)],
       { say: 'never' },
       { hours: { afterHoursMode: 'silent' } },
     );
-    expect(silent.reply).toEqual({ text: '', actions: [{ kind: 'silent' }] });
-    expect([...first.calls, ...again.calls, ...silent.calls]).toHaveLength(0);
+    expect(silent.reply).toEqual({ text: '', actions: [{ kind: 'silent' }], ...asked });
+    for (const turn of [first, again, silent]) expect(turn.calls).toHaveLength(1);
   });
 
   it('a follow-up while the customer is quiet is silent', async () => {
