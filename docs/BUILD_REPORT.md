@@ -8239,6 +8239,11 @@ Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c me
 | K3, K4 | list p95 45.2 ms, total 695.5 ms; 0 of 5,115 requests failed, 0 jobs lost or run twice |
 | K5, K6, K7 | sign-up 6.69 s, provisioning 1.31 s; navigation p95 72.2 ms, shell 320.85 kB; 70 of 70 |
 
+Merge at the head of the lane (25 December 2026, TWS18's pull request 252 with `main` 495fd18879; `autobuild/reports/TWS9head.md`,
+`TWS9head.review.md`): 9,189 touched tests passed; K1 0 leaks in 4,218 cases, 140 of 140 tables, 327 of 327 procedures, 74 of
+74 jobs in 251 s of 240 s, and K2 24,205 of 24,205 in 108 s of 100 s, both **missed on time, complete run passed**; KWS20
+all five counts 0. The whole `pnpm verify` and the browser suite of that tree are GitHub's run on the pull request.
+
 After a closed workspace is opened again, a first refund made in Stripe's dashboard, or a dispute, on a payment older
 than three days that came while it was closed stays unknown (`autobuild/reports/TWS9closed.review.md`); the follow-up
 of TWS9-F1 can end this too.

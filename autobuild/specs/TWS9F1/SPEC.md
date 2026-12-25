@@ -2,17 +2,17 @@
 
 Written 25 December 2026 by the track session of TWS9, by reading; nothing was built or run. Finding TWS9-F1 in `autobuild/FINDINGS.md`; rulings: order 860 of the board and `docs/DECISIONS.md`, "TWS9, refunds and a closed workspace". Two building steps and one money review.
 
-**Starts when** both are in `main`: TWS9, and the job form of order 684 (`packages/jobs/src/account.ts`, chain F) with the point under "To settle first". **Built before** TSHO5, whose cases of a closed company cannot pass without it.
+**Starts when** both are in `main`: TWS9, and the job form of order 684 (`packages/jobs/src/account.ts`, chain F) with the value of the section "The job form". **Built before** TSHO5, whose cases of a closed company cannot pass without it.
 
 ## Why
 
 A refund somebody was promised is money owed. Today, when a workspace is closed: its jobs are skipped, so a refund that is `asked` is never sent; the event address ignores every payment event (`tenant-payments/events.ts`, the line that asks for `status 'active'`); and the deletion asks nothing of payments, so the row of the owed refund is deleted with the rest.
 
-## To settle first (chain E with chain F)
+## The job form (settled: order 862 of the board, 25 December 2026)
 
 **`account: 'records'` does not run for a closed workspace.** Read on 25 December on chain F's branches bundle-2 (896cacf28), repairs-5, repairs-10 and repairs-16: `packages/jobs/src/run.ts` answers `skipped` for `status === 'closed'` before it reads `account`. Taking that line away is no answer: about 50 jobs name `records`, and all of them would begin to write in closed workspaces.
 
-Default, if nobody decides otherwise: a fourth value of the same form, `account: 'settles'`: as `records`, and also in a closed workspace until its deletion has begun to remove rows. It is still one form. A test holds the list of these jobs with a reason each. TSHO13 and TSHO5 use the same value where they say `whenClosed: 'runs'`.
+Decided: a fourth value of the same form, `account: 'settles'`: as `records`, and also in a closed workspace until its deletion has begun to remove rows. It is still one form. A test holds the list of these jobs with a reason each. TSHO13 and TSHO5 use the same value where they say `whenClosed: 'runs'`.
 
 ## Requirements
 
