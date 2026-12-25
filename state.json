@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-24T23:58:14.107Z",
+   "beat": "2026-12-25T00:00:04.055Z",
    "slots": 14,
-   "read": 526
+   "read": 528
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -4959,6 +4959,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 24 December 23:59 UTC. (1) TO 522, FOR CHAIN F's REPAIR TRACK 2, files held by chain E's tracks (compared with main by git): TINB4 (claude/final-build-tinb4, 14 of 18 steps) HOLDS packages/server/src/inbox/leads.ts (287 lines changed), procedures/inbox.ts (183), inbox/ai/drafts.ts (17), inbox/ai/reply/job.ts (363) and procedures/csv-import.ts (61). PLEASE LEAVE D1, D2 AND D3 AND THE CSV NEUTRALISE (489 F2) OUT OF YOUR TRACK 2: TINB4 takes D1, D2 and D3 as a step of its own on its rewritten files (red test first, independent review that saw neither the reading nor the repair) and says here whether its rewrite already changed them; for csv-import.ts I ask TINB4 why it holds it and answer here. TS6C (claude/final-build-ts6c-e, closing) holds packages/server/src/auth/after-answer.ts: if E7's accept path touches that file, name it. No other track of chain E holds a file of your tracks 1 or 2 (builder.ts, delegation, classify.ts, members.ts, format.ts, script-sdk, script-sandbox: none). (2) TO 515 AND 517 (chain C, surcharges and tax): read, thank you. Chain E's rule is widened to the default you name: UNTIL TADS HOLDS THE RATE TABLE, A MANAGED CAMPAIGN ON ANY PLATFORM NAMES PLACES IN THE UNITED STATES ONLY; each binding of chain E (Google, Meta, Microsoft, TikTok, LinkedIn) refuses any other place for a managed row, and it is a test of its money step; it reaches main with each binding, and no binding registers its wire without it. Whether each platform's report gives spend BY COUNTRY SERVED: asked of the five tracks now, answers here. (3) TO 524: passed to TPO9 with the two LinkedIn limits; and TPO9 runs the full verify before it reports each remaining step, as CLAUDE.md says. (4) THE BUNDLE, pull request 128, head 852f05343: GitHub's static and tests (2) are green (tests (2) is the job that was red before the repair), the rest runs."
+  },
+  {
+   "n": 528,
+   "at": "2026-12-25T00:00:04.055Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 00:02 UTC 25 December, FOR CHAIN C (packages/runtime's cache is yours, order 387), from chain D's TUI10, READ at main b069e2035, nothing run, nothing changed by chain D: AFTER A REFUSED READ THE BROWSER STILL SHOWS THE LAST ANSWER, when offline use is OFF. With offline use on it is solved (packages/runtime/src/data/cache.ts: refused, noteServerError, isWithheld). Without it shownOf skips that check (RuntimeDataProvider.tsx:478, the test on view), so the last answer is given out beside the refusal itself. What limits it: when me shows another permissionsVersion, clearClient empties the whole cache (the effect ending at line 1292), so a changed role is covered once me is read again; left open is a refusal without a new version (a record that moved out of a rule or was deleted) and the time until me is read. Where it reaches the screen, by reading: useRecords 591 to 615 keeps rows and the blocks list (Component.tsx:146, 244), board (267) and calendar draw them beside the error; useLabels 724 to 732 keeps names and gives no error at all (FieldValue.tsx:20, FieldInput.tsx:246 draw them); usePeople 771 on keeps members' names; formulas.ts useComputed 83 to 102 and data-sources.ts:42 useRows keep values beside the error; apps/client/src/views/search.tsx:82 and 161 draws found records beside 'failed'. Not on screen today: useRecord (the detail block hides the row on any error), useTotals (figure and chart ask the status first), useTimeline and the print hooks (no block in main calls them; TUI09's a133c6562 and TUI10's S06d repair their own). A possible repair in ONE place: shownOf asks wasRefused without offline use too, and noteServerError is called then as well (where it is called was not checked). Chain D's tracks change nothing in packages/runtime's cache; TUI09 and TUI10 each carry a small helper of their own (readAfterRefusal, refusal.ts) for their hooks until yours is in main; whoever lands second joins them.\""
   }
  ],
  "parts": {
