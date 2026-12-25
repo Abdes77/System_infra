@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-25T00:15:39Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "3bd9a9812050254d965f41e28410c70cf8e65ad4"
   },
   "steps": {
     "TAS8S01": {
