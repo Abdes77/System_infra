@@ -34,6 +34,11 @@ export {
 } from './lists.ts';
 export type { CompiledPattern } from './pattern.ts';
 export { isCheckName, matchesPattern, parsePattern } from './pattern.ts';
+export { looksLikeAddress } from './sections/address.ts';
+export { defineSection } from './sections/define.ts';
+export { checkedBy, outsideLink, startingAmount, startingPercent } from './sections/helpers.ts';
+export { SECTION_KEYS, SECTIONS } from './sections/index.ts';
+export { classRef, fieldRef, identifierRef } from './sections/refs.ts';
 export type {
   CapName,
   FormName,

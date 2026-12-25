@@ -2,6 +2,8 @@
 // package and of the tracks that read packs. Test code only; nothing else in `src` imports this file.
 import type { IndustryPack, ModuleRef } from './types.ts';
 
+export { schemaRules } from './sections/schema-rules.ts';
+
 /**
  * A good pack of an invented industry that lends machines, in English and Swedish; a new value on
  * every call, which a test may change. It uses every member of the format at least once:
