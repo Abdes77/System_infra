@@ -1,4 +1,4 @@
-# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 06:30 UTC. This part is current
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 08:20 UTC. This part is current
 
 Chain C's account ends its week at about 06:00 UTC on 25 December and is back on Tuesday 29 December 21:00 UTC.
 Branch `claude/final-build-tui01-c`. Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
@@ -19,12 +19,13 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 
 ## In work: S07, part A looked at
 
-- Issued to its builder at 06:30 UTC on 25 December. No `autobuild/reports/TUI01S07.md` = not finished: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints it again; one agent, given `S07-build.wip.patch` beside this file (the builder's unfinished, unchecked work of 07:20 UTC); then `node autobuild/ab.mjs gate --wait 540` until it answers.
+- Built: 832769313, verify exit 0 (84,330 passed), the whole browser suite exit 0 (200 of 200, 2,202 s of 2,400), shell 335.65 kB, 43 pictures and 7 mock-ups (`pnpm test:pictures`), build gate passed.
+- **Its independent review began at 08:20 UTC and is NOT done** while `autobuild/reports/TUI01S07.review.md` is missing. Then: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next`, one reviewer, given `review.wip.patch` beside this file if it is there (unfinished, unchecked work; first line: base); then `node autobuild/ab.mjs gate --wait 540`.
 - `next` deletes a report that is in the tree when it issues a step afresh. A report needs a line that reads exactly `Verify: exit 0`; a reviewer who changed nothing begins with `No changes needed.`
 
 ## Then
 
-1. S07 and its review.
+1. The review of S07 and its gate.
 2. Make `.tmp/tui01-baseline.json` again (point 14): lost with the first machine, S08 compares with it.
 3. Merge main as soon as S07 is closed (order 819 of the board; main was 8a8fd3a7b on 25 December, 07:25 UTC), before the baseline of point 2 is compared and before any further full verify:
    - It holds the repair of billing-policies.test.ts:219 (3106a16e8, pull request 226), the test that made three of our full runs red.
@@ -52,6 +53,7 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 - Red until main is merged, not ours: server-admin plans/billing-policies.test.ts:219 (repaired in main, 3106a16e8).
 - A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
 - Not ours, for TUI05 (the builder): in the parameters of a block's event the value box is 18 px wide, because `w-full` wins over `w-32` and `w-40`; so before S05b too.
+- S07's facts: the browser suite has 198 s left under its limit. "Owner" shows a raw id instead of a name in lists and on the detail page (`FieldValue` in @erp/blocks; not ours). A member with only a company-made role presses a row on Today and nothing opens: needs a change of the block contract or of who may open the template's detail pages (left). Button weight, white fields and icon sizes of @erp/ui changed for every track's screens; only the shell was looked at. `test:pwa` was not run on S07.
 - Not verified: a real iPhone's safe area; real Stripe prices; `test:perf` since S05.
 
 ---
