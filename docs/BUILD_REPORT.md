@@ -7591,7 +7591,7 @@ K2 were run with `--gate`, their seconds are the command's own):
 | K1 tenant isolation, run to its end | 0 leaks; 240 s | 0 leaks in 3,953 cases (133 of 133 tables, 316 of 316 procedures, 69 of 69 jobs); 188.2 s (before the merge, in another container: 329 s, over the limit) | met |
 | K2 permission matrix, run to its end | 100 % of >= 500 cases; 100 s | 23,864 of 23,864; 79.2 s (before the merge, in another container: 107 s, over the limit) | met |
 | K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip, at most 1 kB over main (323.35) | p95 56.6 ms; 325.57 kB, over the track's own size limit by 1.22 kB | speed and hard limit met; the track's own size limit NOT MET |
-| `pnpm test:a11y` | pass | 30 passed, 0 failed, 369.3 s | met |
+| `pnpm test:a11y` | pass | 31 passed, 0 failed, 382.2 s | met |
 | The track's own browser specs | pass | 8 passed (57.2 s) | met |
 | `pnpm test:e2e`, the whole suite | 2,400 s | not run whole locally by the track's steps (orders 124 and 132); the track session ran it once: 213 of 213, 0 flaky, 2,149.5 s | met |
 
