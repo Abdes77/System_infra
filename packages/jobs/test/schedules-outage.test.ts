@@ -13,19 +13,28 @@ import {
 } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
-const outage = vi.hoisted(() => ({ on: false }));
+const outage = vi.hoisted(() => ({ on: false, gone: '' }));
 vi.mock('@erp/db', async (orig) => {
   const real = await orig<typeof import('@erp/db')>();
   return {
     ...real,
     platformApi: (...a: Parameters<typeof real.platformApi>) =>
       new Proxy(real.platformApi(...a), {
-        get: (t, k) =>
-          outage.on && typeof Reflect.get(t, k) === 'function'
-            ? async () => {
-                throw Object.assign(new Error('platform down'), { code: 'ECONNREFUSED' });
-              }
-            : Reflect.get(t, k),
+        get: (t, k) => {
+          if (outage.on && typeof Reflect.get(t, k) === 'function') {
+            return async () => {
+              throw Object.assign(new Error('platform down'), { code: 'ECONNREFUSED' });
+            };
+          }
+          // A tenant deleted after `tenant_runtime` answered for it.
+          if (outage.gone && k === 'billing_state') {
+            return async (id: string) => {
+              if (id === outage.gone) throw new real.PlatformApiError('TENANT_NOT_FOUND');
+              return t.billing_state(id);
+            };
+          }
+          return Reflect.get(t, k);
+        },
       }),
   };
 });
@@ -37,6 +46,7 @@ const suffix = newId().replaceAll('-', '').slice(-12);
 const name = `schedout.${suffix}.daily`;
 let scratch: ScratchQueue;
 let tenant: TestTenant;
+let other: TestTenant;
 
 beforeAll(async () => {
   resetJobs();
@@ -54,14 +64,17 @@ beforeAll(async () => {
     );
   });
   tenant = await createTestTenant({ planKey: plan });
+  other = await createTestTenant({ planKey: plan });
 }, 30_000);
 
 afterAll(async () => {
   outage.on = false;
+  outage.gone = '';
   await withConn('dispatch', 'tenant', (c) =>
-    c.query('delete from jobs.schedules where name = $1', [name]),
+    c.query('delete from jobs.schedules where name like $1', [`schedout.${suffix}.%`]),
   );
   if (tenant) await purgeTenant(tenant.tenantId);
+  if (other) await purgeTenant(other.tenantId);
   await scratch?.drop();
   resetJobs();
 }, 30_000);
@@ -85,4 +98,23 @@ it('a tick that cannot read the tenants leaves the schedule due: the next tick r
   expect(await runSchedules(scratch.queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
   expect(await scratch.queue.dueSchedules([name])).toEqual([]);
   expect((await runSchedules(scratch.queue, options)).claimed).toBe(0);
+}, 60_000);
+
+it('a tenant deleted between the two reads is passed by alone: the round goes on for the others (review R5, SHOULD 1)', async () => {
+  const job = defineJob({
+    name: `schedout.${suffix}.job2`,
+    queue: 'interactive',
+    feature: 'core',
+    async handler() {},
+  });
+  const second = `schedout.${suffix}.hourly`;
+  defineSchedule({ name: second, job, everySeconds: 3_600 });
+  const options = { tenantIds: [tenant.tenantId, other.tenantId], scheduleNames: [second] };
+  await syncSchedules(scratch.queue, options);
+  outage.gone = other.tenantId;
+  try {
+    expect(await runSchedules(scratch.queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+  } finally {
+    outage.gone = '';
+  }
 }, 60_000);

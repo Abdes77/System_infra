@@ -100,7 +100,16 @@ async function tenantsOf(
       if (only && !only.has(id)) continue;
       const runtime = await api.tenant_runtime(id);
       if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
-        const billing = await api.billing_state(id);
+        let billing: Awaited<ReturnType<typeof api.billing_state>>;
+        try {
+          billing = await api.billing_state(id);
+        } catch (error) {
+          // A tenant deleted between the two reads has no billing state: it alone is passed by,
+          // and the round goes on for every other tenant (review R5, SHOULD 1).
+          if ((error as { code?: unknown } | null)?.code !== 'TENANT_NOT_FOUND') throw error;
+          logError({ schedule: null, tenantId: id, databaseId }, error);
+          continue;
+        }
         out.push({
           id,
           features: jobFeatures(runtime.features, billing),
