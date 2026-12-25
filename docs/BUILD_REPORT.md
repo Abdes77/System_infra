@@ -7681,3 +7681,10 @@ What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repai
 `autobuild/handoff/KEEPER8/HANDOVER.md`.
 
 Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 10: two people in one browser, and the names in an import's errors (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 10"; the state:
+`autobuild/handoff/KEEPER10/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.

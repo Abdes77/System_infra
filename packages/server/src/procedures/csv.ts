@@ -575,14 +575,16 @@ function shownErrors(ctx: TenantContext, row: ImportRow): ImportError[] {
   const type = ctx.schema.types.find((t) => t.id === row.type_id);
   const rule = policyOf(ctx.policy, row.type_id);
   if (!type || !rule) return errors.map((e) => ({ ...e, field: null }));
-  const seen = new Set(visibleFields(type, rule).map((f) => f.id));
-  const hidden = type.fields.filter((f) => !seen.has(f.id));
-  const names = new Set([
-    ...hidden.flatMap((f) => [f.id, f.key]),
-    ...columnsOf(hidden).map((c) => c.header),
-  ]);
+  /** Every name an error may give a field: its id, its key and its column headers. */
+  const namesOf = (fields: readonly FieldDef[]) =>
+    new Set([...fields.flatMap((f) => [f.id, f.key]), ...columnsOf(fields).map((c) => c.header)]);
+  const visible = visibleFields(type, rule);
+  // A name that a visible field carries too tells nothing of the hidden one.
+  const kept = namesOf(visible);
+  const cut = namesOf(type.fields.filter((f) => !visible.includes(f)));
+  const cuts = (name: string) => cut.has(name) && !kept.has(name);
   return errors.map((e) =>
-    e.field !== null && names.has(e.field.split('.', 1)[0] as string) ? { ...e, field: null } : e,
+    e.field !== null && cuts(e.field.split('.', 1)[0] as string) ? { ...e, field: null } : e,
   );
 }
 

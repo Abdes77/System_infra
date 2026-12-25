@@ -686,4 +686,26 @@ describe('somebody else signs in while the builder is open or on its way', () =>
     await vi.waitFor(() => expect(builders.length).toBeGreaterThan(0));
     expect(builders.map((b) => b.source)).toEqual(builders.map(() => undefined));
   });
+
+  it.each([
+    ['is taken by the person it was loaded for', false],
+    ['is not taken by the next person', true],
+  ])('a draft that was ready before the page opened %s', async (_, other) => {
+    const app = await mountApp('/');
+    fake.draftGate?.release();
+    const { BuilderPage, loadBuilderPage } = await import('../src/views/builder.tsx');
+    const { queryClient } = await import('../src/api.ts');
+    const { QueryClientProvider } = await import('@tanstack/react-query');
+    const { createRoot } = await import('react-dom/client');
+    await act(async () => loadBuilderPage());
+    if (other) await app.signsIn(SECOND_USER);
+    const root = createRoot(document.createElement('div'));
+    const page = createElement(BuilderPage);
+    await act(async () =>
+      root.render(createElement(QueryClientProvider, { client: queryClient }, page)),
+    );
+    await settle();
+    await act(async () => root.unmount());
+    expect(builders.map((b) => b.source === undefined)).toEqual([other]);
+  });
 });

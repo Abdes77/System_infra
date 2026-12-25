@@ -100,6 +100,32 @@ const readonlyRole = {
   },
 } as ConfigObject;
 
+/** A money field, a text field whose key is that of the money's second column, and who sees the text. */
+const [FEE, FEE_CURRENCY, FEELESS_ROLE] = [
+  '0190f300-0000-7000-8000-00000000c602',
+  '0190f300-0000-7000-8000-00000000c603',
+  '0190f300-0000-7000-8000-00000000c604',
+];
+const feeField = (id: string, key: string, type: string): ConfigObject =>
+  ({
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId: DEAL, name: { en: key }, order: 300, type },
+  }) as ConfigObject;
+const feelessRole = {
+  id: FEELESS_ROLE,
+  kind: 'role',
+  key: 'x_import_feeless',
+  rev: 1,
+  body: {
+    name: { en: 'Import without the fee' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: true }, fields: { [FEE]: 'hidden' } } },
+  },
+} as ConfigObject;
+
 const actor = { userId: null, staffId: null, requestId: 'import-job-test' };
 /** The options the job was registered with; each test sets what it needs. */
 const opts: RecordsImportOptions = {};
@@ -107,7 +133,12 @@ let ws: Workspace;
 let app: ReturnType<typeof testApp>;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [readonlyRole]);
+  ws = await crmWorkspace('standard', [
+    readonlyRole,
+    feelessRole,
+    feeField(FEE, 'x_fee', 'money'),
+    feeField(FEE_CURRENCY, 'x_fee_currency', 'text'),
+  ]);
   // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
   await grantTenantFeature(ws.tenantId, 'records.csv');
   app = testApp({ usage: async () => {} });
@@ -401,33 +432,35 @@ describe("records.import: the importer's present rights", () => {
     };
     expect(await errorsNow()).toMatchObject([amount, name]);
     const [first, second] = await errorsNow();
+    const named = (...fields: (string | null)[]) =>
+      fields.map((field) => ({ row: 4, field, message: 'x' }));
+    const store = (errors: unknown[]) =>
+      withConn('admin', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        await c.query('update tenant.imports set errors = $2::jsonb where id = $1::uuid', [
+          id,
+          JSON.stringify(errors),
+        ]);
+        await c.query('commit');
+      });
     // The other ways a stored row error names a field: its id, a path into it, its second column.
-    await withConn('admin', 'tenant', async (c) => {
-      await c.query('begin');
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
-      await c.query('update tenant.imports set errors = $2::jsonb where id = $1::uuid', [
-        id,
-        JSON.stringify([
-          first,
-          second,
-          ...[AMOUNT, `${AMOUNT}.value`, 'amount_currency', 'amounts', null].map((field) => ({
-            row: 4,
-            field,
-            message: 'x',
-          })),
-        ]),
-      ]);
-      await c.query('commit');
-    });
+    const others = named(AMOUNT, `${AMOUNT}.value`, 'amount_currency', 'amounts', null);
+    await store([first, second, ...others]);
     await roleOf(ws.mover, LIMITED_ROLE);
     expect(await errorsNow()).toEqual([
       { ...first, field: null },
       second,
-      ...[null, null, null, 'amounts', null].map((field) => ({ row: 4, field, message: 'x' })),
+      ...named(null, null, null, 'amounts', null),
     ]);
     // The importer who sees the field again reads its name again: nothing stored was changed.
     await roleOf(ws.mover, ROLE_IDS.admin);
     expect((await errorsNow())[0]).toEqual(first);
+
+    // A field the importer sees keeps its name, also where a hidden one's column is called the same.
+    await store(named('x_fee', FEE, 'x_fee_currency', FEE_CURRENCY));
+    await roleOf(ws.mover, FEELESS_ROLE);
+    expect(await errorsNow()).toEqual(named(null, null, 'x_fee_currency', FEE_CURRENCY));
   });
 
   it('a read-only column is handled as importCsv handles it', async () => {
