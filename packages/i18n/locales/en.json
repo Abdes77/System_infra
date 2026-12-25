@@ -2325,6 +2325,139 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "automations": {
+      "nav": "Automations",
+      "title": "Automations",
+      "intro": "What the platform does by itself, which version each automation uses, and how to stop one.",
+      "loading": "Loading the automations",
+      "failed": "The automations could not be loaded.",
+      "empty": "No automation yet",
+      "emptyText": "An automation appears here once a build of the platform brings one.",
+      "list": "Automations",
+      "all": "All automations",
+      "allTarget": "all automations",
+      "forAllBase": "Switched for all automations: every run uses the version of the code.",
+      "forAllFreeze": "Switched for all automations: nothing new is tried.",
+      "switches": "Switches",
+      "switchesOf": "Switches of {{name}}",
+      "forAutomation": "For this automation",
+      "forTenant": "For one tenant",
+      "lastSwitched": "Last switched by {{who}}, {{at}}.",
+      "switch": {
+        "freeze": {
+          "name": "Nothing new is tried",
+          "help": "No new version is tried; runs keep the version in use.",
+          "isOn": "Nothing new is tried: on.",
+          "isOff": "Nothing new is tried: off."
+        },
+        "base": {
+          "name": "Use the version of the code",
+          "help": "From the next run on, the version that is built into the platform does the work.",
+          "isOn": "Use the version of the code: on.",
+          "isOff": "Use the version of the code: off."
+        }
+      },
+      "confirmBase": {
+        "title": "Use the version of the code?",
+        "text": "From the next run on, {{target}} will use the version that is built into the platform. The stored versions are kept; switch this off to go back to the version in use.",
+        "confirm": "Use the version of the code"
+      },
+      "saved": "Saved for {{target}}, from the next run on. {{freeze}} {{base}}",
+      "unchanged": "Nothing was changed.",
+      "tenantTarget": "{{automation}} of {{tenant}}",
+      "wider": {
+        "all": "It is already on for all automations.",
+        "automation": "It is already on for this automation.",
+        "tenant": "It is already on for every automation of this tenant."
+      },
+      "drawer": {
+        "automation": "Switches of {{name}}",
+        "tenant": "Switches of one tenant"
+      },
+      "tenant": {
+        "title": "Switches of one tenant",
+        "search": "Tenant name",
+        "id": "Tenant id",
+        "show": "Show its switches",
+        "chosen": "Tenant: {{name}}",
+        "another": "Choose another tenant",
+        "automation": "Automation",
+        "results": "Tenants found",
+        "result": "{{name}} ({{subdomain}})",
+        "none": "No open tenant has this name.",
+        "loading": "Looking for the tenant",
+        "searchFailed": "The tenants could not be searched. Type the name again.",
+        "failed": "The tenant could not be loaded. Try again.",
+        "notFound": "No open tenant has this id.",
+        "invalidId": "This is not a tenant id.",
+        "missing": "Choose a tenant first."
+      },
+      "column": {
+        "name": "Automation",
+        "inUse": "Version in use",
+        "previous": "Before",
+        "state": "How it stands",
+        "since": "In use since",
+        "lastEvent": "Last event"
+      },
+      "version": "Version {{number}}",
+      "noVersion": "None",
+      "origin": {
+        "code": "from the code",
+        "improver": "written by the improver",
+        "staff": "written by staff"
+      },
+      "state": {
+        "inUse": "In use",
+        "frozen": "Frozen",
+        "base": "On the code's version",
+        "unregistered": "Not registered yet"
+      },
+      "notInCode": "This build of the platform does not have it.",
+      "names": {
+        "knowledge_extract": {
+          "name": "Facts from websites",
+          "purpose": "Reads a page of a tenant's website and takes the facts out of it."
+        }
+      },
+      "event": {
+        "registered": "The version of the code came into use for the first time.",
+        "code_ready": "A new version of the code is ready.",
+        "code_moved": "The new version of the code came into use.",
+        "upgraded": "The version in use was carried over to the new format.",
+        "upgrade_failed": "The version in use could not be carried over.",
+        "written": "A version was written.",
+        "put_back": "An earlier version was put back.",
+        "switched": "A switch was changed.",
+        "switched_all": "A switch for all automations was changed.",
+        "switched_automation": "A switch of the automation was changed.",
+        "switched_tenant": "A switch of one tenant was changed.",
+        "other": "Event: {{event}}.",
+        "from": "Version {{number}} was left.",
+        "reason": "Reason: {{reason}}"
+      },
+      "eventCode": {
+        "upgrade_threw": "The carrying over failed.",
+        "no_upgrade": "There is no way to carry it over.",
+        "content_refused": "The carried content was refused.",
+        "version_returned": "The carried version had been returned."
+      },
+      "byItself": "by itself",
+      "someone": "a staff member",
+      "events": {
+        "title": "Last events",
+        "loading": "Loading the events",
+        "failed": "The events could not be loaded.",
+        "none": "Nothing happened yet",
+        "noneText": "What happens to an automation is listed here.",
+        "more": "Show more",
+        "time": "Time",
+        "automation": "Automation",
+        "version": "Version",
+        "what": "What happened",
+        "who": "Who"
+      }
     }
   },
   "emails": {

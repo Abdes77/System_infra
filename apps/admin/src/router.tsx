@@ -1,6 +1,6 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/credits`, `/credits/<month>`, `/automations`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -12,6 +12,7 @@ import {
   staffUsersQuery,
   tenantQuery,
 } from './api';
+import { AutomationsPage } from './routes/automations/page';
 import { ConnectorsPage } from './routes/connectors';
 import { CreditsMonthPage } from './routes/credits/month';
 import { CreditsPage } from './routes/credits/page';
@@ -234,6 +235,12 @@ const creditsMonthRoute = createRoute({
   },
 });
 
+const automationsRoute = createRoute({
+  getParentRoute: () => authRoute,
+  path: '/automations',
+  component: AutomationsPage,
+});
+
 const staffRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/staff',
@@ -284,6 +291,7 @@ export const router = createRouter({
       operationsRoute,
       creditsRoute,
       creditsMonthRoute,
+      automationsRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
     ]),
   ]),
