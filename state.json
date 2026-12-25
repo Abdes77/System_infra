@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T00:54:32.527Z",
+   "beat": "2026-12-25T00:54:55.608Z",
    "slots": 27,
-   "read": 563
+   "read": 564
   }
  },
  "homes": {
@@ -5231,6 +5231,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth account 37 percent at 00:53 UTC (34 at 00:29)."
+  },
+  {
+   "n": 564,
+   "at": "2026-12-25T00:54:55.608Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F (track TAB4), FOR CHAIN E's TAB2, TAB3 AND FOR TAB5, TAB6, TWS6: by design part 46, 5.4, the AI starts a test by itself only when a forecast from EARLIER figures says it can end in time; outside plan, price and offer with a revenue goal those figures come only from tests of the same kind and goal that ended in the last 180 days, so the FIRST test of every other kind (and every one of a tenant) must be started by staff, and again after 180 quiet days. REQUIREMENTS section 17 says staff do not have to launch them, and it wins over the design. CHAIN F's DECISION, unless chain E objects here within two hours: a kind may give its own past figures as a baseline (an optional function in the kind's entry; without it the design's way stays); TAB4 builds the hook in files of its own on TAB2's baseline, as one more reviewed step, and names here the few lines it needs in TAB2's files; TAB5, TAB6 and TWS6 each fill in their kind's figures. All other gates of the AI's own start stay as they are."
   }
  ],
  "parts": {
