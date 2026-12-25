@@ -8,17 +8,20 @@
 //                  check; TPO12S01 has its lines in docs/DECISIONS.md and in its report
 //   contract       TPO12S01b changed only its files of packages/posts, and its tests hold
 //   verified <id>  autobuild/reports/<id>.verify.md, written by the session, says `Verify: exit 0` in its last block,
-//                  on the build commit of the step or on a later one of this branch, after the red run of the first
-//   step <id>      the test files of the step and of all before it hold enough passing tests, nothing is
-//                  skipped, all of the package's in 30 s; `test/recorded/open.json` names exactly what later
-//                  steps build; no recorded file claims more than the research page; and
+//                  on the build commit of the step or on a later one of this branch, after the red run of the first;
+//                  for TPO12S08, that the files outside autobuild/ are still those its own run saw
+//   run TPO12S08   runs the full verify and writes that block; its log is .tmp/tpo12-verify.log, whose last line is
+//                  `TPO12-EXIT <n>`
+//   step <id>      the test files of the step and of all before it hold enough passing tests and the names their
+//                  briefs put in square brackets, nothing is skipped, all of the package's in 30 s; `test/recorded/open.json` names exactly what later
+//                  steps build; the recorded files say of their source what the research page says; and
 //                  docs/DECISIONS.md has a line of the step
 //   kpi [--record] the KPI TPO12-K1: every request against a recorded answer; with --record it writes
 //                  autobuild/kpi.json
-//   live           tools/posts/live-google.mjs asks exactly the questions of the research page, and has its tests
+//   live           tools/posts/live-google.mjs asks exactly the questions of the research page, and has its tests by name
 //   docs           the sections and lines of TPO12S08 are there, and no line of a document was deleted (the research page may change)
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -42,10 +45,19 @@ const TESTS = {
   TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
-  TPO12S06a: { 'pretended.test.ts': 180 },
+  TPO12S06a: { 'pretended.test.ts': 196 },
+  TPO12S06a2: { 'caller.test.ts': 20 },
   TPO12S06b: { 'whole.test.ts': 20, 'broken.test.ts': 10 },
 };
 const ORDER = Object.keys(TESTS);
+/** What stands in square brackets in the names of tests, with the least number of passing ones; 1 where none is given. */
+const NAMES = {
+  TPO12S06a: ['pretended.test.ts', { 'at once': 86, '7 minutes': 86, strict: 12, headers: 1, 'refused text': 1, 'oldest first': 1, 'button learn_more': 1, 'button book': 1, 'button call': 1, event: 1, language: 1, 'link of a post': 1, 'link of an offer': 1, places: 1, 'two companies': 1 }],
+  TPO12S06a2: ['caller.test.ts', { 'caller words': 1, 'caller link': 1, 'caller picture': 1, 'caller no words': 1, 'caller offer': 1, 'caller offer no address': 1, 'caller 429': 1, 'caller signed out': 1, 'late 90 minutes': 1, 'late post': 1, 'late answer': 1, rejected: 1, 'same words last week': 1, 'two that fit': 1, 'broken at null': 1, 'broken at now': 1, 'broken processing': 1, 'broken early': 1, 'broken no words': 1, 'broken link': 1 }],
+};
+const STAGES = ['at once', '7 minutes'];
+/** The same of tools/posts/test/live-google.test.ts, each at least once. */
+const LIVE = ['good run', 'no argument', 'missing variable', 'arguments', 'in CI', 'wrong place', 'foreign request', 'token form', 'one post first', '20 minutes', 'signed out', 'lost and found', 'lost and late', 'lost for good', 'stopped', 'error in the middle', 'foreign post', 'unreadable list', 'empty object', 'strange id', 'pause', 'offer button', 'earlier run', 'clean', 'nothing secret'];
 /** Cases of `@erp/posts/stand-in/contract` that a stage can lose without a word: in both stages of TPO12S06a. */
 const CASES = ['text: every account is found, on all pages', 'text: an offer arrives as one', 'text: a look goes through all pages', 'text: the facts of the account are told'];
 
@@ -101,7 +113,7 @@ function marks() {
     const at = `${PKG}/test/recorded/${key}`;
     if (!existsSync(join(root, at))) continue;
     const part = read(RESEARCH).split(`\n### ${key}\n`)[1]?.split(/\n##+ /)[0] ?? '';
-    const own = { page: /^- Page: (\S+)/m.exec(part)?.[1], confirmed: /^- Confirmed: yes\b/m.test(part) };
+    const own = { page: /^- Page: (\S+)/m.exec(part)?.[1], read: /^- Read: (\S+)/m.exec(part)?.[1], confirmed: /^- Confirmed: yes\b/m.test(part) };
     for (const name of readdirSync(join(root, at)).filter((f) => f.endsWith('.json'))) {
       let file;
       try {
@@ -114,9 +126,15 @@ function marks() {
         if (file.confirmed !== false) errors.push(`${at}/${name}: a variant made up here is "confirmed": false`);
         continue;
       }
-      const row = name.startsWith('error') ? rowNameOf(key, file.answer ?? {}) : null;
-      const source = name.startsWith('error') ? sourceOf(rows.find((c) => c[0] === row)) : own;
-      if (file.confirmed === true && (!source?.confirmed || source.page !== file.page)) errors.push(`${at}/${name}: "confirmed": true, but ${name.startsWith('error') ? `the row "${row}" of "## Errors"` : `the section "### ${key}"`} says ${source ? `${source.confirmed ? 'yes' : 'no'}, ${source.page}` : 'nothing'}`);
+      if (!name.startsWith('error')) {
+        // Both ways: a file left at `false` beside a section that says yes is as wrong as a `true` nobody read.
+        if (part === '' && file.confirmed !== false) errors.push(`${at}/${name}: "confirmed" is not false, but the research page has no section "### ${key}"`);
+        for (const member of part === '' ? [] : ['page', 'read', 'confirmed']) if (file[member] !== own[member]) errors.push(`${at}/${name}: "${member}" is ${file[member]}, but the section "### ${key}" says ${own[member]}`);
+        continue;
+      }
+      const row = rowNameOf(key, file.answer ?? {});
+      const source = sourceOf(rows.find((c) => c[0] === row));
+      if (file.confirmed === true && (!source?.confirmed || source.page !== file.page)) errors.push(`${at}/${name}: "confirmed": true, but the row "${row}" of "## Errors" says ${source ? `${source.confirmed ? 'yes' : 'no'}, ${source.page}` : 'nothing'}`);
     }
   }
 }
@@ -147,6 +165,13 @@ function tests(where, base = PKG) {
   for (const [file, all] of files) for (const t of all) if (t.status !== 'passed' && t.status !== 'failed') errors.push(`test/${file}: "${t.fullName}" is ${t.status}`);
   return files;
 }
+/** Each name of `wanted` stands in square brackets in the names of so many passing tests. */
+function named(file, all, wanted) {
+  for (const [name, least] of Object.entries(wanted)) {
+    const many = all.filter((t) => t.status === 'passed' && t.fullName.includes(`[${name}]`)).length;
+    if (many < least) errors.push(`${file}: ${many} passing tests with [${name}] in their name, at least ${least} expected`);
+  }
+}
 /** The steps the run gave up: later ones are not judged by them. */
 const leftOut = () => {
   const states = JSON.parse(read('autobuild/state.json') || '{}').steps ?? {};
@@ -159,6 +184,27 @@ function openIs(done) {
   const expected = Object.entries(KEYS).flatMap(([s, keys]) => (done.includes(s) ? [] : keys)).sort();
   const found = [...JSON.parse(text)].sort();
   if (JSON.stringify(found) !== JSON.stringify(expected)) errors.push(`open.json holds [${found.join(', ')}], expected [${expected.join(', ')}]`);
+}
+
+/** The step that runs the full verify itself, before its work is committed. */
+const ITS_OWN = 'TPO12S08';
+const LOG = '.tmp/tpo12-verify.log';
+/** The hash of every file outside autobuild/, of a commit or of the working tree. The index of the session stays as it is. */
+function treeOf(commit) {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const index = join(root, '.tmp/tpo12-tree.index');
+  rmSync(index, { force: true });
+  const git = (...args) => {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, GIT_INDEX_FILE: index } });
+    if (r.status !== 0) throw new Error(`git ${args[0]} ended with ${r.status}: ${r.stderr.trim()}`);
+    return r.stdout.trim();
+  };
+  git('read-tree', commit ?? 'HEAD');
+  if (!commit) git('add', '-A');
+  git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', 'autobuild');
+  const tree = git('write-tree');
+  rmSync(index, { force: true });
+  return tree;
 }
 
 const modes = {
@@ -206,6 +252,12 @@ const modes = {
     }
     sourced('## Limits', LIMITS);
     sourced('## States', STATES);
+    const places = text.split('\n### places\n')[1]?.split(/\n##+ /)[0] ?? '';
+    for (const [where, part, words] of [
+      ['### places', places, ['the response returns only locations directly owned by that account']],
+      ['## Pages that differ', section(text, '## Pages that differ'), ['choices.0.link', 'choices.1.unless']],
+      ['## Rules of use', section(text, '## Rules of use'), ['Google My Business API', 'My Business Account Management API', 'My Business Business Information API']],
+    ]) for (const w of words) if (!part.includes(w)) errors.push(`"${where}" does not say "${w}" (brief of TPO12S06a)`);
     if (!/^- TPO12S01:/m.test(read('docs/DECISIONS.md'))) errors.push('docs/DECISIONS.md has no line "- TPO12S01: ..."');
     const said = read('autobuild/reports/TPO12S01.md').split('\n');
     for (const l of ['For TPO9:', 'For TPO1:', 'For TPO2:']) if (!said.some((x) => x.startsWith(l))) errors.push(`autobuild/reports/TPO12S01.md has no line "${l}"`);
@@ -234,8 +286,8 @@ const modes = {
     if (!existsSync(join(root, 'tools/posts/live-google.mjs'))) return errors.push('tools/posts/live-google.mjs is missing');
     const { QUESTIONS } = await import(pathToFileURL(join(root, 'tools/posts/live-google.mjs')).href);
     if (JSON.stringify(QUESTIONS) !== JSON.stringify(wanted)) errors.push(`QUESTIONS is [${QUESTIONS}], the research page asks [${wanted}]`);
-    const own = (tests('tools/posts/test/live-google.test.ts', 'tools/posts').get('live-google.test.ts') ?? []).filter((t) => t.status === 'passed').length;
-    if (own < 12) errors.push(`tools/posts/test/live-google.test.ts: ${own} passing tests, at least 12 expected`);
+    const own = tests('tools/posts/test/live-google.test.ts', 'tools/posts').get('live-google.test.ts') ?? [];
+    named('tools/posts/test/live-google.test.ts', own, Object.fromEntries(LIVE.map((name) => [name, 1])));
   },
   verified(id) {
     const step = JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === id);
@@ -245,7 +297,7 @@ const modes = {
     const subject = `${id}: ${step.title}`;
     const log = run('git', ['log', '--format=%H%x09%s']).stdout.split('\n').map((l) => l.split('\t'));
     const build = log.find(([, title]) => title === subject)?.[0];
-    if (!build) return errors.push(`git log has no commit "${subject}"`);
+    if (!build && id !== ITS_OWN) return errors.push(`git log has no commit "${subject}"`);
     const lines = read(file).split('\n').map((l) => l.trimEnd());
     const starts = lines.flatMap((l, i) => (l.startsWith('Commit:') ? [i] : []));
     const blocks = starts.map((from, i) => {
@@ -258,7 +310,12 @@ const modes = {
     if (!last) return errors.push(`${file} has no line "Commit: <hash>"`);
     const isIn = (a, b) => run('git', ['merge-base', '--is-ancestor', a, b]).status === 0;
     if (!last.commit) errors.push(`${file}: the last block names no commit of this repository`);
-    else if (last.commit !== build) {
+    else if (id === ITS_OWN) {
+      if (!isIn(last.commit, 'HEAD')) errors.push(`${file}: ${last.commit.slice(0, 9)} is no commit of this branch`);
+      const tree = last.own.flatMap((l) => /^Tree: ([0-9a-f]{40})$/.exec(l)?.[1] ?? []);
+      if (tree.length !== 1) errors.push(`${file}: the last block has no line "Tree: <hash>"; the mode run writes it`);
+      else if (tree[0] !== treeOf(build)) errors.push(`${file}: a file outside autobuild/ changed after the run: run it again`);
+    } else if (last.commit !== build) {
       if (!isIn(build, last.commit) || !isIn(last.commit, 'HEAD')) errors.push(`${file}: ${last.commit.slice(0, 9)} is neither the build commit ${build.slice(0, 9)} nor a later one of this branch`);
       if (!blocks.some((b) => b.commit === build)) errors.push(`${file}: no block for the build commit ${build.slice(0, 9)} stands before the later run`);
     }
@@ -266,6 +323,25 @@ const modes = {
     const said = last.own.filter((l) => l.startsWith('Verify:'));
     if (said.length !== 1 || said[0] !== 'Verify: exit 0') errors.push(`${file}: the last block says "${said.join(' / ') || 'nothing of Verify'}", not "Verify: exit 0"`);
     for (const l of last.own.filter((x) => x.startsWith('Red:'))) errors.push(`${file}: ${l}`);
+  },
+  run(id) {
+    if (id !== ITS_OWN) return errors.push(`only ${ITS_OWN} runs the full verify itself`);
+    const now = () => new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+    const [commit, tree, start] = [run('git', ['rev-parse', 'HEAD']).stdout.trim(), treeOf(), now()];
+    mkdirSync(join(root, '.tmp'), { recursive: true });
+    const log = openSync(join(root, LOG), 'w');
+    const { status } = spawnSync('pnpm', ['verify'], { cwd: root, stdio: ['ignore', log, log] });
+    closeSync(log);
+    // Vitest names each red test in a line of its own: ` FAIL  <project> <file> > <test>`.
+    const red = [...new Set(read(LOG).replace(/\u001b\[[0-9;]*m/g, '').split('\n').filter((l) => /^\s*FAIL\s+\S/.test(l)).map((l) => `Red: ${l.replace(/^\s*FAIL\s+/, '').trim()}`))];
+    const code = status ?? 1;
+    const file = join(root, `autobuild/reports/${id}.verify.md`);
+    const before = existsSync(file) ? readFileSync(file, 'utf8').trimEnd() : `# Full verify of ${id}`;
+    const block = [`Commit: ${commit}`, `Tree: ${tree}`, `Start: ${start}`, `End: ${now()}`, `Verify: exit ${code}`, ...(code === 0 ? [] : red)];
+    writeFileSync(file, `${before}\n\n${block.join('\n')}\n`);
+    // Last of all: whoever waits for this line finds the block written.
+    appendFileSync(join(root, LOG), `\nTPO12-EXIT ${code}\n`);
+    if (code !== 0) errors.push(`pnpm verify ended with ${code}: ${LOG}`);
   },
   step(id) {
     if (!ORDER.includes(id)) return errors.push(`no such step: ${id}`);
@@ -278,9 +354,10 @@ const modes = {
         if (own < least) errors.push(`test/${file} of ${s}: ${own} passing tests, at least ${least} expected`);
       }
     }
+    for (const s of until) if (NAMES[s]) named(`test/${NAMES[s][0]} of ${s}`, files.get(NAMES[s][0]) ?? [], NAMES[s][1]);
     if (until.includes('TPO12S06a')) {
       const passed = (files.get('pretended.test.ts') ?? []).filter((t) => t.status === 'passed');
-      for (const name of CASES) if (passed.filter((t) => t.fullName.includes(name)).length < 2) errors.push(`test/pretended.test.ts: the case "${name}" does not pass in both stages`);
+      for (const name of CASES) for (const stage of STAGES) if (!passed.some((t) => t.fullName.includes(`[${stage}]`) && t.fullName.includes(name))) errors.push(`test/pretended.test.ts: the case "${name}" does not pass in the stage [${stage}]`);
     }
     openIs(until);
     marks();

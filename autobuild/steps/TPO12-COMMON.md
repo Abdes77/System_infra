@@ -28,6 +28,7 @@ Track TPO12 builds `packages/posts-wire-google` (`@erp/posts-wire-google`): pure
     src/constants.ts    the three hosts            src/json.ts time.ts read.ts request.ts    TPO12S02        src/errors.ts    TPO12S02b
     src/accounts.ts account-of.ts post.ts   TPO12S03       src/look.ts change.ts   TPO12S05
     test/recorded/<key>/{request,answer*,error*}.json      one folder for each of the 11 keys
+    test/pretended/google.ts    TPO12S06a      test/pretended/caller.ts    TPO12S06a2
 
 The keys: `accounts`, `places`, `place`, `post.standard`, `post.call`, `post.offer`, `post.event`, `look.one`, `look.list`, `edit`, `remove`.
 
@@ -43,15 +44,15 @@ Where `page`, `read` and `confirmed` come from, all in `docs/research/posting-go
 
 - `request.json`, `answer.json`: the key's section. **`place` has none until TPO12S06a writes it**: until then page and day come from the brief of TPO12S03, and its `request.json` and `answer.json` are `false`. `error-<case>.json`: **the row of that answer in `## Errors`, never the key's section**; an answer without a row is `false`.
 - `answer-<case>.json` is a variant we made up: always `false`, with a note that says what is made up. The run refuses `true` there.
-- Mode `step` of the check script compares every file with its section or row (the tests of the package may not read `docs/`): a `true` that the row does not have, or another page, fails.
+- Mode `step` of the check script compares them (the tests of the package may not read `docs/`). `request.json` and `answer.json` say exactly what the key's section says, page, day and `confirmed`, so a `false` beside a section that says yes fails too; without a section they are `false`. An `error-<case>.json` fails with a `true` that its row does not have, or with another page.
 
 Ids and texts are invented. **Write the file from the research page first, see the test fail, then write the code.** The run (`test/recorded/run.ts`) besides tries every good answer with unknown members, `answer.json` without each member of `needs`, and the broken answers of section 1. `emptyIs` is what the body `{}` is read as, for two keys: `remove`, where Google documents it, and `places`, an account without any. It counts when the member is there (`Object.hasOwn`), for at `remove` its value is null; without it `{}` must be `unclear`. `emptyOnly: true`, for `remove` alone, says that only the empty object is the good answer: there the same answer with unknown members must be `unclear`. **After TPO12S02 only TPO12S06a and TPO12S06b may change the run** (`run.ts`, `run.test.ts`, `keys.ts`, `recorded.test.ts`), and only to make it stricter.
 
 ## 4. The gate, and the full verify
 
-The gate runs, in this order: `node autobuild/steps/tpo12-checks.mjs verified <the step before yours in plan.json>`; `node autobuild/steps/tpo12-checks.mjs step <your step>` (your test files with their least number of tests, all of the package's in 30 s, `open.json`, the marks of the recorded files, your line in `docs/DECISIONS.md`); `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run all but the first before you report. While working: `pnpm test packages/posts-wire-google`; `pnpm exec biome check --write packages/posts-wire-google`.
+The gate runs, in this order: `node autobuild/steps/tpo12-checks.mjs verified <the step before yours in plan.json>`; `node autobuild/steps/tpo12-checks.mjs step <your step>` (your test files with their least number of tests and the names your brief puts in square brackets, all of the package's in 30 s, `open.json`, the marks of the recorded files, your line in `docs/DECISIONS.md`); `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`. Run all but the first before you report. While working: `pnpm test packages/posts-wire-google`; `pnpm exec biome check --write packages/posts-wire-google`.
 
-**Every step gets a full `pnpm verify` with exit 0, and the session runs it, not you**: on the step's build commit, in a clean worktree, while the review runs. It writes `autobuild/reports/<step>.verify.md`, which no builder and no reviewer writes or changes. One block a run, the newest last:
+**Every step gets a full `pnpm verify` with exit 0, and the session runs it, not you**: on the step's build commit, in a clean worktree, while the review runs. It writes `autobuild/reports/<step>.verify.md`, which no builder and no reviewer writes or changes; that of TPO12S08 is written by the check script (below), never by hand. One block a run, the newest last:
 
     Commit: <the commit it ran on>
     Start: <UTC>
@@ -61,13 +62,13 @@ The gate runs, in this order: `node autobuild/steps/tpo12-checks.mjs verified <t
 
 `verified <step>` believes the last block alone: `Verify: exit 0`, on the build commit of the step (`<step>: <title>`) or, after a repair, on a later commit of this branch that holds it; then the red run of the build commit stands above it. A red run stops the line until its cause is repaired, or, for a test that is not ours, until a new run is clean. A mistake of yours in it comes back to you: repair the code; never loosen a test, raise a limit, skip or retry. A review's changes are covered by the run of the next step.
 
-**TPO12S08 alone also runs it itself**, last, when its work is complete (about 42 minutes measured; five waits of 580 s are normal; a hang is a log that has not grown for 10 minutes; run nothing beside it, and change no file but the report afterwards):
+**TPO12S08 alone also runs it itself**, last, when its work is complete, through the mode `run`: it starts `pnpm verify` and writes the block in `autobuild/reports/TPO12S08.verify.md` when it has ended, with one line more, `Tree: <hash>`: everything outside `autobuild/` as it was at the start. Its `Commit:` is the one the work stands on, for the work itself is not committed yet. `verified TPO12S08` believes the last block only when that hash is still the one of the working tree, or, once the build commit exists, of that commit: a file changed after the run needs a new run. About 42 minutes measured; five waits of 580 s are normal; a hang is a log that has not grown for 10 minutes; run nothing beside it, and change no file but the report afterwards:
 
     pg_ctlcluster 16 main start; mkdir -p .tmp; rm -f .tmp/tpo12-verify.log
-    nohup sh -c 'pnpm verify > .tmp/tpo12-verify.log 2>&1; echo "TPO12-EXIT $?" >> .tmp/tpo12-verify.log' >/dev/null 2>&1 &
+    nohup node autobuild/steps/tpo12-checks.mjs run TPO12S08 >/dev/null 2>&1 &
     timeout 580 sh -c 'until grep -q "^TPO12-EXIT" .tmp/tpo12-verify.log; do sleep 5; done'; tail -n 5 .tmp/tpo12-verify.log    # repeat until it prints TPO12-EXIT
 
-Exit 0 gives its report the line `Verify: exit 0`, at the start of a line, and only such a run does. Red by this track: repair the code, run again. Only tests **outside** the track red: run each alone, then the full verify once more; still red: `STATUS: BLOCKED`, with both runs under `Finding for the keeper:`.
+Red by this track: repair the code, run again. Only tests **outside** the track red: run each alone, then the full verify once more; still red: `STATUS: BLOCKED`, with both runs under `Finding for the keeper:`. A reviewer of TPO12S08 who changes code says so: the session's run at the closing covers it.
 
 ## 5. Reviewers
 

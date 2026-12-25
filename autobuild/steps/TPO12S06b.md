@@ -39,7 +39,7 @@ The paths under `protect` of this step.
 
 ## Out of scope
 
-New abilities; the pretended network (TPO12S06a); a change of `packages/posts`.
+New abilities; the pretended network and the caller (TPO12S06a, TPO12S06a2); a change of `packages/posts`.
 
 ## Review
 
