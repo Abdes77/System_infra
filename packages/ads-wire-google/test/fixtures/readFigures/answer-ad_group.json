@@ -1,0 +1,88 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last page of the ad groups: the asset groups follow, with an empty token for their first page.",
+  "context": {},
+  "input": {
+    "level": "ad_group",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00202"
+  },
+  "body": {
+    "results": [
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "3000000",
+          "impressions": "200",
+          "clicks": "10",
+          "conversions": 1,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "costMicros": "2000000",
+          "impressions": "150",
+          "clicks": "8",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-02"
+        }
+      }
+    ],
+    "fieldMask": "adGroup.id,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "ad_group",
+          "id": "222",
+          "spendMinor": 300,
+          "impressions": 200,
+          "clicks": 10,
+          "leads": 1,
+          "valueMinor": 0
+        },
+        {
+          "day": "2026-12-02",
+          "level": "ad_group",
+          "id": "222",
+          "spendMinor": 200,
+          "impressions": 150,
+          "clicks": 8,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "asset_group",
+          "token": ""
+        }
+      }
+    }
+  }
+}
