@@ -115,9 +115,8 @@ describe('columns', () => {
     ];
     expect(saved(...schema).map((f) => f.key)).toEqual(['id', 'createdTime']);
     expect(noticesOfFields(...schema)).toEqual([
-      { code: 'field_left_out', column: 'F1', count: 1 },
-      { code: 'field_left_out', column: 'F2', count: 1 },
-      { code: 'field_broken', column: 'F3', count: 1 },
+      { code: 'field_left_out', count: 2 },
+      { code: 'field_broken', count: 1 },
     ]);
   });
 
@@ -225,6 +224,41 @@ describe('cells', () => {
     expect(read({ type: 'number' }, Number.NaN)).toEqual({ cells: [null], codes: ['odd_cells'] });
   });
 
+  it('keeps a type that is new as JSON text, whatever its members are called', () => {
+    const cell = (value: unknown) => read({ type: 'somethingNew' }, value);
+    expect(cell({ state: 'open', city: 'X' })).toEqual({
+      cells: ['{"state":"open","city":"X"}'],
+      codes: [],
+    });
+    expect(cell({ text: 't', lang: 'en' })).toEqual({
+      cells: ['{"text":"t","lang":"en"}'],
+      codes: [],
+    });
+    expect(cell([{ id: 'x', text: 'a|b' }])).toEqual({
+      cells: ['[{"id":"x","text":"a|b"}]'],
+      codes: [],
+    });
+    expect(cell({ state: 'failed', error: 'e' })).toEqual({
+      cells: ['{"state":"failed","error":"e"}'],
+      codes: [],
+    });
+  });
+
+  it('is not led astray by members Airtable may add to files, people and links', () => {
+    const more = { state: 'active', text: 't' };
+    expect(
+      read({ type: 'multipleAttachments' }, [{ id: 'a', filename: 'x.pdf', ...more }]),
+    ).toEqual({ cells: ['x.pdf'], codes: [] });
+    expect(read({ type: 'singleCollaborator' }, { ...person, ...more })).toEqual({
+      cells: ['usr1', 'Ada', 'ada@x.test'],
+      codes: [],
+    });
+    expect(read({ type: 'multipleRecordLinks' }, [{ id: 'rec1', name: 'A', ...more }])).toEqual({
+      cells: ['rec1'],
+      codes: [],
+    });
+  });
+
   it('gives the record id and createdTime', () => {
     const row = airtableRow(
       { id: 'rec9', createdTime: '2022-09-05T07:00:00Z', fields: {} },
@@ -317,6 +351,10 @@ describe('currency', () => {
       ]);
     },
   );
+
+  it('reads a symbol with spaces round it', () => {
+    expect(saved(money(' € '))[3]?.options).toEqual([{ value: 'EUR', label: '€' }]);
+  });
 
   it('has no code without an amount, zero being one', () => {
     expect(read(money('€'), 0)).toEqual({ cells: ['0', 'EUR'], codes: [] });
@@ -443,7 +481,7 @@ describe('notices', () => {
       { code: 'duration_in_seconds', column: 'F2', count: 1 },
       { code: 'field_unknown', column: 'F3', count: 1 },
       { code: 'percent_as_fraction', column: 'F4', count: 1 },
-      { code: 'field_broken', column: 'F5', count: 1 },
+      { code: 'field_broken', count: 1 },
     ]);
   });
 
@@ -453,10 +491,13 @@ describe('notices', () => {
         { type: 'percent', name: '' },
         { type: 'percent', name: '\u0000' },
         { type: 'button', name: '' },
+        { type: 'button', name: 'Send' },
+        { type: 'count', name: 'Broken', options: { isValid: false } },
       ),
     ).toEqual([
       { code: 'percent_as_fraction', count: 2 },
-      { code: 'field_left_out', count: 1 },
+      { code: 'field_left_out', count: 2 },
+      { code: 'field_broken', count: 1 },
     ]);
   });
 
@@ -489,6 +530,28 @@ describe('notices', () => {
         codes: ['error_cells'],
       });
     }
+  });
+
+  it('counts a cell once, however many values of it are wrong', () => {
+    const fields = saved({ type: 'formula', options: result('number') });
+    const row = airtableRow({ id: 'r', fields: { fld1: ['x', { error: 'a' }, 'y'] } }, fields);
+    expect(row?.notices).toEqual([
+      { code: 'error_cells', column: 'F1', count: 1 },
+      { code: 'odd_cells', column: 'F1', count: 1 },
+    ]);
+  });
+
+  it('gives no column to a field that is not valid or whose id cannot be a key', () => {
+    const fields = [
+      { id: 'fld1', name: 'A', type: 'number', isValid: false },
+      { id: 'fld2:name', name: 'B', type: 'number' },
+      { id: 'f'.repeat(201), name: 'C', type: 'number' },
+      { name: 'D', type: 'number' },
+      { id: 'fld5', name: 'E', type: 'number' },
+    ];
+    const answer = airtableFields(BASE, { fields }, TABLES);
+    expect(answer.fields.map((f) => f.key)).toEqual(['id', 'fld5', 'createdTime']);
+    expect(answer.notices).toEqual([{ code: 'field_broken', count: 4 }]);
   });
 
   it('counts by column', () => {
@@ -572,10 +635,13 @@ describe('hostile', () => {
   });
 
   it('never gives more notices than the runner takes', () => {
-    const schema = Array.from({ length: 3000 }, () => ({ type: 'button' }));
+    const schema = Array.from({ length: 3000 }, () => ({ type: 'percent' }));
     const { notices } = airtableFields(BASE, table(...schema), TABLES);
     expect(notices.length).toBeLessThanOrEqual(1000);
-    expect(notices.reduce((sum, n) => sum + n.count, 0)).toBe(3000);
+    const percents = notices.filter((n) => n.code === 'percent_as_fraction');
+    expect(percents.length).toBeGreaterThan(900);
+    expect(percents.reduce((sum, n) => sum + n.count, 0)).toBe(3000);
+    expect(notices.at(-1)).toEqual({ code: 'too_many_fields', count: 2002 });
   });
 
   it('reads 100 records of 500 fields in under 200 ms of CPU', () => {

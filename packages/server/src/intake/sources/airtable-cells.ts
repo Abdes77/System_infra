@@ -8,9 +8,10 @@
 // Two facts decide how a row is read. `airtableRow` gets the saved fields only: our `type`, the
 // suffix of the key and the options, never Airtable's own type. So the form of a value decides
 // beside the saved type: an object with `state` is AI text, one with `text` and no `state` a
-// barcode, one with `id` and `filename` an attachment. An object with `error` or `specialValue` and
-// no `state` is a computed value that failed. Those two forms are not documented by Airtable:
-// pyairtable 3.5.1 expects them for computed fields.
+// barcode, one with `id` and `filename` an attachment. The first two are not looked for in a column
+// that holds objects of its own (people, links, unknown types). An object with `error` or
+// `specialValue` and no `state` is a computed value that failed. Those two forms are not documented
+// by Airtable: pyairtable 3.5.1 expects them for computed fields.
 import { cellOf, choiceCell, cleanText, isoTime } from './cells.ts';
 import { SOURCE_LIMITS, type SourceField, type SourceNotice } from './define.ts';
 import type { Cell } from './table.ts';
@@ -188,6 +189,7 @@ export function airtableFields(
     const name = nameOf(own(field, 'name'));
     const about = name === '' ? undefined : name;
     const raw = textOf(own(field, 'type'));
+    // A notice names a column of the answer, so a field that gets none is only counted.
     // A `:` would make the key read as that of an extra column.
     const broken =
       id === '' ||
@@ -196,11 +198,11 @@ export function airtableFields(
       own(field, 'isValid') === false ||
       own(own(field, 'options'), 'isValid') === false;
     if (broken) {
-      notices.add('field_broken', about);
+      notices.add('field_broken', undefined);
       continue;
     }
     if (NO_COLUMN.has(raw)) {
-      notices.add('field_left_out', about);
+      notices.add('field_left_out', undefined);
       continue;
     }
     const kind = kindOf(field, 0);
@@ -282,23 +284,31 @@ interface Opened {
   formed: boolean;
 }
 
+/**
+ * Columns that hold objects of their own: a member `state` or `text` of one is the vendor's, as in
+ * a type that is new, and makes no AI text or barcode of it.
+ */
+const OWN_OBJECTS: ReadonlySet<unknown> = new Set(['other', 'user', 'reference']);
+
 /** The value behind the form it came in; nothing for one that is not there. */
-function open(item: unknown, note: Note): Opened {
+function open(item: unknown, type: unknown, note: Note): Opened {
   const formed = (value: unknown): Opened => ({ value, formed: true });
   if (!isObject(item)) return { value: item, formed: false };
-  if (Object.hasOwn(item, 'state')) {
+  const texts = !OWN_OBJECTS.has(type);
+  if (texts && Object.hasOwn(item, 'state')) {
     if (item.state === 'generated') return formed(own(item, 'value'));
     if (item.state !== 'empty') note('ai_not_ready');
     return formed(null);
   }
-  if (Object.hasOwn(item, 'error') || Object.hasOwn(item, 'specialValue')) {
+  const failed = Object.hasOwn(item, 'error') || Object.hasOwn(item, 'specialValue');
+  if (failed && !Object.hasOwn(item, 'state')) {
     note('error_cells');
     return formed(null);
   }
   if (typeof own(item, 'id') === 'string' && typeof own(item, 'filename') === 'string') {
     return formed(item.filename);
   }
-  if (Object.hasOwn(item, 'text')) return formed(item.text);
+  if (texts && Object.hasOwn(item, 'text')) return formed(item.text);
   return { value: item, formed: false };
 }
 
@@ -355,7 +365,7 @@ function valueCell(raw: unknown, field: unknown, note: Note): Cell {
   const many = Array.isArray(raw);
   const items = many ? flat(raw) : [raw];
   if (items.length === 0) return null;
-  const opened = items.map((item) => open(item, note));
+  const opened = items.map((item) => open(item, own(field, 'type'), note));
   // A type we do not know stays as it came, as JSON text.
   if (many && own(field, 'type') === 'other' && !opened.some((one) => one.formed)) {
     return partOf(raw, field, true, note);
@@ -375,7 +385,7 @@ function peopleCell(raw: unknown, member: 'id' | 'name' | 'email', note: Note): 
   if (isNothing(raw)) return null;
   const parts: string[] = [];
   for (const item of Array.isArray(raw) ? flat(raw) : [raw]) {
-    const { value } = open(item, note);
+    const { value } = open(item, 'user', note);
     if (isNothing(value)) continue;
     const person = ['id', 'name', 'email'].some((key) => typeof own(value, key) === 'string');
     let part: Cell;
