@@ -4,7 +4,14 @@
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO10S15a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "ad0617fb7d5d446f80856ae9a2007e8283e8654c",
+    "issued": true,
+    "issued_at": "2026-12-25T22:05:02Z"
+  },
   "steps": {
     "TPO10S01a": {
       "status": "done",
@@ -157,7 +164,7 @@
     },
     "TPO10S15a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
