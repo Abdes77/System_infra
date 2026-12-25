@@ -1,6 +1,6 @@
 # TADVS07 · [needs TADS] Who may read the report (build: opus; only the review: fable, high)
 
-- Mark: needs TADS. T09A may be in `main` or not; both cases are settled below.
+- Mark: needs TADS. T09A is in `main` (checked by TADVS00 and TADVS01B): both cases below are built.
 - Requirements: Q41.2011, 2031. Print them: `node autobuild/steps/tadv-checks.mjs req Q41.2011 Q41.2031`
 
 ## Outcome
@@ -13,11 +13,10 @@ function, before anything is read. Everybody else is refused, also a kind of cal
 - autobuild/steps/TADV-contract.md; docs/DECISIONS.md, "TADV: names that differ from the spec" (T09A)
 - packages/server/test/advertising/reach/cases/report-readers.json and cases.ts: the answers, worked out by hand
 - packages/server/src/procedures/advertising/public.ts, packages/server/src/advertising/reach/report.ts
-- packages/server/src/context.ts lines 200 to 335 (`withAccess`, `holdsGrant`); packages/server/src/middleware/context.ts;
+- packages/server/src/context.ts lines 230 to 365 (`withAccess`, `holdsGrant`); packages/server/src/middleware/context.ts;
   packages/server/src/middleware/rpc.ts lines 230 to 330
-- if T09A is in `main`: packages/server/src/api-keys/{credentials,access,stage}.ts, role-access.ts
-- packages/server/src/workflows/principal.ts lines 55 to 125 (`publishedConfig`, a role's rights read now); `rolesOf` of
-  @erp/config, `grantsOf` of @erp/permissions
+- packages/server/src/api-keys/{credentials,kind,access,stage}.ts; packages/server/src/role-access.ts (`publishedConfig`, a role's rights
+  read now); `rolesOf` of @erp/config, `grantsOf` of @erp/permissions
 - packages/permissions/test/matrix/part-41.test.ts and part-10b.test.ts lines 1 to 90 (a matrix through the app)
 
 ## Owns
@@ -27,6 +26,7 @@ function, before anything is read. Everybody else is refused, also a kind of cal
 - packages/permissions/test/matrix/part-41-report-oracle.ts, part-41-report.test.ts (new);
   packages/server/test/advertising/reach/may-read-report.test.ts (new)
 - packages/server/test/isolation-inputs/advertising-tadv.ts (`valid`); docs/API.md; docs/THREAT_MODEL.md (one section)
+- packages/server/test/api-keys/{access,stage}.test.ts: the report, which TADVS06 asserted as refused, answers an administrator's key
 
 ## Do not change
 
@@ -44,18 +44,21 @@ function, before anything is read. Everybody else is refused, also a kind of cal
      `grantsOf(rolesOf(effective, [roleId]))` holds the same grant. The raw `body.grants` is never read; a role that is gone gives
      false.
   A context with both a person and a key, or with neither, is refused.
-- **T09A is not in `main`:** `RequestContext` has no `apiKey`. Then only case 1 is built, a plain `return false` refuses all
-  others, the key cases of the file run against the function with a made-up context where the type allows it and are otherwise
-  listed in docs/DECISIONS.md, and the report has the line `For T09A:` with the two changes that track must make: the handler
-  takes `accessContext`, and case 2. It is never opened "for now".
-- Order in the handler: feature and switch, then `mayReadReport`, then `publicReport`. The refusal is `FORBIDDEN` without a reason
-  that says more.
+- The branch "T09A is not in `main`" of the spec falls away: no line `For T09A:`. Every case of the file with a
+  key that can really exist runs through `/api/v1` with a real key; only the invented kind and the access that was not built run on
+  the function.
+- Order in the handler: feature and switch, then `mayReadReport` with the plain `RequestContext`, then `accessContext`, then
+  `publicReport`. `accessContext` throws when no access was built; asked first it would answer an error of the server where the cases
+  want `FORBIDDEN`. The refusal is `FORBIDDEN` without a reason that says more.
 - **Differs from the spec:** the sentence for design part 9, 2.9 ("Grants are not held by a key (no public procedure needs one)")
   is not written by this step, because no step of a run edits `docs/design/**` (`autobuild/RULES.md`). The report has the line
   `For the chain session:` with the sentence ready to paste, and docs/API.md and docs/DECISIONS.md say it: a key still holds no
   grant; this one handler looks at the grants of the key's role; an existing key whose role is an administrator's can read the
   report as soon as `advertising.public` is switched on.
 - `docs/THREAT_MODEL.md`: who could read the spending and what stops them.
+- **A fault found on the way in what is already in `main`** (T09A, the middleware, TADS) is written with number, area, severity and who
+  repairs it, never with its steps (contract, section 3: the repository is public). This holds for the report, the review report and
+  `FINDINGS.md`; the steps go to the track session in the final message. A fault of this step's own code is mended here.
 
 ## Done when
 
@@ -66,7 +69,7 @@ function, before anything is read. Everybody else is refused, also a kind of cal
   role gives and takes nothing; a key whose role holds the grant while the access was not built is refused by the function itself
 - `pnpm kpi:k2 --gate` and `pnpm kpi:k1 --gate` pass (they hold the matrix folder and packages/server/test/isolation)
 - `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach
-  packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions` passes
+  packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions packages/server/test/api-keys` passes
 - `C needs`, `C scope`, the three `--only` phases pass; last `C save TADVS07`; the report has `Verify: exit 0 in <s> s`,
   `Rule 14:`, `Provides:`, `For the chain session:`
 

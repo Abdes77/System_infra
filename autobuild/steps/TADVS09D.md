@@ -20,7 +20,7 @@ and to falsify a meter, and what it found is mended at its cause.
 ## Owns
 
 - packages/server/test/isolation/advertising-tadv.test.ts, packages/server/test/advertising/reach/attacks.test.ts (new)
-- the product files of this track, to mend a finding at its cause; docs/THREAT_MODEL.md
+- the product files of this track, to mend a finding at its cause; docs/THREAT_MODEL.md; autobuild/FINDINGS.md (at its end)
 
 ## Do not change
 
@@ -36,16 +36,25 @@ and to falsify a meter, and what it found is mended at its cause.
   that holds a name or an address of a person; an advertisement whose name is a formula or markup (it leaves as plain text); an
   event written with another tenant's `tenantId` in its payload; 10,000 events at once for one tenant (the month's limit holds,
   other tenants go on); the two switches thrown while a job is between its question and its commit; a meter's job with a payload
-  that names B; a tenant that lost `advertising.core` with event workflows still published; a rolled-back configuration.
+  that names B; a tenant that lost `advertising.core` with event workflows still published (TADS then writes `advertising.stopped` with the
+  cause `feature_off`: that run may start, nothing else of advertising answers); a rolled-back configuration; a key of a role
+  without the grant, and one whose role lost it a second ago, at `/api/v1/advertising/public/report`; the four new commands of the
+  switch tool with `--platform`, twice, and beside a `stop` that runs.
 - **One review of duplicates:** two functions of this track that do the same become one; what TADS already has is used.
 - A finding outside the track is written to `autobuild/FINDINGS.md` and not mended.
+- **Of a security fault that `main` still has, only number, area, severity and who repairs it** go into the report, the review report,
+  `FINDINGS.md`, docs/THREAT_MODEL.md and any test title: the repository is public and every step is pushed. The steps of the attack go
+  to the track session in your final message, which passes them on. An attack that was held off, or whose fault is mended in this
+  step, is written out in full.
+- The tool of KAD20 was repaired in TADVS09C (TADV-F4) and is not changed here. When a run still ends without a reading, that is a
+  finding with its log, and the measurement is started again; a count that is not 0 is never run away.
 
 ## Done when
 
 - `node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach` passes; `C reviewed` passes;
   `pnpm kpi:k1 --gate` (it holds packages/server/test/isolation/advertising-tadv.test.ts) and `pnpm kpi:k2 --gate` pass;
   `proof KAD20 TADVS09D` and `proof KAD20-planted TADVS09D` pass
-- the report has `Attacks:` (each with its result) and `Mended:` (or none)
+- the report has `Attacks:` (each with its result), `Mended:` (or none) and `Open:` (number, area, severity and who repairs it, or none)
 - `C needs`, `C clean`, `C scope`, the three `--only` phases pass; last `C save TADVS09D`; the report has
   `Verify: exit 0 in <s> s`, `Rule 14:`, `Provides:`
 

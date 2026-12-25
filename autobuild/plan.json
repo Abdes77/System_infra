@@ -598,6 +598,14 @@
      "timeout_s": 1800
     },
     {
+     "cmd": "node tools/checks/frozen.mjs --reviewed",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
      "cmd": "node tools/verify.mjs --only typecheck",
      "timeout_s": 900
     },
@@ -655,7 +663,7 @@
      "timeout_s": 300
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/ads-reach-switch.test.ts packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts packages/db",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/db/test/ads-reach-switch.test.ts packages/server/test/advertising/reach/off.test.ts tools/test/ads-platform-switch.test.ts packages/db packages/server-admin/test/advertising",
      "timeout_s": 1800
     },
     {
@@ -785,7 +793,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/api-contract packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts packages/server/test/api-keys packages/server/test/limits/main-paths.test.ts",
      "timeout_s": 1800
     },
     {
@@ -844,7 +852,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions",
+     "cmd": "node autobuild/steps/tadv-checks.mjs tests packages/server/test/advertising/reach packages/permissions/test/matrix/part-41-report.test.ts packages/server/test/permissions packages/server/test/api-keys",
      "timeout_s": 1800
     },
     {
@@ -996,6 +1004,10 @@
     {
      "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD21-events TADVS09C",
      "timeout_s": 9000
+    },
+    {
+     "cmd": "node autobuild/steps/tadv-checks.mjs proof KAD20 TADVS09C",
+     "timeout_s": 3600
     },
     {
      "cmd": "node tools/verify.mjs --only typecheck",
@@ -1160,7 +1172,11 @@
      "timeout_s": 30
     },
     {
-     "cmd": "grep -q \"| TADV | TADVS05A |\" autobuild/UI_DEFERRED.md && grep -q \"^- TADVS10A:\" docs/DECISIONS.md && grep -q \"Places:\" autobuild/reports/TADVS10A.md",
+     "cmd": "grep -q \"^- TADVS10A:\" docs/DECISIONS.md && grep -q \"Places:\" autobuild/reports/TADVS10A.md && grep -q \"^[-* ]*For the chain session:\" autobuild/reports/TADVS10A.md",
+     "timeout_s": 30
+    },
+    {
+     "cmd": "node autobuild/steps/tadv-checks.mjs screens TADVS10A",
      "timeout_s": 30
     },
     {

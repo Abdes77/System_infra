@@ -35,9 +35,17 @@ Every promise of the track stands beside its reading, taken on the final code, r
   1,000 s on this container (`autobuild/CHAIN_C.md`, difference 5). The gate runs
   `pnpm accept:run --only check:selftest,frozen:reviewed --strict`. A line in docs/DECISIONS.md says so.
 - KAD13 (leaks) is the reading of K1 and of the full run.
+- **No suite is added to the core list of `tools/accept/suites.json`**: it is full for good (board, 730 and 764). KAD20 and KAD21 stand
+  outside the acceptance run with their own commands and readings; docs/BUILD_REPORT.md and the report say of both "not in the
+  acceptance run yet". No limit is lowered or raised for it.
+- What this track says of an open security fault in docs/BUILD_REPORT.md and the report is its number, area, severity and who
+  repairs it (contract, section 3).
 - For the track session the report has: `Deploy:` ("migrations 4190 to 4192 run; no variable; nothing new runs but the meters of
-  tenants that have `advertising.core`"), `Deleted files: none`, `Fable owed:` (none, or TADVS07), `For the chain session:` (the
-  sentence for design part 9; what T09A and TADI must add), and the reminder `autobuild/specs/TADV/ is deleted by the track
+  tenants that have `advertising.core`; `advertising.workflows` is granted to nobody while a build older than TADVS03 serves or is the
+  target of a rollback"), `Account:` (`workflows.event-trigger` `'drops'`, `advertising.meters` `'records'`: written at their `defineJob`, or
+  to be written when chain F's form is in `main`), `Deleted files: none`, `Fable owed:` (none, or TADVS07), `For the screens:` (the
+  section of TADVS10A's report, whole), `For the chain session:` (the sentence for design part 9; the point on docs/WORKFLOWS.md, "Feature
+  keys", of TADVS10A; what TADI must add; `setSwitch` of TADO for the two columns; that 4192 is this track's migration), and the reminder `autobuild/specs/TADV/ is deleted by the track
   session once the archive holds the final spec`: no builder deletes it.
 - `pnpm test:e2e`, the merge of `main` and the archive are the track session's at closing.
 
@@ -49,7 +57,7 @@ Every promise of the track stands beside its reading, taken on the final code, r
 - the report has `Targets:` with every missed target, for the "ready" message, and one line per requirement Q41.2001 to Q41.2035
   with the test or file that proves it
 - `C reviewed`, `C needs`, `C clean`, `C scope`, the three `--only` phases pass; last `C save TADVS10B`; the report has
-  `Verify: exit 0 in <s> s`, `Deploy:`, `Deleted files:`, `Fable owed:`, `For the chain session:`
+  `Verify: exit 0 in <s> s`, `Deploy:`, `Account:`, `Deleted files:`, `Fable owed:`, `For the screens:`, `For the chain session:`
 
 ## Out of scope
 

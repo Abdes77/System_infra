@@ -16,10 +16,39 @@ reports BLOCKED, which skips every later step. The order, tried in a scratch clo
 3. `node autobuild/ab.mjs replan`, also when no brief changed (it commits the paused state and answers `paused`; it does not push);
 4. `node autobuild/ab.mjs start` (it pushes and answers `paused`). Check: `git fetch -q && git show origin/claude/final-build-tadv:autobuild/state.json | grep '"status": "paused"'`.
 
-When the later half of TADS is in `origin/main` too (events and tenant procedures; `node autobuild/steps/tadv-checks.mjs needs` asks for both):
+Points 1 and 2 are done (25 December 2026: paused, briefs corrected, below); 3 and 4 are the track session's.
 
-5. `git fetch origin && git merge --no-edit origin/main`, `pnpm install`, `pnpm db:migrate`, `pnpm db:migrate --target test`, `pnpm contract:record`, commit, push; now `needs` passes;
-6. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: TADVS01B is issued with a base after the merge.
+When the later half of TADS is in `origin/main` too (events, exports and handlers; `node autobuild/steps/tadv-checks.mjs needs` asks for them; its free half and its
+contracts alone, which may land earlier, are not enough):
+
+5. the merge, by the checklist below; then `node autobuild/steps/tadv-checks.mjs needs` passes;
+6. `node autobuild/ab.mjs validate` (the merge brings a newer `ab.mjs`), `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: TADVS01B is issued with a base after the merge.
+
+**The merge of `main` before TADVS01B: checklist.** The track session does it, TADVS01B checks the result (its `Merge:`). The conflicts were tried on 25 December 2026 against `main`
+8bd90d915 with `git merge-tree`, nothing was merged: the twelve files named here and no other; with TADS's branch the same ones below packages/ and tools/. Try it again on the day: `git merge-tree --write-tree --name-only HEAD origin/main`.
+
+- [ ] `git rev-parse --is-shallow-repository`; when `true`: `git fetch --unshallow origin`. Then `git fetch origin && git merge --no-edit origin/main`. **`claude/fervent-bell-si90zv` is never merged**, nor any
+  branch but `main`.
+- [ ] `packages/config/src/features.ts`: `main`'s entries in `main`'s order (`finance.tax` was its last on 25 December), ours after them. `packages/api-contract/test/contract.test.ts`: the same in the exact list,
+  and ", then the event workflow key advertising.workflows" at the end of the keys in its title.
+- [ ] `packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`: `main`'s side of the filter (`startsWith('advertising.')` holds our key); our comment line may stay.
+- [ ] `packages/server/src/procedures/workflows.ts`: `main`'s `roles` with `isMemberRole`, our `noPerson`; the comment needs both changes.
+- [ ] `packages/config/src/format/schema.ts`: `main`'s imports, and `workflowInputSchema` beside `workflowBodySchema`.
+- [ ] `packages/server/test/workflows/triggers.test.ts`: `main`'s import of `test/support/statements.ts`; the same in `packages/server/test/advertising/reach/statements.test.ts`; our
+  `packages/server/test/workflows/statement-count.ts` is deleted.
+- [ ] `docs/DECISIONS.md`, `docs/KPI_LOG.md`, `autobuild/FINDINGS.md`, `autobuild/kpi.json`: both sides.
+- [ ] `tools/contract-frozen.json`: take `main`'s, then `pnpm contract:record`, and its "merge of" line for `docs/contracts/configuration.md` into docs/DECISIONS.md (docs/HOWTO.md, "How to change a frozen contract";
+  ours is a741f35c..., `main`'s was ab3cf6e1...).
+- [ ] No conflict, but read them: `packages/server/src/workflows/index.ts`, `publish-check.ts` (its new rule on portal roles holds for event workflows too), docs/WORKFLOWS.md.
+- [ ] `pnpm install --frozen-lockfile`; `pg_ctlcluster 16 main start`; `pnpm db:migrate`, `pnpm db:migrate --target test`. Migrations 4190 and 4191 are ours; no other track has them or 4192.
+- [ ] Run **one** small test file before `tools/db/prune-test-tenants.mjs` or its test: else it fails with a table that does not exist.
+- [ ] fast-check: every `fc.assert(` in a test of ours is awaited or returned (none is there today).
+- [ ] `pnpm check:json-types`: every `postgres(` call names `types: JSON_TYPES`. `tools/kpi/ads-reach-worker.ts` gives `JSON.stringify(…)` for `$2::jsonb`: after the merge that must store an object, not a text; if not, one encoding goes.
+- [ ] No `URL.canParse` in a file of ours (none is there today).
+- [ ] K1's fingerprint (`packages/server/test/isolation/whole.ts`): every new table that names a tenant needs its entry. We have none (4190, 4191 and 4192 alter tables); `pnpm kpi:k1 --gate` shows it.
+- [ ] `packages/jobs/src/account.ts` there? Then TADVS01B writes `account: 'drops'` into our job.
+- [ ] The records of KAD20 and KAD21 are void after the merge; TADVS05B, 09C and 09D measure again. **`advertising.workflows` stays ungranted until TADVS05B is in `main`.**
+- [ ] Commit, push.
 
 After TADVS01B the loop stops once more: correct the briefs its report names, then `replan`, which goes on by itself.
 
@@ -111,5 +140,26 @@ is joined by keeping both. It is on for nobody. `advertising.public` comes with 
 ## Open
 
 - Whether this machine carries 100,000 events in time is not tried: queue `automation` takes 4 jobs at once per worker, and about 36 jobs a second are needed over 60 minutes. A miss is reported, not hidden.
-- Names of TADS, TADH, TADY and T09A were read on unmerged branches; TADVS01B checks them.
+- Names of TADS and TADY were read on unmerged branches (TADS again on 25 December 2026); TADVS01B checks them. TADH, TADK and T09A are in `main`.
 - Track session, after round 1: `kpi:k6` runs with `--gate` in TADVS10B, as the spec names it (every track so far met it with room).
+
+## Briefs corrected at the pause, 25 December 2026
+
+Sources: `Plan changes needed:` and `Merge notes:` of TADVS00 with its review; the chain session's messages and the orders of the board they name (118, 432 to 455, 477, 484, 652, 723, 764);
+`main` at 8bd90d915; TADS's new plan and code on `origin/claude/final-build-tads-e` at 7311b66a8. No target, limit, count or test was lowered; no closed step or its brief was changed.
+
+- Contract: known reds of `main`; `For the screens:` in place of `Screen:`, no row in `UI_DEFERRED.md`; awaited `fc.assert`, JSON types, no `URL.canParse`, no suite in the acceptance core; what may be written of an open security fault; `account` of our two jobs; 4192 is ours.
+- TADVS01B: checks the merge (new in the gate: K1 and `frozen.mjs --reviewed`); names of TADS split into built and planned; T09A is in `main`; the day of a change is `first_sent_at`; may write `account: 'drops'`.
+- TADVS02B: the four commands are cases of `platformSwitch` in `packages/server-admin/src/advertising/switch.ts`, now owned; they refuse `--platform`; no staff permission is added; TADO's `setSwitch` takes the two columns.
+- TADVS05B: the RUNBOOK paragraph is replaced by the condition on builds older than TADVS03; `only` can be null; a stop for a lost feature still starts a workflow; four more writing functions; what to do when KAD20 ends without a reading before its repair.
+- TADVS06: `known` and `customersKnown` are published (differs from the spec); days not kept; row named by key and currency; "reported as spent", never "billed"; no money digits; `accessContext` after the question; the two tests of API keys that list every public procedure.
+- TADVS07: both cases are built, the branch without T09A is gone; order in the handler; API key tests; no attack steps of a fault in `main`. Its review on Fable is unchanged.
+- TADVS08: runs in every stage but closed (`account: 'records'`), with cases; which rows count, by column.
+- TADVS09C: repairs TADV-F3 and **TADV-F4** (decided for 09C and not 09D: it changes the tool and measures anyway, and 09D needs a tool that ends); 100 kills that count and every count stay; `proof KAD20` is new in its gate; the counter of statements has moved.
+- TADVS09D: attacks at `/api/v1` and on the four commands; `Open:` without steps; the tool is not changed here.
+- TADVS10A: no row in `UI_DEFERRED.md`; the section `## For the screens` for TUI04 and TADU1, checked by the new `C screens`, which fails without it; the point on docs/WORKFLOWS.md "Feature keys" goes to the chain session; the free half's documents are only completed.
+- TADVS10B: `Account:`, `For the screens:`, the condition on old builds in `Deploy:`; KAD20 and KAD21 stand outside the acceptance run.
+- `tadv-checks.mjs`: `needs` asks for all four events, the exports, the handler of `results` and `platformSwitch`, because TADS's contracts may land on `main` alone; `scope` refuses `UI_DEFERRED.md`; `screens` is new. All three were run, `screens` also on reports that must fail.
+
+**What our plan expects of TADS and its new plan does not bring:** nothing by name. Its table "For the waiting tracks" has no row for TADV, so nothing there is promised to us in writing: `adsReport` exported from `advertising/index.ts` (25c), the four
+events (27), the switch module (19b, built). For the chain session: ask for that row.

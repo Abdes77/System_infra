@@ -12,6 +12,8 @@
 // reviewer <step>        after the review of a step that changed who may read the report: it ran on Fable, or on Opus with
 //                        the usage reading (70 % or more) in a line of autobuild/FABLE_OWED.md
 // reviewed               the same of every step committed so far, whatever step runs now; a dropped review fails
+// screens <step>         the section "## For the screens" of its report names, for each track that builds the screens, what
+//                        they must offer or link to
 // clean                  no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -74,6 +76,7 @@ const NEVER = [
   /^packages\/server\/src\/advertising\/(?!reach\/|jobs\.ts$|index\.ts$|report\/report\.ts$)/,
   /^docs\/(design|plan)\//, /^docs\/(REQUIREMENTS|OPEN_QUESTIONS)\.md$/, /^tools\/checks\//, /^templates\//,
   /^autobuild\/(specs|kit|archive|tracks)\//, /^autobuild\/(RULES|CHAIN\w*|COORDINATION|PLANNING|ORCHESTRATOR)\.md$/, /^autobuild\/(ab|coord)\.mjs$/,
+  /^autobuild\/UI_DEFERRED\.md$/,
 ];
 
 const KPI = 'node tools/kpi/ads-reach.mjs --only';
@@ -119,9 +122,15 @@ const commands = {
     need(inMain('adsReport', 'packages/server/src/advertising'), 'adsReport is not in origin/main and this checkout: TADS is not merged here, so this step may not start');
     need(inMain('ads_platforms', 'packages/db/migrations/platform'), 'the table platform.ads_platforms is not in origin/main and this checkout');
     need(inMain("'advertising.core'", 'packages/config/src/features.ts'), 'the feature key advertising.core is not in origin/main and this checkout');
-    // The first two come from free steps of TADS: its later half must be there too.
-    need(inMain('advertising.limit.near', 'packages/server/src/advertising'), 'nothing in origin/main writes the event advertising.limit.near: only a part of TADS is merged');
-    need(inMain('results:', 'packages/api-contract/src/contract/advertising'), 'the procedure advertising.results is not in origin/main: only a part of TADS is merged');
+    // The first two come from free steps of TADS, and its contracts (TADSS25a) may land on main alone: its later half must be
+    // there too, the events, the exports and the handlers.
+    for (const topic of ['advertising.started', 'advertising.stopped', 'advertising.change.applied', 'advertising.limit.near']) {
+      need(inMain(topic.replaceAll('.', '\\.'), 'packages/server/src/advertising'), `nothing in origin/main writes the event ${topic}: only a part of TADS is merged`);
+    }
+    need(inMain('adsReport', 'packages/server/src/advertising/index.ts'), 'packages/server/src/advertising/index.ts of origin/main does not export adsReport: only a part of TADS is merged');
+    need(inMain('results:', 'packages/api-contract/src/contract/advertising'), 'the procedure advertising.results is not in the contract of origin/main: only a part of TADS is merged');
+    need(inMain('results', 'packages/server/src/procedures/advertising'), 'advertising.results has no handler in origin/main: only a part of TADS is merged');
+    need(inMain('platformSwitch', 'packages/server-admin/src/advertising/switch.ts'), 'the switch for all platforms (platformSwitch) is not in origin/main');
   },
   scope() { for (const f of changed()) need(!NEVER.some((re) => re.test(f)), `${f} is not a file this track may change`); },
   tests(...paths) {
@@ -207,6 +216,19 @@ const commands = {
       checkReview(id);
     }
     console.log(`permission changes: ${[...steps].join(', ') || 'none'}`);
+  },
+  screens(step) {
+    const report = `${REPORTS}/${step}.md`;
+    const section = /^## For the screens\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(read(report))?.[1];
+    if (section === undefined) { bad.push(`${report} has no section "## For the screens"`); return; }
+    // Each track's part starts on a line that begins with its id and ends where the other one starts.
+    const parts = { TUI04: ['WORKFLOW_EVENTS', '`where`', '`run_as_required`', '`builder.', '`workflows.'], TADU1: ['`advertising.public.report`', '`advertising.public`', '`advertising.results`', 'docs/API.md'] };
+    const at = Object.keys(parts).map((track) => [section.search(new RegExp(`^[-*# ]*${track}\\b`, 'm')), track]).sort(([a], [b]) => a - b);
+    at.forEach(([from, track], i) => {
+      const part = from < 0 ? '' : section.slice(from, at[i + 1]?.[0]);
+      need(part !== '', `the section "For the screens" of ${report} has no part that starts a line with ${track}`);
+      if (part !== '') for (const word of parts[track]) need(part.includes(word), `the section "For the screens" of ${report} says nothing of ${word} for ${track}`);
+    });
   },
   clean() {
     const gone = git(['diff', '--name-status', '--diff-filter=D', 'origin/main...HEAD', '--', '.', ':!autobuild/archive']).trim();
