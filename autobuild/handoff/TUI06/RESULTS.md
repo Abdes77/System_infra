@@ -1,2 +1,10 @@
 # Readings on the merged tree (25 December 2026), written by the closing script
 
+- verify: exit 0, 2641 s, on 77f4e0237, ended 09:00 UTC
+      verify: node tools/db/ensure.mjs ok in 0.1 s
+      verify: pnpm typecheck ok in 0.4 s
+      verify: pnpm lint ok in 21.4 s
+      verify: pnpm check ok in 85.0 s
+            Tests  114849 passed | 63 skipped (114912)
+      verify: pnpm test ok in 2640.9 s
+      verify: ok in 2641.0 s
