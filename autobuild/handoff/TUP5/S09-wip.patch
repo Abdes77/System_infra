@@ -1,13 +1,14 @@
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 605d9a6671..26be70468d 100644
+index 605d9a6671..952b33cbe3 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -15187,3 +15187,5 @@ The corrections of the payment events after their required review (R14c), decide
+@@ -15187,3 +15187,6 @@ The corrections of the payment events after their required review (R14c), decide
  - TUP5 (same merge): `main`'s row of an undone restore counts in `outbox.reopened` the events the undo sends after all, without their topics. Events `personal.*` are among them, so `withoutPersonalCounts` leaves this one number out of what the tenant reads; the staff side shows it.
  - CONTRACT 2026-12-25 | file: `docs/contracts/configuration.md` | sha256: 038846bdc0cdf2e5966523fb6b945ac8aabaea1529c324499749d36dac7119a5 | merge of: 833cb98e2216099ec9a5e5c26ea5c9f72a5ced5fde4cf93ef42e47748a750f7f, 7dcf87cec51eae5d655c6339942206b43c2f9aa279c5df8dc130e7c2de01c0cc
  - CONTRACT 2026-12-25 | file: `docs/contracts/permissions.md` | sha256: 9b6f79c5e31592c5cd75eef6e5d4709c413a47783b338cf88f8b13211645edd8 | merge of: a8f5eb663eb209704f79d28ca96562498f2d8d9200e98ccd685f4fd33df566aa, d9a5c33e429717623dc16e6e075263b1f224092b8bd914b18367d995d48663c5
 +- TUP5S09: the archive of a workspace leaves out what the admin's log hides: the audit rows of `hiddenFromTenant` and the events `personal.*` (`ROWS_KEPT_OUT` of packages/server-admin/src/lifecycle/export.ts), because the file goes to the customer since `main` 67c333883b and design D11 ("the full export has them") was written when only staff held it. `hiddenFromTenant` is exported by packages/db/src/index.ts for it: one predicate for the log and the archive. `EXPORT_RULE` stays 1: no archive of `main` ever held such a row. A member's own fields in the full export (docs/REQUIREMENTS.md section 21, C47-4) are not decided here: TUP2.
 +- TUP5S09: tools/checks/personal-tables.mjs holds two things more. A statement in a file that may name the tables (packages/db/src/personal.ts, tenant-tables.ts, schema/tenant.ts, copy/policies.ts) takes its rows from `ownRows` or `ownColumns` as in the personal folders: a text there that is more than a table's bare name is a statement. And the table asked of `ownRows` or `ownColumns` is one the statement names: `ownRows('personal_users', …)` on `personal_page_shares` would go by the person a page is shown to. Both passed before; fixtures `naming-statement` and `other-table`.
++- TUP5S09: the archive of a workspace cuts a restore's row (`audit_log.detail` of the object `tenant_restore_run`) and its event (`outbox.payload` of the topic `tenant.restore.applied`) as the admin's log does when it is read: no table `personal_*` in `tables` and `versions`, no topic `personal.*`, their number off `setAside`, no `reopened` (`restoreCut` of packages/server-admin/src/lifecycle/export-columns.ts, as SQL in `REPLACED_VALUES`, because the archive is written by the database and the log's cut is TypeScript). The rows themselves stay whole in the database: an undo reads the versions. `EXPORT_RULE` stays 1: no restore of `main` ever counted a table `personal_*`.
 diff --git a/packages/db/src/index.ts b/packages/db/src/index.ts
 index a9c5902306..1755b93724 100644
 --- a/packages/db/src/index.ts

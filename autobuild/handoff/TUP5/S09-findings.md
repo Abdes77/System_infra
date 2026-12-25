@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:10 UTC. Fourteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:14 UTC. Fifteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -166,6 +166,17 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    goes when its time has come` (restricted, shut; the real job through `runJob`, sent as its schedule sends it). Planted
    (`account: 'records'` taken out of packages/server/src/jobs/personal-sweep.ts): both red; restored. Not covered by it: the
    schedule's own pass (`runSchedules`), because `jobs.schedules` is one row for every test file running at once. State: proven.
+
+10. **Finding 2 is repaired since 21:13** (it was OPEN in the copies before): the archive cuts a restore's row and its event as the
+   log does. packages/server-admin/src/lifecycle/export-columns.ts: `restoreCut(value, restore)` (SQL), used by `AUDIT_VALUES`
+   (`detail`, around the replacement of the staff id) and by new `EVENT_VALUES` (`payload`) for `outbox` and `outbox_v2` in
+   `REPLACED_VALUES`. Case: packages/server-admin/test/export-delete/personal-layer.test.ts "holds a restore's row and its event
+   cut as the log shows the row, and any other row whole" (the nine pairs of audit-quiet.test.ts, a row staff wrote, another
+   row whole, the manifest's `replaced`); 2 passed. Planted (`RESTORE_ROW` made `false`): the case red ("audit_log 0: expected …");
+   restored. First try failed in the database ("operator is not unique: unknown - unknown": `->` binds looser than `-`); the
+   members are in brackets now. **Not run after it:** packages/server/test/export (export-secrets.test.ts walks
+   `REPLACED_VALUES`), packages/server-admin/test/export-delete whole, typecheck, lint. A new line of autobuild/FINDINGS.md
+   (TUP5-F4, repaired) and of docs/DECISIONS.md say it.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
