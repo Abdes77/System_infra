@@ -383,7 +383,7 @@ describe('a run that is open', () => {
       left: () => 60_000,
       checkpoint: async () => {},
     };
-    const operation = { id: newId(), tenantId: sent.tenantId, cursor: null, progress: null };
+    const operation = { id: newId(), tenantId: sent.tenantId, cursor: {}, progress: null };
     const runner = createExportRunner({
       store: () => ({}) as never,
       source: {

@@ -32,6 +32,7 @@ const CASE_MS = 120_000;
 const TYPE = newId();
 const ROLE = newId();
 const PAGE = newId();
+const BLOCK = newId();
 const UNITS = { top: newId(), other: newId(), team: newId() };
 
 const en = (text: string) => ({ en: text });
@@ -49,7 +50,13 @@ const page = (roles?: string[]) => ({
   kind: 'page',
   key: 'x_page',
   rev: 1,
-  body: { title: en('Page'), path: '/x-page', tree: [], ...(roles ? { roles } : {}) },
+  body: {
+    title: en('Page'),
+    params: [],
+    vars: [],
+    root: { id: BLOCK, type: 'text', v: 1, settings: { text: en('Text') } },
+    ...(roles ? { roles } : {}),
+  },
 });
 const config = (rule: object, roles?: string[]) => [
   {
