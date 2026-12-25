@@ -1,14 +1,14 @@
-# Hand-over of track TUI02 (chain E), 25 December 2026, 07:30 UTC
+# Hand-over of track TUI02 (chain E), 25 December 2026, 10:00 UTC
 
 Branch `claude/final-build-tui02-e`, chain session `session_01LiNex1M42LrVkP4TRdz6q8`. Kept current after every closed step.
 
 ## State
 
-- Done and reviewed, 7 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05. `main` 3ba862cac is merged in.
-- TUI02S06 is issued by the script but NOT started: no agent runs for it.
-- First: the repair of TUI02-F1 (permissions, medium) goes to `main` alone, as a patch: `autobuild/handoff/TUI02/f1.patch` with the base commit and the tree id beside it. The chain session makes the branch and the pull request from it; this track pushes no other branch. If the patch is not there, it is still being proven in a worktree outside the repository, which is lost with the container: make it again from the TUI02-F1 part of commits a06e849ba..1686c9e66 for the keys `access.rules` and `builder.role_apps`, without `access.tags`.
-- Then: merge `main`, then TUI02S06.
-- TUI02-F2 (permissions) is open. A ruling was asked of the chain session, which has the details. Proposal: a step of its own before TUI02S17.
+- Done and reviewed, 7 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05. `main` was merged in at 3ba862cac and 8a8fd3a7b.
+- TUI02S06 is being built since 25 December, 10:00 UTC.
+- TUI02-F1 is in `main` (pull request 243). TUI02-F2 is repaired here (54491906e) and goes to `main` as `autobuild/handoff/TUI02/f2.patch`; the chain session opens it, and waits for "F2 condition passed" from this session (a second reader of one changed rule).
+- `main` 8a8fd3a7b is merged in. The next merge of `main` meets F1 and F2 again: keep one rule, the track's side holds `access.tags` too.
+- Asked of the chain session: whether platform staff are asked for the key at a rollback too.
 
 ## To continue
 
