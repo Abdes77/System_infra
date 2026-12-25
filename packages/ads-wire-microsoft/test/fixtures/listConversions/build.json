@@ -1,0 +1,28 @@
+{
+  "operation": "listConversions",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getconversiongoalsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "There is no paging: an account can have 1,000 goals and a customer 5,000 (guides/entity-hierarchy-limits), so the answer may be large.",
+  "input": {
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals/QueryByIds",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "ConversionGoalIds": null,
+      "ConversionGoalTypes": "OfflineConversion"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"],
+    "maxResponseBytes": 8388608
+  },
+  "account": "9000000101"
+}

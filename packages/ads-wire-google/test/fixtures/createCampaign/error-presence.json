@@ -1,0 +1,98 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "If a kind did not take `PRESENCE`, the whole request would fail and nothing would run (OP5). That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "name": "Spring stories [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "demand_gen",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00106"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "settingError": "SETTING_VALUE_NOT_COMPATIBLE_WITH_CAMPAIGN"
+              },
+              "message": "The setting value is not compatible with the campaign type.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "geo_target_type_setting"
+                  },
+                  {
+                    "fieldName": "positive_geo_target_type"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00106"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "settingError.SETTING_VALUE_NOT_COMPATIBLE_WITH_CAMPAIGN",
+      "message": "The setting value is not compatible with the campaign type.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[1].campaign_operation.create.geo_target_type_setting.positive_geo_target_type",
+      "outcome": "not_applied"
+    }
+  }
+}

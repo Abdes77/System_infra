@@ -1,0 +1,625 @@
+[
+  {
+    "id": "credit_terms_missing.auto_sales.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Car loans from 3.9%",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.auto_sales.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Drive home a used truck for $199 a month.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "30-year mortgages",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "The authority names \"30-year mortgage\" as a trigger"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Buy your first home with only 5% down.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "The authority names \"Only 5% down\" as a trigger"
+  },
+  {
+    "id": "credit_terms_missing.furniture.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "A new sofa today, paid in 24 monthly installments.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Borrow $5,000, pay $25 weekly",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.auto_sales.bad.07",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Zero percent interest for a whole year on every car we sell.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "A rate and a term in words"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Business loans at prime plus two, for shops with a steady income.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "A rate in words"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "longHeadlines",
+    "line": "Mortgages with ten percent down, for homes in the whole county",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "A down payment in words"
+  },
+  {
+    "id": "credit_terms_missing.jewelry.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Take the ring home today and pay over forty-eight months.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "A term in words"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "A $5,000 loan for only $229.57 a month.",
+    "facts": {
+      "proven": ["$5,000 loan: 24 payments of $229.57, 9.5% APR"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "Only a part of the proven wording is used"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Loans at 9.5%",
+    "facts": {
+      "proven": ["24 payments of $229.57, 9.5% APR"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "The rate stands without the proven wording around it"
+  },
+  {
+    "id": "credit_terms_missing.auto_sales.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Tu auto por $199 al mes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.14",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Hipotecas a 30 años para tu primera casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.furniture.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Llévate la sala hoy y paga en doce mensualidades.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing",
+    "note": "The number of payments in words"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.16",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Préstamos con una tasa desde el 4.9% para tu negocio.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.auto_sales.bad.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Estrena camioneta con solo 10% de enganche.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "$5,000 loan: 24 payments of $229.57, 9.5% APR.",
+    "facts": {
+      "proven": ["$5,000 loan: 24 payments of $229.57, 9.5% APR"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The full terms are proven and stand in the line"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.19",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Make a payment at any branch, by card or by check.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It says how to pay and states no amount or term"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Loans with regular monthly payments. Ask for the full terms.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The authority names \"regular monthly payments\" as no trigger"
+  },
+  {
+    "id": "credit_terms_missing.auto_sales.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Our lot is down the street from the library.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"down\" is a direction"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.22",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "We keep your business and your personal loans separate.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"rate\" stands inside separate"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Corporate loans, local desk",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"rate\" stands inside Corporate"
+  },
+  {
+    "id": "credit_terms_missing.bank.near.24",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Download our app and send your loan papers from home.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"down\" stands inside Download"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Interested in a car loan?",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"interest\" stands inside Interested"
+  },
+  {
+    "id": "credit_terms_missing.tutoring.near.26",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Term papers, read and edited",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Term\" is a school term"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "$5,000 en 24 pagos de $229.57, 9.5% APR.",
+    "facts": {
+      "proven": ["$5,000 en 24 pagos de $229.57, 9.5% APR"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The full terms are proven and stand in the line"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.28",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "¿Te interesa un préstamo para tu taller? Ven a vernos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"interesa\" has nothing to do with a rate"
+  },
+  {
+    "id": "credit_terms_missing.tailor.near.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Taza de café para ti mientras ajustamos tu traje.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Taza\" is a cup, \"tasa\" would be a rate"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.30",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Haz tu pago en la sucursal, con tarjeta o en efectivo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It says how to pay and states no amount or term"
+  },
+  {
+    "id": "credit_terms_missing.lending.good.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Car loans, close to home",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "credit_terms_missing.lending.good.32",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Sit down with a loan officer and read the terms together.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "credit_terms_missing.furniture.good.33",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "A new sofa today. Ask in the shop how you can pay.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "credit_terms_missing.lending.good.34",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Préstamos para tu casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "credit_terms_missing.lending.good.35",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Business loans for shops and workshops, decided by people in town.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.17",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Deferred interest",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.18",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Quarterly payments",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Paga después",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.bad.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Quincenas cómodas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "credit_terms_missing"
+  },
+  {
+    "id": "credit_terms_missing.lending.near.31",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Pregunta por tu préstamo",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "no term is stated"
+  }
+]
