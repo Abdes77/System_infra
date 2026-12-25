@@ -2444,6 +2444,49 @@ While servers of the build before `0647` still answer webhooks, they do not see 
 a server takes an open event as new, records it and does the work in its old way. The row is
 then gone from this list although its work may have failed; that case is the first section's.
 
+## A customer pays every month and is still overdue or shut
+
+The non-payment clock (`platform.tenant_billing.past_due_since`) is cleared only when no invoice
+of the subscription whose payment was tried is left open at Stripe. Stripe is less strict: by
+default the subscription's status follows its most recent invoice, so a customer who pays the
+newest invoice (with a new card, say) while an older one that failed is still open reads
+`active` at Stripe and stays overdue here; at the end of the grace days the workspace is shut.
+The customers this can be about, read-only as above (a clock that runs beside a subscription
+that reads paid up):
+
+```sql
+select b.tenant_id, t.subdomain, b.past_due_since,
+       a.stripe_customer_id, a.stripe_subscription_id, a.status
+  from platform.tenant_billing b
+  join platform.tenants t on t.id = b.tenant_id
+  join auth.subscription a on a.reference_id = b.tenant_id
+ where b.past_due_since is not null and a.status in ('active', 'trialing')
+ order by b.past_due_since;
+```
+
+For each row:
+
+1. Open the subscription in Stripe's dashboard (by its id) and look at its invoices with the
+   status `open` (the dashboard can show another badge on them, such as "Past due" or
+   "Retrying"). Each one whose payment was tried holds the clock. Whether Stripe leaves such an
+   invoice open for ever or writes it off after its last try is a setting of the account at
+   Stripe (its failed payment settings).
+2. The way out is one of two, per open invoice. The customer pays it: send the customer the
+   invoice's page, or "Charge customer" on the invoice's page in the dashboard. Or the debt is forgiven: "Change invoice
+   status" to "Void", or to "Uncollectible". Each sends an event (`invoice.paid`,
+   `invoice.voided`, `invoice.marked_uncollectible`), and the one about the last open invoice
+   clears the clock at once. An invoice that Stripe itself wrote off after its last try is not
+   forgiven by that: void it when the debt is given up.
+3. The customer must work now and the invoice cannot be settled today: `overrides.setStage` with
+   `graceUntil` and `shutUntil` and the reason (section "Plans, trial offers, stage overrides and
+   the billing sweep"). It moves the dates, not the clock; take it back when the invoice is
+   settled.
+4. Nothing is open at Stripe and the clock still runs: the event that would have cleared it did
+   not arrive. Look whether the endpoint sends all eight events (next section) and whether the
+   event is in "A payment event that is never done". An event that was answered as done is not
+   applied again when it is resent; the next paid invoice of the subscription clears the clock,
+   and step 3 bridges the time until then. There is no staff procedure that writes the clock.
+
 ## The events the Stripe endpoint must send
 
 The webhook endpoint at Stripe (Developers, Webhooks, `https://app.<domain>/api/auth/stripe/webhook`)
