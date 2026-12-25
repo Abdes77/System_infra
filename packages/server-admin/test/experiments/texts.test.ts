@@ -26,7 +26,9 @@ const HEADING = 'billingMail.trial_ending.heading';
 const RUN = Array.from(newId().replaceAll('-', '').slice(-10), (c) =>
   String.fromCharCode(97 + Number.parseInt(c, 16)),
 ).join('');
-const BUILT_IN = { versionId: null };
+const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
+/** The built-in words, as a `before` or an `after` names them. */
+const BUILT_IN = { versionId: null, at: expect.stringMatching(TIME) };
 
 class RolledBack extends Error {}
 /** One transaction of the staff process, rolled back; the pointers start at the built-in words. */
@@ -79,11 +81,16 @@ const pointer = async (tx: SqlRunner, group = TRIAL) =>
       [group],
     )
   )[0];
-/** Both tables, as they are stored. */
+/** The wordings of this run: another run on this database may commit others meanwhile. */
+const versions = (tx: SqlRunner) =>
+  tx.query('select * from platform.text_versions where texts::text like $1 order by id', [
+    `%${RUN}%`,
+  ]);
+/** What this run stored, and the pointer of the one group it moves. */
 const stored = async (tx: SqlRunner) =>
   JSON.stringify([
-    await tx.query('select * from platform.text_versions order by id'),
-    await tx.query('select * from platform.texts_in_use order by group_key'),
+    await versions(tx),
+    await tx.query('select * from platform.texts_in_use where group_key = $1', [TRIAL]),
   ]);
 const originOf = async (tx: SqlRunner, id: string) =>
   (await tx.query('select origin from platform.text_versions where id = $1::uuid', [id]))[0]
@@ -146,9 +153,9 @@ describe('apply', () => {
       const nothing = await put(tx, made(TRIAL, {}));
       expect(nothing).toEqual({ before: BUILT_IN, after: BUILT_IN });
       const { after } = await put(tx, wording('ends soon'));
-      const rows = await tx.query('select id from platform.text_versions order by id');
+      const rows = await versions(tx);
       expect(await put(tx, made(TRIAL, {}))).toEqual({ before: after, after: BUILT_IN });
-      expect(await tx.query('select id from platform.text_versions order by id')).toEqual(rows);
+      expect(await versions(tx)).toEqual(rows);
       expect(await inUse(tx)).toEqual(textVersion(textGroup(TRIAL) as TextGroup, {}));
     }));
 
@@ -158,14 +165,11 @@ describe('apply', () => {
       const first = await put(tx, made(TRIAL, { [HEADING]: texts }));
       const turned = { [HEADING]: { sv: texts.sv, en: texts.en } };
       const again = await put(tx, made(TRIAL, turned));
-      expect(again).toEqual({ before: first.after, after: first.after });
+      expect(again.before).toEqual(first.after);
+      expect(idOf(again.after)).toBe(idOf(first.after));
       await put(tx, made(TRIAL, {}));
-      expect((await put(tx, made(TRIAL, turned))).after).toEqual(first.after);
-      const rows = await tx.query(
-        'select 1 from platform.text_versions where texts::text like $1',
-        [`%${RUN}%`],
-      );
-      expect(rows).toHaveLength(1);
+      expect(idOf((await put(tx, made(TRIAL, turned))).after)).toBe(idOf(first.after));
+      expect(await versions(tx)).toHaveLength(1);
     }));
 
   // A text with `$1` is an amount of money and refused; as a key it is among the refusals below.
@@ -177,6 +181,40 @@ describe('apply', () => {
       const words = (await inUse(tx))?.content.texts;
       expect(words).toEqual({ [HEADING]: { en: text } });
       expect((await inUse(tx))?.ref).toBe(version.ref);
+    }));
+
+  it('stores the words it checked, whatever becomes of the object it was given', () =>
+    inTx(async (tx) => {
+      const texts = { [HEADING]: { en: `Your trial ${RUN} ends` } };
+      const version = made(TRIAL, texts);
+      const { ref } = version;
+      // The caller goes on with its object while the first statement waits for the pointer.
+      const slow: SqlRunner = {
+        ...tx,
+        query: (text, params) => {
+          (texts[HEADING] as { en: string }).en = `${RUN} see example.com`;
+          version.ref = BUILT_IN_REF;
+          return tx.query(text, params);
+        },
+      };
+      await put(slow, version);
+      const words = { [HEADING]: { en: `Your trial ${RUN} ends` } };
+      expect(await inUse(tx)).toMatchObject({ ref, content: { texts: words } });
+      expect(await versions(tx)).toMatchObject([{ sha256: ref, texts: words }]);
+    }));
+
+  it('gives the time of each change, later than the one before it', () =>
+    inTx(async (tx) => {
+      const { after } = await put(tx, wording('ends soon'));
+      // As if the clock had been set back since.
+      await tx.query(
+        `update platform.texts_in_use set updated_at = '2999-12-31T23:59:59.999999Z'
+          where group_key = $1`,
+        [TRIAL],
+      );
+      const next = await put(tx, wording('is nearly over'));
+      expect(next.before).toEqual({ ...(after as object), at: '2999-12-31T23:59:59.999999Z' });
+      expect(next.after).toMatchObject({ at: '3000-01-01T00:00:00.000000Z' });
     }));
 
   const good = wording('ends soon');
@@ -289,6 +327,63 @@ describe('undo', () => {
       }
     }));
 
+  it('leaves the same words that somebody put into use again by hand', () =>
+    inTx(async (tx) => {
+      const undo = (change: { before: Json; after: Json }) =>
+        textApply.undo(tx, { subject: TRIAL, ...change });
+      const change = await put(tx, wording('ends soon'));
+      const back = await put(tx, made(TRIAL, {}));
+      const byHand = await put(tx, wording('ends soon'));
+      expect(idOf(byHand.after)).toBe(idOf(change.after));
+      const before = await stored(tx);
+      expect(await undo(change)).toBe('changed_since');
+      expect(await stored(tx)).toBe(before);
+      // Each change, taken back in its turn.
+      for (const last of [byHand, back, change]) expect(await undo(last)).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(BUILT_IN_REF);
+      // Put into use again after its return: that return was the only one.
+      await put(tx, wording('ends soon'));
+      expect(await undo(change)).toBe('changed_since');
+    }));
+
+  it('two who put the same words into use: only the later one can take them back first', () =>
+    inTx(async (tx) => {
+      const [one, two] = [await put(tx, wording('ends soon')), await put(tx, wording('ends soon'))];
+      const undo = (change: typeof one) => textApply.undo(tx, { subject: TRIAL, ...change });
+      expect(await undo(one)).toBe('changed_since');
+      expect(await undo(two)).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(wording('ends soon').ref);
+      expect(await undo(one)).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(BUILT_IN_REF);
+    }));
+
+  it('two changes are taken back in the other order only', () =>
+    inTx(async (tx) => {
+      const one = await put(tx, wording('ends soon'));
+      const two = await put(tx, wording('is nearly over'));
+      const undo = (change: typeof one) => textApply.undo(tx, { subject: TRIAL, ...change });
+      expect(await undo(one)).toBe('changed_since');
+      expect(await undo(two)).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(wording('ends soon').ref);
+      expect(await undo(one)).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(BUILT_IN_REF);
+      expect(await undo(two)).toBe('changed_since');
+    }));
+
+  it('takes back a change whose record went through jsonb', () =>
+    inTx(async (tx) => {
+      await put(tx, wording('ends soon'));
+      const change = await put(tx, wording('is nearly over'));
+      const [record] = await tx.query<{ before: Json; after: Json }>(
+        'select $1::text::jsonb as before, $2::text::jsonb as after',
+        [JSON.stringify(change.before), JSON.stringify(change.after)],
+      );
+      expect(record).toEqual(change);
+      const { before, after } = record as typeof change;
+      expect(await textApply.undo(tx, { subject: TRIAL, before, after })).toBe('done');
+      expect((await inUse(tx))?.ref).toBe(wording('ends soon').ref);
+    }));
+
   it('leaves what somebody else put into use since, a wording or the built-in words', () =>
     inTx(async (tx) => {
       const change = await put(tx, wording('ends soon'));
@@ -302,10 +397,15 @@ describe('undo', () => {
 
   it('answers changed_since for a group that has no row, and refuses a state it did not give', () =>
     inTx(async (tx) => {
-      const nowhere = { subject: `mail.${RUN}`, before: BUILT_IN, after: BUILT_IN };
-      expect(await textApply.undo(tx, nowhere)).toBe('changed_since');
       const { before, after } = await put(tx, wording('ends soon'));
-      for (const bad of [null, {}, 'text', { versionId: `${RUN}'` }] as Json[]) {
+      const nowhere = { subject: `mail.${RUN}`, before, after };
+      expect(await textApply.undo(tx, nowhere)).toBe('changed_since');
+      const { versionId, at } = after as { versionId: string; at: string };
+      const states = [null, {}, 'text', { versionId }, { at }, { versionId: `${RUN}'`, at }];
+      for (const time of ['', 'now', '2026-01-02', '2026-13-01T00:00:00.000000Z', 7, null]) {
+        states.push({ versionId, at: time } as (typeof states)[number]);
+      }
+      for (const bad of states as Json[]) {
         expect(await refusal(textApply.undo(tx, { subject: TRIAL, before: bad, after }))).toEqual([
           { path: 'before', code: 'invalid' },
         ]);

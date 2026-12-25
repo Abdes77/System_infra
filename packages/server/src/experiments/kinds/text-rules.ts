@@ -113,8 +113,11 @@ function readContent(content: unknown): Read | Unreadable {
     if (typeof name !== 'string' || !entries) return 'text_shape';
     if (builtIn !== undefined && typeof builtIn !== 'string') return 'text_shape';
     const group = textGroup(name);
+    // The size is that of `{ group, texts }`: the same words are as large with their check sum as
+    // without it, so what may be sent may also be put into use and tested against.
+    if (builtIn !== undefined && builtIn.length > MAX_BYTES) return 'text_size';
     // Characters read so far; never more than the bytes of the JSON, so a huge content ends early.
-    let seen = builtIn?.length ?? 0;
+    let seen = 0;
     const texts: Read['texts'] = [];
     for (const [key, map] of entries) {
       const langs = fields(map);
@@ -130,7 +133,7 @@ function readContent(content: unknown): Read | Unreadable {
       if (seen > MAX_BYTES) return group ? 'text_size' : 'text_group';
     }
     if (!group) return 'text_group';
-    const json = JSON.stringify({ group: name, texts: textsObject(texts), builtIn });
+    const json = JSON.stringify({ group: name, texts: textsObject(texts) });
     if (Buffer.byteLength(json) > MAX_BYTES) return 'text_size';
     return { group, texts, builtIn };
   } catch {
@@ -147,9 +150,9 @@ export function marksOf(text: string): string[] {
   return Array.from(text.matchAll(MARK), (match) => match[1] as string).sort();
 }
 
-/** Characters nobody sees, ones that steer the direction, `<`, `>` and a space at either end. */
+/** Characters nobody sees or knows, ones that steer the direction, `<`, `>`, a space at either end. */
 const CHARACTERS =
-  /[<>\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Co}\p{Noncharacter_Code_Point}\u2800\u{16fe4}\u{1d159}]|^\s|\s$/u;
+  /[<>\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\p{Bidi_Control}\p{Co}\p{Cn}\u2800\u{16fe4}\u{1d159}]|^\s|\s$/u;
 
 const DIGIT = /\p{Nd}/u;
 /** Every decimal digit of any script as 0 to 9: they stand in blocks of ten that start at zero. */
@@ -179,29 +182,38 @@ function circledDigit(digit: string): string {
 
 // A line or a ring laid over a character (`4\u03329\u0332`) does not make it another one to a reader.
 const LAID_OVER = /(?=\p{M})\p{Script=Inherited}|\p{Me}/gu;
+// Nor does a mark of any script on a digit, a currency sign, a dot or an at sign.
+const ON_A_SIGN = /(?<=[\p{Nd}\p{Sc}.@])\p{M}+/gu;
 
 const folded = (text: string): string =>
   text
-    .normalize('NFKC')
+    // Not the currency signs: two of them, of the rial and the rupee, would become letters.
+    .replace(/\P{Sc}+/gu, (part) => part.normalize('NFKC'))
     .replace(LAID_OVER, '')
+    .replace(ON_A_SIGN, '')
     .replace(/\[\.\]|\(\.\)|[\u3002\u2024\uff61\ufe52\u06d4]/g, '.')
     .replace(/[\u24eb-\u24ff\u2776-\u2793\u{1f10b}\u{1f10c}]/gu, circledDigit)
     .replace(/\p{Nd}/gu, asciiDigit);
 
-/** What the detectors read: raw and folded, each with the marks as a word and as a number. */
-function variants(text: string): string[] {
-  const filled = ['acme', '2026'].map((value) => text.replace(MARK, value));
-  return [...new Set([...filled, ...filled.map(folded)])];
-}
+/** Each of `shapes` with the marks as a word and as a number. */
+const filled = (shapes: readonly string[]): string[] => [
+  ...new Set(
+    shapes.flatMap((shape) => ['acme', '2026'].map((value) => shape.replace(MARK, value))),
+  ),
+];
 
 type Found = 'text_link' | 'text_address' | 'text_phone' | 'text_money' | 'text_percent';
 type Note = (code: Found, value: string) => void;
 
+// A digit before the scheme hides it from nobody: `2026https://…`.
 const SCHEME =
-  /(?<![a-z0-9])(?:https?|ftp|mailto|tel|sms|javascript|data|file):(?=\S)\S*|(?<![a-z0-9+.-])[a-z][a-z0-9+.-]{0,30}:\/\/\S*/gi;
-// What linkify leaves out and a mail program may still link: `www.` and a name written in punycode.
-const OTHER_LINK =
-  /(?<![\p{L}\p{N}])www\.(?=[\p{L}\p{N}])|\.xn--[a-z0-9-]+|xn--[a-z0-9-]{1,59}\./giu;
+  /(?<![a-z])(?:https?|ftp|mailto|tel|sms|javascript|data|file):(?=\S)\S*|[a-z0-9+.-]:\/\/\S*/gi;
+// What linkify leaves out and a mail program may still link: `www.`, a name written in punycode, and
+// the endings of domains that are missing in its list (compared with the public suffix list).
+const OTHER_LINK = [
+  /(?<![\p{L}\p{N}])www\.(?=[\p{L}\p{N}])|\.xn--[a-z0-9-]+|xn--[a-z0-9-]{1,59}\./giu,
+  /(?<=[\p{L}\p{M}\p{N}-])\.(?:hotel|onion|澳门|臺灣|پاكستان|السعوديه|السعودیة|السعودیۃ|سوريا|اليمن|ايران)(?![\p{L}\p{M}\p{N}-])/giu,
+] as const;
 const IPV4 = /(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)/g;
 const JOINED = [/\{\{\w+\}\}[.@/:]+(?=\p{L})/gu, /\p{L}\p{M}*[.@/:]+\{\{\w+\}\}/gu] as const;
 const ADDRESS =
@@ -227,9 +239,19 @@ function ipsOf(text: string, note: Note): void {
 const SEPARATOR = String.raw`[\p{Zs}\p{Pd}\u2212\-./()_\u00b7\u2022\u2219]`;
 const JOINER = String.raw`(?:${SEPARATOR}|[:|~*+\\\[\]\u2044\u2215]|,(?=\d))`;
 const NUMBER_RUN = new RegExp(String.raw`\+?\d(?:${JOINER}*\d)*`, 'gu');
-/** A number with commas in threes, `1,000,000`. */
-const IN_THREES = /(?<![\d,])[1-9]\d{0,2}(?:,\d{3})+(?!,?\d)/g;
-const DATE = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}[./]\d{1,2}[./]\d{4})`;
+/** A number with commas in threes, `1,000,000`, or two of them, `1,000,000-2,000,000`. */
+const THREES = String.raw`[1-9]\d{0,2}(?:,\d{3})+(?:\.\d{1,2})?`;
+const IN_THREES = new RegExp(
+  String.raw`(?<![\d,])${THREES}(?:\s?[\p{Pd}/]\s?${THREES})?(?!,?\d)`,
+  'gu',
+);
+/** Year first or last, as `2026-12-30`, `30.12.2026`, `30. 12. 2026`, `12/30/2026`. */
+const DATE = `(?:${['-', '/', String.raw`\.\s?`]
+  .flatMap((sep) => [
+    String.raw`\d{4}${sep}\d{1,2}${sep}\d{1,2}`,
+    String.raw`\d{1,2}${sep}\d{1,2}${sep}\d{4}`,
+  ])
+  .join('|')})`;
 const DATES = new RegExp(String.raw`(?<!\d)${DATE}(?:\s?[\p{Pd}/]\s?${DATE})?(?!\d)`, 'gu');
 const ONE_DATE = new RegExp(DATE, 'g');
 const TIME = String.raw`(?:[01]?\d|2[0-3])[.:][0-5]\d`;
@@ -239,19 +261,26 @@ const TIMES = new RegExp(
   String.raw`(?<!\d)(?:${CLOCK}(?:[\s\p{Pd}]{1,3}${CLOCK})*|${TIME}(?:\s*[\p{Pd}]\s*${TIME})?)(?!\d)`,
   'gu',
 );
-const DIGIT_BEFORE = /\d[.:/-]?$/;
-const DIGIT_AFTER = /^[.:/-]?\d/;
-const TIME_BEFORE = new RegExp(String.raw`\d{2}${SEPARATOR}{1,3}$`, 'u');
-const TIME_AFTER = new RegExp(String.raw`^${SEPARATOR}{1,3}\d{2}`, 'u');
-// A year is what a date mark leaves: the time after it is a time.
+// Dates and times are looked for before the marks are filled in: a mark may stand for digits, but
+// a time some way after one is a time, as in `{{date}} (23:59 UTC)`.
+const DIGIT_BEFORE = /(?:\d|\}\})[.:/-]?$/;
+const DIGIT_AFTER = /^[.:/-]?(?:\d|\{\{)/;
+const DIGITS_BEFORE = new RegExp(String.raw`\d{2}${SEPARATOR}{1,3}$`, 'u');
+const DIGITS_AFTER = new RegExp(String.raw`^${SEPARATOR}{1,3}(?:\d{2}|\{\{)`, 'u');
+// What stands after a year is no part of it: `30 December 2026 10.30`.
 const YEAR_BEFORE = /(?<!\d)20\d\d\s$/;
 
 function isRealDate(value: string): boolean {
   const parts = value.split(/[-./]/).map(Number);
-  const [year, month, day] = value.includes('-') ? parts : [...parts].reverse();
-  if (!year || !month || !day) return false;
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  const isYearFirst = /^\d{4}/.test(value);
+  const [year = 0, ...rest] = isYearFirst ? parts : [...parts].reverse();
+  if (year < 1900 || year > 2199) return false;
+  const isDay = ([month = 0, day = 0]: number[]): boolean => {
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+  };
+  // The United States write the month first, and with slashes.
+  return isDay(rest) || (!isYearFirst && value.includes('/') && isDay([...rest].reverse()));
 }
 
 /** `text` with `;` for each match that `goes`; a part of a longer number stays. */
@@ -262,44 +291,60 @@ function without(
 ): string {
   return text.replace(pattern, (found: string, at: number) => {
     const before = text.slice(Math.max(0, at - 6), at);
-    const after = text.slice(at + found.length, at + found.length + 4);
+    const after = text.slice(at + found.length, at + found.length + 5);
     if (DIGIT_BEFORE.test(before) || DIGIT_AFTER.test(after)) return found;
     return goes(found, before, after) ? ';' : found;
   });
 }
 
-/** The text without its real dates and its times; the dates go first, so a time may follow one. */
-function withoutDatesAndTimes(text: string): string {
+/** Other digits beside it: how a telephone number is written in groups. */
+const isAmongDigits = (before: string, after: string): boolean =>
+  (DIGITS_BEFORE.test(before) && !YEAR_BEFORE.test(before)) || DIGITS_AFTER.test(after);
+
+/**
+ * The text without its real dates, its times and its numbers in threes. The dates go first, so a time
+ * may follow one.
+ */
+function withoutKnownNumbers(text: string): string {
   const dateless = without(text, DATES, (found) =>
     (found.match(ONE_DATE) ?? []).every((date) => isRealDate(date)),
   );
-  return without(dateless, TIMES, (_found, before, after) => {
-    // A time among other digits is how a telephone number is written in pairs.
-    const amongDigits = TIME_BEFORE.test(before) && !YEAR_BEFORE.test(before);
-    return !amongDigits && !TIME_AFTER.test(after);
-  });
+  return [TIMES, IN_THREES].reduce(
+    (rest, pattern) =>
+      without(rest, pattern, (_found, before, after) => !isAmongDigits(before, after)),
+    dateless,
+  );
 }
 
-function phonesOf(text: string, note: Note): void {
-  for (const { number } of findPhoneNumbersInText(text)) note('text_phone', number.number);
-  for (const [run] of withoutDatesAndTimes(text).replace(IN_THREES, ';').matchAll(NUMBER_RUN)) {
-    const digits = run.replace(/\D/g, '');
-    if (digits.length >= 7) note('text_phone', digits);
+/** A number with its country code, or seven digits and more that are nothing else. */
+function phonesOf(shapes: readonly string[], note: Note): void {
+  for (const text of filled(shapes)) {
+    for (const { number } of findPhoneNumbersInText(text)) note('text_phone', number.number);
+  }
+  for (const text of filled(shapes.map(withoutKnownNumbers))) {
+    for (const [run] of text.matchAll(NUMBER_RUN)) {
+      const digits = run.replace(/\D/g, '');
+      if (digits.length >= 7) note('text_phone', digits);
+    }
   }
 }
 
 const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
-/** An expression for one of `words` in any case; the code beside them is in capitals only. */
+/** Codes that are a common word too, `top 10`: an amount in capitals only. */
+const ALSO_WORDS = new Set('all bam bob cop cup gel mad mop nad pen sos top try'.split(' '));
+/** An expression for one of `words` in any case. */
 const anyCase = (words: string): string =>
   words.replace(/[a-z]/g, (letter) => `[${letter.toUpperCase()}${letter}]`);
 const WORDS_OF_MONEY = `(?:${anyCase(
   'dollar|euro|pound|krona|kronor|kroner|krone|yen|rupee|dirham|riyal|cent',
 )})[Ss]?|${anyCase('kr')}`;
 const LATIN = String.raw`\p{Script=Latin}`;
-const CODE = `(?<code>[A-Z]{3})(?!${LATIN})`;
-// A sign, one of the words, or three capitals that are looked up among the codes. A letter of
+const CODE = `(?<code>[A-Za-z]{3})(?!${LATIN})`;
+// Dollar, euro, riyal, dirham and pound; an ending may follow, as in `49 دولارا`.
+const ARABIC = String.raw`(?:دولار|[يی]ورو|ر[يی]ال|درهم|دراهم|جن[يی]ه)[\p{L}\p{M}]{0,4}`;
+// A sign, one of the words, or three letters that are looked up among the codes. A letter of
 // another script beside a word or a code does not make it a longer word.
-const TOKEN = String.raw`(?:\p{Sc}|(?<!${LATIN})(?:(?:${WORDS_OF_MONEY})(?!${LATIN})|${CODE}))`;
+const TOKEN = String.raw`(?:\p{Sc}|${ARABIC}|(?<!${LATIN})(?:(?:${WORDS_OF_MONEY})(?!${LATIN})|${CODE}))`;
 // Digits with dots and commas inside, so that the full stop of a sentence ends the number.
 const AMOUNT = String.raw`(?<!\d|\d[.,])\d+(?:[.,]\d+)*`;
 const DASH = String.raw`[\p{Pd}\u2212]`;
@@ -324,11 +369,15 @@ const MONEY = [
   String.raw`${AMOUNT}\s*:${DASH}|:${DASH}\s*${AMOUNT}`,
 ].map((pattern) => new RegExp(pattern, 'gu'));
 
+const isCurrency = (code: string): boolean =>
+  CURRENCIES.has(code.toUpperCase()) &&
+  (code === code.toUpperCase() || !ALSO_WORDS.has(code.toLowerCase()));
+
 function moneyOf(text: string, note: Note): void {
   for (const pattern of MONEY) {
     for (const match of text.matchAll(pattern)) {
       const code = match.groups?.code;
-      if (code === undefined || CURRENCIES.has(code)) note('text_money', match[0]);
+      if (code === undefined || isCurrency(code)) note('text_money', match[0]);
     }
   }
 }
@@ -340,22 +389,25 @@ function detect(text: string): Map<Found, Set<string>> {
     const values = found.get(code) ?? new Set<string>();
     found.set(code, values.add(value));
   };
-  for (const shape of [text, folded(text)]) {
+  // What the detectors read: the text as it is, and folded.
+  const shapes = [text, folded(text)];
+  for (const shape of shapes) {
     for (const pattern of JOINED) {
       for (const [joined] of shape.matchAll(pattern)) note('text_link', joined);
     }
   }
-  for (const variant of variants(text)) {
-    for (const link of find(variant)) {
+  phonesOf(shapes, note);
+  for (const variant of filled(shapes)) {
+    // In small letters: linkify knows the endings of other scripts in no others.
+    for (const link of find(variant.toLowerCase())) {
       if (link.type === 'url') note('text_link', link.value);
       if (link.type === 'email') note('text_address', link.value);
     }
-    for (const pattern of [SCHEME, OTHER_LINK]) {
+    for (const pattern of [SCHEME, ...OTHER_LINK]) {
       for (const [link] of variant.matchAll(pattern)) note('text_link', link);
     }
     ipsOf(variant, note);
     for (const [at] of variant.matchAll(ADDRESS)) note('text_address', at);
-    phonesOf(variant, note);
     moneyOf(variant, note);
     for (const [sign] of variant.matchAll(/[%\u066a\u2030\u2031\uff05\ufe6a\u0609\u060a]/g)) {
       note('text_percent', sign);
@@ -461,6 +513,8 @@ export function textVersion(group: TextGroup, texts: Words): { ref: string; cont
 
 const plain = (text: string): string =>
   text
+    // Signs that would become letters of the word before them: `free™`.
+    .replace(/[\u2116\u2120-\u2122]/g, ' ')
     .normalize('NFKC')
     .toLowerCase()
     .normalize('NFC')
@@ -603,17 +657,15 @@ export function textFacts(
   }
 }
 
-const never = (code: string, act: string, fact: string, value: LimitSpec['value']): LimitSpec => ({
-  code,
-  kind: 'never',
-  act,
-  fact,
-  op: 'none_of',
-  value,
+// Frozen to the last list: whoever is handed a limit cannot change it for the whole process.
+const never = (code: string, act: string, fact: string, value: LimitSpec['value']): LimitSpec =>
+  Object.freeze({ code, kind: 'never', act, fact, op: 'none_of', value: Object.freeze(value) });
+const fixed = (codes: readonly TextFaultCode[]): LimitSpec['value'] => ({
+  fixed: Object.freeze([...codes]),
 });
 
 export const TEXT_LIMITS: readonly LimitSpec[] = Object.freeze([
-  ...FAULT_CODES.map((code) => never(code, 'use', 'faults', { fixed: [code] })),
-  never('text_send', 'send', 'faults', { fixed: FAULT_CODES }),
+  ...FAULT_CODES.map((code) => never(code, 'use', 'faults', fixed([code]))),
+  never('text_send', 'send', 'faults', fixed(FAULT_CODES)),
   never('text_words_never', 'use', 'words', { staff: true, type: 'list' }),
 ]);

@@ -342,8 +342,11 @@ describe('the rights', () => {
 });
 
 describe('texts_in_use', () => {
+  /** The answer, in its order, for the groups of this run: another run may commit others meanwhile. */
   const ask = async (c: SqlRunner) =>
-    (await c.query('select * from platform_api.texts_in_use()')).map(textsInUseOf);
+    (await c.query('select * from platform_api.texts_in_use()'))
+      .map(textsInUseOf)
+      .filter((r) => r.groupKey.startsWith(RUN));
 
   it('answers one row for each group with a wording in use, by group, and none for the built-in words', async () => {
     const texts = {
@@ -351,10 +354,6 @@ describe('texts_in_use', () => {
       'mail.intro': { en: '{{n}}' },
     };
     await inTx('admin', async (c) => {
-      // Whatever a run that was cut off left in use is not looked at.
-      await c.query(
-        'update platform.texts_in_use set version_id = null where version_id is not null',
-      );
       expect(await ask(c), 'no row').toEqual([]);
 
       const second = await versionIn(c, SECOND);

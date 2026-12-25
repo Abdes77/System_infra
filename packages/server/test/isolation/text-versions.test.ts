@@ -42,10 +42,11 @@ const PLANTED = [
 describe('the words of the platform’s mails, beside the client role', () => {
   it('temporary tables, types and functions of the caller’s own are not used by the function', async () => {
     await withTempObjects('client', 'platform', async (c) => {
-      const before = await c.query(ASK);
       for (const text of [...FORGED, ...PLANTED]) await c.query(text);
       const answer = await c.attempt(ASK);
-      expect(answer).toEqual({ ok: true, rows: before });
+      if (!answer.ok) throw new Error(answer.message);
+      // Of this run: another one may commit a wording in use at any moment.
+      expect(answer.rows.filter((row) => String(row.group_key).startsWith(RUN))).toEqual([]);
       expect(JSON.stringify(answer)).not.toContain('forged');
       // The decoys are there: the caller gets them (PostgreSQL finds a function of the temporary
       // schema only when the schema is named).
@@ -122,5 +123,18 @@ describe('the words of the platform’s mails, beside the client role', () => {
       expect(await refusal('client', 'platform', text), text).toBe(DENIED);
     }
     expect(await refusal('client', 'platform', ASK)).toBe('answered');
+    // All of these are refused at the schema already; so the rights on the tables from the catalog,
+    // which also count what PUBLIC holds.
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select t, p from unnest(array['text_versions', 'texts_in_use']) t,
+                unnest(array['select', 'insert', 'update', 'delete', 'truncate', 'references',
+                             'trigger']) p
+          where has_table_privilege('erp_client', 'platform.' || t, p)
+             or case when p in ('select', 'insert', 'update', 'references')
+                     then has_any_column_privilege('erp_client', 'platform.' || t, p) end`,
+      ),
+    );
+    expect(rows).toEqual([]);
   });
 });

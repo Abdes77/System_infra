@@ -989,7 +989,10 @@ export const textVersions = platformSchema.table(
   ],
 );
 
-/** Which wording of a group is in use; `versionId` null: the built-in words (migration 4350). */
+/**
+ * Which wording of a group is in use; `versionId` null: the built-in words (migration 4350).
+ * `updatedAt`: the time of the change that put it into use; a change that is taken back restores it.
+ */
 export const textsInUse = platformSchema.table(
   'texts_in_use',
   {

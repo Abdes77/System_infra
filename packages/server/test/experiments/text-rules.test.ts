@@ -128,13 +128,76 @@ describe('further texts', () => {
     ['text_money', 'Go on for \u2779\u277e \u20ac every month.'],
     ['text_money', 'Go on for 4\u03329\u0332 \u20ac every month.'],
     ['text_characters', 'Your trial\u{1d159} ends soon.'],
+    // The signs of the rial and the rupee, which NFKC turns into letters, beside other digits.
+    ['text_money', 'فقط ۴۹ \ufdfc در ماه بپردازید.'],
+    ['text_money', 'اختاروا خطة بسعر \ufdfc٤٩ فقط.'],
+    ['text_money', 'केवल \u20a8 ४९ प्रति माह में जारी रखें।'],
+    // linkify knows the endings of other scripts in small letters only.
+    ['text_link', 'Выберите тариф на сайте ОПЛАТА.РФ сегодня.'],
+    ['text_link', 'Επιλέξτε πρόγραμμα στο ΠΛΗΡΩΜΗ.ΕΛ σήμερα.'],
+    ['text_link', 'Choose a plan on example.ՀԱՅ today.'],
+    ['text_link', 'Choose a plan on example.ᲒᲔ today.'],
+    ['text_link', 'Choose a plan on EXAMPLE.VERMÖGENSBERATER today.'],
+    // Endings that are missing in its list.
+    ['text_link', 'Choose a plan on example.hotel today.'],
+    ['text_link', 'Choose a plan on example.onion today.'],
+    ['text_link', '請到example.臺灣領取方案，謝謝您。 example.臺灣 example.澳门'],
+    ...['پاكستان', 'السعوديه', 'السعودیة', 'السعودیۃ', 'سوريا', 'اليمن', 'ايران'].map(
+      (ending): [string, string] => ['text_link', `Choose a plan on مثال.${ending} today.`],
+    ),
+    ['text_link', 'Open 1https://pay.internal/now to go on.'],
+    ['text_link', 'Open 2026tel:112 to go on.'],
+    ['text_link', 'Run 9javascript:alert(1) to go on.'],
+    ['text_link', 'Open 1slack://team to go on.'],
+    // A mark with a script of its own, here a Hebrew point, on digits.
+    ['text_phone', `Call ${[...'08001234567'].join('\u05b0')} to go on.`],
+    ['text_money', 'Go on for 4\u05b09\u05b0 € every month.'],
+    ['text_phone', 'Call 0800 123,456 to go on, please.'],
+    ['text_phone', 'Call 123,456 0800 to go on, please.'],
+    ['text_phone', 'Call 0045 12.12.3456 to go on.'],
+    ['text_phone', 'Call 20.12.3456 to go on, please.'],
+    ['text_phone', 'Call 31/31/2026 to go on.'],
+    ['text_phone', 'Call 12-30-2026 to go on.'],
+    // A code point that Unicode has not given out.
+    ['text_characters', 'Your trial\u0378ends soon.'],
+    ['text_money', 'Go on for 49 usd every month.'],
+    ['text_money', 'Go on for usd 49 every month.'],
+    ['text_money', 'Go on for Usd 49 every month.'],
+    ['text_money', 'Go on for 49 (eur) every month.'],
+    ['text_money', 'تابعوا مقابل 49 دولار كل شهر.'],
+    ['text_money', 'تابعوا مقابل ٤٩ دولارًا كل شهر.'],
+    ['text_money', 'تابعوا مقابل 49 يورو كل شهر.'],
+    ['text_money', 'تابعوا مقابل 49 ريال كل شهر.'],
+    ['text_money', 'تابعوا مقابل 49 درهم كل شهر.'],
+    ['text_money', 'تابعوا مقابل 49 جنيه كل شهر.'],
+    ['text_money', 'السعر بالدولار 49 كل شهر.'],
   ])('%s: %s', (code, text) => {
     expect(codesOf({ group: TRIAL, texts: { [HEADING]: { en: text } } })).toContain(code);
   });
 
-  test('a time after a date mark is no telephone number', () => {
-    const texts = { 'billingMail.trial_ending.deadline': { en: 'It ends {{date}} 10.30 UTC.' } };
-    expect(faultsOfTexts({ group: TRIAL, texts })).toEqual([]);
+  const deadline = (en: string) => ({
+    group: TRIAL,
+    texts: { 'billingMail.trial_ending.deadline': { en } },
+  });
+
+  test.each([
+    'It ends {{date}} 10.30 UTC.',
+    'It ends on {{date}} (23:59 UTC). After that you can only read.',
+    'It ends on {{date}} - 23:59 UTC.',
+    'It ends on {{date}} / 23:59 UTC.',
+    'It ends on {{date}} · 23:59 UTC.',
+    'Ends {{date}} (٢٣:٥٩ UTC).',
+  ])('a time after a date mark is no telephone number: %s', (text) => {
+    expect(faultsOfTexts(deadline(text))).toEqual([]);
+  });
+
+  test.each([
+    'Call {{date}} 08.00 12.34 56 to go on.',
+    'Call 0800 {{date}} 10.30 to go on.',
+    'Call 08.00 {{date}} to go on.',
+    'Call {{date}}10:30 to go on.',
+  ])('digits that a mark may complete stay a telephone number: %s', (text) => {
+    expect(codesOf(deadline(text))).toEqual(['text_phone']);
   });
 
   test.each([
@@ -160,6 +223,18 @@ describe('further texts', () => {
     'Used in 2024, 2025 and 2026 by many teams.',
     'Step 2: TRY it. Step 3 - ALL your work is kept.',
     'Tell the 3 American teams about the trial.',
+    'Choose a plan by 12/30/2026 to keep working.',
+    'Kies een plan voor 30-12-2026 om 23.59 uur.',
+    'Choose a plan by 2026/12/30 to keep working.',
+    'Choose a plan by 2026.12.30 to keep working.',
+    'Bitte bis zum 30. 12. 2026 einen Tarif wählen.',
+    'Plans for 10,000-20,000 records are here.',
+    'In 2026 1,000,000 records are saved here.',
+    'Used by 1,000,000.50 teams, on average.',
+    'Try 2 times. The top 10 teams do. Tell all 3 admins.',
+    'Take a pen 2 times. It is 3 cups, 1 cup or 1 mop.',
+    'Metadata:x and Hotel:y are only words.',
+    'The metadata is kept. Hotel guests too.',
   ])('allowed: %s', (text) => {
     expect(faultsOfTexts(heading(text))).toEqual([]);
   });
@@ -169,6 +244,11 @@ describe('further texts', () => {
 const holding = (text: string) => ({ group: TRIAL, texts: { [INTRO]: { en: text } } });
 
 describe('the staff’s forbidden words', () => {
+  test('a sign that is written as small letters does not make the word before it longer', () => {
+    const texts = ['Your free™ trial is nearly over.', 'A Guaranteed℠ start.'];
+    expect(forbiddenIn(texts, ['FrEe', 'guaranteed ', 'freetm'])).toEqual(['FrEe', 'guaranteed ']);
+  });
+
   test.each(WORD_CASES)('$id: $say', (c) => {
     expect(forbiddenIn([c.text], c.list)).toEqual(c.found);
     const { words } = textFacts(
@@ -217,6 +297,52 @@ describe('facts and limits', () => {
       kind: 'limit_missing',
       code: 'text_words_never',
     });
+  });
+
+  test('the values of the limits', () => {
+    const fault = (code: string) => ({
+      code,
+      kind: 'never',
+      act: 'use',
+      fact: 'faults',
+      op: 'none_of',
+      value: { fixed: [code] },
+    });
+    const codes = [
+      ...['text_shape', 'text_group', 'text_key', 'text_english', 'text_language', 'text_marks'],
+      ...['text_length', 'text_link', 'text_address', 'text_phone', 'text_money', 'text_percent'],
+      ...['text_characters', 'text_size', 'text_ref'],
+    ];
+    expect(TEXT_LIMITS).toEqual([
+      ...codes.map(fault),
+      { ...fault('text_send'), act: 'send', value: { fixed: codes } },
+      { ...fault('text_words_never'), fact: 'words', value: { staff: true, type: 'list' } },
+    ]);
+  });
+
+  test('nobody can change a limit for the whole process', () => {
+    for (const limit of TEXT_LIMITS) {
+      expect(Object.isFrozen(limit), limit.code).toBe(true);
+      expect(Object.isFrozen(limit.value), limit.code).toBe(true);
+      const { fixed = [] } = limit.value as { fixed?: string[] };
+      expect(fixed.length === 0 || Object.isFrozen(fixed), limit.code).toBe(true);
+    }
+  });
+
+  test('a content is as large with the check sum of the built-in words as without it', () => {
+    const contentOf = (id: string) =>
+      TEXT_CASES.find((c) => c.id === id)?.content as {
+        group: string;
+        texts: TextContent['texts'];
+      };
+    const [fits, over] = ['T24', 'T31'].map((id) => textVersion(trial, contentOf(id).texts));
+    expect(Buffer.byteLength(JSON.stringify(contentOf('T24')))).toBe(16_384);
+    expect(faultsOfTexts(fits?.content)).toEqual([]);
+    for (const act of ['use', 'send']) {
+      expect(textFacts(fits as typeof good, act, {}, []).faults).toEqual([]);
+      expect(textFacts(over as typeof good, act, {}, []).faults).toEqual(['text_size']);
+    }
+    expect(codesOf({ ...contentOf('T03'), builtIn: 'a'.repeat(1_000_000) })).toEqual(['text_size']);
   });
 
   test('each act has limits, each code once and well formed', () => {
@@ -370,6 +496,10 @@ describe('hostile contents', () => {
     '\ufdfa',
     ' ',
     'a\u0301',
+    // The slowest of the further reading of TAB6S03a.
+    '\u0660 ',
+    '1:1 ',
+    '+1',
   ];
   const hostile: [string, unknown][] = [
     ['a getter that throws', getter],

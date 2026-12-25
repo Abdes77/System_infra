@@ -5,7 +5,7 @@ import { authDb, type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Json, TestVersion } from '@erp/experiments';
-import { TEXT_GROUPS, type TextContent, textVersion } from '@erp/server/experiments';
+import { faultsOfTexts, TEXT_GROUPS, type TextContent, textVersion } from '@erp/server/experiments';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { textsInUseOf } from '../../../db/src/platform-api.ts';
 import { TEXT_CASES } from '../../../server/test/experiments/text-cases/cases.ts';
@@ -136,8 +136,9 @@ describe('experiments.texts.groups', () => {
 });
 
 describe('experiments.texts.check', () => {
-  // Good: all six keys, two languages; faulty: no language, no English, links.
-  it.each(['T03', 'T10', 'T26', 'T37', 'T49'])('answers case %s', async (id) => {
+  // Good: all six keys, two languages, as large as a content may be; faulty: no language, no English,
+  // links.
+  it.each(['T03', 'T10', 'T24', 'T26', 'T37', 'T49'])('answers case %s', async (id) => {
     const found = TEXT_CASES.find((c) => c.id === id);
     if (!found) throw new Error(`no case ${id}`);
     const { group, texts } = found.content as { group: string; texts: TextContent['texts'] };
@@ -153,7 +154,12 @@ describe('experiments.texts.check', () => {
     });
     await inTx(async (tx) => {
       const { after } = await put(tx, group, version as Version);
-      expect(after).toEqual({ versionId: expect.any(String) });
+      expect(after).toMatchObject({ versionId: expect.any(String) });
+      // What is in use now may be tested against: it has no fault either.
+      const { groups } = await ok<Groups>('groups');
+      const inUse = groups.find(({ key }) => key === group)?.inUse as Version;
+      expect(inUse).toEqual(version);
+      expect(faultsOfTexts(inUse.content)).toEqual([]);
     });
   });
 
@@ -162,7 +168,7 @@ describe('experiments.texts.check', () => {
     expect(faults).toEqual([]);
     expect(version?.ref).toBe('builtin');
     await inTx(async (tx) => {
-      expect((await put(tx, FAILED, version as Version)).after).toEqual({ versionId: null });
+      expect((await put(tx, FAILED, version as Version)).after).toMatchObject({ versionId: null });
     });
   });
 
