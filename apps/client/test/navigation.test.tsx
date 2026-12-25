@@ -9,7 +9,7 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -173,6 +173,16 @@ async function mountApp(path: string) {
   };
   return { host, router, refreshes, shell, page, welcome, go };
 }
+
+// The first load of the app's modules also transforms their source, several seconds on a busy
+// machine: done once for the file, not in the time of whichever test comes first. Each test still
+// loads them afresh (`vi.resetModules`).
+beforeAll(async () => {
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'test');
+  await import('../src/router.tsx');
+  vi.unstubAllGlobals();
+}, 60_000);
 
 beforeEach(() => {
   vi.resetModules();

@@ -7726,6 +7726,64 @@ Open:
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
 
+## Keeper's repairs 10: two people in one browser, and the names in an import's errors (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 10"; the state:
+`autobuild/handoff/KEEPER10/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 11: two people in one browser, second part (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 11".
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Final build, track TS10S
+
+Track TS10S (part 33, the staff side of moving very large record types) lets staff see the moves,
+set the switching rule and ask for a move, its switch, its cancel or a retry, through the admin API.
+No tenant data is opened; the tenant's job of track TS10B answers the requests. What was built:
+`docs/ARCHITECTURE.md`, "Large record types: the staff side (track TS10S)"; operation:
+`docs/RUNBOOK.md`, "Large record types: prepare, confirm, cancel, retry (track TS10S)". No screen.
+
+**Added.** Seven procedures: `recordTypeMoves.list`, `recordTypeMoves.settings`,
+`recordTypeMoves.settingsSet`, `recordTypeMoves.prepare`, `recordTypeMoves.confirm`,
+`recordTypeMoves.cancel` and `recordTypeMoves.retry`; the permissions `recordTypeMoves.read` and
+`recordTypeMoves.manage`; migration `3310_record_type_moves_staff_permissions.sql`; their rows in the
+staff matrix.
+
+**KPI readings** (step TS10SS07, commit 0d80e6cbb, 25 December 2026, 4 CPUs; `main` is f4948a84c):
+
+| KPI | Reading | Target | main | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks, 3843 cases (275 s of 240 s) | 0 leaks, at least 40 cases | 0 of 3831 | met; missed on time, complete run passed |
+| K2 | 100 %, 23870 of 23870 (91.8 s of 100 s) | 100 % | 23830 of 23830 | met |
+| K3 | list p95 43.1 ms, grouped total 668.7 ms | at most 300 ms and 1000 ms | 50.6 and 821.5 ms | met |
+| K4 | 0 failed of 5116; 0 jobs lost or twice; p95 4418 ms | 0 failed of at least 5000 | 0 of 5112, p95 6779 ms | met |
+| K5 | signup 6.36 s, provisioning 1.32 s | 60 s and 5 s | 7.86 and 1.38 s | met |
+| K6 | navigation p95 66.2 ms, then 68.8 ms; shell 319.81 and 319.8 kB | 150 ms and 350 kB | 56 ms, 320.77 kB | met; higher than main's, taken as machine spread |
+| K7 | 100 %, 70 of 70 | 100 % | 69 of 69 | met |
+| KTS10S1 `recordTypeMoves.list` | 20.6 ms | at most 200 ms | none | met |
+
+`pnpm verify` exit 0 (96,925 tests passed, 63 skipped); `test:e2e` 196 passed; `test:a11y` 29 passed.
+
+**Not verified:**
+
+- No job answers a request until TS10B, so what follows a click (a cancel before a later confirm or
+  retry, quiet hours with the same start and end, a workspace that is not split) is read in TS10B's
+  code and briefs, not run.
+- The page (TUI20).
+- Finding `TS10S-05-1` (503 after a committed staff change): read, not run, not repaired here.
+- K3 to K7 were read on the branch 355 commits behind `origin/main`, not again on the merge. After the merges of
+  25 December `pnpm verify` (114,119 tests passed), K1 (0 leaks, 3,965 cases) and K2 (100 %, 23,904 cases) were run again.
+
+**Deferred.** The page (Q33.25), with its browser and accessibility tests, is built by track TUI20
+of part 59 (`autobuild/UI_DEFERRED.md`). The jobs that answer requests are track TS10B.
+
+**Deploy:** platform migration `3310_record_type_moves_staff_permissions.sql`; no variable, no
+start-up check.
+
 ## Final build, track TIP14
 
 A module can add a tab to the page of a record with one registration: the registry of record panels, the
