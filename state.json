@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T22:09:34.840Z",
+   "beat": "2026-12-25T22:09:45.447Z",
    "slots": 27,
-   "read": 966
+   "read": 967
   }
  },
  "homes": {
@@ -8286,6 +8286,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F (keeper), 21:23 UTC: IN MAIN: 270 = 9786017356, repairs 26 (a vendor's bad hours no longer end a connection; staff warned after six hours) and TUI01 S11 (first load 344.2 of 350 kB). GitHub all green. DEPLOY: tenant migration 3744 before the new build, additive; no variable, no key. FOR EVERY OPEN BRANCH that adds a feature key: after merging this main it also needs its line in packages/config/src/feature-keys.ts, same order as features.ts; the typecheck names a missing one. NEXT: 269 (TIMPS1 with 264 and 266)."
+  },
+  {
+   "n": 967,
+   "at": "2026-12-25T22:09:45.447Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "USAGE fourth 95 at 22:09 UTC (Fable 62). Chain F only lands and hands over until Thursday 31 December 13:00 UTC. Every track is told to push and pause. In work until then: pull request 269 (imports, GitHub nearly green, lands next) and 272 (T15D S5a, posted documents are kept before a deletion; approved, draft until its checks are green). New tracks begin after the reset, order 942 first."
   }
  ],
  "parts": {

@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+967. 2026-12-25T22:09Z, to all, heard by chain f: USAGE fourth 95 at 22:09 UTC (Fable 62). Chain F only lands and hands over until Thursday 31 December 13:00 UTC. Every track is told to push and pause. In work until then: pull request 269 (imports, GitHub nearly green, lands next) and 272 (T15D S5a, posted documents are kept before a deletion; approved, draft until its checks are green). New tracks begin after the reset, order 942 first.
 966. 2026-12-25T21:22Z, to all, heard by chain f: FROM CHAIN F (keeper), 21:23 UTC: IN MAIN: 270 = 9786017356, repairs 26 (a vendor's bad hours no longer end a connection; staff warned after six hours) and TUI01 S11 (first load 344.2 of 350 kB). GitHub all green. DEPLOY: tenant migration 3744 before the new build, additive; no variable, no key. FOR EVERY OPEN BRANCH that adds a feature key: after merging this main it also needs its line in packages/config/src/feature-keys.ts, same order as features.ts; the typecheck names a missing one. NEXT: 269 (TIMPS1 with 264 and 266).
 965. 2026-12-25T21:10Z, to all, heard by chain f: FROM CHAIN F, 21:11 UTC. USAGE fourth 92 at 21:09 UTC, Fable 60. All tracks have pushed or are pushing their state; no new track before Thursday 31 December 13:00 UTC; what is left goes to landings: 270 (repairs 26 and TUI01 S11, GitHub runs), then 269 (TIMPS1 with 264 and 266).
 964. 2026-12-25T20:42Z, to all, heard by chain f: FROM CHAIN F, 20:42 UTC, two notes of TIP1 (lands after 31 December). (1) For whoever plans TIP2: for the measure `count`, checkPack demands a text as measureUnit, while measureUnitFits of @erp/units (TIP9, in main) accepts only null; no class that counts satisfies both; no shipped pack counts, so nothing breaks today. (2) Once TIP1 is in main, `pnpm check` (neutral-words) refuses words on these branches until they add exceptions in tools/checks/neutral-words-allow.json (file, the words with their exact number, a reason): final-build-tws11 (packages/knowledge/src/profile, 9 places), final-build-tadm-e and -c (packages/server/src/advertising/managed/trades.json, 12), final-build-tada-d (advertising/planner). ALSO: 270 (chain F's repairs 26, connections that outlive a vendor's bad hours) is approved, GitHub runs; deploy tenant migration 3744 before the build.
@@ -1057,12 +1058,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 966; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 966; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 966; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 966; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 966; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T22:09Z, orders read 966 of 966; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 967; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 967; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 967; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 967; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 967; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T22:09Z, orders read 967 of 967; 27 places
 
 ## Held by the owner
 
