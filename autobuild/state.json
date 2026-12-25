@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T19:33:18Z",
   "runner": "01Mqro99A51zuFQhcd8safgw",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI01S07",
+    "phase": "build",
+    "attempt": 1,
+    "base": "6d80d726a43c4ab172a63c8f3a123af2da8ac2c6",
+    "issued": true,
+    "issued_at": "2026-12-25T06:27:19Z"
+  },
   "steps": {
     "TUI01S01": {
       "status": "done",
@@ -61,7 +68,7 @@
     },
     "TUI01S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI01S08": {
       "status": "todo",
@@ -93,5 +100,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "taken_over_at": "2026-12-24T22:40:44Z"
+  "taken_over_at": "2026-12-24T22:40:44Z",
+  "reason": "S07's brief gets the findings of S05b's and S06's reviews"
 }

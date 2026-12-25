@@ -1,10 +1,10 @@
-# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 05:10 UTC. This part is current
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 06:30 UTC. This part is current
 
 Chain C's account ends its week at about 06:00 UTC on 25 December and is back on Tuesday 29 December 21:00 UTC.
 Branch `claude/final-build-tui01-c`. Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
 Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `between-steps.md`. Below this part only "Traps" and the notes for part B still count.
 
-## Closed (each built, independently reviewed, gate passed): 6 of 10
+## Closed (each built, independently reviewed, gate passed): 7 of 10
 
 | Step | Built, review | |
 |---|---|---|
@@ -15,17 +15,16 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 | Settings repair | 6c6024bf3, b872e7a28 | reviewed; navigation.spec.ts green in a browser |
 | KINB9, the keeper's 66ed8d51b, test only | 70a6ced40 | take main's side at the merge |
 | S06 Today | 696920ae3, 912676fcf | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
+| S05b style build | b81266b9f, 6d80d726a | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
 
-## In work: S05b, the style build reads every package that draws
+## In work: S07, part A looked at
 
-- Built: b81266b9f, verify exit 0 (84,318 passed), build gate passed. **Its independent review began at 04:40 UTC and is NOT done** while `autobuild/reports/TUI01S05b.review.md` is missing.
-- The reviewer's unfinished changes are in `S05b-review.wip.patch` beside this file, if there are any (first line: base commit). Unchecked, not a review: hand them to the next reviewer.
-- Next command: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints the review; one reviewer (opus, high); then `node autobuild/ab.mjs gate --wait 540` until it answers.
+- Issued to its builder at 06:30 UTC on 25 December. No `autobuild/reports/TUI01S07.md` = not finished: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next` prints it again; one agent; then `node autobuild/ab.mjs gate --wait 540` until it answers.
 - `next` deletes a report that is in the tree when it issues a step afresh. A report needs a line that reads exactly `Verify: exit 0`; a reviewer who changed nothing begins with `No changes needed.`
 
 ## Then
 
-1. S07 (pictures beside the mock-ups). Give it: the value box of a block event's parameters is 18 px wide (`w-full` wins over `w-32`, `w-40`); point 28 a and c of `between-steps.md`.
+1. S07 and its review.
 2. Make `.tmp/tui01-baseline.json` again (point 14): lost with the first machine, S08 compares with it.
 3. Merge main before S08, with an INDEPENDENT review of the merge (permissions, sign-in, dropped lines of main: order 250).
 4. S08 (acceptance), S09 (documents), closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request.
@@ -49,6 +48,7 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 - Opening Today goes over `db.concurrent` (4) about three times; with limits enforced its reads would wait up to 2 s.
 - Known red, not ours: server-admin plans/billing-policies.test.ts:219, on an answer, when another file adds a plan between two reads (orders 343, 360).
 - A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
+- Not ours, for TUI05 (the builder): in the parameters of a block's event the value box is 18 px wide, because `w-full` wins over `w-32` and `w-40`; so before S05b too.
 - Not verified: a real iPhone's safe area; real Stripe prices; `test:perf` since S05.
 
 ---

@@ -68,3 +68,9 @@ The test prints one line, `KINB9 p95 ...`, and only after its replies; in the th
 
 - First full run: **exit 1**, one test: server-admin `plans/billing-policies.test.ts:219`, on **an answer**: a plan (`prv...`) made by another file appeared between two reads of the list of all plans (as in run 2 of S05; orders 343 and 360). Alone 3 of 3 green. S06 touches nothing it runs.
 - Second full run, same tree: **exit 0** in 2,221.5 s; 2,149 files, 84,304 tests passed. The builder's own full run of S06 was green too.
+
+## The review of S05b (second machine, 25 December)
+
+- First full run: **exit 1**, one test, server-admin `plans/billing-policies.test.ts:219`, on **an answer**, as in the review of S06. Alone 3 of 3 green.
+- Second full run, same tree: **exit 0** in 2,600.4 s; 84,318 passed. The builder's own full run was green.
+- That test has now made three of this track's full runs red (S05 run 2, S06, S05b), about 40 minutes each time.
