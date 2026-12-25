@@ -124,3 +124,11 @@ Deploy lines so far:
 - T12H paused at 7 of 29 (its handoff/T12H/README.md). T15I: S06 reviewed 757f402829, S07 8ee8fa4688 in review, merges 6 and 7 before S09.
 - TPO1: a full verify for every step stands (CLAUDE.md, order 159); small steps are joined instead.
 - Acceptance: `test:e2e` no longer fits its 2,400 s on one 4-CPU container (tools/accept/suites.json); GitHub passes it in three parts. Owed by the keeper: let the acceptance run take it in the same three parts, every test counted, no limit raised.
+
+## 25 December, 20:58 UTC (weekly limit; goes on 31 December 13:00 UTC)
+
+- **270 now carries repairs 26 AND TUI01's S11** (head f5fff083c0; first run red only in import-reasons.test.ts, repaired). GitHub green: mark ready, merge, lane leave, order with the deploy line (tenant migration 3744) and the word that every new feature key also needs a line in packages/config/src/feature-keys.ts.
+- **TWS9-F1 step 2 built, NOT accepted**: claude/chain-f-tws9f1 at c656eec550, state in autobuild/specs/TWS9F1/STATE.md. Owed: K1 --gate, K2, the full payments, jobs, server-admin and isolation suites, "red before", the KWS20 histories, the join onto T15D's S5a, then ONE Fable money review of both steps (it writes autobuild/reports/TWS9F1S01.review.md). Deploy: platform 4534 first; STRIPE_CONNECT_SECRET_KEY also in the project admin. T12H uses number 4534 in the TENANT folder: another folder, no clash.
+- 271 (TS9C, 16 of 16): merges the main of that hour, one reading of the join, one push; join the lane first. 269 (TIMPS1): b24c3e96e5 conflicts with main, GitHub has not run on it.
+- TIMPVA: join at ee54e8d8a (reader until 20:58), pushed about 21:00 as reviewed or as WIP.
+- Parked with a hand-over: TIP1 ef7c485d10 (15 of 16), TINB4 e0054447f (18 closed), TUP5 (12 of 15), T12H, T15I, T15D 403974bbf.
