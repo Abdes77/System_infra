@@ -43,3 +43,5 @@ before the read; a read adds 160 to 260 MB), else 500,000 cells and 100,000 rows
 - S11 passed on its second attempt; the first was refused for tidying two doubled lines (`T('intake')`, `T('site')`) in the protected `.dependency-cruiser.cjs`. The review of S11: 50 trials, no code changed; left one test for S12 (`nextSource`).
 - Verify on merge 7676213a1 (main 8bd90d915): exit 0 in 3,209 s, 113,418 passed, 63 skipped.
 - Merge ccb6f115d (main 3709b473e): red on `intake_writes.version` (MERGE_226.md); K1 0 leaks in 4,128 cases, 238 s.
+- S11b: `written_version`; links follow a restore; its review found and repaired a race (the history was read before the commit, a restore in between could make a person's change pass for the import's). K1 256 s, 0 leaks in 4,128 cases.
+- For TIMPS2 (from S11b): never pass `written_version` as `expectedVersion`; a link equal to the record's version means untouched; settle older runs of a project before a newer load.

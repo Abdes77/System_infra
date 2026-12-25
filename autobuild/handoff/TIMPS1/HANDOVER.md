@@ -1,4 +1,4 @@
-# TIMPS1 · Hand-over (25 December 2026, 06:52 UTC)
+# TIMPS1 · Hand-over (25 December 2026, 08:26 UTC)
 
 **THE WAKE RULE (chain session, 25 December 2026, 05:19 UTC), for the session that built this track, at its first wake after any stop of more than two hours, before any work:**
 (1) `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed the track, or this branch or a copy of it (a name ending -b, -e or -f) holds commits that are not
@@ -10,17 +10,17 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Where it stands
 
-- 20 of 21 steps built, reviewed, closed and pushed: all but **S12**. The independent review of the whole track (S11) and its own review both say approve. Last whole verify: exit 0 in 3,164 s, 97,621 tests (S11, no code changed since), K1 0 leaks in 4,006
+- 21 of 22 steps built, reviewed, closed and pushed: all but **S12**. The independent review of the whole track (S11) and its own review both say approve. Last whole verify: exit 0 in 3,164 s, 97,621 tests (S11, no code changed since), K1 0 leaks in 4,006
   cases, K2 100 %. That tree holds main up to b069e2035.
 - After S11 main 8bd90d915 was merged (TIMPL1, T15K, repairs 4 and 5 of the keeper). Typecheck, lint and check pass on it. **Its whole verify is green: exit 0 in 3,209 s, 113,418 tests (`VERIFY_MERGE.md`).**
-- Then main 3709b473e was merged (ccb6f115d). **THIS TREE IS RED: 5 restore tests fail, a real fault between main's new restore step and our ledger's column `version`. Cause, true results and the proposed repair: `MERGE_226.md`.** Typecheck, lint, check and
+- Then main 3709b473e was merged (ccb6f115d). It was red (`MERGE_226.md`); **S11b repaired it, reviewed and closed (79ad11b9d)**: the restore tests are green. Typecheck, lint, check and
   K1 (0 leaks in 4,128 cases) pass; the whole verify was not run on it.
-- **S11b is under way** (the repair of that red; brief `autobuild/steps/TIMPS1S11b.md`; this session, since 06:52 UTC). A state that is not green is in `wip.patch` beside this file. The account may be cut off from 09:00 UTC on 25 December.
+- Then main b0f3c081f was merged. K1 before it: 0 leaks in 4,128 cases. **The whole verify on that merge started 08:27 UTC and writes its own result to `VERIFY_MERGE.md` (it must name this merge's commit; else it did not finish).** The run is paused (`ab.mjs resume`). The account may be cut off from 09:00 UTC on 25 December.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
 
-1. **S11b with its independent review**, then `pnpm kpi:k1 --gate` and one whole `pnpm verify` (the step itself runs none). Then merge main if it has moved.
+1. If `VERIFY_MERGE.md` does not name the last merge: one whole `pnpm verify`. Merge main if it has moved.
 2. S12 (Opus or Sonnet, brief `autobuild/steps/TIMPS1S12.md`: documents, KPIs, three small tests), its review.
 3. Closing: `ab.mjs finish`; `git mv` only this track's run files to `autobuild/archive/TIMPS1/` (CORRECTIONS.md too, reports under `reports/`; leave other tracks' files); merge main;
    whole `pnpm verify`, `pnpm test:e2e`; deleted-files reading empty; the "ready" message with `Deploy:` and the screens owed.
@@ -42,7 +42,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 
 ## Not verified
 
-- The whole verify on the tree with main 3709b473e.
+- See `VERIFY_MERGE.md`: S11b and the merges of main 3709b473e and b0f3c081f under a whole verify.
 - `pnpm test:e2e` was not run on this branch. A worker with one core was not measured. No step was tried on a hosted system.
 
 ## Traps

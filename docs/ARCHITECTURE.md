@@ -8138,10 +8138,11 @@ with `x-robots-tag: noindex, nofollow` and `cache-control: private, no-store`, (
 (4) body limit 2 MB, (5) settings refusal (a production `PORTAL_DOMAIN` that `portalDomainProblem()`
 refuses answers on every route, `/api/health` too), (6) build check, (7) the open routes (health),
 (8) `portalHostStage`, (9) `portalStateStage` (the gate), (10) usage (one `usage_add` per request the
-gate let through), (11) the host routes: `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the
+gate let through), then the tenant's request bucket and the 402 of a shut tenant ("Portal fair use
+(track T20C)"), (11) the host routes: `GET /api/portal/bootstrap`, `GET /api/portal/logo`, the
 sign-in start, verify and sign-out routes, (12) `/api/rpc/*` through `portalRpcStage`, (13) anything
-else 404. The gate runs before the host routes and before usage (DECISIONS, T20AS04): a refused
-request records no usage. Every stage is mounted on `*`.
+else 404. The gate runs before the host routes and before usage (DECISIONS, T20AS04): a request
+the gate refuses records no usage. Every stage is mounted on `*`.
 
 **Shared helpers.** `packages/server/src/middleware/common.ts` holds what both APIs use:
 `requestIdStage(make)`, `securityHeadersStage(extra)`, `originStage()`, `bodyLimitStage(maxSizeOf)`
@@ -8163,8 +8164,8 @@ Custom portal domains, a tenant's own hostname for its portal, are described in 
 
 **The gate** (`portalStateStage`, `portal/state.ts`). Unknown host, tenant not `active`, no feature
 `portal`, no `portal_settings` row or not enabled: `404 NOT_FOUND` on every route, sign-in included.
-Billing stage `shut`: `402 TENANT_LOCKED` on every route except `GET /api/portal/bootstrap`, which
-answers and reports `locked` (the design's `tenant_runtime.locked` is this stage here). The settings
+Billing stage `shut` (`portalShutStage`, after usage and the charge): `402 TENANT_LOCKED` on every
+route except `GET /api/portal/bootstrap`, which answers and reports `locked` (the design's `tenant_runtime.locked` is this stage here). The settings
 row is cached 30 s per app; `dropPortalSettings(tenantId)` empties it in every app of the process
 after a write. The stage `restricted` is applied per procedure (`effect: 'change'` answers
 `TENANT_READ_ONLY`).
@@ -8186,7 +8187,9 @@ one `commitChange`, compares in constant time, and on a match marks the code use
 transaction for every well-formed request and look the address or the challenge up inside it, in the
 `authorize` of their `commitChange` (rolled back when there is nobody): so a write the tenant's database
 refuses (§4.1, `TENANT_MOVING`) or the cap on database work refuses gives the same answer after the same
-floor for a known and an unknown address. A session is a `portal_sessions` row whose `token_hash`
+floor for a known and an unknown address; the cap's is that of an unknown address or an invented
+challenge, never `TENANT_BUSY` (T20CS03). Both limits count the codes issued by their events as well as
+by their rows, and the challenge id is made before the transaction. A session is a `portal_sessions` row whose `token_hash`
 is the SHA-256 of a 43-character token held only by the cookie `erp_portal` (host-only, `HttpOnly`,
 `SameSite=Lax`, `Path=/`, `Secure` except plain `http` on localhost, `Max-Age` only for "stay signed
 in" where the tenant offers it). A request reads the session in one query and never writes (no sliding
@@ -8220,7 +8223,7 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
 **What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
-T20C: records and actions for portal users; T20D: public links (`session-or-link`);
+T20C: see "Portal fair use (track T20C)" below; T20D: public links (`session-or-link`);
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
 
 ## Custom portal domains (track T20E)
@@ -8377,7 +8380,8 @@ and the session, that both still hold and the roles and linked record are unchan
 (permissions.md §2.14). **Same person rule:** a new address, or any change of the linked record, needs the
 caller to cover every role the user keeps, and drops stored ids that are no live portal role, because somebody
 else holds it or it opens other records. **Lock order:** the lock of role assignments (when roles are judged),
-then the portal user's row; the rights are read in the write, and it runs again if a version was published
+then, for an invitation, the lock of the tenant's portal users ("Portal fair use (track T20C)"), then the
+portal user's row; the rights are read in the write, and it runs again if a version was published
 meanwhile. Members get the other answer: `members.invite` and `members.setRoles` refuse a portal role
 (`portal_role`), and an open invitation that names one is cancelled when it is accepted.
 
@@ -8399,6 +8403,57 @@ procedure the valid call, A's session on B's host, and B's ids in place of A's) 
 (`packages/config/test/portal-{audience,resolve}.test.ts`, `config/test/server/portal-access.test.ts`,
 `server/test/portal/{access,records,writes,files}.test.ts`, `server/test/procedures/portal-users-roles.test.ts`).
 The known and accepted risks are in `docs/THREAT_MODEL.md`, "Portal roles and data (track T20B)".
+
+## Portal fair use (track T20C)
+
+Requests on portal hosts count against the tenant's fair-use limits (`docs/design/part-20.md` 2.18;
+"Tenant limits (track T06C)" below describes the limiter). No migration, no online step, no new
+variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
+
+- **What is charged.** Every answer about a tenant whose portal is on draws once on the tenant's
+  bucket (`rate.tenant`), the 402 of a shut tenant and a `429 TENANT_BUSY` or `503 TENANT_MOVING` (a move
+  or restore, `docs/design/part-30.md` 2.4) of the gate's settings read included. Not charged:
+  `/api/health`; the gate's 404s (unknown host, inactive tenant, feature off, no settings row, portal
+  switched off); answers given before the portal host is resolved (403 of a foreign origin, 413, 409 of
+  an old build, 503 of unfit settings); a 500 or `503 SERVICE_UNAVAILABLE` of a settings read that
+  failed for another reason than those two refusals.
+- **Tenant only.** `/api/portal/bootstrap`, `/api/portal/logo` and unknown paths (the change feed's
+  `/api/rpc/changes/since` among them) charge the tenant only, also for a signed-in visitor: no session
+  is read there, and reading one only to charge it would cost a database read on routes that need none.
+  So do the sign-in routes (start, verify, sign-out): the tenant is charged before any body or session
+  is read, so a 429 there tells nothing about an address. Codes are throttled per person by T20A.
+- **Order of the stages** (`portal/app.ts`): the common stages, the open routes, the portal host, the
+  state gate (404s only), usage (`portal/usage.ts`, which also counts the change feed's path), what the
+  database cap counted, `portalRateStage` (tenant bucket, `RateLimit-*` headers on the answer),
+  `portalShutStage` (402), the host routes, `/api/rpc/*`, the final 404. A 402 is therefore counted in
+  usage (`api_calls`) as on the member API. The gate itself charges only when the database cap or the
+  tenant's database (a move or restore) refuses its settings read.
+- **The visitor's bucket.** `portalRateSubject` names it `u:<portal user id>` or `l:<link id>` (kind
+  `portal`; links come with T20D), so a user and a link never share one, nor do two tenants.
+  `portal/rpc.ts` charges it (`rate.portal`) right after the session read and before the access of the
+  request is loaded; only a portal procedure call with a valid session charges a subject, each procedure
+  of track T20B (configuration, records, files) included.
+- **Store.** `PortalAppDeps.rateStore` gives an app its own buckets; the default is the process's.
+- **Headers and answers.** Both modes set `RateLimit-Limit`, `RateLimit-Remaining` and
+  `RateLimit-Reset` of the bucket with the least left. `enforce` answers `429 RATE_LIMITED` with
+  `Retry-After`; `observe` refuses nothing and counts `over.rate.tenant` and `over.rate.portal`.
+- **Per process.** The portal is a process of its own and limits count per process: a tenant has a
+  second `rate.tenant` bucket and a second `db.concurrent` cap there, and `limits.status`, a member
+  procedure, shows neither. The portal has no front door (`limits/front-door.ts`) and no limit per
+  client address: a stranger's refused requests still draw on the tenant's bucket.
+- **Ceilings** (`packages/config/src/fair-use.ts`): `portal.users` (default 1,000: portal users of the
+  tenant, whatever their status) and `portal.links` (default 1,000: public links neither expired nor
+  revoked). `portalUsers.invite` judges the portal roles it is given first (the lock of role
+  assignments), then takes the tenant's advisory lock of portal users, counts the rows and judges them
+  with `ceilingRefusal` (`limits/quota.ts`): at the ceiling `enforce` answers `402 QUOTA_EXCEEDED`
+  `{ key: 'portal.users', used, limit }` and nothing is written or sent; `observe` counts
+  `over.portal.users` and lets the invitation through. `portal.links` is only a key here; T20D's
+  `portalLinks.create` is to call the same function. `limits.status` lists both; `portal.links` has
+  `used: null` until T20D.
+- **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (not in
+  the acceptance run yet; part of `pnpm verify`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
+  `test/portal/signin.test.ts`; KL3's portal part is `portal.me` in `tools/kpi/limits.mjs`
+  (`pnpm kpi:limits --only KL3`), with and without the limiter.
 
 ## CRM depth: quotes and interactions (track T10D)
 
@@ -8779,22 +8834,21 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   `over.<key>` over the last `days` (1 to 30) UTC days, with the newest day, most first, at most
   500 rows. `usage.daily` shows the same `over.*` metrics for one tenant.
 - **The `over.*` metrics.** Rows of `platform.usage_daily`: `over.<key>` for each limit key that
-  would have acted, and `over.import.inline` for an `importCsv` file above 200 rows. Nothing charges
-  the `key` and `portal` buckets yet: `chargeRate` takes those subjects for the parts that add API
-  keys and portals (design 10.1), so `over.rate.key` and `over.rate.portal` do not occur today.
+  would have acted, and `over.import.inline` for an `importCsv` file above 200 rows. Calls
+  by API key charge the `key` bucket (`over.rate.key`, `api-keys/stage.ts`, track T09A) and portal
+  visitors the `portal` bucket (`over.rate.portal`, "Portal fair use (track T20C)").
 - **The portal API** (track T20A, `createPortalApp`). Its transactions take the places of their
   tenant like the member API's. The state gate (`portal/state.ts`) sets the tenant's own cap
   (`setTenantWorkLimit` with `tenantWorkSettingsOf(runtime.limits)`) before the request's first
   transaction. As in the member API, `runtime.limits` are those after the billing state is applied
   (`portalRuntimeReader`, track T06B: a trial's offer limits hold), and the cap is set before the
-  billing refusals (an inactive or closed tenant, a feature off, the stage `shut` in the gate, the
+  billing refusals (an inactive or closed tenant, a feature off, the stage `shut` after the gate, the
   stage of a procedure in `portal/rpc.ts`). A refusal of the cap answers `429 TENANT_BUSY` with `Retry-After`, never a 500 and
-  never reported, outside a handler (`onError`) and inside one (the interceptor of
-  `portal/rpc.ts`, with `retryAfterOfBusy` of `middleware/errors.ts`). What the cap counted in
+  never reported, outside a handler (`onError`) and inside one (the interceptor
+  `procedureErrors` of `portal/rpc.ts`, with `retryAfterOf` of `middleware/errors.ts`). What the cap counted in
   observe is added to the request's usage as `over.db.concurrent` (`overOfTenantWork`,
-  `limits/tenant-work.ts`, shared with `middleware/rpc.ts`). The portal has no request bucket and
-  no front door yet: `rate.tenant` and `rate.portal` on the portal come with track T20C (design
-  part 20, 2.18).
+  `limits/tenant-work.ts`, shared with `middleware/rpc.ts`). The portal's request buckets:
+  "Portal fair use (track T20C)" above; it has no front door.
 
 ## Rollouts in waves and change sets (track T11E)
 
