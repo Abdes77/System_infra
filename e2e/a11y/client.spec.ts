@@ -120,6 +120,18 @@ const SAMPLE_PANELS = `
 })();
 `;
 
+// The company the next test makes, removed after it, also when it fails or runs out of time: other
+// files of the suite expect the ten seeded companies of acme. Playwright reports a failure here
+// beside the one of the test.
+let panelsCompany: { typeId: string | undefined; id: string; expectedVersion: number } | undefined;
+test.afterEach(async ({ page }) => {
+  if (!panelsCompany) return;
+  const company = panelsCompany;
+  panelsCompany = undefined;
+  const removed = await call(page, ACME, 'records.remove', company);
+  expect(removed.status, JSON.stringify(removed.data)).toBe(200);
+});
+
 test('panels of modules on a record page', async ({ page }) => {
   await signIn(page, 'admin@acme.test', ACME);
   const config = await configOf(page);
@@ -132,6 +144,11 @@ test('panels of modules on a record page', async ({ page }) => {
     values: { [nameField]: unique('Panels') },
   });
   expect(made.status, JSON.stringify(made.data)).toBe(200);
+  panelsCompany = {
+    typeId: companyType?.id,
+    id: made.data.id,
+    expectedVersion: made.data.version,
+  };
   await page.route('**/packages/blocks/src/panels.ts*', async (route) => {
     const url = new URL(route.request().url());
     url.hostname = '127.0.0.1'; // *.localhost does not resolve in Node

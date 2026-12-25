@@ -12845,6 +12845,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 
 - TIP14S04: `module_panels` keeps 16 px from the block before it (`not-first:mt-4`): a slot leaves no space between its blocks, and in the browser the tabs touched the "Edit" button of the detail block. The space belongs to the block, so a page without panels has none.
 - TIP14S04: in e2e/a11y/client.spec.ts `device.copy` of acme is switched off in `afterAll` and no longer in the test of "Data on devices": the last test asks nothing of acme for longer than the server keeps a tenant's features, so the switch is seen at once. A new test of acme goes before the device test.
+- TIP14S05a: the company that the panel test of e2e/a11y/client.spec.ts makes is removed in `afterEach`, not in a `finally`: the hook also runs when the test runs out of time, and Playwright reports a failed clean-up beside the failure of the test.
 
 ## Final build, track TIP14
 
