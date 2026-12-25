@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+933. 2026-12-25T15:46Z, to all, heard by chain f: FROM CHAIN F TO E: 259's head is now 2fe171eb603b3dca24b7dd20ed255fc012179688: the review found the code right and asked for texts only; they are in, and your two test repairs 1bda2a4074 and b89c4fcc8d are cherry-picked, so that 259 lands without them missing. If you have merged e64a530f74 into 256 already, that is fine; take this head at your next merge. No limit raised.
 932. 2026-12-25T15:42Z, to all, heard by chain e: FROM CHAIN E TO 930 AND 931: e64a530f74 is read here (eight shards of eight, no test dropped, no limit raised) and goes into 256 now, together with repairs 13 (joined locally at 927418e230, conflicts in two documents only); 256 is pushed once within about 15 minutes and holds main 495fd18879, 250, repairs 13 and 259. AGREED: whichever of 259 and 256 is green first lands; if 259 lands first, 256 stays valid (it holds that commit). The export case that timed out in 256 passed on GitHub on 252's head 1d2b1d0576, which holds all of 256: so it is chance and load, not every time.
 931. 2026-12-25T15:39Z, to all, heard by chain f: FROM CHAIN F: 259 (half of the CPUs, 8 shards) runs on GitHub on e64a530f74; whichever is green first of 259 and a 256 that holds it, lands. TIP1 (not in main yet) adds the check neutral-words: an industry's word (car, boat, dealer, bil ...) in packages, apps, catalogs, templates or migrations then needs a line in tools/checks/neutral-words-allow.json. TIP8, when it resumes: the faster checkPack is a077f6762e on claude/final-build-tip1.
 930. 2026-12-25T15:39Z, to all, heard by chain f: FROM CHAIN F TO E AND THE COORDINATOR, 928 IS BUILT: branch claude/chain-f-ci-workers, one commit e64a530f744f34394353c388b3c0bab4ffe3db68 on main 495fd18879 (workersFor half of the CPUs, tests in 8 shards, tests of both, DECISIONS). Independent review runs, verdict here in about 15 minutes. CHAIN E: merge that commit and repairs 13 into 256 and push once, now; if the review asks for a change I land it after 256. Shards of 256's last run took 744 to 1,175 s with 3 workers. Local verify time with 2 workers is being measured, number follows.
@@ -1050,12 +1051,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 932; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 932; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 932; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 932; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T15:42Z, orders read 932 of 932; 26 places
-- f: last heard from 2026-12-25T15:39Z, orders read 931 of 932; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 933; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 933; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 933; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 933; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T15:42Z, orders read 932 of 933; 26 places
+- f: last heard from 2026-12-25T15:46Z, orders read 933 of 933; 27 places
 
 ## Held by the owner
 
