@@ -179,6 +179,8 @@ between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
 
 ## Where chain E is on 24 December 2026, after the reset
 
+**Added 25 December 2026, 00:30 UTC (the lines below it are of 23:15 UTC and older where they differ).** The bundle is pull request 128 on this branch: TADB (132), TADG (124), TADW (139), TLFR (135) and these records, joined by `--no-ff` merges; green on GitHub at 852f05343 on `main` b069e2035, then `main` 3ba862cac (pull request 216) merged in. Pull request 220 is TS6C (ready by its session; waits for the keeper's table of the acceptance budget, order 463, as 138 does). T06D's pull request 212 is out of the lane while it repairs three billing faults. Owed after the bundle is in `main`: the follow-ups of TADG and TADB (the currency repair first; TADB's two slow file tests as a commit of their own), then TADG2 and TADB2; TADR and TADQ are claimed and started; TADO and TLFK are told. A fourth account, chain F, builds since 24 December 23:12 UTC and takes the rest of chain A's and chain B's tracks (order 464); it waits for TAB2 (head 15774e4fd), TAB3, TINB4, TPO9 and TS6D. The night's decisions are in `docs/DECISIONS.md` (four lines of 25 December) and the working notes in `autobuild/specs/part-41/NOTES.md`.
+
 Written at 23:15 UTC. The second account's week ran out at about 04:25 UTC on 23 December; chain
 E was silent for 41 hours and came back at the reset (24 December, 21:00 UTC). `main` is
 b069e2035 (pull requests 184 with TADH, 210 and 213 landed this evening).
