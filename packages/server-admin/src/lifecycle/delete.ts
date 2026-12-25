@@ -355,19 +355,38 @@ export async function deleteTenant(
  * True while the tenant has an open restore run (part 38): one whose state is not `done`, `failed`
  * or `cancelled`. `tenants.delete` refuses such a tenant (`CONFLICT` `restore_open`), the deletion
  * runner fails with it, and the pruning of local test tenants (`tools/db/prune-test-tenants.mjs`)
- * keeps it.
+ * keeps it. `only.real` leaves out a dry run, which changes nothing: an export waits for the others.
  */
 export async function hasOpenRestoreRun(
   tenantId: string,
   runner: SqlRunner = authDb('admin'),
+  only: { real?: true } = {},
 ): Promise<boolean> {
   const [open] = await runner.query(
     `select 1 as one from platform.tenant_restore_runs
       where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')
+        and not (dry_run and $2::boolean)
       limit 1`,
-    [tenantId],
+    [tenantId, only.real === true],
   );
   return open !== undefined;
+}
+
+/**
+ * `hasOpenRestoreRun` after a run that is being started at this moment is written: asked under the
+ * tenant's lock, which `requestRun` holds while it looks at the tenant's operations and writes its
+ * row (docs/DECISIONS.md F12-19). `then` runs under the same lock, only when no run is open.
+ */
+export async function withoutRestoreRun<T>(
+  tenantId: string,
+  only: { real?: true },
+  then: (tx: SqlRunner) => Promise<T>,
+): Promise<{ open: true } | { open: false; value: T }> {
+  return authDb('admin').transaction(async (tx) => {
+    await lockTenant(tx, tenantId);
+    if (await hasOpenRestoreRun(tenantId, tx, only)) return { open: true };
+    return { open: false, value: await then(tx) };
+  });
 }
 
 // ---------- the runner ----------
@@ -920,6 +939,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           // Before Stripe is asked: without a store the audit log cannot be kept.
           if (!opsStore()) return { failed: 'no_store' };
+          if ((await withoutRestoreRun(tenantId, {}, async () => null)).open) {
+            return { failed: 'restore_open' };
+          }
           if (await exportRunning(tenantId)) {
             return waitUntil(new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS));
           }

@@ -6,21 +6,28 @@
 // - `accessLists(plan)`: the report's `access` lists (user ids; invitation ids), which the dry
 //   run's counting writes without changing anything;
 // - `noOwnerAfter(ctx)`: the guard `no_owner_after` of the check phase;
-// - `authPhase`: the phase between `swapping` and `finishing` of a real run. It saves its plan in
-//   `phase_cursor` before applying it, so a stop after the commit applies the same plan again,
-//   which changes nothing; a failure leaves the run in `auth` (the engine never ends a run
-//   `failed` after its swap) and the next call resumes it.
+// - `keepAccessPoint(ctx)`: the snapshot's sign-in rows, kept in the run before its swap;
+// - `checkAccessBeforeSwap`: the last look before the swap (docs/DECISIONS.md F12-1, F12-2);
+// - `authPhase`: the phase between `swapping` and `finishing` of a real run. A failure leaves the
+//   run in `auth` (the engine never ends a run `failed` after its swap) and the next call resumes
+//   it; nothing it needs can be gone by then.
 import { authDb, getTenantDb, type Json, type JsonObject } from '@erp/db';
 import {
   type AccessMember,
   type AccessRoleChange,
+  applyAccessPoint,
   applyTenantAccess,
-  planTenantAccess,
+  givenBack,
+  planFromPoint,
+  readAccessPoint,
   roleRank,
   type TenantAccessPlan,
+  type TenantAccessPoint,
 } from '../auth/tenant-restore.ts';
 import type { PhaseContext, RestorePhase } from './engine.ts';
+import { RestoreRefusal } from './errors.ts';
 import { restoreExcludedUsersProviders } from './replay.ts';
+import { confirmedAccess, unconfirmed } from './review.ts';
 
 /** The lists of the report's `access` part this file fills, in report order. */
 export const ACCESS_LISTS = [
@@ -34,6 +41,13 @@ export const ACCESS_LISTS = [
   'invitationsRemoved',
   'sessionsEnded',
 ] as const;
+
+/** The lists that say how things are, not what was done. */
+const STATE_LISTS: ReadonlySet<string> = new Set([
+  'membersNotRestored',
+  'membersGone',
+  'rolesKeptLive',
+]);
 
 type AccessLists = Record<Exclude<(typeof ACCESS_LISTS)[number], 'membersGone'>, string[]> & {
   /** Left out when the plan does not know it (`TenantAccessPlan.gone`). */
@@ -59,22 +73,104 @@ async function excludedUsers(ctx: PhaseContext): Promise<Set<string>> {
   return out;
 }
 
+/** Where `RestoreRun.sourceRef` keeps what the auth phase needs of the snapshot. */
+const POINT = 'accessPoint';
+
+const pointJson = (point: TenantAccessPoint, excluded: Iterable<string>): JsonObject => ({
+  members: point.members.map((m) => ({ ...m })),
+  invitations: point.invitations,
+  excluded: sorted(excluded),
+});
+
+interface SavedPoint {
+  point: TenantAccessPoint;
+  /** The excluded users as they were when the point was kept. */
+  excluded: ReadonlySet<string>;
+}
+
+/** The sign-in rows of the snapshot kept in the run, or null when there are none. */
+function savedPoint(ctx: PhaseContext): SavedPoint | null {
+  const value = ctx.run.sourceRef[POINT];
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const members = (Array.isArray(value.members) ? value.members : []).map((m) => asObject(m));
+  return {
+    point: {
+      members: members.map((m) => ({
+        id: String(m.id),
+        userId: String(m.userId),
+        role: String(m.role),
+        createdAt: String(m.createdAt),
+      })),
+      invitations: strings(value.invitations),
+    },
+    excluded: new Set(strings(value.excluded)),
+  };
+}
+
+/**
+ * Keeps the snapshot's sign-in rows in the run (with its next save), unless they are there. The
+ * phases up to the swap call it, so the auth phase works without the snapshot: after the swap the
+ * copy may be gone (Neon ends it after 24 hours), and the run must still take the access away.
+ */
+export async function keepAccessPoint(ctx: PhaseContext): Promise<SavedPoint> {
+  const kept = savedPoint(ctx);
+  if (kept !== null) return kept;
+  const point = await readAccessPoint(await ctx.snapshotPlatform(), ctx.run.tenantId);
+  const excluded = await excludedUsers(ctx);
+  ctx.run.sourceRef = { ...ctx.run.sourceRef, [POINT]: pointJson(point, excluded) };
+  return { point, excluded };
+}
+
+const removedAccess = (ctx: PhaseContext): boolean => ctx.run.options.restoreRemovedAccess === true;
+
 /**
  * The plan of the run's sign-in rows (reads only). `restoreRemovedAccess` is the run's option
  * unless given.
  */
 export async function accessPlan(
   ctx: PhaseContext,
-  restoreRemovedAccess: boolean = ctx.run.options.restoreRemovedAccess === true,
+  restoreRemovedAccess: boolean = removedAccess(ctx),
 ): Promise<TenantAccessPlan> {
-  return planTenantAccess({
+  return planFromPoint({
     tenantId: ctx.run.tenantId,
     at: ctx.run.at,
     live: authDb('admin'),
-    snapshot: await ctx.snapshotPlatform(),
+    point:
+      savedPoint(ctx)?.point ??
+      (await readAccessPoint(await ctx.snapshotPlatform(), ctx.run.tenantId)),
     restoreRemovedAccess,
     excludedUsers: await excludedUsers(ctx),
   });
+}
+
+/**
+ * What a start with `restoreRemovedAccess` gives back to people, as the sign-in rows are now: the
+ * preview's list `access.giveBack` (`givenBack`), which a real run started from it must not leave.
+ */
+export const wouldGiveBack = async (ctx: PhaseContext): Promise<string[]> =>
+  givenBack(await accessPlan(ctx, true));
+
+/**
+ * The last look at the sign-in rows before the swap, on the rows kept in the run: refuses what the
+ * preview did not show, and a tenant without an owner afterwards. What changes after this look is
+ * met in the auth phase, which gives back nothing more and leaves an owner.
+ */
+export async function checkAccessBeforeSwap(
+  ctx: PhaseContext,
+  kept: SavedPoint,
+  giveBack: ReadonlySet<string>,
+): Promise<void> {
+  const plan = await planFromPoint({
+    tenantId: ctx.run.tenantId,
+    at: ctx.run.at,
+    live: authDb('admin'),
+    point: kept.point,
+    restoreRemovedAccess: removedAccess(ctx),
+    excludedUsers: kept.excluded,
+  });
+  const more = unconfirmed(givenBack(plan), giveBack);
+  if (more.length > 0) throw new RestoreRefusal('access_review_required', more);
+  if (!plan.ownerAfter) throw new RestoreRefusal('no_owner_after');
 }
 
 /** The report's lists of a plan; `sessionsEnded` adds the users whose sessions were deleted. */
@@ -168,27 +264,54 @@ function savedPlan(value: Json | undefined): TenantAccessPlan | null {
 }
 
 /**
- * The `auth` phase of a real run: the plan (saved in the cursor first), applied in one platform
- * transaction; the report's `access` lists become what the run did (and `appliedAt` the moment).
- * When an earlier pass of this phase already wrote them, the lists are joined, so a repeated
- * phase keeps the report as it was. On to `finishing`.
+ * The `auth` phase of a real run: the plan is made of the sign-in rows as they are and applied in
+ * one platform transaction, so somebody who joined after the swap is seen, nobody gets back what
+ * the preview did not show, and the tenant keeps an owner. It is made from the rows kept in the
+ * run (`keepAccessPoint`), never from the snapshot. The plan is saved in the cursor first: a stop
+ * after the commit finds nothing left to do, and the report still says what was done. The report's
+ * `access` lists become what the run did (and `appliedAt` the moment); when an earlier pass
+ * already wrote them, the lists are joined. On to `finishing`.
  */
 export const authPhase: RestorePhase = async (ctx) => {
-  let plan = savedPlan(ctx.run.phaseCursor.plan);
-  if (plan === null) {
-    plan = await accessPlan(ctx);
-    await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(plan) });
+  const db = authDb('admin');
+  const earlier = savedPlan(ctx.run.phaseCursor.plan);
+  const kept = savedPoint(ctx);
+  let plans: TenantAccessPlan[];
+  let sessionsEnded: string[];
+  if (kept === null && earlier !== null) {
+    // A run that came here before the rows were kept: its plan is all there is.
+    plans = [earlier];
+    sessionsEnded = (await applyTenantAccess(db, ctx.run.tenantId, earlier)).sessionsEnded;
+  } else {
+    const input = {
+      tenantId: ctx.run.tenantId,
+      at: ctx.run.at,
+      point: (kept ?? (await keepAccessPoint(ctx))).point,
+      restoreRemovedAccess: removedAccess(ctx),
+      excludedUsers: await excludedUsers(ctx),
+      giveBack: (await confirmedAccess(ctx.run)).giveBack,
+    };
+    if (earlier === null) {
+      const plan = await planFromPoint({ ...input, live: db, keepAnOwner: true });
+      await ctx.saveCursor({ ...ctx.run.phaseCursor, plan: planJson(plan) });
+    }
+    const { plan, done } = await applyAccessPoint(db, input);
+    plans = earlier === null ? [plan] : [earlier, plan];
+    sessionsEnded = done.sessionsEnded;
   }
-  const done = await applyTenantAccess(authDb('admin'), ctx.run.tenantId, plan);
-  const lists = accessLists(plan, done.sessionsEnded);
   const before = asObject(ctx.run.report.access);
   const applied = typeof before.appliedAt === 'string';
   const access: JsonObject = { ...before };
+  // What the last plan names; an earlier pass adds what it did to people and invitations.
+  const all = plans.map((plan) => accessLists(plan, sessionsEnded));
+  const last = all[all.length - 1] as AccessLists;
   for (const name of ACCESS_LISTS) {
-    const list = lists[name];
-    if (list === undefined) continue;
-    access[name] = applied ? sorted([...strings(before[name]), ...list]) : list;
+    if (last[name] === undefined) continue;
+    const list = STATE_LISTS.has(name) ? last[name] : all.flatMap((lists) => lists[name] ?? []);
+    access[name] = applied ? sorted([...strings(before[name]), ...list]) : sorted(list);
   }
+  const ownersKept = sorted(plans.flatMap((plan) => plan.ownersKept ?? []));
+  if (ownersKept.length > 0) access.ownersKept = ownersKept;
   access.appliedAt = applied ? (before.appliedAt as string) : ctx.now().toISOString();
   ctx.run.report = { ...ctx.run.report, access };
   return { next: 'finishing' };

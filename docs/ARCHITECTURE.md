@@ -3393,11 +3393,32 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   always verified (`STRIPE_WEBHOOK_SECRET`; no secret, no webhook), then `onBillingEvent`
   applies the event. The plugin's own handlers never run. Events: `checkout.session.completed`
   and `checkout.session.async_payment_succeeded` (an `unpaid` session marks nothing),
-  `invoice.payment_failed`, `invoice.paid`, `customer.subscription.updated` and
-  `customer.subscription.deleted`.
-- A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
-  `platform.billing_events`) returns false for an event id seen before, and is called before the
-  event is applied; the handlers are each safe to repeat.
+  `invoice.payment_failed`, `invoice.paid`, `invoice.voided` and
+  `invoice.marked_uncollectible` (a debt that went without a payment; the second counts only when
+  a person forgave it), `customer.subscription.updated` and `customer.subscription.deleted`.
+- A payment event is processed once, and counts as processed only when its work is done. A row
+  in `platform.billing_events` means done. In front of it stands
+  `platform.billing_event_claims` (migration `0647`): `platform_api.billing_event_begin(event_id,
+  token)` takes the event for one run (`run`), answers `done` for an event whose work was
+  finished (the route then answers 200, `processed: false`) and `busy` while another run took it
+  less than 300 seconds ago (the route answers 409, so Stripe sends it again). After the work
+  `billing_event_finish(event_id, token)` records the event and ends the claim as one step; when
+  the work throws, `billing_event_release(event_id, token)` frees it and the route answers 500,
+  so Stripe's retry does what is left. Both act only for the token that holds the claim: a run
+  that was taken over after the 300 seconds can neither free nor finish the event under the run
+  at work. The handlers are each safe to run twice and beside themselves. No run saves what an
+  event shows of a subscription, a seat limit or a payment: the subscription is read from Stripe
+  (an event that says the end is saved as it is); the non-payment clock starts when the
+  subscription is `past_due` or `unpaid` there or the failed invoice itself, read again, is
+  still open after an attempt (never for the first payment of a Checkout that did not go
+  through; also after the subscription ended, unless the workspace runs on another one), and it is cleared only by proof that nothing is owed: no invoice of the workspace's
+  own subscription is open after an attempt or written off by Stripe itself (`settled`; the table
+  of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24"); an update of the subscription
+  that reads `active` is an occasion to look, too. A second subscription of the customer gets no
+  row while the workspace runs on one. After either write Stripe is asked once more, because another event may
+  have been applied in between; a read that fails releases the event. An event that is never done stays in the claims table and
+  raises the staff alert `billing_event_open` after an hour. `billing_event_once` is not
+  changed: a build that still calls it records an event before its work, and does not see claims.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
@@ -7615,7 +7636,9 @@ not in the last 5 minutes; key `worker_down:<databaseId>:<kind>`), `jobs_failing
 platform, every 5 minutes: 20 or more open failures across all tenant databases; key
 `jobs_failing`), `isolation_defect` (critical, database, every 5 minutes: the newest isolation
 check of a database holds a defect or an error; key `isolation_defect:<databaseId>`), `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
-after the month ended; key `credits_pending:<month>`) and `finder_canary_missing` (track TLFC, warning,
+after the month ended; key `credits_pending:<month>`), `billing_event_open` (chain F repairs 14, warning,
+platform, hourly, `fleet/billing-events.ts`: payment events of Stripe first taken more than an hour ago, by
+the database's clock, and still not done; the condition carries their number; key `billing_event_open`) and `finder_canary_missing` (track TLFC, warning,
 platform, hourly, `fleet/finder-canary.ts`: the bucket does not hold `t/finder-canary`, without which the
 catalogue's import cannot prove that its key reaches no tenant's file; the app's own key asks with a list
 of one name; no bucket: nothing; no answer: the rule throws; key `finder_canary_missing`), and

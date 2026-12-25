@@ -449,12 +449,11 @@ describe("records.import: the importer's present rights", () => {
 describe('records.import: every row once', () => {
   // A run that stood still past its job's expiry: the queue gives the job to another worker, which
   // writes on; then the first run wakes and finds the import ahead of it (review G, G7).
-  it.each([
+  for (const [tag, sliceMs] of [
     ['at a progress commit', 4],
     ['at the commit that ends the import', 100],
-  ])(
-    'a run overtaken by another one leaves the event open, and the import ends: %s',
-    async (tag, sliceMs) => {
+  ] as const) {
+    it(`a run overtaken by another one leaves the event open, and the import ends: ${tag}`, async () => {
       smallSlices();
       // Both runs read the bad second row; only the run whose progress counts may count it.
       const rows = deals(12, `Overtaken ${sliceMs}`).split('\r\n');
@@ -485,8 +484,8 @@ describe('records.import: every row once', () => {
         chunks: 0,
       });
       expect(await dealCount(`Overtaken ${sliceMs}`)).toBe(11);
-    },
-  );
+    });
+  }
 
   it('a crash between rows and the progress commit writes every row once on the next run and counts it once', async () => {
     let crashed = 0;

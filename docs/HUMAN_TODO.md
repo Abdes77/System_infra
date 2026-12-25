@@ -361,7 +361,8 @@ explains each one in one line. Make each secret fresh, for example with
    3. Webhook: Developers, Webhooks, add the endpoint
       `https://app.<domain>/api/auth/stripe/webhook` with the events
       `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-      `invoice.payment_failed`, `customer.subscription.updated` and
+      `invoice.payment_failed`, `invoice.voided`, `invoice.marked_uncollectible`,
+      `customer.subscription.updated` and
       `customer.subscription.deleted`. Set its signing secret (`whsec_...`) as
       `STRIPE_WEBHOOK_SECRET`; without it every webhook is refused.
    4. Billing portal: Settings, Billing, Customer portal: allow changing the quantity of the

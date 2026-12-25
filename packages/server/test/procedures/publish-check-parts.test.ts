@@ -73,9 +73,9 @@ async function judged(
     roleIdsOf: async () => [ROLE],
     inTransaction: async (run) => {
       const query = async (sql: string) => {
-        if (sql.includes('as known')) return [{ known }];
+        if (known !== undefined && sql.includes('as known')) return [{ known }];
         // A tenant without versions: what the check of reused ids (`reusedFieldIssues`) reads.
-        if (sql.includes('tenant.config_versions')) return [];
+        if (!sql.includes('as known') && sql.includes('tenant.config_versions')) return [];
         if (known === undefined) throw new Error('no such question here');
         return sql.includes('audit_log') ? [] : [{ role_id: ROLE }];
       };

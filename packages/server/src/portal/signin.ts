@@ -33,17 +33,12 @@
 // from `apply`, so its counted try is committed.
 import { createHash, randomInt } from 'node:crypto';
 import type { LocalizedText } from '@erp/config';
-import {
-  commitChange,
-  OUTBOX_SOURCE,
-  TenantBusyError,
-  type TenantDb,
-  type TenantWriteTx,
-} from '@erp/db';
+import { commitChange, OUTBOX_SOURCE, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { scrubError } from '../adapters/scrub.ts';
 import { brandingOf } from '../branding.ts';
 import { sameHash } from '../hash.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import type { TenantInfo } from '../middleware/context.ts';
 import { type PortalCodeEmail, sendPortalCode, withoutSecrets } from './emails.ts';
 import { newPortalToken, portalTokenHash } from './session.ts';
@@ -245,7 +240,7 @@ async function commitCode(
       events: () => [{ topic: PORTAL_CODE_EVENT, payload: { portalUserId: user.id } }],
     });
   } catch (error) {
-    if (error instanceof StartRefused || error instanceof TenantBusyError) return null;
+    if (error instanceof StartRefused || busySeconds(error) !== null) return null;
     throw error;
   }
 }
@@ -499,7 +494,7 @@ export async function verifySignIn(input: VerifySignInInput): Promise<VerifySign
     // The tenant's cap on database work refused the write: verifies of a real challenge wait for its
     // rows with a database place taken, so a `429 TENANT_BUSY` would come sooner for them and tell
     // that the address is a portal user (T20CS03). No try was counted: the same code works again.
-    if (error instanceof VerifyRefused || error instanceof TenantBusyError) return { ok: false };
+    if (error instanceof VerifyRefused || busySeconds(error) !== null) return { ok: false };
     throw error;
   }
 }
