@@ -1,5 +1,8 @@
 [
   "EXECUTE on platform_api.billing_event_once",
+  "EXECUTE on platform_api.billing_event_begin",
+  "EXECUTE on platform_api.billing_event_finish",
+  "EXECUTE on platform_api.billing_event_release",
   "EXECUTE on platform_api.revenue_put",
   "EXECUTE on platform_api.usage_now",
   "EXECUTE on platform_api.domain_request",
@@ -49,6 +52,10 @@
   "EXECUTE on platform_api.ads_hold_put",
   "EXECUTE on platform_api.ads_hold_clear",
   "EXECUTE on platform_api.ads_alarm_note",
+  "EXECUTE on platform_api.oauth_client_refusal_note",
+  "EXECUTE on platform_api.oauth_refresh_outcome_note",
+  "EXECUTE on platform_api.oauth_refreshed_at",
+  "EXECUTE on platform_api.signin_invitations_close",
   "EXECUTE on platform_api.ads_manager_get",
   "EXECUTE on platform_api.ads_manager_lease",
   "EXECUTE on platform_api.ads_manager_store",
@@ -184,6 +191,7 @@
   "EXECUTE on platform_api.meter_item_noted",
   "EXECUTE on platform_api.meter_claim",
   "EXECUTE on platform_api.meter_reported",
+  "EXECUTE on platform_api.billing_subscription_ids",
   "EXECUTE on platform_api.design_default",
   "EXECUTE on platform_api.finder_catalogue_active",
   "EXECUTE on platform_api.finder_catalogue_in_use",
@@ -236,7 +244,14 @@
   "EXECUTE on platform_api.intake_profile_offers_of",
   "EXECUTE on platform_api.intake_profile_withdraw",
   "EXECUTE on platform_api.intake_profiles_by_signature",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_settings",
+  "EXECUTE on platform_api.assistant_mode",
   "EXECUTE on platform_api.database_tenants",
   "EXECUTE on platform_api.database_touch",
-  "EXECUTE on platform_api.dispatch_endpoint"
+  "EXECUTE on platform_api.dispatch_endpoint",
+  "SELECT, INSERT, UPDATE on tenant.period_locks",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+  "SELECT, INSERT on tenant.document_renders"
 ]

@@ -414,6 +414,8 @@ export const mergeUnitSchema = z.object({
   status: z.enum(['tenant', 'both', 'gone']),
   /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
   take: z.enum(['tenant', 'template', 'drop']),
+  /** Staff chose otherwise, and the choice was set back to the tenant's (`/rules/<id>` answers it). */
+  setBack: z.literal(true).optional(),
   /** Its value in the current template version, the target and the tenant's body, where it has one. */
   base: z.unknown().optional(),
   template: z.unknown().optional(),
@@ -1273,6 +1275,14 @@ const tenantRestore = {
         restoreRemovedAccess: z.boolean().optional(),
         /** Required when the dry run found sign-in access that changes. */
         confirmAccessChanges: z.boolean().optional(),
+        /**
+         * Records and comments deleted since the restore point that stay deleted: ids of the dry
+         * run's `deleted.ids` and `deleted.comments.ids`, or `all`. Those a person asked to have deleted belong here.
+         * What was deleted because of one of them stays deleted with it.
+         */
+        keepDeleted: z.union([z.literal('all'), z.array(z.string()).max(10_000)]).optional(),
+        /** Required when anything of `deleted` comes back (a file always does): the others may. */
+        confirmDeleted: z.boolean().optional(),
       }),
     )
     .output(restoreRunId),
@@ -1637,6 +1647,42 @@ const design = {
   platformSet: adminProcedure('design.manage')
     .input(z.object({ pack: z.string().max(100) }))
     .output(platformDesignSchema),
+};
+
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
+  set: adminProcedure('jobs.manage')
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
+    .output(assistantSwitchSchema),
 };
 
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
@@ -2355,6 +2401,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  assistantSwitch,
   lifecycle,
   rollouts,
   changeSets,

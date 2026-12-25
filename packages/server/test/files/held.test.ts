@@ -18,13 +18,19 @@ const CREATED = '2026-12-01T10:00:00.000Z';
 
 interface Options {
   status?: string;
+  scan_detail?: string;
   /** The caller's store knows no such record. */
   unreadable?: boolean;
   /** The field is hidden from the caller. */
   hidden?: boolean;
 }
 
-function access({ status = 'clean', unreadable, hidden }: Options = {}): AttachmentAccess {
+function access({
+  status = 'clean',
+  scan_detail,
+  unreadable,
+  hidden,
+}: Options = {}): AttachmentAccess {
   const row = {
     id: FILE,
     name: 'offer.pdf',
@@ -33,6 +39,7 @@ function access({ status = 'clean', unreadable, hidden }: Options = {}): Attachm
     status,
     created_at: CREATED,
     deleted_at: null,
+    scan_detail: scan_detail ?? null,
   };
   return {
     db: { tenantId: TENANT, read: async () => [row] },
@@ -106,6 +113,17 @@ describe('heldFileDownload', () => {
       conflict('file_not_ready'),
     );
     await expect(download(access({ status: 'infected' }))).rejects.toMatchObject(
+      conflict('file_blocked'),
+    );
+  });
+
+  it('says of a file nobody could check that it was not checked, and gives no link', async () => {
+    const kept = { status: 'failed', scan_detail: 'cannot be scanned' };
+    expect((await heldFiles(access(kept), input)).files).toMatchObject([
+      { status: 'failed', uncheckable: true },
+    ]);
+    await expect(download(access(kept))).rejects.toMatchObject(conflict('file_not_checkable'));
+    await expect(download(access({ status: 'failed' }))).rejects.toMatchObject(
       conflict('file_blocked'),
     );
   });

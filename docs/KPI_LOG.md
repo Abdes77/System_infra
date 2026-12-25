@@ -1856,6 +1856,39 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | manual | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | S081 | K6 | navigation p95 58.9 ms; shell 319.77 kB gzip | target met; visited p95 58.9 ms, hovered p95 38.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TAS8S02r | K4 | 0 failed of 5705; old session worked; jobs 1711 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 12576 ms, p95 15054 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS8S02r | K4 | 0 failed of 5827; old session worked; jobs 1748 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 14712 ms, p95 17408 ms; queue empty after 14 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.673 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.682 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.082 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.436 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S06r | KTAS8F | findActions p95 1.101 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.58 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.57 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.575 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-23 | TAS8S08br | KTAS8F | findActions p95 1.737 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-23 | TAS8S08br | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.469 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.066 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.22 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S10ar | KTAS8F | findActions p95 1.474 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S10ar | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S10ar | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.264 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-24 | TAS8S11r | KTAS8F | findActions p95 1.743 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-24 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-24 | TAS8S11r | KAS1 | 6416 of 6416 answers the same: 225 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
 | 2026-12-22 | TIMPCOS06 | KS2 | split of 2000000 records in 4.8 min; longest lock 9 ms | target met; 1001 tenants moved |
 | 2026-12-22 | TIMPCOS06 | K3 | list p95 58.4 ms; total 648.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | TIMPCOS06 | K3 | list p95 72.1 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
@@ -3027,6 +3060,92 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TWS9S08b | KWS20 | 0 paidWithoutEffect, 0 effectWithoutPayment, 0 foreignAccount, 0 refundedBeyond, 0 wrongState | target met; 1000 histories (seed 413781), 195 kills with SIGKILL (29 session.received, 29 session.done, 23 refund.received, 21 refund.done, 30 handler, 29 committed, 34 random), 1245 lost events, 288 foreign ones, 259 races for refunds; 88 payments waited, 195 differed (74 accepted), 357 had a refund or dispute made in Stripe, 85 refunds failed later; not judged: 0 events our hook did not take in six deliveries, 16 payments given back beyond the amount by hand after our look, 171 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away |
 | 2026-12-25 | TWS9head | K1 | 0 leaks (4218 cases, 0 failed; tenant tables covered 140 of 140; tenant procedures covered 327 of 327; tenant jobs covered 74 of 74) | target met; pnpm kpi:k1 --gate, 251 s (over the suite's 240 s: missed on time, complete run passed), with b01011cb80 |
 | 2026-12-25 | TWS9head | K2 | 100% (24205 of 24205) | target met; pnpm kpi:k2 --gate, 108 s (over the suite's 100 s: missed on time, complete run passed), with b01011cb80 |
+| 2026-12-25 | TIP14S05b | K5 | signup 4.9 s; provisioning 1.03 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TIP14S05b | K6 | navigation p95 44.1 ms; shell 325.96 kB gzip | target met; visited p95 44.1 ms, hovered p95 34 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIP14S05b | KTIP14A | 0 | target 0 met: no code or data of a panel before its tab is opened; loader calls and requests counted by module-panels.test.tsx (in pnpm verify, exit 0) and the browser test of e2e/a11y/client.spec.ts (passed). Exception: the service worker (sw.ts) fetches every file of the build after installing, lazy chunks too, so a panel's code reaches the device in the background; the page did not ask for it |
+| 2026-12-25 | TIP14S05b | KTIP14B | 0 serious findings | target 0 met; pnpm test:a11y, 31 passed |
+| 2026-12-25 | TIP14close | K5 | signup 5.96 s; provisioning 1.09 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TIP14close | K6 | navigation p95 57.7 ms; shell 328.18 kB gzip | target met; visited p95 57.7 ms, hovered p95 37.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | K6 | navigation p95 68.7 ms; shell 324.66 kB gzip | target met; visited p95 68.7 ms, hovered p95 56.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVDS05a | KIMP20 | 100 % (1,737 rows read, 0 missing, 0 repeated; 16 pages, 16 stops) | target met; `pnpm test packages/server/test/intake/sources`, the source `monday` against the made-up vendor; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (949 requests; badRequests 0, badBuilds 0) | target met; the same run; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVDS05a | KIMP22 | 0 planted secrets found (1 planted) | target met; the same run; fake only: monday.com was not called |
+| 2026-12-25 | TIMPVD-closing | K6 | navigation p95 82.3 ms; shell 326.9 kB gzip | target met; visited p95 82.3 ms, hovered p95 46.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVNS09 | K6 | navigation p95 71.8 ms; shell 319.82 kB gzip | target met; visited p95 71.8 ms, hovered p95 37.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPVNS09 | KIMP20 | 100 % (506 rows read, 0 missing, 0 repeated; 15 pages, 15 stops) | target met; fake only: Notion was not called; `pnpm test packages/server/test/intake/sources`, the source `notion` against the made-up vendor |
+| 2026-12-25 | TIMPVNS09 | KIMP21 | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another (1,113 requests; badRequests 0, badBuilds 0) | target met; fake only: Notion was not called; the same run |
+| 2026-12-25 | TIMPVNS09 | KIMP22 | 0 planted secrets found (1 planted) | target met; fake only: Notion was not called; the same run |
+| 2026-12-25 | TIMPVN | K6 | navigation p95 56.8 ms; shell 323.51 kB gzip | target met; visited p95 56.8 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TPO12S08 | TPO12-K1 | 11 of 11 (100 %) | target met; packages/posts-wire-google/test/recorded.test.ts; Google was not called, 11 of 11 forms confirmed by a page |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.125 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.186 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.19 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.219 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.664 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.167 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.639 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8432 of 8432 answers the same: 295 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.801 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.137 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.696 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 2.074 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S11r | KTAS8F | findActions p95 1.226 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S11r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S11r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8S12r | K4 | 0 failed of 6489; old session worked; jobs 1948 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 21559 ms, p95 23919 ms; queue empty after 55 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TAS8S12r | K6 | navigation p95 89.3 ms; shell 323.47 kB gzip | target met; visited p95 89.3 ms, hovered p95 64.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TAS8S12r | KTAS8F | findActions p95 1.321 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8S12r | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8S12r | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8closing | KTAS8F | findActions p95 1.55 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8closing | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8closing | KAS1 | 8752 of 8752 answers the same: 305 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-25 | TAS8closing | K6 | navigation p95 100.9 ms; shell 326.96 kB gzip | target met; visited p95 100.9 ms, hovered p95 98.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TAS8closing2 | KTAS8F | findActions p95 1.211 ms over 50 queries | target met; findActions at most 5 ms at p95 over all procedures |
+| 2026-12-25 | TAS8closing2 | KAS2 | 0 of 12000 generated decisions differ | target met; 0 of at least 10,000 generated decisions differ |
+| 2026-12-25 | TAS8closing2 | KAS1 | 9120 of 9120 answers the same: 318 procedures in 16 cells | target met; 100 % of all procedures give the same answer through both doors |
+| 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K5 | signup 7.71 s; provisioning 1.24 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 83.7 ms; shell 320.85 kB gzip | target met; visited p95 83.7 ms, hovered p95 54.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 77.5 ms; shell 320.86 kB gzip | target met; visited p95 77.5 ms, hovered p95 47.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K5 | signup 6.77 s; provisioning 1.29 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 77.7 ms; shell 320.86 kB gzip | target met; visited p95 77.7 ms, hovered p95 62.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 5981 ms, p95 9732 ms; queue empty after 32 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15DS13 | K3 | list p95 57 ms; total 653 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15DS13 | K3 | list p95 59.1 ms; total 656.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15DS13 | K3 vs base | branch median total 600.5 ms, base 584.9 ms (ratio 1.027); list p95 median 50.3 ms | not worse than 73dab2b5; 3 rounds each; absolute 1000 ms met |
+| 2026-12-25 | T15DS13 | K3 vs base | branch median total 578.3 ms, base 619.3 ms (ratio 0.934); list p95 median 50.5 ms | not worse than 2e056ed7; 3 rounds each; absolute 1000 ms met |
+| 2026-12-25 | T15DS13 | K5 | signup 7.02 s; provisioning 1.37 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15DS13 | K6 | navigation p95 81.1 ms; shell 320.85 kB gzip | target met; visited p95 81.1 ms, hovered p95 55.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T15DS13 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 390 rows, 0301_record_links 568 rows; latency p50 107 ms, p95 4398 ms; queue empty after 10 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15Dclose | KS2 | split of 2000000 records in 2.4 min; longest lock 6 ms | target met; 1001 tenants moved |
+| 2026-12-25 | T15Dclose | K3 | list p95 35.7 ms; total 674.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | T15Dclose | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 40 ms, p95 3664 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | T15Dclose | K5 | signup 6.26 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | T15Dclose | K6 | navigation p95 74.6 ms; shell 327.46 kB gzip | target met; visited p95 74.6 ms, hovered p95 53.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVAS05 | K6 | navigation p95 90.1 ms; shell 319.87 kB gzip | target met; visited p95 90.1 ms, hovered p95 67.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVAS05 | KIMP20 | 100 %: 485 rows, 0 missing, 0 repeated; 8 pages, 16 stops | target met; fake only: Airtable was not called; from .tmp/intake-sources/airtable.json of pnpm test packages/server/test/intake/sources |
 | 2026-12-25 | TIMPVAS05 | KIMP21 | 0 of 581 requests other than reading; 0 import_* operations that build another | target met; fake only: Airtable was not called |

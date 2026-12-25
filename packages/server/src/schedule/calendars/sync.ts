@@ -37,8 +37,9 @@ import {
 import type { JobContext, JobResult } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { busyIntervals, type Interval, inertLine, searchWindow } from '@erp/scheduling';
+import { type RecordReaction, registerRecordReaction } from '../../assistant/reactions.ts';
 import { MAX_TITLE } from '../../connectors/index.ts';
-import type { ScheduleBindings } from '../binding.ts';
+import { readScheduleBinding, type ScheduleBindings, scheduleTypeIdsOf } from '../binding.ts';
 import type { HoldSource } from '../holds.ts';
 import { ScheduleBindingError, scheduleRecords } from '../records.ts';
 import { readScheduleSettings } from '../settings.ts';
@@ -60,13 +61,25 @@ export const CALENDARS_SYNC_EVERY_SECONDS = 300;
 /** A calendar was connected or chosen: the sync runs at once. */
 export const SCHEDULE_CALENDARS_CHANGED = 'schedule.calendars.changed';
 /** The events of a booking that changed: such a run only writes events. */
-export const BOOKING_TOPICS: readonly string[] = ['schedule.confirm', 'schedule.cancel'];
+export const BOOKING_CONFIRMED = 'schedule.confirm';
+export const BOOKING_CANCELLED = 'schedule.cancel';
+const BOOKING_TOPICS: readonly string[] = [BOOKING_CONFIRMED, BOOKING_CANCELLED];
 /** The most events one run creates or deletes. */
 export const EVENT_BATCH = 20;
 /** After this many holds in a row whose call failed in a way that may pass, the run ends. */
 export const MAX_FAILED_IN_A_ROW = 3;
 /** The most spans the cache holds. */
 export const MAX_BUSY_SPANS = 2000;
+
+// The assistant asks before it saves a booking: this job polls the confirmed ones and writes title,
+// times and customer into a calendar outside the workspace. A stale binding counts, as in
+// `../sweep.ts`: bound again, the job acts on what was saved meanwhile.
+export const calendarsReact: RecordReaction = async (ctx, typeId) => {
+  if (!ctx.features.includes(CALENDARS_FEATURE)) return false;
+  const { stored } = await readScheduleBinding(ctx.db, ctx.schema);
+  return stored !== null && Object.values(scheduleTypeIdsOf(stored)).includes(typeId);
+};
+registerRecordReaction('schedule.calendars', calendarsReact);
 
 const DAY_MS = 24 * 3_600_000;
 /** The calendar is read at least this far ahead. */

@@ -263,3 +263,69 @@ test('with a notch, what is drawn outside the frame keeps the edges free', async
   const main = await around(page.getByRole('main'));
   expect(main.during.bottom).toBeLessThanOrEqual(PHONE.height - 34);
 });
+
+test('the header fits a narrow phone, with a long name and right to left', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page, 'admin@acme.test', ACME);
+  await page.goto(`http://${ACME}/`);
+  const header = page.locator('header').filter({ has: page.locator('[data-slot="user-menu"]') });
+  const name = header.locator('[data-slot="top-brand"] span').last();
+  const first = header.locator('[data-slot="sidebar-trigger"]');
+  await expect(first).toBeVisible();
+  await expect(header.locator('[data-slot="search-open"]')).toBeVisible();
+  await expect(header.locator('[data-slot="ask-button"]')).toBeVisible();
+  /** The brand and the controls in the order they are read: where each starts and ends. */
+  const measure = () =>
+    header.evaluate((el) => {
+      const rtl = getComputedStyle(el).direction === 'rtl';
+      const parts = [...el.querySelectorAll('[data-slot="top-brand"], button, select')];
+      const { scrollWidth, clientWidth } = document.documentElement;
+      return {
+        window: clientWidth,
+        wider: scrollWidth - clientWidth,
+        parts: parts.map((part) => {
+          const { left, right, width, height } = part.getBoundingClientRect();
+          return {
+            slot: part.getAttribute('data-slot') ?? part.tagName,
+            named: !!(part.getAttribute('aria-label') ?? part.textContent)?.trim(),
+            start: rtl ? clientWidth - right : left,
+            end: rtl ? clientWidth - left : right,
+            width,
+            height,
+          };
+        }),
+      };
+    });
+  for (const lang of ['en', 'ar-XB']) {
+    await setLanguage(page, lang);
+    for (const long of [false, true]) {
+      if (long) {
+        await name.evaluate((el) => {
+          el.textContent = 'Globex International Trading and Installation Company';
+        });
+      }
+      for (const width of [320, 360, 390]) {
+        await page.setViewportSize({ width, height: 800 });
+        await expect.poll(async () => (await measure()).window).toBe(width);
+        const { wider, parts } = await measure();
+        const at = `${lang}, ${width} px, ${long ? 'long' : 'short'} name: ${JSON.stringify(parts)}`;
+        expect(wider, at).toBe(0);
+        expect(parts.length, at).toBe(6);
+        let before = 0;
+        for (const part of parts) {
+          // Inside the window, after the one before it, and with its name.
+          expect(part.start, at).toBeGreaterThanOrEqual(before - 0.5);
+          expect(part.end, at).toBeLessThanOrEqual(width);
+          expect(part.named, at).toBe(true);
+          // The language switch is a help of test environments, without the app's look.
+          if (part.slot !== 'top-brand' && part.slot !== 'SELECT') {
+            expect([part.width, part.height], at).toEqual([44, 44]);
+          }
+          before = part.end;
+        }
+        // The logo of the workspace is never cut off.
+        expect(parts.find((part) => part.slot === 'top-brand')?.width, at).toBeGreaterThan(32);
+      }
+    }
+  }
+});

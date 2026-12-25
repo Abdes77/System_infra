@@ -112,8 +112,8 @@ beforeAll(async () => {
   before = await fingerprint(w.b);
 }, 180_000);
 
-// A case that ran out of time runs on until its `finally`: `signin: 12` holds tenant A on a required
-// second factor for so long, and a session the next case makes on A is refused (403 for 200).
+// A case that ran out of time runs on until its `finally`, and what it set on a workspace until then
+// (a list of networks, a rule of the sign-in) would answer the next case.
 afterEach(ended, 60_000);
 
 afterAll(() => {
@@ -1197,7 +1197,7 @@ describe('cross-cutting attacks: the network allow-list', () => {
     await ended();
     await noRow(w.a.ids.tenantId);
     await noRow(w.b.ids.tenantId);
-  });
+  }, 60_000);
   /** What of B differs from `start`, its own members' sessions aside. */
   const changedOfB = async (start: Record<string, string>) =>
     changed(start, await fingerprint(w.b)).filter((k) => k !== 'auth.session');

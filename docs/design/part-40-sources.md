@@ -91,8 +91,9 @@ vendor's answer shows that little is left (rate headers, GraphQL cost), and the 
 smallest gap between calls. After the limit: waits of 30, 60, 120, 240, 480 and then 900 s, with up
 to a tenth added so that connections do not return together. After one hour of refusals the code is
 `quota_spent`, tried again hourly for 24 hours, then the run stops with that code and can be
-resumed. When TINT's `retryAfterSeconds` is in `main`, one line uses it. Rejected: editing `call.ts`
-for a header; a queue of our own.
+resumed. A wait the vendor names with its refusal is kept when it is longer, up to a day (repairs 23
+of chain F): `retryAfterSeconds` of the failed call (`Retry-After` of a 429 or 5xx) or `waitMs` of
+the operation's `readError`. Rejected: a queue of our own.
 
 **S7. Two ways of signing in are two connector entries in one file.** Pipedrive, Airtable, Notion
 and monday.com give a person a token they can paste. That works on the first day, with no app
@@ -230,10 +231,11 @@ type SourceErrorCode = 'signed_out' | 'not_allowed' | 'not_found' | 'rate_limite
   connection; it must be active and of one of the source's connectors, with the source's feature
   on; else `connection_off`. The caller has checked the person's right (section 5).
 - `ctx.call` refuses an operation outside `operations`, calls with `source: 'import'`, and maps the
-  result: `oauth_refresh_failed`, `oauth_not_connected`, `secrets_unavailable` and 401 to
-  `signed_out`; 403 to `not_allowed`; 404 to `not_found`; 429 to `rate_limited`; `response_too_large`
+  result: `oauth_refresh_failed`, `oauth_not_connected`, `secrets_unavailable`, `secret_unknown` (the
+  token was taken out of the box) and 401 to `signed_out`; 403 to `not_allowed`; 404 to `not_found`; 429 to `rate_limited`; `response_too_large`
   to `too_large`; other transient codes to `unavailable`; the rest to `refused`. An operation that
-  finds an error inside a 200 answer (GraphQL) returns `{ error: SourceErrorCode }`, mapped alike.
+  finds an error inside a 200 answer (GraphQL) returns `{ error: SourceErrorCode }`, mapped alike; so
+  may the `readError` of an operation, for the reason of an error answer.
 - `readPage(open, q)` checks the page: at most 1,000 rows and 500 columns, row lengths, non-empty
   ids, a cursor of at most 4,096 characters that is not the one just used (else `bad_answer`, which
   stops an endless loop). A cell over 100,000 characters is cut and counted.

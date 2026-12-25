@@ -306,7 +306,12 @@ async function restore(name: keyof typeof world): Promise<JsonObject> {
   const preview = await runToEnd(dry.runId);
   expect([preview.state, preview.errorCode]).toEqual(['done', null]);
   const { runId } = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: tenant.subdomain, confirmAccessChanges: true },
+    {
+      previewRunId: dry.runId,
+      confirmSubdomain: tenant.subdomain,
+      confirmAccessChanges: true,
+      confirmDeleted: true,
+    },
     staff.actor(),
     { source: kit.source },
   );

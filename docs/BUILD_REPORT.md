@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 61 findings, 51 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 118 findings, 108 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -427,6 +427,63 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-4541 | medium | TWS5: removing the website and adding it again brought the quote of a website fact marked internal back as a public fact | closed by TWS5S14 (`packages/server/test/isolation/knowledge-readers.test.ts`) |
 | F-4542 | low | TWS5: the check knowledge-door did not see an import of the knowledge folder through a name of package.json | closed by TWS5S14 (`tools/checks/test/knowledge-door.test.ts`) |
 | F-4543 | low | TWS5: a tenant restore to a point between the start and the commit of the write that marked a fact internal made the fact public again | closed by TWS5S14 (`packages/server/test/isolation/knowledge-readers.test.ts`) |
+| F-39 | medium | An unasked save could decide what a workflow run that was already waiting does next | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-40 | medium | An unasked update could change who may read or change a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-41 | medium | A permit took a part of a longer name for the name the user typed | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-42 | medium | A permit could name the open record though the message named none | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-43 | medium | Pasted text beside typed text was not seen, so half a number or name could be saved | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-44 | low | Which field a value goes to, and whether a record is new, was the word of the model alone | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-45 | low | runAction ran a save on a permit that no permit can cover | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-46 | medium | Reads of the assistant's stop that hang could hold every connection of the platform pool | closed by TAS8S11r (`packages/db/test/ping.test.ts`) |
+| F-47 | medium | Pasted words inside a sentence did not count against it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-48 | medium | A permit gave a value to another record or field than the message did | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-49 | low | Words behind an amount that change it were not seen | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-50 | low | A process that loaded some of the reactions counted as one where nothing reacts | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-51 | low | A new record could change who may read another without a question | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-52 | medium | A refused save handed the stored record on without saying whose it is | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-53 | medium | A name that only looks the same was taken for the record | closed by TAS8S11r (`packages/server/test/assistant/resolve.test.ts`) |
+| F-54 | medium | Listing the domains asked the hosting to verify them, without a question | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-55 | low | me.get was offered as a read and records the first opening of a workspace | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-56 | medium | An unasked update could leave the workspace through a webhook call that waits | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-57 | medium | The audit log showed the assistant what the rows of keys and sign-in keep back | closed by TAS8S11r (`packages/server/test/assistant/rules.test.ts`) |
+| F-58 | medium | An unasked save could be read from outside with an API key | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-59 | low | A card failed instead of hiding for a delivery id that is no id | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-60 | low | The assistant relied on another file to keep API keys out | closed by TAS8S11r (`packages/server/test/assistant/run.test.ts`) |
+| F-61 | medium | A permit ignored the words it did not know | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-62 | low | The card of a deletion did not say what goes with it | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-63 | low | A number the store gives itself stood on the card as saved | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-64 | medium | Words of the model could stand on the card as a member the action never gets | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-65 | low | The card of a reply did not say where it goes | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-66 | low | A name could close the quotation marks of the sentence | closed by TAS8S11r (`packages/server/test/assistant/card.test.ts`) |
+| F-67 | low | An answer from behind a grant could be shown again after the grant was gone | closed by TAS8S11r (`packages/server/test/assistant/grounds.test.ts`) |
+| F-68 | low | A model was given text no person sees | closed by TAS8S11r (`packages/server/test/assistant/for-model.test.ts`) |
+| F-69 | low | A cut input schema did not say that it was cut | closed by TAS8S11r (`packages/server/test/assistant/find.test.ts`) |
+| F-70 | low | Nobody was told that the assistant's mode could not be read | closed by TAS8S11r (`packages/server/test/assistant/mode.test.ts`) |
+| F-71 | low | A late change could lift a stop another staff member had just set | closed by TAS8S11r (`packages/server-admin/test/assistant-switch.test.ts`) |
+| F-72 | low | "Do not ask" could be stored before it counted | closed by TAS8S11r (`packages/server/test/procedures/assistant.test.ts`) |
+| F-73 | high | A text value hid the words that turn the order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-74 | medium | A link could be saved the wrong way round | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-75 | medium | A change by an amount was saved as a change to it | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-76 | medium | A time or a condition became part of a name or a text | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-77 | low | A value went to another field when the one meant was not writable | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-78 | low | A report counted as an order | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-79 | low | What a value was counted as what it is to be | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-80 | low | Pasted text on a line or in a sentence of its own was not looked at | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-81 | low | Which of two names was meant was the word of the model | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-82 | medium | The mark that ends a sentence was cut from a name without a second look | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-83 | medium | An article or a common word was taken for a word of the sentence only | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-84 | medium | A German plural was read as the one open record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-85 | low | "Add a note" could make a record where a field was meant | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-86 | low | Names that differ in what nobody sees were not found as twins | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-87 | low | Two options that look the same were not two | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-88 | low | A number with a doubtful sign and an address were read as something else | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-89 | low | An option was not compared with units and companies of the workspace | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-90 | high | A word of the sentence was taken into the name of a record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-91 | medium | One short message could hold the server for more than a minute | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-92 | low | A text field was set to its own name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-95 | low | An unasked update could change who may export a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
 
 ## Skipped live checks
 
@@ -7596,6 +7653,30 @@ whether the reading process can be taken over through the canvas or Node at all.
 
 What changes for people using the app: nothing yet.
 
+## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
+
+The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
+staff switch it on for one. Without a sent email it deletes nothing, it judges its days on the database's clock, and an account
+reopened in time is never deleted. What staff do: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and
+how to hold it"; how it is built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle" and "Deleting a tenant as an
+operation"; why: `docs/DECISIONS.md`, the chain-f-lifecycle-1 lines.
+
+Deploy: no migration, no variable, no start-up check, no online step. **Automatic deletion is off after the
+release, and the key `lifecycle.auto_delete` is given to no account until the question about posted documents is
+connected (after T15D).** `pnpm seed:platform` after the release makes the key known. An automatic deletion that
+waits at the release is paused. One in `retain`, or in `objects` before it counted its files, ends
+`switched_off`; its Stripe subscriptions are already cancelled. One that has begun to remove data goes on to its end.
+
+Results: full local `pnpm verify` of the switch (92a6080f4) and of the last look (70c29a7c1), exit 0 each, 106,156 and
+106,239 tests passed. The repairs after them and the merge of main are verified with chain F's bundle 2. Each step
+passed an independent review; the last one of the whole change found one thing that had to be repaired (a plan
+switched the deletion on for all its accounts; now only an account's own override counts) and planted 31 faults: 30 were
+caught, the last one is caught since. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
+`stack.slow.test.ts`) fail, on `main` 2e056ed73 as well; they are not repaired here.
+
+Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
+question is connected; the key never goes to a plan.
+
 ## Final build, track TUI17
 
 Track TUI17 built the screens a person uses for the unified inbox and for meetings. `docs/ARCHITECTURE.md`,
@@ -7822,6 +7903,29 @@ A suite of an earlier track that `docs/acceptance/suites.json` holds and no tabl
 | --- | --- |
 | kpi:ai | pass |
 
+## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
+
+The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
+staff switch it on for one. Without a sent email it deletes nothing, it judges its days on the database's clock, and an account
+reopened in time is never deleted. What staff do: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and
+how to hold it"; how it is built: `docs/ARCHITECTURE.md`, section 13 "Data lifecycle" and "Deleting a tenant as an
+operation"; why: `docs/DECISIONS.md`, the chain-f-lifecycle-1 lines.
+
+Deploy: no migration, no variable, no start-up check, no online step. **Automatic deletion is off after the
+release, and the key `lifecycle.auto_delete` is given to no account until the question about posted documents is
+connected (after T15D).** `pnpm seed:platform` after the release makes the key known. An automatic deletion that
+waits at the release is paused. One in `retain`, or in `objects` before it counted its files, ends
+`switched_off`; its Stripe subscriptions are already cancelled. One that has begun to remove data goes on to its end.
+
+Results: full local `pnpm verify` of the switch (92a6080f4) and of the last look (70c29a7c1), exit 0 each, 106,156 and
+106,239 tests passed. The repairs after them and the merge of main are verified with chain F's bundle 2. Each step
+passed an independent review; the last one of the whole change found one thing that had to be repaired (a plan
+switched the deletion on for all its accounts; now only an account's own override counts) and planted 31 faults: 30 were
+caught, the last one is caught since. Two slow tests (`ERP_SLOW_TESTS=1`, "drops the old month" in
+`stack.slow.test.ts`) fail, on `main` 2e056ed73 as well; they are not repaired here.
+
+Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
+question is connected; the key never goes to a plan.
 
 ## Keeper's repairs 7: a test that counts, and the last answer after a refusal (25 December 2026)
 
@@ -7891,6 +7995,69 @@ Deploy: no migration, no variable, no start-up check, no online step.
 What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 11".
 
 Deploy: no migration, no variable, no start-up check, no online step.
+
+## Final build, track T15D
+
+Track T15D added the foundations of posted documents: database guards, the registry of typed tables, three invoice tables, the system writes, numbers taken at posting, period locks and stored document files. Nothing changes for people using the app until a configuration uses it: the tables are empty, no template has a type on them, no procedure posts a document, `finance.periods` is off and in no plan, and there is no screen.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15DS01 | Database guards for posted documents and the period-lock table | done |
+| T15DS02 | The three invoice tables and document_renders, guarded; attacks as the client role (KD1) | done |
+| T15DS03 | Period locks: finance/periods.ts and the procedures finance.periods.* | done |
+| T15DS04 | Registry of typed tables, the schema rule, and the check of existing configuration | done |
+| T15DS05 | Stored files of posted documents: finance/renders.ts | done |
+| T15DS06 | Store writes on typed document tables | done |
+| T15DS07 | Background writes on documents: delete rules and stored formulas | done |
+| T15DS08 | System writes: store/documents.ts | done |
+| T15DS08b | System writes of many rows: writeSystemRows | done |
+| T15DS09 | Numbers taken at posting (KD2) | done |
+| T15DS10 | Isolation cases (K1, part 15 cases 4 to 7) and permission cases (K2, part 15 cases 1 to 3) | done |
+| T15DS11 | The whole flow, repairs and the threat model | done |
+| T15DS12 | The gap_free rule: a series that has started cannot be raised | done |
+| T15DS13 | Acceptance run of track T15D (KD1, KD2, K1 to K7, KA; full verify by the builder) | done |
+| T15DS14 | Documents: architecture, how-to, runbook, owner list, build report, decisions | done |
+
+Main was merged during the track; the fourth merge, of `main` 2e056ed73, has its own review (`autobuild/archive/T15D/reports/T15Dmerge4.review.md`).
+
+Readings at the start are of 73dab2b50 (`T15D-start` rows of `docs/KPI_LOG.md`); at the end, the last rows of T15DS13, `autobuild/kpi.json` and `docs/acceptance/suites.json`. These are later runs than some figures quoted in the T15DS13 report (for example K4 5118 requests there).
+
+| Measure | At the start | At the end | Verdict |
+| --- | --- | --- | --- |
+| KD1 attack statements refused | none (new) | 1318 of 1318 | target met |
+| KD2 gap-free numbers | none (new) | one company: 180 posted, 20 failed; two companies: 360 posted, 40 failed; 0 gaps, 0 duplicates | target met |
+| K1 isolation leaks | 0 (2510 cases) | 0 (3877 cases; tables 135 of 135, procedures 309 of 309, jobs 69 of 69) | NOT MET ON TIME: the complete run passed with no leak in 372 s of 240 s; no limit was raised, nothing was skipped |
+| K2 permission matrix | 100 % (13003 of 13003) | 100 % (23857 of 23857) | NOT MET ON TIME: the complete run passed in 126 s of 100 s; no limit was raised, nothing was skipped |
+| K3 list p95; grouped total | 34.7 ms; 502 ms | 59.1 ms; 656.8 ms | over the start by more than the room, within target; not worse in the runs of the same day (below) |
+| K4 failed requests | 0 of 5111 | 0 of 5114; 0 jobs lost or run twice | not worse |
+| K5 signup; provisioning | 6.11 s; 1.3 s | 7.02 s; 1.37 s | within target; signup 0.91 s above the start, cause not looked for |
+| K6 navigation p95; shell | 53.7 ms; 319.7 kB | 81.1 ms; 320.85 kB | shell over the start by more than the room, within target (below) |
+| K7 fixtures that open | 100 % (69 of 69) | 100 % (70 of 70) | not worse |
+| KA browser suites | e2e 190 passed, a11y 29 passed | e2e 209 passed, a11y 29 passed, none failed | not worse |
+
+K1 over its cap: 372 s of 240 s, 0 failed
+
+K2 over its cap: 126 s of 100 s, 0 failed
+
+K3 over the start: list p95 57 ms and grouped total 653 ms, then 59.1 ms and 656.8 ms (start 34.7 ms, 502 ms; room 20 ms, 100 ms; target of 300 ms and 1,000 ms met). Not this track's code: the start commit's own code, timed today in turn with this tree on the same database, is just as slow (list p95 median 51.9 ms against 50.3 ms, total 584.9 ms against 600.5 ms), and main 2e056ed73 is level with this tree within the spread of the rounds. The likely cause is the machine (up since 24 December 11:07 UTC, the start reading is of 23 December); that part is inferred, not measured.
+
+K6 over the start: shell 320.85 kB, then 320.86 kB (start 319.7 kB, room 1 kB; target of 350 kB met). `pnpm bundle:report` in the three trees gives 319.71 kB (start 73dab2b50), 320.81 kB (main 2e056ed73) and 320.85 kB (this track): 1.10 kB came with main and 0.04 kB is this track's, in the shared chunk `src-*.js` with the feature key `finance.periods` and its description. Navigation p95 83.7 ms and 77.5 ms is within the 40 ms room of the start's 53.7 ms.
+
+Frozen contracts changed, each with its record line in `docs/DECISIONS.md`:
+
+| File | Clause | Reviews |
+| --- | --- | --- |
+| `docs/contracts/records.md` | §1.2, §1.5, §3.1, §3.2, §6.8 to §6.10, §6.15, §6.17 | T15DS04, T15DS06, T15DS07, T15DS09, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/tenancy.md` | §1.4 | T15DS01, T15DS02, T15Dmerge3, T15Dmerge4 |
+| `docs/contracts/configuration.md` | §2.3, §4.2 | T15DS04, T15DS09, T15Dmerge4 |
+| `packages/config/test/contract/format.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+| `packages/server-admin/test/contract/templates.test.ts` | the table name of one `storage_changed` case | T15DS04 |
+
+A Fable second look is owed for the track: its row in `autobuild/FABLE_OWED.md`. Deferred page: `/settings/periods` (`autobuild/UI_DEFERRED.md`).
+
+Deploy: seven tenant migrations (1510 to 1516: new functions, empty tables and two columns of an empty table), no variable, no online step, no start-up check
+
+Not verified: `signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts` were not run by this track (`docs/acceptance/suites.json` holds a passing entry of 23 December for each, as `main` does). The 17 suites that `accept --check` names without an entry were not run either; the track added none of them. No hosted database was used.
 
 ## Final build, track TS10S
 
@@ -8255,6 +8422,234 @@ Deploy: variables `STRIPE_CONNECT_SECRET_KEY` (client and worker), `STRIPE_CONNE
 `RESEND_API_KEY` and `EMAIL_FROM` (worker, for the notices), `SITES_SIGNING_KEY` (the project `site` alone, when
 TWS1 makes it). None is needed to start and there is no start-up check. Migrations 4530 to 4533; 4578 and 4579 are
 track TWS18's.
+
+## Final build, track TIP14
+
+A module can add a tab to the page of a record with one registration: the registry of record panels, the
+block `module_panels` on the pages company, contact and deal of the `crm` template, blocks that are absent
+when a person has nothing to see (`BlockDefinition.shown`), and `lockedModules` for the locks of the menu.
+`docs/ARCHITECTURE.md`, "Panels of modules on a record's page (track TIP14)", describes the code and
+`docs/HOWTO.md`, "Add a panel to a record's page", how to add one. No module has a panel yet.
+
+Without a panel a page makes the same requests and loads no code of the block's component or of a panel.
+The block's definition and its texts are in the standard registry and the catalog, and the K6 reading
+before and after is the measure of that.
+
+Readings of TIP14S05b (25 December 2026, the branch with main f91b68c12 merged in). "Before" is the last
+reading main recorded at that commit.
+
+| Measure | Target | Before | After | Verdict |
+| --- | --- | --- | --- | --- |
+| Full `pnpm verify` | exit 0 | - | exit 0 in 2,791 s, 114,955 tests passed, 63 skipped | pass; over 1,000 s |
+| Browser suite (`test:e2e`, limit 2,400 s) | all pass | 199 passed in 1,960.8 s | 213 passed in 2,080.2 s | pass |
+| Accessibility suite (`test:a11y`, limit 566 s) | all pass | 30 passed in 402.2 s | 31 passed in 336.1 s | pass |
+| K2 permission matrix | 100 %, 100 s | 100 % (23,830), 83.1 s | 100 % (23,864 of 23,864), 62.5 s | pass |
+| K5 signup / provisioning | 60 s / 5 s | 7.27 s / 1.43 s | 4.9 s / 1.03 s | pass |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 65.5 ms / 323.35 kB | 44.1 ms / 325.96 kB (+2.61 kB) | pass |
+| K7 fixtures | 100 % | 70 of 70 | 70 of 70 | pass |
+| KTIP14A code or data of a panel asked for before its tab is opened | 0 | - | 0 | pass |
+| KTIP14B serious findings of the accessibility scan | 0 | - | 0 | pass |
+
+The closing run (25 December 2026, the branch with main 1d977f9e2 merged in, which brought TUI06): full
+`pnpm verify` exit 0 in 2,486 s, 115,838 tests passed, 63 skipped; browser suite 217 passed in 2,136.9 s;
+accessibility suite 32 passed in 341.8 s; K2 100 % (23,864 of 23,864) in 71.9 s; K5 5.96 s and 1.09 s; K6
+57.7 ms and 328.18 kB; K7 70 of 70. All at target; the recorded readings and the floors are those of this run.
+
+An earlier run of these measures had the browser suite red (211 passed, 2 failed, twice), because the
+track's own browser test left a company behind that two tests of `main` did not expect; the test now
+removes it (TIP14S05a).
+
+Not run: K1, because the track adds no table, procedure or job; K4, because it has no migration and no
+online step; K3 is `not measured: no record path changed` (main's last reading: list p95 50.6 ms, grouped
+total 821.5 ms).
+
+Deploy: nothing (no migration, variable or online step). `crm` gets a new template version, which companies
+receive by the usual upgrade.
+
+Not solved:
+
+- Q48.1403 is **not fully met**: `main` has no page of a quote, so three pages carry the block. Whoever
+  builds the quote's page (T15Q, T10D, part 52) puts this node on it: block `module_panels` with `on: 'offer'`,
+  `typeId` the quote's type `0190f200-0000-7000-8000-000000000106`, `recordId: { "var": "page.item" }`.
+- The page of a deal has no place of its own. Design part 52 (A48-52-2) asks for `deal` in `PANEL_PLACES`,
+  but the check `no-crm-code` refuses that word in `packages/*/src`. TSAL2 needs a neutral word for the
+  place, and then changes the node of `deal_detail`, which stands on the place `sale` today.
+- A panel cannot need a named action: the browser is told only of create, read, update, delete and export,
+  and a panel that asks for another is refused when registered. Design part 53's `payment_links` (TFIN10S10)
+  asks for `pay`, so it must ask for a field or a type instead.
+- A company whose page is stored as a whole body (storage 1) keeps it without the block at the upgrade and
+  adds the block by hand.
+- The strip of `module_panels` and the one of the `tabs` block are two; to be unified after TUI09.
+- After a window is narrowed, the open panel tab stays cut at the edge until a tab is chosen.
+- The detail block (older than this track) scrolls a phone page sideways when a long value cannot break.
+
+Not verified: that a panel's code stays off a device until its tab is opened. The service worker
+(`apps/client/src/pwa/sw.ts`) fetches every file of the build after installing, lazy chunks too, so a
+panel's code reaches the device in the background; the page did not ask for it.
+
+## Final build, track TIMPVD
+
+Reading from monday.com: the connector and the source `monday` behind the interface of TIMPV1
+(`docs/ARCHITECTURE.md`, "Reading from monday.com (track TIMPVD)"). Nothing changes for people using the app:
+`intake.monday` is off and nothing starts a read. No migration, procedure, job or screen; no file was copied; one
+development dependency (`graphql` 17.1.0, MIT), for one test.
+
+| Step | What | Result | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVDS01a | Facts of monday.com and of the code | done | not run; covered by the run of 02 |
+| TIMPVDS01b | The made-up monday.com | done | not run; covered by the run of 02 |
+| TIMPVDS02 | Connector, feature key, labels | done | exit 0, 3853 s |
+| TIMPVDS03a | Fields, options and cells | done | not run; covered by the run of 04 |
+| TIMPVDS03b | Boards, users, a board by its cursor | done | not run; covered by the run of 04 |
+| TIMPVDS03c | Rows that move and long boards | done | not run; covered by the run of 04 |
+| TIMPVDS03d | Subitems, levels, the cases of the kit, notices | done | not run; covered by the run of 04 |
+| TIMPVDS04 | Harden; nothing open at high after the review | done | exit 0, 3523 s; the review's repairs came later and are covered by the run of 05a |
+| TIMPVDS05a | Acceptance: live test file, readings, commands | done | exit 0, 4518 s; the review's repairs came later and touch only the live test, which that run skips, and `docs/DECISIONS.md` |
+| TIMPVDS05b | Documents | this section | not run, documents only |
+
+| Measure | Target | Reading (TIMPVDS05a) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 1,737 rows, 0 missing, 0 repeated; 16 pages, 16 stops | target met, against the made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (949 requests; two of seven runs of the review counted 950, cause not found) | target met, against the made-up vendor only |
+| KIMP22: secrets | 0 planted secrets found | 0 of 1 planted | target met, against the made-up vendor only |
+| K6 bundle | SPEC: not worse than at the start | navigation p95 68.7 ms, shell 324.66 kB gzip. `Shell against main: +0.03 kB gzip (main 324.63, here 324.66)` | a difference of 0.03 kB over main (the connector's texts, its notices and one feature key), within the 2 kB the gate allows; the limits of 350 kB and 150 ms are met |
+
+| Command (TIMPVDS05a) | Result |
+| --- | --- |
+| `env -u INTAKE_MONDAY_TOKEN pnpm test:live intake-monday` | exit 0: skipped, no token |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 19 files, 1,439 tests |
+| `git rev-parse --is-shallow-repository` | `false`, so no fetch |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `K6_STEP=TIMPVDS05a pnpm kpi:k6 --gate` | exit 0 |
+| `typecheck` with `lint` (`tools/verify.mjs --only`) | exit 0 |
+| `node tools/verify.mjs --only check` | exit 0: 41 checks, 219 fixtures |
+| `taskset -c 0-2 pnpm verify` | exit 0 in 4518 s: 2,663 test files and 115,505 tests passed, 35 files and 64 tests skipped, none failed |
+
+Not verified:
+
+- **Nothing was checked against monday.com.** No request, account or token. Everything is proven against a made-up
+  vendor built from the public documentation. monday.com's terms wait for a lawyer (`docs/HUMAN_TODO.md`, 12.TIMPVD-1);
+  the facts to check are 12.TIMPVD-4.
+- `pnpm test:a11y` was not run. This track adds no screen.
+- Open points of other tracks (F8, F9 of TIMPVDS04), and two sister changes that are not in `main` today (TIMPVG's
+  `call.ts`, TIMPVH's `sources`), are in `docs/ARCHITECTURE.md`, "Known limits", and `docs/HUMAN_TODO.md`, 12.TIMPVD-5.
+
+Closing runs, 25 December 2026, on `9dd9e79d0` (`main` 1a94b9df1 merged; it covers the repairs of the last reviews):
+`pnpm verify` exit 0 in 4,267 s, 2,696 test files and 116,396 tests passed, 35 files and 64 tests skipped, none failed;
+`pnpm test:e2e` exit 0, 216 passed; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; K6 navigation p95
+82.3 ms, shell 326.90 kB gzip, where that `main` itself has 326.88 kB: 0.02 kB more, so SPEC's "not worse" is missed by that.
+
+Screens owed (for TIMPVW, orders 471 and 507; this track builds none, `docs/DECISIONS.md`, TIMPVDS01a):
+
+- monday.com in the platform picker.
+- The field for its token, with where to find it.
+- Its list of boards, with counts, the calls a read takes and what is left out.
+- Reading progress, the reason for a wait, and "read again from the start".
+
+Frozen clauses changed: none.
+
+Deploy: nothing.
+
+## Final build, track TIMPVN
+
+Reading the tables a person shared from Notion: a connector, a source behind the runner of TIMPV1, and a made-up
+Notion that proves it (`docs/ARCHITECTURE.md`, "Reading from Notion (track TIMPVN)"). Nothing changes for people
+using the app: `intake.notion` is off and nothing starts a read. No migration, no procedure, no job, no screen, no
+copied file and no new dependency.
+
+The terms: clause 3.1(l) of Notion's Developer Terms (last updated 2 April 2026) forbids receiving a customer's token,
+which is what this connection does, so it stays off until the owner or a lawyer decides (`docs/HUMAN_TODO.md`,
+TIMPVN-1).
+
+| Step | What | State | Full `pnpm verify` that covers it |
+| --- | --- | --- | --- |
+| TIMPVNS01 | What exists; the vendor facts, page by page | done | the run of TIMPVNS03 (documents and decisions only) |
+| TIMPVNS02 | The made-up Notion: protocol, windows, switches | done | the run of TIMPVNS03; again in that of TIMPVNS07 |
+| TIMPVNS03 | The connector, its feature key and labels | done | own run: exit 0 in 3900 s, 97,016 tests |
+| TIMPVNS04 | Columns and cells | done | the run of TIMPVNS07 |
+| TIMPVNS05 | The window rule | done | the run of TIMPVNS07 |
+| TIMPVNS02b | The made-up Notion after a second reading of the vendor's pages (added) | done | the run of TIMPVNS07; a run on its own commit ended with 1 failure in a restore test of another track (97,212 passed) |
+| TIMPVNS06 | The made-up Notion: the odd tables | done | the run of TIMPVNS07 |
+| TIMPVNS06b | The lists: tables, columns, people (added) | done | the run of TIMPVNS07 |
+| TIMPVNS07 | The source: reading, changes, KIMP20 to KIMP22 | done | own run: exit 0 in 3367 s, 97,553 passed; the review changed the source and its test after it, covered by the run of TIMPVNS09 |
+| TIMPVNS08 | Harden | done | the run of TIMPVNS09 |
+| TIMPVNS09 | Acceptance, live test file, readings | done | own run: exit 0 in 3435 s, 97,690 passed; the live test was repaired and reviewed after it |
+| TIMPVNS10 | Documents | this section | not run, documents only; the closing run is still to come |
+
+| Measure | Target | Reading (TIMPVNS09, against the made-up Notion) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 506 rows, 0 missing, 0 repeated; 15 pages, 15 stops | met; wide tables are not in it |
+| KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,113 requests) | met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | met |
+| K6 bundle | not worse than at the start; p95 at most 150 ms, shell at most 350 kB | start: p95 139.4 ms, shell 319.4 kB; end: 71.8 ms, 319.82 kB | limits met; as worded, the shell is 0.42 kB larger (a feature key and catalog texts were added; whether the difference is theirs was not measured) |
+
+Commands that prove it:
+
+- `pnpm test packages/server/test/intake/sources packages/server/test/connectors`
+- `INTAKE_NOTION_TOKEN=none pnpm test:live intake-notion` (stops at the terms)
+- `pnpm test:e2e e2e/admin/connectors.spec.ts`
+- `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`
+- `K6_STEP=TIMPVNS09 pnpm kpi:k6 --gate`
+- `pnpm verify`
+
+Not verified:
+
+- **Nothing was checked against Notion.** No request was ever sent to its API. Everything is proven against a made-up
+  Notion built from its pages, and the open facts are `docs/HUMAN_TODO.md`, TIMPVN-4.
+- The words of the clauses were read once, by the planner; no builder could compare them.
+- The live test's lines about a rollup over titles and a rollup answered as a single item were only read and
+  type-checked.
+
+Deploy: nothing to migrate, one optional variable (`INTAKE_NOTION_TOKEN`, for the live check only).
+
+Frozen clauses changed: none.
+
+## Final build, track TPO12
+
+The wire for posts on Google Business Profile: `packages/posts-wire-google` (`@erp/posts-wire-google`, a `PostWire`), pure
+functions for accounts and places, a post (standard, offer, event), a look, a change and a removal; the facts they rest
+on in `docs/research/posting-google.md`; the live check `tools/posts/live-google.mjs`; two members of the stand-in cases
+of `@erp/posts`. `docs/ARCHITECTURE.md` has the section of the same track. Nothing changes for people using the app: no
+app or package uses the wire yet.
+
+| Reading of 25 December 2026 | Target | Result |
+| TPO12-K1, recorded answers | 100 % | 11 of 11 |
+
+The full `pnpm verify` of the track's last step stands in `autobuild/archive/TPO12/reports/TPO12S08.verify.md`.
+
+Open:
+- **Google was never called.** The answers are written from Google's pages. The live check waits for Google's approval
+  (`docs/HUMAN_TODO.md`, 12.TPO-5 and 12.TPO-8).
+- **The wire is not entered in `posts/wires.ts`** (track TPO1 had not made it): TPO1 enters `google`, and builds the
+  sign-in `google_business` and the gate that sends.
+
+## Final build, track TAS8
+
+The assistant may act only through one gate and one set of rules; no model is called yet and nothing
+in the product calls `runAction` before TAS1. Tenant migration `4600`, platform migration `4601`,
+feature keys `assistant.core` and `assistant.autosave` (off, in no plan). Described in
+`docs/ARCHITECTURE.md`, "The assistant: what it may do (track TAS8)"; the stop for all in
+`docs/RUNBOOK.md`. There is no staff page for `assistantSwitch.get` and `.set` yet.
+
+Readings of TAS8S12r (25 December 2026, `main` at 6dac108cf merged in):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAS1 same answer through both doors | 100 % | 8752 of 8752 (305 procedures, 16 cells) | met |
+| KAS2 generated decisions that differ | 0 | 0 of 12000 | met |
+| `findActions` at p95 (KTAS8F) | 5 ms | 1.321 ms | met |
+| K1 tenant leaks | 0 | 0 of 4000 cases | missed on time, complete run passed (stopped at 240 s; direct 287 s) |
+| K1 self-test | red for every fault | green without a fault, red for each | missed on time, complete run passed (stopped at 300 s; direct 1304 s) |
+| K2 permission cases | 100 % | 23864 of 23864 | missed on time, complete run passed (stopped at 100 s; direct 108 s) |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 6489, 0 lost, 0 twice | met |
+| K6 navigation p95 / shell | not slower than the start (80.3 ms / 319.71 kB) | 89.3 ms / 323.47 kB; `main` alone builds 323.38 kB | p95 within noise; shell above the start, not worse than `main` |
+
+K3, K5 and K7 were not measured by this track. `pnpm verify` exit 0 in 4229 s; `pnpm test:e2e`
+passed 212 tests in 2354 s (limit 2400 s). The suites `kpi:k1`, `kpi:k2` and `kpi:k1:selftest` stay
+recorded as failed over their time limits in `docs/acceptance/suites.json`. K4 has no target for
+speed; its latency was p50 21.6 s and p95 23.9 s, the highest of `docs/KPI_LOG.md`, close to a reading
+of `main` on 22 December (21.5 s and 22.7 s). The readings vary from under 0.1 s to this; the cause was
+not looked for in this step.
 
 ## Final build, track TIMPVA
 

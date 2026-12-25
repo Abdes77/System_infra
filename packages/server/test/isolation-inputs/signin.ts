@@ -34,6 +34,14 @@ const policySet: ProcedureEntry = {
   },
 };
 
+/** `policyLoosen` needs a stored policy: the valid call finds one, whichever case ran before. */
+const keepAPolicy: ProcedureEntry['prepare'] = async (call, ids) => {
+  await policySet.prepare?.(call, ids);
+  if (version > 0) return;
+  const answer = (await call('signin.policySet', { policy, version })) as { data?: unknown };
+  version = (answer.data as { version?: number } | undefined)?.version ?? 0;
+};
+
 const platformSql = (text: string, params: unknown[] = []) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
@@ -67,6 +75,12 @@ export const procedures: ProcedureInputs = {
   // the suite's tenants.
   'signin.networkSet': { input: () => ({ cidrs: [] }), swap: {} },
   'signin.policyGet': { input: () => undefined, swap: {} },
+  // Whatever policy is stored by then keeps meaning the same for the suite's tenants.
+  'signin.policyLoosen': {
+    input: () => ({ version, drop: ['secondFactor'] }),
+    swap: {},
+    prepare: keepAPolicy,
+  },
   'signin.policySet': policySet,
   'signin.sessionsEnd': {
     input: (t) => ({ userId: t.memberId }),

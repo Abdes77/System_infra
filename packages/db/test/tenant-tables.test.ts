@@ -122,8 +122,12 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13BS01 adds T13B's proposals, `ai_proposals`, as `keep`.
   // T15KS02 adds the three tax tables: `tax_entity_settings` and `tax_registrations` are `restore`
   // (they describe the legal entities, which go back too), `tax_vat_checks` is `keep` (evidence).
+  // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
+  // T15DS02 adds the three invoice tables and `document_renders` as `guard`.
   // TAS3S02 adds the kept voice recordings, `voice_recordings`, as `keep`: one its speaker removed
   // must not come back, one made after the snapshot must stay listed for the sweep.
+  // TAS8S02 adds the users' `assistant_settings` as `keep` (a restore must never switch a user's
+  // "ask before saving" off again).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -138,16 +142,16 @@ describe('the kinds of design part 38, 2.4', () => {
     );
   });
 
-  it('keeps the change log and the feed epoch, 70 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9)', () => {
+  it('keeps the change log and the feed epoch, 72 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(70);
+    expect(of('keep')).toHaveLength(72);
   });
 
-  it('has 60 restore, 65 keep, two counters, five transient and three guard', () => {
+  it('has 60 restore, 67 keep, two counters, five transient and seven guard', () => {
     expect(of('restore')).toHaveLength(60);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
-    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(65);
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(67);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -174,7 +178,9 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
+    expect(TENANT_TABLES.period_locks?.restore).toBe('keep');
     expect(TENANT_TABLES.voice_recordings?.restore).toBe('keep');
+    expect(TENANT_TABLES.assistant_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');
@@ -186,7 +192,15 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('transient')).toEqual(TRANSIENT);
     expect(TENANT_TABLES.totals_rollups?.restore).toBe('keep');
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
-    expect(of('guard')).toEqual(['storage_state', 'record_type_placements', 'record_type_columns']);
+    expect(of('guard')).toEqual([
+      'storage_state',
+      'record_type_placements',
+      'record_type_columns',
+      'rt_invoice',
+      'rt_invoice_line',
+      'rt_invoice_tax',
+      'document_renders',
+    ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
       ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(

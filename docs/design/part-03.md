@@ -539,7 +539,7 @@ The link, unique and number jobs belong to the bulk queue; `files.scan` to the i
 
 Metering: `packages/server/src/usage-sweep.ts` adds the metric `storage_bytes` (`set: true`):
 the sum of `size` over `file_objects` rows with `deleted_at is null` and status other than
-`uploading` and `failed`.
+`uploading` and `failed`; a `failed` file kept with its record because it cannot be scanned counts too.
 
 ### 4.7 Feature keys (`packages/config/src/features.ts`), all start off
 

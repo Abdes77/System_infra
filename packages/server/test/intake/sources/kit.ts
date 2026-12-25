@@ -13,7 +13,14 @@ import type { Json, JsonObject } from '@erp/config';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
+import {
+  type Egress,
+  EgressError,
+  type EgressPolicy,
+  type EgressRequest,
+  type EgressResponse,
+  parseUrl,
+} from '@erp/egress';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -331,10 +338,10 @@ function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) =>
   return out;
 }
 
-const queryNames = (url: string): string[] =>
-  URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
-const queryPairs = (url: string): [name: string, value: string][] =>
-  URL.canParse(url) ? [...new URL(url).searchParams] : [];
+const queryNames = (url: string): string[] => [...(parseUrl(url)?.searchParams.keys() ?? [])];
+const queryPairs = (url: string): [name: string, value: string][] => [
+  ...(parseUrl(url)?.searchParams ?? []),
+];
 
 // ---------- the clock ----------
 
@@ -644,7 +651,7 @@ export class StartedSource {
   };
 
   /** Starts the vendor's server and the gate, and creates and, if needed, signs in the connection. */
-  async start(def: ConnectorDef): Promise<void> {
+  async start(def: ConnectorDef, near = false): Promise<void> {
     let tokens: ReadonlySet<string> = new Set(Object.values(this.entry.secrets));
     const vendor = async (req: RecordedRequest): Promise<TestReply> => {
       const real = async () => this.world.answer(req, tokens);
@@ -710,7 +717,8 @@ export class StartedSource {
       allowAddresses: ['127.0.0.1'],
       connect: Object.fromEntries(this.fake.hosts.map((h) => [h, target])),
     });
-    setEgressForTests(this.watched(gate));
+    if (near && def.oauth !== undefined) throw new Error('kit: no sign-in without a server');
+    setEgressForTests(this.watched(near ? this.near(gate, vendor) : gate));
     await createConnection(
       this.db,
       this.actor,
@@ -725,6 +733,51 @@ export class StartedSource {
       { features: this.features },
     );
     await signIn?.();
+  }
+
+  /**
+   * The gate without its network (`near`): the real check of the address, the secrets filled in,
+   * and the vendor asked in this process. For reads of hundreds of pages, where a TLS connection
+   * for each is a third of the time and proves nothing that the other cases do not.
+   */
+  private near(gate: Egress, vendor: (req: RecordedRequest) => Promise<TestReply>): Egress {
+    const ask = async (req: EgressRequest, policy: EgressPolicy): Promise<EgressResponse> => {
+      const checked = gate.check(req.url, policy);
+      if (!checked.ok) throw new EgressError(checked.code);
+      if (typeof req.body !== 'string') throw new Error('kit: a near request has a text body');
+      const filled = (text: string) =>
+        text.replace(/\{\{secret:([^{}]*)\}\}/g, (_all, name: string) => req.secrets?.[name] ?? '');
+      const url = new URL(filled(req.url));
+      const headers = Object.fromEntries(
+        Object.entries(req.headers ?? {}).map(([name, value]) => [
+          name.toLowerCase(),
+          filled(value),
+        ]),
+      );
+      const received: RecordedRequest = {
+        method: req.method,
+        path: url.pathname,
+        query: Object.fromEntries(url.searchParams),
+        url: `${url.pathname}${url.search}`,
+        headers: { ...headers, host: url.host },
+        body: req.body,
+      };
+      this.requests.push(received);
+      const reply = await vendor(received);
+      if ('hang' in reply) throw new Error('kit: a near vendor always answers');
+      return {
+        status: reply.status,
+        headers: reply.headers ?? {},
+        body:
+          typeof reply.body === 'string'
+            ? new TextEncoder().encode(reply.body)
+            : new Uint8Array(reply.body ?? []),
+        address: '127.0.0.1',
+        ms: 0,
+        call: { method: req.method, host: checked.host, path: url.pathname },
+      };
+    };
+    return { check: (url, policy) => gate.check(url, policy), request: ask };
   }
 
   /** The real gate, with every request written down and the kit's clock moved by each. */
@@ -1028,12 +1081,12 @@ export class StartedSource {
 
 /**
  * A connection of `entry` (the fake's first by default) in the kit's tenant, and the real gate in
- * front of the fake. `close` it before the next one starts: the gate is one for the process.
+ * front of the fake; `near`: that gate without its network. `close` it before the next one starts: the gate is one for the process.
  */
 export async function startSource(
   source: IntakeSource,
   fake: SourceFake,
-  options: { entry?: FakeEntry; caseId?: string } = {},
+  options: { entry?: FakeEntry; caseId?: string; near?: boolean } = {},
 ): Promise<StartedSource> {
   const entry = options.entry ?? fake.entries[0];
   const def = entry && getConnector(entry.connector);
@@ -1050,7 +1103,7 @@ export async function startSource(
     [...new Set(['connectors.core', 'connectors.oauth', def.feature, source.feature])],
   );
   try {
-    await started.start(def);
+    await started.start(def, options.near);
   } catch (error) {
     await started.close();
     throw error;

@@ -368,7 +368,8 @@ Errors: `VALIDATION` with codes `invalid_id`, `invalid_time`, `at_in_future` (la
 ago), `at_too_old` (before `window()` or before the tenant's `created_at`), `reason_length`,
 `source_unavailable`, `preview_required` (not a finished dry run of that tenant),
 `preview_expired` (finished more than 24 hours ago), `subdomain_mismatch`, `access_review_required`,
-`not_cancellable` (phase `swapping` or later); `FORBIDDEN` `feature_off`; `CONFLICT` `run_open`;
+`not_cancellable` (phase `swapping` or later); `FORBIDDEN` `feature_off`; `CONFLICT` `run_open`,
+`deletion_begun` (a deletion began to remove the tenant's data);
 `NOT_FOUND`. `start` takes `at` and `reason` from its dry run, so the real run is exactly what was
 previewed. `get` and `list` are added to `READ_ONLY_PROCEDURES`; the others are audited by the app
 as every staff change. No procedure returns record data.

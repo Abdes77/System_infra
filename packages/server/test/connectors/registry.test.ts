@@ -34,6 +34,8 @@ const KEYS = [
   'pipedrive',
   'airtable_signin',
   'airtable',
+  'monday',
+  'notion',
   ...ADS,
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
