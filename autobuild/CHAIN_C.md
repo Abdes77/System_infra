@@ -1466,5 +1466,21 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
 - **The board tool** broke for everybody at about 04:36 UTC (its state passed 1 MiB; orders 767, 769): chain C runs a repaired copy from outside the repository until pull request 237 is in main, and writes short orders.
 - **Usage, third account:** 90 at 03:47, 91 at 04:09, 92 at 04:25, 93 at 04:48 UTC; 95 percent at about 05:20; the week resets Tuesday 29 December 21:00 UTC. At 95 percent chains C and D are set away on the board until then.
 
+### 25 December, 04:55 to 05:45 UTC: the bundle is in main
+
+- **Main is `3709b473e`**: chain C's bundle, pull request 226, was merged at 05:37 UTC from the coordinator's conversation on `aca9ac80c`, green in all nine jobs. In it: TUI17 (inbox and meetings screens), the keeper's repairs 3 (tenant restore), 2 (K1, K2, selftest faster; KINB9's measurement) and 6 (the month's AI quota through `packages/server/src/ai/allowance.ts`). Chain D's bundle (pull request 189) went in before it at 05:02 (`8bd90d915`). What every chain keeps at its merge: board order 799.
+- **At the join one thing broke without a conflict:** the restore did not know the two versioned tax tables of pull request 208; repaired in `packages/server-admin/src/restore/versions.ts` and `packages/server/src/finance/registrations.ts`, reasons in `docs/DECISIONS.md`. Rule from it: a new versioned tenant table is added to the restore's list. Proof and what is not proven: the pull request's text and `autobuild/handoff/TUI17/BUNDLE.md`.
+- **Closed sessions:** T15K, TUI17, keeper's repairs 2, 3, 6 (all in main); keeper's repairs 5 (in main with 225); keeper's repairs 7 (ready branch, below).
+- **Chain C has NO open pull request now.** Ready branch, for chain E as keeper: `claude/keeper-repairs-7-c` at `a9ded14e9` (ten product files in `packages/runtime/src`, six items independently reviewed, browser suites 209 of 209, one whole verify with 1 red by main's `intake/ai-map-request.test.ts:610`; plan: `autobuild/handoff/KEEPER7/HANDOVER.md`; it merges main at its turn: four record files).
+- **Building tracks, each with `autobuild/handoff/<track>/HANDOVER.md` on its branch** (written for a stranger; whoever takes one says so on the board first):
+  - TUI06 `claude/final-build-tui06`: 20 of 22; acceptance gate passed except `--floor` (red on main until 226 landed: main now reads 199); its whole browser run was under way; then S17 and the closing.
+  - TUI01 `claude/final-build-tui01-c`: 6 of 10; S05b built (`b81266b9f`, verify exit 0), its review running.
+  - TUI18 `claude/final-build-tui18`: 18 of 26 closed and reviewed; S18 in its closing verify, `WIP.patch` beside the hand-over.
+  - TADY `claude/final-build-tady-c`: 26 of 29; S15 building; `unfinished-step.patch` beside the hand-over.
+  - T15D `claude/final-build-t15d`: 14 of 15; S14 (documents) building; `countPostedDocuments` verified in `e62ebe79c`; its merge of main is rehearsed as a script (23 conflicts).
+  - T15I `claude/final-build-t15i`: 14 of 28; S08 in build; seven more steps lie as patches, not built, not reviewed.
+- **Rulings given to tracks (order 327):** K1 and K2 that miss on time alone are run to their end and recorded "not met on time"; no other suite is treated so; no limit raised.
+- **Usage, third account:** 94 percent at 05:05 and at 05:25 UTC (about 2 points an hour now). At 95 percent chains C and D are set away on the board until Tuesday 29 December 21:00 UTC; the tracks go on until the limit stops them and resume by the account's reminders (`trig_01S6FgVgYAGLjwnWUVXchod1` at 06:36 UTC for the five-hour window, `trig_01KBXXJ3LZBE7R7hEbiqtW1F` on 29 December 21:06 UTC for the week).
+
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
