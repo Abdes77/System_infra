@@ -1525,6 +1525,8 @@ describe('long lists', () => {
     const d = await s.part(NOTES, 1, { fields });
     expect([d.pages, d.state?.size]).toEqual([1, 25]);
     expect(d.state?.cursor?.length).toBeLessThan(65_536);
+    // 31 would fit now, but not once the cursor of the first parent has grown.
+    expect(await page(NOTES, { size: 31 }, fields)).toEqual({ ok: false, code: 'too_large' });
     // A queue as full as it may be still takes the longest cursor its first parent can get.
     const { cursor } = await goodPage(NOTES, { size: 29 }, fields);
     expect(cursor?.length).toBeGreaterThan(60_000);
@@ -1553,12 +1555,43 @@ describe('long lists', () => {
     const fields = await s.fields(NOTES);
     const bare = await goodPage(NOTES, { cursor: bareCursor, size: 1 }, fields);
     world.deleteRow('clients', client(1));
+    s.fault = left(3_000, 1_000, 500);
     const gone = await goodPage(NOTES, { cursor: bare.cursor, size: 1 }, fields);
+    expect(gone.waitMs).toBe(4_000);
     expect([gone.ids, gone.notices]).toEqual([
       [],
       [{ code: 'parent_gone', object: NOTES, count: 1 }],
     ]);
     expect(JSON.parse(gone.cursor as string)).not.toHaveProperty('more');
+  });
+
+  it('says that another version answered when the first page was too large', async () => {
+    const fields = await s.fields(NOTES);
+    world.oldVersion();
+    s.fault = (req, real) => (isRest(sentIn(req)) || isIds(sentIn(req)) ? real() : overLimit);
+    const old = { code: 'version_old', count: 1 };
+    const first = await goodPage(NOTES, { size: 1 }, fields);
+    expect(JSON.parse(first.cursor as string)).toEqual(JSON.parse(bareCursor));
+    expect(first.notices).toEqual([]);
+    const bare = await goodPage(NOTES, { cursor: first.cursor, size: 1 }, fields);
+    expect(bare.notices).toEqual([old]);
+    const rest = await goodPage(NOTES, { cursor: bare.cursor, size: 1 }, fields);
+    expect([rest.ids, rest.notices]).toEqual([[gid('Note', 1)], []]);
+  });
+
+  it('lets a parent that comes twice on a page wait once, and counts its rows', async () => {
+    const fields = await s.fields(NOTES);
+    s.fault = (_req, real) =>
+      bodyOf(real, (data: Page['data']) => {
+        // Client 3 has 11 notes, 10 of them on this page, and stands in the place of client 5 too.
+        const { nodes } = data.client_notes;
+        nodes[4] = nodes[2] as JsonObject;
+      });
+    const got = await goodPage(NOTES, {}, fields);
+    const { more, seen } = JSON.parse(got.cursor as string);
+    expect(more.map(([id]: string[]) => id)).toEqual([client(3), client(4)]);
+    expect([got.ids.length, seen]).toEqual([1 + 10 + 10 + 10, 50]);
+    expect(got.notices).toEqual([{ code: 'row_repeated', object: NOTES, count: 10 }]);
   });
 
   type Page = { data: { client_notes: { nodes: JsonObject[] } } };
