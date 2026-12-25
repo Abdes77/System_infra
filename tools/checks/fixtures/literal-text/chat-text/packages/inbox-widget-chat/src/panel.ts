@@ -5,5 +5,6 @@ start?.setAttribute('aria-label', 'Start the talk');
 start.ariaLabel ??= 'Begin';
 make('input', { placeholder: 'Type here', className: 'field' });
 panel.append(new Text('Good day'));
+note.textContent = texts.note || 'Nothing here';
 panel.setAttribute('aria-busy', String(busy));
 panel.setAttribute('viewBox', '0 0 24 24');

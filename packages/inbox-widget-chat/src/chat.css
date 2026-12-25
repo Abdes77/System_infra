@@ -4,7 +4,9 @@
    Lengths are in px: `rem` would follow the page's own root element. */
 
 /* biome-ignore-start lint/complexity/noImportantStyles: a rule of the page about this element wins
-   over a plain one in here, and loses only against an important one. */
+   over a plain one in here, and loses only against an important one.
+   The box of the element is as wide as the open panel; what is bare in it (beside the bubble, the
+   gap) stays the page's to click, so only the bubble and the panel take the pointer. */
 :host {
   all: initial !important;
   position: fixed !important;
@@ -12,6 +14,7 @@
   inset-inline-end: 20px !important;
   z-index: 2147483647 !important;
   display: block !important;
+  pointer-events: none !important;
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: the end of what the page could change */
 
@@ -30,6 +33,11 @@
     Arial,
     sans-serif;
   text-align: start;
+}
+
+.bubble,
+.panel {
+  pointer-events: auto;
 }
 
 .bubble {

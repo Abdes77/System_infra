@@ -6,6 +6,8 @@
 // The size and self-contained cases are ported from the owner's repository Abdes77/customer-support,
 // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
 // packages/widget-embed/bundler/bundle.test.ts.
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -541,6 +543,30 @@ describe('the chat’s script of pnpm build:widget', () => {
     expect(chat.gzipBytes).toBe(gzipSync(chat.code, { level: 9 }).length);
     expect(chat.gzipBytes).toBeGreaterThan(0);
     expect(chat.gzipBytes).toBeLessThanOrEqual(15_360);
+  });
+
+  it.each([
+    [15_360, 0],
+    [15_361, 1],
+  ])('chat-over-budget: at %i bytes the command ends with exit code %i', async (bytes, code) => {
+    // Only what gzip gives for the chat's script is replaced, before the command starts.
+    const gzip = `import zlib from 'node:zlib';
+      import { syncBuiltinESMExports } from 'node:module';
+      const real = zlib.gzipSync;
+      zlib.gzipSync = (text, options) =>
+        String(text).includes('vanyre-chat') ? Buffer.alloc(${bytes}) : real(text, options);
+      syncBuiltinESMExports();`;
+    const command = fileURLToPath(new URL('../widget.mjs', import.meta.url));
+    const args = ['--import', `data:text/javascript,${encodeURIComponent(gzip)}`, command];
+    const ended = await new Promise<{ code: unknown; stdout: string; stderr: string }>((done) => {
+      execFile(process.execPath, args, (error, stdout, stderr) =>
+        done({ code: error ? error.code : 0, stdout, stderr }),
+      );
+    });
+    expect(ended.code).toBe(code);
+    expect(ended.stdout).toMatch(/^KW2: \d+ bytes gzipped of 15360$/m);
+    expect(ended.stdout).toMatch(new RegExp(`^KW3: ${bytes} bytes gzipped of 15360$`, 'm'));
+    expect(ended.stderr.includes('the script of KW3 is over its size budget')).toBe(code === 1);
   });
 
   it('chat-same-twice: the same sources give the same bytes', async () => {

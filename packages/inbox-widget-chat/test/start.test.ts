@@ -251,6 +251,16 @@ describe('the styles', () => {
     expect(lines.filter((line) => !line.endsWith(' !important'))).toEqual([]);
   });
 
+  it('leave the page what is bare beside the bubble: only the bubble and the panel take the pointer', async () => {
+    await page.load();
+    const sheet = sheetOf(page.chat());
+    const taking = [...sheet.matchAll(/^(.*?) \{[^}]*pointer-events: (\w+)/gm)];
+    expect(taking.map(([, rule, value]) => `${rule?.replace(/\s/g, '')} ${value}`)).toEqual([
+      ':host none',
+      '.bubble,.panel auto',
+    ]);
+  });
+
   it('do not follow the page’s font size, and hide the closed panel', async () => {
     await page.load();
     const sheet = sheetOf(page.chat());
