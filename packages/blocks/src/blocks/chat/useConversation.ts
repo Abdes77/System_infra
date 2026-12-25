@@ -6,7 +6,7 @@
 import { newId } from '@erp/db/id';
 import { useEffect, useRef, useState } from 'react';
 import { type AskRunner, type Conversation, type ConverseAnswer, useAsk } from '../../hooks.ts';
-import { errorKey, MAX_MESSAGES, withQuestion } from './conversation.ts';
+import { codeOf, errorKey, MAX_MESSAGES, NOT_STORED, withQuestion } from './conversation.ts';
 import {
   addExchange,
   asAskMessages,
@@ -93,9 +93,6 @@ const FINAL: ReadonlySet<string | undefined> = new Set([
   'CONVERSATION_FULL',
   'AI_DECLINED',
 ]);
-
-const codeOf = (error: unknown) => (error as { code?: string } | null)?.code;
-const NOT_STORED = 'HISTORY_UNAVAILABLE';
 
 /** `full` from the most messages on, before the server has to refuse; and it stays full. */
 const fullOr = (state: ConversationState, messages: readonly ShownMessage[]): ConversationState =>

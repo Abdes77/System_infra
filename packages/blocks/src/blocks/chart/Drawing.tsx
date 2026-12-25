@@ -35,7 +35,14 @@ export interface ChartDrawingProps {
 
 export function ChartDrawing({ kind, series, rows, seriesName }: ChartDrawingProps) {
   return (
-    <div aria-hidden="true" data-slot="chart-drawing" style={{ width: '100%', height: 280 }}>
+    // Recharts knows no mirrored page: there the anchor of its texts turns over, and the figures of
+    // the axis stand on the bars.
+    <div
+      aria-hidden="true"
+      dir="ltr"
+      data-slot="chart-drawing"
+      style={{ width: '100%', height: 280 }}
+    >
       <ResponsiveContainer
         width="100%"
         height="100%"

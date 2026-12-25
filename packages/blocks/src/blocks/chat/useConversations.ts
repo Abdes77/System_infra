@@ -8,6 +8,7 @@ import {
   type ConversationPage,
   useAsk,
 } from '../../hooks.ts';
+import { codeOf, NOT_STORED } from './conversation.ts';
 import type { ConversationView } from './useConversation.ts';
 
 interface Listed {
@@ -30,8 +31,6 @@ export interface ConversationsView extends Listed {
   remove(id: string): Promise<'done' | 'failed' | 'notKept'>;
 }
 
-const codeOf = (error: unknown) => (error as { code?: string } | null)?.code;
-const NOT_STORED = 'HISTORY_UNAVAILABLE';
 /** The server does not take the cursor any more: only the first page can be read. */
 const cursorRefused = (error: unknown) =>
   (error as Partial<BlockDataError> | null)?.issues?.some((i) => i.code === 'invalid_cursor') ??

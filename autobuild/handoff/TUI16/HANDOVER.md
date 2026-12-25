@@ -28,3 +28,16 @@ S07's review; no other browser suite and no `pnpm test:a11y` has run since S03; 
 
 **Open, outside this track:** the chart block on a page draws money in minor units (axis and tooltip), unlike its hidden table; the
 chart in an answer was repaired in S07's review. It needs a step of its own. No chart in an answer was seen in a browser yet.
+
+**Two steps to add (ruled by the chain session, 25 December), then 18 steps:**
+- **S08a, money in the chart block on ordinary pages** (axis and tooltip draw minor units): only after pull request 247 (TUI06) is in main
+  and main is merged here. Solve the conflict of `chart/Component.tsx` (TUI06's converted totals) against our `chart/Drawing.tsx` first.
+  One shared helper with the chart of an answer (`drawnRows` in `chat/parts/chart-figures.ts`). Red first with two decimals, none (JPY),
+  three (KWD), and a converted total, in axis and tooltip; the hidden table is the reference. Normal independent review.
+- **S08b, closing the drawer gives the focus back**: only after TUI01 is in main and main is merged here. `drawer-focus.patch` beside this
+  file is adapted to `claude/final-build-tui01-c-e` (applies cleanly there; its tests were not run on that version). Red first, normal
+  independent review. If the track is ready before TUI01 lands, hand the patch to the chain session. Until then: "not met".
+- **Models (orders 871, 872):** Fable for nothing but the four kinds of review of `COORDINATION.md` section 13, and not at all on this
+  account before the reset (31 December 21:00 UTC). S13's review, if one of the four, runs on Opus high with a line in
+  `autobuild/FABLE_OWED.md`. This replaces what S12's report says about S13's model.
+- **The chain session of chain E** is `session_01LiNex3EWvEKm6pVDSwp3dq` since 25 December 11:20 UTC (board order 878); every report goes there.

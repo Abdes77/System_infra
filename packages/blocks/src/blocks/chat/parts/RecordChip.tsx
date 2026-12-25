@@ -28,7 +28,7 @@ function Missing() {
 }
 
 function KnownChip({ type, id }: { type: ResolvedRecordType; id: string }) {
-  const { t, i18n } = useTranslation('records');
+  const { i18n } = useTranslation('records');
   const opener = useRecordOpener();
   const { status, labels } = useLabels(type.id, [id]);
   const label = labels[id];
@@ -42,6 +42,7 @@ function KnownChip({ type, id }: { type: ResolvedRecordType; id: string }) {
       <span dir="auto" className="min-w-0 font-medium wrap-anywhere">
         {label}
       </span>
+      {/* The space parts the two words in the chip's name, which is what it shows. */}{' '}
       <span className="text-muted-foreground text-xs">{typeName}</span>
     </>
   );
@@ -57,7 +58,6 @@ function KnownChip({ type, id }: { type: ResolvedRecordType; id: string }) {
     <a
       data-slot="record-chip"
       href={href}
-      aria-label={t('chat.parts.open', { label, type: typeName })}
       className={`${CHIP} hover:bg-muted/50`}
       onClick={(event) => {
         // A plain click opens the record here; a ctrl-, shift- or middle click is the browser's.

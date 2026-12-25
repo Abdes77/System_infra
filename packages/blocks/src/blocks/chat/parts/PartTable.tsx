@@ -4,7 +4,6 @@ import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { RecordRow } from '@erp/records/model';
 import {
-  Button,
   Skeleton,
   Table,
   TableBody,
@@ -14,8 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRecordOpener, useRecords, useRecordTypes } from '../../../hooks.ts';
+import { PartFailed, PartRoot, ShowAll, TableFrame } from './PartFrame.tsx';
 import { PlainValue } from './PlainValue.tsx';
 import { useValueWords } from './value-words.ts';
 
@@ -36,13 +36,18 @@ export function PartTable(props: PartTableProps) {
   if (!type) {
     return <p className="text-muted-foreground text-sm">{t('chat.parts.notAvailable')}</p>;
   }
-  return <KnownTable {...props} type={type} />;
+  return (
+    <PartRoot slot="part-table">
+      <KnownTable {...props} type={type} />
+    </PartRoot>
+  );
 }
 
 function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRecordType }) {
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const [all, setAll] = useState(false);
+  const frame = useRef<HTMLElement>(null);
   const wanted = [...new Set(ids)];
   const records = useRecords({
     typeId: type.id,
@@ -56,7 +61,7 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
 
   if (records.status === 'pending') {
     return (
-      <div role="status" className="flex w-full flex-col gap-2">
+      <div className="flex w-full flex-col gap-2">
         <span className="sr-only">{t('chat.parts.tableLoading')}</span>
         <Skeleton className="h-8 w-full" />
         <Skeleton className="h-8 w-full" />
@@ -64,14 +69,7 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
     );
   }
   if (records.status === 'error' || records.error) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <p className="text-muted-foreground">{t('chat.parts.tableFailed')}</p>
-        <Button type="button" variant="outline" size="sm" onClick={records.refetch}>
-          {t('chat.history.retry')}
-        </Button>
-      </div>
-    );
+    return <PartFailed text={t('chat.parts.tableFailed')} retry={records.refetch} />;
   }
 
   const chosen = [...new Set(fieldIds)];
@@ -94,17 +92,11 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
   ];
 
   return (
-    <div data-slot="part-table" className="flex w-full min-w-0 flex-col items-start gap-1.5">
+    <>
       {none ? (
         <p className="text-sm font-medium">{caption}</p>
       ) : (
-        // This frame is the one that scrolls, so that the keyboard can; not the table's own.
-        <section
-          aria-label={t('chat.parts.table', { type: caption })}
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls needs the focus.
-          tabIndex={0}
-          className="w-full max-w-full overflow-x-auto rounded-lg border [&>[data-slot=table-container]]:overflow-visible"
-        >
+        <TableFrame frame={frame} label={t('chat.parts.table', { type: caption })}>
           <Table>
             <TableCaption className="mt-0 caption-top px-2 py-1.5 text-start">
               {caption}
@@ -143,15 +135,13 @@ function KnownTable({ type, ids, fieldIds }: PartTableProps & { type: ResolvedRe
               })}
             </TableBody>
           </Table>
-        </section>
+        </TableFrame>
       )}
       {!none && shown.length < wanted.length ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => setAll(true)}>
-          {t('chat.parts.showAll', { total: wanted.length })}
-        </Button>
+        <ShowAll total={wanted.length} frame={frame} onShow={() => setAll(true)} />
       ) : null}
       {notes.length > 0 ? <p className="text-muted-foreground text-xs">{notes.join(' ')}</p> : null}
-    </div>
+    </>
   );
 }
 

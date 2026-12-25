@@ -4,7 +4,6 @@
 import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import {
-  Button,
   Skeleton,
   Table,
   TableBody,
@@ -14,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type TotalsState, useRecordTypes, useTotals } from '../../../hooks.ts';
 import { ChartDrawing } from '../../chart/Drawing.tsx';
 import {
@@ -25,6 +24,7 @@ import {
   chartFigures,
   type FigureTexts,
 } from './chart-figures.ts';
+import { PartFailed, PartRoot, ShowAll, TableFrame } from './PartFrame.tsx';
 import { useValuesWords } from './value-words.ts';
 
 /** Rows of the figures drawn before "Show all". */
@@ -39,7 +39,7 @@ export function PartChart(props: PartChartProps) {
   const fields = type && props.query.typeId === type.id ? chartFields(type, props.query) : null;
   const [attempt, setAttempt] = useState(0);
   return (
-    <div data-slot="answer-chart" className="flex w-full min-w-0 flex-col items-start gap-1.5">
+    <PartRoot slot="answer-chart">
       {type && fields ? (
         // The totals hook has no refetch: a new reader of a failed query asks again.
         <Totals
@@ -52,7 +52,7 @@ export function PartChart(props: PartChartProps) {
       ) : (
         <p className="text-muted-foreground text-sm">{t('chart.unavailable')}</p>
       )}
-    </div>
+    </PartRoot>
   );
 }
 
@@ -61,7 +61,7 @@ type KnownProps = PartChartProps & { type: ResolvedRecordType; fields: ChartFiel
 function Loading() {
   const { t } = useTranslation('records');
   return (
-    <div role="status" className="w-full">
+    <div className="w-full">
       <span className="sr-only">{t('chat.chart.loading')}</span>
       <Skeleton className="h-70 w-full" />
     </div>
@@ -73,16 +73,7 @@ function Totals({ retry, ...props }: KnownProps & { retry(): void }) {
   const totals = useTotals(askedQuery(props.query));
   if (totals.status === 'pending') return <Loading />;
   if (totals.status === 'error' || totals.error) {
-    return (
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <p role="alert" className="text-muted-foreground">
-          {t('chart.loadFailed')}
-        </p>
-        <Button type="button" variant="outline" size="sm" onClick={retry}>
-          {t('chat.history.retry')}
-        </Button>
-      </div>
-    );
+    return <PartFailed text={t('chart.loadFailed')} retry={retry} />;
   }
   if (totals.groups.length === 0) {
     return <p className="text-muted-foreground text-sm">{t('chart.noData')}</p>;
@@ -94,6 +85,7 @@ function Answered({ type, fields, query, chart, totals }: KnownProps & { totals:
   const { t, i18n } = useTranslation('records');
   const lang = i18n.language;
   const [all, setAll] = useState(false);
+  const frame = useRef<HTMLElement>(null);
   const [first, second] = fields.groups;
   // A period is named by its date, not by words of the field.
   const firstWords = useValuesWords(
@@ -114,7 +106,8 @@ function Answered({ type, fields, query, chart, totals }: KnownProps & { totals:
     system: (ref) => t(`list.system.${ref}`),
     quarter: (quarter, year) => t('chat.chart.quarter', { quarter, year: String(year) }),
     atLeast: (count) => t('chat.chart.atLeast', { value: count }),
-    none: t('field.empty'),
+    // As an empty value of the answer's table is called.
+    none: t('chat.parts.empty'),
     notAvailable: t('chat.parts.notAvailable'),
   };
   const figures = chartFigures({
@@ -152,13 +145,7 @@ function Answered({ type, fields, query, chart, totals }: KnownProps & { totals:
           <ChartDrawing {...figures.drawn} />
         </div>
       ) : null}
-      {/* This frame is the one that scrolls, so that the keyboard can; not the table's own. */}
-      <section
-        aria-label={t('chat.chart.figures', { caption })}
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a region that scrolls needs the focus.
-        tabIndex={0}
-        className="w-full max-w-full overflow-x-auto rounded-lg border [&>[data-slot=table-container]]:overflow-visible"
-      >
+      <TableFrame frame={frame} label={t('chat.chart.figures', { caption })}>
         <Table>
           <TableCaption className="mt-0 caption-top px-2 py-1.5 text-start whitespace-normal">
             {caption}
@@ -192,12 +179,8 @@ function Answered({ type, fields, query, chart, totals }: KnownProps & { totals:
             ))}
           </TableBody>
         </Table>
-      </section>
-      {shown < total ? (
-        <Button type="button" variant="outline" size="sm" onClick={() => setAll(true)}>
-          {t('chat.parts.showAll', { total })}
-        </Button>
-      ) : null}
+      </TableFrame>
+      {shown < total ? <ShowAll total={total} frame={frame} onShow={() => setAll(true)} /> : null}
       {notes.length > 0 ? <p className="text-muted-foreground text-xs">{notes.join(' ')}</p> : null}
     </>
   );

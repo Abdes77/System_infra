@@ -120,6 +120,8 @@ const table = (wanted: string[], fieldIds = [TITLE, QTY]): AskPart => ({
   ids: wanted,
   fieldIds,
 });
+/** What a screen reader says by itself; the block has one such region, and it is not here. */
+const LIVE = '[role="status"], [role="alert"], [aria-live]';
 const bodyRows = () => [...page.host.querySelectorAll('tbody tr')];
 const button = (name: string) =>
   [...page.host.querySelectorAll('button')].find((b) => b.textContent === name);
@@ -200,15 +202,52 @@ describe('the parts of an answer', () => {
 
   it('says that the table loads, and that it failed with a way to try again', async () => {
     await show([table([id(1)])], fake({ status: 'pending' }));
-    expect(page.host.querySelector('[role="status"]')?.textContent).toBe('Loading the table…');
+    expect(page.host.textContent).toBe('Loading the table…');
+    expect(page.host.querySelector(LIVE)).toBeNull();
     const f = fake({ status: 'error' });
     const refetch = vi.fn();
     const read = f.runtime.useRecords;
     f.runtime.useRecords = (q) => ({ ...read(q), refetch });
     await show([table([id(1)])], f);
     expect(page.host.textContent).toContain('The table could not be loaded.');
+    expect(page.host.querySelector(LIVE)).toBeNull();
     await click(button('Try again'));
     expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the focus when "Show all" and "Try again" take their button away', async () => {
+    const frame = () => page.host.querySelector('section[aria-label="Table: Items"]');
+    await show([table(ids(1, 12))]);
+    button('Show all 12')?.focus();
+    await click(button('Show all 12'));
+    expect(bodyRows()).toHaveLength(12);
+    expect(document.activeElement).toBe(frame());
+
+    const wanted = [table([id(1)])];
+    await show(wanted, fake({ status: 'error' }));
+    button('Try again')?.focus();
+    await show(wanted, fake({ status: 'pending' }));
+    expect(document.activeElement).toBe(page.host.querySelector('[data-slot="part-table"]'));
+    // Failed again: the way to try is where the focus is, with the reason as its description.
+    await show(wanted, fake({ status: 'error' }));
+    const again = button('Try again');
+    expect(document.activeElement).toBe(again);
+    expect(
+      document.getElementById(again?.getAttribute('aria-describedby') ?? '')?.textContent,
+    ).toBe('The table could not be loaded.');
+    await show(wanted, fake({ status: 'pending' }));
+    await show(wanted);
+    expect(document.activeElement).toBe(frame());
+  });
+
+  it('a table that arrives takes no focus from elsewhere', async () => {
+    const input = document.body.appendChild(document.createElement('input'));
+    input.focus();
+    await show([table([id(1)])], fake({ status: 'pending' }));
+    await show([table([id(1)])]);
+    expect(bodyRows()).toHaveLength(1);
+    expect(document.activeElement).toBe(input);
+    input.remove();
   });
 
   it('names no field the person does not have', async () => {
@@ -237,7 +276,9 @@ describe('the parts of an answer', () => {
   it('opens the record beside the conversation', async () => {
     const f = await show([{ kind: 'record', typeId: TYPE, id: id(1) }, table([id(2)])]);
     const chip = page.host.querySelector('a');
-    expect(chip?.getAttribute('aria-label')).toBe('Open Item 1 (Item)');
+    // Its name is what it shows (WCAG 2.5.3): a name of its own would have to hold these words.
+    expect(chip?.getAttribute('aria-label')).toBeNull();
+    expect(chip?.textContent).toBe('Item 1 Item');
     expect(chip?.getAttribute('href')).toBe(`/r/${TYPE}/${id(1)}`);
     const press = (init: MouseEventInit) => {
       const event = new MouseEvent('click', { bubbles: true, cancelable: true, ...init });

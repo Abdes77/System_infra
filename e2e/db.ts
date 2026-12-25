@@ -174,6 +174,24 @@ export async function recordEventOf(
   );
 }
 
+/**
+ * Gives the kept conversation `id` of the workspace another access digest than its owner has: the
+ * server then sees that the access changed since, as after a change of role.
+ */
+export async function changeConversationAccess(subdomain: string, id: string): Promise<void> {
+  const tenantId = await tenantIdOf(subdomain);
+  await withSql('MIGRATOR_TENANT_DATABASE_URL', (sql) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+      const rows = await tx`
+        update tenant.ai_conversations set access_digest = ${'0'.repeat(64)}
+         where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+        returning id`;
+      if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no conversation ${id}`);
+    }),
+  );
+}
+
 /** The number of pointers in `jobs.due` for one outbox row, read as `erp_dispatch`. */
 export async function pointerCount(outboxId: string): Promise<number> {
   return withSql('DISPATCH_TENANT_DATABASE_URL', async (sql) => {

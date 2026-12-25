@@ -135,6 +135,8 @@ async function show(parts: AskPart[], f: Fake) {
   return f;
 }
 
+/** What a screen reader says by itself; the block has one such region, and it is not here. */
+const LIVE = '[role="status"], [role="alert"], [aria-live]';
 const root = () => page.host.querySelector('[data-slot="answer-chart"]') as HTMLElement;
 const drawing = () => root().querySelector('[data-slot="chart-drawing"]');
 const headers = () => [...root().querySelectorAll('thead th')].map((h) => h.textContent);
@@ -181,8 +183,10 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     await show([part({ ...count, groupBy: { field: QTY } })], fake({ groups: many }));
     expect(rows()).toHaveLength(8);
     expect(root().textContent).toContain('Showing 8 of 11 rows.');
+    button('Show all 11')?.focus();
     await click(button('Show all 11'));
     expect(rows()).toHaveLength(11);
+    expect(document.activeElement).toBe(root().querySelector('section'));
     expect(button('Show all 11')).toBeUndefined();
   });
 
@@ -210,7 +214,7 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     ]);
     expect(rows()).toEqual([
       ['Open, 1,000', '2', '7', '3.5'],
-      ['—, —', '1', '0', '—'],
+      ['Empty, Empty', '1', '0', '—'],
     ]);
     expect(caption()).toBe(
       'Items: Count, Sum of Quantity, Average of Quantity by Status, Quantity',
@@ -446,7 +450,8 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
 
   it('says loading, no data and a failure that can be tried again', async () => {
     await show([part()], fake({ status: 'pending' }));
-    expect(root().querySelector('[role="status"]')?.textContent).toBe('Loading the chart…');
+    expect(root().textContent).toBe('Loading the chart…');
+    expect(root().querySelector(LIVE)).toBeNull();
     await show([part()], fake());
     expect(root().textContent).toBe('No data to show.');
     const f = await show(
@@ -455,8 +460,26 @@ describe('a chart in an answer', { timeout: 30_000 }, () => {
     );
     expect(root().textContent).toContain('The chart could not be loaded.');
     expect(root().textContent).not.toContain('SERVERWORDS');
+    expect(root().querySelector(LIVE)).toBeNull();
     f.state = { status: 'success', groups: two, truncated: false, error: null };
+    button('Try again')?.focus();
     await click(button('Try again'));
     expect(rows()).toHaveLength(2);
+    // The button is gone, and the focus is on the figures it brought.
+    expect(document.activeElement).toBe(root().querySelector('section'));
+  });
+
+  it('is drawn left to right in a mirrored page too', async () => {
+    await show([part()], fake({ groups: two }));
+    expect(drawing()?.getAttribute('dir')).toBe('ltr');
+    expect(root().querySelector('section')?.closest('[dir="ltr"]')).toBeNull();
+  });
+
+  it('a group without a value is called as in the table of an answer', async () => {
+    await show([part()], fake({ groups: groups(['open', 12], [null, 3]) }));
+    expect(rows()).toEqual([
+      ['Open', '12'],
+      ['Empty', '3'],
+    ]);
   });
 });
