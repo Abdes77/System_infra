@@ -1,7 +1,11 @@
 # Merge 4 rehearsal: ours 9874eea6a (T15IS08 in it) + T15D e62ebe79c (state of 25 Dec 06:10 UTC)
 
+Red tests of 06:20 UTC, one line each:
+- intake + seed, 2 red: both "timed out in 5000ms" in packages/intake/test/profile-edge.test.ts at load 16; the file alone: 28 passed.
+- isolation, 1 red: real, reports.test.ts case 3: our extra job run in beforeAll emptied A's queue before main's counted run; after.py takes our 3 lines out; since then green.
+
 Repeat, in a clean checkout standing on our commit (stops on anything it does not know; commits nothing):
-`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `a0237b5dad92bd4cfd5c96a594336552598b95f8` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
+`bash <this folder>/repeat.sh <worktree> <our commit> <T15D commit>` -> tree for these two commits: `c23edb5af730a21b8b734f952ef76a1e62520e36` (`git write-tree`; a line in DECISIONS.md carries the day of the run, so another day gives another tree).
 resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in case the script is of no use.
 
 ## Conflicts (24, and 3 more since T15IS08, at the end)
@@ -11,7 +15,7 @@ resolved-against-theirs.patch: every resolved file as a diff to e62ebe79c, in ca
 - features.ts, contract.test.ts, testing.ts, billing/support.ts: main's keys, then finance.tax, finance.periods, invoicing.core.
 - schema/tenant.ts (by whole tables), tenant-tables.ts, client-role.extras.json: both. tenant-tables.test.ts: 59 restore, 66 keep, 8 guard, 2 counters, 5 transient, worked out from the manifest.
 - tools/seed/index.mjs: both head comments. contract-frozen.json, pnpm-lock.yaml: by their tools.
-after.py, one repair: the import package of main lists every field type of a template and did not know `legalEntity` (our invoice.legal_entity); tools/seed/template-intake.test.ts was red. Added as `orgUnit` is: packages/intake/src/{types,plan,headers}.ts, tools/seed/template-intake.ts, two lines of docs/design/part-40.md, and the type's row in the two test tables that list every type (packages/intake/test/headers.test.ts, plan.test.ts).
+after.py, two repairs. (1) The import package of main lists every field type of a template and did not know `legalEntity` (our invoice.legal_entity); tools/seed/template-intake.test.ts was red. Added as `orgUnit` is: packages/intake/src/{types,plan,headers}.ts, tools/seed/template-intake.ts, two lines of docs/design/part-40.md, and the type's row in the two test tables that list every type (packages/intake/test/headers.test.ts, plan.test.ts).
 
 ## Must be written at the real merge
 - autobuild/reports/T15Imerge4.review.md, naming `docs/contracts/tenancy.md` by full path (record of 6e2ae8d7 points there).
@@ -32,4 +36,14 @@ Suites: results.txt by HEAD line; what has no line there was not run.
 
 ## With T15IS08 (9874eea6a)
 Three more conflicts, each with a rule in resolve.py: permissions.md section 6 (6.1, 6.2 ours, 6.3 main's; the tool writes merge line 9b5d089d), packages/server/test/inbox/kpi.test.ts and inbox/meta/kpi.test.ts (both feature keys). packages/server/src/jobs/index.ts merges without a conflict, both registrations stay.
-Checks: results.txt after "ON 9874eea6a".
+(2) after.py: packages/server/test/isolation/reports.test.ts merged without a conflict and was red: both sides run A's waiting jobs in beforeAll, ours before main's, so main's `ran > 0` saw 0. Our 3 lines go; main's run also checks what the jobs did to B and C.
+
+On 9874eea6a + e62ebe79c: typecheck, lint, check, frozen, validate 0. packages/intake + tools/seed 3,882 passed, 2 timeouts at load 16, that file alone 28 passed. invoicing group 9,984 passed. permissions/test/contract 831 passed. inbox kpi, assistant-files attacks, totals, jobs 83 passed. isolation 3,950 passed, 1 red = repair (2); after it reports + jobs 78 passed. more 3,410 passed, 1 timeout (ai-map-request), alone 49 passed.
+
+## Not proven
+- No full pnpm verify, no browser suites, no K3/KPI measurement on the merged tree; packages/server as a whole, packages/blocks, apps and the other packages only by typecheck, lint, check.
+- db, records, permissions as a whole, upgrade, restore and tools ran before T15IS08 joined, not again. The stored-totals probe too.
+- 4 tests of tools and db that need port 5432 (default port, text of .env.test) cannot pass on 5436; run them on the main cluster.
+- Whatever T15IS08's review still changes after 9874eea6a.
+- `frozen --reviewed`: needs the real commit and autobuild/reports/T15Imerge4.review.md; no independent review of this merge yet.
+- Our tax engine passes no servicePlace and drops `warnings` (T15IS16b): a service to a consumer in another member state gets the seller's rate, main's new default.

@@ -1090,10 +1090,10 @@ index cb11128a7..1fea6202c 100644
    settings: {
 diff --git a/packages/server/test/invoicing/credit.test.ts b/packages/server/test/invoicing/credit.test.ts
 new file mode 100644
-index 000000000..af8c1ece6
+index 000000000..08f052743
 --- /dev/null
 +++ b/packages/server/test/invoicing/credit.test.ts
-@@ -0,0 +1,1164 @@
+@@ -0,0 +1,1165 @@
 +// Credit notes (step T15IS09; design part 15, 4.6; Q15.66): the draft made of a posted invoice, what
 +// posting it says and costs the invoice, sums to the last cent in both currencies, who may do and
 +// learn what, and credits at the same time as other work. Every posting goes through `post` of
@@ -2105,9 +2105,10 @@ index 000000000..af8c1ece6
 +    expect(first.total).toBe(25_000);
 +    const again = await post(admin, { id: note, ...input });
 +    expect([again.refused, again.row?.version]).toEqual([null, first.version]);
-+    await expectSettled(id, [note]);
 +    // Without it the lines are taken as they are stored.
-+    await posted(await part(id, [{ quantity: 1 }]));
++    const rest = await part(id, [{ quantity: 1 }]);
++    await posted(rest);
++    await expectSettled(id, [note, rest]);
 +  });
 +
 +  it('is held to that total also when another credit note is posted between', async () => {

@@ -51,9 +51,13 @@ docs/THREAT_MODEL.md: 21 lines of ours, 207 of theirs
 == packages/server/test/inbox/meta/kpi.test.ts: 2
    added by ours, missing: await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', 'invoicing.core']);
    added by theirs, missing: await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', 'totals.rollups']);
+== packages/server/test/isolation/reports.test.ts: 3
+   added by ours, missing: // The jobs of A's own setup (several for each record of the world) run here, so that case 3 runs
+   added by ours, missing: // the report jobs alone. B's fingerprint is from before them: what they did to B is still seen.
+   added by ours, missing: await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
 == tools/contract-frozen.json: 4
    added by ours, missing: "docs/contracts/permissions.md": "5cc52fd32c438de5a7ebf764102119d72b8fedf7a410968f53180d89b1419358",
    added by ours, missing: "docs/contracts/tenancy.md": "6e2ae8d7d04022cc01025f4e722b374e95b281c6d720f2fe7c832ebab4ad97ce",
    added by theirs, missing: "docs/contracts/permissions.md": "a9fa08be7c155fb23f86035bf70168f5dca98bfecfa0493c4f10e99503b6cd9a",
    added by theirs, missing: "docs/contracts/tenancy.md": "f8a7c70f10f0da90e4dca41ade5baf88fc9659854d662de2ac7d6f763d4162dd",
-42 files both sides changed; 38 lines to explain
+42 files both sides changed; 41 lines to explain

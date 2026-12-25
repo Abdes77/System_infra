@@ -1,4 +1,4 @@
-**Moved onto 9874eea6a, the pushed T15IS08, without a change of content. <!--V-->Not run there yet; the results below are of the tree before.**
+**Moved onto 9874eea6a, the pushed T15IS08, without a change of content. Run there: typecheck, lint, check 0; `invoicing` with `packages/api-contract` 441 passed, one skipped; isolation files 586 of 586. The three gap-free runs in a row, KINV1 and the planted faults are of the tree before (f0f58effb).**
 
 # T15IS07: gap-free numbers, latency, balance (25 December 2026)
 
