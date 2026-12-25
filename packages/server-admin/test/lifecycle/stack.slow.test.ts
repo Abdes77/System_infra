@@ -19,7 +19,9 @@
 // A slow test: it runs only with ERP_SLOW_TESTS=1. The time of the ticks is the real one plus an
 // offset the test moves forward (days, never slept). It starts at the real time, not in a year of
 // its own: which months are old is compared with the parts the owner run makes from the database's
-// time, and no other file reads the scratch database. The one seam in the staff API's way: the
+// time, and no other file reads the scratch database. The owner run gets the moved time as well: in
+// the last days of a month the moved ticks copy the next month too, which the real time would refuse
+// (`too_recent`). The one seam in the staff API's way: the
 // deletion and the export get INLINE_MS in the request instead of 8 seconds.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
@@ -423,7 +425,7 @@ describe.each([
     expect(wait).toBeGreaterThanOrEqual(30 * DAY);
     expect(wait).toBeLessThan(30 * DAY + HOUR);
 
-    expect(await finishArchiveRuns({ env: db.env })).toEqual([
+    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual([
       { databaseId: 'main', part, outcome: 'waits', for: 'deletion' },
     ]);
 
@@ -475,11 +477,31 @@ describe.each([
   }, 120_000);
 
   it('drops the old month with finishArchiveRuns once C is gone', async () => {
-    expect(await finishArchiveRuns({ env: db.env })).toEqual([
-      { databaseId: 'main', part, outcome: 'dropped', rows: 7 },
-    ]);
+    // The month after the old one holds no row; the moved time makes it due when 13 months have
+    // passed since its end.
+    const [y, m] = month.split('-').map(Number) as [number, number];
+    const next = new Date(Date.UTC(y, m, 1));
+    const nextPart = `tenant_time.audit_log_v2_y${next.toISOString().slice(0, 7).replace('-', 'm')}`;
+    const nextDue = Date.UTC(y, m + 1 + 13, 1) < clock().getTime();
+    const due = nextDue ? [part, nextPart] : [part];
+    const copied = async () =>
+      (
+        await sql<{ part: string }>(
+          `select part from platform.archive_runs where state = 'copied' order by part`,
+        )
+      ).map((x) => x.part);
+    await until(`the copy of ${due.join(', ')}`, async () => (await copied()).length >= due.length);
+    expect(await copied()).toEqual(due);
+    expect(await finishArchiveRuns({ env: db.env, now: clock() })).toEqual(
+      due.map((x) => ({
+        databaseId: 'main',
+        part: x,
+        outcome: 'dropped',
+        rows: x === part ? 7 : 0,
+      })),
+    );
     expect(await runRow()).toMatchObject({ state: 'done', error_code: null });
-    expect(db.psql(`select to_regclass('${part}') is null`)).toBe('t');
+    for (const x of due) expect(db.psql(`select to_regclass('${x}') is null`)).toBe('t');
     // Staff read the month from its file: the rows the database held.
     const { items } = await call<{ items: { id: string; source: string; rows: number }[] }>(
       'lifecycle.archives',
