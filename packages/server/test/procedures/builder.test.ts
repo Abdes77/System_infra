@@ -18,6 +18,7 @@ import {
   NAME,
   objectOf,
   ROLE_IDS,
+  STAGE,
   type Workspace,
 } from './support.ts';
 
@@ -561,5 +562,74 @@ describe('a view in the draft (part 9, configuration.md §2.11, §7.3)', () => {
     expect(res.status).toBe(403);
     expect(res.data).toMatchObject({ code: 'FORBIDDEN' });
     expect((await g.draft()).rev).toBe(before.rev);
+  });
+});
+
+describe('a field that comes back under the id of a removed one (review G of chain F, G9)', () => {
+  const field = (id: string, type: string) => ({
+    op: 'add' as const,
+    object: {
+      id,
+      kind: 'field' as const,
+      key: `x_again_${id.slice(-6)}`,
+      body: { typeId: DEAL, type, name: { en: 'Again' }, order: 100 },
+    },
+  });
+  /** One change of the draft; answers the draft after it. */
+  const change = async (op: unknown): Promise<View> => {
+    const res = await answer<View>(
+      as(admin()).call('builder.draftApply', { expectedRev: (await draft()).rev, ops: [op] }),
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data;
+  };
+  const publishDraft = async (v: View) =>
+    answer<{ data?: { issues: { path: string; code: string; message?: string }[] } }>(
+      as(admin()).call('builder.publish', { baseVersion: v.baseVersion, expectedRev: v.rev }),
+    );
+  const live = async (op: unknown) => {
+    const res = await publishDraft(await change(op));
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+  };
+
+  it('is refused with another type while records hold old values, and may come back as it was', async () => {
+    const id = newId();
+    await live(field(id, 'text'));
+    const made = await answer<{ id: string; version: number }>(
+      as(admin()).call('records.create', {
+        typeId: DEAL,
+        values: { [NAME]: 'Holds', [STAGE]: 'lead', [id]: 'abc' },
+      }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    await live({ op: 'remove', id });
+
+    const other = await change(field(id, 'number'));
+    const refused = await publishDraft(other);
+    expect(refused.status).toBe(422);
+    expect(refused.data.data?.issues).toEqual([
+      { path: `objects.${id}`, code: 'type_changed', message: expect.stringContaining('text') },
+    ]);
+
+    // The same field again: its values are there, and the record can be saved.
+    await change({ op: 'remove', id });
+    await live(field(id, 'text'));
+    const saved = await answer<{ version: number; values: Record<string, unknown> }>(
+      as(admin()).call('records.update', {
+        typeId: DEAL,
+        id: made.data.id,
+        expectedVersion: made.data.version,
+        values: { [id]: null },
+      }),
+    );
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+
+    // No record holds a value any more: the id may take another type.
+    await live({ op: 'remove', id });
+    await live(field(id, 'number'));
+    const list = await answer<unknown>(
+      as(admin()).call('records.list', { typeId: DEAL, sort: [{ field: id, dir: 'asc' }] }),
+    );
+    expect(list.status, JSON.stringify(list.data)).toBe(200);
   });
 });
