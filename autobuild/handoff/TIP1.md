@@ -55,3 +55,9 @@ Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-ti
   (`packages/records/test/rollup/store-answer.test.ts`, 5 s), each red once in a full run and green alone.
 - The web-fetch tool fails in this container; `curl` works for most hosts.
 - No line of `FABLE_OWED.md`: no step of this track is on the list of `COORDINATION.md` section 13.
+
+## Pause until Thursday 31 December 2026, 13:00 UTC
+
+No agent, builder or review starts before then; a check-in before then does nothing.
+TIP1S14 on 25 December: browser tests exit 0, 234 passed; full verify: "TIP1S14 verify exit 0", Tests 141109 passed | 84 skipped (141193).
+Its report is there (STATUS: DONE). Next: the gate of TIP1S14, its review, then the closing.
