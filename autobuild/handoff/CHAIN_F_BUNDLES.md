@@ -84,3 +84,4 @@ Deploy lines so far:
 - TPO12 archived. TAB3: session_016RdqYjF7ACNRMKuW6wfAWG on claude/final-build-tab3-e-f, minute 41; its head after S14b goes to TAB4.
 - Next places: T15U (when T15N parks), then TUI04, TUI02, TUI09, TUI10, TUI19, TUI16 (order 942).
 - Usage 75 %, Fable 52 % at 18:09.
+- 18:15: TIMPVJ (Jobber, pull request 266, head 8ee855ba0a) is ready and archived; it goes into BUNDLE 4 with TIMPVA (264) when that is ready, after bundle 2: join by an agent (six files of documents and contract.test.ts). Grant intake.jobber to nobody before TIMPVJ-P1 (connectors/oauth/refresh.ts, high), P5, P15 are repaired. TUI04 runs in its place on claude/final-build-tui04-d-e-f, minute 45. T15D is done at 63b57790f, waits for bundle 2's merge; it still owes a complete kpi:k1:selftest.
