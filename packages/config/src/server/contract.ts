@@ -125,6 +125,12 @@ export interface PublishCheckInput {
    * only the draft had until §8.3 gave previews the published types.
    */
   neverHeld(ids: readonly string[]): Promise<string[]>;
+  /**
+   * The object each of `ids` last was in the versions of the tenant, as `lastHeld` of
+   * `DraftOpsTarget` gives it: read in the write's transaction, under its lock, and only when the
+   * check asks.
+   */
+  lastHeld(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
 /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
 export type PublishCheckTx = SqlRunner & { readonly tenantId: string };

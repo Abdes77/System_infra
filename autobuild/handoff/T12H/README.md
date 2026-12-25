@@ -1,18 +1,15 @@
 # Hand-over of track T12H (chain F)
 
-Written 25 December 2026, 09:25 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
+Written 25 December 2026, 12:20 UTC. Pull request 221 (draft). Check-in trig_01ASCpkdMoH1kVLoAZGyJw7S.
 
-- **Done and reviewed:** T12HS01 (02f3460ce, closed by GitHub run 51714164774) and T12HS01b (b8f872385; review: no
-  changes needed). The plan has 28 steps: T12HS01c is new, the briefs of T12HS02a, T12HS02b and T12HS03 are corrected.
-- **T12HS01b is closed:** GitHub run 51734291994 on 176bb5a0b (main 3709b473e merged), all jobs green.
-- **T12HS01c is done and reviewed** (400ac5ac6). It closes with a green full verify: GitHub's run on the head that merges main
-  after it, or a local one; then its line in `autobuild/GITHUB_VERIFY.md`.
-- **In work:** T12HS02a (builder started 09:07 UTC). Its uncommitted files are the builder's: the gate commits them.
-- **The plan is corrected** after five readings before the build (T12HS02a to T12HS16a). **Next plan change,** in a pause before the last
-  gate of a step: `python3 autobuild/handoff/T12H/next/apply6.py autobuild`, delete the folder `next`, `validate`, `replan`. It holds the
-  second reading of T12HS01c (no must) and the reading of T12HS16b to T12HS19 (five must); it touches no step before T12HS03.
+- **Closed** (table in `autobuild/GITHUB_VERIFY.md`): T12HS01, T12HS01b, T12HS01c.
+- **T12HS02a** is built and reviewed (c7f9adadc). A local full verify on the merge of main 1a94b9df1 closes it: then its line in
+  `autobuild/GITHUB_VERIFY.md`, `node autobuild/ab.mjs resume`, `next`.
+- **The plan** (28 steps) holds the corrections of all seven readings of 25 December; no plan change is waiting.
+- **Models (orders 871, 874, 877):** Fable only for the one review of a step that changes who reaches tenant data; every other
+  reading on Opus high.
 - **Pushing:** this session pushes only `claude/final-build-t12h`; the gate does it by itself. A GitHub run which that
-  starts and which only waits is cancelled (order 675).
+  starts is cancelled, and hand-made commits carry `[skip ci]` (order 675).
 - **Closing a step (orders 675 and 684, 25 December 02:45):** a local full `pnpm verify` with exit 0 on the step's
   commit, or GitHub's green job `verify` on it; red or cancelled closes nothing. The plan's checks take both.
 - Steps after S01 use S01's membership rule (`docs/contracts/tenancy.md` 1.1), stricter than
