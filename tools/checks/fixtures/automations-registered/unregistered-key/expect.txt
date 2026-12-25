@@ -1,0 +1,1 @@
+no file beside those of "things.ask" calls registerAutomation

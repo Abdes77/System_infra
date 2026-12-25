@@ -1,0 +1,74 @@
+{
+  "registered": [
+    {
+      "key": "knowledge.extract",
+      "files": [
+        "packages/server/src/knowledge/extract.ts",
+        "packages/server/src/knowledge/model.ts"
+      ],
+      "jobs": []
+    }
+  ],
+  "callers": [
+    {
+      "file": "packages/server/src/ai/loop.ts",
+      "reason": "the AI chat; part 46 decides whether it is versioned"
+    },
+    {
+      "file": "packages/server/src/procedures/ai.ts",
+      "reason": "the AI chat; part 46 decides whether it is versioned"
+    },
+    {
+      "file": "packages/server/src/ai/builder-help.ts",
+      "reason": "builder help for both apps: a person looks at each proposal"
+    },
+    {
+      "file": "packages/server/src/workflows/ai-step.ts",
+      "reason": "the AI step of a workflow: the instruction is the tenant's"
+    },
+    {
+      "file": "packages/server/src/inbox/ai/model.ts",
+      "reason": "the model turn of the inbox; its track registers it",
+      "track": "TSI5"
+    },
+    {
+      "file": "packages/server/src/inbox/ai/reply/generate.ts",
+      "reason": "replies in the inbox; their track registers them",
+      "track": "TSI5"
+    },
+    {
+      "file": "packages/server-admin/src/playbooks/generate.ts",
+      "reason": "the staff's research: a person reads, edits and publishes every draft"
+    }
+  ],
+  "schedules": [
+    {
+      "reason": "housekeeping: decides nothing about a customer",
+      "jobs": [
+        "workflows.cleanup",
+        "records.import.sweep",
+        "print.outputs.cleanup",
+        "files.sweep",
+        "import_schedules.arm",
+        "ai.conversations.expire",
+        "notifications.digest",
+        "notifications.cleanup",
+        "assistant.files.sweep",
+        "records.commands.sweep",
+        "connections.oauth.refresh",
+        "records.counts",
+        "limits.measure",
+        "api_keys.audit",
+        "records.index.fill",
+        "lifecycle.sweep",
+        "schedule.holds.sweep",
+        "schedule.calendly.sync",
+        "inbox.email.poll",
+        "inbox.sweep",
+        "inbox.routes.reconcile",
+        "inbox.whatsapp.templates.sync",
+        "automations.results"
+      ]
+    }
+  ]
+}
