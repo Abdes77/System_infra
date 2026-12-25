@@ -380,10 +380,24 @@ const CASES: Case[] = [
   ],
   [
     'too_long',
+    "a title of the link, at LinkedIn's own length",
+    on('linkedin', { linkTitle: 'a'.repeat(400) }),
+    [issue('linkedin', 'too_long', { in: 'link_title', from: 0, to: 400 }, { over: 1 })],
+    on('linkedin', { linkTitle: 'a'.repeat(399) }),
+  ],
+  [
+    'too_long',
+    "an alternative text, one sign past LinkedIn's length",
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4086) } }),
+    [issue('linkedin', 'too_long', inFile('p'), { over: 1 })],
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4085) } }),
+  ],
+  [
+    'too_long',
     'an alternative text',
-    on('linkedin', {}, { alt: { p: 'a'.repeat(4088) } }),
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4087) } }),
     [issue('linkedin', 'too_long', inFile('p'), { over: 2 })],
-    on('linkedin', {}, { alt: { p: 'a'.repeat(4086), q: 'a'.repeat(5000) } }),
+    on('linkedin', {}, { alt: { p: 'a'.repeat(4085), q: 'a'.repeat(5000) } }),
   ],
   [
     'too_many_hashtags',
