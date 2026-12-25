@@ -1,7 +1,7 @@
 From 2f7fc9dffe0054d881daa7ea658db7fea2075185 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 10:36:28 +0000
-Subject: [PATCH] local only: S31
+Subject: [PATCH 1/2] local only: S31
 
 ---
  autobuild/reports/TUI05S31.md                 |  86 ++++++++
@@ -3017,6 +3017,143 @@ index 11fc1c1fa..dd013d251 100644
  });
  
  test('QU05.28: without the feature the builder on acme has no formula section', async ({
+-- 
+2.43.0
+
+
+From ba3cb4919d7f1fed59ecb0be666e451117d6d242 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 11:11:54 +0000
+Subject: [PATCH 2/2] local only: S31 review
+
+---
+ autobuild/reports/TUI05S31.review.md | 96 ++++++++++++++++++++++++++++
+ e2e/a11y/formulas.spec.ts            |  9 ++-
+ 2 files changed, 100 insertions(+), 5 deletions(-)
+ create mode 100644 autobuild/reports/TUI05S31.review.md
+
+diff --git a/autobuild/reports/TUI05S31.review.md b/autobuild/reports/TUI05S31.review.md
+new file mode 100644
+index 000000000..df593da34
+--- /dev/null
++++ b/autobuild/reports/TUI05S31.review.md
+@@ -0,0 +1,96 @@
++# TUI05S31, independent review
++
++Verdict: accepted after one repair in `e2e/a11y/formulas.spec.ts`. No product fault found, no product code changed.
++
++Verify: shared run, not run yet
++
++## Findings and repairs
++
++1. **Medium, repaired: the number pattern (QU05.36) was hardly proven.** The page's number had to look like `JOB-<4 digits>-<4 digits>` and was then compared with `records.get`, so with itself. Two faults planted in the store passed, 5 of 5 tests: every record gets number 1, and the year is 1999. The test now expects `JOB-<year of the record's createdAt>-0005`, in `records.get` and on the page: the record is the fifth of its type, after the four of `beforeAll`, and a refused one takes no number. Both faults are red now.
++
++Seen, not changed:
++
++- `pnpm typecheck` covers no file of `e2e/` (no tsconfig holds it), so the step's "typecheck exit 0" says nothing about this spec. I checked the final file with `tsc` and the rules of `tsconfig.base.json` in a throw-away copy: exit 0.
++- A numbered field put on a form is an ordinary empty, writable text box. The builder read this in the code; I saw it in the browser. TUI09's form.
++
++## Done when, item by item
++
++| Item | Judgement |
++|---|---|
++| QU05.35 | holds: "Total" is made in the builder in the first test, is 480, -60, 360 in the form, and 360 on the record page |
++| QU05.36 rule message | holds: at "Quantity", with the focus, nothing sent; gone after the correction |
++| QU05.36 default | holds: 40 and "Open" are shown; the untouched one is sent and stored |
++| QU05.36 show when | holds: both fields are absent first, after the defaults were seen, and appear with a quantity |
++| QU05.36 number | holds since the repair |
++| Form equals `records.get` | holds: read off the controls before the save, compared with all `values` |
++| Three times in a row, within the budget | holds on the final file, see "Browser seconds" |
++| No finding, no sideways scrolling | holds for the two kept states on every run. The 20 scans done once I read in the report only; I did not repeat them |
++| Old version back, also after a failure | holds, see "Stands alone, and failures" |
++| Pictures | all 9 looked at: nothing cut off, no overlap, right-to-left mirrored |
++| Full verify | open, shared run |
++
++Every statement on `page`, a locator or `expect(locator)` is awaited (`openPage` and `select` return their promise and are awaited). No fixed wait. Each `toHaveCount(0)` follows something seen on the same form. `expect(sent).toEqual([])` stands after a whole scan, and the same listener later sees exactly one request.
++
++## Stands alone, and failures
++
++One run on one database. First a spec of mine left on globex: a published version, 30 rows, pages and navigation items named "New job" and "Jobs", and an open draft with a field `x_total`. After each file a probe compared the whole `config.resolved` with the one from before.
++
++| Then | Result | Workspace afterwards |
++|---|---|---|
++| the step's file | 5 passed | version by `rollback`, same configuration, no open draft |
++| copy that hangs in the first test, draft open, until the time runs out | red | the same |
++| copy whose browser is closed in the middle of the form | red | the same |
++| copy that fails in `beforeAll` after its publish | red | the same |
++
++This also covers the run that passes, which the builder had not probed.
++
++## Planted faults
++
++| Fault | Result |
++|---|---|
++| live value of the form one too high (`live.tsx`) | red, 361 for 360 |
++| the save sends the default, not what the form shows (`live.tsx`) | red, 40 for 30 |
++| rule message on top of the form, not at its field (`live.tsx`) | red |
++| rule message stays after the correction (`live.tsx`) | red |
++| show-when ignored for fields that are typed in (`live.tsx`) | red |
++| every number is the first (`numbering.ts`) | **passed before the repair**, red now |
++| wrong year in the number (`numbering.ts`) | **passed before the repair**, red now |
++
++Each red was in the new test only.
++
++## Questions for a screen with a form
++
++Asked in the browser with a type of my own (two defaults, a hidden field with a default, a computed field, a number), form for a new record and form for an edit:
++
++1. Untouched save of a new record sends `stage: open, rate: 40`. The stored values equal those of `records.create` with no values, but for the number.
++2. Untouched edit: "Save" is disabled, Enter sends nothing, the version stays 1. An edit of one field sends that field only.
++3. Missing members: a default that was emptied is sent as `null` and stays empty; a missing one gets the store's default. None is read as "unlimited".
++
++State kept in the browser: the step adds none. What was typed was in neither localStorage nor sessionStorage. `sales@globex.test`, signed in after `admin@globex.test` in the same browser, saw nothing of what the first one had typed. That is another role with the same rights on the type, not the same role.
++
++## Browser seconds
++
++The claim of 6.4 s is right as taken: I added up the seconds of tests, `beforeAll` and `afterAll` in the builder's log, three runs with the step and three without, `heavy --alone`: smallest 31.2 and 24.8 s. Since I changed the spec I ran the final file three times alone: 32.0, 29.3 and 28.6 s, 5 passed each. The smallest is 3.8 s over the builder's 24.8 s, which I did not take again. The line in the step's report stays; the share is 7 s.
++
++## What I ran
++
++All through `heavy` and `tui05-iso.sh`, except the checks of `tui05-checks.mjs`.
++
++| Command | Exit | Count |
++|---|---|---|
++| `pnpm test:e2e e2e/a11y/formulas.spec.ts`, before the repair | 0 | 5 passed |
++| the run of "Stands alone, and failures" | 1, as meant | 16 passed, 4 failed (the three planted failures, and my form probe, which pressed the disabled "Save"), 6 not run |
++| my form probe, corrected, twice (second time with the second user) | 0, 0 | 1 passed each |
++| seven planted faults, before the repair | 1 five times, 0 twice | see the table |
++| the two number faults, after the repair | 1, 1 | 4 passed, 1 failed each |
++| `pnpm test:e2e e2e/a11y/formulas.spec.ts e2e/blocks-form.spec.ts`, final | 0 | 8 passed |
++| `heavy --alone`, `formulas.spec.ts` three times, final | 0, 0, 0 | 5 passed each |
++| `node tools/verify.mjs --only typecheck`, `lint`, `check`, final | 0, 0, 0 | typecheck: all 53 from the cache |
++| `tsc` on `formulas.spec.ts`, final | 0 | |
++| `tui05-checks.mjs` `titles`, `pictures`, `budget`, `asserts`, `lines` | 0 each | 9 pictures, 43 of 60 s |
++
++## What I read
++
++The brief, SPEC sections 4 and QU05.35 to .38, the step's report and logs, the diff; `e2e/a11y/formulas.spec.ts`, `state.ts`, `e2e/helpers.ts`, `e2e/README.md`, `playwright.config.ts`; `blocks/form` (`live.tsx`, `formula.ts`, `Component.tsx`, `copy.ts`, `settings.ts`, part of `model.ts`), `blocks/detail/Component.tsx`, `records/src/store/numbering.ts`, part of `model/pattern.ts`.
++
++No frozen contract file changed. Nothing was copied, so `THIRD_PARTY.md` needs no row.
+diff --git a/e2e/a11y/formulas.spec.ts b/e2e/a11y/formulas.spec.ts
+index dd013d251..7ff9ca3e6 100644
+--- a/e2e/a11y/formulas.spec.ts
++++ b/e2e/a11y/formulas.spec.ts
+@@ -646,11 +646,10 @@ test.describe('formulas on globex', () => {
+     expect(sent.map((s) => s.values)).toEqual([{ ...typed, [field.stage]: stage }]);
+     const id = await record.getAttribute('data-record-id');
+     const stored = await ok('records.get', { typeId: TYPE, id });
+-    expect(stored.values).toEqual({
+-      ...shown,
+-      [field.stage]: stage,
+-      [field.number]: await value(field.number).textContent(),
+-    });
++    // The fifth record of its type, after the four of `beforeAll`; a refused one takes no number.
++    const number = `JOB-${stored.createdAt.slice(0, 4)}-0005`;
++    expect(stored.values).toEqual({ ...shown, [field.stage]: stage, [field.number]: number });
++    await expect(value(field.number)).toHaveText(number);
+     await scanState(page, 'record page');
+   });
+ });
 -- 
 2.43.0
 

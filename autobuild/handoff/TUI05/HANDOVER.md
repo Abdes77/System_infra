@@ -6,7 +6,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 ## Where it stands (11:00 UTC, 25 December, chain F)
 - Closed: 28 of 37, up to S25 and S13. `ab.mjs` is paused ("merge of main"): the merge of main 0f415bde3 was tried (three append-only documents conflict: keep both sides), tests green, a Fable review of it and of S23, S11b, S11c runs in wt-base.
-- Built and reviewed, not gated: S16, S17 (wt-R17). S31: built, in review (wt-R31). S18: being built on S17 (wt-S18). S27a (repairs F4 and F5): built, not reviewed (wt-S27), goes into S27.
+- Main 0f415bde3 is merged and Fable-reviewed. S16, S17, S18 are joined to one step S16. Built and reviewed, not gated: S31 (wt-R31), S16 with S17 (wt-R17). S18 being built on it (wt-S18). S27a (F4, F5): in review (wt-base).\n- 28 of 35 closed.
 - Next: main merged, S31 and S16 closed on one full verify; S17 with S18; S19; S26; S27; S29; S28.
 
 ## Where the unfinished work lies: autobuild/ahead/

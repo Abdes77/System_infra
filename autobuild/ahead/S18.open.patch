@@ -159,10 +159,10 @@ index 000000000..f4366e9ac
 +- **S16's review, laid under, unchanged:** `lazy-section.tsx`, `sections.ts`, `ViewsSection.tsx`, `model.ts`, `model.test.ts`, `not-loaded.test.tsx`, `TUI05S16.review.md`, the rest of `ViewEditor.tsx` and `editor.test.tsx`, its DECISIONS line. Only `docs/DECISIONS.md` conflicted; both lines kept.
 +- No frozen contract file.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 95471fde1..275df30df 100644
+index 95471fde1..d4bf32401 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -12939,7 +12939,9 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+@@ -12939,7 +12939,16 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
  - TUI05S13: `ExprEditor` hands nothing on while an amount line that was begun cannot be read (no currency, or emptied), and says so: the condition stored before stays, never one without the line; other unfinished lines are still left out. Nothing blocks Publish: neither editor has a way for a field to do that.
  - TUI05S13, review: `ExprEditor` says "This change is not saved yet. Write the currency after each amount" (new text `forms.amountWaits`) while it hands nothing on; the words before asked for a currency and did not say that the stored condition stays. In the filter of a view the first press on "Edit as text" or "Replace" settles the currency as an edit does, and a page parameter first written into the text is offered in the lines only when the filter is opened again: either would otherwise close the text while the person writes.
  - TUI05S16: the view editor keeps only the members a person changed and puts them on the stored body at Save; `viewIssues(body, type, known?)` takes the draft's `RecordTypeDef` and the ids of fields and roles; problems of grouping, measures and roles stand together above the buttons until S17 gives them editors; only choosing another view or "New view" asks about unsaved changes (leaving the section or opening the preview drops them, as the field form does); that the tab's code loads late is proven by a test of the sources.
@@ -172,80 +172,13 @@ index 95471fde1..275df30df 100644
  - TUI05S17: a new sum or average starts with the first totalable field of the record type (none: "Choose a field" and Save off); a stored grouping or measure field of a type the pickers do not offer, also one this build does not know, keeps its name in its own picker and is not changed by showing it.
  - TUI05S17: the roles of a view are drawn by `ViewRoles`, a second export of `MeasuresEditor.tsx`, so that `ViewEditor.tsx` changes by a few lines only.
 +- TUI05S17, review: a role of a view that is gone is said with a text of its own, "A role of this view no longer exists." (`views:issue.missing_role`), at the roles and in what the server reports, whose `missing_ref` does not say what is gone; beside a stored grouping or measure field that does not fit, the pickers offer no other field of its type.
-diff --git a/e2e/zz-s18.spec.ts b/e2e/zz-s18.spec.ts
-new file mode 100644
-index 000000000..7fce4417d
---- /dev/null
-+++ b/e2e/zz-s18.spec.ts
-@@ -0,0 +1,68 @@
-+import { expect, type Page, test } from '@playwright/test';
-+import { findings } from './a11y/scan';
-+import { apiSignIn, signIn, tenantHost } from './helpers';
-+
-+const HOST = tenantHost('globex');
-+const DEAL = '0190f200-0000-7000-8000-000000000103';
-+const f = (n: string) => `0190f200-0000-7000-8000-00000001${n}`;
-+const VIEW = '0190f200-0000-7000-8000-0000000f0001';
-+const look = async (page: Page, name: string) => {
-+  const box = page.locator('[data-slot="view-preview"]');
-+  await expect(box.locator('[data-row-id]').first()).toBeVisible({ timeout: 20_000 });
-+  await box.scrollIntoViewIfNeeded();
-+  await page.waitForTimeout(500);
-+  await box.screenshot({ path: `.tmp/s18-${name}-box.png` });
-+  await page.screenshot({ path: `.tmp/s18-${name}.png`, fullPage: true });
-+  console.log(name, 'width', await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]), 'axe', JSON.stringify(await findings(page)));
-+};
-+test('look', async ({ page }) => {
-+  test.setTimeout(180_000);
-+  const s = await apiSignIn('admin@globex.test', HOST);
-+  const start = (await s.call('builder.draftGet')).data as { draft: { open: boolean; rev: number } };
-+  const put = await s.call('builder.draftApply', {
-+    expectedRev: start.draft.rev,
-+    ops: [{ op: 'add', object: { id: VIEW, kind: 'view', key: 'x_look', body: {
-+      name: { en: 'Look' }, typeId: DEAL, columns: [f('1301'), f('1305'), f('1304'), 'ownerId', 'createdAt'],
-+      sort: [{ field: f('1301'), dir: 'asc' }],
-+      groupBy: { field: 'createdAt', period: 'month' }, thenBy: { field: 'ownerId' },
-+      measures: [{ fn: 'count' }, { fn: 'sum', field: f('1304') }],
-+    } } }],
-+  });
-+  console.log('put', put.status, JSON.stringify(put.data).slice(0, 300));
-+  const calls: string[] = [];
-+  const bad: string[] = [];
-+  page.on('request', (r) => { if (r.url().includes('/rpc/') && r.headers()['x-config-preview']) calls.push(`${r.headers()['x-config-preview']} ${r.url().split('/rpc/')[1]}`); });
-+  page.on('response', (r) => { if (r.status() >= 400) bad.push(`${r.status()} ${r.url()}`); });
-+  page.on('console', (m) => { if (m.type() === 'error') bad.push(m.text().slice(0, 300)); });
-+  try {
-+    await page.setViewportSize({ width: 1280, height: 900 });
-+    await signIn(page, 'admin@globex.test', HOST);
-+    await page.goto(`http://${HOST}/builder`);
-+    await page.getByRole('button', { name: 'Views', exact: true }).click();
-+    await page.locator('[data-view-key="x_look"]').first().click();
-+    await look(page, 'en-1280');
-+    console.log('calls', JSON.stringify(calls));
-+    calls.length = 0;
-+    const t0 = Date.now();
-+    await page.locator('[data-part="sort"] select').last().selectOption('desc');
-+    await page.waitForResponse((r) => r.url().includes('records/list') && !!r.request().headers()['x-config-preview']);
-+    console.log('edit to answer ms', Date.now() - t0);
-+    await page.waitForTimeout(1500);
-+    console.log('after one edit', JSON.stringify(calls));
-+    console.log('names', JSON.stringify(await page.locator('[data-slot="view-preview"] [data-row-id] td:first-child').allTextContents()));
-+    await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption('ar-XB');
-+    await page.setViewportSize({ width: 390, height: 844 });
-+    await page.waitForTimeout(1500);
-+    if (!(await page.locator('[data-slot="view-preview"]').count())) {
-+      await page.goto(`http://${HOST}/builder`);
-+      await page.waitForTimeout(3000);
-+      await page.locator('nav button').filter({ hasText: /./ }).last().scrollIntoViewIfNeeded();
-+      console.log('tabs', JSON.stringify(await page.locator('nav button').allTextContents()));
-+    }
-+    await look(page, 'ar-390');
-+    console.log('bad', JSON.stringify([...new Set(bad)]));
-+  } finally {
-+    const d = (await s.call('builder.draftGet')).data as { draft: { open: boolean; rev: number } };
-+    if (d.draft.open) console.log('discard', (await s.call('builder.draftDiscard', { expectedRev: d.draft.rev })).status);
-+  }
-+});
++- TUI05S18: the preview of a view follows 400 ms after the last edit (SPEC B3.4), so within the second QU05.61 allows; while a part is not valid or a line of the filter is unfinished it stands still at the last whole view with `preview.waiting`, other edits made meanwhile included.
++- TUI05S18: no record is shown before every read of the view (records, and totals when it has measures) was answered, and none when any of them is refused, so a refused grouping or measure also stands in place of the records; each different reason is said once, and stays while the read is asked again.
++- TUI05S18: of the refusals of one read `unknown_field` is said before `field_not_ready`, because trying again does not help; a read refused with `field_not_ready` is asked again every 5 seconds, as the blocks do.
++- TUI05S18: the preview's runtime gets a client with the reads alone (`readingApi`): writes are refused in the browser, and the change feed, CSV, printing, comments, chat, inbox and meetings are not there; so it polls every 30 seconds, and the feature `records.csv` is left out for it.
++- TUI05S18: the list in the preview is drawn anew when what the view reads or shows changes, so a sort chosen by a click on a column does not outlive an edit; its answer is shared with the preview's own read for 5 seconds, so a pause costs one `records.list`.
++- TUI05S18: the key of a period is shown as the day it starts on, with the period in the header ("Created (Month)", "Dec 1, 2026"), because the chart's month names are not exported from `@erp/blocks`; names of records and people in the totals are asked for all groups in one call instead of one by one through `FieldValue`.
++- TUI05S18: the preview says its state in a `role="status"` line of its own beside the preview, not in the editor's "Saved" line, because it stands in place of the records.
 diff --git a/packages/builder/src/lazy-section.tsx b/packages/builder/src/lazy-section.tsx
 new file mode 100644
 index 000000000..8024b0e62
@@ -751,10 +684,10 @@ index 000000000..3bd3abae5
 +}
 diff --git a/packages/builder/src/views-editor/ViewTotals.tsx b/packages/builder/src/views-editor/ViewTotals.tsx
 new file mode 100644
-index 000000000..3a684ef2b
+index 000000000..4ba4401aa
 --- /dev/null
 +++ b/packages/builder/src/views-editor/ViewTotals.tsx
-@@ -0,0 +1,172 @@
+@@ -0,0 +1,173 @@
 +// The totals of the previewed view (QU05.61): one row for each group, one column for each level
 +// of the grouping and for each measure.
 +import {
@@ -900,7 +833,8 @@ index 000000000..3a684ef2b
 +  if (typeof value === 'string') {
 +    if (target) return <span>{labels[value] || value}</span>;
 +    if (field.type === 'user' && people) {
-+      return <span>{value in names ? names[value] || value : t('user.unknown')}</span>;
++      if (!(value in names)) return <span>{t('user.unknown')}</span>;
++      return names[value] ? <span>{names[value]}</span> : <span dir="ltr">{value}</span>;
 +    }
 +  }
 +  return <FieldValue field={field} value={value} />;
@@ -1809,10 +1743,10 @@ index 000000000..8cc70dd76
 +});
 diff --git a/packages/builder/test/views-editor/preview.test.tsx b/packages/builder/test/views-editor/preview.test.tsx
 new file mode 100644
-index 000000000..e615fc580
+index 000000000..6fcbbd64a
 --- /dev/null
 +++ b/packages/builder/test/views-editor/preview.test.tsx
-@@ -0,0 +1,824 @@
+@@ -0,0 +1,829 @@
 +// The live preview of a view (QU05.61, .62), in the real page runtime. The preview client is the
 +// app's real oRPC client with only its link faked, so every call that would be sent is seen, and
 +// one that is not sent shows nothing.
@@ -2205,13 +2139,18 @@ index 000000000..e615fc580
 +  it('sorts by the view again after an edit, not by the column that was clicked', async () => {
 +    const s = server();
 +    const { edit } = await preview(s, { body: sortBy(TITLE) });
-+    await click([...host().querySelectorAll('th button')].find((b) => b.textContent === 'Amount'));
-+    await settle();
-+    expect(rows()).toEqual([`by ${AMOUNT}1`]);
++    const clickAmount = async () => {
++      const head = [...host().querySelectorAll('th button')];
++      await click(head.find((b) => b.textContent === 'Amount'));
++      await settle();
++      expect(rows()).toEqual([`by ${AMOUNT}1`]);
++    };
++    await clickAmount();
 +    await edit({ body: sortBy(DUE) });
 +    await settle(100);
 +    expect(rows()).toEqual([`by ${DUE}1`]);
-+    // A view whose records are still known: they are not the clicked ones either.
++    // A view whose records are still known is there at once: not with the clicked sort either.
++    await clickAmount();
 +    await edit({ body: sortBy(TITLE) });
 +    await settle(100);
 +    expect(rows()).toEqual([`by ${TITLE}1`]);
@@ -2679,6 +2618,26 @@ index f5d3f0bd1..bc6d6a861 100644
      measures: view.measures ? view.measures.map((m) => ({ ...m })) : [{ fn: 'count' }],
    };
  }
+diff --git a/packages/runtime/test/data/views-provider.test.tsx b/packages/runtime/test/data/views-provider.test.tsx
+index aad620d81..66c6dd7b8 100644
+--- a/packages/runtime/test/data/views-provider.test.tsx
++++ b/packages/runtime/test/data/views-provider.test.tsx
+@@ -160,6 +160,7 @@ describe('view reads in the provider', () => {
+       typeId: 'task',
+       filter: JOINED,
+       groupBy: { field: 'status' },
++      thenBy: { field: 'owner' },
+       measures: [{ fn: 'sum', field: 'amount' }],
+     });
+     expect(seen.totals?.status).toBe('success');
+@@ -172,6 +173,7 @@ describe('view reads in the provider', () => {
+         {
+           filter: JOINED,
+           groupBy: { field: 'status' },
++          thenBy: { field: 'owner' },
+           measures: [{ fn: 'sum', field: 'amount' }],
+         },
+       ],
 diff --git a/packages/runtime/test/views.test.ts b/packages/runtime/test/views.test.ts
 index 5d894a963..0c144eec2 100644
 --- a/packages/runtime/test/views.test.ts
