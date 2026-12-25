@@ -27,7 +27,14 @@
 const nativeFetch = globalThis.fetch;
 const NativeURL = URL;
 const NativeRequest = Request;
-const getter = (proto, name) => Object.getOwnPropertyDescriptor(proto, name).get;
+/** The getter `name` of `proto`, wherever on its chain: workerd's `Response` inherits `body`. */
+function getter(proto, name) {
+  for (let at = proto; at !== null; at = Object.getPrototypeOf(at)) {
+    const own = Object.getOwnPropertyDescriptor(at, name);
+    if (own) return own.get;
+  }
+  throw new TypeError(`the platform has no ${name}`);
+}
 const requestUrlOf = getter(Request.prototype, 'url');
 const urlOriginOf = getter(URL.prototype, 'origin');
 const urlProtocolOf = getter(URL.prototype, 'protocol');
