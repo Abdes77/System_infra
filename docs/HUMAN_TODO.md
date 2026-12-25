@@ -1639,7 +1639,17 @@ Nothing here is needed to start any app; a platform without its variables is not
 ## Part 43: tests with real visitors and companies
 
 43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
-   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
+   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.created`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
    2. Then Claude Code runs once, in the environment of the staff process, `pnpm billing:revenue --from <the day of the first payment>` (`docs/RUNBOOK.md`, "Revenue from Stripe").
    3. Live check, in test mode: refund one paid test invoice in part, and compare its rows with Stripe: `select source, line, amount_minor, currency, paid_at from platform.revenue_entries where source_id in ('<in_…>', '<re_…>') order by source, line;` (the ids of the invoice and of the refund). The rows `invoice` add up to what was paid without tax, the rows `refund` to the refund without tax, below 0.
    - Confirm: the command printed `"ok":true`, and the sums of point 3 are those of the Stripe dashboard.
+   - Open check (nothing of this track has seen the real Stripe): the fields of the objects, and the 404 for an unknown id in a list filter, are those of the stand-in.
+   - Open check: `amount_paid` holds what was paid outside Stripe (`amount_paid_off_stripe`) also when only a part was, and whether it holds what was overpaid (`amount_overpaid`).
+   - Open check: whether credits before tax (`total_pretax_credit_amounts`) are already in `total_excluding_tax` and in the lines' `discount_amounts`.
+   - Open check: whether a dispute given back only in part has a balance transaction above 0 of that part (the code gives the whole amount back), and whether funds are ever withdrawn a second time after they came back (the rows would count as won).
+   - Open check: that `dispute.amount` is in the invoice's currency.
+   - Open check: that `invoice.lines` and `listLineItems` list the lines in the same order.
+   - Open check: that a refunded or disputed payment keeps the status `paid` on its `invoice_payment`, and that of a charge without a payment intent the `invoice_payment` names the charge and was made within 60 days before it.
+   - Open check: which events Stripe sends for a refund that succeeds at once (`refund.created` and `charge.refunded` are expected; point 3 shows it).
+   - Open check: Stripe's currencies without decimals and with three, UGX and ISK in hundredths (from its documentation; one test invoice in HUF shows it).
+   - Open check: that the staff process's key may list events, invoices, refunds and disputes, and that `events.list` with a `starting_after` it dropped, and `invoices.list` with an unknown `subscription`, answer `resource_missing`.

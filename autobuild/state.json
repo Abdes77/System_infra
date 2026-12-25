@@ -199,8 +199,12 @@
       "review": "applied"
     },
     "TAB2S12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:21:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAB2S06c": {
       "status": "done",
@@ -253,6 +257,6 @@
   ],
   "watchdog": "trig_01AX3SubBRBr6kYx1pvRCodh",
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "merge TAB1 finished, 3f1acce9",
-  "taken_over_at": "2026-12-24T21:18:40Z"
+  "taken_over_at": "2026-12-24T21:18:40Z",
+  "reason": "gate of a sonnet step"
 }

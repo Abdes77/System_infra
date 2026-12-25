@@ -441,3 +441,12 @@ The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8
 | TIMPV1 | TIMPV1S10a | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
 | TIMPV1 | TIMPV1S10a | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+
+### Track TAB2 (figures of tests and revenue), added by TAB2S12
+
+The procedures are built and tested; no screen was built.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAB2 | TAB2S12 | Figures inside *One test*: what the test says now (verdict, winner, leads with their range, units, missing results, what it waits for, up to which day it is settled) and the totals per goal, stage and version, amounts in their currency, with the number of sources | `experiments.report` |
+| TAB2 | TAB2S12 | Forecast inside *One test*: how many days it needs for a lead of 20 and of 50 percent, with a note when there is little history; for a draft worked out now, for a started test as stored at its start | `experiments.forecast` |

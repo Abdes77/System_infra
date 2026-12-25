@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5112 requests (60/s over 85 s; A 1710, B 3402; latency p50 2876 ms, p95 6779 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1083 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/3900_finder_catalogues.sql, platform/3901_finder_changes.sql, platform/3902_finder_import_role.sql (release before: main at fe0b917db6ea)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1458, B 3653; latency p50 3151 ms, p95 6929 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 992 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 390 rows, 0301_record_links 568 rows; migrations held to step 4 and applied under load: platform/4310_experiment_totals.sql, platform/4312_revenue_entries.sql, platform/4313_experiment_units_count_idx.sql, platform/4314_deleted_signups.sql, tenant/4311_tenant_experiment_totals.sql (release before: main at 3ba862cac885)"
   },
   "K5": {
     "value": 7.86,
@@ -157,16 +157,16 @@
     "detail": "19 of 19 quality cases pass; at least 10 required"
   },
   "KB1": {
-    "value": 30.65,
+    "value": 30.82,
     "target": "the new plan's features within 60 s of billing.change and of the webhook",
     "pass": true,
-    "detail": "billing.change -> features 30.65 s, customer.subscription.updated -> features 30.55 s (me.get once a second in another process, its tenant state cached)"
+    "detail": "billing.change -> features 30.82 s, customer.subscription.updated -> features 30.76 s (me.get once a second in another process, its tenant state cached)"
   },
   "KB2": {
     "value": 100,
     "target": "100% of the stage matrix, states, staff matrix and billing-role cases",
     "pass": true,
-    "detail": "425 of 425 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 270/270, packages/server/test/billing/self-service.test.ts 17/17, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 425/425"
+    "detail": "582 of 582 cases pass: packages/server/test/billing-stage/states.test.ts 97/97, packages/server/test/billing-stage/matrix.test.ts 19/19, packages/server-admin/test/staff-roles/matrix.test.ts 426/426, packages/server/test/billing/self-service.test.ts 18/18, packages/server/test/billing/checkout-tenant.test.ts 7/7, packages/server/test/isolation/billing.test.ts 15/15; K2: record matrices 100 % + track rows 582/582"
   },
   "KB3": {
     "value": {
@@ -180,7 +180,7 @@
     },
     "target": "200 tenants, 50 sweeps, worker killed 5 times: each notice claimed and mailed once, 0 for the past, 0 unsent",
     "pass": true,
-    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
+    "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 27746 (8 sent, 4 open), 27793 (8 sent, 4 open), 27840 (10 sent, 6 open), 27886 (12 sent, 6 open), 27932 (12 sent, 6 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.19 s (signup.start, code, signup.verify, hand-off), provisioning 0.13 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
   "KTP1": {
     "value": {
@@ -423,7 +423,7 @@
     "value": 0,
     "target": "stored revenue and counted value equal the generated ones to the minor unit in 1,000 histories",
     "pass": true,
-    "detail": "0 of 1000 histories (seeds 1 to 1000) differ; 75487 rows (webhook 62591, daily reading 12347, before a deletion 549) and 3804 values compared; 200 deliveries cut off; one history p50 531 ms, p95 1155 ms; whole run 61 s"
+    "detail": "0 of 1000 histories (seeds 1 to 1000) differ; 75487 rows (webhook 62591, daily reading 12347, before a deletion 549) and 3804 values compared; 200 deliveries cut off; one history p50 943 ms, p95 2088 ms; whole run 110 s"
   },
   "KTB5": {
     "value": 14.49,
@@ -441,12 +441,12 @@
     "value": 0,
     "target": "0 results counted twice or lost in 1,000 histories with killed ticks and two at once",
     "pass": true,
-    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 259,926 results of 109,559 units compared, 26,166 of them never came and 39,323 came after they were asked for in vain; 69,424 slices ended, 60,852 of them had read a unit that a slice of the other process held at the same time, 32,188 moved fewer units than they had read, 866 were refused by the kind; 28,371 verdicts, 3,000 totals handed in; 378 kills, one inside a slice in 300 histories (87 while it read, 36 while it asked the kind, 177 while it wrote), 70 results stored by slices whose end nobody heard"
+    "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 266,221 results of 111,247 units compared, 26,577 of them never came and 40,405 came after they were asked for in vain; 69,728 slices ended, 60,585 of them had read a unit that a slice of the other process held at the same time, 31,583 moved fewer units than they had read, 836 were refused by the kind; 28,452 verdicts, 3,000 totals handed in; 366 kills, one inside a slice in 299 histories (81 while it read, 17 while it asked the kind, 201 while it wrote), 85 results stored by slices whose end nobody heard"
   },
   "KTB4-tick": {
-    "value": 1583.67,
+    "value": 2229.17,
     "target": "platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers",
-    "pass": true,
-    "detail": "tick, in ms: the longest of 60 platform ticks 30 s apart is tick 1 (closing 137, due-units 441, verdicts 853, purge-units 1, upkeep 74, mend-index 55); all of them p50 835.19 ms, p95 1491.39 ms, the second longest 1513.47 ms; longest of each step in ms: closing 173, due-units 924, verdicts 1137, purge-units 1, upkeep 74, mend-index 1120; ticks their budget stopped: 26; 20,874 units settled and in the totals once, 0 left due; 6 passes of verdicts, the first over 8 ticks, the longest over 8, at most 330 s between two looks at the same test; one vacuum (analyze) of the units by the harness between the seed and the ticks (0.5 s), none between ticks; the units of one test are counted right after the seed by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 8.554 ms), after the vacuum by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 7.282 ms), after the ticks by Index Only Scan on experiment_units_count_idx (499 pages, 5,935 heap fetches, 8.579 ms); a tenant's tick p50 80.01 ms, p95 205.20 ms, longest 1488.93 ms, 5,000 runs for 5,000 tenants, 100,000 units settled; the round 1.11 min with 2 workers; 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.57 GB with indexes, written in 108 s); the kinds are stand-ins whose answers cost nothing: a real reading of revenue takes 34.01 ms for 500 persons on top"
+    "pass": false,
+    "detail": "tick, in ms: the longest of 60 platform ticks 30 s apart is tick 1 (closing 451, due-units 1044, verdicts 476, purge-units 1, upkeep 89, mend-index 133); all of them p50 1413.55 ms, p95 1590.57 ms, the second longest 1602.66 ms; longest of each step in ms: closing 451, due-units 1044, verdicts 898, purge-units 2, upkeep 89, mend-index 1060; ticks their budget stopped: 57; 20,794 units settled and in the totals once, 0 left due; 5 passes of verdicts, the first over 17 ticks, the longest over 17, at most 510 s between two looks at the same test; one vacuum (analyze) of the units by the harness between the seed and the ticks (0.4 s), none between ticks; the units of one test are counted right after the seed by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 16.488 ms), after the vacuum by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 10.161 ms), after the ticks by Index Only Scan on experiment_units_count_idx (493 pages, 5,631 heap fetches, 13.266 ms); a tenant's tick p50 105.35 ms, p95 246.05 ms, longest 628.68 ms, 5,000 runs for 5,000 tenants, 100,000 units settled; the round 1.41 min with 2 workers; 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.57 GB with indexes, written in 154 s); the kinds are stand-ins whose answers cost nothing: a real reading of revenue takes 46.64 ms for 500 persons on top"
   }
 }
