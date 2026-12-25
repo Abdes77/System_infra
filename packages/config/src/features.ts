@@ -1,11 +1,14 @@
-// The feature keys of docs/ARCHITECTURE.md section 10. `pnpm seed:platform` copies them into
-// `platform.features`; a key is on for a tenant only through its plan or an override. Every block
+// The feature keys of docs/ARCHITECTURE.md section 10 with what each gives. `pnpm seed:platform`
+// copies them into `platform.features`; a key is on for a tenant only through its plan or an override. Every block
 // and API procedure names one (`pnpm check` runs `feature-keys`). A key added later starts off:
 // no plan has it until one is given it. Browser-safe; `@erp/api-contract` re-exports it.
+// The keys alone are in `./feature-keys.ts`. The client reads only those: `pnpm bundle:report`
+// refuses a first load that holds a text of this file (`featureTextsInShell`).
+import type { FeatureKey } from './feature-keys.ts';
 
 export interface FeatureInfo {
-  /** Matches `FEATURE_PATTERN`. */
-  key: string;
+  /** Matches `FEATURE_PATTERN`; a key that is not in `./feature-keys.ts` does not compile. */
+  key: FeatureKey;
   /** What the feature gives, for staff (platform data, not shown to tenants). */
   description: string;
 }
@@ -486,17 +489,7 @@ export const FEATURES = [
   },
 ] as const satisfies readonly FeatureInfo[];
 
-export type FeatureKey = (typeof FEATURES)[number]['key'];
-
-export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
-
-export function isFeatureKey(value: unknown): value is FeatureKey {
-  return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
-}
-
-/** Keys that are the platform's own switches: no answer to a customer names them. */
-export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
-
-/** `features` as a customer may read them. */
-export const customerFeatures = (features: readonly string[]): string[] =>
-  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));
+/** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
+export type EveryKeyHasText<
+  K extends never = Exclude<FeatureKey, (typeof FEATURES)[number]['key']>,
+> = K;

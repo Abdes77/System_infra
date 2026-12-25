@@ -123,11 +123,14 @@ Also, when the type holds money or other data a role must not see:
 
 ## Add a feature key
 
-Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
-from a block or procedure. A new key starts off: no plan has it until you give it one in the
+Add the key at the end of `KEYS` in `packages/config/src/feature-keys.ts` and `{ key, description }` at
+the end of `FEATURES` in `packages/config/src/features.ts`, then name the key from a block or
+procedure. A key in only one of the two does not compile. Code of the client imports the keys
+(`FEATURE_KEYS`, `isFeatureKey`), never `FEATURES`: its descriptions are for staff, and
+`pnpm bundle:report` refuses them in the first load. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
 A key that is a switch of the platform and nothing a customer should read (today
-`lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in the same file: `me.get` and
+`lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in `feature-keys.ts`: `me.get` and
 `billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
 until then setting it is refused with `unknown_feature`.
 
@@ -502,7 +505,7 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    into the exact host list; no host comes from a record or an input. A connector that signs in with OAuth 2 also
    follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
-3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+3. Add its feature key in `packages/config/src/feature-keys.ts` and `features.ts` (it starts off; see "Add a feature key").
 4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
    names), then run `pnpm i18n:test-language`.
 5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
@@ -627,7 +630,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
    `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
 5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
-   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
+   `packages/config/src/feature-keys.ts`, `features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
    plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
    `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
    `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
