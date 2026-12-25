@@ -26,14 +26,17 @@ const NO_OBJECTS = { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] };
  * on whatever record type the draft has it (`typeId`): a published field by the holder's effective
  * rights on the type it is published on; one whose id stands in the published stack without being
  * a live field (removed, or an object of another kind) unless the template layers have it on this
- * very type: the draft then only took back what the workspace had removed. When `published` may
- * not be the version the draft was read on (`settled` false), also every field it does not hold.
+ * very type: the draft then only took back what the workspace had removed. Also every field the
+ * published stack does not hold live when the holder does not read the draft (`builder` false:
+ * whether the draft has it is not for them to know, and the stack cannot say that it was hidden in
+ * an earlier version, or under another id), and when `published` may not be the version the draft
+ * was read on (`settled` false).
  */
 function keptBack(
   published: ConfigStack,
   known: ReadonlySet<string>,
   policy: AccessPolicy,
-  settled: boolean,
+  { builder, settled }: { builder: boolean; settled: boolean },
 ): Hidden {
   /** The type each live field names, also one whose type is not live. */
   const homes = (effective: EffectiveConfig): Map<string, string> =>
@@ -50,7 +53,7 @@ function keptBack(
   return (typeId, fieldId) => {
     const at = home.get(fieldId);
     if (at !== undefined) return hidden(at, fieldId);
-    if (!settled) return true;
+    if (!builder || !settled) return true;
     return known.has(fieldId) && belowOf(fieldId) !== typeId;
   };
 }
@@ -66,7 +69,8 @@ function keptBack(
  *   allows reading and nothing else. Not when `settled` is false: `published` may then not be the
  *   version the draft was read on.
  * - A field the published configuration hides from the holder stays hidden on every type, wherever
- *   the draft moved it and whatever formula the draft gave it (`keptBack`).
+ *   the draft moved it and whatever formula the draft gave it (`keptBack`). Without `builder` a
+ *   field that stands only in the draft is hidden too, as such a type is.
  *
  * Every other type keeps its published entry, or none. Give the result to `effectivePolicy`, which
  * then also hides what is computed from a hidden field. Pure: no I/O.
@@ -98,7 +102,7 @@ export function draftPolicy(
   }
   let hidden: Hidden | undefined;
   const kept: Hidden = (typeId, fieldId) => {
-    hidden ??= keptBack(published, known, policy, settled);
+    hidden ??= keptBack(published, known, policy, { builder, settled });
     return hidden(typeId, fieldId);
   };
   for (const type of all.types) {

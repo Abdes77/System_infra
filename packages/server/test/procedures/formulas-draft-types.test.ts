@@ -495,9 +495,12 @@ describe('what the published configuration hides stays hidden', () => {
           options,
         );
       }
-      for (const name of ['probability', 'x_deal_new', RESTORED.key]) {
-        const answer = await check(reader, DEAL, `ISBLANK(${name})`, options);
-        expect(answer.data, name).toMatchObject({ ok: true });
+      const answer = await check(reader, DEAL, 'ISBLANK(probability)', options);
+      expect(answer.data).toMatchObject({ ok: true });
+      // Nor does it tell a field that stands only in the draft, which nobody here can read
+      // (TUI05-F1, TUI05-F2: `formulas-builder-off.test.ts`).
+      for (const name of ['x_deal_new', RESTORED.key]) {
+        await expectUnknownName(reader, DEAL, name, (n) => `ISBLANK(${n})`, ['rule'], options);
       }
     } finally {
       await overrideFeatures(ws.tenantId, { builder: true });
@@ -974,7 +977,9 @@ describe('draftPolicy over random configurations and rights', () => {
       const keptBack = (fieldId: string, typeId: string) =>
         pub.home.has(fieldId)
           ? !pub.shows(fieldId)
-          : !settled || (known.has(fieldId) && below.home.get(fieldId)?.typeId !== typeId);
+          : !builder ||
+            !settled ||
+            (known.has(fieldId) && below.home.get(fieldId)?.typeId !== typeId);
       /** Whether `test` holds for the field or for something its formula reads. */
       const reaches = (fieldId: string, test: (id: string) => boolean): boolean => {
         const body = next.home.get(fieldId);
