@@ -121,6 +121,22 @@ function totalOf(input: DayInput, present: number, course: Finding | undefined):
 }
 
 /**
+ * For the `_day` row (TADPS08b): the total of line 1, and how many campaigns that run have a budget
+ * nobody knows. While one has, the total cannot be known.
+ */
+export function dayTotal(
+  input: DayInput,
+  findings: readonly Finding[],
+): { total: number | null; unknown: number } {
+  const { amounts } = runningOf(input);
+  const unknown = input.campaigns.filter((c) => amounts.has(c.id) && c.dailyMinor === null).length;
+  if (unknown > 0) return { total: null, unknown };
+  const course = findings.find((finding) => finding.policyKey === 'keep_course');
+  const present = sumOf([...amounts.values()], (minor) => minor);
+  return { total: totalOf(input, present, course), unknown };
+}
+
+/**
  * The starts of this day, and the room that is kept for them and for those that come within 48 hours.
  * A start that fits neither now nor then keeps none, so the others can rise.
  */
