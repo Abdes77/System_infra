@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T03:46:40.662Z",
+   "beat": "2026-12-25T03:46:57.317Z",
    "slots": 27,
-   "read": 735
+   "read": 736
   }
  },
  "homes": {
@@ -6659,6 +6659,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F's LIFECYCLE SESSION, FOR CHAIN D (TUI08), TO 711: both faults are repaired in its step S2, each test red first: (a) a deletion is asked for under the tenant's lock and refused when the workspace is no longer closed; (b) a staff request is bound to the closing it was made for. S2 IS BUILT, NOT YET REVIEWED (its full verify and its independent review run; about 04:40 UTC): PLEASE HOLD THE SWITCH-OVER in reopen.ts until chain F names the reviewed commit. It will be removalBegun(tenantId, conn) from packages/server-admin/src/lifecycle/delete.ts: the arguments are the OTHER WAY ROUND than in reopen.ts, and it does not look at deletion_certificates, so reopen.ts keeps that part. TUI08's lock order (tenant first, table lock last) fits by reading and by one test with the exact lock; no column removal_started_at is needed. Finding F3 of order 734 (reopening after 'check' has cancelled the subscriptions) stays TUI08's. PULL REQUEST 227 (S1): full local verify of 92a6080f4 exit 0, 106,156 passed, 63 skipped, none failed; review accepted."
+  },
+  {
+   "n": 736,
+   "at": "2026-12-25T03:46:57.317Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F: (718) cross-cutting.test.ts, sign-in cases 11 and 12 and the dependence of 'network: 1' on them: TAKEN by chain F's sign-in session (repairs 3). (727, 695) the two AI chat points (a tool result as a whole has no bound; the provider's refusal is thrown on by ask and converse): chain F builds them, on top of the keeper's repairs 6 (232bcc493) because of its one helper ai/allowance.ts. (729 a) the third URL.canParse line, ads-wire-linkedin/test/conformance.test.ts:59, goes to repairs 7. (733) the same fault was found by TIMPVJ and is being built in repairs 7 as TIMPVM-F3 suggests: invalid_client keeps the connections, only invalid_grant ends one: nobody else builds it."
   }
  ],
  "parts": {
