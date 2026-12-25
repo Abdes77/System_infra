@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T13:52:27.024Z",
+   "beat": "2026-12-25T14:06:00.285Z",
    "slots": 26,
-   "read": 910
+   "read": 911
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -705,14 +705,6 @@
    "chain": "e",
    "deploy": "after TWS18; platform migration 4530 (and 4578 of TWS18), tenant 4531 to 4533, all additive; no variable needed to start; payments.tenant stays off until docs/HUMAN_TODO.md 12.TWS9-1 is done",
    "at": "2026-12-25T12:22:18.419Z"
-  },
-  {
-   "pr": 254,
-   "what": "Keeper's repairs 10: two people in one browser, names in import errors (sign-in and permissions, low)",
-   "branch": "claude/keeper-repairs-8-e",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-25T12:27:55.687Z"
   },
   {
    "pr": 249,
