@@ -157,10 +157,13 @@ async function scenario(name: string): Promise<Seen> {
   const seen: Seen = { answer: {}, most: {}, tenant: 0, samples: 0 };
   try {
     while (!ended) {
+      // Not one the server is still opening: for a moment it stands there with no state and not yet
+      // with its name, and would count for no pool. One that is open and has no name does count.
       const rows =
         (await watcher?.unsafe(
           `select application_name as app, count(*)::int as n from pg_stat_activity
-            where datname = any($1::text[]) and usename = 'erp_client' group by 1`,
+            where datname = any($1::text[]) and usename = 'erp_client'
+              and not (application_name = '' and state is null) group by 1`,
           [scratch],
         )) ?? [];
       seen.samples += 1;

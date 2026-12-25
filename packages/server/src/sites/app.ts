@@ -15,7 +15,6 @@ import {
   TENANT_MOVING_RETRY_SECONDS,
 } from '../middleware/hosting.ts';
 import { reportError as defaultReporter, type ErrorReporter } from '../middleware/report.ts';
-import { isPortalToken } from '../portal/session.ts';
 import { scriptHash } from './addresses.ts';
 import { notFound, plainAnswer, sealAnswer } from './headers.ts';
 import { siteHostResolver } from './host.ts';
@@ -55,26 +54,39 @@ export type SiteApp = Hono & { readonly [K in Adding]: never };
 
 const SECRET_ADDRESS = /(_s(?:\/|%2f)preview(?:\/|%2f))[^\s/?#"'<>)\]}]+/gi;
 
-/** `text` without the token of a private link, in an address or alone. */
-function withoutToken(text: string, token: string | null): string {
-  const cut = token === null ? text : text.replaceAll(token, '...');
-  return cut.replace(SECRET_ADDRESS, '$1...');
+/** What stands in the place of a token, in full or with something a mail program left on it. */
+const TOKEN_LIKE = /[A-Za-z0-9_-]{43}/g;
+
+/**
+ * What must not be told of the address of a private link: the part that holds the token, as it was
+ * sent (its letters may be written `%41`) and as it was read, and what in it looks like a token.
+ */
+function secretsOf(c: Context | null): string[] {
+  if (c === null || !c.req.path.startsWith(PREVIEW_PATH)) return [];
+  const at = PREVIEW_PATH.split('/').length - 1;
+  return [new URL(c.req.url).pathname, c.req.path]
+    .map((path) => path.split('/')[at] ?? '')
+    .flatMap((part) => [part, ...(part.match(TOKEN_LIKE) ?? [])])
+    .filter((secret) => secret.length >= 43);
 }
+
+/** `text` without the tokens of private links, in an address or alone. */
+const withoutTokens = (text: string, secrets: readonly string[]): string =>
+  secrets
+    .reduce((cut, secret) => cut.replaceAll(secret, '...'), text)
+    .replace(SECRET_ADDRESS, '$1...');
 
 /**
  * An error as it may be told: a private link carries its token in the address, and an error's words
  * may hold the address. A new error with name, words and stack; a `cause` or any other member could
  * hold it too and is left behind.
  */
-function tellable(error: unknown, path: string): Error {
-  const asked = path.startsWith(PREVIEW_PATH)
-    ? path.slice(PREVIEW_PATH.length).split('/')[0]
-    : null;
-  const token = isPortalToken(asked) ? asked : null;
+function tellable(error: unknown, c: Context | null): Error {
+  const secrets = secretsOf(c);
   const from = error instanceof Error ? error : new Error(String(error));
-  const told = new Error(withoutToken(from.message, token));
+  const told = new Error(withoutTokens(from.message, secrets));
   told.name = from.name;
-  told.stack = withoutToken(from.stack ?? '', token);
+  told.stack = withoutTokens(from.stack ?? '', secrets);
   return told;
 }
 
@@ -84,10 +96,10 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
     now === undefined ? {} : { now, resolver: siteHostResolver({ now }) },
   );
 
-  const report = (error: unknown, path: string): string => {
+  const report = (error: unknown, c: Context | null): string => {
     const requestId = newId();
     // Never waited for; a reporter that fails takes no page with it.
-    (async () => reportError(tellable(error, path), { requestId }))().catch(() => {});
+    (async () => reportError(tellable(error, c), { requestId }))().catch(() => {});
     return requestId;
   };
 
@@ -101,7 +113,7 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
       return plainAnswer(503, { 'Retry-After': String(TENANT_MOVING_RETRY_SECONDS) });
     }
     logDatabaseMismatch(error);
-    const requestId = report(error, c.req.path);
+    const requestId = report(error, c);
     return plainAnswer(isDbUnavailable(error) ? 503 : 500, { 'X-Request-Id': requestId });
   }
 
@@ -136,7 +148,7 @@ export function createSiteApp(deps: SiteAppDeps): SiteApp {
   const pages = sitePages({
     parts: deps.parts ?? PARTS,
     script: scriptHash(),
-    report: (error) => void report(error, ''),
+    report: (error) => void report(error, null),
     ...(now === undefined ? {} : { now }),
   });
   app.get('*', aroundPage(gate, pages));

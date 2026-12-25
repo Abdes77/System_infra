@@ -330,6 +330,27 @@ describe('the token of a private link', () => {
     expect(reported[0]?.error.stack).not.toContain(token);
   });
 
+  it('is cut when it was sent in other letters, or with what a mail program left on it', async () => {
+    // Its first letter written as `%41`; what follows it is still nearly all of the token.
+    const letter = token.search(/[A-Za-z]/);
+    const rest = token.slice(letter + 1);
+    const inOther = `${token.slice(0, letter)}%${token.charCodeAt(letter).toString(16)}${rest}`;
+    const reported: { error: Error }[] = [];
+    const app = newApp([failing], reported);
+    const paths = [
+      ...['/%5Fs/preview', '/_s/%70review', '/_s/preview'].map((start) => `${start}/${inOther}`),
+      ...['.', ')', '%20', '%2F', token].map((end) => `${address}${end}`),
+      `${PREVIEW_PATH}%3C${token}%3E`,
+    ];
+    for (const path of paths) {
+      reported.length = 0;
+      expect((await ask(app, `https://${site.host}${path}/legal`)).status, path).toBe(500);
+      const told = `${reported[0]?.error.message} ${reported[0]?.error.stack}`;
+      expect(told).toContain('cannot show');
+      expect(told, path).not.toContain(rest);
+    }
+  });
+
   it('is not in what the default reporter sends', async () => {
     vi.stubEnv('SENTRY_DSN', 'https://key@reports.example.test/1');
     const sent: string[] = [];

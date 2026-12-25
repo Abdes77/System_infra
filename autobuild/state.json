@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T16:48:25Z",
   "runner": "01Mqro98ShsW5JcpgVULimLH",
   "lean": true,
-  "current": {
-    "id": "TWS1S08a1",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e0d804cc45e01aac6ffffad3aeb35116de3f65f1",
-    "issued": false,
-    "issued_at": "2026-12-24T23:37:58Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS1S01": {
       "status": "done",
@@ -82,8 +73,12 @@
       "review": "applied"
     },
     "TWS1S08a1": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:27:19Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS1S08a2": {
       "status": "todo",
@@ -143,6 +138,5 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z",
-  "reason": "merge of current main, ordered by the chain session before the next full verify"
+  "runner_started_at": "2026-12-23T16:48:29Z"
 }

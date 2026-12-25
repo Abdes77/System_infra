@@ -15,7 +15,7 @@ import { clientIp } from '../middleware/client-ip.ts';
 import { hostnameOf } from '../middleware/host.ts';
 import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
-import { notFound, plainAnswer } from './headers.ts';
+import { NETWORK_CACHE, notFound, plainAnswer } from './headers.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
 
 /** The feature without which a tenant has no websites. */
@@ -238,11 +238,27 @@ const inOrder =
     return got.answer === 'open' ? answer(c, got.site) : notFound();
   };
 
-/** The order around the pages of the sites. */
+/**
+ * The order around the pages of the sites. The network keeps a page for its 60 s from the answer, but
+ * the gate was asked before the page was made, which may wait for the database and its loaders: a
+ * name taken away would be shown for longer than the host's 30 s and those 60 s. So the gate is asked
+ * once more, out of its memory unless that ran out meanwhile, before an answer the network may keep.
+ */
 export const aroundPage = (
   gate: SiteGate,
   page: Answers<LiveSite>,
-): ((c: Context) => Promise<Response>) => inOrder((hostname) => gate.live(hostname), page);
+): ((c: Context) => Promise<Response>) => {
+  const live = (hostname: string) => gate.live(hostname);
+  return inOrder(live, async (c, site) => {
+    const answer = await page(c, site);
+    if (!answer.headers.has(NETWORK_CACHE)) return answer;
+    const again = await live(hostnameOf(c.req.raw));
+    if (again.answer !== 'open') return notFound();
+    const { tenantId, siteId, mainHost } = again.site;
+    const same = tenantId === site.tenantId && siteId === site.siteId && mainHost === site.mainHost;
+    return same ? answer : page(c, again.site);
+  });
+};
 
 /** An address of ours on every site. */
 export interface SiteRoute {

@@ -4,13 +4,13 @@
 
 Branch `claude/final-build-tws1`. Written again at every closed step; this file and the branch are enough to go on.
 
-## Where it stands (25 December 2026, 01:55 UTC)
+## Where it stands (25 December 2026, 03:25 UTC)
 
-Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, 8 of 18. S08a1 is built, its gate passed (verify exit 0 in 3,194 s, 92,152 passed). Main 2e056ed73 is merged (typecheck, lint, check and 16,054 chosen tests green, no full verify). Running: the review of S08a1, which reads the merge too and runs the full verify.
+Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0): S01, S02, S03, S03b, S04, S05, S06, S07, S08a1, 9 of 18. The last full run, on the tree with main 2e056ed73: exit 0 in 3,796 s. S08a1's review also read the merge. Under way: S08a2 (build); without a commit "TWS1S08a2: ..." on the branch it is not finished and not reviewed.
 
 ## What comes next
 
-1. The review of S08a1 together with the merge of main 2e056ed73, with a full verify; then S08a2, S08b and on to S13b. What each prompt must say, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`.
+1. S08a2, then S08b, then S09, and on to S13b (`node autobuild/ab.mjs next` prints the prompt). What each prompt must say besides, the `Deploy:` line, the HUMAN_TODO lines and the notes for other tracks: `NOTES.md` beside this file; for every agent: `FACTS.md`. Work in progress, if any: `wip.patch` here, made on the commit named in it.
 2. **TWS1 cannot land before TWS18**: its head 18d94bb5c is merged here, and there S13c, S13b, S14 to S16 are still open (S14: second review of the door). Chain A is away until 29 December 2026, 16:00 UTC. Never push to `claude/final-build-tws18`.
 3. S13b's check `report.mjs --extras` is red on main itself (rows of `docs/BUILD_REPORT.md`): main has to repair it; the check stays as it is.
 
@@ -26,8 +26,10 @@ Closed (built, reviewed, each with a full `pnpm verify` that ended with exit 0):
 ## Merges of main
 
 - Done before S06: main 0255113b2 and TWS18 18d94bb5c (0e3f77d39, 7c8b38fdd), reviewed: `autobuild/reports/TWS1-merge-1.md` and `.review.md`. One word in TWS18's `door/browser/ticket.ts` was changed by a ruling of the chain session; TWS18 makes the same change.
-- Second: main 2e056ed73 (8fc571972), after S08a1 was built; every line of main kept or explained; its review is part of S08a1's, no full verify on it yet: `autobuild/reports/TWS1-merge-2.md`.
-- The next one, at the closing: between two steps, a real merge commit, lists keep both sides, order 250 (explain or put back every line of main that is gone), `fingerprint` in `packages/server/test/isolation/world.ts` main's whole plus our `platform.site_domains`; pull request 184 (order 338) then refuses platform tables with a tenant column that are in neither list. Pull request 207: main's priority values, our side of the part file.
+- Second: main 2e056ed73 (8fc571972), after S08a1 was built; every line of main kept or explained; read by S08a1's reviewer, nothing to repair, full verify green: `autobuild/reports/TWS1-merge-2.md`, `TWS1S08a1.review.md`.
+- Main f4948a84c (pull request 225) or newer comes next. Order 705: `utcText` from `packages/records/src/store/get.ts`, `afterSql` from `cursor.ts`, no copies of our own; an old cursor of a time sort is refused.
+- Foreign commits carried here: TWS18 up to 18d94bb5c; condition: TWS18 lands first.
+- The next merge, between two steps: between two steps, a real merge commit, lists keep both sides, order 250 (explain or put back every line of main that is gone), `fingerprint` in `packages/server/test/isolation/world.ts` main's whole plus our `platform.site_domains`; pull request 184 (order 338) then refuses platform tables with a tenant column that are in neither list. Pull request 207: main's priority values, our side of the part file.
 - `pnpm kpi:k1` only with `--gate`. `ab.mjs`: "nothing decided" means run the same gate again.
 
 ## Owed to others

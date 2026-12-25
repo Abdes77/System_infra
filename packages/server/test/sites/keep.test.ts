@@ -182,6 +182,48 @@ describe('how long', () => {
   });
 });
 
+describe('a name that goes while its page waits for a loader', () => {
+  /** A site at its own domain, asked in the last moment its name is kept; the loader takes 2.9 s. */
+  async function late(then: (own: string, a: Online) => Promise<unknown>) {
+    const a = await site(named('Example Alpha'));
+    const own = ownName();
+    await nameSite(a.t.tenantId, a.siteId, own, 'custom');
+    const { clock, now } = stillClock();
+    const key = `test.late${newId().slice(-6)}`;
+    let waits = false;
+    registerSiteLoader(key, {
+      live: false,
+      async load() {
+        if (waits) clock.now += 2_900;
+        waits = false;
+      },
+    });
+    const app = createSiteApp({ routes: [], now, parts: partsWith({ legal: { data: [key] } }) });
+    await html(app, own, '/team');
+    await platformApi().site_domain_deactivate(a.t.tenantId, own);
+    await then(own, a);
+    clock.now += SITE_HOST_TTL_MS - 1;
+    waits = true;
+    const answer = await ask(app, `https://${own}/legal`);
+    expect(waits).toBe(false);
+    return answer;
+  }
+
+  it('taken away: a 404, not a page the network keeps for 60 s more', async () => {
+    const answer = await late(async () => {});
+    expect([answer.status, await answer.text()]).toEqual([404, '404']);
+  });
+
+  it('moved to another tenant: the page of its site now', async () => {
+    const b = await site(named('Example Beta'));
+    const answer = await late((own) => nameSite(b.t.tenantId, b.siteId, own, 'custom'));
+    expect(answer.status).toBe(200);
+    const text = await answer.text();
+    expect(text).toContain('Example Beta');
+    expect(text).not.toContain('Example Alpha');
+  });
+});
+
 describe('ten at once', () => {
   it('one page is made, with one question to its loaders', async () => {
     const { host } = await site(doc);
