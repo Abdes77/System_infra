@@ -16,6 +16,7 @@ import { ADS_TEXT_TOTAL_MS, adsTextHooks, writeAdTexts } from '../../../src/ai/a
 import { ADS_TEXT_SYSTEM, firstRequest } from '../../../src/ai/ads-text/prompt.ts';
 import { newDrafts, repairMessage, toRepair } from '../../../src/ai/ads-text/repair.ts';
 import type { AdsTextInput } from '../../../src/ai/ads-text/types.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/context.ts';
 import { runtimeReader } from '../../../src/middleware/tenant-state.ts';
 import { seedTenant } from '../../../src/testing.ts';
@@ -59,7 +60,12 @@ const named = (text: AdText): AdText => ({ ...text, businessName: 'Quillmar Plum
 const actor: Actor = { userId: newId(), staffId: null, requestId: 'ads-text-write' };
 let state: TenantState;
 /** What the tenant of a test has instead; null: no such tenant. */
-let over: { features?: string[]; stage?: string; aiRequests?: number } | null = {};
+let over: {
+  features?: string[];
+  stage?: string;
+  aiRequests?: number;
+  limits?: Record<string, number>;
+} | null = {};
 const readFor: string[] = [];
 const usage: UsageItem[][] = [];
 const asked: AskModelInput[] = [];
@@ -134,7 +140,7 @@ beforeEach(() => {
         ...state,
         features: over.features ?? state.features,
         billing: { ...state.billing, ...(over.stage ? { stage: over.stage } : {}) },
-        limits: { ...state.limits, aiRequests: over.aiRequests ?? 1000 },
+        limits: { ...state.limits, aiRequests: over.aiRequests ?? 1000, ...over.limits },
       } as TenantState;
     },
   };
@@ -238,6 +244,39 @@ describe('the tenant (point 2)', () => {
     // The allowance is the tenant's own.
     script(answering(one, two));
     expect(await write()).toMatchObject({ ok: true });
+  });
+
+  it('says allowance once the AI tokens of the month are used up, and counts nothing', async () => {
+    let read = 0;
+    const was = setQuotaUsage(
+      quotaUsageCache({
+        read: async () => {
+          read += 1;
+          return [];
+        },
+      }),
+    );
+    try {
+      const tenantId = newId();
+      // Two requests a day: one for each call that is let through, none for a refused one.
+      over = { aiRequests: 2, limits: { 'ai.tokens_month': 1, 'limits.enforce': 1 } };
+      script(answering(one, two));
+      expect(await write(brief(), tenantId)).toMatchObject({ ok: true });
+      expect(used().ai_tokens).toBeGreaterThan(0);
+      // What that call wrote counts at once, with no new reading.
+      usage.length = 0;
+      asked.length = 0;
+      const refused = { ok: false, reason: 'allowance', issues: [] };
+      expect(await write(brief(), tenantId)).toEqual(refused);
+      expect(await write(brief(), tenantId)).toEqual(refused);
+      expect({ asked, usage, read }).toEqual({ asked: [], usage: [], read: 1 });
+      // Limits only observed: the texts are written, and the excess is counted.
+      over = { aiRequests: 2, limits: { 'ai.tokens_month': 1 } };
+      expect(await write(brief(), tenantId)).toMatchObject({ ok: true });
+      expect(used()).toMatchObject({ ai_requests: 1, 'over.ai.tokens_month': 1 });
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 
   it.each([

@@ -896,8 +896,10 @@ export function readme(state) {
 /** The state branch of the repository at `root`, read and written without a checkout. */
 export function store(root, { remote = 'origin', branch = 'claude/coord' } = {}) {
   const ref = `refs/remotes/${remote}/${branch}`;
+  // The board is read through a pipe, and node cuts a pipe off at 1 MiB unless told otherwise.
+  const maxBuffer = 64 * 1024 * 1024;
   const git = (args, input, env = process.env) =>
-    spawnSync('git', args, { cwd: root, encoding: 'utf8', input, env });
+    spawnSync('git', args, { cwd: root, encoding: 'utf8', input, env, maxBuffer });
   // A commit needs a name; a container without one configured still writes the board.
   const named = git(['config', 'user.email']).status === 0;
   const env = { ...process.env };
@@ -908,7 +910,9 @@ export function store(root, { remote = 'origin', branch = 'claude/coord' } = {})
     }
   const run = (args, input) => {
     const r = git(args, input, env);
-    return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: (r.stderr ?? '').trim() };
+    // What node itself says (a cut-off pipe, no git) stands in no stderr.
+    const err = [(r.stderr ?? '').trim(), r.error?.message].filter(Boolean).join(' ');
+    return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err };
   };
   const must = (args, input) => {
     const r = run(args, input);

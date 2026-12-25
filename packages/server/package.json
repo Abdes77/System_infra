@@ -51,6 +51,7 @@
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/scheduling": "workspace:*",
+    "@erp/tax": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
     "@orpc/openapi": "catalog:",

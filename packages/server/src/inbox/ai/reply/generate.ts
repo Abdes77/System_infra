@@ -404,7 +404,7 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
  * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools and
  * the providers', then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours
  * message; a failed guard hands over with its codes (in `auto` mode with the catalog's notice to
- * the customer), after what the turn's tools did is taken back; past the daily limit `limit`. Any
+ * the customer), after what the turn's tools did is taken back; past the day's or the month's AI allowance `limit`. Any
  * other failure of the model call, and an unexpected one of a provider's tool, is thrown. `reach`:
  * the job's connection and the features of the runtime row the run read.
  */

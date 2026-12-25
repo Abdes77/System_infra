@@ -1,9 +1,10 @@
 // `limits.status`: how close the workspace is to each fair-use limit (docs/design/part-06.md 4.2).
 // It reads the request buckets of the tenant and of the caller (`peek`: nothing is charged), the
-// tenant's database places in use, and the usage of each defined quota. Nothing of another
-// tenant or user is read.
+// tenant's database places in use, the usage of each defined quota and, for the two ceilings of the
+// portal (`portal.users`, `portal.links`), the tenant's own rows. Nothing of another tenant or user
+// is read.
 
-import { fairUseOf } from '@erp/config';
+import { FAIR_USE, fairUseOf } from '@erp/config';
 import { tenantWorkInUse } from '@erp/db';
 import { API_CALLS_MONTH } from '../api-keys/usage.ts';
 import { limitsMode } from '../limits/mode.ts';
@@ -11,6 +12,7 @@ import { definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts'
 import { rateKey, rateStore } from '../limits/rate.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
+import { countPortalUsers } from './portal-users.ts';
 
 export const limits = {
   status: impl.limits.status.handler(async ({ context }) => {
@@ -58,6 +60,16 @@ export const limits = {
         period: quota.period,
       });
     }
+    items.push(
+      {
+        key: FAIR_USE.portalUsers.key,
+        used: await t.db.read(countPortalUsers),
+        limit: fair.portalUsers,
+        period: 'now',
+      },
+      // Not measured: the table of the public links comes with T20D.
+      { key: FAIR_USE.portalLinks.key, used: null, limit: fair.portalLinks, period: 'now' },
+    );
     return { mode: limitsMode(t.limits), items };
   }),
 };
