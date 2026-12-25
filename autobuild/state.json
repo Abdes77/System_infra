@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP10S10",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "29ee75d56fa3a4091fff3907a151d3ca84a62bb4",
-    "issued": true,
-    "issued_at": "2026-12-25T19:56:39Z"
+    "issued": false,
+    "issued_at": "2026-12-25T19:56:39Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP10S01": {
