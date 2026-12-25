@@ -23,7 +23,8 @@
 // An answer without content ends nothing. Microsoft ends a page of changes with a link, so an empty
 // 204 or 304 there is `bad_answer`, not "nothing changed". A list of folders or groups may end
 // without a link: `value: []` is an empty list. An empty 204 or 304 is no list, but for a mailbox
-// that answers nothing else from the first request on, which is read as an empty one.
+// that answers nothing else from the first request on, which is read as an empty one; once it says
+// anything, that read starts anew (`cursor_expired`), since its default folder was passed over.
 //
 // So `deleted` may name an id that an earlier page gave as a row, and a later page may give a row for
 // an id named as deleted: THE LATER WORD WINS, and the caller must keep it so. "The row wins"
@@ -143,6 +144,8 @@ interface Listed {
   rows: JsonObject[];
   /** Where the list goes on; `null` at its end. */
   on: { p: string } | { p: number; last: string } | null;
+  /** The answer was an empty 204 or 304. */
+  empty?: true;
 }
 
 /**
@@ -162,7 +165,8 @@ async function listPage(
   if (!answer.ok) return answer;
   const read = rowsIn(answer.value);
   if (!read.ok) return read;
-  if (read.value.empty) return silent ? good({ rows: [], on: null }) : failed('bad_answer');
+  if (read.value.empty)
+    return silent ? good({ rows: [], on: null, empty: true }) : failed('bad_answer');
   let { rows } = read.value;
   if (typeof p === 'number') {
     if (rows[0]?.id !== last) return failed('cursor_expired');
@@ -557,6 +561,9 @@ async function folderList(
     }
     return n > 0 && status === 404 ? folderGone(ctx, q, since, place, n) : page;
   }
+  // The mailbox speaks after all, so its default folder was not empty but unanswered, and no later
+  // page comes back to it.
+  if (silent && page.value.empty !== true) return failed('cursor_expired');
   const added = addFolders(place, page.value.rows);
   if (added === null) return failed('bad_answer');
   const { on } = page.value;

@@ -11388,10 +11388,12 @@ too: it never means that nothing changed. Lists of folders and groups end withou
 is `bad_answer` there too. For one person, folder or group an answer without the member that is needed (every member of a
 person, the folder's `displayName`, the group's `id`) is `bad_answer`.
 
-Two exceptions, neither of which hides anything: an empty 204 or 304 to the question for the default folder leaves that
-folder unknown until its people name it; and a mailbox that has given nothing but empty 204 or 304 answers from its first
-request on is read as an empty one (the kit's case `empty-body` asks for that), with the notices
-`default_folder_unknown` and `changes_not_kept`.
+Two exceptions. An empty 204 or 304 to the question for the default folder leaves that folder unknown until its people
+name it. And a mailbox whose first three answers in a whole read are all empty 204 or 304 (the default folder, its
+people, the top list of folders) is read as an empty one, since the kit's case `empty-body` asks for that. When the
+third has content, the read is `cursor_expired`, for the people of the default folder were passed over. When it is empty
+too, the read is `done` without a row, also if the mailbox answers again right after: only the notices
+`default_folder_unknown` and `changes_not_kept` tell it from an address book that is empty.
 
 ### Members of a contact that are never read
 
@@ -11412,13 +11414,15 @@ From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/mi
 - A person moved during a whole read can be a row twice (the later one is right) or be missing until the next read of
   changes. A person moved into a folder made after the walk is `deleted` until the next read of changes.
 - While the default folder is unknown, a person moved to Deleted Items stays.
-- A mailbox that goes away and comes back twice, exactly at both questions for one person and not at the proof between
-  them, would still name that person as deleted.
+- Two outages, one at each question for a person and none at the proof between them, still name that person as deleted (a
+  folder: passed over with `folder_gone`; a group: `group_gone`). So a mailbox that answers 404 now and then, at random,
+  for a long time can still give wrong deletions, which only the next whole read puts right.
 - A 404 at the first request, the top list of folders or the default folder of a whole read is `not_found` and stops at
   once; one for a folder of the mark, or on a call with a token, is `cursor_expired`: read anew. Nobody is deleted by
   either.
 - `value: []` for a list of folders that does have folders cannot be told from an empty one: folders of the mark are
-  missed (`cursor_expired`), new ones come with the next read of changes.
+  missed (`cursor_expired`), new ones come with the next read of changes; until then a person who was moved into a new
+  one is named as deleted, and in a whole read the people of all such folders are missing without a notice.
 - `too_many_folders` counts the folders of the page on which the limit was reached, not those never listed.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
@@ -11433,4 +11437,5 @@ to a whole read or to one of changes: keep `since` the same for one read. Do not
 read is done. **The caller keeps the account's id (the answer of `account`) beside the mark and compares it before EVERY
 read**, not only at the start of a project: neither the source nor the kit can. A mark does not say whose mailbox it is,
 and a new sign-in on the same connection may choose another account; the default folder's id gives a second mailbox away
-only when something answers 404 in between.
+only when something answers 404 in between. **A whole read that is `done` without a row and with the notices
+`default_folder_unknown` and `changes_not_kept` says nothing about who is there**: nobody is taken for deleted by it.

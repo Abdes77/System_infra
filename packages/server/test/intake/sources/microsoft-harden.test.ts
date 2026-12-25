@@ -2388,6 +2388,29 @@ describe('H15 a mailbox that answers 404 for a while', () => {
     }
   });
 
+  it('a 404 for one folder is no first 404 for another, to which the person was moved meanwhile', async () => {
+    const asked: Record<string, number> = {};
+    const nth = (what: string) => {
+      asked[what] = (asked[what] ?? 0) + 1;
+      return asked[what];
+    };
+    const r = await drain(
+      {
+        import_home: () => ({ rows: [] }),
+        import_folders: ({ folder }) => ({ rows: folder ? [] : [{ id: 'f' }, { id: 'g' }] }),
+        import_page: ({ folder }) => ({ rows: folder === 'h' ? [removed('p')] : [], delta: 'd' }),
+        import_person: () => ({
+          person: whole('p', { parentFolderId: nth('person') === 1 ? 'f' : 'g' }),
+        }),
+        // The folder the person was in is gone; the other one is silent once, and then it lives.
+        import_folder: ({ folder }) =>
+          folder === 'g' && nth('g') > 1 ? { folder: { displayName: 'G' } } : 404,
+      },
+      { mark: JSON.stringify({ v: 1, home: 'h', token: 't', folders: [] }) },
+    );
+    expect(r).toMatchObject({ code: null, ids: ['p'], deleted: [], notices: [] });
+  });
+
   it('no group is missing after it either', async () => {
     const t = await start();
     for (let n = 1; n <= 3; n += 1) {
@@ -2561,5 +2584,28 @@ describe('H16 answers without content', () => {
       }
     },
     240_000,
+  );
+
+  it.each([204, 304])(
+    'a mailbox that says something after two empty %i answers is not an empty one: read anew',
+    async (status) => {
+      const t = await start();
+      const empty = faults.empty(status);
+      // The question for the default folder and its people are empty, the list of folders is not:
+      // with folders, and as the empty list of a mailbox that has the default folder only.
+      for (const folders of [null, says({ value: [] })]) {
+        let n = 0;
+        t.s.fault = (req, real) => {
+          n += 1;
+          if (n <= 2) return empty(req, real);
+          return folders !== null && req.path === '/v1.0/me/contactFolders'
+            ? folders(req, real)
+            : real();
+        };
+        const { end, pages } = await slices(t);
+        expect(end).toMatchObject({ state: 'stopped', code: 'cursor_expired' });
+        expect(pages.flatMap((page) => [...page.ids, ...(page.deleted ?? [])])).toEqual([]);
+      }
+    },
   );
 });

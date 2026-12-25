@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 01:55 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
+State of 25 December 2026, 02:05 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -9,11 +9,14 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 - Merge of main 72a6fb26: typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed` exit 0.
 - TIMPVMS10 built (`e6d1154ba`): a deletion is believed only from a mailbox that answers. Run again by the orchestrator:
   typecheck, lint, check exit 0; sources and connectors tests 1,918 passed.
+- TIMPVMS10 reviewed by an agent that did not see the work, two repairs and corrected documents
+  (`autobuild/archive/TIMPVM/reports/TIMPVMS10.review.md`): sources and connectors tests 1,921 passed (the reviewer's run);
+  typecheck, lint, check exit 0 (run again by the orchestrator).
 
 ## Half done
 
-- **Review of TIMPVMS10**: a reviewer who did not see the work is at it. It is closed when
-  `autobuild/archive/TIMPVM/reports/TIMPVMS10.review.md` is on this branch. If it is not, review `git diff e94c73b75 e6d1154ba` anew.
+- **TIMPVMS11** is being built. It is closed when `autobuild/archive/TIMPVM/reports/TIMPVMS11.md` and `TIMPVMS11.review.md` are
+  both on this branch. If the first is not there, build it anew from its brief.
 
 ## Next three things
 
@@ -41,8 +44,9 @@ push. Briefs: `autobuild/archive/TIMPVM/steps/`.
 - Red by chance, not ours: `inbox/ai/kpi.test.ts` line 215, `isolation/reports` T10B case 3. Green three times alone, and named.
 - TIMPVG adds to the same lists and the same group of texts: keep both sides in a merge.
 - `microsoft_calendar` reads the same `OAUTH_MICROSOFT_*` variables: one Microsoft app with the permissions of both.
-- Known and open: a mailbox that goes away exactly at both questions for a person, but not at the proof between, still gives a
-  wrong deletion.
+- Known and open (ARCHITECTURE, the track's section; TIMPVM-F2): two outages, one at each question for a person, still give a
+  wrong deletion; a mailbox whose first three answers are empty 204 or 304 ends `done` without a row (the kit's `empty-body`
+  asks for it); a folder above the listed ones that answers 400 or 403 once is passed over without a second question.
 
 ## Deploy:
 
