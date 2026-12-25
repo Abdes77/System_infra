@@ -18,6 +18,7 @@ with stored totals as without.
 
 - packages/permissions/test/matrix/part-32-reports.test.ts (new); packages/permissions/test/matrix/part-10b-run.ts (new: the helpers of part-10b.test.ts moved there, so both files use one copy) and part-10b.test.ts for that move only
 - packages/server/test/isolation/part-32-reports.test.ts (new)
+- packages/records/test/rollup/store-then-by.test.ts: the two added cases below
 - product files only to repair a leak or a difference a case finds, with that case as its test
 
 ## Do not change
@@ -44,6 +45,10 @@ rollups come from the plan job over the published report pages (`from` of `PlanT
 - `TS9C case 2:` a two-key total of A over stored rows, on screen and in both export jobs through the stand-in, while B holds the same type ids, pages and rollup definitions with other values: A's figures only, equal to those without stored totals and without a copy; B's output id makes nothing. The case asserts that both were used: B's rollup is live as A's is; the screen answer carries `computedAt`; each file, pdf and xlsx, says "Figures as of" and "Data as of"; the control file (feature off, no copy) says neither
 - `TS9C case 2:` also for a person of A whose role is narrowed between asking and the job, to a rule stored totals can answer (`eq` on a dimension of the rollup): the file has the figures of the new role and still says "Figures as of"
 - `TS9C case 4:` `reporting.status` while A and B hold marker texts: no marker, no tenant id
+
+## Refusals with two keys (Fable review of TS9CS04)
+
+In store-then-by.test.ts, `thenby-refusals:` also for a hidden measure under two keys (`unknown_field` at `measures`) on a rollup that measures it, and for a stored computed second key that is not ready (`field_not_ready` at `thenBy`): the same refusal as without `rollups`, and no statement sent.
 
 Say in the report where each case of design 5.4 is proven.
 

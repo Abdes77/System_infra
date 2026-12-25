@@ -9,13 +9,14 @@ through, and what staff may ask.
 ## Read
 
 - autobuild/steps/TS9C-common.md; autobuild/SPEC.md, "Requirements"
-- the diff of the track's product code, without the merge of main: for each step `git log --format=%h --grep='^TS9CS0[1-8]'`, then `git show <commit> -- packages tools docs/contracts`
+- the diff of the track's product code, without what came from main: `git fetch origin main`, then `git diff $(git merge-base HEAD origin/main) HEAD -- packages tools apps docs/contracts docs/THREAT_MODEL.md`. Not by commit messages: the commits named `TS9C: ...` changed code and tests too
+- `grep -n 'TS9C-' autobuild/FINDINGS.md` (what earlier readings of this track found and left)
 - docs/contracts/permissions.md §3, §5.2 and §6; docs/contracts/tenancy.md §4.1; docs/contracts/records.md §6.7
 - the `Deviations:` of autobuild/reports/TS9CS01.md to TS9CS08.md and their `.review.md`
 
 ## Owns
 
-- any file of the track, only to repair a finding, each with a test
+- any file of the track, only to repair a finding, each with a test; docs/DECISIONS.md (added lines)
 
 ## Do not change
 
@@ -31,11 +32,12 @@ through, and what staff may ask.
 6. **Staff.** What `reporting.status` tells about hosts, tenants or errors; who may call it.
 7. **Starting.** No new variable, check or import that can stop a hosted app from starting.
 8. **Honest tests.** Could the matrix and the store tests pass with everything answered live? Is a test weaker than before this track (`git log -p` of changed existing tests)? A second implementation of something that existed?
+9. **Two builds side by side (TS9CS05c).** A file mixed from both; a notice, `asOf` or `computedAt` of one build in the other's file; what both share in the process (the totals memory, the kept readiness, the kept roles) giving the copy's build a figure newer than its `asOf`; an unhandled rejection or a timer left; the entry of a read given up that never goes, or that hits another tenant; the places of the cap; `TenantBusyError` as an empty table; an export without a copy that gets less time; the CSV export through the changed `trackingAsOf`; rights changed within the lag (`replica-rights:`).
 
 ## Done when
 
 - each finding is in the report with its weight, the repair and the test, or why it stays open; a finding of weight high is repaired
-- `pnpm test:rollups`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` pass
+- `pnpm test:rollups`, `pnpm test:replica`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` pass. If the sandbox refuses the standby (`test:replica` exits 3): the line `TS9CS09: the local standby could not run in this sandbox` in docs/DECISIONS.md, and it stands under `Not checked:`
 - `pnpm test packages/print packages/server/test/reports packages/server/test/totals packages/server/test/csv packages/server-admin/test/reporting-status.test.ts tools/kpi/test` passes
 - `node tools/checks/frozen.mjs`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass
 - the report has `Findings:`, `Duplicates:`, `Not checked:`, `Changed code:` (files, or none), and after a change of code the line `Verify: exit 0` of a full run
