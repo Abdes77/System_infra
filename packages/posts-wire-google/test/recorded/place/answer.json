@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get",
+  "read": "2026-12-25",
+  "confirmed": false,
+  "note": "The research page has no section for this call yet; page and day come from the brief of TPO12S03.",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "locations/2002",
+      "title": "Example Bakery",
+      "storefrontAddress": {
+        "addressLines": ["Sample Street 1"],
+        "postalCode": "1000",
+        "locality": "Exampletown"
+      },
+      "metadata": {
+        "hasVoiceOfMerchant": true
+      }
+    }
+  },
+  "value": {
+    "paying": null,
+    "textMax": null,
+    "perDay": null,
+    "postedToday": null,
+    "videoSecondsTo": null,
+    "options": {}
+  }
+}

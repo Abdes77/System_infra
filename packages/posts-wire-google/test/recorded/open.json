@@ -1,13 +1,1 @@
-[
-  "accounts",
-  "places",
-  "place",
-  "post.standard",
-  "post.call",
-  "post.offer",
-  "post.event",
-  "look.one",
-  "look.list",
-  "edit",
-  "remove"
-]
+["look.one", "look.list", "edit", "remove"]

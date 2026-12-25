@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "GET",
+    "host": "mybusinessaccountmanagement.googleapis.com",
+    "path": "/v1/accounts",
+    "query": {
+      "pageSize": "20"
+    },
+    "headers": {
+      "x-goog-api-format-version": "2"
+    }
+  }
+}

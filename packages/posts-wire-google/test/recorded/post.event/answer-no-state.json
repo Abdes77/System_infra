@@ -1,0 +1,41 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Made up: an answer without state.",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "accounts/1001/locations/2002/localPosts/3006",
+      "topicType": "EVENT",
+      "event": {
+        "title": "Open day",
+        "schedule": {
+          "startDate": {
+            "year": 2027,
+            "month": 2,
+            "day": 1
+          },
+          "startTime": {},
+          "endDate": {
+            "year": 2027,
+            "month": 2,
+            "day": 1
+          },
+          "endTime": {
+            "hours": 23,
+            "minutes": 59,
+            "seconds": 59
+          }
+        }
+      }
+    }
+  },
+  "value": {
+    "state": "accepted",
+    "externalId": "accounts/1001/locations/2002/localPosts/3006"
+  }
+}

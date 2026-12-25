@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "accounts/1001/locations/2002/localPosts/3005",
+      "topicType": "OFFER",
+      "state": "SCHEDULED",
+      "event": {
+        "title": "Winter offer",
+        "schedule": {
+          "startDate": {
+            "year": 2027,
+            "month": 1,
+            "day": 4
+          },
+          "startTime": {},
+          "endDate": {
+            "year": 2027,
+            "month": 1,
+            "day": 10
+          },
+          "endTime": {
+            "hours": 23,
+            "minutes": 59,
+            "seconds": 59
+          }
+        }
+      },
+      "offer": {
+        "couponCode": "WINTER",
+        "redeemOnlineUrl": "https://example.com/offer"
+      }
+    }
+  },
+  "value": {
+    "state": "accepted",
+    "externalId": "accounts/1001/locations/2002/localPosts/3005"
+  }
+}
