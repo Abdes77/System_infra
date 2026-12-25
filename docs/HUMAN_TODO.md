@@ -883,6 +883,9 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
      from the application's General tab.
    The check signs nobody in and does not cover SAML: in the sign-in by hand, try SAML too. Skipped in the build
    because no developer tenant exists. The console page names above were written from memory.
+   Also note, from the ID token of each sign-in by hand, whether Entra ID and Okta send `email_verified`, and with a
+   Google Workspace that has a secondary domain sign in once as somebody of that domain and note which domain `hd`
+   names: customers are told to verify all of them until this is known.
    - Confirm: the command passes with no case skipped, both sign-ins by hand open the workspace, and the provisioning
      requests are answered without an error.
 

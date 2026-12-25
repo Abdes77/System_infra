@@ -2514,7 +2514,24 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
       `https://<host>/api/sso/oidc/callback/<connection id>`, one per host of the workspace; each host
       people sign in on) at the vendor;
    3. switch it on: the same call with `id`, `version` and `status: 'active'` (the issuer's discovery
-      document is read then; Microsoft's `common` issuer is refused).
+      document is read then; Microsoft's `common`, `organizations` and `consumers` are refused).
+
+   **Who may come in.** We let in people whose address is in a domain you have verified, when your
+   provider shows that the address is really theirs.
+   - **Google:** only accounts of your Google organisation. Verify every domain your organisation uses
+     in Google, and set the application's audience to "Internal". Private Google accounts are refused,
+     even with a company address.
+   - **Microsoft Entra ID:** use your own directory's address,
+     `https://login.microsoftonline.com/<directory ID>/v2.0`.
+   - **Okta:** use your organisation's address. With a login domain of your own, verify that domain.
+   - **Other providers:** the provider must say that the address is confirmed (`email_verified`), in the
+     ID token and for the claim `email`. If it does not, either serve it under a verified domain, or
+     save the connection with `oidc.companyOnly: true`: only people of our company can sign in through
+     this application. Say so only if strangers cannot create an account there. Else new colleagues are
+     refused (`sso_email_unproven`) until they have an account here by the emailed code or an
+     invitation. `ssoList` shows `issuerKind`; the statement is needed for `unknown` only, is refused
+     for a provider where anybody can have an account (`oidc_issuer_shared`), and has to be made again
+     after a change of the issuer or the client id.
 3. **SAML.** A connection needs the provider's entity id, its `https` sign-on address and its signing
    certificate (PEM), also as a draft. At the provider, the reply (ACS) address is
    `https://<host>/api/sso/saml/acs` and our metadata address is

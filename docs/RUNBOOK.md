@@ -3049,6 +3049,27 @@ an admin and call `signin.policyLoosen` with `drop: ["ssoRequired"]`, or `["ssoR
 connection there (`signin.ssoRemove`) also ends the rule's hold, and every session made by it. Switching
 the key `signin.sso` off does not help: a rule that relies on company sign-on keeps it.
 
+### New colleagues are refused at company sign-on
+
+The code stands in the address of the sign-in page (`/login?error=<code>`), and the log line
+`sso: <code>: <which check>` names no person.
+
+- `sso_account_not_company` (Google only, known people too): the account is not of a Google organisation
+  whose domain the workspace has verified. The admin verifies every domain the organisation uses in
+  Google (`signin.domainAdd`, `signin.domainCheck`). A company without a Google organisation cannot use
+  Google for company sign-on: its people use the emailed code.
+- `sso_email_unproven`: the provider says the address is not confirmed (then it has to be confirmed
+  there), or says nothing and nobody has the address here yet. Any one of these helps: the provider
+  sends `email_verified: true`; its host is in a verified domain; the admin saves the connection with
+  `oidc.companyOnly: true`, if strangers cannot have an account there; the person first gets an account
+  here by the emailed code or an invitation.
+- `sso_provider_unavailable` with "the discovery document names no single issuer": the issuer is one of
+  Microsoft's addresses for everybody. The admin saves the address of the company's own directory.
+
+Never make the statement for a customer: a support session cannot save a connection, and only they know
+who can have an account there. Where the rule requires company sign-on and nobody gets in, see "A tenant
+locked out" above.
+
 ### A sign-on from outside the network allow-list
 
 It ends with `403 NETWORK_NOT_ALLOWED` and writes nothing; the same request works from inside

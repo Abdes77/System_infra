@@ -34,3 +34,63 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
   is applied (its next save).
 - Open: the independent review of this change and of the contract's clauses
   (`autobuild/reports/J3.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3).
+
+## Whose account an OpenID Connect sign-on proves (severity high)
+
+Area: `packages/server/src/sso/`. Rule: a sign-on makes a person only for an address the provider's
+answer proves (`docs/ARCHITECTURE.md`, "Identity rules and the link code").
+
+- Red first: `packages/server/test/sso/oidc-company.test.ts`, 21 of 30 red before the repair. Green
+  before and after, as they must stay: a Google account of a verified domain; at an issuer that says
+  nothing a known person, an existing person and one the directory names; `email_verified` true or the
+  text `true`; the statement; an Entra directory, an Okta organisation and a host in a verified domain.
+  `connections.test.ts`: four of the five cases of the statement and `issuerKind` red, the case of the
+  grant and the fresh sign-in green. `identity.test.ts`: the case that nobody is made was red, the one
+  with the mailed code green. `issuer.test.ts` is a table of the new file.
+- What changed: `sso/issuer.ts` is new; `emailProven` is a required claim of every protocol; two refusal
+  codes, `sso_account_not_company` and `sso_email_unproven`; `oidc.companyOnly` and `oidc.issuerKind` in
+  `signin.ssoList` and `signin.ssoSave`, issue `oidc_issuer_shared`; tenant migration
+  `1221_sso_company_only.sql` (one column, off by default). No frozen contract changed.
+- Existing tests changed: the stand-in's default people say `emailVerified: true` (`oidc-flow`,
+  `sso-takeover`, `entry`, `harden`, `integration`, `mix-up`, `saved-rule`, `isolation/sso`);
+  `oidc-flow`, "claims are taken under the names of the connection", uses the statement, and its refusal
+  of an address the provider calls unverified expects the new code; `identity` gives `emailProven`;
+  `connections` has the two new fields of the view; `live/sso.live` the new member of the type.
+- Before the release, read only, on every tenant database, with a role that row security does not bind
+  (the first answer must be `f`, else the counts are empty and say nothing):
+
+  ```sql
+  begin read only;
+  select row_security_active('tenant.sso_connections') as rows_hidden; -- must be f, else the counts are empty
+  select case
+           when c.oidc_issuer ~* '^https://accounts\.google\.com\.?/?$' then 'google'
+           when c.oidc_issuer ~* '9188040d-6c67-4c5b-b112-36a304b66dad|login\.microsoftonline\.com/consumers(/|$)'
+             then 'personal microsoft'
+           when c.oidc_issuer ~* '^https://(login\.microsoftonline\.com/[0-9a-f-]{36}/v2\.0/?$|[a-z0-9-]+\.(okta|oktapreview|okta-emea)\.com(/|$))'
+             then 'company by its address'
+           else 'other'
+         end as issuer,
+         count(*) as active_connections,
+         count(distinct c.tenant_id) as workspaces,
+         count(distinct c.tenant_id) filter (where p.sso_required) as sso_required,
+         count(distinct c.tenant_id) filter (where p.sso_required and p.break_glass_user_id is null)
+           as required_without_break_glass
+    from tenant.sso_connections c
+    left join tenant.signin_policy p on p.tenant_id = c.tenant_id
+   where c.protocol = 'oidc' and c.status = 'active'
+   group by 1 order by 1;
+  rollback;
+  ```
+
+  `google`: accounts outside a Google organisation of a verified domain stop at once. `personal
+  microsoft`: the whole connection stops. `other`: new colleagues are refused unless the provider sends
+  `email_verified: true`, its host is in a verified domain or the statement is made. A workspace under
+  `required_without_break_glass` with one of the first two has only the help of staff
+  (`signin.policyLoosen` in a support session): write to it before the release.
+- The release ends no open session: they run to their limits. Saving a Google connection `disabled` ends
+  those made through single sign-on. People made before by a Google account without an organisation keep
+  their account and membership; an administrator removes them.
+- Open: the independent review; the screens (`autobuild/UI_DEFERRED.md`); no real provider was tried:
+  whether Okta sends `email_verified` in the ID token, and which domain Google names in `hd` for a
+  secondary one (`docs/HUMAN_TODO.md`, 9.T12E-3); the list of shared issuers holds only Google, personal
+  Microsoft accounts, Apple and GitLab.com; the other clouds of Microsoft count as `unknown`.

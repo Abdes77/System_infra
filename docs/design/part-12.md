@@ -274,7 +274,9 @@ the line of section 8.
 2. A known identity is found by `(connection, subject)`, never by email.
 3. A new subject whose address belongs to an existing person is linked only after that person
    enters a six-digit code sent to the address (`/sso/confirm`, 10 minutes, 5 tries): the
-   credential they already had. A new address creates a person (`email_verified = true`).
+   credential they already had. A new address creates a person (`email_verified = true`), but only
+   when the provider's answer proves it (chain F repairs 17; `docs/ARCHITECTURE.md`, "Identity rules
+   and the link code"); else the sign-in is refused (`sso_email_unproven`).
 4. An SSO session is for that tenant's host only, with `methods = ['sso']`, never handed over,
    and SSO is never offered on the platform address. A company IdP can therefore only ever open
    its own tenant.
@@ -621,6 +623,7 @@ tenant.sso_domains (tenant_id, domain text, token text not null, verified_at tim
 tenant.sso_connections (tenant_id, id uuid, protocol text not null check (protocol in ('oidc','saml')),
   name text not null, status text not null default 'draft' check (status in ('draft','active','disabled')),
   oidc_issuer text, oidc_client_id text, oidc_client_secret bytea,
+  oidc_company_only boolean not null default false, -- added by 1221_sso_company_only.sql
   saml_entity_id text, saml_sso_url text, saml_certificates text[],
   claim_map jsonb not null default '{}', jit boolean not null default true,
   default_role_ids uuid[] not null default '{}', version integer not null default 1,
