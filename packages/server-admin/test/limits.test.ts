@@ -96,6 +96,8 @@ describe('limits.report', () => {
     expect(wide.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(107 * UNIT);
     const one = (await report(1, owner.cookie)).data as { rows: Row[] };
     expect(one.rows.find((r) => r.tenantId === tA && r.key === 'seats')?.over).toBe(2 * UNIT);
+    // Yesterday is one day beyond a range of one day.
+    expect(one.rows.find((r) => r.tenantId === tA && r.key === 'records')).toBeUndefined();
     expect(one.rows.find((r) => r.tenantId === tB)).toBeUndefined();
   });
 

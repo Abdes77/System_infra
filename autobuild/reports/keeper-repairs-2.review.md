@@ -77,3 +77,27 @@ commits: holds. The two belong together.
 RAN: ten faults in the product code of stored totals against old and new, and one in the hand-over; held
 transactions of 2 to 13 s; each split case alone; 124 files (4,036 cases) with the per-store fault.
 ONLY READ: the other callers of the wait. NOT RUN: `pnpm verify`, `pnpm test:legacy`, runs under load.
+
+## Item B and the rest (c00f09778, 15db2044a, 54f7c8b72, the merges, b2e7f8f84): holds
+
+First by reading, then with planted faults on b2e7f8f84. No must; each finding was taken.
+
+| Part | Verdict | What was planted |
+| --- | --- | --- |
+| B, K1 compares four more tables | holds | A's requests counted for B: red, in the new case alone; A's `ai_tokens` written to B: 4 red; a row of B in `trial_uses`, `billing_notices`, `funnel_events`: red, each by its name; seven ways in for erp_client to a table left out (column grant, PUBLIC, membership, view over view, function through function, trigger, dynamic SQL): 7 red |
+| The three K1 cases changed for B | hold | `sessionsEnd` and `policySet` on A reaching B's sessions; the notice job marking B's notice or working on the tenant named in the event: all red |
+| `casesEnded` before the network clean-up | holds | a timed-out case that sets A's list late: the next case 403 in the old order, clean in the new |
+| `totals-tenant-parallel` | holds | row security off: 6 of 6 red |
+| Overrun report (`limits.test.ts`) | holds after a change | no `over.` check, `max` for `sum`: red. A range one day too long stayed green: one assertion added, now red (run by the author, not by the reviewer) |
+| Builder form | holds | `required` ignored: 2 red |
+| Merges of main, item F | hold, by reading | main's `e2e/two-users.spec.ts` stands |
+
+- **Not covered:** an `over.*` count written outside a request (jobs, and some branches of the limits) for a
+  wrong tenant would not be seen by the new case.
+- **Note:** `isolation/jobs.test.ts -t "billing.notice"` is red alone (3 mails for 1) and green in its file.
+- **Not judged by a reviewer:** 77dcf59d1 (two cases near their 5 s limit), the widget address counter and
+  the one statement of `resolve-tenant-domain` other than by reading, A2 and A4 other than by reading, the
+  one line of `tools/standby/test/pg-local.slow.test.ts` (red without it, green with it, run by the
+  author), `keeper-budget-table.md`.
+
+NOT RUN by the reviewer: the whole K1, `pnpm verify`, the browser suites.

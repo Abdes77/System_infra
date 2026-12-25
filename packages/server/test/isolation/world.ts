@@ -2418,7 +2418,6 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.billing_notices x where x.tenant_id = $1::uuid',
     ],
-    // Its first opening aside: a request to B's host notes it, refused or not.
     'platform.funnel_events': ['x::text', 'platform.funnel_events x where x.tenant_id = $1::uuid'],
     // What a request to B's host counts, refused or not, and what the sweep over every tenant sets
     // are left out; what B used of anything else is compared.
