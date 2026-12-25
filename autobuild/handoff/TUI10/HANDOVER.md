@@ -1,40 +1,29 @@
 # TUI10: hand-over, renewed after each piece (the account may stop at any time)
 
-**The wake rule (chain D, 25 December 2026). For chain D's own track session, at its first wake after a stop of more than two
-hours, before any work:** (1) `git fetch origin`, `node autobuild/coord.mjs board`, `node autobuild/coord.mjs orders --chain d`.
-(2) The track is claimed by another chain, or this branch or a copy of it (a name ending -b, -e or -f) holds commits that are not
-yours: change nothing, push nothing, send the chain session two lines (what you saw) and wait. (3) Only when the track is still
-chain D's and the branch is as you left it: go on from here, first merging main between two steps.
+**Chain E builds this track since 25 December 2026** (board orders 808 and 817), on the copy `claude/final-build-tui10-d-e`,
+started from chain D's `3a8f66d3aa`. Chain D's branch `claude/final-build-tui10-d` is not touched; its session does nothing at
+its wake. Who continues after chain E: check the claim on the board, copy the branch, change `branch` in `plan.json`, then
+`node autobuild/ab.mjs takeover --lean`.
 
-Branch `claude/final-build-tui10-d` (chain D's copy; chain A's branch is not touched). All work pushed.
+## Where it stands (25 December 2026, 06:55 UTC)
 
-## Where it stands (25 December 2026, 06:10 UTC)
+- Closed and reviewed: S01 to S08, S06a to S06d: **12 of 24**.
+- **Main 9d38f8b310 is merged** (`b10d0b3e7`): typecheck, lint, check, `frozen --reviewed`, `e2e-gate --reviewed` exit 0; the
+  542 tests around the 16 conflicts pass; K1 `--gate` alone: 0 leaks, 3957 cases, 133 of 133 tables, 316 of 316 procedures,
+  69 of 69 jobs. No full verify of the merge by itself: the one of S09 runs on it.
+- Order 705 is done (`utcText` is exported by `@erp/records`, `listOutputs` uses it). K7-F5 was already repaired here
+  (`packages/runtime/src/data/print.ts`, `stillMine` before the call and before the link is opened).
+- S08's two low findings stand in S18's brief; S09's reviewer reads both merges of main.
 
-- Closed and reviewed: S01 to S08, S06a, S06b, S06c, S06d: **12 of 24**. Nothing is half done; the loop is paused.
-- S08 (My files, `/outputs`) reviewed: `be1b2a2d7`, full verify exit 0 in 2875 s, 111,383 passed, 63 skipped. Its review's new
-  texts and "Try again" button have not been seen in a browser.
-- **Main 8bd90d915 is merged** (`c4da0cdb7`; only docs/DECISIONS.md joined by hand; order 705 looked at in the diff of main's
-  files only). On it: typecheck, lint, check exit 0; K1 `--gate` alone exit 0 in 291 s, 0 leaks, 3939 cases, 133 of 133 tables,
-  315 of 315 procedures, 69 of 69 jobs. **Its full verify: exit 0 in 3120 s**, 113,461 passed, 63 skipped
-  (`merge-verify.txt` in this folder; run on `8e2130ce0`, only files of this folder changed since). Main has moved on to 3709b473e
-  (pull request 226, board orders 797 to 800: read them at the next merge).
-- The merge before it, fccd63fb6 (`a349ef219`), was reviewed with S06d (`0069897a6`); K2 `--gate` there 100 % (23,988).
-- The branch carries no commit of another unmerged track.
+## Next
 
-## Next three
-
-1. Merge main again (between two steps). `packages/server/src/print/outputs.ts` line 377 makes its own
-   microsecond time text for the list of made files: compare it with main's (order 705: import `utcText` from
-   packages/records/src/store/get.ts and `afterSql` from store/cursor.ts). S09's review reads the merge `c4da0cdb7` too.
-2. `node autobuild/ab.mjs resume`, `next`: S09 (builder menu "New page").
-3. S10 (document preview of the draft); then S11 to S20 as in `plan.json`.
+`node autobuild/ab.mjs start`, then the loop of `autobuild/ORCHESTRATOR.md`: S09, S10, S11 and so on as in `plan.json`.
 
 ## Owed
 
 - The browser suites (not run since the merge of main); one review on the stronger model for the files of a
   `Rights changed:` line in S17 or S18, with S06d's files.
-- Into S18's brief, two low findings of S08's review: the two minutes of re-reading also run while the tab is hidden, so a file
-  can keep "Being made"; a file that expires while the page is open still shows "Ready".
+- The clone must not be shallow (`git fetch --unshallow`), or `frozen --reviewed` is red.
 
 ## To go on
 
