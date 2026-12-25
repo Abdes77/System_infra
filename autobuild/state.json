@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSI1S11",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8b963844a5c44a1ec7bb2d1ab6f810f62cc8ba29",
+    "issued": false,
+    "issued_at": "2026-12-25T07:21:43Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -80,7 +89,7 @@
     },
     "TSI1S11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSI1S12": {
       "status": "todo",
@@ -127,6 +136,5 @@
   ],
   "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-24T21:17:36Z",
-  "reason": "hand-over and order 685 into S11"
+  "taken_over_at": "2026-12-24T21:17:36Z"
 }

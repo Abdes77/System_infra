@@ -31,6 +31,9 @@ const clock = (): number => (automationHooks.now ? automationHooks.now() : perfo
 // ---------- tools ----------
 
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
+/** `code` when it has the form of one, else 'error': what is no code may be a text of a tenant. */
+export const safeCode = (code: unknown): string =>
+  typeof code === 'string' && CODE.test(code) ? code : 'error';
 
 /** A failure of this part by its code; it is logged, never thrown at an automation. */
 export class AutomationFault extends Error {
@@ -49,8 +52,7 @@ export function logFault(
   error: unknown,
 ): void {
   const code = (error as { code?: unknown } | null | undefined)?.code;
-  const safe = typeof code === 'string' && CODE.test(code) ? code : 'error';
-  console.warn(`automations.${event} ${JSON.stringify({ ...at, code: safe })}`);
+  console.warn(`automations.${event} ${JSON.stringify({ ...at, code: safeCode(code) })}`);
 }
 
 export interface TimeLimit {

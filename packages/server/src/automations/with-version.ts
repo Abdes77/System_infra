@@ -23,6 +23,7 @@ import {
   readContents,
   readState,
   rememberedState,
+  safeCode,
   timeLimit,
 } from './memory.ts';
 import { NO_TRIAL, orLogged, type UnitCounts, type UnitTarget, writeUnit } from './note.ts';
@@ -41,14 +42,16 @@ const TRIALS_FEATURE = 'automations.trials';
 
 /**
  * Thrown by an automation that wrote nothing because this version failed (`code`): `withVersion`
- * records the failed unit in a transaction of its own and throws it on.
+ * records the failed unit in a transaction of its own and throws it on. The code goes into the
+ * audit entry and the message, so anything else than a code becomes 'error' (`safeCode`).
  */
 export class VersionFailure extends Error {
   readonly code: string;
   constructor(code: string) {
-    super(`the version failed: ${code}`);
+    const safe = safeCode(code);
+    super(`the version failed: ${safe}`);
     this.name = 'VersionFailure';
-    this.code = code;
+    this.code = safe;
   }
 }
 
