@@ -122,7 +122,7 @@
     "TUP5S09a",
     "TUP5S09b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01C6NxEpQbkN3RBkC94E8GJs",
   "runner_started_at": "2026-12-24T08:20:25Z",
   "reason": "between S08a and S10: merge main",
   "taken_over_at": "2026-12-25T13:38:22Z"
