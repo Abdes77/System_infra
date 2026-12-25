@@ -113,3 +113,7 @@ One agent read TIMPVNS06, 08, 09 and 10 against the plan, the kit's cases, the c
 A second model of `read`, to the letter of the brief, with the runner, the window rule, the cells, the connector and the kit as they are: all 40 cases of the kit pass; 32,000 random tables with 1.07 million rows, 5,000 more on TIMPVNS02b, 720 faults one by one. No row lost or twice, no value in a wrong place. One MUST: a wide table whose groups give pages of different length was refused; pages are now cut to what they have in common. Five SHOULD (a sure cut that lost its count, twice; a column that never answers made each page wait; a missing date named only its first column; an odd id value ended the table) are in TIMPVNS07, four notes in the known limits of TIMPVNS08.
 
 A trial source ran the whole kit on `fullNotionFake` of TIMPVNS06: 40 of 40 cases, every hand-written cell and notice right by a second reading, lists equal to `listNotices`. Three points where the kit would not notice a wrong source got a test of their own in TIMPVNS07. Its case `hostile-param` is the longest (estimated 2.4 to 2.9 s of 5): no further table goes into `fullNotionFake`.
+
+## After TIMPVNS06b (25 December 2026)
+
+Its report asks for two repairs in connectors/types/notion.ts, which only TIMPVNS07 may change: both are in that brief now. The first full run of the track session (on TIMPVNS02b) is red in one test that is not of this track; see `autobuild/handoff/TIMPVN.md`.
