@@ -6,13 +6,14 @@
 // `tools/kpi/ai.mjs`, which tells the tasks apart by the id's prefix, and the planner's check). The
 // cases of `cases/workflow-step/` run through the AI step's own `askAiStep` the same way (design
 // part 13, 2.33), and the step checks are shown to fail a script that breaks its case.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   setMockFixtures,
   setModelStepListenerForTests,
   setModelTurnListenerForTests,
 } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
+import { runsSettled } from './alone.ts';
 import {
   loadActionCases,
   loadCases,
@@ -37,6 +38,9 @@ beforeAll(async () => {
   clearModelSettings();
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
+
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 
 afterAll(() => {
   setMockFixtures([]);

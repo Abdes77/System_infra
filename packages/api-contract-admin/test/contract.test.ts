@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingManagers',
@@ -40,6 +40,7 @@ describe('staff contract', () => {
         'overrides',
         'plans',
         'recordStorage',
+        'recordTypeMoves',
         'totalsRollups',
         'rollouts',
         'signin',
@@ -185,6 +186,7 @@ describe('staff roles', () => {
         'experiments.read',
         'fleet.read',
         'jobs.read',
+        'recordTypeMoves.read',
         'support.signin',
         'templates.read',
         'tenants.read',
@@ -198,6 +200,14 @@ describe('staff roles', () => {
     expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['jobs.read', 'jobs.manage']));
     expect(STAFF_ROLES.support).toContain('jobs.read');
     expect(STAFF_ROLES.support).not.toContain('jobs.manage');
+  });
+
+  it('recordTypeMoves: owner holds both names, support only read', () => {
+    const both = ['recordTypeMoves.read', 'recordTypeMoves.manage'];
+    expect(STAFF_PERMISSIONS).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(both));
+    expect(STAFF_ROLES.support).toContain('recordTypeMoves.read');
+    expect(STAFF_ROLES.support).not.toContain('recordTypeMoves.manage');
   });
 
   it('advertising.read is held by owner and support, advertising.manage by owner only', () => {

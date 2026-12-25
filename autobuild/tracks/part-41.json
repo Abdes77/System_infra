@@ -115,6 +115,18 @@
    "priority": 5
   },
   {
+   "id": "TADM2",
+   "part": 41,
+   "name": "Managed accounts: the platforms' invoices compared",
+   "needs": [
+    "TADM",
+    "TADY"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tadm2",
+   "priority": 5
+  },
+  {
    "id": "TADP",
    "part": 41,
    "name": "Policies",
