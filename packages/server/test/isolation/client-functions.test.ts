@@ -399,11 +399,16 @@ async function handoffRow(opts: {
 describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
-    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3).
+    // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), and the one
+    // the triggers of 0670 run, which nobody may call.
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);
-    expect(notClient.sort()).toEqual(['branding_set', 'signup_create_staff']);
+    expect(notClient.sort()).toEqual([
+      'branding_set',
+      'meter_limits_changed',
+      'signup_create_staff',
+    ]);
   });
 
   it('CF-1: every function of platform_api and platform is owned by erp_migrator with pg_temp last in its search_path, never overloaded, and builds no SQL', () => {

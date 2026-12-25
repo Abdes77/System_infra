@@ -19,7 +19,8 @@
 //     whichever process began the pass; one that finds it empty begins a pass when the last began
 //     an hour ago (`billing.meter`). The pass ends on an empty page of `meter_due`;
 //   * every look that works on a pass notes plans and allowances first (`meter_open`), and in the
-//     last hour of a UTC month every look does: the month is billed by the allowance noted last;
+//     last hour of a UTC month every look does: the month is billed by the allowance noted last. A
+//     change of the limits is noted when it is made (triggers of 0670), not by these looks;
 //   * before each request to Stripe it checks that 4 s of budget and part of its 5 s slice are left.
 //     Without, the slice ends where it stands, and the next look comes back to the same tenant. One
 //     that ends before it is done with any tenant is logged (`meter.slow`). No request is waited for

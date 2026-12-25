@@ -74,9 +74,20 @@ change nothing here.
 | State | Reached by | Target | Next |
 | --- | --- | --- | --- |
 | none | | | billable at `meter_open`: **open** (`item_for` copied from the previous month's row). Not billable, but the previous month's row is open: **stopped**, with `owed` 0 |
-| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open` notes allowance, plan and `owed` = target afresh; not billable: **stopped**; the month ends: **ended** |
-| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open | billable while the month runs: **open** |
+| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open`, and each change of the limits, notes allowance, plan and `owed` = target afresh; not billable: **stopped**; the month ends: **ended** |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the moment the limits changed | billable while the month runs: **open** |
 | ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: never listed again |
+
+**Noted at the moment of the change** (T06DR03). Looks alone were an hour apart, and what happened between two of them
+was judged by the wrong allowance: use beyond the allowance was lost when overage went off before the next pass and came
+back after it (without end), and use inside an allowance raised and lowered again within the hour was billed. So triggers
+note the tenant directly before and directly after every change, in its transaction and under the lock of `meter_open`:
+`tenants.plan_key` (and a new tenant), `plans.limits` (the two keys; every tenant on the plan), `tenant_overrides.limits`
+(the two keys), `tenant_billing.trial_ends_at` and `past_due_since`, `auth.subscription` (status, period, trial start,
+tenant). Triggers and not calls in the writers, so that no writer can forget it; if the noting fails the change is not made.
+`meter_open` and the triggers share one body, `platform.meter_note(tenants)`. A tenant without an allowance and without an
+open row is left out before the lock: such a change waits for nothing and makes no row. Only a trial that ends by the clock
+changes no row; the next look notes it. Below, "at each `meter_open`" means each noting.
 
 **The exempt amount: one rule** (T06DR01). A change of the limits never makes use owed that was not owed when it
 was made. At each `meter_open` the use so far is judged by the row as it was noted last, `before`:
@@ -109,7 +120,7 @@ number 1; `ai.tokens_month` when it is a positive whole number (as `quotaLimit` 
 
 | Function | What it does |
 | --- | --- |
-| `meter_open() returns void` | The only function that creates rows. For the running month and every active tenant: the transitions of the table above (`billing_state` is computed only for a tenant that may be in a trial). Writes only what differs. Several calls at once are safe |
+| `meter_open() returns void` | Notes every active tenant through `platform.meter_note`, the only place that creates rows (the triggers call it for the tenants of a change). For the running month and every active tenant: the transitions of the table above (`billing_state` is computed only for a tenant that may be in a trial). Writes only what differs. Several calls at once are safe |
 | `meter_due(p_limit int4, p_after uuid default null)` returns rows `tenant_id, metric, month, used, allowance, owed, reported, pending, plan_key, live, item_known, customer_id, subscription_id` (`owed` = target, `live` = open) | At most `p_limit` **tenants** with an id above `p_after`, by tenant, then month; up to two rows a tenant. Reads **only rows of `meter_reports`** of the running and the previous month. Listed when the state (`billing_state`) is `active` or `past_due`, there is a current subscription (`active`, `trialing`, `past_due`; the newest, as in `billing_state`) with a customer, and one of: a pending total; target > `reported`; open and `item_for` is not this subscription and plan (`item_known` false). `stable`, and candidates and `billing_state` in **one statement**, so that a tenant deleted meanwhile cannot fail it (what 0645 repaired). `INVALID_LIMIT` (null, negative); 0 gives no row |
 | `meter_subscribed(p_tenant_id) returns bool` | Whether `meter_due` could list the tenant for its subscription: the newest current one, picked as there, has a customer and a subscription id. The state is not looked at. For section 6 (T06DR02) |
 | `meter_item_noted(p_tenant_id, p_metric, p_month, p_item_for text) returns void` | Sets `item_for`. No row: nothing |
@@ -189,7 +200,8 @@ last finished tenant (the zero uuid at the start). A look that finds it set goes
 process began the pass and whatever the hour; one that finds it empty begins a pass when the hour is over:
 it writes both cursors. Every look that works on a pass, also one that goes on with it, calls `meter_open()`
 first; in the last hour of a UTC month (by `clock`) every look does, a pass due or not, because the month is billed
-by the allowance noted last. `after` is written **after each tenant**, so a killed process
+by the allowance noted last. (Since T06DR03 a change of the limits is noted when it is made; the looks note the growth of
+the use, trials that ended by the clock, and the first row of a month.) `after` is written **after each tenant**, so a killed process
 loses at most one tenant's place, never its amount. The pass ends, and `after` is emptied, on an **empty** page,
 never on a short one.
 
@@ -244,15 +256,15 @@ it in, with the `billing` state the request already holds (`TenantState`).
 3. After 23 hours Stripe's own sum decides (section 2.4).
 4. Month end: the previous month stays due until reported, by the allowance and at the plan noted while it ran. A
    plan change, or `ai.overage` switched on later, never bills a past month anew.
-5. Allowance changed during the month: the running month follows the allowance noted at each look that works on a
-   pass, and no total is claimed above what the limits in force at the claim allow. Lowered: only use made
-   after it is noted is billed; what was owed stays owed. Raised: counts at once; what was reported stays, nothing is
+5. Allowance changed during the month: the use so far is noted by the old limits and by the new ones in the
+   transaction of the change (T06DR03), so every token is judged by the limits it was made under; no total is claimed above what the limits in force at the claim allow. Lowered: only use made
+   after it is billed; what was owed stays owed. Raised: counts at once; what was reported stays, nothing is
    credited. Raised again after it was lowered: the use made inside the old allowance fills the new one first, so the
    round gives no use away. (T06DR01, and its review)
-6. Overage ends during the month (plan change, limit removed): the use up to the last hourly pass is
-   still billed, later use is not, also not when overage comes back in the same month: what was used in
+6. Overage ends during the month (plan change, limit removed): the use up to that moment is
+   still billed (T06DR03; before: up to the last hourly pass), later use is not, also not when overage comes back in the same month: what was used in
    between is exempt and takes nothing of the allowance. The same holds for the use of the month before overage is
-   first noted. (T06DR01)
+   switched on. (T06DR01)
 7. `restricted`: nothing is sent (Q6.49), a pending total included. It is reported when the tenant is active or
    past due again, in that month or the next one; after that it is not billed.
 8. Two runs at once are harmless: the claim gives both the same amount and identifier. The cursors only save work.
@@ -279,17 +291,19 @@ it in, with the `billing` state the request already holds (`TenantState`).
   a usable meter, for every tenant (`meter.no_meter`).
 - (g) Use of a trial is never billed and takes nothing of the allowance; neither does the use between the end of
   the trial and the next pass (up to an hour). (T06DR01)
-- (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage ended, after
-  the last look of a month (at most a cron interval and 50 s before midnight UTC) does not count for that month.
-  When cron stood still at the end of a month the last look is as old as that: the month is then billed by the
-  allowance noted before, also for use inside one raised since. (T06DR01, and its review)
+- (h) A change of the limits counts from its own moment, also in the last minutes of a month and while cron stands
+  still. Only a trial that ends by the clock waits for the next look (g). Use is judged when it is stored, at the end of the request that made it: a request under way while the limits
+  change counts as made after the change. (T06DR03; before, a change after a month's last look did not count for it.)
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe holds: before cron runs
   again, `reported` must be set from Stripe's sum (RUNBOOK), or use is lost or billed twice.
 - (j) Seats of a subscription with a metered item are changed in the app: Stripe's portal does not offer it.
-- (k) A tenant whose previous month was not billable to its end (a new one, overage switched on) is billed only for
-  use after the first pass that sees it: up to an hour of use, or all since the job last ran, is free, also beyond
-  the allowance. An allowance raised and lowered again between two looks was never noted: use in between is judged
-  by the one before. (T06DR01)
+- (k) A tenant whose overage is switched on is billed only for use after that moment, a new one from its first token
+  (T06DR03). Two cases still wait for a look: a tenant that had overage before migration 0670 has no row until the
+  first one, and its use of that month until then is free; so is the use of a month after one in which it was not
+  billable to its end and in which nothing changed since (a trial that ended by the clock). And when no look ran in a
+  whole month and no limit changed, there is no row of it: the use of the next month until the first look is free. A
+  raise takes what is owed and not yet reported into its room, also when it lasts a moment only: in one month that
+  gives at most the highest allowance the tenant had. (T06DR01, T06DR03)
 - (l) Use that is on no invoice yet when a tenant is deleted is dropped: Stripe discards it, and no last invoice is asked
   for (no surprise charge). (T06DR02)
 - (m) With a yearly plan the use is invoiced once a year, with the seats' renewal; monthly invoices of the use beside

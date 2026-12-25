@@ -275,7 +275,8 @@ export async function meterWorld() {
      * A tenant that pays for `plan` at the stand-in and used `use` tokens this month. It was billed
      * beyond the plan's allowance in the previous month too (a row without use, which `rows` leaves
      * out: it was last written at the epoch), so its use counts from the month's start; not so with
-     * `first`.
+     * `first`. It has no row of the running month yet, as at the beginning of every month: the one
+     * its own planting opened (the triggers of 0670) is taken away.
      */
     async tenant(plan: string, use = 0, first = false): Promise<MeterTenant> {
       const t: MeterTenant = { id: newTenantId(), plan, ...(await subscribed()) };
@@ -298,6 +299,7 @@ export async function meterWorld() {
            values ($1::uuid, 'standard', $2::uuid, $3, $4, 'active', now() - interval '1 day')`,
           [newId(), t.id, t.customer, t.subscription],
         );
+        await c.query('delete from platform.meter_reports where tenant_id = $1::uuid', [t.id]);
         if (!first) {
           await c.query(
             `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, updated_at)

@@ -7874,12 +7874,24 @@ not `trialing`.
 | State | How it is reached | Target | What comes next |
 | --- | --- | --- | --- |
 | none | | | billable: open (`item_for` copied from the previous month's row). Not billable, but the previous month's row is open: stopped, owing nothing |
-| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open` notes allowance, plan and `owed` afresh; not billable: stopped; the month ends: ended |
-| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open | billable while the month runs: open |
+| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open`, and each change of the limits, notes allowance, plan and `owed` afresh; not billable: stopped; the month ends: ended |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the moment the limits changed | billable while the month runs: open |
 | ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: no longer listed |
 
+**Noted at the moment of the change.** Triggers (`meter_note_before`, `meter_note_after`) on
+`platform.tenants` (`plan_key`), `platform.plans` and `platform.tenant_overrides` (the two keys of
+`limits`), `platform.tenant_billing` (`trial_ends_at`, `past_due_since`) and `auth.subscription` (status,
+period, trial start, tenant) note the tenant, or all tenants of the plan, directly before and directly
+after the change, in its transaction. So use is judged by the limits it was made under, not by those
+the next hourly pass finds, and no writer can forget it. They run `platform_api.meter_limits_changed()`
+(callable by nobody), which calls `platform.meter_note(tenants)`, the one body `meter_open` uses for every
+tenant; both take one advisory lock, last of all locks. A tenant without an allowance and without an
+open row is left out before the lock. A change waits for a pass that is noting: about 1 s with 5,000
+tenants; alone it takes 3 to 8 ms, and a limit of a plan with 5,000 tenants 2 s. A trial that ends by the
+clock changes no row and is noted at the next look.
+
 **The exempt amount.** A change of the limits never makes use owed that was not owed when it was made.
-Each `meter_open` judges the use so far by the row as noted last (an open row: beyond its allowance; a
+Each noting judges the use so far by the row as noted last (an open row: beyond its allowance; a
 stopped one: its `owed`, and the use since is free; no row: the previous month's row when that is open,
 else all use so far is free) and sets `exempt` so that no more is owed by the limits it finds: `free`
 (use made while nothing was billable, exempt for good) plus what of the use made inside an allowance
@@ -7893,7 +7905,7 @@ In every state the amount moves the same way: idle, `meter_claim` (target above 
 
 **The six functions** (`platform_api`, `docs/contracts/tenancy.md` §3):
 
-- `meter_open()`: the only one that creates rows. For the running month and every active tenant it
+- `meter_open()`: creates the rows (as the triggers above do). For the running month and every active tenant it
   makes the transitions above, from the plan's limits with the tenant override (a trial offer's
   limits are not read; `platform.meter_allowance(limits)`, which no app role may execute, finds the
   allowance). Writes only what differs; calls run one after another (advisory lock).

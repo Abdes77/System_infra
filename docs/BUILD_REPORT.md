@@ -4550,7 +4550,7 @@ Track T06D bills AI use beyond the monthly allowance (the usage part of roadmap 
 tenant with the limit `ai.overage` = 1 is no longer stopped at `ai.tokens_month` while it is `active`
 with a subscription; the hourly job `billing-meter` reports the use above the allowance to the Stripe
 meter `ai_tokens`, to the tenant's own customer. It adds platform migration
-`0670_billing_meter.sql` (`platform.meter_reports` and five functions), the Stripe calls for the
+`0670_billing_meter.sql` (`platform.meter_reports`, six functions, and triggers that note the use when the limits change), the Stripe calls for the
 metered item and the meter, `billedBeyond` in `limits.status`, `meter` in `usage.daily`, meter calls
 in the Stripe stand-in and `pnpm kpi:meter`. No new variable, no online step, no screen (the row of
 `autobuild/UI_DEFERRED.md`). Nothing changes for anyone until staff set `ai.overage`

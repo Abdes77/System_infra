@@ -11,10 +11,12 @@ import { localDbEnv } from '../../../packages/db/src/env.ts';
 import type { PlatformApi } from '../../../packages/db/src/index.ts';
 import { readKpi, record } from '../lib.mjs';
 import {
+  BETWEEN,
   beginsAt,
   CHANGES,
   CRASHES,
   changeAllowances,
+  changeBetween,
   countUnits,
   DATABASE,
   dueIds,
@@ -34,6 +36,8 @@ import {
   reaches,
   seenBy,
   setAllowance,
+  switchOff,
+  switchOn,
 } from '../meter.mjs';
 import { designOrder } from '../meter-worker.ts';
 
@@ -50,6 +54,8 @@ interface Tenant {
   owed?: number;
   from?: number;
   free?: number;
+  offAt?: number;
+  between?: string;
   changes?: string[];
   seen?: Record<string, number[]>;
 }
@@ -94,6 +100,11 @@ function passingRun() {
     }
     seenBy([t], MONTH);
   }
+  // The first of "over" had their limits changed around use between two runs.
+  const ways = (['lifted', 'paused', 'off'] as const).flatMap((way) =>
+    Array(Object.values(BETWEEN).reduce((n, b) => n + b[way], 0)).fill(way),
+  );
+  for (const [i, way] of ways.entries()) (over.at(-1 - i) as Tenant).between = way;
   const events: Event[] = [];
   const reported: {
     tenantId: string;
@@ -237,6 +248,74 @@ describe('the judge', () => {
     const first = { allowance: 100 } as Tenant;
     beginsAt(first, 900);
     expect([900, 1000, 1030].map((use) => owedAt(first, use))).toEqual([0, 0, 30]);
+  });
+
+  it('reckons overage switched off and on: the use meanwhile is free and takes nothing of the allowance', () => {
+    const t = { allowance: 100 } as Tenant;
+    switchOff(t, 60);
+    expect(owedAt(t, 500)).toBe(0);
+    switchOn(t, 500);
+    expect([500, 540, 570].map((use) => owedAt(t, use))).toEqual([0, 0, 30]);
+    switchOff(t, 570);
+    expect(owedAt(t, 900)).toBe(30);
+    switchOn(t, 900);
+    expect([900, 910].map((use) => owedAt(t, use))).toEqual([30, 40]);
+    // Lowered after it: the 100 inside are exempt, what is owed stays.
+    setAllowance(t, 910, 20);
+    expect([910, 915].map((use) => owedAt(t, use))).toEqual([40, 45]);
+  });
+
+  it('changes around use between two runs: each step is stored in its order, and only use outside the limits of its time is expected', () => {
+    const tenants = Array.from(
+      { length: 6 },
+      (_, i): Tenant => ({
+        tenantId: `t${i}`,
+        customerId: `c${i}`,
+        kind: i < 3 ? 'over' : 'plain',
+        allowance: 100,
+        use: { [MONTH]: 150 },
+      }),
+    );
+    const steps: [string, string[]][] = [];
+    const uses: number[][] = [];
+    const count = changeBetween(
+      tenants,
+      MONTH,
+      { lifted: 1, paused: 1, off: 1 },
+      // Always the least: the first tenant left, one unit, the smallest raise.
+      (min: number) => min,
+      (what: string, some: Tenant[]) => {
+        steps.push([what, some.map((t) => t.between as string)]);
+        uses.push(some.map((t) => owedAt(t, t.use[MONTH] as number)));
+      },
+    );
+    expect(count).toBe(3);
+    const all = ['lifted', 'paused', 'off'];
+    expect(steps).toEqual([
+      ['use', all],
+      ['limits', all],
+      ['use', all],
+      ['limits', ['lifted', 'paused']],
+      ['use', all],
+    ]);
+    // 151 used of 100. Raised: nothing owed, and lowered again only the last unit is.
+    expect(uses).toEqual([
+      [51, 51, 51],
+      [0, 51, 51],
+      [0, 51, 51],
+      [0, 51],
+      [1, 52, 51],
+    ]);
+    expect(tenants.map((t) => t.offAt)).toEqual([undefined, undefined, 151, ...Array(3)]);
+    expect(() =>
+      changeBetween(
+        tenants,
+        MONTH,
+        { lifted: 1 },
+        (min: number) => min,
+        () => {},
+      ),
+    ).toThrow(/no tenant left/);
   });
 
   it('use billed that was inside the allowance of its time, raised or lowered since; use not billed after a lowering', () => {
@@ -430,6 +509,16 @@ describe('a run that is too small is refused', () => {
     }).toThrow(/in the middle of a pass/);
   });
 
+  it.each(['lifted', 'paused', 'off'])('with a tenant "%s" between two runs too few', (way) => {
+    refused((run) => {
+      (run.tenants.find((t) => t.between === way) as Tenant).between = undefined;
+    }).toThrow(`9 tenants "${way}" between two runs, fewer than 10`);
+    // One that never got its overage back.
+    refused((run) => {
+      (run.tenants.find((t) => t.between === way) as Tenant).offAt = 150;
+    }).toThrow(/between two runs/);
+  });
+
   it('with a crash or a growth among the last three runs', () => {
     refused((run) => {
       Object.assign(run.runs[18] as object, { killed: true, ended: false });
@@ -600,7 +689,7 @@ describe('the pieces of the run', () => {
       fault: undefined,
       seed: 12,
     });
-    for (const fault of ['design-order', 'late-limits']) {
+    for (const fault of ['design-order', 'late-limits', 'no-notes']) {
       expect(optionsOf(['--fault', fault]).fault).toBe(fault);
     }
     expect(() => optionsOf(['--fault'])).toThrow(/unknown fault/);

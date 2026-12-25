@@ -467,8 +467,8 @@ describe('the end of a month', () => {
     await w.pass();
     await w.use(t, 190);
     await w.monthEnds(t);
-    await w.limits(t, { 'ai.tokens_month': 20 });
     await w.use(t, 30);
+    await w.limits(t, { 'ai.tokens_month': 20 });
     await w.pass();
     expect([w.sum(t, 1), w.sum(t)]).toEqual([90, 0]);
     await w.use(t, 40);
@@ -755,8 +755,9 @@ describe('the allowance and the overage change during the month', () => {
   });
 
   it('a trial that becomes a paid plan in mid-month: its use is not billed, the paid use beyond the allowance is', async () => {
-    const t = await w.tenant(await w.plan(), 900);
+    const t = await w.tenant(await w.plan());
     await w.trial(t, true);
+    await w.use(t, 900);
     await w.pass();
     await w.use(t, 950);
     await w.trial(t, false);
@@ -770,7 +771,7 @@ describe('the allowance and the overage change during the month', () => {
     expect(w.sum(t)).toBe(30);
   });
 
-  it('overage ended in mid-month: billed up to the last pass that saw it', async () => {
+  it('overage ended in mid-month: billed up to the moment it ended', async () => {
     const t = await w.tenant(await w.plan(), 150);
     await w.pass();
     await w.use(t, 180);
@@ -778,22 +779,90 @@ describe('the allowance and the overage change during the month', () => {
     await w.control('/mock/meter-events/fail', { customer: t.customer, mode: 'before' });
     await w.pass();
     expect(w.sum(t)).toBe(50);
+    // Used after that pass, before the change.
+    await w.use(t, 190);
     await w.limits(t, { 'ai.overage': 0 });
     await w.use(t, 250);
     await w.pass();
-    expect(w.sum(t)).toBe(80);
+    expect(w.sum(t)).toBe(90);
     await w.use(t, 300);
     await w.pass();
-    expect(w.sum(t)).toBe(80);
-    // Switched on again while the month runs: what was used meanwhile stays free.
+    expect(w.sum(t)).toBe(90);
+    // Switched on again while the month runs: what was used meanwhile stays free, and what is used
+    // from then on counts.
     await w.limits(t, { 'ai.overage': 1 });
     await w.use(t, 320);
     await w.pass();
-    expect(w.sum(t)).toBe(80);
+    expect(w.sum(t)).toBe(110);
     await w.use(t, 345);
     await w.pass();
-    expect(w.sum(t)).toBe(105);
-    expect(w.steps(t)).toEqual([0, 50, 80]);
+    expect(w.sum(t)).toBe(135);
+    expect(w.steps(t)).toEqual([0, 50, 80, 90, 110]);
+  });
+});
+
+describe('the limits change between two passes: use is judged by the limits it was made under', () => {
+  it('beyond the allowance, then a plan without overage for a pass, and back, three times: all of it is billed', async () => {
+    const [on, off] = [
+      await w.plan({ ...ON, 'ai.tokens_month': 1000 }),
+      await w.plan({ 'ai.tokens_month': 1000 }),
+    ];
+    const t = await w.tenant(on, 1000);
+    await w.pass();
+    for (const round of [1, 2, 3]) {
+      await w.use(t, 1000 + round * 5000);
+      await w.platform.tenant_set_plan(t.id, off);
+      await w.pass();
+      expect(w.sum(t)).toBe(round * 5000);
+      await w.platform.tenant_set_plan(t.id, on);
+      await w.pass();
+      expect(w.sum(t)).toBe(round * 5000);
+    }
+    expect(w.steps(t)).toEqual([0, 5000, 10_000]);
+  });
+
+  it('overage switched on, a burst, a pass, off again, three times: each burst is billed', async () => {
+    const [on, off] = [
+      await w.plan({ ...ON, 'ai.tokens_month': 1000 }),
+      await w.plan({ 'ai.tokens_month': 1000 }),
+    ];
+    const t = await w.tenant(off);
+    // The allowance is used up while overage is on: nothing of it is free.
+    await w.platform.tenant_set_plan(t.id, on);
+    await w.use(t, 1000);
+    for (const round of [1, 2, 3]) {
+      await w.platform.tenant_set_plan(t.id, on);
+      await w.use(t, 1000 + round * 5000);
+      await w.pass();
+      await w.platform.tenant_set_plan(t.id, off);
+      await w.pass();
+      expect(w.sum(t)).toBe(round * 5000);
+    }
+  });
+
+  it('raised, used inside the raised allowance and lowered again within the hour: nothing is billed; what is used after it is', async () => {
+    const [small, large] = [await w.plan(), await w.plan({ ...ON, 'ai.tokens_month': 1000 })];
+    const t = await w.tenant(small, 100);
+    await w.pass();
+    await w.platform.tenant_set_plan(t.id, large);
+    await w.use(t, 900);
+    await w.platform.tenant_set_plan(t.id, small);
+    await w.pass();
+    expect(w.sum(t)).toBe(0);
+    await w.use(t, 930);
+    await w.pass();
+    expect(w.sum(t)).toBe(30);
+  });
+
+  it('raised after the last look of a month: use until midnight is inside it', async () => {
+    const t = await w.tenant(await w.plan(), 150);
+    await w.pass();
+    await w.limits(t, { 'ai.tokens_month': 1000 });
+    await w.use(t, 700);
+    await w.monthEnds(t);
+    await w.pass();
+    await w.pass();
+    expect(w.sum(t, 1)).toBe(50);
   });
 });
 

@@ -2298,10 +2298,10 @@ interval is refused, nothing is added to the subscription and nothing billed (`m
    Only the number 1 switches it on. A trial offer's limits are not read by the meter: use of a trial
    is never billed, see (g).
 2. It can be done at any time: the use of the running month so far is free, it is not billed and takes
-   nothing of the allowance. Only use after the job's next pass (within the hour) counts. The same
-   holds when overage was switched off and comes back: the use in between is free.
+   nothing of the allowance. Only use after the change counts. The same holds when overage was
+   switched off and comes back: the use in between is free.
 3. To switch one tenant off, `overrides.setLimit` with `ai.overage` and `value: 0` (`null` returns it
-   to the plan's value). What the last hourly pass saw is still billed.
+   to the plan's value). What was used until then is still billed.
 
 Billing does not wait for `LIMITS_ENFORCE`. A tenant with no current subscription, or whose newest one
 has no Stripe customer or subscription id in `auth.subscription`, is not billed (and in `enforce` is
@@ -2312,14 +2312,19 @@ knowledge files. Those never ask the quota: they are not stopped at the allowanc
 `ai.overage`, and beyond it they are billed, in `past_due` too, where the chat is refused. Questions
 that staff ask in a support session count as the tenant's use.
 
-**Allowance changed in mid-month.** Lowered, also by a plan change: only use made after the next pass
+**Allowance changed in mid-month.** The database notes the use of the tenant (for a plan's limit: of every
+tenant on the plan) at the moment of the change, so it does not matter when the hourly pass runs.
+Lowered, also by a plan change: only use made after it
 is billed beyond the new allowance; use that was inside the old one is not, and what was already owed
 stays owed (allowance 1,000, use 700, lowered to 100: nothing; at a use of 900: 200).
 Raised: it counts at once, also for a pass that is under way; what was reported stays reported,
 nothing is credited. Lowered and raised again (a plan changed and changed back): the use made inside
 the old allowance fills the new one first, so nothing is given away and nothing billed that was inside
-(allowance 1,000, use 1,000, to 100 and back to 1,000: a use of 1,100 owes 100). A past month is never worked out anew: it is billed by the allowance noted last,
-and in the last hour of a UTC month the allowances are noted every minute.
+(allowance 1,000, use 1,000, to 100 and back to 1,000: a use of 1,100 owes 100). A past month is never worked out anew: it is billed by the allowance noted last.
+A raise corrected a moment later still takes what is owed and not yet reported into its room: do not
+raise an allowance "for a moment" unless that is meant. To move a tenant from an override to a plan of
+the same size, change the plan first and remove the override after it. Changing a limit of a plan with
+thousands of tenants takes seconds (about 2 s for 5,000).
 
 **Restricted tenants.** While a tenant's state is `restricted` (or anything but `active` or
 `past_due`) nothing is sent, a pending total included. It is reported when the tenant is `active` or
@@ -2411,13 +2416,11 @@ With one customer:
   log tells (`meter.no_meter`, `meter.failed`): look at it after switching on.
 - (g) Use of a trial is never billed and takes nothing of the plan's allowance; neither does the use
   between the end of the trial and the next pass (up to an hour).
-- (h) When overage ends, up to an hour of use before it is not billed. An allowance raised, or overage
-  ended, in the last minute or two of a month (UTC), after the job's last look, does not count for
-  that month. When cron stood still over the end of a month, that last look is as old as the stop, and
-  the month is billed by the allowances noted then (`select tenant_id, allowance, plan_key from
-  platform.meter_reports where month = '<YYYY-MM-01>';`). Compare them with the limits that were changed
-  between the stop and midnight UTC (staff changes of limits, plan changes), and credit in Stripe what a
-  tenant was billed inside an allowance raised in that time.
+- (h) Use is judged when it is stored, at the end of the request that made it: a request under way while
+  the limits change counts as made after the change. A change counts from its own moment, also in the
+  last minutes of a month and while cron stands still. A change made with the triggers switched off
+  (`alter table ... disable trigger`, a restore of single tables) is seen only by the next pass: call
+  `select platform_api.meter_open();` before and after it.
 - (i) After a restore of the platform database `reported` and `pending` are older than what Stripe
   holds: before cron runs again, `reported` must be set from Stripe's sum (below), or use is lost or
   billed twice.
@@ -2425,10 +2428,11 @@ With one customer:
   does not offer it. In the app that needs the feature `billing.self_service`, which no plan has by
   default; give it to the plans with `ai.overage` (`plans.setFeature`), or change the seats for the
   customer in the Stripe dashboard.
-- (k) A new tenant, and one whose overage was just switched on, is billed only for use after the first
-  pass that sees it: the use before (up to an hour, or since the job last ran) is free, also beyond the
-  allowance. An allowance raised and lowered again between two passes was never seen: use in between
-  is judged by the one before.
+- (k) A tenant whose overage was just switched on is billed only for use after that moment; a new one
+  from its first token. Free until the job's next pass, also beyond the allowance, stay: the first month of
+  a tenant that had `ai.overage` before migration 0670, the use after a trial that ended by its date, and
+  the first use of a month when the job ran not once in the month before. A raise, also a short one,
+  takes what is owed and not yet reported into its room: at most the highest allowance of the month.
 - (l) Use that is on no invoice yet when a tenant is deleted is dropped: the subscription ends at once
   and no last invoice is made, so nobody gets a charge after the deletion. To bill it, cancel the
   subscription through Stripe's API with `invoice_now=true` before you delete the tenant.

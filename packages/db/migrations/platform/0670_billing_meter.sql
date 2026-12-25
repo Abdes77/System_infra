@@ -2,7 +2,11 @@
 -- autobuild/archive/T06D/steps/T06D-contract.md sections 2 and 3, track T06D, step T06DS01a, requirement Q6.49).
 -- `platform.meter_reports` holds, per tenant and UTC month, what was reported to the payment
 -- provider and the amount that is under way. Its rule: an amount is stored before it is sent.
---   * `meter_open` creates the rows of the running month and notes allowance, plan and `owed`;
+--   * `meter_open` creates the rows of the running month and notes allowance, plan and `owed` of
+--     every tenant (through `platform.meter_note`, the only place that has this rule);
+--   * triggers note a tenant in the same way directly before and directly after every change of its
+--     limits, its plan or its trial (step T06DR03), so that use is judged by the limits it was made
+--     under and not by those the next hourly pass finds;
 --   * `meter_due` lists what the job has to do, a page of tenants at a time;
 --   * `meter_subscribed` tells whether a tenant's use can be billed at all;
 --   * `meter_item_noted` remembers that a subscription has the metered item of a plan;
@@ -15,8 +19,9 @@
 -- inside the allowance of its time): `meter_open` puts it into `exempt`. Of that, `free` is the use
 -- made while nothing was billable, which stays exempt for good; the rest is use made inside an
 -- allowance that is lower now, and counts again as soon as the allowance is raised.
--- Every function: security definer, `pg_temp` last in its search_path, every table and type
--- named with its schema, executable by `erp_client` and `erp_admin` by name only. The table has no
+-- Every function of `platform_api`: security definer, `pg_temp` last in its search_path, every table
+-- and type named with its schema, executable by `erp_client` and `erp_admin` by name only (the one of
+-- the triggers by nobody). The two helpers in `platform` are not definer and run in those functions. The table has no
 -- grant to `erp_client` and no foreign key (as `platform.billing_notices`). Additive.
 
 create table platform.meter_reports (
@@ -89,10 +94,12 @@ $$;
 
 revoke all on function platform.meter_allowance(pg_catalog.jsonb) from public;
 
--- The rows of the running month (UTC), brought in line with the limits of every active tenant. The
--- limits are the plan's with the tenant's override laid over, as `tenant_runtime` computes them. A
--- tenant is billable when `meter_allowance` finds an allowance in them and `billing_state` is not
--- `trialing` (`past_due` and `restricted` change nothing here).
+-- The rows of the running month (UTC), brought in line with the limits of the active tenants among
+-- `p_tenants` (null: of every active tenant); no other tenant's row is read or written. A helper of
+-- `meter_open` and of the triggers below; no app role may execute it. The limits are the plan's with
+-- the tenant's override laid over, as `tenant_runtime` computes them. A tenant is billable when
+-- `meter_allowance` finds an allowance in them and `billing_state` is not `trialing` (`past_due` and
+-- `restricted` change nothing here).
 --   * billable, no row or a stopped one: open;
 --   * billable, an open row: allowance, plan, `counted` and `owed` noted afresh;
 --   * not billable, an open row: stopped (`allowance` null); the rest stays as last noted;
@@ -113,10 +120,9 @@ revoke all on function platform.meter_allowance(pg_catalog.jsonb) from public;
 -- after another (a transaction lock taken before the limits are read), so a call that read older
 -- limits never writes over a newer one's; a `meter_claim` that holds a row is waited for, and
 -- what it stored stays (nothing but this function changes the columns computed here).
-create or replace function platform_api.meter_open()
+create or replace function platform.meter_note(p_tenants pg_catalog.uuid[])
 returns pg_catalog.void
 language plpgsql
-security definer
 set search_path = pg_catalog, platform, pg_temp
 as $$
 declare
@@ -141,7 +147,7 @@ begin
       left join platform.plans p on p.key = t.plan_key
       left join platform.tenant_overrides o on o.tenant_id = t.id
       left join platform.tenant_billing tb on tb.tenant_id = t.id
-     where t.status = 'active'
+     where t.status = 'active' and (p_tenants is null or t.id = any (p_tenants))
   ),
   known as materialized (
     -- `was_allowed`: the allowance the use so far was made under; null: it was free.
@@ -223,8 +229,135 @@ begin
 end;
 $$;
 
+revoke all on function platform.meter_note(pg_catalog.uuid[]) from public;
+
+-- Notes every active tenant (`platform.meter_note`).
+create or replace function platform_api.meter_open()
+returns pg_catalog.void
+language sql
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $$
+  select platform.meter_note(null)
+$$;
+
 revoke all on function platform_api.meter_open() from public;
 grant execute on function platform_api.meter_open() to erp_client, erp_admin;
+
+-- The use is noted at the moment the limits change (step T06DR03): directly before a row that decides
+-- about a tenant's allowance changes, by the old limits, and directly after it, by the new ones, in
+-- the transaction of the change. On the tables and not in their writers, so that none can forget it;
+-- a failure here undoes the change as well. Arguments of the trigger: the column with the tenant's id
+-- (of `plans`: its key, for every tenant on the plan), then the paths in the row that decide; a
+-- change of anything else notes nothing. A trial that ends by the clock changes no row: the next look
+-- of the job notes it.
+-- A tenant whose limits give no allowance and that has no open row is left out before the lock is
+-- taken: a change without overage neither waits for a pass nor makes a row.
+-- Locks: the one of `meter_note` is taken last, after the rows a writer holds. Hence the plan's row
+-- is locked first, as the foreign key does afterwards (`plans.setLimit` holds it `for update` while it
+-- waits for `meter_note`), and an insert that will meet the row that is there leaves the noting to
+-- the update that follows.
+create or replace function platform_api.meter_limits_changed()
+returns pg_catalog.trigger
+language plpgsql
+security definer
+set search_path = pg_catalog, platform, pg_temp
+as $$
+declare
+  v_old pg_catalog.jsonb := to_jsonb(old);
+  v_new pg_catalog.jsonb := to_jsonb(new);
+  v_month pg_catalog.date := date_trunc('month', now() at time zone 'utc')::pg_catalog.date;
+  v_previous pg_catalog.date := (v_month - '1 month'::pg_catalog.interval)::pg_catalog.date;
+  v_tenants pg_catalog.uuid[];
+begin
+  if not exists (
+       select 1 from unnest(tg_argv[1:]) a(path)
+        where v_old #> a.path::pg_catalog.text[] is distinct from v_new #> a.path::pg_catalog.text[])
+     or (tg_when = 'BEFORE' and tg_op = 'INSERT' and case tg_table_name
+           when 'tenant_overrides' then exists (
+             select 1 from platform.tenant_overrides o
+              where o.tenant_id = (v_new ->> 'tenant_id')::pg_catalog.uuid)
+           when 'tenant_billing' then exists (
+             select 1 from platform.tenant_billing b
+              where b.tenant_id = (v_new ->> 'tenant_id')::pg_catalog.uuid)
+           when 'subscription' then exists (
+             select 1 from auth.subscription s
+              where s.stripe_subscription_id = v_new ->> 'stripe_subscription_id')
+           else false end) then
+    return coalesce(new, old);
+  end if;
+
+  if tg_table_name = 'plans' then
+    v_tenants := array(select t.id from platform.tenants t
+                        where t.plan_key = coalesce(v_new, v_old) ->> tg_argv[0]);
+  else
+    v_tenants := array[(v_old ->> tg_argv[0])::pg_catalog.uuid,
+                       (v_new ->> tg_argv[0])::pg_catalog.uuid];
+  end if;
+  v_tenants := array(
+    select t.id
+      from platform.tenants t
+      left join platform.plans p on p.key = t.plan_key
+      left join platform.tenant_overrides o on o.tenant_id = t.id
+     where t.id = any (v_tenants) and t.status = 'active'
+       and (platform.meter_allowance(coalesce(p.limits, '{}'::pg_catalog.jsonb)
+              || coalesce(o.limits, '{}'::pg_catalog.jsonb)) is not null
+            or exists (select 1 from platform.meter_reports m
+                        where m.tenant_id = t.id and m.metric = 'ai_tokens'
+                          and m.month in (v_previous, v_month) and m.allowance is not null)));
+  if cardinality(v_tenants) > 0 then
+    if tg_table_name = 'tenants' and tg_when = 'BEFORE' then
+      perform 1 from platform.plans p where p.key = v_new ->> 'plan_key' for key share;
+    end if;
+    perform platform.meter_note(v_tenants);
+  end if;
+  return coalesce(new, old);
+end;
+$$;
+
+revoke all on function platform_api.meter_limits_changed() from public, erp_admin;
+
+create trigger meter_note_before before update of plan_key on platform.tenants
+  for each row execute function platform_api.meter_limits_changed('id', '{plan_key}');
+create trigger meter_note_after after insert or update of plan_key on platform.tenants
+  for each row execute function platform_api.meter_limits_changed('id', '{plan_key}');
+
+create trigger meter_note_before before update of limits on platform.plans
+  for each row execute function platform_api.meter_limits_changed(
+    'key', '{limits,ai.overage}', '{limits,ai.tokens_month}');
+create trigger meter_note_after after update of limits on platform.plans
+  for each row execute function platform_api.meter_limits_changed(
+    'key', '{limits,ai.overage}', '{limits,ai.tokens_month}');
+
+create trigger meter_note_before before insert or delete or update of limits
+  on platform.tenant_overrides
+  for each row execute function platform_api.meter_limits_changed(
+    'tenant_id', '{limits,ai.overage}', '{limits,ai.tokens_month}');
+create trigger meter_note_after after insert or delete or update of limits
+  on platform.tenant_overrides
+  for each row execute function platform_api.meter_limits_changed(
+    'tenant_id', '{limits,ai.overage}', '{limits,ai.tokens_month}');
+
+-- Between a trial and a paid tenant: what `platform_api.billing_state` reads for `trialing`.
+create trigger meter_note_before before insert or delete or update of trial_ends_at, past_due_since
+  on platform.tenant_billing
+  for each row execute function platform_api.meter_limits_changed(
+    'tenant_id', '{trial_ends_at}', '{past_due_since}');
+create trigger meter_note_after after insert or delete or update of trial_ends_at, past_due_since
+  on platform.tenant_billing
+  for each row execute function platform_api.meter_limits_changed(
+    'tenant_id', '{trial_ends_at}', '{past_due_since}');
+
+create trigger meter_note_before
+  before insert or delete or update of reference_id, status, period_start, trial_start
+  on auth.subscription
+  for each row execute function platform_api.meter_limits_changed(
+    'reference_id', '{reference_id}', '{status}', '{period_start}', '{trial_start}');
+create trigger meter_note_after
+  after insert or delete or update of reference_id, status, period_start, trial_start
+  on auth.subscription
+  for each row execute function platform_api.meter_limits_changed(
+    'reference_id', '{reference_id}', '{status}', '{period_start}', '{trial_start}');
 
 -- What the job has to do, for at most `p_limit` tenants with an id above `p_after` (null: from the
 -- start), by tenant, then month: the rows of the running and the previous month of tenants whose

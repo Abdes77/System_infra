@@ -384,9 +384,15 @@ describe('the platform functions, as erp_client', () => {
           `select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day`,
         );
         const day = String(now?.day);
+        // The change of the plan notes A at once (the triggers of 0670): its row is there from now on.
+        const first = await writesOf(c);
         await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
           w.a.ids.tenantId,
           plan,
+        ]);
+        expect(written(first, await writesOf(c))).toEqual([
+          'platform.meter_reports insert',
+          'platform.tenants update',
         ]);
         await c.query('select platform_api.auth_subscription_save($1::jsonb)', [
           JSON.stringify({
@@ -399,13 +405,11 @@ describe('the platform functions, as erp_client', () => {
             period_start: daysAgo(1),
           }),
         ]);
-        // Opened before the use, which would be free otherwise; then noted with it.
+        // Nothing left to open for A; other files' tenants may be noted.
         const was = await writesOf(c);
         await c.query('select platform_api.meter_open()');
         const what = written(was, await writesOf(c));
-        expect(what.filter((t) => t !== 'platform.meter_reports update')).toEqual([
-          'platform.meter_reports insert',
-        ]);
+        expect(what.filter((t) => !t.startsWith('platform.meter_reports '))).toEqual([]);
         await c.query('select platform_api.usage_add($1::jsonb)', [
           JSON.stringify([
             { tenantId: w.a.ids.tenantId, day, metric: 'ai_tokens', value: 150, set: true },
@@ -442,6 +446,85 @@ describe('the platform functions, as erp_client', () => {
     } finally {
       await withConn('migrator', 'platform', (c) =>
         c.query('delete from platform.plans where key = $1', [plan]),
+      );
+    }
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // The triggers of migration 0670 (step T06DR03): a change of A's plan, trial or payment notes A's use.
+  // B has a row of its own and use that no pass has noted. Rolled back.
+  it('the meter triggers: a change of A writes the meter row of A and nothing of B, whose use stays as noted last', async () => {
+    const plans = [1, 2].map((n) => `k1note${n}_${newId().slice(-12)}`);
+    const [plan = '', other = ''] = plans;
+    await withConn('migrator', 'platform', async (c) => {
+      for (const [n, key] of plans.entries()) {
+        await c.query('insert into platform.plans (key, name, limits) values ($1, $1, $2::jsonb)', [
+          key,
+          JSON.stringify({ 'ai.overage': 1, 'ai.tokens_month': 100 + n * 50 }),
+        ]);
+      }
+    });
+    try {
+      await rolledBack('migrator', async (c) => {
+        const both = [w.a.ids.tenantId, w.b.ids.tenantId];
+        for (const id of both) {
+          await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [id, plan]);
+        }
+        const rowsOfTenant = async (id: string) =>
+          c.query(
+            `select ctid::text as version, m.* from platform.meter_reports m where tenant_id = $1::uuid`,
+            [id],
+          );
+        await c.query('select platform_api.usage_add($1::jsonb)', [
+          JSON.stringify(
+            both.map((tenantId) => ({
+              tenantId,
+              day: new Date().toISOString().slice(0, 10),
+              metric: 'ai_tokens',
+              value: 400,
+              set: true,
+            })),
+          ),
+        ]);
+        const ofB = await rowsOfTenant(w.b.ids.tenantId);
+        expect(ofB).toMatchObject([{ allowance: '100', owed: '0' }]);
+        const was = await writesOf(c);
+        await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [both[0], other]);
+        expect(written(was, await writesOf(c))).toEqual([
+          'platform.meter_reports update',
+          'platform.tenants update',
+        ]);
+        await c.query('select platform_api.billing_set_past_due($1::uuid, now())', [both[0]]);
+        expect(await rowsOfTenant(w.b.ids.tenantId)).toEqual(ofB);
+        expect(await rowsOfTenant(w.a.ids.tenantId)).toMatchObject([{ owed: '250' }]);
+      });
+      // As erp_client, which has no right on the meter's table: through the functions it may call.
+      await rolledBack('client', async (c) => {
+        const was = await writesOf(c);
+        await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
+          w.a.ids.tenantId,
+          plan,
+        ]);
+        await c.query('select platform_api.auth_subscription_save($1::jsonb)', [
+          JSON.stringify({
+            id: newId(),
+            plan,
+            reference_id: w.a.ids.tenantId,
+            stripe_subscription_id: `sub_${newId()}`,
+            status: 'trialing',
+            period_start: daysAgo(-1),
+          }),
+        ]);
+        expect(written(was, await writesOf(c))).toEqual([
+          'auth.subscription insert',
+          'platform.meter_reports insert',
+          'platform.meter_reports update',
+          'platform.tenants update',
+        ]);
+      });
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.plans where key = any($1::text[])', [plans]),
       );
     }
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);

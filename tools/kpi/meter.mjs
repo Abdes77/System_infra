@@ -1,4 +1,4 @@
-// `pnpm kpi:meter [--gate] [--seed <n>] [--fault design-order|late-limits]`: KM1 of track T06D (autobuild/SPEC.md
+// `pnpm kpi:meter [--gate] [--seed <n>] [--fault design-order|late-limits|no-notes]`: KM1 of track T06D (autobuild/SPEC.md
 // "KPIs of this track"), recorded as KM1-T06D: what Stripe adds up for each tenant is its use beyond
 // the allowance, although the processes that report it are killed. Measured against the product's
 // report job on its own database, with real processes and the stand-in for Stripe. Built on the
@@ -7,8 +7,8 @@
 //  1. Database `erp_meter_kpi` is dropped, created and migrated; the stand-in runs in this process
 //     on a free port. Every child is `node --import tsx tools/kpi/meter-worker.ts <mode>`.
 //  2. Tenants (`KINDS`), all paying at the stand-in: 80 over their allowance, 10 more that also have
-//     open use of the previous month, and 10 whose overage is new: their use before the first run is
-//     free. The others' previous month was billable to its end. The controls, whose use is beyond an
+//     open use of the previous month, and 10 whose overage is switched on just before the first run:
+//     their use until then is free. The others' previous month was billable to its end. The controls, whose use is beyond an
 //     allowance as well: 10 without `ai.overage`, 5 `restricted`.
 //  3. 20 runs, an hour of the job's clock apart. A run is one child that calls the job as cron does
 //     until no pass is open (`billing.meter.after` empty). Before each of the first `GROWTH_RUNS` the
@@ -21,7 +21,10 @@
 //     one again, and some lowered ones the allowance back they began with: a job that kept use exempt
 //     after that would give it away. One of these runs goes on with the pass of a killed one 10 minutes
 //     later: the changed tenants are those that pass had not reached, so use inside a raised allowance
-//     would be billed by a job that reckons by the old one.
+//     would be billed by a job that reckons by the old one. Before the runs of `BETWEEN` the limits of
+//     some tenants change twice with use before, between and after the changes and no run between: raised
+//     and lowered again, or overage switched off and on; others are without overage for that one run.
+//     Only a job that notes the use at the moment of each change can tell which use was which.
 //  4. The reading `{ off, twice, stray }` from the stand-in's events:
 //       off    tenants over their allowance with another sum, or another `reported`, than their use
 //              beyond the allowance, in either month; also a control whose `reported` is not what
@@ -36,8 +39,9 @@
 // The random numbers come from one seed, which is printed; `--seed` runs with a given one (the ids
 // differ all the same). `--fault design-order` gives the job a platform that stores after sending, as
 // docs/design/part-06.md 4.4 has it; `--fault late-limits` stores each changed allowance only after the
-// run it belongs to, as if the job judged by the one before. Both show that the measurement can fail and
-// record nothing.
+// run it belongs to, as if the job judged by the one before; `--fault no-notes` switches off the triggers
+// that note the use when the limits change, so that only the job's hourly look does. All show that the
+// measurement can fail and record nothing.
 // Writes KM1-T06D into autobuild/kpi.json and a row into docs/KPI_LOG.md (step from KM_STEP, default
 // T06DS03). Exits 0 once measured; with `--gate`, or a fault, 1 on a miss. Exits 1 without a reading
 // when the run was too small (tenants, runs, growth, landed kills) or broke. Removes its database
@@ -87,13 +91,31 @@ export const CHANGES = {
   9: { raised: 0, lowered: 0, again: 0, back: 5, midPass: false },
   14: { raised: 10, lowered: 10, again: 5, back: 0, midPass: true },
 };
+/**
+ * The runs before which the limits of that many tenants change without a run between the changes:
+ * `lifted` get a larger allowance, use it and get the one before again; `paused` have their overage
+ * switched off, use on and get it back; `off` have it switched off and get it back after that run.
+ * They come after the last of `CRASHES`, so that the kills land with `--fault no-notes` too.
+ */
+export const BETWEEN = {
+  15: { lifted: 5, paused: 5, off: 5 },
+  17: { lifted: 5, paused: 5, off: 5 },
+};
 /** How long after a killed run its pass is gone on with, at a change in the middle of it. */
 const MID_PASS_MS = 600_000;
-export const FAULTS = ['design-order', 'late-limits'];
+export const FAULTS = ['design-order', 'late-limits', 'no-notes'];
 export const TARGET =
-  '100 tenants over their allowance, 45 of them with a changed one, 10 newly billed, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer';
+  '100 tenants over their allowance, 45 of them with a changed one, 10 newly billed, 30 changes and back around use between two runs or over one, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer';
 
 const WORKER_FILE = join(repoRoot, 'tools', 'kpi', 'meter-worker.ts');
+/** The tables whose triggers note the use when the limits change (migration 0670). */
+const METER_TRIGGERS = [
+  'platform.tenants',
+  'platform.plans',
+  'platform.tenant_overrides',
+  'platform.tenant_billing',
+  'auth.subscription',
+];
 const HOUR = 3_600_000;
 const POINTS = Object.values(CRASHES).map((c) => c.point);
 /** A child that takes longer hangs. */
@@ -110,7 +132,20 @@ const isOver = (tenant) =>
  * (`owed`), and every unit from `from` on, which is where its allowance is used up.
  */
 export function owedAt(t, use) {
-  return (t.owed ?? 0) + Math.max(0, use - (t.from ?? t.allowance));
+  return (t.owed ?? 0) + Math.max(0, Math.min(use, t.offAt ?? use) - (t.from ?? t.allowance));
+}
+
+/** Overage is switched off at `use`: what is used from now on is free. */
+export function switchOff(t, use) {
+  t.offAt = use;
+}
+
+/** It is on again at `use`: what was used meanwhile takes nothing of the allowance. */
+export function switchOn(t, use) {
+  const meanwhile = use - t.offAt;
+  t.free = (t.free ?? 0) + meanwhile;
+  t.from = (t.from ?? t.allowance) + meanwhile;
+  t.offAt = undefined;
 }
 
 /** The overage of a tenant is noted first at `use`: that use is free, the allowance begins with it. */
@@ -216,6 +251,43 @@ export function changeAllowances(
     (t) => t.use[month] + random(1, 100_000),
   );
   take(lowered, 'lowered', (t) => !t.changes && t.allowance > 1, smaller);
+}
+
+/**
+ * Changes the limits of tenants twice around use of theirs, before the run they belong to (see
+ * `BETWEEN`). `store(what, tenants)` makes each step true in the database: the `use`, or the
+ * `limits`. `t.between` lists what a tenant went through.
+ */
+export function changeBetween(tenants, month, wanted, random, store) {
+  let left = tenants.filter((t) => isOver(t) && t.offAt === undefined && !t.between);
+  const taken = {};
+  for (const [way, n] of Object.entries(wanted)) {
+    if (left.length < n) throw new Error(`no tenant left to be ${way}`);
+    taken[way] = Array.from({ length: n }, () => {
+      const t = left[random(0, left.length - 1)];
+      left = left.filter((other) => other !== t);
+      t.between = way;
+      return t;
+    });
+  }
+  const { lifted = [], paused = [], off = [] } = taken;
+  const all = [...lifted, ...paused, ...off];
+  const usesOn = (some) => {
+    for (const t of some) t.use[month] += random(1, 5_000);
+    store('use', some);
+  };
+  const before = new Map(lifted.map((t) => [t, t.current ?? t.allowance]));
+  usesOn(all);
+  // Room for everything `usesOn` can add.
+  for (const t of lifted) setAllowance(t, t.use[month], t.use[month] + random(5_001, 50_000));
+  for (const t of [...paused, ...off]) switchOff(t, t.use[month]);
+  store('limits', all);
+  usesOn(all);
+  for (const t of lifted) setAllowance(t, t.use[month], before.get(t));
+  for (const t of paused) switchOn(t, t.use[month]);
+  store('limits', [...lifted, ...paused]);
+  usesOn(all);
+  return all.length;
 }
 
 /** An event of the stand-in as the judge reads it; its month is that of its timestamp, as Stripe's. */
@@ -353,6 +425,11 @@ export function refusal({ tenants, runs, kills }) {
       return `${changed.length} tenants with a ${change} allowance, fewer than ${least}`;
     }
   }
+  for (const way of ['lifted', 'paused', 'off']) {
+    const least = Object.values(BETWEEN).reduce((n, b) => n + b[way], 0);
+    const got = tenants.filter((t) => t.between === way && t.offAt === undefined).length;
+    if (got < least) return `${got} tenants "${way}" between two runs, fewer than ${least}`;
+  }
   if (!runs.some((r, i) => r.changed && r.midPass && runs[i - 1]?.killed)) {
     return 'no allowance changed in the middle of a pass';
   }
@@ -410,7 +487,10 @@ export function meterReading({ tenants, runs, kills, events, reported, repeats =
     `${over} tenants over their allowance (${KINDS.previous} also with use of the previous month, ${KINDS.first} newly billed) and ` +
     `${tenants.length - over} controls, ${tenants.filter((t) => t.changes?.[0] === 'raised').length} allowances raised and ` +
     `${tenants.filter((t) => t.changes?.includes('lowered')).length} lowered between runs ` +
-    `(${tenants.filter((t) => t.changes?.join() === 'lowered,raised').length} of these raised back), ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
+    `(${tenants.filter((t) => t.changes?.join() === 'lowered,raised').length} of these raised back), ` +
+    `${tenants.filter((t) => t.between === 'lifted').length} raised and lowered, ` +
+    `${tenants.filter((t) => t.between === 'paused').length} without overage for a while, with use before, between and after and no run between, ` +
+    `${tenants.filter((t) => t.between === 'off').length} without overage for one run, ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
     `${kills.length} kills with SIGKILL (${kills.map((k) => `${k.point}${k.aged ? ', then a day later' : ''}`).join('; ')}); ` +
     `${runs.filter((r) => r.processes === 2).length} runs of two processes; ${events.length} events kept, ${repeats} ` +
     `repeats dropped, ${errors} not countable; ${units} units at Stripe, ` +
@@ -586,8 +666,21 @@ function writeAllowances(tenants) {
   );
 }
 
+/** Stores the allowance and the overage of these tenants as the tool has them. */
+function writeLimits(tenants) {
+  const rows = tenants.map(
+    (t) =>
+      `(${literal(t.tenantId)}::uuid, ${t.current ?? t.allowance}, ${t.offAt === undefined ? 1 : 0})`,
+  );
+  sql(
+    `update platform.tenant_overrides o
+        set limits = o.limits || jsonb_build_object('ai.tokens_month', v.n, 'ai.overage', v.overage)
+       from (values ${rows.join(', ')}) v(id, n, overage) where o.tenant_id = v.id`,
+  );
+}
+
 /** The tenants, with the allowances and the first use of this tool's choice. */
-async function seedTenants(mock, random, { month, previous }) {
+async function seedTenants(mock, random, { month, previous }, fault) {
   const overage = { 'ai.overage': 1 };
   const plans = [
     { key: 'km_small', limits: { ...overage, 'ai.tokens_month': 10_000 } },
@@ -605,7 +698,11 @@ async function seedTenants(mock, random, { month, previous }) {
       return {
         kind,
         plan: plan.key,
-        limits: own === null ? null : { 'ai.tokens_month': own },
+        limits: {
+          ...(own === null ? {} : { 'ai.tokens_month': own }),
+          // Switched on before the first run.
+          ...(kind === 'first' ? { 'ai.overage': 0 } : {}),
+        },
         allowance,
         use: {
           [month]: allowance + random(1, 20_000),
@@ -623,6 +720,13 @@ async function seedTenants(mock, random, { month, previous }) {
   const made = said('MK_TENANTS');
   if (code !== 0 || made?.length !== wanted.length) throw new Error('the tenants were not made');
   const tenants = wanted.map((t, i) => ({ ...t, ...made[i] }));
+  if (fault === 'no-notes') {
+    for (const table of METER_TRIGGERS) {
+      sql(
+        `alter table ${table} disable trigger meter_note_before, disable trigger meter_note_after`,
+      );
+    }
+  }
   writeUse(tenants, month);
   writeUse(tenants, previous);
   // The previous month is billed by the allowance noted in it, whatever changes later.
@@ -711,7 +815,7 @@ async function measure({ fault, seed }, mock) {
   const random = randomOf(seed);
   const months = monthsNow();
   const { month } = months;
-  const tenants = await seedTenants(mock, random, months);
+  const tenants = await seedTenants(mock, random, months, fault);
   const over = tenants
     .filter(isOver)
     .map((t) => t.tenantId)
@@ -735,7 +839,23 @@ async function measure({ fault, seed }, mock) {
     }
     // Overage switched on during the month: only use after it is first noted counts.
     if (n === 1) {
-      for (const t of tenants) if (t.kind === 'first') beginsAt(t, t.use[month]);
+      const fresh = tenants.filter((t) => t.kind === 'first');
+      for (const t of fresh) beginsAt(t, t.use[month]);
+      writeLimits(fresh);
+    }
+    // Those that were without overage for the last run: what they used since is free.
+    const back = tenants.filter((t) => t.offAt !== undefined);
+    if (back.length > 0) {
+      for (const t of back) switchOn(t, t.use[month]);
+      writeLimits(back);
+    }
+    if (BETWEEN[n]) {
+      const count = changeBetween(tenants, month, BETWEEN[n], random, (what, some) =>
+        what === 'use' ? writeUse(some, month) : writeLimits(some),
+      );
+      log(
+        `run ${n}: the limits of ${count} tenants changed around use of theirs since the last run`,
+      );
     }
     const change = CHANGES[n];
     if (change) {
