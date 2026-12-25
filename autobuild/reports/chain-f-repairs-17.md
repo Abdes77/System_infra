@@ -38,7 +38,7 @@ Repair branch (no spec, no claim). Base: chain F's bundle 1 (5db49481b) with mai
   accepted methods, every request; the other sessions made meanwhile keep their old limits until the policy
   is applied (its next save).
 - Open: the independent review of this change and of the contract's clauses
-  (`autobuild/reports/J3.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
+  (`autobuild/reports/chain-f-repairs-17.review.md`); the screens (`autobuild/UI_DEFERRED.md`, J-3). Readiness says nothing
   of a production deployment that can send no mail (`RESEND_API_KEY` missing), where the emailed code
   reaches nobody: older than J-3 and not changed here. The alert's call to a hosted client was not tried.
 
