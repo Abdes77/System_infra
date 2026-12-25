@@ -105,6 +105,18 @@ describe('prefetch of a page from its navigation item', () => {
       await settle();
     }
     expect(api.list).toHaveBeenCalledTimes(1);
+    // Not for ever: the server may answer now.
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now + 11_000);
+    try {
+      await act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+      await settle();
+    } finally {
+      clock.mockRestore();
+    }
+    expect(api.list).toHaveBeenCalledTimes(2);
   });
 
   it('also runs on focus', async () => {

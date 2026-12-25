@@ -19,12 +19,17 @@ import {
   useTotals,
 } from '@erp/blocks';
 import type { RecordRow } from '@erp/records/model';
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryObserver, useQuery } from '@tanstack/react-query';
 import { act, memo, type ReactNode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listKey, personKey, printPreviewKey, recordKey } from '../../src/data/keys.ts';
-import { createRuntimeQueryClient, type RuntimeApi, RuntimeDataProvider } from '../../src/index.ts';
+import {
+  clearRuntimeCache,
+  createRuntimeQueryClient,
+  type RuntimeApi,
+  RuntimeDataProvider,
+} from '../../src/index.ts';
 import {
   actions,
   comment,
@@ -464,6 +469,58 @@ describe('what was read about the same thing', () => {
     await refetchRecord(client);
     await flush();
     expect(holds(client, 'Secret')).toEqual([]);
+  });
+
+  it('once the server answered since, a read that merely fails keeps its answer again', async () => {
+    const { client } = await mount(<Readers names={['useRecords', 'useRecord']} />);
+    const get = says.get as Say;
+    says.get = refuse('FORBIDDEN');
+    await refetchRecord(client);
+    await flush();
+    says.get = get;
+    await refetchRecord(client);
+    await flush();
+    // Both answered: the one that was refused, and the one that was in doubt.
+    says.get = refuse('INTERNAL_SERVER_ERROR');
+    says.list = fail(new TypeError('Failed to fetch'));
+    await refetchRecord(client);
+    await act(async () => void client.refetchQueries({ queryKey: LIST }));
+    await flush();
+    expect(client.getQueryData(recordKey('t1', 'task', 'a'))).toMatchObject({ id: 'a' });
+    expect(client.getQueryData(LIST)).toMatchObject({ pages: [{ rows: [{ id: 'a' }] }] });
+  });
+
+  it('a cache that is emptied forgets the refusal: the next read is loading, not an error', async () => {
+    const { client } = await mount(<Readers names={['useRecord']} />);
+    says.get = refuse('FORBIDDEN');
+    await refetchRecord(client);
+    const slow = deferred<unknown>();
+    says.get = () => slow.promise;
+    await act(async () => clearRuntimeCache());
+    await flush();
+    expect(client.getQueryState(recordKey('t1', 'task', 'a'))).toMatchObject({ status: 'pending' });
+    slow.resolve(row('a'));
+    await flush();
+  });
+
+  it('an answer under way at the refusal does not stay when its list left the screen meanwhile', async () => {
+    const { client } = await mount(<Readers names={['useRecord']} />);
+    const observer = new QueryObserver(client, {
+      queryKey: LIST,
+      queryFn: () => (calls.list as () => Promise<unknown>)(),
+    });
+    const leave = observer.subscribe(() => undefined);
+    await flush();
+    const early = deferred<unknown>();
+    says.list = () => early.promise;
+    await act(async () => void client.refetchQueries({ queryKey: LIST }));
+    says.get = refuse('FORBIDDEN');
+    await refetchRecord(client);
+    leave();
+    early.resolve(ROWS);
+    await flush();
+    await flush();
+    expect(client.getQueryData(LIST)).toBeUndefined();
   });
 
   it('an answer that was under way at the refusal is asked for once more', async () => {

@@ -635,6 +635,25 @@ describe('what the reads do beside the order', () => {
     },
   );
 
+  it('what a related refusal left in doubt is answered by neither the cache nor the device', async () => {
+    const offline = fakeOffline();
+    offline.store(KEYS.list, {
+      pages: [{ rows: [row('a')], nextCursor: null }],
+      pageParams: [null],
+    });
+    offline.rows = WORKING_SET;
+    const api = fakeApi();
+    const { client } = await mount(api, offline.runtime, <All />);
+    expect(seen.list.rows).not.toEqual([]);
+    api.get.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    for (const read of [api.list, api.labels, api.totals]) read.mockRejectedValue(networkFailure());
+    await did(() => client.refetchQueries({ queryKey: KEYS.record }));
+    await tick(1);
+    expect(seen.list).toMatchObject({ status: 'error', rows: [] });
+    expect(seen.totals).toMatchObject({ status: 'error', groups: [] });
+    expect(seen.labels.labels).toEqual({});
+  });
+
   it('a cursor the server does not take refuses no row: the list starts over with them on screen', async () => {
     const offline = fakeOffline();
     const api = fakeApi();
@@ -645,7 +664,9 @@ describe('what the reads do beside the order', () => {
     api.list.mockImplementation(async (input) => {
       if (input?.cursor === 'new') return page('b', null);
       if (input?.cursor === undefined) return first.promise;
-      throw new FakeApiError('VALIDATION', { issues: [{ path: 'cursor', code: 'invalid_cursor' }] });
+      throw new FakeApiError('VALIDATION', {
+        issues: [{ path: 'cursor', code: 'invalid_cursor' }],
+      });
     });
     await did(() => seen.list.loadMore());
     expect(seen.list).toMatchObject({ status: 'success', error: null, rows: [{ id: 'a' }] });

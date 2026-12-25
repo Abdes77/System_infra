@@ -342,6 +342,8 @@ const followed = new WeakSet<Query>();
  * since: with the fetch that was under way at the refusal, whose answer may be from before it.
  */
 const doubted = new WeakMap<Query, Promise<unknown> | undefined>();
+/** True while a related refusal left `query` in doubt: nothing kept may answer its read. */
+export const isDoubted = (query: Query): boolean => doubted.has(query);
 /** Queries that lost their data here, with the last failure of their read. */
 const lost = new WeakMap<Query, Error>();
 /** Clients `followRefusals` watches, and how often it took names of people from them. */
@@ -395,6 +397,11 @@ export function followRefusals(client: QueryClient): void {
         query.setState({ status: 'success', error: null });
       } else if (doubted.has(query) || lost.has(query)) drop(query, action.error);
     } else if (action.type === 'success') answered(client, query, action);
+    else if (action.type === 'setState' && query.state.status === 'pending') {
+      // Reset (`clearClient`): as if it was never read.
+      lost.delete(query);
+      doubted.delete(query);
+    }
   });
 }
 
