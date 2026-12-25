@@ -2,7 +2,7 @@
 
 Part 56 (`docs/design/part-56.md`; read D15, section 3 (row 5670), 4.4 (TSHO11), 5 (case 16), 9, 10, 12 and 13 (P7, 12)). A visitor of a company's website books a service with price, place and start time. The booking is a work order with its slot in the plan, held for 30 minutes until the visitor's e-mail address is proven. Needs: TWRK2 (ready-made jobs `work_job`; brings the orders of TWRK1), TWRK3 (`tenant.work_people`, days off, absences, slots, `dayPlan`), TWS8 (the website's door `openDoor`, entries, `recordSiteOutcome`, leads; brings the parts of TWS1). Migrations: tenant 5670 and 5671; 5672 and 5673 are spare. Feature key `work.online_booking`, off. Branch `claude/final-build-tsho11`.
 
-Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. The acceptance step runs one full `pnpm verify`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, maker, work order). Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing: where mail cannot go out, booking is not offered.
+Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`. The acceptance step runs one full `pnpm verify`. Built-in texts come from the catalog in every language file, with neutral words only (unit, seller, maker, work order). Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing: where mail cannot go out, booking is not offered. **An account that does not pay** (`restricted`, `shut`): a job writes, sends and ends nothing and takes it up when the account is open again (`whenLocked: 'waits'`, part 52, TSAL0, Q52.022; whichever track comes first makes it); only what has already happened outside is written down; the exceptions stand in design section 5.
 
 ## Where the track starts
 
@@ -86,6 +86,8 @@ At most 40 seconds for the two files, one flow each.
 ## Out of scope
 
 The appointment calendar (TWS2); paying when booking; a reminder; moving a booking online; services only for signed-in customers (no screen in the design); two people for one booking; loan units (TWRK11).
+
+Tested texts (A44-56-1): the letters of a booking are named as text groups; the link to confirm, the holds and their times stay outside, because they protect the plan. The later of this track and TAB6 connects it.
 
 ## Decisions taken by default
 

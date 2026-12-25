@@ -2,7 +2,7 @@
 
 Part 56 (`docs/design/part-56.md`; read D1 to D8, sections 3, 4.1, 5, 8, 9, 12, 13 (P1, P2, 1, 2)). Needs: TIP3 (the unit; brings TIP2, TIP8, TIP14), TIP11 (module layers), TFIN1 (`publicFinancing`), TWS1 (sites; brings TWS7, TWS18), TWS8 (forms). **It works without part 52.** Migrations 5600 to 5602 (5603 goes to TSHO8). Feature key `showroom.core`. Branch `claude/final-build-tsho1`. S01 may start `--early`.
 
-Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` in the acceptance step. Built-in texts come from the catalog, neutral words only. Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track.
+Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` in the acceptance step. Built-in texts come from the catalog, neutral words only. Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track. **An account that does not pay** (`restricted`, `shut`): a job writes, sends and ends nothing and takes it up when the account is open again (`whenLocked: 'waits'`, part 52, TSAL0, Q52.022; whichever track comes first makes it); only what has already happened outside is written down; the exceptions stand in design section 5.
 
 ## Where the track starts
 

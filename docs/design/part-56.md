@@ -56,7 +56,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 ### 2.3 Ordering a unit online
 
-**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 110 minutes without payment (the address makes a payment page for 60 minutes and the page lives up to 35 more), earlier when the page has expired; after payment it ends at the company's answer, at the latest after the time the company set (default 48 hours, at most 5 days). **Nothing is held before the buyer has typed the code that was sent to his e-mail address**, one address has one open order (the database refuses a second), there are at most 3 open orders without payment per network address and 10 per site, and an order without payment closes no other channel before the company says yes: else a stranger could block the whole stock.
+**D17. The order holds the unit from the moment the buyer goes to pay.** Under the lock of the unit one buyer gets the hold; a second one reads "Somebody is ordering this one right now". The hold ends after 110 minutes without payment (the address makes a payment page for 60 minutes and the page lives up to 35 more), earlier when the page has expired; after payment it ends at the company's answer, at the latest 24 hours after the time the company set (default 48 hours, at most 5 days), a margin for our own job: the answer itself is refused once that time is over. **Nothing is held before the buyer has typed the code that was sent to his e-mail address**, one address has one open order (the database refuses a second), there are at most 3 open orders without payment per network address and 10 per site, and an order without payment closes no other channel before the company says yes: else a stranger could block the whole stock.
 
 **D18. Money is taken and given back, not reserved on the card.** A reservation on a card lapses after days we do not control, and part 45's payments know none. The company chooses per unit or for all: a deposit (default), the whole price up to the payment provider's largest amount, or nothing (invoice or financing). *Approve* turns the money into an advance for the coming invoice, of the kind part 53's table gives (TFIN6): `advance`, with its tax, where the country's pack taxes money at receipt, else `security`; *decline*, or no answer in time, pays back everything at once. The platform never has the money (part 45, D13).
 
@@ -74,7 +74,7 @@ Words used here. A **unit** is the one identifiable thing of part 48. The **show
 
 This is the fork that matters most in this part. The owner's rules: off until the company's own admin turns it on; nobody and nothing else can; off takes all listings back at once; others see only a separate copy of the published fields; no query ever reads another tenant's records.
 
-**D24. The market is a small store of its own in the schema `platform`, and holds only published copies.** Tables `platform.market_*`, no foreign key to and no join with a tenant table, reached only through functions `platform_api.market_*`. The app's database role has no right on the tables themselves (`docs/contracts/tenancy.md` 1.5).
+**D24. The market is a small store of its own in the schema `platform`, and holds only published copies.** Tables `platform.market_*`, no foreign key to and no join with a tenant table, reached only through functions `platform_api.market_*`. The app's database role has no right on the tables themselves (`docs/contracts/tenancy.md` 1.5). **They stand where the platform's own database stands, in the EU.** What a company publishes there is meant for others, but `docs/REQUIREMENTS.md` section 3 promises each company the region of its data. So until the second region is built and somebody has designed how a market spans two, only a company whose region is the platform's can turn the market on; for the others the page says "not in your region yet", and turning on is refused (`region_not_ready`).
 
 | Question | A store of its own (chosen) | Row security that lets others read "published" rows | A copy in every member's own tables |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ This is the fork that matters most in this part. The owner's rules: off until th
 
 **D35. An auction holds its unit from start to end.** Rules in `@erp/market`: start, end, start price, a secret reserve ("reached" or "not yet reached" is shown), steps by a table or fixed, and extension: a bid in the last two minutes moves the end to two minutes after it, at most 60 times. The database's clock, read after the rows are locked (own membership, listing, auction, in this order), decides whether a bid is in time. A bid is binding and cannot be taken back. The end is the time, not a job: a listing whose time is over takes no bid, whoever looks first after it closes it (`market_auction_close`, which can be called by anybody and any number of times), and the seller's job does it if nobody looks. Whatever ends things at once (off, a stop, a deletion) first closes the auctions that are already over, so a winner cannot step out after the end, also while a stop stands; a bid is valid until it is made void, and whether its company is still on is not asked again. Closing an account and terms that ran out go through the same leaving as *off* (a trigger on `platform.tenants`). A bid whose answer was lost is asked for by its key and never sent again later. At or above the reserve the highest bid is a deal; below it the unit is free again.
 
-**D36. One deal per listing, one settlement per deal.** `platform.market_deals` has a unique key on the listing. Each company settles in its own tenant, by its own job, with a key made from the deal: the seller gets a sale with a draft invoice (part 52), the buyer a purchase case that is agreed (part 49). Nothing is posted by itself. Both get the same confirmation document with the same hash, each other's legal details, and the buyer now gets the identifier and the full facts. The buyer pays the seller directly. **No fee**: the calculation of a fee exists as data with the value nothing, it is written into the deal, and nothing charges it (C56-1).
+**D36. One deal per listing, one settlement per deal.** `platform.market_deals` has a unique key on the listing. Each company settles in its own tenant, by its own job, with a key made from the deal: the seller gets a sale with a draft invoice (part 52), the buyer a purchase case that is agreed (part 49). Nothing is posted by itself. Both get the same confirmation document with the same hash, each other's legal details, and the buyer now gets the identity numbers and the place where the unit stands, which no listing shows. Facts reach the buyer through the listing alone, frozen in the confirmation: what the company left out of it stays out, and nothing is added from the unit behind the seller's back. The terms and the page *Publish* say so before. The buyer pays the seller directly. **No fee**: the calculation of a fee exists as data with the value nothing, it is written into the deal, and nothing charges it (C56-1).
 
 **D37. The public marketplace is a second consent and a second choice per listing.** It has an address of the platform's own, served by `apps/site`, and its functions read only listings of members with `public_on` that are marked `public`. An enquiry is written straight into the seller's tenant and nowhere else; the platform keeps a number per listing and day. A listing can be `public` only with the seller's name shown, a fixed price and a price with tax or on the margin, or no price ("Ask for the price"); auctions stay between companies (a lawyer confirms the rest, 12.TSHO-2). The page says who the seller is, that he is a company, how the order of the list is made (newest first, nothing can be bought), and has *Report this*.
 
@@ -225,11 +225,13 @@ States of `online_order`, a system column: `paying` → `waiting` → `approved`
 | Event | In one change | Then |
 | --- | --- | --- |
 | Buyer presses *Order with obligation to pay*, his address proven by a code | entry stored, terms frozen (D20), `holdUnit` (`online_order`, 110 min), order `paying`, `preparePayment` | the payment page; without payment by choice: `waiting` at once |
-| "paid" | order `waiting`, hold until the deadline, `closeUnitChannels` (never for an order without payment) | mail to the buyer, notice to those who may approve |
+| "paid" | order `waiting`, hold until the deadline and 24 hours more, `closeUnitChannels` (never for an order without payment) | mail to the buyer, notice to those who may approve |
 | "paid" after the hold ended | hold tried again; if taken, order `lost`, `refundWhole` | mail |
 | *Approve* | order `approved`, `openSaleInChange` (part 52, takes the hold over), payment to an advance (`requestAdvanceInChange`, `receiveAdvanceInChange`) | mail; the sale goes on in part 52 |
 | *Decline* with a reason (also while the buyer is still paying); the deadline; a withdrawal before the answer | order `declined`, `expired` or `withdrawn`, hold released, `refundWhole` | mail |
 | Withdrawal after the approval | order `withdrawn`; `cancelSaleInChange` | a person pays back (`onlineOrders.payBack`), reminded after 7 and 12 days |
+| The company is restored to an earlier hour | orders are as now, sales and holds as then: the hold is taken again, a yes without its sale makes the sale again | cannot be: `cancelled`, a person is told (Q56.532); with an advance booked since, the restore itself is refused |
+| The company closes its account | every open order ends as at its deadline, everything goes back; these few jobs run although the company is closed (Q56.533) | staff cannot close it unasked while money of a yes is owed |
 
 **Locks**, everywhere in this order: payment, order, sale, customer, invoice, consignments, purchases, identifiers and units, bookings, channels, advance, entry (the order of parts 52 and 53 with ours around it).
 
@@ -282,11 +284,12 @@ A unit of another legal entity than the one in the profile is refused at publish
 
 | Seller's company | Buyer's company |
 | --- | --- |
-| customer: found by registration number, country **and** name, else made from the buyer's profile (the same number with another name: a new record and a notice, because nobody checked what the other company wrote about itself) | supplier: the same from the seller's profile |
-| `openSaleInChange` (origin `market_deal`), hold turned into the sale's; draft invoice by part 52's way, tax by the documents that exist | purchase case in the state `agreed` (12, A56-49-2); identifier and facts are completed from the paper `handover`; transport is a button once the unit is on its way (part 50) |
+| customer: the record of an earlier deal with this same member, or one a person has confirmed for it, else a new one made from the buyer's profile; what a member says about itself never finds a record, because all of it stands in a public register; one that looks like a customer we have: a notice, and a person says whether it is (Q56.1509) | supplier: the same from the seller's profile |
+| a check of the buyer that is open: the record is kept, the check asked for, the deal waits and settles after it (Q56.1512) | |
+| `openSaleInChange` (origin `market_deal`), hold turned into the sale's; draft invoice by part 52's way, tax by the documents that exist | purchase case in the state `agreed` (12, A56-49-2); the facts are those of the listing in the confirmation, the identifier is completed from the paper `handover` (identity numbers, class, place, nothing else); transport is a button once the unit is on its way (part 50) |
 | the confirmation, made as a PDF once and kept with the deal, on the sale | the same file, same hash, on the case |
 
-`handed_over` is said by the seller, `done` by the buyer or 14 days later. A side without the module it needs (part 49 or 52) reads "settle by hand", with *Settle now* once it has it; the other side goes on. *Cancel* needs both, or a partner who never said a word and is silent for 14 days more after being told (Q56.1514); the seller's sale was won at once, so part 52 asks a person to undo it, and a unit already on its way or taken in is given back by a person too. One side can say *there is a problem* (`disputed`, 4.9). Nothing is ever booked twice: each side's rows have the key `market_deal:<id>`.
+`handed_over` is said by the seller, `done` by the buyer or 14 days later. A side without the module it needs (part 49 or 52) reads "settle by hand", with *Settle now* once it has it; the other side goes on. *Cancel* needs both, or a partner who never said a word and is silent for 14 days more after being told (Q56.1514; days in which that partner's workspace is read-only or shut do not count, and it can still say that there is a problem, Q56.1524); the seller's sale was won at once, so part 52 asks a person to undo it, and a unit already on its way or taken in is given back by a person too. One side can say *there is a problem* (`disputed`, 4.9). Nothing is ever booked twice: each side's rows have the key `market_deal:<id>`.
 
 ### 4.9 Moderation (TSHO17), the public side (TSHO6), private sellers (TSHO16)
 
@@ -317,12 +320,12 @@ What changes: for the first time a company sees something of another one, on pur
 | 6 | TSHO7 | each job of the market run for A: rows of B, C, D | unchanged |
 | 7 | TSHO7 | a listing with instructions for a model, markup, a script in every text | shown as text; no act |
 | 8 | TSHO14 | a bid for another tenant's number, by the seller, after the end, below the step, twice with one key | refused; the last once |
-| 9 | TSHO15 | settling a deal of others; a changed paper; news delivered twice | refused; refused; once |
+| 9 | TSHO15 | settling a deal of others; a changed paper; news delivered twice; a profile copied from a customer of the other side | refused; refused; once; a new record, nothing on the customer |
 | 10 | TSHO6 | a public page shows a listing without `public`, of a company with `public_on` off, held or withdrawn, an auction, a hidden name, a price without tax marked `public`; an enquiry names another tenant | never; written to the listing's seller only |
 | 11 | TSHO16 | a company reads others' offers or the person's details before the pick, or after not being picked | never |
 | 12 | TSHO1 | a visitor asks for a unit by id, slug, filter, sort or chat that is not for sale, on hold, a customer's, hidden, or of another tenant; names a hidden field as a filter | nothing, no sign (count, facet, order, time) |
 | 13 | TSHO4 | an answer with another offer's version, an older version, another tenant's offer, a portal user of another customer | refused |
-| 14 | TSHO5 | an order for another tenant's unit; a price in the request; `refundWhole` for a payment of another purpose or state | refused |
+| 14 | TSHO5 | an order for another tenant's unit; a price in the request; `refundWhole` for a payment of another purpose or state; any other job of a closed company | refused; skipped |
 | 15 | TSHO9 | the frame on an address that is not named; a key of another tenant | refused by the header; 404 |
 | 16 | TSHO11, TSHO12 | names or numbers of free workers in the answer; a partner reads another partner's request | none; refused |
 
@@ -330,7 +333,19 @@ What changes: for the first time a company sees something of another one, on pur
 
 **Checks in `pnpm check`**: `market-door` (D26, D39) with its self-test; `showroom-door` (no reading of `rt_unit` or `showroom_units` for a visitor outside `packages/server/src/showroom/`).
 
-**What the independent reviewers must look at** (Fable, `autobuild/COORDINATION.md` section 13): *TSHO7* (isolation): every function of the database line by line; D28 to D31; the journal; that nothing keeps an answer. *TSHO14*: who wins; time; void bids. *TSHO6, TSHO16*: the two ways in from outside; what leaves. *TSHO17*: staff cannot turn on. *TSHO1*: `showroomPolicy`, facets and counts. *TSHO3*: `publicEstimate`; uploads. *TSHO9*: the exception in the headers. *TSHO4, TSHO11, TSHO12*: outsiders who write. Money: *TSHO5* (`refundWhole`, late payments), *TSHO15*. *TSHO10*: `erase_site_chat`. The others: Opus at high effort.
+**An account that does not pay** (read-only or shut) follows the one rule of all parts (`docs/design/part-52.md` section 9; TSAL0, Q52.022): our jobs write, send and end nothing and take it up when the account is open again. Settling a deal, alerts, campaigns, figures and publishing wait. The exceptions, each a line in the list of the check `locked-jobs`:
+
+| What goes on | Why |
+| --- | --- |
+| The deadline of an online order, paying back, a withdrawal and their mails (TSHO5, Q56.534) | It is the buyer's money, and the day stands in the terms he was given |
+| News of the market and its notices, a *Cancel* by the partner above all (TSHO7, TSHO15) | It writes down what others did; *There is a problem* can always be said, and the days of silence stand still (Q56.1524) |
+| Withdrawing the listings of a `shut` company (TSHO7, Q56.721) | Others would bind themselves to somebody who cannot answer; the company publishes again with one press |
+| Closing the other places of a unit that is taken (TSHO13) | The unit was taken before; offered twice, a stranger would be harmed |
+| A visitor confirms or cancels his own booking (TSHO11) | It is his act, not ours |
+
+**An account that closes** first takes its units off every place outside (TSHO13, Q56.1306), leaves the market (TSHO7, Q56.704) and gives back the money of open orders (TSHO5, Q56.533); only the jobs that do this still run.
+
+**What the independent reviewers must look at** (Fable, `autobuild/COORDINATION.md` section 13): *TSHO7* (isolation): every function of the database line by line; D28 to D31; the journal; that nothing keeps an answer. *TSHO14*: who wins; time; void bids. *TSHO6, TSHO16*: the two ways in from outside; what leaves. *TSHO17*: staff cannot turn on. *TSHO1*: `showroomPolicy`, facets and counts. *TSHO3*: `publicEstimate`; uploads. *TSHO9*: the exception in the headers. *TSHO4, TSHO11, TSHO12*: outsiders who write. Money: *TSHO5* (`refundWhole`, late payments, a restore, a closed company), *TSHO15*. *TSHO10*: `erase_site_chat`. The others: Opus at high effort.
 
 ## 6. Frozen contract clauses changed
 
@@ -369,7 +384,7 @@ Nothing until their company has the keys, but for one thing: identity numbers in
 | KSHO2 | 5,000 generated histories of a unit (state, hold, holder, price, choice, deletion) with the index late or dead: a unit shown that may not be; a hidden field anywhere in an answer | 0; 0 | TSHO1 |
 | KSHO3 | the unit and list pages: performance on a simulated phone; script; axe | at least 95; at most 15 kB; 0 | TSHO1, TSHO2 |
 | KSHO4 | 500 price histories: a "before" price other than the lowest of 30 days | 0 | TSHO2 |
-| KSHO5 | 2,000 orders with late, double and lost payments, kills, silence, two buyers: a unit promised twice; money kept without an order; money paid back twice | 0; 0; 0 | TSHO5 |
+| KSHO5 | 2,000 orders with late, double and lost payments, kills, silence, two buyers, a restore, a closed account: a unit promised twice; money kept without an order; money paid back twice | 0; 0; 0 | TSHO5 |
 | KSHO6 | from the hold for a sale to every channel closed (own site; market; the stand-in of an outside one), p95; one that fails is shown | 0 s; 5 s; 60 s; always | TSHO13 |
 | KSHO7 | from *off* (company, stop by staff) to the last answer that shows something of it | 0 after the answer; 10 s for the stop of all | TSHO7, TSHO17 |
 | KSHO8 | search with four filters over 1,000,000 listings; a listing; p95 | 300 ms; 100 ms | TSHO7 |
@@ -408,7 +423,7 @@ freeWorkTimes, bookWork;                                                   // pa
 
 ## 11. Corrections
 
-1. **18 tracks instead of 7, 231 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
+1. **18 tracks instead of 7, 232 steps instead of 100.** The first cut left out the screens, the evidence, the staff side as a thing of its own, and put work that touches different files into one track. TSHO1 to TSHO7 keep their subjects.
 
 | Track | What | Needs | Steps |
 | --- | --- | --- | ---: |
@@ -423,7 +438,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | TSHO4 | Offers accepted or declined by the signed-in customer | TSAL17, TUI23 | 6 |
 | TSHO11 | Services booked online with price, place and time | TWRK2, TWRK3, TWS8 | 14 |
 | TSHO12 | Partner companies ask for jobs | TWRK1, TUI23 | 9 |
-| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 21 |
+| TSHO5 | One unit ordered online, held until approved or paid back | TSHO1, TSHO13, TSAL10, TSAL13, TFIN10, TWS10 | 22 |
 | TSHO7 | Trade between companies: consent, published copies, offers, wanted lists | TSHO18, TSHO13, TIP3, TIP8, TBUY6, TWS18 | 22 |
 | TSHO14 | Auctions | TSHO7 | 14 |
 | TSHO15 | One settlement per deal | TSHO7, TSAL10, TBUY1 | 13 |
@@ -436,7 +451,7 @@ freeWorkTimes, bookWork;                                                   // pa
 4. 01.04 (live updates, two edits of one record) is in `main` (T06A, T03) and in no track here.
 5. The inventory's rows "moderation" and "settlement" are tracks of their own because nothing between companies may be switched on without the first (D41).
 
-**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/{features,portal}.ts`, `packages/server/src/jobs/index.ts`, `packages/db/src/{tenant-tables,platform-api}.ts`, `packages/site/src/parts/index.ts`, `packages/server/src/sites/register.ts`, `apps/site/server/routes/index.ts`, `packages/blocks/src/standard.ts`, `packages/i18n/locales/en.json` (namespaces `showroom`, `online_orders`, `market`; each track its own group), `docs/contracts/tenancy.md`, the K1 and K2 lists, `packages/server/src/market/door.ts` (TSHO7 makes it; TSHO6, 14 to 17 add functions at its end), `templates/modules/showroom/` (made by TSHO1, rank 80; TSHO2 and TSHO5 add files), `templates/modules/market/` (made by TSHO7; TSHO14, 15 and 16 add files), `templates/modules/work/` (part 54's; TSHO11 and TSHO12 add a type each).
+**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/{features,portal}.ts`, `packages/server/src/jobs/index.ts`, `packages/server-admin/src/restore/replay.ts` (TSHO7, TSHO5), `packages/jobs/src/registry.ts` (TSHO7 `tenants`, TSHO13 `whenClosed`), `packages/server/src/billing/closing.ts` (made by TSHO13; TSHO5 adds a line), `packages/db/src/{tenant-tables,platform-api}.ts`, `packages/site/src/parts/index.ts`, `packages/server/src/sites/register.ts`, `apps/site/server/routes/index.ts`, `packages/blocks/src/standard.ts`, `packages/i18n/locales/en.json` (namespaces `showroom`, `online_orders`, `market`; each track its own group), `docs/contracts/tenancy.md`, the K1 and K2 lists, `packages/server/src/market/door.ts` (TSHO7 makes it; TSHO6, 14 to 17 add functions at its end), `templates/modules/showroom/` (made by TSHO1, rank 80; TSHO2 and TSHO5 add files), `templates/modules/market/` (made by TSHO7; TSHO14, 15 and 16 add files), `templates/modules/work/` (part 54's; TSHO11 and TSHO12 add a type each).
 
 ## 12. What this part assumes of others
 
@@ -450,8 +465,8 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-5 | TSAL13 | `askCheckInChange`, event `customer.check.decided` (for jobs of the platform only) | agreed; the company may still tick "checked by hand" |
 | A56-52-6 | TSAL20 | enquiries from marketplaces and from the public marketplace get the channel `marketplace` in the inbox | agreed; until then an enquiry is a lead without that word |
 | A56-49-1 | TBUY1 | `openCaseInJob(c, input)`: `openCase` from a job, sources `website` and `partner` | agreed (part 49, 10; TBUY1S20, its Q49.39); TSHO3S07 compares the names and adds only what is missing |
-| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34) | agreed (part 49, D9 and 10; TBUY1S20, its Q49.40, reviewed as money there); TSHO15S02 compares the names, adds only what is missing and builds both gates |
-| A56-53-2 | TFIN5 | `marginAllowed(db, { unitId, day })` for a sale made from a deal whose price is taxed on the margin | agreed (part 53, 10.1; its Q53.98); while TFIN5 is not in `main` such a deal stops at "settle by hand" |
+| A56-49-2 | TBUY1 | `openAgreedCase`, `completeAgreedCase` (the identifier once, later; and the class once, when the seller's industry has one the buyer does not know), `endAgreedCase`, for the origin `market_deal` only; its approval gate treats this origin as covered (D34); the same origin with another price, currency or seller is refused as `origin_differs` | agreed (part 49, D9 and 10; TBUY1S20, its Q49.40, reviewed as money there); TSHO15S02 compares the names, adds only what is missing and builds both gates |
+| A56-53-2 | TFIN5 | `marginAllowed(db, { unitId, day, buyer })` for a sale made from a deal whose price is taxed on the margin; asked with the buyer, since its answer without one is that for a sale at home to a private buyer | agreed (part 53, 10.1; its Q53.98); while TFIN5 is not in `main` such a deal stops at "settle by hand" |
 | A56-49-3 | TBUY6 | setting a stop that already stands never changes `set_at` | agreed (part 49, 4.6; Q49.96); TSHO7 tests it |
 | A56-51-1 | TLST6 | registers each outside marketplace with `registerUnitChannel` | channels: website, market |
 | A56-51-2 | TLST5 | `registerShowroomContent` for its channel `website` | the unit's own text |
@@ -467,6 +482,7 @@ freeWorkTimes, bookWork;                                                   // pa
 | A56-52-12 | TSAL15 | `refusedAll(tx, channel, address)`, asked before the mail of an alert | offered by part 52 in the same message; TSHO2 asks it (Q56.219) |
 | A56-52-9 | TSAL17 | its message of a customer on a sale is a function that the portal may call | TSHO4 adds it |
 | A56-54-2 | part 54 | online booking is TSHO11, requests of partners TSHO12 | done on 25 December 2026 |
+| A44-56-1 | TSI1, TAB6 | `docs/REQUIREMENTS.md` section 24, last: the letters of TSHO2 (a price fell, something new), TSHO5 (an order's letters) and TSHO11 (a booking's letters) as tested text groups, judged by visits to the unit, answered orders and kept bookings; the alerts of TSHO2 as the automation `showroom.alerts`, whose parts are the wait of 15 minutes and the number of units in a letter. **Outside, with the reason**: deadlines, holds, paying back and closing of places (promised in frozen terms, or rules that must not vary), codes, terms, the right of withdrawal, the line to stop letters; the notices of the market (words of the catalog, D31) | the built-in texts; the later of the tracks connects it |
 | A56-59-1 | TUI23 | the customer portal's pages have a place for *Offers* and *Requests* | those two steps wait |
 | A00-52-2 | all tracks with a table that holds a type and a record id | once `TSAL6` is in `main`: `registerRecordMerger` or a line why not (check `merge-tables`); `TSAL6` writes the lines for what is in `main` that day, a later track its own | agreed |
 
@@ -535,7 +551,7 @@ A screen is built with its feature (rule 16 of `autobuild/RULES.md`); none is le
 
 **15. The market** (TSHO7; `LeadsDesktop`, `LeadsMobile`), page *Find units*: search, filters, cards of listings, one listing with pictures, facts and *Make an offer* (amount, tax words, "binding for 48 hours"). Every text of another company is marked as theirs. *Empty*: *Put it on your wanted list*. `e2e/market-search.spec.ts`, `market-offer.spec.ts`.
 
-**16. Publish** (TSHO7; `BlockForm`), a drawer from the panel `market_listing` (order 48) on `unit`: which facts and pictures, price or auction, show our name, public too; *Preview* is the listing exactly as others get it; *Publish*. A telephone number in a text is marked and stops the button. `e2e/market-publish.spec.ts`.
+**16. Publish** (TSHO7; `BlockForm`), a drawer from the panel `market_listing` (order 48) on `unit`: which facts and pictures, price or auction, show our name, public too; *Preview* is the listing exactly as others get it; beneath it "The buyer of a deal also gets the identity numbers and the place where it stands", without the values; *Publish*. A telephone number in a text is marked and stops the button. `e2e/market-publish.spec.ts`.
 
 **17. Our listings, offers and wanted lists** (TSHO7; `LeadsDesktop`, `BlockDetail`): listings with their offers, *Accept* and *Decline*; our offers with their state; wanted lists with matches; on a listing the enquiries from the public marketplace that wait (TSHO6). `e2e/market-ours.spec.ts`, `market-wanted.spec.ts`.
 

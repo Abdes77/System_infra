@@ -101,4 +101,4 @@ Two groups first: they are the mails of the platform that lead to revenue. The u
 
 ## Note from the design of part 52 (25 December 2026, A44-52-1)
 
-The letters of TSAL2, TSAL11 and TSAL17 are to be tested texts, judged by offers that are answered; this track judges by what a company pays the platform, which does not fit letters to its customers. The later of TSAL17 and this track connects it.
+The letters of TSAL2, TSAL11, TSAL12 and TSAL17 are to be tested texts, judged by offers that are answered (TSAL12: by viewings that take place); this track judges by what a company pays the platform, which does not fit letters to its customers. The later of TSAL17 and this track connects it.

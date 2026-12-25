@@ -162,4 +162,4 @@ Trials and returning by itself (TSI3), staff limits (TSI2), cases (TSI2), inbox 
 
 ## Note from the design of part 52 (25 December 2026, A44-52-1)
 
-The reminders of an offer (days, way, three letters) are made with `defineAutomation` and registered with `registerAutomation`, so that they have versions. The later of TSAL17 and this track connects it.
+The reminders of an offer (days, way, three letters) are made with `defineAutomation` and registered with `registerAutomation`, so that they have versions; so is the time limit of a new enquiry (TSAL18, `enquiries.limit`), as far as the company has set nothing. The later of TSAL17 and this track connects it (TSAL17, Q52.1728).

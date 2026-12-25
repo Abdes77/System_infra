@@ -2,7 +2,7 @@
 
 Part 56 (`docs/design/part-56.md`; read D3 to D6, D8, D10, D12, sections 3, 4.1, 5 and 13). Needs: TSHO1 (`@erp/showroom` with `priceBefore`, `askedPrices`, `showroomPolicy`, `showroomList`, `showroomUnit`, `showroomByIds`, `showroomAddress`, `registerItemSource`; its parts and its page *Showroom*; with it TWS1, TWS8 and the door of TWS18). S01 needs only `main` (`--early`). Migrations 5604 to 5606. Feature keys `showroom.campaigns` (limit 20) and `showroom.favourites`. Branch `claude/final-build-tsho2`.
 
-Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`; one full `pnpm verify` in S13. Texts come from the catalog in every language file, neutral words only. Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing. Nothing for a visitor reads `rt_unit` or `showroom_units` outside `packages/server/src/showroom/` (check `showroom-door` of TSHO1).
+Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`; one full `pnpm verify` in S13. Texts come from the catalog in every language file, neutral words only. Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing. Nothing for a visitor reads `rt_unit` or `showroom_units` outside `packages/server/src/showroom/` (check `showroom-door` of TSHO1). **An account that does not pay** (`restricted`, `shut`): a job writes, sends and ends nothing and takes it up when the account is open again (`whenLocked: 'waits'`, part 52, TSAL0, Q52.022; whichever track comes first makes it); only what has already happened outside is written down; the exceptions stand in design section 5.
 
 ## Where the track starts
 
@@ -85,6 +85,8 @@ At most 60 seconds: favourites 14, campaign 10, alert 12, campaigns in the app 1
 ## Out of scope
 
 Prices changed by a campaign; discount codes; newsletters; alerts by text message or push; favourites across devices; counting (TSHO10).
+
+Tested texts and versions (A44-56-1): the letters of an alert, and the alerts as the automation `showroom.alerts` (the 15 minutes of Q56.217 and the 10 units of Q56.218 are its parts); proving an address, stopping and the price before stay outside. The later of this track, TSI1 and TAB6 connects it.
 
 ## Decisions taken by default
 

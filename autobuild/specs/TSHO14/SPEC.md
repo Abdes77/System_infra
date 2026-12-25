@@ -2,7 +2,7 @@
 
 Part 56 (`docs/design/part-56.md`; read D24 to D31, D35, D36, section 3 (rows 5621 to 5630), 4.6, 4.7, 4.9, 5 and 13.4 screen 18). A company sells one unit to the company that bids most between a start and an end. Needs: TSHO7 (membership, listings, offers, deals, news, the door, the journal; brings TSHO18 with the pure rules, TSHO13 with the channels, TSAL1 with holds, TBUY6 with the stop for all). Migrations 5630 to 5635. Feature key `market.auctions`. Branch `claude/final-build-tsho14`.
 
-Rules that bind every step: `CLAUDE.md`; sections 10, 13 and 14 of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and reports `Verify: exit 0`; one full `pnpm verify` at the acceptance. Texts from the catalog in every language file, neutral words only. Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track.
+Rules that bind every step: `CLAUDE.md`; sections 10, 13 and 14 of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and reports `Verify: exit 0`; one full `pnpm verify` at the acceptance. Texts from the catalog in every language file, neutral words only. Nothing may stop a hosted app from starting when a variable is missing. Screens are part of the track. **An account that does not pay** (`restricted`, `shut`): a job writes, sends and ends nothing and takes it up when the account is open again (`whenLocked: 'waits'`, part 52, TSAL0, Q52.022; whichever track comes first makes it); only what has already happened outside is written down; the exceptions stand in design section 5.
 
 ## Where the track starts
 

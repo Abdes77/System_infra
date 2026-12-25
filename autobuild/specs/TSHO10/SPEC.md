@@ -2,7 +2,7 @@
 
 Part 56 (`docs/design/part-56.md`; read D2, D9, sections 3, 4.3, 5 and 13).  Needs: TSHO1 (`showroomList`, `showroomUnit`, the parts, the pages *Showroom* and `/settings/showroom`), TWS13 (`sites.figures`, the page of a site's figures), TWS17 (part `chat`, 4575 `tenant.site_chats`, `POST /_s/chat`). Migrations 5663 to 5665. Feature keys `showroom.chat`, `showroom.figures`. Branch `claude/final-build-tsho10`.
 
-Rules that bind every step: `CLAUDE.md`; sections 10, 13 and 14 of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`; one full `pnpm verify` in S13. Texts come from the catalog in every language file, neutral words only. Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing.
+Rules that bind every step: `CLAUDE.md`; sections 10, 13 and 14 of `autobuild/COORDINATION.md`. A step runs its own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; its report has the line `Verify: exit 0`; one full `pnpm verify` in S13. Texts come from the catalog in every language file, neutral words only. Screens are part of the track. Nothing may stop a hosted app from starting when a variable is missing. **An account that does not pay** (`restricted`, `shut`): a job writes, sends and ends nothing and takes it up when the account is open again (`whenLocked: 'waits'`, part 52, TSAL0, Q52.022; whichever track comes first makes it); only what has already happened outside is written down; the exceptions stand in design section 5.
 
 ## Where the track starts
 
