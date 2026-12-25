@@ -11,7 +11,7 @@ Every finding of TWS18S14 is answered: a MUST repaired, a SHOULD repaired or dec
 ## Owns
 
 - packages/server/src/sites/door/**, packages/server/test/sites/door/**, packages/server/test/isolation/sites-door.test.ts, `ticket.ts` with its tests where it lies, tools/kpi/sites/kws9*, tools/kpi/test/kws9.test.ts, packages/db/test/door-marks.test.ts, docs/DECISIONS.md (end)
-- a change to the table or a function: a new file packages/db/migrations/platform/4579_door_<what>.sql (`create or replace`, the grants again by name), never an edit of 4578, with packages/db/src/{contract,platform-api}.ts as needed
+- a change to the table or a function: in packages/db/migrations/platform/4579_door_count_all.sql, which is on this branch only and in no hosted database (`create or replace`, the grants again by name; no third number exists for this track, so no new file; a local database that already applied it is made again the way the repository does it), never an edit of 4578, which other branches hold, with packages/db/src/{contract,platform-api}.ts as needed
 
 ## Do not change
 
