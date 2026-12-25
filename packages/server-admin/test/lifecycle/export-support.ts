@@ -44,6 +44,10 @@ export interface Manifest {
   snapshot: string;
   counts: Record<string, number>;
   entries: Record<string, number>;
+  /** What the database has and the archive has not; `column` null for a whole table. */
+  leftOut: { table: string; column: string | null }[];
+  /** The columns whose values are not all as stored. */
+  replaced: { table: string; column: string }[];
 }
 
 /** A file of the export read back: its entries by name (and in order) and its manifest. */

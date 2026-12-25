@@ -1217,6 +1217,11 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+5. Name its columns for the export of a workspace, which goes to the customer: one line in
+   `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`), and one in
+   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff. The same
+   for a new column of a table that exists. Until then it is in no export, and
+   `packages/server/test/export/export-secrets.test.ts` is red.
 
 ## Add a table that names a tenant outside schema tenant
 

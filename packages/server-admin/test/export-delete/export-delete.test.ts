@@ -23,6 +23,7 @@ import {
   PLATFORM_COLUMNS_LEFT_OUT,
   PLATFORM_TABLES,
 } from '../../src/lifecycle/export.ts';
+import { TENANT_COLUMNS } from '../../src/lifecycle/export-columns.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -551,6 +552,15 @@ describe('tenant export and deletion', () => {
     for (const { table, columns } of PLATFORM_TABLES) {
       for (const row of lines(entries.get(`platform/${table}.jsonl`))) {
         expect(Object.keys(row).sort(), table).toEqual([...columns].sort());
+      }
+    }
+    // The same for every table of the tenant: each has a row here (`export-columns.ts`).
+    for (const [table, columns] of Object.entries(TENANT_COLUMNS)) {
+      if (table === UNUSED.legacy) continue;
+      const rows = tableLines(entries, table);
+      expect(rows.length, table).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(Object.keys(row).sort(), table).toEqual(columns.split(' ').sort());
       }
     }
     for (const [name, data] of entries) {

@@ -13,9 +13,11 @@
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
-//             which are derived from the records) and the record table the tenant's layout does
-//             not use; keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
-//             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
+//             which are derived from the records), the record table the tenant's layout does
+//             not use and every table and column nobody named (`export-columns.ts`: secrets and
+//             the hashes of tokens are out, the ids of staff are the word `staff`); keyset pages
+//             of EXPORT_PAGE_ROWS rows on the primary key, each page its own read transaction,
+//             into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
 //             complete inside one slice; an empty table has no entry (its count is 0). Each
 //             page becomes bytes as it is read and its rows are let go (`LineBuffer`), and the
@@ -27,8 +29,11 @@
 //             has no entry; without an object store the rows are in and the bytes are not).
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
-//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
-//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
+//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
+//             leftOut, replaced }` (`counts`: rows per table; `entries`: tar entries per table and
+//             of each file kind; `leftOut`: the columns the database has and the archive has not,
+//             `column` null for a whole table; `replaced`: the columns whose values are not all as
+//             stored).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -41,6 +46,7 @@ import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
+import { columnSql, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
@@ -197,17 +203,64 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
+/** The tables no archive of the tenant holds, whatever `export-columns.ts` names. */
+const tablesLeftOut = (tx: TenantReadTx): string[] => [
+  ...DERIVED_TABLES,
+  ...TRANSIENT_TABLES,
+  unusedRecordTable(tx.storage),
+];
+
 /** The tenant's own tables the archive holds, from the catalog, in name order. */
 export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
-  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
   const tables = await tx.query<{ name: string }>(
     `select c.relname::text as name
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname <> all ($1::text[])
       order by c.relname`,
-    [left],
+    [tablesLeftOut(tx)],
   );
-  return tables.map((t) => t.name);
+  return tables.map((t) => t.name).filter(isNamedTable);
+}
+
+/** A column named by the manifest, or a whole table (`column` null). */
+export interface ManifestColumn {
+  table: string;
+  column: string | null;
+}
+
+/**
+ * What the archive does not hold as the database does, for the manifest: every table and column of
+ * the catalog that was left out, decided or not, and every column whose values are replaced.
+ */
+export async function exportOmissions(
+  tx: TenantReadTx,
+): Promise<{ leftOut: ManifestColumn[]; replaced: ManifestColumn[] }> {
+  const rows = await tx.query<{ name: string; columns: string[] }>(
+    `select c.relname::text as name, array_agg(a.attname::text order by a.attnum) as columns
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+      group by c.relname order by c.relname`,
+  );
+  const without = new Set(tablesLeftOut(tx));
+  const leftOut: ManifestColumn[] = [];
+  const replaced: ManifestColumn[] = [];
+  for (const { name, columns } of rows) {
+    const table = `tenant.${name}`;
+    if (without.has(name) || !isNamedTable(name)) {
+      leftOut.push({ table, column: null });
+      continue;
+    }
+    for (const column of columns) {
+      if (!isNamedColumn(name, column)) leftOut.push({ table, column });
+      else if (columnSql(name, column) !== `t.${quote(column)}`) replaced.push({ table, column });
+    }
+  }
+  for (const { table, column } of PLATFORM_COLUMNS_LEFT_OUT) {
+    leftOut.push({ table: `platform.${table}`, column });
+  }
+  return { leftOut, replaced };
 }
 
 /** A table's primary key columns (in key order) and the columns of its lines. */
@@ -216,7 +269,7 @@ export interface TableShape {
   columns: string[];
 }
 
-/** The shape of table `tenant.<name>`; the bytes of a file are entries, not a column of its lines. */
+/** The shape of table `tenant.<name>`: of its columns those that `export-columns.ts` names. */
 export async function tableShape(tx: TenantReadTx, name: string): Promise<TableShape> {
   const key = await tx.query<{ column: string }>(
     `select a.attname::text as "column"
@@ -232,11 +285,13 @@ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableS
        from pg_attribute a
       where a.attrelid = (quote_ident('tenant') || '.' || quote_ident($1))::regclass
         and a.attnum > 0 and not a.attisdropped
-        and not ($1 = 'files' and a.attname = 'bytes')
       order by a.attnum`,
     [name],
   );
-  return { key: key.map((k) => k.column), columns: columns.map((c) => c.column) };
+  return {
+    key: key.map((k) => k.column),
+    columns: columns.map((c) => c.column).filter((column) => isNamedColumn(name, column)),
+  };
 }
 
 // ---------- the source (the branch: `branch.ts`, T11FS08) ----------
@@ -296,6 +351,11 @@ const PHASES: readonly ExportPhase[] = [
 /** The export's cursor (`platform.tenant_operations.cursor`). */
 interface ExportCursor {
   phase: ExportPhase;
+  /**
+   * Set by the source phase: what is written so far holds named columns only (`export-columns.ts`).
+   * An export a release of before that rule began has none, and starts over.
+   */
+  named: boolean;
   /** The ops store key of the file; set by the source phase. */
   key: string | null;
   subdomain: string | null;
@@ -326,6 +386,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
   const c = raw as Partial<ExportCursor>;
   return {
     phase: PHASES.includes(c.phase as ExportPhase) ? (c.phase as ExportPhase) : 'source',
+    named: c.named === true,
     key: typeof c.key === 'string' ? c.key : null,
     subdomain: typeof c.subdomain === 'string' ? c.subdomain : null,
     exportedAt: typeof c.exportedAt === 'string' ? c.exportedAt : null,
@@ -420,13 +481,15 @@ function addPage(
   limit: number,
   entry: LineBuffer,
 ): Promise<{ rows: number; after: string[] | null }> {
-  const keyList = shape.key.map(quote).join(', ');
+  // The key by `t`, never by a bare name: `order by "x"` means the selected `x`, which may be replaced.
+  const keyList = shape.key.map((k) => `t.${quote(k)}`).join(', ');
+  const values = shape.columns.map((c) => `${columnSql(name, c)} as ${quote(c)}`).join(', ');
   const where = after
     ? `where (${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`
     : '';
-  const text = `select ${shape.columns.map(quote).join(', ')},
-              array[${shape.key.map((k) => `${quote(k)}::text`).join(', ')}] as ${KEY}
-         from tenant.${quote(name)} ${where}
+  const text = `select ${values},
+              array[${shape.key.map((k) => `t.${quote(k)}::text`).join(', ')}] as ${KEY}
+         from tenant.${quote(name)} t ${where}
         order by ${keyList} limit $${(after?.length ?? 0) + 1}`;
   return db.read(async (tx) => {
     const page = await tx.query(text, [...(after ?? []), limit]);
@@ -465,7 +528,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
-    const c = cursorOf(operation.cursor);
+    let c = cursorOf(operation.cursor);
+    if (c.phase !== 'source' && !c.named) {
+      // Begun by a release that wrote every column: its file, finished or not, is not gone on with.
+      await store.remove(exportKeyOf(operation));
+      c = cursorOf({ source: c.source });
+    }
     const room = () => ctx.left() >= EXPORT_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
     let writer: OpsWriter | null = null;
@@ -499,6 +567,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;
+          c.named = true;
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
@@ -515,6 +584,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           if (name === undefined) {
             c.phase = 'files';
             c.files = { part: 'files', after: null };
+            await save();
+            break;
+          }
+          if (!isNamedTable(name)) {
+            // Listed by a newer release that named it: this one may not write it.
+            c.table += 1;
+            c.after = null;
+            c.entry = 1;
             await save();
             break;
           }
@@ -666,6 +743,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             snapshot: c.snapshot,
             counts: sortedKeys(c.counts),
             entries: sortedKeys(c.entries),
+            ...(await db().read((tx) => exportOmissions(tx))),
           };
           await append(
             tarEntry(

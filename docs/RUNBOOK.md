@@ -53,7 +53,8 @@ your copy.
 Since T11FS07 the export runs in the background: the button waits until the file is ready (a
 large tenant takes some minutes, at most ten) and then downloads it. The archive has format 2: the
 lines of a table are split into `tenant/<table>/00001.jsonl`, `00002.jsonl`, … of at most 10,000
-rows each, and `manifest.json` also counts the entries of each table. The file stays in the ops
+rows each, and `manifest.json` also counts the entries of each table and names what was left out
+(secrets, token hashes, notes and ids of staff). The file stays in the ops
 store for 7 days and is then removed; export again after that.
 
 ## Delete one tenant
@@ -3166,7 +3167,7 @@ Nobody else finishes it: with the automatic deletion off for the tenant nothing 
 
 ## Export a tenant (track T11F)
 
-`tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
+`tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). It holds the customer's rows, but no secret, no hash of a token or code and no id of a staff member (the word `staff` stands there): `leftOut` in `manifest.json` names every table and column the database has and the file has not, `replaced` the columns with values that were changed. A connection, an API key or a webhook read from an export therefore has to get its secret again. One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
 
 ## Archive runs of old audit months
 
