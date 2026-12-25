@@ -5,7 +5,7 @@
 // and nothing of it is kept, neither a row nor a copy in memory. A picture is its cut copy, made
 // anew at each call; everything else is numbered lines inside a `<file>` block that no text and
 // no name of a file can close or open. Nothing here logs: a name or a line is the user's.
-import { fileForDownload, NotFoundError } from '@erp/records';
+import { type DownloadRefusal, fileForDownload, NotFoundError } from '@erp/records';
 import { MAX_FILE_NAME, UNSAFE_CHARS } from '../../files/detect.ts';
 import { neutral } from '../../knowledge/model.ts';
 import type { TenantContext } from '../../middleware/context.ts';
@@ -43,7 +43,7 @@ export type FileForModel =
        */
       lines(from: number, count: number): { text: string; next: number | null };
     }
-  | { kind: 'other'; code: FileCode | 'file_not_ready' | 'file_blocked' };
+  | { kind: 'other'; code: FileCode | DownloadRefusal };
 
 /** The most characters one call of `lines` gives, marks included. */
 export const MAX_SLICE_CHARS = 8000;
