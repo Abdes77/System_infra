@@ -29,7 +29,7 @@ import {
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
-import { featureIssue, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
+import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
@@ -220,7 +220,8 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index. Last the audience of each role it writes, compared with the
+  // `feature_off` at its index; the last body known under an id is read under the same lock
+  // (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
   // published configuration read before the write (publishing judges it again, so a publish in
   // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
@@ -233,10 +234,10 @@ export const builder = {
         t.db,
         t.actor,
         { expectedRev: input.expectedRev, ops, limits },
-        (target) => {
+        async (target) => {
           const index = forbiddenOp(target, ops, t.grants);
           if (index !== null) throw new DraftOpForbiddenError(index);
-          const off = featureIssue(target, ops, t.features);
+          const off = await featureIssueWithHistory(target, ops, t.features);
           if (off !== null) {
             throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
           }
