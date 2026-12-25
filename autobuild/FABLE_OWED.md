@@ -631,3 +631,4 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 | TADS | TADSS19b | second look at the stop, seal, breaker and exposure command (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS19b'` |
 | TADS | TADSS22a | second look at `figures_read_at`, the archive of spending (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS22a'` |
 | TADS | TADSS00 | second look at the free half as a whole (tenant isolation, lock order) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS00'` |
+| TADS | TADSS02d | second look at the guard's own rule for what lowers (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS02d'` |
