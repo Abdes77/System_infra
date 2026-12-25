@@ -5,9 +5,7 @@ import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { hashtagsIn } from '../../posts/src/finders.ts';
 import { fromLittle, toLittle } from '../src/little.ts';
-
-/** From the grammar of the page: `Text` is an escaped reserved sign or any sign that is none. */
-const RESERVED = [...'|{}@[]()<>#\\*_~'];
+import { PIECES, RESERVED, texts } from './rest/hostile.ts';
 
 interface Read {
   /** Each template: its sign and its word as they are written. */
@@ -165,37 +163,6 @@ describe('text that looks like the format', () => {
     }
   });
 });
-
-const PIECES = [
-  ...RESERVED,
-  '＃',
-  '.',
-  '/',
-  '?',
-  ':',
-  '&',
-  ' ',
-  '\n',
-  '\u00a0',
-  'a',
-  'é',
-  '\u0301',
-  'ع',
-  '7',
-  '\u{1F680}',
-  '𝐀',
-  '\ud800',
-  'http://',
-  'HtTpS://',
-  'example.com',
-  'hashtag',
-  '{hashtag|\\#|',
-  '@[',
-  '](urn:li:person:1)',
-  '{{secret:',
-];
-const texts = (pieces: readonly string[], most: number) =>
-  fc.array(fc.constantFrom(...pieces), { maxLength: most }).map((all) => all.join(''));
 
 describe('hostile texts', () => {
   it('2,000 of them come back, and no reserved sign stands alone', async () => {

@@ -512,6 +512,26 @@ describe('the link of a post', () => {
       'abc',
       'https://a.example/?c=abc,https://b.example/',
     ],
+    // One address in another, in the clear: the outer one was sent.
+    [
+      '(https://a.example/x?to=https://b.example/y&c=abc)',
+      'abc',
+      'https://a.example/x?to=https://b.example/y&c=abc',
+    ],
+    [
+      'https://a.example/(x)/день?to=https://b.example&c=abc.',
+      'abc',
+      'https://a.example/(x)/день?to=https://b.example&c=abc',
+    ],
+    [
+      'https://a.example/2027/https://b.example,https://d.example/?c=abc',
+      'abc',
+      'https://a.example/2027/https://b.example,https://d.example/?c=abc',
+    ],
+    // Two that stand side by side.
+    ['[https://a.example/x](https://b.example/?c=abc)', 'abc', 'https://b.example/?c=abc'],
+    ['https://a.example/x"https://b.example/?c=abc', 'abc', 'https://b.example/?c=abc'],
+    ['https:///x?to=https://b.example/?c=abc', 'abc', 'https://b.example/?c=abc'],
     ['HTTPS://A.example/x!', null, 'HTTPS://A.example/x'],
     ['https://b.example/ HTTPS://A.example/x?c=abc!', 'abc', 'HTTPS://A.example/x?c=abc'],
     ['https://a.example/é/ü?', null, 'https://a.example/é/ü'],
@@ -537,6 +557,8 @@ describe('the link of a post', () => {
   it('is found in a long text without walking it again and again', () => {
     const commentary = `${'https://'.repeat(20_000)} ${'abc '.repeat(20_000)}https://a.example/?c=abc`;
     expect(linkOf({ commentary }, 'abc')).toBe('https://a.example/?c=abc');
+    const nested = `${'https://a.example/'.repeat(10_000)}?c=abc`;
+    expect(linkOf({ commentary: nested }, 'abc')).toBe(nested);
   });
 });
 

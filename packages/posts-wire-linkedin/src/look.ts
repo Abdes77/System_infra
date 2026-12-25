@@ -132,6 +132,36 @@ function addressAt(text: string, from: number, known: number): string {
   return text.slice(from, to);
 }
 
+/** Behind a scheme: a host and the sign that begins a path or a query. */
+const BEHIND_HOST = /^[^/?#]+[/?#]/;
+/** The end of a query's member that has its value still to come. */
+const VALUE_NEXT = /\?.*=$/;
+function hasOnlySigns(text: string): boolean {
+  SIGNS.lastIndex = 0;
+  return SIGNS.exec(text)?.[0].length === text.length;
+}
+
+/**
+ * Where the address begins that reaches the end of `run`: at its last scheme, or at an earlier one whose
+ * path or query holds that one in the clear (`https://a.example/?to=https://b.example/&c=…`). It does so where
+ * nothing but signs of an address lies between them, as the finder of the posts package has it, or where the
+ * inner one is the value of a query, whatever the outer one is written with.
+ */
+function beginOf(run: string): number | undefined {
+  const schemes = [...run.matchAll(SCHEME)];
+  let from = schemes.at(-1)?.index;
+  let isPlain = true;
+  let to = from;
+  for (const scheme of schemes.slice(0, -1).reverse()) {
+    const between = run.slice(scheme.index + scheme[0].length, to);
+    isPlain &&= hasOnlySigns(between);
+    const isValue = from === to && VALUE_NEXT.test(between);
+    if (BEHIND_HOST.test(between) && (isPlain || isValue)) from = scheme.index;
+    to = scheme.index;
+  }
+  return from;
+}
+
 /**
  * The address that holds the code. In front of the code every sign counts, for a customer's link may have
  * brackets or letters of any script in its path and goes out as it is written.
@@ -140,9 +170,7 @@ function addressWith(code: string, text: string): string | null {
   for (const [run] of text.matchAll(RUN)) {
     const place = run.lastIndexOf(code);
     if (place < 0) continue;
-    const from = [...run.matchAll(SCHEME)]
-      .filter((scheme) => scheme.index + scheme[0].length <= place)
-      .at(-1)?.index;
+    const from = beginOf(run.slice(0, place));
     if (from !== undefined) return addressAt(run, from, place + code.length);
   }
   return null;

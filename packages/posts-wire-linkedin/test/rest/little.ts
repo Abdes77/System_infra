@@ -1,6 +1,7 @@
 // LinkedIn's `little` format, read and written by its page alone (docs/research/posting-linkedin.md,
 // "post.text"): every reserved sign stands behind a backslash; a hashtag is `#word` or the template
-// `{hashtag|\#|word}`, whose first sign the grammar also writes without the backslash and as the wide one.
+// `{hashtag|\#|word}`, whose first sign the grammar also writes without the backslash and as the wide one, which
+// is no reserved sign and never has a backslash.
 // Written apart from `src/little.ts` on purpose: a mistake of the wire must not find its twin here.
 
 /** A piece of words, or a hashtag with its sign and without the template. */
@@ -35,7 +36,7 @@ function wordsFrom(text: string, from: number): { words: string; to: number } | 
 function templateFrom(text: string, from: number): { piece: Piece; to: number } | null {
   if (!text.startsWith(OPEN, from)) return null;
   let at = from + OPEN.length;
-  if (text.charAt(at) === '\\') at += 1;
+  if (text.startsWith('\\#', at)) at += 1;
   const sign = text.charAt(at);
   if (!SIGNS.includes(sign) || text.charAt(at + 1) !== '|') return null;
   const read = wordsFrom(text, at + 2);
@@ -80,6 +81,6 @@ const escaped = (text: string): string =>
 export const writeLittle = (pieces: readonly Piece[]): string =>
   pieces
     .map((one) =>
-      'words' in one ? escaped(one.words) : `${OPEN}\\${one.sign}|${escaped(one.tag)}}`,
+      'words' in one ? escaped(one.words) : `${OPEN}${escaped(one.sign)}|${escaped(one.tag)}}`,
     )
     .join('');

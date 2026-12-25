@@ -567,6 +567,11 @@ describe('the little format, by its page', () => {
     expect(again).toEqual(read);
   });
 
+  it('gives a hashtag back in the two ways of the grammar: only `#` is a reserved sign', () => {
+    const read = readLittle('#a {hashtag|＃|b}') ?? [];
+    expect(writeLittle(read)).toBe('{hashtag|\\#|a} {hashtag|＃|b}');
+  });
+
   it.each([
     'a (b)',
     'a_b',
@@ -576,6 +581,7 @@ describe('the little format, by its page', () => {
     '{hashtag|\\#|}',
     '{hashtag|\\#|a',
     '{hashtag|a|b}',
+    '{hashtag|\\＃|a}',
     '{other|#|a}',
     '@[Name](urn:li:organization:1000001)',
   ])('%s has no reading', (text) => {
