@@ -1,9 +1,9 @@
-# Hand-over of track TPO11, 25 December 2026, 02:59 UTC
+# Hand-over of track TPO11, 25 December 2026, 03:52 UTC
 
 Kept current because the account may stop at its weekly limit (orders 492, 627). Session: session_016RdqYiekRyqCdXyACGjXB7, check-in trig_012a5FLAVjoJsxBMN12ko5vA (minute 44).
 
 **Closed (built and reviewed):** TPO11S01a, TPO11S01b (LinkedIn's facts).
-**Open:** TPO11S02a (the two packages). Built at c54740b97 with a full `pnpm verify` exit 0 (4,204 s). Its review has changed tests and runs its own full verify since 02:08 (log `.tmp/tpo11-verify-review.log`); its changes so far are `autobuild/handoff/TPO11/open-review.patch`. They are not proven until that run ended with exit 0.
+**Open:** TPO11S02a (the two packages). Built at c54740b97 with a full `pnpm verify` exit 0 (4,204 s). Its review has changed two test files (`autobuild/handoff/TPO11/open-review.patch`); they are not proven yet. The reviewer's first full verify (02:08 to 03:29, `.tmp/tpo11-verify-review-first.log`) ended with exit 1: 100,615 passed, 5 failed, all outside this track: a 5 s limit in `server-admin/test/export-delete/export-delete.test.ts`, `server-admin/test/lifecycle/export-pieces.test.ts` and `server/test/adapters/tax-provider-stripe-decimals.test.ts`; in the last file a second case fell because the timed-out one went on writing into the folder both share; `server/test/inbox/ai/kpi.test.ts` KINB9 at 8,184 ms against 8,000. This session had run lint, check and tests in a copy beside it from 02:42 to 02:57, which it should not have; how much of the red comes from that is not known. The one repeat runs since 03:36 (`.tmp/tpo11-verify-review.log`), with nothing beside it. Exit 0: go on with 1. Red again: the step stays open and it goes to the chain session.
 
 **Next, in this order**
 1. When the reviewer has written `autobuild/reports/TPO11S02a.review.md`: `node autobuild/ab.mjs pause "boundary"`, then `node autobuild/ab.mjs gate --wait 540`. Without a reviewer (new container): `node autobuild/ab.mjs next` and start the review again; the patch may be given to it.
