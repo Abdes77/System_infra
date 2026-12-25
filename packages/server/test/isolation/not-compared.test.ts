@@ -74,7 +74,9 @@ describe('the tables a fingerprint leaves out', () => {
 
   it('erp_client is a member of no role whose privileges it could take', async () => {
     const roles = await onPlatform((c) =>
-      c.query(`select roleid::regrole::text from pg_auth_members where member = 'erp_client'::regrole`),
+      c.query(
+        `select roleid::regrole::text from pg_auth_members where member = 'erp_client'::regrole`,
+      ),
     );
     expect(roles).toEqual([]);
   });
