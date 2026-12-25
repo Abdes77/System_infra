@@ -294,7 +294,6 @@ async function seedRemovable(): Promise<void> {
 async function changeAndRemove(): Promise<void> {
   await onTenant(g.tenantId, async (q) => {
     for (const table of Object.keys(REMOVALS)) {
-      if (table === 'tax_registrations') continue;
       await q(`update tenant.${table} set version = version + 2 where tenant_id = $1::uuid`, [
         g.tenantId,
       ]);
@@ -306,25 +305,6 @@ async function changeAndRemove(): Promise<void> {
   await removeSchedule({ db, actor } as Parameters<typeof removeSchedule>[0], scheduleId);
   await resetOverride(db, actor, { section: 'objections' });
   await removeSource(db, actor, { id: sourceId, expectedVersion: 3 });
-  // Its entries name no version, so each change must have one of its own, as the product's have.
-  for (let n = 0; n < 2; n++) {
-    await commitChange(db, {
-      actor,
-      action: 'finance.tax.registration.update',
-      object: { kind: 'tax_registration', id: registrationId },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx) => {
-        await tx.query(
-          `update tenant.tax_registrations set version = version + 1
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [g.tenantId, registrationId],
-        );
-      },
-      audit: () => ({}),
-      events: () => [{ topic: 'test.registration', payload: {} }],
-    });
-  }
   await removeRegistration(
     { db, actor, tenant: { id: g.tenantId, name: 'G' }, limits: {} },
     { id: registrationId },

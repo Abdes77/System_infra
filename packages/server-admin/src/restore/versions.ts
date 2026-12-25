@@ -27,8 +27,7 @@ export const LOCK_WRITERS = `select pg_advisory_xact_lock(hashtextextended('erp.
 
 /**
  * The tables of `versionedTables` whose rows the product deletes for good, and the audit action of
- * the change that does it. Its entry carries the row's last version as `detail.version`; where it
- * does not (`tax_registrations`), the row's entries are counted (`liveVersions`).
+ * the change that does it. Its entry carries the row's last version as `detail.version`.
  */
 export const REMOVALS: Readonly<Record<string, string>> = {
   import_schedules: 'import_schedule.remove',
