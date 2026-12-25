@@ -390,3 +390,9 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   497 passed; typecheck, lint, check 0; shell 323.71 kB of 350 (+2.8); page chunk 12.34 kB; 24 planted faults red. Trial
   merge with TUI01 clean in our files. Not yet against the real server. Now: (c) browser suite and CI job, (d) documents.
   Then: sign-in review (fable, high, planted faults), full verify, K1, pull request at its turn.
+- 05:25 UTC, chain session: `8078fe818` goes into bundle 2. **New task, after part 2, a commit of its own (not S4): secrets
+  in the account's export.** (1) Reproduce by a test: seal a known secret, make an api key, a portal and a scim token,
+  export, look for them in the file. (2) First find out whether anything reads the export back (restore from the customer's
+  archive); if so the manifest names what was left out and the reader must not fail. (3) Left out: sealed `secret_box`
+  values and token hashes; staff ids become the word `staff`. (4) Tenant columns by name like the platform ones, a new
+  column out until named. Independent review, as it concerns isolation. TADM's `tableShape` list (`ads_deposits.note`): fit to it.
