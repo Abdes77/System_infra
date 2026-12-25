@@ -91,3 +91,7 @@ The isolation suite ran as part of K1. None of the known red tests of main that 
 - Nothing against the real Stripe (`docs/HUMAN_TODO.md`, 12.TWS9-1).
 - K3 to K7 were not measured again on the merged tree; main's readings stand.
 - The lowered limits were timed here only, and one container of main was up to twice as slow; GitHub does not run the acceptance suites.
+
+## Changed after this report (the track session, 25 December 2026)
+
+`kpi:payments` left the acceptance list (order 764) and all limits are main's again: `tools/accept/suites.json` equals f4948a84c. The section "Acceptance time", the table row about that file and the reading through `accept:run` above describe the state before. The reading of KWS20 stands; it is taken by `node tools/kpi/payments.mjs --only KWS20 --gate`.

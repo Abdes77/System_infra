@@ -179,7 +179,6 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
-| kpi:payments | `node tools/kpi/payments.mjs --only KWS20 --gate` | pass | 199.9 | KWS20, money (track TWS9): reading of 25 December 2026, after the closing merge |
 | signin:takeover | `pnpm test packages/server/test/auth/signin-takeover.test.ts packages/server-admin/test/auth/passkey.test.ts` | pass | 25.9 | a sign-in cannot take over another account; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
 | signin:routes | `pnpm test packages/server/test/auth/signin-routes.test.ts` | pass | 7.9 | the sign-in routes; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
 | signin:existing-sessions | `pnpm test packages/server/test/auth/signin-existing-sessions.test.ts` | pass | 18.6 | sessions that exist keep working; reading of `docs/acceptance/suites.json` of 23 December 2026 (main's entry; row added by TWS9S10b) |
@@ -7336,6 +7335,8 @@ Not verified:
   120 s time-out on a grown test database).
 
 ## Final build, track TWS9
+
+**KWS20 is not in the acceptance run yet.** The core list of `tools/accept/suites.json` is full (order 764 of the board, 25 December 2026), so the money check runs by its own command, `node tools/kpi/payments.mjs --only KWS20 --gate` (200 to 231 s on four CPUs), and `pnpm accept:run` does not run it. Its reading is in `autobuild/kpi.json`. Whoever changes `packages/server/src/tenant-payments` runs it by hand.
 
 A tenant can take money from its own customers through its own Stripe account (`docs/ARCHITECTURE.md`, "Tenant
 payments (track TWS9)"; how to use it: `docs/HOWTO.md`, "Take a payment for a module"; how to run it:

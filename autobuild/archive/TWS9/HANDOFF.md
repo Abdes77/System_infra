@@ -48,3 +48,4 @@ Things that cost time already:
 - `TWS18S09.review.md` now lies in this archive's `reports/`: a folder `autobuild/archive/TWS18/` in `main` would make the board count TWS18 as merged, and it is not.
 - Order 684 (a job says what it does in an account that does not pay), wanted values once the form is in `main`: `payments.look`, `payments.daily`, `payments.refund.send` and `payments.tell`: `records`. They record money that already moved, give it back or tell of it, and none starts a new payment (Q45.909).
 - For TWS10: wherever one change touches both, lock the payment before the order.
+- `kpi:payments` left the acceptance list at the closing (order 764); wherever this archive says `pnpm accept:run --only kpi:payments`, the command is now `node tools/kpi/payments.mjs --only KWS20 --gate`.

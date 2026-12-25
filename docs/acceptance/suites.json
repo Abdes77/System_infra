@@ -840,15 +840,5 @@
     "at": "2026-12-23T22:07:28.314Z",
     "kpi": "T11F-KL4",
     "tail": "kl4: slice 2: 12589 ms, 23.8 MB above 276.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 3: 12554 ms, 22.3 MB above 278.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 4: 12605 ms, 89.8 MB above 279 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12997 ms, 19.9 MB above 275.7 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 13108 ms, 19.6 MB above 274.2 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12507 ms, 78.1 MB above 277.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 12523 ms, 74.7 MB above 275.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 6776 ms, 64.7 MB above 279.6 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":9,\"budgetMs\":20000,\"maxSliceMs\":13108,\"maxPeakMb\":89.8,\"startMb\":279.6,\"durationMs\":108273,\"wallMs\":134871,\"bytes\":161417023,\"tables\":109,\"differences\":[],\"sliceMs\":[12614,12589,12554,12605,12997,13108,12507,12523,6776],\"peakMb\":[27.7,23.8,22.3,89.8,19.9,19.6,78.1,74.7,64.7]}\nT11F-KL4: longest of 9 slices 13.1 s; the manifest's counts of 109 tables equal the database's and the lines in the file; peak memory of a slice 89.8 MB above the at most 279.6 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 108.3 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 149 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 150 s"
-  },
-  {
-    "id": "kpi:payments",
-    "command": "node tools/kpi/payments.mjs --only KWS20 --gate",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 199.9,
-    "at": "2026-12-25T04:23:24.448Z",
-    "kpi": "KWS20",
-    "tail": "     32 refund of what came back\n     26 a look overtaken by a later one\n     22 a look from before a refund stored after it\n      8 a look that failed between two others\n   1573 event in order\n    117 event swapped\n    487 event repeated\n    360 event late\n   1233 event lost\n    161 event of this payment with another tenant's account\n    151 event of this account with another tenant's payment\n     34 payment on another tenant's account that names ours\n     77 refund of another tenant's payment\n     55 opened after the feature was switched off\n      1 access taken away with a page open\n      1 access taken away while money is on its way\n      1 access taken away with a refund under way\nnever met: nothing\nKWS20: {\"paidWithoutEffect\":0,\"effectWithoutPayment\":0,\"foreignAccount\":0,\"refundedBeyond\":0,\"wrongState\":0}\nkpi:payments: recorded (199.8 s)"
   }
 ]
