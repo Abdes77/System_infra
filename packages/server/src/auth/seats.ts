@@ -187,32 +187,9 @@ export async function holdSeats(tx: SqlRunner, rule: SeatRule): Promise<void> {
 export async function closeInvitations(tx: SqlRunner, rule: SeatRule): Promise<void> {
   const { tenantId, joining } = rule;
   if (!joining) return;
-  const email = joining.email.toLowerCase();
-  const open = async () => {
-    const [row] = await tx.query<{ open: boolean }>(
-      'select platform_api.signin_invitation_open($1::uuid, $2::text) as open',
-      [tenantId, email],
-    );
-    return row?.open === true;
-  };
-  // Asked first: most people have none, and the list is all of the tenant's.
-  if (!(await open())) return;
-  const PAGE = 200;
-  for (let offset = 0; ; offset += PAGE) {
-    const rows = await tx.query<{ id: string; email: string; status: string }>(
-      `select i->>'id' as id, i->>'email' as email, i->>'status' as status
-         from platform_api.auth_invitation_list($1::uuid, $2::int, $3::int) as i`,
-      [tenantId, PAGE, offset],
-    );
-    for (const row of rows) {
-      if (row.status !== 'pending' || row.email.toLowerCase() !== email) continue;
-      const [moved] = await tx.query<{ n: number }>(
-        `select platform_api.auth_invitation_update($1::uuid, '{"status":"canceled"}'::jsonb,
-                                                    'pending') as n`,
-        [row.id],
-      );
-      if (Number(moved?.n ?? 0) > 0) joining.closed.push({ id: row.id, email: row.email });
-    }
-    if (rows.length < PAGE) return;
-  }
+  const rows = await tx.query<{ id: string; email: string }>(
+    'select id::text, email from platform_api.signin_invitations_close($1::uuid, $2::text)',
+    [tenantId, joining.email],
+  );
+  joining.closed.push(...rows.map(({ id, email }) => ({ id, email })));
 }

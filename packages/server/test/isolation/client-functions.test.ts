@@ -221,6 +221,8 @@ const SURFACE: Record<string, Surface> = {
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),
+  // Closes the open invitations of one address in the named tenant (migration 3744; pg_temp last).
+  signin_invitations_close: at('CF-10'),
   // CF-8 too: the scripts of track T19A (migration 1901; pg_temp last), keyed by the tenant id the
   // server passes; they return no code, only a script's key, name, role key, hosts and flags.
   script_run_target: at('CF-8'),

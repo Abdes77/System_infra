@@ -1128,6 +1128,14 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
+  // same way; A's owner holds no invitation in B, so nothing of B changes.
+  signin_invitations_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
   // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
   // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
   // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
