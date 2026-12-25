@@ -1,12 +1,13 @@
-// The compile test (TDSNS02, QDSN.5): the UI stylesheet compiled the way `apps/client/tailwind.ts`
+// The compile test (TDSNS02, QDSN.5): the UI stylesheet compiled the way `packages/ui/tailwind.ts`
 // compiles it. Every token of the design pack `default` reaches the output as `var(--<name>)`, so a
 // pack can change it on the root element at run time; and each shadow utility, with its
 // `--design-shadow-*` variable read as the pack's value, is exactly what a plain Tailwind build gives.
 // `compileStyles` and `utilityRule` are exported for later steps (TDSNS05).
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { compile } from 'tailwindcss';
 import { describe, expect, it } from 'vitest';
+import { candidates, styleSources } from '../../../packages/ui/tailwind';
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const uiDir = join(repoRoot, 'packages', 'ui');
@@ -36,7 +37,7 @@ function locate(id: string, base: string): string {
 
 /**
  * Compiles a stylesheet with the compiler of `tailwindcss` for the given candidates, the way the
- * build plugin of `apps/client/tailwind.ts` does. `css` defaults to `packages/ui/src/styles.css`;
+ * build plugin of `packages/ui/tailwind.ts` does. `css` defaults to `packages/ui/src/styles.css`;
  * imports resolve from the directory of that stylesheet.
  */
 export async function compileStyles(
@@ -120,33 +121,10 @@ const fixedCandidates = [
   ...colourTokens.map((token) => `bg-${token}`),
 ];
 
-/** Every word-like token of the sources the apps compile (the candidates of tailwind.ts). */
+/** Every word-like token of the sources the apps compile, as their style build reads them. */
 function sourceCandidates(): string[] {
-  const appsDir = join(repoRoot, 'apps');
-  const dirs = [
-    join(uiDir, 'src'),
-    join(repoRoot, 'packages', 'blocks', 'src'),
-    join(repoRoot, 'packages', 'blocks-staff', 'src'),
-    join(repoRoot, 'packages', 'runtime', 'src'),
-    // An app without `src` (the API-only portal, T20A) compiles no screen source.
-    ...readdirSync(appsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => join(appsDir, entry.name, 'src'))
-      .filter((dir) => existsSync(dir)),
-  ];
-  const files = (dir: string): string[] =>
-    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) return files(path);
-      return /\.(tsx?|html)$/.test(entry.name) ? [path] : [];
-    });
-  const found = new Set<string>();
-  for (const file of dirs.flatMap(files)) {
-    for (const token of readFileSync(file, 'utf8').match(/[^\s"'`<>{}=;,]+/g) ?? []) {
-      found.add(token);
-    }
-  }
-  return [...found];
+  const apps = ['client', 'admin'].map((app) => join(repoRoot, 'apps', app));
+  return candidates([...new Set(apps.flatMap(styleSources))]);
 }
 
 describe('the default pack in the compiled stylesheet', async () => {

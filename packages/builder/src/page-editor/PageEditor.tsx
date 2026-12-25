@@ -195,7 +195,7 @@ export function PageEditor() {
   const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
 
   return (
-    <div data-slot="page-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+    <div data-slot="page-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
         {pages.length === 0 ? (

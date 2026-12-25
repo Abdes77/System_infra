@@ -186,7 +186,7 @@ export function Builder({
         {state.issues.length > 0 ? (
           <div role="alert" data-slot="draft-issues" className="text-sm text-destructive">
             <p className="m-0 font-medium">{t('issuesTitle')}</p>
-            <ul className="m-0 ps-5">
+            <ul className="m-0 list-disc ps-5">
               {state.issues.map((i) => (
                 <li key={`${i.path}:${i.code}`}>
                   {i.path}: {i.code}
