@@ -1,19 +1,21 @@
 // The projects and runs of the intake (TIMPS1S04; docs/design/part-40-core.md section 4.3): what
 // each procedure answers and refuses, and what `intake/store.ts` writes. That nobody but its
 // maker can tell that a project exists is `isolation/intake-cases`; here one short check of it.
-import { getTenantDb, ValidationError } from '@erp/db';
+import { getTenantDb, registerPreCommitCheck, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import {
   activeRunOf,
   IntakeConflictError,
+  moveRun,
   ownProject,
   RUN_JOBS,
   RUN_STATE_MAX_BYTES,
   type RunKind,
   type RunState,
+  runAtWork,
   saveCursor,
   saveProgress,
   startIntakeRun,
@@ -524,6 +526,35 @@ describe('intake.runs.cancel', () => {
   });
 });
 
+it('runs.cancel leaves a run that ended since it was read as it is', async () => {
+  const projectId = await make();
+  const runId = await addRun(ws, { projectId, kind: 'collect', state: 'running' });
+  // Runs after the run was read and before the change locks it.
+  const undo = registerPreCommitCheck(async (change) => {
+    if (change.object.id !== runId) return;
+    await sql(
+      ws,
+      `update tenant.intake_runs set state = 'done', finished_at = now()
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [runId],
+    );
+  });
+  try {
+    const view = ok(await as(me, 'runs.cancel', { projectId, runId }));
+    expect(view).toMatchObject({ state: 'done' });
+  } finally {
+    undo();
+  }
+  const rows = await sql(
+    ws,
+    `select state, cancel_requested from tenant.intake_runs
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [runId],
+  );
+  expect(rows).toEqual([{ state: 'done', cancel_requested: false }]);
+  expect((await logOf(ws, runId)).filter((l) => l.name.startsWith('job.'))).toEqual([]);
+});
+
 describe('a preview and a workspace without the module', () => {
   it('every change is FORBIDDEN from a preview, before the project is looked at', async () => {
     const admin = ws.members.admin.session;
@@ -668,6 +699,61 @@ describe('intake/store.ts inside a transaction', () => {
       leave_out: true,
       undoes: undoesRunId,
     });
+  });
+
+  it('a run that ends while its person cancels it waits for the cancel, and ends as cancelled', async () => {
+    const run = { projectId: await make(), runId: '' };
+    run.runId = await addRun(ws, { projectId: run.projectId, kind: 'collect', state: 'running' });
+    let ending: Promise<{ state: RunState }> | undefined;
+    await inChange(ws, async (tx) => {
+      await tx.query(
+        `update tenant.intake_runs set cancel_requested = true
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, run.runId],
+      );
+      const [me] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid');
+      ending = inChange(ws, (other) => moveRun(other, run, { state: 'done' }));
+      await vi.waitFor(
+        async () => {
+          const waiting = await sql(
+            ws,
+            `select 1 from pg_stat_activity
+              where $1::uuid is not null and $2::int = any(pg_blocking_pids(pid))`,
+            [me?.pid],
+          );
+          expect(waiting).toHaveLength(1);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+    });
+    expect((await ending)?.state).toBe('cancelled');
+  });
+
+  it('a run is at work only while it is queued or running, and only as its own kind', async () => {
+    const db = getTenantDb(ws.tenantId);
+    for (const state of ['queued', 'running', 'paused', 'done', 'failed', 'cancelled'] as const) {
+      const runId = await addRun(ws, { projectId: await make(), kind: 'collect', state });
+      const found = (await runAtWork(db, runId, 'collect'))?.run.id ?? null;
+      expect(found, state).toBe(['queued', 'running'].includes(state) ? runId : null);
+      expect(await runAtWork(db, runId, 'propose'), state).toBeNull();
+    }
+  });
+
+  it('progress and cursor are of a run of the project that is named, else nothing is written', async () => {
+    const runId = await addRun(ws, { projectId: await make(), kind: 'collect', state: 'running' });
+    const other = { projectId: await make(), runId };
+    for (const save of [
+      () => inChange(ws, (tx) => saveProgress(tx, { ...other, progress: { n: 1 } })),
+      () => inChange(ws, (tx) => saveCursor(tx, { ...other, cursor: { n: 1 } })),
+    ]) {
+      expect(await caught(save())).toMatchObject({ reason: 'run_ended' });
+    }
+    const rows = await sql(
+      ws,
+      'select progress, cursor from tenant.intake_runs where tenant_id = $1::uuid and id = $2::uuid',
+      [runId],
+    );
+    expect(rows).toEqual([{ progress: {}, cursor: {} }]);
   });
 
   it('progress and cursor are saved at 1,048,576 bytes and refused one over, as the database measures', async () => {

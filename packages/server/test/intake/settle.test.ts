@@ -692,6 +692,16 @@ describe('the version of a link', () => {
   });
 });
 
+it('a row that has its result is not called skipped for a second id that wrote nothing', async () => {
+  const runId = await newRun();
+  await stage(['i:1']);
+  const made = await hand(runId, 'i:1', { row_no: 1 });
+  await create(made);
+  await hand(runId, 'i:1', { row_no: 1 });
+  expect(await settle(runId)).toEqual({ done: true, written: 1, refused: 1 });
+  expect(await stagedRows()).toEqual([['i:1', 'created', null]]);
+});
+
 describe('in slices, twice and at once', () => {
   /** `n` rows of a run, all but every tenth written, straight into ledger and history. */
   async function many(runId: string, n: number): Promise<void> {

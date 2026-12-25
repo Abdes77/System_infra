@@ -11,6 +11,7 @@ import { newId } from '@erp/db/id';
 import { scratchQueue, withConn } from '@erp/db/testing';
 import { dispatchOnce, type JobContext, jobByName, runJob } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { NotFoundError } from '@erp/records';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import type * as ScanModule from '../../src/adapters/scan.ts';
@@ -54,6 +55,8 @@ const away = vi.hoisted(() => ({
   scanFails: 0,
   pending: false,
   scans: 0,
+  /** Runs while the scanner looks at a file. */
+  during: null as (() => Promise<unknown>) | null,
 }));
 vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
   const real = await importOriginal<typeof ObjectStoreModule>();
@@ -81,6 +84,7 @@ vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
       away.scanFails--;
       throw new Error('the scanner is away');
     }
+    await away.during?.();
     return away.pending ? { verdict: 'pending' } : real.scanFile(ref, deps);
   };
   return { ...real, scanFile };
@@ -827,6 +831,45 @@ describe('scanSource', () => {
       code: 'file_gone',
     });
     expect(away.scans).toBe(0);
+  });
+
+  it('nor one that is dropped while the scanner looks at it, nor a file of another kind', async () => {
+    const projectId = await project(['a', 'b']);
+    const [dropped, other] = (await files(projectId)).map((file) => ({
+      id: String(file.id),
+      projectId,
+      fileId: String(file.fileId),
+    }));
+    if (!dropped || !other) throw new Error('two files');
+    const setFile = (fileId: string, column: 'status' | 'kind', value: string) =>
+      sql(
+        ws,
+        `update tenant.file_objects set ${column} = $3
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [fileId, value],
+      );
+    away.during = () => setFile(dropped.fileId, 'status', 'failed');
+    try {
+      await expect(scanSource(contextOf(null), dropped)).rejects.toBeInstanceOf(NotFoundError);
+    } finally {
+      away.during = null;
+    }
+    expect((await statesOf(projectId))[0]).toMatchObject({ source: 'uploaded', file: 'failed' });
+
+    await setFile(other.fileId, 'kind', 'attachment');
+    const { scans } = away;
+    expect(await scanSource(contextOf(null), other)).toEqual({
+      state: 'failed',
+      code: 'file_gone',
+    });
+    expect(away.scans).toBe(scans);
+    // The file of the other kind is not the import's to drop.
+    const [file] = await sql(
+      ws,
+      `select kind, status from tenant.file_objects where tenant_id = $1::uuid and id = $2::uuid`,
+      [other.fileId],
+    );
+    expect(file).toEqual({ kind: 'attachment', status: 'scanning' });
   });
 });
 

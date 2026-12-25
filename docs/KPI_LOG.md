@@ -2574,3 +2574,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S081 | K6 | navigation p95 65.8 ms; shell 319.89 kB gzip | target met; visited p95 65.8 ms, hovered p95 36.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2052 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S081 | K6 | navigation p95 60.8 ms; shell 321.44 kB gzip | target met; visited p95 60.8 ms, hovered p95 41.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S11 | K1 | 0 leaks (4006 cases, 0 failed; tenant tables 139 of 139, procedures 321 of 321, jobs 72 of 72) | target met; `pnpm kpi:k1 --gate` with no time cut, 319.7 s; as a suite it may take 240 s |
+| 2026-12-25 | TIMPS1S11 | K2 | 100% (23981 of 23981 matrix cases) | target met; `pnpm kpi:k2 --gate`, 103 s; with the roles that update a type they may not read |

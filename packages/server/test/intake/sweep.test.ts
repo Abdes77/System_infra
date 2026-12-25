@@ -3,7 +3,7 @@
 // after. The rows are of now and the clock of the job is moved forward. Every sweep of these tests is
 // followed by a second one at the same time, which must write nothing (`sweep`). That nothing of
 // another workspace changes is `isolation-jobs/intake.ts`.
-import { getTenantDb, type JsonObject, type TenantDb } from '@erp/db';
+import { getTenantDb, type JsonObject, registerPreCommitCheck, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { type JobResult, registeredSchedules } from '@erp/jobs';
@@ -576,6 +576,21 @@ describe('uploads and files', () => {
     },
   );
 
+  it('files of another kind are nothing to the sweep, without a source or dropped', async () => {
+    const files = [await upload(await project()), await upload(await project())];
+    await sql(ws, 'delete from tenant.intake_sources where tenant_id = $1::uuid');
+    await sql(
+      ws,
+      `update tenant.file_objects set kind = 'attachment',
+              status = case when id = $2::uuid then 'failed' else status end
+        where tenant_id = $1::uuid`,
+      [files[1]],
+    );
+    await idle(1.1 * HOURS);
+    expect(await fileOf(files[0] as string)).toEqual(KEPT);
+    expect(await fileOf(files[1] as string)).toEqual(['failed', false, true]);
+  });
+
   it('`files.sweep` leaves source files alone', async () => {
     const projectId = await project();
     const files = [await upload(projectId), await upload(projectId, 'uploading')];
@@ -826,6 +841,27 @@ describe('the job', () => {
       everySeconds: 86_400,
       job: { name: 'intake.sweep', queue: 'bulk', feature: 'core' },
     });
+  });
+
+  it('staging without a project stays when its project is back before the sweep comes to it', async () => {
+    const [lost, projectId] = [newId(), await project()];
+    await stage(lost);
+    // As a restore ends between the read that finds the rows and the change that deletes them.
+    const undo = registerPreCommitCheck(async (change) => {
+      if (change.action !== 'intake.project.clear_orphans' || change.object.id !== lost) return;
+      await set('projects', projectId, 'id = $3::uuid', [lost]);
+    });
+    try {
+      await once(0);
+    } finally {
+      undo();
+    }
+    const rows = await sql(
+      ws,
+      'select 1 from tenant.intake_rows where tenant_id = $1::uuid and project_id = $2::uuid',
+      [lost],
+    );
+    expect(rows).toHaveLength(2);
   });
 
   it('its audit entries hold numbers only', async () => {

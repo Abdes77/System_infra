@@ -68,15 +68,19 @@ const RELEASE_ACTION = 'inbox.conversation.release';
  * By object kind, the members that count records of every type: the stages of the records' split
  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
  * app), whose totals are per table and per event topic, an exchange with the assistant
- * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, and the
+ * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, the
  * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
- * not name; its other members count stored totals.
+ * not name; its other members count stored totals. A load of another system's data
+ * (`intake/settle.ts`, `jobs/intake-sweep.ts`) names no type either: its ledger holds a row, and its
+ * project a link, for each record written; its other members count runs and rows of files.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
   ['tenant_restore_run', ['tables', 'outbox', 'totals']],
   ['ai_conversation', ['groundsCount']],
   ['totals', ['applied', 'built', 'deleted']],
+  ['intake_run', ['written', 'refused', 'writes']],
+  ['intake_project', ['links']],
 ]);
 /**
  * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module

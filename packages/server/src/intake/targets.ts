@@ -56,13 +56,17 @@ const isNumbered = ({ autoNumber }: FieldDef): boolean =>
  * The record types the person may create or update, each with the fields they may see. `writable` is
  * false for a computed, a numbered and a read-only field.
  *
+ * - A type the person may update but neither read nor create is none: the store answers every update of
+ *   it as one of an unknown record (permissions.md 4.3), so a plan for it could not write a single row.
  * - Of a type the person may not read only the fields they may write are given: for such a type the
  *   policy calls a field its roles hide read-only (permissions.md 2.3, 2.4), so the two look alike.
  * - `referenceTo` is given only for a type that is a target itself and that the person may read.
  */
 export function targetsFor({ schema, policy, config }: TargetAccess): TargetType[] {
-  const types = schema.types.filter(({ id }) => mayImport(policyOf(policy, id), 'upsert'));
   const reads = ({ id }: { id: string }) => policyOf(policy, id)?.read.allow === true;
+  const types = schema.types.filter((type) =>
+    mayImport(policyOf(policy, type.id), reads(type) ? 'upsert' : 'create'),
+  );
   const referable = new Map(types.filter(reads).map(({ id, key }) => [id, key]));
   const shownTypes = new Map(config.recordTypes.map((type) => [type.id, type]));
 

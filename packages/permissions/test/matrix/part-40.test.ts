@@ -37,6 +37,7 @@ import {
 } from '../contract/support.ts';
 import {
   COMPUTED,
+  canUpdate,
   type ExpectedTarget,
   expectedTarget,
   HIDDEN,
@@ -84,6 +85,14 @@ const PAIRS: [name: string, rules: RoleDef['rules'][string][], expected: string[
       { read: ALLOW, update: OWN, fields: { phone: 'readonly' } },
     ],
     [READONLY],
+  ],
+  [
+    'one may read what the other may only update',
+    [
+      { read: ALLOW, fields: { email: 'readonly', phone: 'readonly' } },
+      { update: ALLOW, fields: { email: 'hidden' } },
+    ],
+    [HIDDEN],
   ],
 ];
 
@@ -205,9 +214,7 @@ describe.each(STORAGES)('targets of an import on %s storage', (storage) => {
       const { create, update, policy } = await accepted([ruleOf(c)]);
       expect(told(policy)).toEqual(expected);
       expect(create, 'what a create keeps').toEqual(c.create ? writable(expected) : null);
-      expect(update, 'what an update keeps').toEqual(
-        c.update === 'none' ? null : writable(expected),
-      );
+      expect(update, 'what an update keeps').toEqual(canUpdate(c) ? writable(expected) : null);
     },
   );
 

@@ -270,7 +270,7 @@ describe('targetsFor', () => {
   });
 
   it('gives the types the person may create or update, and names no other one', () => {
-    const types = ['both', 'create', 'update', 'read', 'none'].map((id) =>
+    const types = ['both', 'create', 'update', 'blind', 'read', 'none'].map((id) =>
       typeOf(id, [
         { key: 'to_both', type: 'reference', targetTypeId: 'both' },
         { key: 'to_create', type: 'multiReference', targetTypeId: 'create' },
@@ -284,6 +284,8 @@ describe('targetsFor', () => {
         // May not be read: so a field its roles hide is called read-only by the policy.
         create: { read: no, update: no, readonly: ['f_to_read'] },
         update: { create: no, update: { allow: true, when: { v: 1, root: {} as never } } },
+        // An update of what may not be read finds no record, whoever holds the right.
+        blind: { read: no, create: no },
         read: { create: no, update: no },
       }),
     );
@@ -300,7 +302,7 @@ describe('targetsFor', () => {
     // Nothing at all without a rule, and everything for a policy of all types.
     expect(targetsFor(access(types, {}))).toEqual([]);
     const system = { ...access(types, {}), policy: { types: {}, all } };
-    expect(targetsFor(system)).toHaveLength(5);
+    expect(targetsFor(system)).toHaveLength(6);
   });
 });
 

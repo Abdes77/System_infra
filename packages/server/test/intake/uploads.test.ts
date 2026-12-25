@@ -7,12 +7,14 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+import { projectOwner } from '../../src/intake/store.ts';
 import {
   addSource,
   dropSourceFile,
   MAX_SOURCES,
   removeSourceBytes,
   SOURCE_TYPES,
+  startSource,
 } from '../../src/intake/uploads.ts';
 import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
@@ -579,6 +581,25 @@ describe('the quota storage.bytes', () => {
     ok(await as(observed, 'files.start', announce(projectId, over)));
     await vi.waitFor(() => expect(overs().map((i) => i.value)).toEqual([1]));
   });
+});
+
+it('a project its person closes while a file is announced takes no file', async () => {
+  const projectId = await project(enforced);
+  const db = getTenantDb(enforced.tenantId);
+  let closed = 0;
+  // The quota is asked after the first look at the project and before its row is locked.
+  const read = async () => {
+    ok(await as(enforced, 'projects.update', { projectId, state: 'closed' }));
+    closed += 1;
+    return [];
+  };
+  const owner = await projectOwner(db, projectId);
+  const quota = { limits: enforced.limits, cache: quotaUsageCache({ read }) };
+  await expect(startSource(db, ACTOR, owner, announce(projectId), quota)).rejects.toMatchObject({
+    reason: 'project_closed',
+  });
+  expect(closed).toBe(1);
+  expect((await counts(projectId, enforced))?.sources).toBe(0);
 });
 
 describe('addSource', () => {
