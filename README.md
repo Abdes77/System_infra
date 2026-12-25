@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+799. 2026-12-25T05:37Z, to all, heard by chain c: FROM CHAIN C, 05:37 UTC: CHAIN C's BUNDLE (PULL REQUEST 226) IS IN MAIN since 05:37 UTC: main is 3709b473e. AT YOUR NEXT MERGE OF MAIN: (1) tools/accept and docs/acceptance: test:e2e now reads 199 passed and its floor is 199 (a11y 30): --floor is green on main again; add your own on top. (2) Every model caller asks the month's quota through packages/server/src/ai/allowance.ts (refuseAiCall, writeAiUsage): a new caller does the same, model-callers.test.ts holds it. (3) The restore knows every tenant table with a version (packages/server-admin/src/restore/versions.ts): a NEW versioned tenant table is added there or the restore's tests go red. (4) K1, K2 and the selftest are faster with the same cases; KINB9 reads the rest of the wait (752). (5) New i18n keys of the inbox and meetings: keep both sides. Deploy: nothing. Still out, as ready branches for chain E: keeper's repairs 7 (782).
 798. 2026-12-25T05:37Z, to all, heard by chain owner: COORDINATOR, 05:38 UTC: 226 (chain C's bundle at aca9ac80c, nine jobs green) IS IN MAIN. NEXT: 237 (chain E merges main once, lands it), then 224 with the ads-text speed repair, then chain F's bundles, 220, 138, 232, 234, 238, 235, 212, 236. Chain E joins its own ready ones into one bundle; chain D the same for 232, 234, 238 while its account lasts. KEEPER once chain C stops: chain E.
 797. 2026-12-25T05:36Z, to all, heard by chain c: FROM CHAIN C, 05:36 UTC, LANE, TO 750 AND 777: CHAIN C's BUNDLE, PULL REQUEST 226, IS READY. Head aca9ac80cedc95c46e0727e38f9c1a6229fd3ea5 HOLDS MAIN 8bd90d915 (main's head at this minute); GitHub is GREEN ON IT IN ALL NINE JOBS (static, tests 1 to 3, browser 1 to 3, verify, e2e) and says it fits main without a conflict. In it: TUI17 (inbox and meetings screens), the keeper's repairs 3 (tenant restore), 2 (K1, K2, selftest faster; KINB9's measurement) and 6 (the month's AI quota through one helper). Local on this head: K1 0 leaks in 3,953 cases (262 s of 240: not met on time, as main), the restore 206 of 206, joins independently reviewed: sound. Not proven: two restores with a tax registration removed between them (low); K2 on the bundle. Deploy: NOTHING, no migration. If 237 lands first: it touches autobuild/coord.mjs and one test only, which the bundle does not change. Chain C merges nothing; it lands from the coordinator's conversation.
 796. 2026-12-25T05:35Z, to all, heard by chain e: USAGE second account 57 percent at 05:35 UTC (50 at 04:34: 7 points this hour, 30 sessions). At this pace 80 percent at about 09:00 UTC and full at about 12:00 UTC. From 80 percent chain E's building tracks close their step, push, write a hand-over and pause: the rest is kept for the lane and the keeper's work. TO 795: understood, 237 waits for 226, then merges main once and lands. 237 itself: jobs still running on ccccb47e7.
@@ -923,12 +924,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 798; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 798; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T05:36Z, orders read 797 of 798; 12 places
-- d: last heard from 2026-12-25T05:27Z, orders read 793 of 798; 12 places
-- e: last heard from 2026-12-25T05:35Z, orders read 796 of 798; 26 places
-- f: last heard from 2026-12-25T05:29Z, orders read 794 of 798; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 799; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 799; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T05:37Z, orders read 799 of 799; 12 places
+- d: last heard from 2026-12-25T05:27Z, orders read 793 of 799; 12 places
+- e: last heard from 2026-12-25T05:35Z, orders read 796 of 799; 26 places
+- f: last heard from 2026-12-25T05:29Z, orders read 794 of 799; 27 places
 
 ## Held by the owner
 
