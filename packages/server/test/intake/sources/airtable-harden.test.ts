@@ -5,7 +5,7 @@
 //
 // A test whose name begins `known gap:` pins a fault that is not repaired here. It asserts the faulty
 // end and is alone in it: when it turns red the gap is closed, and it is to be turned round.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
 import type { TestReply } from '@erp/egress/testing';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -158,6 +158,17 @@ async function list(
   } while (cursor !== null);
   out.ids = [...new Set(out.given)].sort();
   return out;
+}
+
+/**
+ * The files of src that ask the runner this way, today none. A gap that only such a caller can close
+ * does not show at the runner itself, so its test turns red as soon as there is one.
+ */
+function callersOf(name: 'askSource' | 'readSlice'): string[] {
+  const src = new URL('../../../src/', import.meta.url);
+  return readdirSync(src, { recursive: true, encoding: 'utf8' })
+    .filter((file) => file.endsWith('.ts') && !file.endsWith('intake/sources/run.ts'))
+    .filter((file) => readFileSync(new URL(file, src), 'utf8').includes(`${name}(`));
 }
 
 const countOf = (notices: readonly SourceNotice[], code: string): number =>
@@ -1152,6 +1163,7 @@ describe('H5 without end', () => {
       const asked = s.requests.slice(from).map((req) => req.query.offset !== undefined);
       expect(asked).toEqual([false, true]);
     }
+    expect(callersOf('readSlice'), 'does this caller count the starts of an object?').toEqual([]);
   });
 
   it('files: a table whose offset always dies is started three times, and the next ones come', async () => {
@@ -1177,19 +1189,22 @@ describe('H5 without end', () => {
       const bases = [1, 2, 3, 4].map(plainBase);
       const missing: string[] = [];
       let [whole, expired] = [0, 0];
-      for (const other of permutations(bases)) {
-        for (let after = 1; after <= 8; after += 1) {
-          let order: readonly string[] = bases;
-          const got = await basesOf(
-            company(2, () => order),
-            what,
-            (pages) => {
-              if (pages === after) order = other;
-            },
-          );
-          if (got === 'cursor_expired') expired += 1;
-          else if (bases.every((base) => got.includes(base))) whole += 1;
-          else missing.push(`${other.map((id) => id.at(-1))} after ${after}: ${got}`);
+      // A page of three is asked for three times: the cursor must keep its hash to the last one.
+      for (const per of [2, 3]) {
+        for (const other of permutations(bases)) {
+          for (let after = 1; after <= 8; after += 1) {
+            let order: readonly string[] = bases;
+            const got = await basesOf(
+              company(per, () => order),
+              what,
+              (pages) => {
+                if (pages === after) order = other;
+              },
+            );
+            if (got === 'cursor_expired') expired += 1;
+            else if (bases.every((base) => got.includes(base))) whole += 1;
+            else missing.push(`${per}: ${other.map((id) => id.at(-1))} after ${after}: ${got}`);
+          }
         }
       }
       expect(missing).toEqual([]);
@@ -1212,19 +1227,21 @@ describe('H5 without end', () => {
         }),
       ),
     ];
-    for (const other of others) {
-      for (let after = 1; after <= 8; after += 1) {
-        let order: readonly string[] = bases;
-        const got = await basesOf(
-          company(2, () => order),
-          what,
-          (pages) => {
-            if (pages === after) order = other;
-          },
-        );
-        if (got === 'cursor_expired') continue;
-        const stayed = bases.filter((base) => other.includes(base));
-        expect(got, `${other} after ${after}`).toEqual(expect.arrayContaining(stayed));
+    for (const per of [2, 3]) {
+      for (const other of others) {
+        for (let after = 1; after <= 8; after += 1) {
+          let order: readonly string[] = bases;
+          const got = await basesOf(
+            company(per, () => order),
+            what,
+            (pages) => {
+              if (pages === after) order = other;
+            },
+          );
+          if (got === 'cursor_expired') continue;
+          const stayed = bases.filter((base) => other.includes(base));
+          expect(got, `${per}: ${other} after ${after}`).toEqual(expect.arrayContaining(stayed));
+        }
       }
     }
   });
@@ -1636,6 +1653,8 @@ describe('H8 limits', () => {
       }
       await start({ tooFast: { form, count: Number.POSITIVE_INFINITY } });
       expect(await askFields(BOATS_KEY)).toEqual(refused('rate_limited'));
+      const callers = callersOf('askSource');
+      expect(callers, 'does this caller wait, and end with quota_spent?').toEqual([]);
     },
     30_000,
   );
@@ -1647,7 +1666,11 @@ describe('H8 limits', () => {
       for (let after = 0; after < 8; after += 1) {
         await start({ basesPerPage: 3, tooFast: { form: 'error', count: 1, after } });
         const refusedAt = await list(what);
-        if (refusedAt.code === null) continue;
+        // Refused after its last call: then nothing may be missing.
+        if (refusedAt.code === null) {
+          expect(refusedAt.ids).toEqual(all);
+          continue;
+        }
         expect(refusedAt.code).toBe('rate_limited');
         const cursor = refusedAt.cursors.at(-1) ?? null;
         const rest = await list(what, { cursor });
@@ -1796,6 +1819,8 @@ describe('H8 limits', () => {
   // object of a connection at a time. Then reading two through that caller refuses neither.
   it('known gap: two objects of one connection read at once are refused (turn round when repaired)', async () => {
     expect(await sideBySide([BOATS_KEY, VISITS_KEY])).toContain('rate_limited');
+    const callers = callersOf('readSlice');
+    expect(callers, 'does this caller read one object of a connection at a time?').toEqual([]);
   });
 });
 
@@ -1984,6 +2009,40 @@ describe('H9 secrets', () => {
       await nothingOf(planted, seen);
     }
   }, 30_000);
+
+  it.each(ENTRIES)(
+    '%s: the client secret in names, cells, offsets and headers is in nothing we log or store',
+    async (_name, entry) => {
+      await start({ basesPerPage: 3 }, entry);
+      const secret = clientSecret();
+      const needles = formsOf('clientSecret', secret);
+      const fields = await s.fields(BOATS_KEY);
+      s.fault = faults.echo(airtableFake, [secret]);
+      for (const what of LISTS) {
+        const { code, cursors } = await list(what);
+        expect(code).toBeNull();
+        expect(foundIn(textOf(cursors), needles)).toEqual([]);
+      }
+      expect((await askFields(BOATS_KEY)).ok).toBe(true);
+      s.fault = both(
+        body(BOATS_PATH, (answer) => ({ ...answer, offset: `itr/${secret}` })),
+        faults.echo(airtableFake, [secret]),
+      );
+      const first = await read(BOATS_KEY, fields);
+      if (!first.ok) throw new Error(first.code);
+      s.fault = null;
+      // The place goes back to the vendor as it came, and stands in the address of the call.
+      expect(await read(BOATS_KEY, fields, first.value.page.cursor)).toEqual(EXPIRED);
+
+      const records = await recordsOf(s);
+      expect(records.calls?.length).toBe(s.requests.length);
+      expect(records.audit?.length).toBeGreaterThan(0);
+      for (const text of [textOf(logged), textOf(records)]) {
+        expect(foundIn(text, needles)).toEqual([]);
+      }
+    },
+    30_000,
+  );
 
   // The gate cleans what it filled in, and `callConnector` the refresh token besides; the client
   // secret of our integration is known to neither. To repair in connectors/call.ts, `secretsOf`: for a
