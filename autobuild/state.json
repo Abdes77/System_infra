@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-23T02:27:14Z",
   "runner": "01LiNex31TrEjJXLEUSyx3tP",
   "lean": true,
@@ -195,5 +195,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TLFKS14.md) says:\nBlocked by: the step's check cannot pass as it is written. The gate runs `pnpm verify` with a limit of 1,000 s, and a\nfull run takes about 3,200 s on this machine (3,033 s and 3,221 s in this step's two runs), so the gate ends it before\nit can finish. No limit may be raised by the step, and the check belongs to the plan, not to the step's files. As the\ncalling session reports, the gate's log also shows `packages/server/test/intake/ai-map-limits.test.ts` failing at\n2,566 ms against its own limit of 2 s: the test outside the track that is recorded as TLFK-F1 in\n`autobuild/FINDINGS.md`. It can fail again in any full run under load.\n\nWhat is needed: a corrected step whose check fits the length of a full run. The work itself is finished and stands in\nthe tree. What follows is the report as it was written before the gate ran; only its first line (`STATUS: DONE`) is\nreplaced by the above.\n\n# TLFKS14 · Measures and acceptance\n\nVerify: exit 0 in 3221 s\n\nThat was the second full run. The first ended with exit 1 after 3033 s: one test of 98,914, outside the track, failed\n(`packages/server/test/intake/ai-map-limits.test.ts`, \"12 columns of 100,000 different amounts are merged in under\n2 s\", 3,",
     "log": null,
     "at": "2026-12-25T00:04:40Z"
-  }
+  },
+  "finished_at": "2026-12-25T03:27:12Z"
 }
