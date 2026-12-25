@@ -12890,3 +12890,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TIP1S06: the comparison is added after the rules of the pack, so with 1,000 other faults what differs from `before` is not told; `format` at `@before` is taken before the rules and is always among the 1,000.
 - TIP1S06: a `before` that holds one field id, one option id of a field, or one class, identifier or equipment key twice cannot be compared (`format` at `@before`): only one of the two could be compared. Two fields of `before` with other ids and one key stay comparable.
 - TIP1S06: the blank braille pattern U+2800 counts as a sign nobody sees, beside white space and `Default_Ignorable_Code_Point`.
+- TIP1S07: `publicUnitFields` takes away the keys of the retired fields that are on `unit`, because a class's lists name fields of a unit; a column of the unit's own (`title`) is never taken away.
+- TIP1S07: a class that lists one field twice is named once in that field's condition; a pack `checkPack` accepts has no such list.
+- TIP1S07: the class field of a module is judged only where a condition is made: a value that is no key throws the `TypeError` of `classCondition` only when some class lists a field of that type.
+- TIP1S07: a module's type is opened to fields only when the type key is an own member of its `extensible`.

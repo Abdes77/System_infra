@@ -35,6 +35,7 @@ export {
   UNIT_FIELDS,
   UNIT_STATES,
 } from './lists.ts';
+export { packObjects, publicUnitFields } from './objects.ts';
 export type { CompiledPattern } from './pattern.ts';
 export { isCheckName, matchesPattern, parsePattern } from './pattern.ts';
 export { looksLikeAddress } from './sections/address.ts';
