@@ -285,11 +285,20 @@ const subscriptionNow = (deps: BillingDeps, id: string): Promise<Stripe.Subscrip
 export const tokenOf = async (api: PlatformApi, subscriptionId: string): Promise<string> =>
   (await api.billing_event_state('', subscriptionId, new Date())).token;
 
+/** The plan and its price that a payment page (`checkoutParams`) or a change (./change.ts) sold. */
+interface Bought {
+  planKey?: string;
+  priceId?: string;
+}
+
 /**
  * Keeps a Stripe subscription as the tenant's, once its organization exists (null while it does not).
  * With a current one the tenant's plan follows: the plan whose key is the lookup key of its price. A
  * key no plan has leaves the plan as it is; so does a subscription that ended (a newer one may name
  * another plan). A retired plan is still followed. `token`: `tokenOf` from before `sub` was asked for.
+ * `bought`: what was sold just now. It names the plan while the subscription has that very price and the
+ * price has no lookup key, because Stripe gave the key to a newer price since: the customer paid for that
+ * plan, and nobody would notice that he does not get it.
  */
 export async function keepSubscription(
   api: PlatformApi,
@@ -297,14 +306,17 @@ export async function keepSubscription(
   tenantId: string,
   sub: Stripe.Subscription,
   token: string,
+  bought?: Bought,
 ): Promise<SubscriptionSaved | null> {
   if (!(await organizationExists(tenantId, deps.db))) return null;
   const signup = signupOf(sub.metadata);
   const planKey = (signup && (await api.signup_get(signup))?.planKey) || DEFAULT_PLAN;
+  const price = sub.items.data[0]?.price;
+  const boughtPlan = price && price.id === bought?.priceId ? bought.planKey : undefined;
   const saved = await api.billing_subscription_save(
     subscriptionRow(tenantId, planKey, subscriptionFields(sub)),
     {
-      planKey: sub.items.data[0]?.price.lookup_key ?? null,
+      planKey: price?.lookup_key ?? boughtPlan ?? null,
       token,
       // Only `billing_event_applied` says how new the row is, by an event of Stripe, not by our clock.
       asOf: null,
@@ -408,7 +420,7 @@ export async function attachTenantCheckout(
   const tenantId = tenantOfMetadata(session.metadata, session.client_reference_id);
   if (!tenantId) return ignored(session.id, 'no tenant in its metadata');
   const isBuyers = (sub: Stripe.Subscription) => tenantOfMetadata(sub.metadata) === tenantId;
-  return attachPaid(api, deps, tenantId, session, isBuyers);
+  return attachPaid(api, deps, tenantId, session, isBuyers, session.metadata ?? undefined);
 }
 
 /**
@@ -435,6 +447,7 @@ async function attachPaid(
   tenantId: string,
   session: Stripe.Checkout.Session,
   isBuyers: (sub: Stripe.Subscription) => boolean,
+  bought?: Bought,
 ): Promise<boolean> {
   const subscriptionId = idOf(session.subscription);
   if (!subscriptionId) return ignored(session.id, 'no subscription');
@@ -484,7 +497,7 @@ async function attachPaid(
     if (own && own !== customerId) return unattached('other_customer', "not the tenant's customer");
     // The check above and the save as one step under a lock on the tenant (migration 5981): another
     // session of the tenant attached a moment ago is seen here, and this one is not kept.
-    const saved = await keepSubscription(api, deps, tenantId, sub, token);
+    const saved = await keepSubscription(api, deps, tenantId, sub, token, bought);
     if (saved === 'saved') {
       // A trace of an earlier delivery whose cancel failed, while the other subscription ended since.
       await api.billing_duplicate_settle(sub.id, 'kept');
