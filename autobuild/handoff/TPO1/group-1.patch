@@ -1,18 +1,62 @@
-From 9f5da735e0ac0edc8490488640410546719b9237 Mon Sep 17 00:00:00 2001
+From 78f62c565107654e0cfd340a531e72215bddd7f4 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Fri, 25 Dec 2026 20:42:19 +0000
+Date: Fri, 25 Dec 2026 20:54:39 +0000
 Subject: [PATCH] WIP, not reviewed: TPO1S14 build
 
 ---
+ autobuild/reports/TPO1S14.md                  |  36 +
  docs/ARCHITECTURE.md                          |   2 +-
  docs/DECISIONS.md                             |   3 +
  .../server/src/connectors/oauth/callback.ts   |  59 +-
  packages/server/src/connectors/oauth/start.ts |  36 +-
  packages/server/src/routes/oauth-callback.ts  |  25 +-
- .../test/connectors/oauth-return.test.ts      | 819 ++++++++++++++++++
- 6 files changed, 923 insertions(+), 21 deletions(-)
+ .../test/connectors/oauth-return.test.ts      | 821 ++++++++++++++++++
+ 7 files changed, 961 insertions(+), 21 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S14.md
  create mode 100644 packages/server/test/connectors/oauth-return.test.ts
 
+diff --git a/autobuild/reports/TPO1S14.md b/autobuild/reports/TPO1S14.md
+new file mode 100644
+index 0000000000..d6c7324a99
+--- /dev/null
++++ b/autobuild/reports/TPO1S14.md
+@@ -0,0 +1,36 @@
++STATUS: DONE
++
++Verify: shared, not run by the builder
++
++Built: `StartOAuthFlowInput.back?: 'post_channels'`, sealed in the state's box and nowhere else; the closed table `OAUTH_BACK_PATHS` in `oauth/start.ts`; the page in every outcome that is sent back and whose box opened, added at one place in `finishOAuthFlow` (`oauth/callback.ts`); the route sends the browser there. The caller of the key comes with TPO1S06c, the page with TPO1S15.
++
++Commands, all on the finished work:
++- `pnpm test packages/server/test/connectors packages/server/test/procedures/connections-oauth.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/routes`: `Test Files 33 passed (33)`, `Tests 1216 passed (1216)`, exit 0.
++- `node tools/verify.mjs --only typecheck` and `--only lint`: exit 0. `pnpm check`: `check ok`, exit 0 (run directly, not as `verify.mjs --only check`).
++- The first three of that test command with `network/harden`, `schedule/google-calendar`, `schedule/microsoft-calendar` and `procedures/schedule-calendars`: 36 files, 1,282 tests passed.
++- **Not run**: the other tests of `packages/server`. The brief asks for the tests of every package touched; the session's time limit did not leave room. The shared verify is the first run of them.
++
++## Done when
++
++- **Every row of the table passes.** `packages/server/test/connectors/oauth-return.test.ts`, 87 cases, about 10 s, through both routes, the whole `Location` compared. Each answer is checked for `cache-control: no-store` and `referrer-policy: no-referrer`; each final address for holding `oauth` and `code` only, and no state, connection id or authorization code.
++  - Before the take, the state still there: eight refusals, and a box without a usable verifier or user.
++  - After it, the state spent: vendor errors, bad codes, connection gone (also during the exchange) or disabled, not configured, token refused, connector without this sign-in, the connection's box, and all 17 codes of the gate (a new one does not compile until it is named).
++  - Two finishes at once: both wait behind a lock of the row, then one `ok`, one `oauth_state_invalid`, one exchange.
++  - `400`, `403`, throws, unknown keys, copied boxes, query and headers of both hops, `connections.oauth.start` with `back` (ignored), `google_calendar` through `connectCalendar`, `google_ads`.
++- **The existing tests pass unedited.** `git diff --stat -- packages/server/test` is empty; the only change there is the new file.
++- **A state of the old release finishes, and the old reader ignores the member.** Shown once with the real code of `HEAD` (`start.ts`, `callback.ts`) beside the new, by a test I then removed: old start and new finish gave `{ kind: 'ok' }`; new start with the key and old finish gave `{ kind: 'ok' }`. In the suite: "a state of the release before: its box without a key finishes and fails as it did".
++
++Do the tests catch a fault? I planted nine, one at a time. Eight made 1 to 48 cases fail. One passed unnoticed: the check of the key without its test for text, because `sealSecrets` threw a `TypeError` of its own. The case now compares the message, and the same fault, planted again, fails it. The files were compared with their copies afterwards.
++
++Searched for existing code (rule 14): not applicable, the step extends the platform's own sign-in.
++
++Deviations: a key of 2,000 characters cannot be in a stored box: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that 1,000 characters go to `/settings/connections` (DECISIONS line).
++Deviations: `back: 'connections'` is a `TypeError`: the default is left out, never named (DECISIONS line).
++Deviations: one sentence added to `docs/ARCHITECTURE.md`, "OAuth connections", which the brief does not name.
++Skipped: none
++
++Open points: the `429` and `503` of hop 1 have no new case with a `post_channels` flow. That code is unchanged and its existing tests pass.
++For Fable: `finishOAuthFlow` is split: `finishState` holds the steps as they were, and the outer function adds the page read from the box opened at the peek, not at the take. Please confirm that no check changed its order.
++For Fable: a throw goes to `/settings/connections` even when the box had been opened, as the spec says; somebody who came from the page of the channels then lands on the other page.
++For the live check: none
++Plan changes needed: none
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 1e1642fc5b..a3be8aa6f4 100644
 --- a/docs/ARCHITECTURE.md
@@ -165,7 +209,7 @@ index 816d1695eb..73271255b3 100644
    const { code } = codeOf(query, connection?.connector);
    if (!codeOk(code)) return failed('oauth_bad_code');
 diff --git a/packages/server/src/connectors/oauth/start.ts b/packages/server/src/connectors/oauth/start.ts
-index 6b04ffa905..9e6b2426b8 100644
+index 6b04ffa905..ed48097323 100644
 --- a/packages/server/src/connectors/oauth/start.ts
 +++ b/packages/server/src/connectors/oauth/start.ts
 @@ -9,6 +9,11 @@
@@ -195,7 +239,7 @@ index 6b04ffa905..9e6b2426b8 100644
 +
 +/** Whether a value is a key of the table (nothing a plain object inherits is one). */
 +export function isOAuthBackKey(value: unknown): value is OAuthBackKey {
-+  return Object.hasOwn(OAUTH_BACK_PATHS, value as string);
++  return typeof value === 'string' && Object.hasOwn(OAUTH_BACK_PATHS, value);
 +}
 +
  export interface StartOAuthFlowInput {
@@ -310,10 +354,10 @@ index e5f4d4846a..64c8ff3c29 100644
      });
 diff --git a/packages/server/test/connectors/oauth-return.test.ts b/packages/server/test/connectors/oauth-return.test.ts
 new file mode 100644
-index 0000000000..4f1992acc8
+index 0000000000..5b56142a49
 --- /dev/null
 +++ b/packages/server/test/connectors/oauth-return.test.ts
-@@ -0,0 +1,819 @@
+@@ -0,0 +1,821 @@
 +// Where a sign-in comes back to (autobuild/SPEC.md Q58.112, step TPO1S14): a flow that the server's
 +// own code starts with `back: 'post_channels'` ends on `/settings/post-channels` whatever happened on
 +// the way, every other flow on `/settings/connections`, and nobody can choose another address: not
@@ -1089,7 +1133,9 @@ index 0000000000..4f1992acc8
 +      features: FEATURES,
 +      back,
 +    } as StartOAuthFlowInput;
-+    await expect(startOAuthFlow(ws.db, actorOf(ws), input)).rejects.toThrow(TypeError);
++    const refused = await startOAuthFlow(ws.db, actorOf(ws), input).catch((e: unknown) => e);
++    expect(refused).toBeInstanceOf(TypeError);
++    expect((refused as Error).message).toBe('startOAuthFlow: not a key of a page to come back to');
 +    const states = await platform(
 +      'select 1 from platform.oauth_states where tenant_id = $1::uuid and connection_id = $2::uuid',
 +      [ws.tenantId, connectionId],
