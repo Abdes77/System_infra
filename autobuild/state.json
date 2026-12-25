@@ -155,7 +155,8 @@
     },
     "TUI06S16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TUI06S17": {
       "status": "todo",
@@ -218,5 +219,13 @@
     "TUI06S17"
   ],
   "watchdog": "trig_01FhgpWdUhHwoDhnSHDiDizK",
-  "runner_started_at": "2026-12-23T21:03:28Z"
+  "runner_started_at": "2026-12-23T21:03:28Z",
+  "last_failure": {
+    "id": "TUI06S16",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI06S16.md) says:\nTwo tests failed once in the full run, and that run did not reach its end. There is no `Verify:` line and no `.tmp/verify/vitest.json`.\n\nShell gzip: 321.21 kB (main 320.77, at most 321.77; copied from TUI06S15d, not measured here)\nBrowser seconds: 57.0 (copied from TUI06S15c, not measured here)\nLeft out: verify (the acceptance suite): a full run takes about 3,250 s, over the suite's 1,000 s, so it is not in the strict run; its old entry in `docs/acceptance/suites.json` is unchanged and is not a reading of this track.\ntest:e2e: not run whole locally (orders 124 and 132); its old entry is unchanged and is not called met.\n\n## The red command\n\n`pnpm verify`, started about 03:06 UTC on 25 December, after `drop database erp_test`, `pnpm db:setup`, `pnpm db:migrate`.\n\n`typecheck`, `lint` and `check` were ok. In `pnpm test`:\n\n```\n× memory-separate: a stored answer is not kept, a live one is, and the memory never holds a time or an advice 5006ms\n× TAB1 attack 6: what A writes into its tests is in no platform table, queue row, failure, staff audit, log line or answer for B 1209ms\n```\n\nEnd of the output (the machine was restarted at about 03:33):\n\n```\nverify: SIGTERM, stopping every phase\n EL",
+    "log": null,
+    "at": "2026-12-25T03:46:32Z"
+  }
 }
