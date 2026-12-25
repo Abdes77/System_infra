@@ -3,6 +3,7 @@
 import type { ScreenBlockType, ScreenDoc } from '@erp/api-contract/screen';
 import type { BlockNode } from '@erp/config';
 import { SCREEN_REFS } from '../assistant/screen-refs.ts';
+import { unstorableText } from '../storable-text.ts';
 
 const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -38,11 +39,11 @@ export function screenTypeIds(screen: Pick<ScreenDoc, 'root'>): string[] {
 }
 
 /**
- * Whether `jsonb` can hold a JSON value: no text in it, the names of members included, has a zero
- * character or half of a surrogate pair. PostgreSQL refuses both, and `checkScreen` does not.
+ * Whether `jsonb` can hold a JSON value: no text in it, the names of members included, is
+ * `unstorableText`, which `checkScreen` does not look for.
  */
 export function jsonbHolds(value: unknown): boolean {
-  if (typeof value === 'string') return !value.includes('\0') && !/\p{Cs}/u.test(value);
+  if (typeof value === 'string') return !unstorableText(value);
   if (Array.isArray(value)) return value.every(jsonbHolds);
   if (isObject(value)) return Object.entries(value).every((entry) => entry.every(jsonbHolds));
   return true;

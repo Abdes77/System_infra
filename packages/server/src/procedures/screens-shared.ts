@@ -27,6 +27,7 @@ import { isPreviewRequest } from '../print/outputs.ts';
 import { mayExport, mayExportTypes } from '../reports/may-export.ts';
 import { shareAddresses } from '../share/addresses.ts';
 import { openShared } from '../share/open.ts';
+import { hasSomethingToSee } from '../share/plain-line.ts';
 import { jsonbHolds, screenTypeIds } from '../share/screen-types.ts';
 import {
   createShare,
@@ -108,15 +109,19 @@ function storedScreen(t: TenantContext, input: ScreenDoc): ScreenDoc {
 /** Control characters, those that turn the direction of text, and halves of a surrogate pair. */
 const UNSEEN = /[\p{Cc}\p{Bidi_Control}\p{Cs}]/gu;
 
-/** A typed text without what cannot be seen or stored; null when nothing is left. */
+/** A typed text that shows something; else null. */
+const seen = (text: string | undefined): string | null =>
+  text !== undefined && hasSomethingToSee(text) ? text : null;
+
+/** A typed text without what cannot be seen or stored; null when nothing is left to see. */
 function typedText(text: string | undefined): string | null {
-  return text?.replace(UNSEEN, '').trim() || null;
+  return seen(text?.replace(UNSEEN, '').trim());
 }
 
 /** As `typedText`, line by line: the line breaks stay. */
 function typedLines(text: string | undefined): string | null {
   const lines = text?.split(/\r\n?|\n/).map((line) => line.replace(UNSEEN, ''));
-  return lines?.join('\n').trim() || null;
+  return seen(lines?.join('\n').trim());
 }
 
 const sharedPath = (kind: ShareKind, id: string) => (kind === 'link' ? `/shared/${id}` : null);

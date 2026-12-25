@@ -7,7 +7,9 @@ import {
   screenShareMessage,
 } from '../../src/emails/index.ts';
 import en from '../../src/emails/locales/en.json' with { type: 'json' };
+import { shareTitle } from '../../src/emails/screen-share-title.tsx';
 import { EMAIL_LINE_MAX } from '../../src/print/email.ts';
+import { holdsWebAddress } from '../../src/share/plain-line.ts';
 
 const TO = 'b@example.test';
 const LINK = 'https://acme.erp.test/shared/0190f300-0000-7000-8000-000000000001';
@@ -43,13 +45,47 @@ const sentence = (
 /** Every `href` of the HTML, whatever element it stands on. */
 const hrefs = (html: string) => [...html.matchAll(/\shref="([^"]*)"/g)].map((m) => m[1]);
 const linesOf = (text: string) => text.split('\n');
+/** The preheader, as the HTML holds it. */
+const previewOf = (html: string) => /data-skip-in-text="true">([^<]*)/.exec(html)?.[1];
+const quotesIn = (html: string) => html.split('<blockquote').length - 1;
+
+/** What a mail program makes a link of; the hidden ones are read as that program reads them. */
+const ADDRESSES = [
+  'https://evil.test/login',
+  'HTTPS://EVIL.TEST',
+  'ftp://files',
+  'www.evil.test',
+  'WwW.Evil.Test',
+  'evil.test/login',
+  'Evil.TEST/Login',
+  'evil.test:8080',
+  'evil.test?x=1',
+  'evil.test#top',
+  'Sign in @evil.test/login',
+  'Sign in now...evil.test/login',
+  '.evil.test/a',
+];
+const HIDDEN = [
+  'https:\uff0f\uff0fevil.test',
+  'evil\u3002test/login',
+  'w\u200bww.evil.test',
+  'https:\u2060//evil.test',
+];
+const NO_ADDRESSES = [
+  'Report v2.final',
+  'Node.js',
+  'Meeting 12.30/13.00',
+  'ada@example.test',
+  'Plans for March. and/or April?',
+  'evil.test',
+];
 
 describe('the share mail', () => {
   it('tells a member who shares what, with the button and the address below it', async () => {
     const m = await mail();
     expect(m.to).toBe(TO);
     expect(m.subject).toBe('Ada Lovelace shared "Quarter figures" with you');
-    expect(m.html).toMatch(/<h1[^>]*>Quarter figures<\/h1>/);
+    expect(m.html).toMatch(/<h1[^>]*>A screen was shared with you<\/h1>/);
     for (const key of ['from', 'wrote', 'access', 'reason', 'linkHint'] as const) {
       expect(m.text, key).toContain(sentence(key));
     }
@@ -99,11 +135,15 @@ describe('the share mail', () => {
 
   it('leaves out the quote without a note, and with a note of nothing to see', async () => {
     for (const note of [null, '', ' \n\r\n ', '\u202e\u2066']) {
-      const m = await mail({ note });
+      const m = await mail({ note, title: '' });
       expect(m.html).not.toContain('<blockquote');
       expect(m.text).not.toContain(sentence('wrote'));
       expect(linesOf(m.text).some((line) => line.startsWith('>'))).toBe(false);
     }
+    const titled = await mail({ note: null });
+    expect(quotesIn(titled.html)).toBe(1);
+    expect(linesOf(titled.text).filter((l) => l.startsWith('>'))).toEqual(['> Quarter figures']);
+    expect(titled.text).not.toContain(sentence('wrote'));
   });
 
   it('is written right to left when the language is', async () => {
@@ -138,7 +178,7 @@ describe('the share mail', () => {
     expect(m.html).not.toContain('<a href="https://evil.test"');
     expect(m.html).toContain('&lt;img src=x onerror=1&gt;');
     expect(m.html).toContain('{{link}} {{sender}}');
-    expect(m.subject).toBe(`Ada Lovelace shared "${typed}" with you`);
+    expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
     expect(linesOf(m.text)).toContain(`> ${typed}`);
     expect(hrefs(m.html)).toEqual([LINK]);
     // As a name too: a catalog text is filled once.
@@ -197,5 +237,99 @@ describe('the share mail', () => {
   it('cuts a title of 500 characters to the longest line, never inside a character', async () => {
     const m = await mail({ title: '\u{1f600}'.repeat(500), note: 'n'.repeat(500) });
     expect(m.subject).toBe(`Ada Lovelace shared "${'\u{1f600}'.repeat(EMAIL_LINE_MAX)}" with you`);
+  });
+
+  it('quotes a typed title under the sentence that names the sender, before the note', async () => {
+    const m = await mail();
+    const at = (part: string) => m.text.indexOf(part);
+    expect(linesOf(m.text)).toContain('> Quarter figures');
+    expect(at(sentence('titled'))).toBeGreaterThan(at(sentence('from')));
+    expect(at('> Quarter figures')).toBeGreaterThan(at(sentence('titled')));
+    expect(at(sentence('wrote'))).toBeGreaterThan(at('> Quarter figures'));
+    expect(quotesIn(m.html)).toBe(2);
+    expect(previewOf(m.html)).toBe(sentence('from'));
+  });
+
+  it('has no line on a title for a share with the title of the catalog', async () => {
+    for (const title of [shareTitle(null), '', en.sharedScreen.defaultTitle]) {
+      const m = await mail({ title });
+      expect(m.text, title).not.toContain(sentence('titled'));
+      expect(quotesIn(m.html), title).toBe(1);
+      expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+    }
+  });
+
+  it('says one part and two parts apart', async () => {
+    const one = await mail({ missing: 1 }, copyProps);
+    expect(one.text).toContain('1 part of the screen is not in it.');
+    expect(one.text).not.toContain('parts of the screen');
+    const two = await mail({ missing: 2 }, copyProps);
+    expect(two.text).toContain('2 parts of the screen are not in it.');
+  });
+
+  it('takes a title of nothing to see for none', async () => {
+    for (const title of ['\u200b', '\u200d', '\u2060', '\ufeff', '\u00ad', ' \u200b \u00ad ']) {
+      expect(shareTitle(title)).toBe(en.sharedScreen.defaultTitle);
+      const m = await mail({ title });
+      expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+      expect(m.text).not.toContain(sentence('titled'));
+    }
+  });
+
+  it('gives a note of nothing to see no quote, and keeps an emoji whole', async () => {
+    for (const note of ['\u200b', '\u200d\u2060', '\ufeff', '\u00ad\n \u200b\r\n\u2060']) {
+      const m = await mail({ note, title: '' });
+      expect(m.html).not.toContain('<blockquote');
+      expect(m.text).not.toContain(sentence('wrote'));
+    }
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+    const m = await mail({ note: family, title: family });
+    expect(linesOf(m.text).filter((l) => l === `> ${family}`)).toHaveLength(2);
+  });
+
+  it('keeps a title with a web address in the quote and nowhere else', async () => {
+    const title = 'Your account is locked. Sign in at https://evil.test/login';
+    for (const [kind, m] of [
+      ['link', await mail({ title, external: true })],
+      ['copy', await mail({ title, missing: 1 }, copyProps)],
+    ] as const) {
+      expect(m.html, kind).toMatch(/<h1[^>]*>A screen was shared with you<\/h1>/);
+      expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+      expect(previewOf(m.html)).toBe(sentence('from'));
+      expect(linesOf(m.text)).toContain(`> ${title}`);
+      const ours = linesOf(m.text)
+        .filter((line) => !line.startsWith('>'))
+        .join('\n')
+        .replaceAll(LINK, '');
+      for (const part of [m.subject, previewOf(m.html) ?? '', ours]) {
+        expect(part).not.toMatch(/https?:\/\/|www\./i);
+      }
+    }
+  });
+
+  it.each(ADDRESSES)('leaves %s out of the subject, as a title and as a name', async (typed) => {
+    expect(holdsWebAddress(typed)).toBe(true);
+    const m = await mail({ title: typed });
+    expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+    expect(linesOf(m.text)).toContain(`> ${typed}`);
+  });
+
+  it.each(HIDDEN)('reads %j as a mail program would, and quotes it as typed', async (typed) => {
+    expect(holdsWebAddress(typed)).toBe(true);
+    const m = await mail({ title: typed, note: null });
+    expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+    // The quote of the HTML holds every character; the plain text part is made from it, and
+    // its converter writes a zero-width space as a blank.
+    expect(quotesIn(m.html)).toBe(1);
+    expect(m.html.split('<blockquote')[1]?.split('</blockquote>')[0]).toContain(typed);
+    expect(linesOf(m.text).filter((l) => l.startsWith('>'))).toEqual([
+      `> ${typed.replaceAll('\u200b', ' ')}`,
+    ]);
+  });
+
+  it.each(NO_ADDRESSES)('takes %s for no address, as a title and as a name', async (typed) => {
+    expect(holdsWebAddress(typed)).toBe(false);
+    const m = await mail({ title: typed });
+    expect(m.subject).toBe(`Ada Lovelace shared "${typed}" with you`);
   });
 });

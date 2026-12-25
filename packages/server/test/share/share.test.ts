@@ -547,6 +547,20 @@ describe('screens.share', () => {
     expect(await stored(empty, admin.userId)).toMatchObject({ title: null, note: null });
   });
 
+  it('stores a title and a note of nothing to see as null, and an emoji whole', async () => {
+    const { admin } = ws.members;
+    const unseen = '\u200b \u200d\u2060\ufeff\u00ad';
+    const empty = await share(admin, {
+      ...MAIL,
+      title: unseen,
+      note: `\u200b\n \u2060\n${unseen}`,
+    });
+    expect(await stored(empty, admin.userId)).toMatchObject({ title: null, note: null });
+    const family = '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}';
+    const whole = await share(admin, { ...MAIL, title: family, note: family });
+    expect(await stored(whole, admin.userId)).toMatchObject({ title: family, note: family });
+  });
+
   it('refuses what is no screen or too large, without a word of the input', async () => {
     const { admin } = ws.members;
     const MARK = 'zebrafish';

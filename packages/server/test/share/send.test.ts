@@ -206,6 +206,30 @@ describe('the send job', () => {
     expect(pdfs()).toEqual([]);
   });
 
+  it('names a sender whose name holds a web address by their e-mail address', async () => {
+    const rename = (name: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update auth."user" set name = $2 where id = $1::uuid', [sender, name]),
+      );
+    const [row] = await withConn('migrator', 'platform', (c) =>
+      c.query<{ name: string }>('select name from auth."user" where id = $1::uuid', [sender]),
+    );
+    const before = row?.name ?? '';
+    const guest = outsider();
+    await rename('Support https://evil.test/a');
+    try {
+      await shareLink(ws, [guest]);
+      expect(await runQueue(ws)).toEqual(['done']);
+    } finally {
+      await rename(before);
+    }
+    const [mail] = await inbox(guest);
+    const { email } = ws.members.sales;
+    expect(mail?.subject).toBe(`${email} shared "Quarter" with you`);
+    expect(mail?.text).toContain(`${email} shared a screen of the workspace`);
+    expect(`${mail?.subject}${mail?.text}`).not.toContain('evil.test');
+  });
+
   it('mails five addresses once each', async () => {
     const guests = Array.from({ length: 5 }, (_, i) => outsider(`g${i}`));
     const id = await shareLink(ws, guests);

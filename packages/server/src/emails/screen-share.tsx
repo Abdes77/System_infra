@@ -1,10 +1,11 @@
 // The mail of a shared screen (docs/design/part-46.md, track TAS5): one template for a link and
 // for a copy whose PDF is attached by the caller. It must not be usable to imitate us: what the
-// sender typed is data. Title, sender and workspace are one line each; the note stands quoted under
-// the sender's name, line by line, so the plain text has `> ` before every line of it. No link is
-// made of anything typed: the only link target is the address of the live screen.
+// sender typed is data, and the headline is ours. Sender and workspace are one line each; a typed
+// title and the note stand quoted under the sender's name, line by line, so the plain text has `> `
+// before every line of them. No link is made of anything typed: the only link target is the address
+// of the live screen. A title with a web address is left out of the subject.
 import { Button, Text } from 'react-email';
-import { plainLine } from '../share/plain-line.ts';
+import { hasSomethingToSee, holdsWebAddress, plainLine } from '../share/plain-line.ts';
 import { EmailLayout, mutedStyle, textStyle } from './layout.tsx';
 import { shareTitle } from './screen-share-title.tsx';
 import { emailText } from './text.ts';
@@ -52,42 +53,51 @@ const oneLine = (value: string): string => plainLine(value.replace(BIDI_CONTROLS
 /** The lines of the note; none when there is no note or nothing in it can be seen. */
 function noteLines(note: string | null): string[] {
   const text = (note ?? '').replace(BIDI_CONTROLS, '').trim();
-  if (!text) return [];
+  if (!hasSomethingToSee(text)) return [];
   return text.split(LINE_ENDS).map((line) => line.replace(/\p{Cc}/gu, ' '));
 }
 
 /** The typed one-line texts as the mail uses them. */
 function cleaned(props: ScreenShareEmailProps) {
+  const title = shareTitle(oneLine(props.title), props.lang);
   return {
     sender: oneLine(props.sender),
     workspace: oneLine(props.workspace),
-    title: shareTitle(oneLine(props.title), props.lang),
+    title,
+    // The catalog's own title is not something the sender typed.
+    typed: title !== emailText('sharedScreen.defaultTitle', props.lang),
   };
+}
+
+/** What the sender typed, under a sentence of ours that says whose it is. */
+function Quoted({ intro, lines }: { intro: string; lines: string[] }) {
+  return (
+    <>
+      <Text style={textStyle}>{intro}</Text>
+      <blockquote style={quote}>
+        {lines.map((line, i) => (
+          <Text key={i} style={textStyle}>
+            {line}
+          </Text>
+        ))}
+      </blockquote>
+    </>
+  );
 }
 
 export function ScreenShareEmail(props: ScreenShareEmailProps) {
   const { kind, external, missing, lang, dir } = props;
-  const { sender, workspace, title } = cleaned(props);
+  const { sender, workspace, title, typed } = cleaned(props);
   const link = kind === 'link' ? props.link : null;
   const lines = noteLines(props.note);
   // One pass over the catalog text: `{{link}}` typed by the sender stays those letters.
   const values = { sender, workspace, link: link ?? '', count: missing };
   const t = (key: string) => emailText(`sharedScreen.${key}`, lang, values);
   return (
-    <EmailLayout lang={lang} dir={dir} preview={t('from')} heading={title}>
+    <EmailLayout lang={lang} dir={dir} preview={t('from')} heading={t('heading')}>
       <Text style={textStyle}>{t('from')}</Text>
-      {lines.length >= 1 ? (
-        <>
-          <Text style={textStyle}>{t('wrote')}</Text>
-          <blockquote style={quote}>
-            {lines.map((line, i) => (
-              <Text key={i} style={textStyle}>
-                {line}
-              </Text>
-            ))}
-          </blockquote>
-        </>
-      ) : null}
+      {typed ? <Quoted intro={t('titled')} lines={[title]} /> : null}
+      {lines.length >= 1 ? <Quoted intro={t('wrote')} lines={lines} /> : null}
       {link ? (
         <>
           <Button href={link} style={button}>
@@ -99,7 +109,9 @@ export function ScreenShareEmail(props: ScreenShareEmailProps) {
         </>
       ) : null}
       {kind === 'copy' ? <Text style={textStyle}>{t('copy')}</Text> : null}
-      {kind === 'copy' && missing >= 1 ? <Text style={textStyle}>{t('missing')}</Text> : null}
+      {kind === 'copy' && missing >= 1 ? (
+        <Text style={textStyle}>{missing === 1 ? t('missingOne') : t('missingOther')}</Text>
+      ) : null}
       <Text style={mutedStyle}>{t('reason')}</Text>
     </EmailLayout>
   );
@@ -107,5 +119,6 @@ export function ScreenShareEmail(props: ScreenShareEmailProps) {
 
 export function screenShareSubject(props: ScreenShareEmailProps): string {
   const { sender, title } = cleaned(props);
-  return emailText('sharedScreen.subject', props.lang, { sender, title });
+  const shown = holdsWebAddress(title) ? emailText('sharedScreen.defaultTitle', props.lang) : title;
+  return emailText('sharedScreen.subject', props.lang, { sender, title: shown });
 }

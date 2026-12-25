@@ -17,3 +17,33 @@ export function plainLine(value: string): string {
   const line = value.replace(BREAKS, ' ').replace(/ {2,}/g, ' ').trim();
   return [...line].slice(0, EMAIL_LINE_MAX).join('').trim();
 }
+
+/**
+ * Whether `value` has anything a reader sees: a character that is no blank and not one that is
+ * ignored when shown (zero-width characters, the soft hyphen, the marks of direction).
+ */
+export function hasSomethingToSee(value: string): boolean {
+  return /[^\s\p{Default_Ignorable_Code_Point}]/u.test(value);
+}
+
+// What a mail program makes a link of: a scheme, `www.`, or a host name with a path, a port, a
+// question or a fragment behind it. A host is labels joined by dots, the last one of two or more
+// characters that starts with a letter, so `v2.final` has to be followed by one of those. What
+// stands before the host hides nothing: only a character of a label itself is excluded there.
+const SCHEME = /:\/\//u;
+const WWW = /(?<![\p{L}\p{N}])www\./iu;
+const HOST_WITH_MORE =
+  /(?<![\p{L}\p{M}\p{N}-])(?:[\p{L}\p{M}\p{N}-]+\.)+\p{L}[\p{L}\p{M}\p{N}-]+(?::\d|\/|[?#]\S)/u;
+
+/**
+ * Whether a mail program would read a web address in `value`. It is judged on a copy as that
+ * program reads it: compatibility forms folded (NFKC), ignored characters taken out and the
+ * ideographic full stop read as a dot. A bare name with a dot and an e-mail address are none.
+ */
+export function holdsWebAddress(value: string): boolean {
+  const read = value
+    .normalize('NFKC')
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replaceAll('\u3002', '.');
+  return [SCHEME, WWW, HOST_WITH_MORE].some((form) => form.test(read));
+}
