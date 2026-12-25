@@ -14,6 +14,12 @@ applies.
 | --- | --- | --- | --- | --- | --- |
 | `voice.keep_recordings` | Keep voice recordings | yes / no | `false` | tenant | yes |
 
+## intake
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `ai.sends` | What an import may send to the AI provider | one of: `off`, `names`, `examples`, `rows` | `"examples"` | preset, tenant | yes |
+
 ## knowledge
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |

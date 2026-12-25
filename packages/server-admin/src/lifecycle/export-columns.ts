@@ -104,6 +104,16 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id channel_id name language status category components external_id rejection_reason synced_at',
   inbox_widget_sessions:
     'tenant_id id channel_id visitor_id identity_id conversation_id origin ip_hash profile expires_at revoked_at last_seen_at last_message_at pending_files created_at',
+  intake_links:
+    'tenant_id project_id source_object source_key type_id record_id record_version content_hash source_owner source_changed_at run_id',
+  intake_projects:
+    'tenant_id id name owner_user_id source_kind connection_id source_config state options plan plan_open plan_to_ask version preview_run_id created_at touched_at plan_checks plan_settled',
+  intake_runs:
+    'tenant_id id project_id kind state phase cursor progress cancel_requested plan plan_version sets_off leave_out counts error_code batch_import_id undoes_run_id undone_by_run_id created_at started_at progress_at finished_at asked_at',
+  intake_sources:
+    'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at',
+  intake_writes:
+    'tenant_id command_id run_id seq import_id line object_no row_no pass type_id record_id source_object source_key state action written_version undo_command_id kept_reason',
   integration_connections:
     'tenant_id id key name connector host settings secret_names status version created_at updated_at created_by updated_by last_test_at last_test_ok last_test_code',
   integration_oauth:

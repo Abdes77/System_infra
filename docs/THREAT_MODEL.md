@@ -1541,6 +1541,17 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
    not a test).
 
+**Jobber (track TIMPVJ).** A customer signs in at Jobber (OAuth), and the refresh tokens reportedly rotate. The
+scopes are ticked on the app at Jobber and may include writing, so reading only is held by our code: constant queries and one
+POST path. No revoke address is known (the vendor notes name an `appDisconnect`, from memory a mutation; that would
+be a request that writes, so it is not sent), so removing a connection leaves the grant at Jobber until the customer
+disconnects the app there. The JSON `\u` form of known limit 2 holds here too, medium, until TIMPVGS10a. Cells,
+labels and columns are untrusted text (formulas, markup, direction marks, a `javascript:` address in
+`jobberWebUri`). TIMPVW has to bound the restarts of a read. `intake.jobber` is granted to nobody before TIMPVH and
+TIMPVGS10a are in main, and before every row that TIMPVJS08 names under `Open at high in shared code:` is repaired
+in main: TIMPVJ-P1 (one odd answer of the token address marks a connection as signed out until somebody
+signs in again).
+
 **The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
 step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
 ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
@@ -1551,6 +1562,22 @@ person's right to use the connection and the project at the start of a read and 
 
 Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
 `run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
+
+**Airtable (track TIMPVA).** A token sees every base it was given, so a read can bring in more than a person meant
+to move. A sign-in is one person's grant, and until TIMPVH whoever may build workflows can call it through a step.
+With `intake.airtable_token` alone a token connection works for a direct call although the source is off. A grant wider
+than asked is stored as it comes; only the test of the connection fails. A refresh ends the previous tokens, so a wrong
+refresh can end the grant, and so does a refresh whose answer is lost: the used token is sent again, is refused and the
+connection is marked. The line on OAuth refresh above says that a rotated token is always stored; that does not hold
+there (it is another track's line, so it is said here). A wrong client secret on our side pauses the refresh and tells
+staff; no connection is marked, and all go on once it is right (G3, closed). A read whose token was refreshed under way
+is sent once more with the new one, only a read and only once (G1, closed). A page through a sign-in holds the server's
+one thread for seconds (G7, open here: repaired on claude/final-build-timpvg, which is not merged). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
+address is named. Our own client secret holds for every customer. It is cleaned from what Airtable writes back through a
+sign-in, as it is and as a token request carries it. Through a pasted token it is not cleaned: nothing we send by that
+connection holds it, but Airtable knows it (TIMPVAS04-F3, the rest open, low). Of limit 2 above the
+`\u` escapes are closed for Airtable (such an answer is refused as a whole); U+0000 inside a token, and its `/` written as
+`\/`, are not.
 
 ### Notion (track TIMPVN)
 

@@ -3173,6 +3173,69 @@
         "oauth_error": "The sign-in could not be finished. Connect again.",
         "oauth_access_denied": "You did not allow the access"
       }
+    },
+    "airtable_signin": {
+      "name": "Airtable (sign in)"
+    },
+    "airtable": {
+      "name": "Airtable (access token)",
+      "secrets": {
+        "token": "Personal access token (only if Airtable has allowed it)"
+      },
+      "operations": {
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "import_bases": {
+          "label": "Read the list of bases"
+        },
+        "import_tables": {
+          "label": "Read the tables of a base"
+        },
+        "import_page": {
+          "label": "Read a page of records"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "base": "Base id",
+          "table": "Table id",
+          "size": "Records per page",
+          "offset": "Next page mark"
+        }
+      }
+    },
+    "jobber": {
+      "name": "Jobber",
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_rest": {
+          "label": "Read the lines of a quote or the notes of a client"
+        },
+        "import_fields": {
+          "label": "Read the custom fields of a list"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_account": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "id": "Quote or client id",
+          "object": "Fields of",
+          "kind": "Kind of field",
+          "first": "Rows per page",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "newest_first": "Last changed first",
+          "ids_only": "Only ids"
+        }
+      }
     }
   },
   "calendar": {
@@ -3845,6 +3908,18 @@
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
+    }
+  },
+  "intake": {
+    "ai": {
+      "sends": "What an import may send to the AI provider",
+      "sendsHelp": "Nothing: nothing is sent, and only the built-in rules propose a plan. Names: the names of tables and columns and the kind of each column. Examples: the same, and at most 5 values of each column, 80 characters each. Whole rows: the same, and at most 20 whole rows of each table. Text or pictures of a document are sent only with Examples or Whole rows.",
+      "options": {
+        "off": "Nothing",
+        "names": "Names",
+        "examples": "Examples",
+        "rows": "Whole rows"
+      }
     }
   },
   "offline": {
@@ -4646,6 +4721,7 @@
       "part": "{{label}}: {{text}}",
       "settingModules": {
         "assistant": "Voice",
+        "intake": "Import",
         "knowledge": "Knowledge base",
         "shell": "Navigation"
       },
@@ -4653,6 +4729,17 @@
         "assistant": {
           "voice": {
             "keepRecordings": "Keep voice recordings"
+          }
+        },
+        "intake": {
+          "ai": {
+            "sends": "What an import may send to the AI provider",
+            "options": {
+              "off": "Nothing",
+              "names": "Names",
+              "examples": "Examples",
+              "rows": "Whole rows"
+            }
           }
         },
         "knowledge": {

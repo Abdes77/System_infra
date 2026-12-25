@@ -237,6 +237,12 @@ export async function snapshotRows(
 }
 
 /**
+ * What a row needs beside its factory's columns to have a version a client can hold: a project whose
+ * plan was saved once. A restore leaves a table alone in which nobody ever saved.
+ */
+const SAVED: Readonly<Record<string, JsonObject>> = { intake_projects: { version: 1 } };
+
+/**
  * One new row of each table of the tenant from the row factories of `@erp/db`'s tests (with the
  * rows they depend on). A table keyed by the tenant alone that already has its row keeps it.
  */
@@ -246,7 +252,7 @@ export async function fillTables(tenantId: string, tables: readonly string[]): P
       const factory = tenantRows[table];
       if (!factory) throw new Error(`no row factory for ${table}`);
       const { row, parents = [] } = factory(tenantId);
-      for (const p of [...parents, { table, row }]) {
+      for (const p of [...parents, { table, row: { ...row, ...SAVED[table] } }]) {
         const { text, params } = insertSql(p.table, p.row);
         await q('savepoint fill');
         try {
@@ -362,6 +368,7 @@ export const VERSIONED = [
   'country_pack_entities',
   'import_schedules',
   'inbox_settings',
+  'intake_projects',
   'knowledge_images',
   'knowledge_items',
   'knowledge_playbook_overrides',

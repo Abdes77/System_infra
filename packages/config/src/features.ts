@@ -345,6 +345,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'intake.core',
+    description:
+      'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
+  },
+  {
     key: 'payments.tenant',
     description:
       'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
@@ -418,9 +423,24 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.airtable',
+    description:
+      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.airtable_token',
+    description:
+      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
+  },
+  {
     key: 'intake.notion',
     description:
       "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.jobber',
+    description:
+      "Reading a customer's lists from Jobber for an import, signed in at Jobber and never writing; off unless granted",
   },
   {
     key: 'ai.actions',
