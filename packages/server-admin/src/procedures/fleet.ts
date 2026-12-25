@@ -19,6 +19,7 @@ import {
   IsolationRunningError,
   runIsolationCheck,
 } from '../fleet/isolation.ts';
+import { MICRO_TIME, microTimeExists } from '../keyset.ts';
 import { impl } from './base.ts';
 import { readUsageDays } from './usage.ts';
 
@@ -159,16 +160,6 @@ interface CheckCursor {
   i: string;
 }
 
-/** The precise time of a check as the cursor keeps it (microseconds, UTC). */
-const CHECKED_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
-
-/** True when the cursor's time exists (no month 13, no 30 February), so the query can read it. */
-const timeExists = (key: string): boolean => {
-  const ms = key.slice(0, 23);
-  const at = new Date(`${ms}Z`);
-  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 23) === ms;
-};
-
 const encodeCheckCursor = (c: CheckCursor): string =>
   Buffer.from(JSON.stringify(c), 'utf8').toString('base64url');
 
@@ -180,8 +171,8 @@ function decodeCheckCursor(text: string): CheckCursor | null {
       c &&
       typeof c === 'object' &&
       typeof c.c === 'string' &&
-      CHECKED_KEY.test(c.c) &&
-      timeExists(c.c) &&
+      MICRO_TIME.test(c.c) &&
+      microTimeExists(c.c) &&
       typeof c.i === 'string' &&
       UUID.test(c.i)
     ) {
