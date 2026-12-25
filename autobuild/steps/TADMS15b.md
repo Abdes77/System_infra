@@ -12,7 +12,7 @@ used, paid and shown under a name.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
-  6.21 7.look-times 7.account-doubt 6.39 8`
+  6.21 7.look-times 7.account-doubt 8`
 - with `req`: Q41.1224, Q41.1225
 - `packages/server/src/advertising/managed/{account-doubt,look-times,create,job,tasks}.ts`
 - `packages/server/src/advertising/sync/pages.ts` (`readPages`), `packages/server/src/advertising/core/send.ts` (`readWire`),
@@ -39,14 +39,11 @@ used, paid and shown under a name.
   unclear answer opens nothing either (contract section 6, point 21).
 - `smart_plus` is put and ended with our `account_id` as subject; staff's end of it sets `extra_ready_at` (TADMS26).
 - Then `setAccountStatus(active)`, `open`, the event, the tasks end.
-- An account that can be used again after `not_usable` opens on the same day, also the second time (contract section 6, point 32).
 
 ## Done when
 
 - `find.test.ts`: every bullet of Q41.1224 on the simulator, a list that shows the account after 20 hours, one that never completes,
   a seal of 48 hours
-- `an unpaid account is still looked for` (contract section 6, point 39; through the runner): in `shut` a creation in doubt is
-  read back and its account recorded; `and is not opened`: usable, paid, proven, and it stays `made` until the stage is `ok`
 - `open.test.ts`: each condition missing alone; `payable` null with and without the task; not usable after 5 days, `again` and
   `give_up`; TikTok with a portfolio, with an unclear balance, and with the portfolio gone
 - `attacks --step TADMS15b` passes

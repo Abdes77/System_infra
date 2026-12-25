@@ -41,9 +41,6 @@ somewhere unseen, and has written down what worked.
   `TADMS22r` and a finding (MUST or SHOULD).
 - An account with a payment portfolio (contract section 6, point 21): can it spend a day without a stop?
 - Then the port in the guard's input: does anything but the three rules change?
-- Contract section 6, points 30 to 32 and 35: tax by day and on top, the gap rule and its table (try to write off money that will
-  be spent, by staff and by the job), both bounds of point 36 kept apart, a wire that trusts wrong digits, the gate of point 37,
-  an account released twice on one day.
 
 ## Done when
 

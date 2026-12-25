@@ -21,8 +21,8 @@ said to be unknown.
 
 ## Owns
 
-- `packages/server/src/advertising/managed/deposit-facts.ts`
-- `packages/server/test/advertising/managed/deposit-facts.test.ts`
+- `packages/server/src/advertising/managed/{deposit-facts,deposit-store}.ts`
+- `packages/server/test/advertising/managed/{deposit-facts,deposit-store}.test.ts`
 
 ## Do not change
 
@@ -31,19 +31,25 @@ said to be unknown.
 
 ## Interfaces and what is settled
 
-- `deposit-store.ts` (TADMS18d) and `deposit-need.ts` (TADMS18e) are built and used unchanged.
+- `deposit-store.ts`: the one reader and writer of `ads_deposits` and `ads_balances`: rows as `DepositFact`, `noteReading(tx, {
+  accountId, balance, room, month, askedAt })` (`nextBase` before the new `out_minor`; `min_in_minor` and `max_back_minor`;
+  `balance_since_minor` of a deposit in `sending` or `unknown`, never of a `ready` one; `unreadable_since` cleared),
+  `noteUnreadable`, and what a claim or an ended deposit back adds to `seen_minor`, in the transaction that causes it. An `outside`
+  row never changes `seen_minor`: whether the last reading had it already is not known, the first count holds what came in, and the
+  next reading puts it right.
 - `deposit-facts.ts`: `moneyFacts(tx, { now })` → per managed account known spending, `cost` (Q41.1240: `spentBeforeMinor`, settled
   figures, `untilEndMinor`; never below booked or reported spending; changes in flight count), `putIn`, `received` from `view(tx)`,
-  limits of this month and the next; `need` and `cost` by `needOf` and `costOf` from the input TADS builds.
-- **`spentThrough(tx, accountId, day)`** for `writeOff`: known spending through a day of the account's zone, or null while one day
-  up to it is not settled or TADS no longer keeps it. A test over a month's turn.
+  limits of this month and the next; `needOf(input, accountId)` by cutting every end day, also in `inFlight`, to the 7th day, less
+  what was read on open days.
 - The guard's input comes from TADS's builder and is not built a second time. One missing figure is null, never 0.
 
 ## Done when
 
 - `deposit-facts.test.ts`: a month's turn inside the seven days; a change in flight; an account without figures makes `free` 0; two
   platforms; the same numbers as `worstCase` on five states of TADS's own expected inputs
-- `deposit-store.test.ts` and `deposit-need.test.ts` pass unchanged
+- `deposit-store.test.ts`: the first reading of a month; a claim and a reading that overlap in both orders; `balance_since_minor`
+  keeps the highest for money in and the lowest for money back, and a reading while the row is `ready` leaves it null; `ended_at`
+  with every end; tenant B reads nothing of A
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
   packages/server/test/advertising/managed/deposit-facts.test.ts packages/server/test/advertising/managed/deposit-store.test.ts`
@@ -57,7 +63,7 @@ said to be unknown.
 
 ## Review
 
-By an agent that did not see the work, on Fable at high effort (contract section 1). Take each input away once and look at what is sent. A reviewer does
+By an agent that did not see the work, on Opus at high effort. Take each input away once and look at what is sent. A reviewer does
 not run the full `pnpm verify` (contract section 1).
 
 ## From steps that were built before

@@ -1,8 +1,8 @@
 # TADMS32 · Licences and acceptance
 
-- Mark: after TADS, TADK, TADH, TADT. All of them must be in `origin/main`, and `main` merged into this branch, before this
+- Mark: after TADS, TADK, TADH, TADT, TADY. All of them must be in `origin/main`, and `main` merged into this branch, before this
   step starts. Read the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this
-  brief. TADY is not needed.
+  brief.
 - Requirements: all of them.
 
 ## Outcome
@@ -38,14 +38,13 @@ it is connected or left to them in writing.
 - A failure in our code is `STATUS: BLOCKED` with the command and its last thirty lines, never mended here. A red test outside the
   track: contract section 1.
 - The report has `Deploy:` ("migrations 4120 to 4123 and 4126 run; no variable is needed; nothing opens until staff set `opening`
-  and `deposits`, and no managed money is spent before TADM2 is in `main`"; add 4124 and 4125 if they exist), `Deleted files:`,
-  `For the chain session:`, `TADI and TADA:`.
+  and `deposits`"; add 4124 and 4125 if they exist), `Deleted files:`, `For the chain session:`, `TADI and TADA:`.
 
 ## Done when
 
 - every command above passes and its reading stands in `docs/BUILD_REPORT.md` with target, start value and verdict
 - `attacks --all`, `connects`, `contract` and `clean` pass
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh tadt`, `node
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk tadh tadt tady`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed`,
   `pnpm check:licences`, `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`, `pnpm kpi:k1 --gate`,
   `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate`, `pnpm kpi:k6 --gate`, `node autobuild/steps/tadm-checks.mjs proof KAD17 TADMS32`,

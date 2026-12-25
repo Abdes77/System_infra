@@ -1,5 +1,3 @@
-Moved to TADU1 (TADMS34) / TADU2 (TADMS35, TADMS36) on 25 December 2026 by the chain session of chain E: a screen must not hold the pull request nine tracks wait for, and TADMS36 needs TADY.
-
 # TADMS34 · Screen: we need something
 
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read

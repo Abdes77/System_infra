@@ -4,7 +4,6 @@
 // part <n|6.n|7.file>...  prints parts of TADM-contract.md (reading aid)
 // steps                 ids and titles of the steps, * where the gate runs `attacks --step` (reading aid)
 // free                  the track's code uses nothing that TADS, TADK, TADH, TADT or TADY bring, and reads no clock (free steps)
-// apart                 as free, for the second free half (contract section 6, point 29): @erp/ads and transport/ may be used, TADS and TADY not
 // needs <track>...      tads tadk tadh tadt tady are in origin/main and in this checkout (steps that need them)
 // scope <step>          the uncommitted files are those under "Owns" of the step's brief; others only when the report names them
 // contract              every copy of the wire contract is autobuild/specs/part-41/wire.ts.txt byte for byte
@@ -16,7 +15,7 @@
 //                       orchestrator, contract sections 1 and 3) also writes the line `Verify:` into the finished report
 // verified <step>       that record says exit 0 and is of the step's code as it is now (or as the reviewer left it)
 // connects [tadi|tada|tady|due]...  what TADM shares with TADI, TADA and TADY is connected, or docs/DECISIONS.md says who does it;
-//                       due: the last list of kinds of platform.ads_due holds ours; without a name, all but tady
+//                       due: the last list of kinds of platform.ads_due holds ours; without a name, all four
 // clean                 no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -170,26 +169,6 @@ const commands = {
     console.log(`free: ${mine.length} files read`);
   },
 
-  /** For the steps built after TADH, TADK and TADT came into `main` and before TADS and TADY do. */
-  apart() {
-    const own = (f) => /^packages\/(server|server-admin|api-contract|api-contract-admin|db|permissions)\//.test(f);
-    const mine = [...new Set([...uncommitted().filter(own), ...walk(SERVER), ...walk(TESTS)])].filter((f) => /\.(ts|mjs|sql)$/.test(f) && existsSync(f));
-    const HERE = [`${SERVER}/`, `${ADS}/transport/`, `${TESTS}/`, 'packages/server/test/advertising/transport/'];
-    for (const f of mine) {
-      const t = bare(read(f));
-      need(!/['"]@erp\/ads-wire-[a-z]+(\/[a-z]+)?['"]/.test(t), `${f} imports a wire`);
-      for (const m of t.matchAll(/(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g)) {
-        const to = relative(process.cwd(), join(process.cwd(), dirname(f), m[1]));
-        need(!/^packages\/server\/(src|test)\/advertising\//.test(to) || HERE.some((h) => to.startsWith(h)), `${f} imports ${to}, which TADS or TADY brings`);
-      }
-      need(!/\b(adsNow|adsBinding|buildGuardInput|registerManagedAccount|setAccountStatus|setManagedFacts|stopIn|endSystemStop|setAdsAlarm|setFundsAlarm|ledgerSpendOf|compareSpend|fundsPort|bookSpend)\b/.test(t), `${f} names a function of TADS or TADY`);
-      if (f.startsWith(`${SERVER}/`)) need(!/Date\.now\(|new Date\(\s*\)|(?<!updated_at = )\bnow\(\)/.test(t), `${f} reads a clock: every rule takes "now"`);
-      if (!f.startsWith(`${SERVER}/`) && !f.startsWith(`${TESTS}/`)) continue;
-      for (const n of t.match(/\b(platform|tenant)\.ads_[a-z_]+/g) ?? []) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines|managers|pace)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
-    }
-    console.log(`apart: ${mine.length} files read`);
-  },
-
   needs(...what) {
     need(what.length > 0, 'needs tads|tadk|tadh|tadt|tady');
     for (const w of what) {
@@ -262,9 +241,7 @@ const commands = {
       need(cases.length >= 45, `only ${cases.length} attack cases, at least 45 expected`);
       need(known.size === cases.length, 'an id stands twice');
       for (const g of GROUPS) need(groups.some((x) => x.group === g && x.cases?.length > 0), `group ${g} is missing or empty`);
-      // A case of a step that moved to another track waits there until TADMS25b has taken it over (moved-to-TADM2.json).
-      const gone = existsSync('autobuild/steps/moved-to-TADM2.json') ? json('autobuild/steps/moved-to-TADM2.json').steps.map((x) => x.id) : [];
-      for (const c of cases) need(asks.has(c.step) || gone.includes(c.step), `${c.id}: the checks of step "${c.step}" have no attacks --step ${c.step}`);
+      for (const c of cases) need(asks.has(c.step), `${c.id}: the checks of step "${c.step}" have no attacks --step ${c.step}`);
     } else if (args[0] === '--all') wanted = [...known];
     else if (args[0] === '--step') {
       need(plan.includes(args[1]), `attacks --step: "${args[1]}" is no step of the plan`);
@@ -352,8 +329,7 @@ const commands = {
   },
 
   connects(...parts) {
-    // TADY is asked for only by name: what this track shares with it belongs to TADM2 (contract section 6, point 38).
-    const on = (p) => (parts.length === 0 && p !== 'tady') || parts.includes(p);
+    const on = (p) => parts.length === 0 || parts.includes(p);
     need(parts.every((p) => ['tadi', 'tada', 'tady', 'due'].includes(p)), 'connects [tadi|tada|tady|due]...');
     const code = (dir) => walk(dir).filter((f) => f.endsWith('.ts')).map(read).join('\n');
     const outside = walk('packages/server/src').filter((f) => f.endsWith('.ts') && !f.startsWith(`${SERVER}/`)).map(read).join('\n');

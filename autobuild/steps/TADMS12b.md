@@ -35,19 +35,12 @@ an account shows whether it is being prepared.
 ## Interfaces and what is settled
 
 - `connectAdsTasks()` once per process, a second call changes nothing. `setAdsAlarm`: `alarm_<code>` with tenant, platform and ids.
-  `setFundsAlarm` is connected in TADM2. A listener that fails is logged by its code and never fails its
+  `setFundsAlarm` is connected in TADMS25, when TADY is there. A listener that fails is logged by its code and never fails its
   caller.
 - An alarm raised a thousand times is one open task with a count.
 - `registerNeeds` gets the open tenant tasks as `{ code, platform }`. `registerPlatformStates(provider)` stands beside it in TADS's
   file: `preparing`, `waiting_for_you`, `not_used`, for platforms without an account row only. Together at most two queries
   (Q41.1272).
-- **Our company's place** (TADS's `registerOurPlace`, planned in its TADSS07c; the merged code wins): registered here, read from
-  the setting `ourAddress`: `<country>-<region>` in the form of ISO 3166-2 for the United States, the country alone elsewhere,
-  null while it is not set. A region that is already written as `US-WA` is not doubled.
-- **For the customer's overview** (TADU1), `advertising.status` answers our part without a second call: a need has the code, its
-  text, the platform and our `accountId`, by which `advertising.details.lookAgain` is called; a platform without an account has
-  its state, since when, and the reason in the customer's words. No reason that blames, no staff task.
-- **The clock**: the handlers that the second free half gave `new Date()` take `adsNow()` now (`Clock:` in the report of TADMS01).
 - The event `advertising.account.changed` of Q41.1222 is sent by TADMS13c, TADMS15b and TADMS23a: read contract section 6, point 6.
 
 ## Done when
@@ -55,7 +48,6 @@ an account shows whether it is being prepared.
 - `connect.test.ts`: each known alarm code becomes its task; a listener that throws; called twice; the three starts call it once
   each
 - `states.test.ts`: each state of a request with what the tenant sees; the number of queries; tenant B sees nothing of A
-- `the overview needs no second call`: every member filled for each state of a request
 - TADS's tests of `status` pass unchanged; `attacks --step TADMS12b` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

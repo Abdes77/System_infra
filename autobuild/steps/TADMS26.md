@@ -37,18 +37,6 @@ rows, and later tracks reach exactly the functions they were promised.
 
 ## Interfaces and what is settled
 
-- **Built already (TADMS26b):** `tasks.list`, `tasks.add`, `managedSettings.*`, and the files of the pair; the shapes are
-  TADMS26a's and their views TADMS26a's and 26c's; they stay as they are. Here: `accounts.*`, `identities.enter`, `details.set`,
-  `tasks.done`.
-- **Complete for the staff's screens in one call** (TADMS35, now TADU2): `accounts.list` and `accounts.get` fill `accountRow` and
-  `accountDetail` with no member left out: names, the name to type, currency and zone, the Page and its proof, what waits for
-  whom, which keys are missing, what may be done and why not.
-- **The pause and why** (`pause`): from TADS's stop of the account and the last pause of the change path: the cause as one of our
-  closed list, since when, and what ends it. `funds` says `money_received`. An account that is paused for a cause we do not know
-  says `unknown`, never "running".
-- **How well an account is protected:** `accounts.list` and `accounts.get` carry the answer of TADS's `protectionOf`
-  (`limit_and_guard`, `guard`, `unknown`; planned on 25 December 2026, the merged code wins). It is asked, never computed here,
-  and `unknown` is shown as such with its reason. If the shape of TADMS26a lacks this member, it is added there as optional.
 - The rows of the staff matrix first, from the table of Q41.1266. `accounts.close` with `force` wants `advertising.money`;
   `managedSettings.set` of `deposits` and `slots` too.
 - Every id is looked up under the **named** tenant. Each change: the tenant's audit row and the staff audit row; what needs a
@@ -56,10 +44,6 @@ rows, and later tracks reach exactly the functions they were promised.
 - `tasks.done` runs what the answer means in the same transaction where rows suffice: `allow` and `refuse` for `trade_check` and
   `page_check`, `again` and `give_up`; codes that end by themselves are refused. `smart_plus` sets `extra_ready_at` when a request
   of that tenant has the `account_id` of its subject; without one (a connected account, TADT2) it only ends the task.
-- **An answer is for what staff saw.** `tasks.done` for `trade_check` and `page_check` wants `about` as `tasks.list` gave it
-  (TADMS26a). Under the lock of the request it is compared with the trade or Page that stands there now; another one: `CONFLICT`
-  with the present `about`, nothing written, no proof, the task stays. This is a rule of the server and not of a screen (it stood
-  in TADMS35).
 - `accounts.list` and `tasks.list` by index and cursor, at most 100. `managedSettings.get` shows TikTok's list of trades beside
   `tiktokTrades` (point 19); `.set` refuses that key. `tasks.done` on `close_by_hand` of a TikTok account sets `closed_by_hand_at`.
 - `accounts.list` shows closed accounts by `ads_closed_accounts()` too: since when, the last whole reading, `new_minor`, `running`.
@@ -72,14 +56,7 @@ rows, and later tracks reach exactly the functions they were promised.
 - `managed.test.ts`: each procedure with each right and without; foreign ids "not found"; an old version of a setting `CONFLICT`;
   both audit rows; no secret, message or lead in an answer; `smart_plus` ended for a managed and for a connected account;
   `ourLegalName` set and read
-- `the staff's screens need no second call`: the table of TADMS26a against real answers, for an account in every state
-- `paused for lack of money says so`: the watchdog's `funds`, an unpaid account (`unpaid`), the feature gone (`module_off`), the
-  plan's last day (`plan_over`), a stop of the tenant, of staff, of the platform, `portfolio`, a lost
-  Page, two at once (the one that must end first), and none
-- `allow is for the Page that was seen`: staff read P1, the customer names P2 (tenant B's), staff allow: `CONFLICT`, P2 has no
-  proof; the same for a trade; without `about`: refused
-- `why no money may go in`: `spendingRefused` in `accounts.get` while no comparison is registered
-- the matrix, `coverage` and `gate` tests; `exports.test.ts` (with `linkedIdentity`, contract section 6, point 34)
+- the matrix, `coverage` and `gate` tests; `exports.test.ts`
 - `attacks --step TADMS26`, `pnpm test packages/server-admin packages/api-contract-admin` and `pnpm kpi:k2 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
@@ -88,11 +65,12 @@ rows, and later tracks reach exactly the functions they were promised.
   kpi:k2 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS26`
   exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS26` (the full `pnpm verify`, contract section 1)
-  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`, `Screens for
+  later:`
 
 ## Out of scope
 
-- `deposits.*` (TADMS27), `invoices.*` (track TADM2).
+- `deposits.*` (TADMS27), `invoices.*` (TADMS25).
 
 ## Review
 

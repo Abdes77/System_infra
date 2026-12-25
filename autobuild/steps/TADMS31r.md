@@ -20,8 +20,7 @@ proofs hold on the final code.
 ## Owns
 
 - `packages/server/src/advertising/managed/`, `packages/server/test/advertising/managed/`
-- `packages/server-admin/src/procedures/tenants.ts`, `packages/server-admin/src/lifecycle/delete.ts`,
-  `packages/server-admin/src/advertising/`, `packages/server-admin/src/procedures/advertising/`,
+- `packages/server-admin/src/procedures/{tenants,delete}.ts`, `packages/server-admin/src/procedures/advertising/`,
   `packages/server-admin/test/advertising/`, `packages/api-contract-admin/src/advertising/managed.ts`
 - `packages/server/src/advertising/limits/guard-input.ts`
 - the connecting: `packages/server/src/jobs/index.ts`
@@ -46,10 +45,6 @@ proofs hold on the final code.
   `page-proof-leads.test.ts` as the brief TADMS16b says. TADA is there: `registerWantedPlatforms` and `wanted-platforms.test.ts` as
   TADMS13c says. Not there: the lines in `docs/DECISIONS.md` are exact. `connects` proves it, and also that the last list of kinds
   of `ads_due` holds ours.
-- **Chain F's list of jobs for unpaid accounts** (contract section 6, point 39): there now: `advertising.accounts` and
-  `advertising.deposits` stand on it, and the tests of point 39 pass through the new runner. Not there: a line in
-  `docs/DECISIONS.md` for chain F that names both.
-- TADY, when it is there, changes nothing here: `setFundsAlarm` and the comparison are TADM2's, and the gate stays shut.
 - A change of `deposit-*.ts`, `held.ts` or the guard's port after this review: the line `Needs Fable:` of your report tells the
   orchestrator, because nobody on Fable has read it.
 

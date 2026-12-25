@@ -12,7 +12,7 @@ silence is never taken for proof.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14
-  7.look-times 7.deposit-match 6.39 8`
+  7.look-times 7.deposit-match 8`
 - with `req`: Q41.1242
 - `packages/server/src/advertising/managed/{deposit-match,look-times,deposit-store,deposit-job,find}.ts`
 - `packages/server/src/advertising/sync/pages.ts`
@@ -30,21 +30,21 @@ silence is never taken for proof.
 
 ## Interfaces and what is settled
 
-- The list is read with `readPages`; only a complete read is given to
-  `applyTransfers`, with the instant the read began. The currency and the zone come from the account's row.
-  `ForeignEntry`: nothing of the list is used, alarm `wrong_account`.
-- `applyTransfers` and `settleDeposit` are built (TADMS20d, `deposit-settle.ts`) and used unchanged.
+- The list is read with `readPages`; only a complete read is matched, all of it in one transaction with the rows locked;
+  `transfers_read_at`, and for a read of 35 days `transfers_long_read_at`, is the instant the read began. An entry that
+  `matchTransfers` calls `outside` is inserted with its `transaction_id` and `is_transfer` as the entry's `transfer`, so that the
+  next read knows it; an entry known by its id changes nothing in an `outside` row, also when staff made it `failed`.
+- `settleDeposit(tx, { depositId, was, note })` for the staff (TADMS27), with `failed_how` `staff` and the column `note`. It takes a
+  deposit in doubt or `failed` by `silence`, and an `outside` row with `is_transfer` false (contract section 6, point 14); every
+  other row is refused.
 - An entry without a row: `outside`, `done`, the task with the external id as subject. The time without a permitted read goes to
   `paused_seconds`.
 
 ## Done when
 
-- `an unpaid account's lost transfer is found` (contract section 6, point 39; through the runner): a deposit in doubt when the
-  account becomes `shut`: the list is read, the row ends
-- `deposit-find.test.ts`: the timelines 1, 2, 3 and 5 through database and simulator; `tax hides nothing`: money put in by hand
-  beside a balance that tax lowered by as much is found by the list, though `unexplained` says 0; a list that breaks off concludes
-  nothing; an entry of another account in the list is not used and raises the alarm; the same list read twice inserts nothing; an
-  entry of an unclear type becomes `outside` with `is_transfer` false, and -60 of it frees nothing; two readers at once
+- `deposit-find.test.ts`: the timelines 1, 2, 3 and 5 through database and simulator; a list that breaks off concludes nothing; an
+  entry of another account in the list is not used and raises the alarm; the same list read twice inserts nothing; an entry of an
+  unclear type becomes `outside` with `is_transfer` false, and -60 of it frees nothing; two readers at once
 - `attacks --step TADMS20c` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
@@ -59,7 +59,7 @@ silence is never taken for proof.
 
 ## Review
 
-By an agent that did not see the work, on Fable at high effort (contract section 1). Let the same money appear twice, late, taxed, and under another
+By an agent that did not see the work, on Opus at high effort. Let the same money appear twice, late, taxed, and under another
 account's id. A reviewer does not run the full `pnpm verify` (contract section 1).
 
 ## From steps that were built before

@@ -36,8 +36,6 @@ names before it leaves, and says for every answer whether something may have hap
   (Q41.1210). Its answers: `{ kind: 'ok', value }`, `{ kind: 'error', error }`, `{ kind: 'not_sent', reason, retryAfterMs }`, `{
   kind: 'lost', code }` and `{ kind: 'refused', why }` when building threw: with TADS's table in `core/outcome.ts`, not one of its
   own.
-- The answer type and the three tables of what an answer means are `answers.ts` (TADMS14a), used unchanged; a test over all of
-  TADS's outcomes shows that the two never disagree on `lost` and on `outcome` `unknown`.
 - `sendManager` gets `target` for every call that names something beside our manager (contract section 6, point 13): the account
   with `owned` = `ownAccount` for balance, room, transfer, list of transfers, closing and the list of linked TikTok
   accounts; the Page or organisation with `owned` = "this

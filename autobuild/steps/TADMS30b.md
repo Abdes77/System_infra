@@ -11,7 +11,7 @@ two days under a seal nothing is stuck and nothing is sent twice.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.39 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 8`
 - with `req`: Q41.1273, Q41.1283, and the row KAD25
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-run.ts`
 - `packages/server/src/advertising/managed/{facts,create,deposit-job,find,deposit-find}.ts`
@@ -54,9 +54,3 @@ two days under a seal nothing is stuck and nothing is sent twice.
 
 By an agent that did not see the work, on Opus at high effort. Throw a switch between the claim and the call. What does the row say
 afterwards? A reviewer does not run the full `pnpm verify` (contract section 1).
-
-## From steps that were built before
-
-
-- Contract section 6, point 37: the run registers the stand-in comparison of the bills (`APP_ENV=test`), else no money goes in and the size and the switches prove nothing.
-- Contract section 6, point 39: one more switch, thrown while 200 tenants are opened and paid in: the billing stage becomes `restricted`, then `shut`: at most one call per worker opens or spends after it, everything that closes or gives back goes on.

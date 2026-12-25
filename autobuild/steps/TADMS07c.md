@@ -25,7 +25,6 @@ through because no tenant stands behind the request.
 - `packages/server/src/advertising/transport/{index,connected,managed,accounts,pacing}.ts` (the lines named below)
 - `packages/server/test/advertising/transport/{own,managed,accounts,pacing}.test.ts`, the import test of `sendManager`
 - `packages/server/test/advertising/managed/own-door.test.ts` (the attack case of this step)
-- `packages/ads-wire-tiktok/src/account-of.ts`, `packages/ads-wire-tiktok/test/{account-of,transactions}.test.ts` (TADM-F34 only)
 
 ## Do not change
 
@@ -41,14 +40,12 @@ through because no tenant stands behind the request.
 - **`sendForSlot({ slot, hosts, request, accountOf, objects?, priority? })`**, `slot` = `{ id, platform, externalId,
   parentExternalId }`. It makes the row (`origin` `managed`, no connection) and calls the same functions in the same order as
   `sendWire` does for a managed row; no check is copied. `objects.owned` takes the ids alone. The tenant is null.
-- **The account id has one form here**, the strictest of the three in the tree: digits, 1 to 30 (`managed/tasks.ts`). A slot takes
-  any visible character (4121) and `transport/index.ts` letters too; an id beside this form is `wrong_account` before anything is
-  built, with a test.
 - **`own.ts`**: `mayOwn(platform, request)`, pure, reads the finished request alone, asked before everything else. True for: a read
   on the platform's list (account, campaigns, figures; at Google the search below one customer; at Microsoft campaigns by account,
   the three requests of a report, its download without a credential); `onlyReduces` of `reduces.ts`; at Meta a POST to the account
   itself whose body has `spend_cap` and no other member. Anything unknown, or with one member more, is false. The words of the
   caller are never asked.
+- `onlyReduces` is not in `main`: `STATUS: BLOCKED` with that name. It is not written a second time.
 - `wrong_account` without a tenant: one log line with our slot id and the platform, no call of `ads_alarm_note`; the caller puts the
   task.
 - `sendForSlot` is exported for `advertising/managed/` only, by the test that guards `sendManager`.
@@ -69,11 +66,9 @@ through because no tenant stands behind the request.
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport
   packages/server/test/advertising/managed/own-door.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS07c`, `pnpm
   kpi:k1 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
-  TADMS07c` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:
-  the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS07c --report` when your work is joined. Only when you are
-  told to work in the main checkout do you run `node autobuild/steps/tadm-checks.mjs save TADMS07c` yourself, last, and copy its
-  line `Verify: exit 0 in <s> s`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope TADMS07c`
+  exit 0; last, **builder only**, `node autobuild/steps/tadm-checks.mjs save TADMS07c` (the full `pnpm verify`, contract section 1)
+  ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and the lines `Rule 14:`, `Provides:`
 
 ## Out of scope
 
@@ -81,12 +76,10 @@ through because no tenant stands behind the request.
 
 ## Review
 
-By an agent that did not see the work, on Fable at high effort (contract section 1; `account-of.ts` decides whose account a request is). As a frozen contract: find a request that raises, starts or makes
+By an agent that did not see the work, on Opus at high effort. As a frozen contract: find a request that raises, starts or makes
 something and passes, and one that reaches another account than the slot's, or our manager itself. A reviewer does not run the full
 `pnpm verify` (contract section 1).
 
 ## From steps that were built before
 
 - The chain session, from TADH: what the door gives stands in autobuild/archive/TADH/reports/TADHS17.md, section "For the chain session"; the table to copy for a call through the door is packages/server/test/advertising/transport/door.test.ts. TADH-F8: `feature_off` as the answer to a pause means "not stopped" (a token that ran out, a plan without advertising). A stop pauses campaigns, ad sets or ads, never a Google keyword or a Microsoft insertion order.
-- Replan of 25 December 2026: TADH is in `main` with `onlyReduces` (`transport/reduces.ts`) and `registerPlatformStop`, so this step runs right after TADMS07b and waits for nothing. It adds no row for a TikTok identity: the row of TADMS07b serves every kind a managed account can have (contract section 6, point 34).
-- TADMS07b, open finding TADM-F34 (`grep TADM-F34 autobuild/FINDINGS.md`): repair it here. `accountOf` of TikTok's wire answers null for `GET /bc/industry/get/` and still throws when an account or a Business Center stands in it; the two comments that say "two paths" are corrected. Done when the list of trades, built by the real wire, passes `sendManager` without a target, one case each way in `account-of.test.ts`, and `the requests` in `transactions.test.ts` expects null for `listTrades`.
