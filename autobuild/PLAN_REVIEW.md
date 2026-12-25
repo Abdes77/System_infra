@@ -115,13 +115,13 @@ The briefs of the steps on TAB2 against its head 15774e4fd (order 542): 12 numbe
 
 **The first test of a kind.** Design 5.4 lets the AI start a test only when a difference of 50 % can be found within `maxDays`; otherwise the proposal is `too_few` and staff may start it. Design, spec, requirements and open questions name no way past a missing history. Revenue of a platform kind that measures is read from signups, so there the AI can start a first test once a company has paid. Every other goal, and every kind of a tenant, is read only from tests of the kind with the same goal that ended in the last 180 days: there the AI can never start the first test by itself, nor the next one after 180 days without an ended test. docs/REQUIREMENTS.md section 17 says staff do not have to launch tests. **Decided by the chain session the same night (order 564): the requirements win, and there is no question to the owner.** New step TAB4S03d after TAB4S03c:
 
-- A kind may give `past(read, subject, goal, window)` in its `Proposer`: sums of what it measured before any test. It is asked only when TAB2's answer has `n` 0, and never for revenue that the platform measures.
+- A kind may give `past(read, subject, goal, window)` in its `Proposer`: sums of what it measured before any test. It is asked only when TAB2's answer has `littleHistory` (order 632; before: `n` 0), its figures are taken whole and only when their `n` is larger, and never for revenue that the platform measures.
 - It counts for the forecast only. Absent, stale, zero, too few, malformed, failing or slow figures leave the design's way, `too_few` with `no_forecast`, and staff may start it.
 - The longer of two forecasts counts (the goal's baseline and the measured mean), because the baseline of a first goal is often a guess. The mean stands in a copy of the goal inside one function and never in the stored goal: the verdict's band is made of that baseline.
 - No line of TAB2's files changes. `startPlatformTest` takes the forecast it is given; `startTenantTest` stores one without days, which does not stop a start, so results.ts tells the proposal's.
 - The first start by itself is shown in TAB4S04b (platform) and TAB4S05c (tenant); half of the kinds of KTB 11 have past figures only.
 - Chain E agreed (order 569) on three conditions: not for measured revenue; true `n` and `littleHistory`, both refused by our gate when there is none or too little; fixed at the start. All three are met in our own files. The kind gives sums instead of the whole `BaselineFigures`, so that TAB2's own function makes `n` and `littleHistory`.
-- Known limit: an ended test with few units or without any result also ends the use of past figures, for 180 days.
+- Known limit, gone with order 632: an ended test with fewer than 50 units no longer ends the use of past figures. One with 50 or more that showed nothing still does, for 180 days.
 
 ## Round 4, 25 December 2026
 

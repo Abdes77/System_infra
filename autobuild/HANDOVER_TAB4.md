@@ -24,4 +24,4 @@ Session: session_016RdqYhVbz9akyiTBSGAWhq (chain F). Check-in: trig_01616Bn7w5oo
 ## Said to others
 
 - TAB5, TAB6, TWS6: the changed `Proposer` (reader in every member, `prepare` with an id, `madeByStaff`, `past`) and the rules for `facts` and `amounts` (order 610).
-- Chain E: conditions of the past-figures hook, order 569. Asked, not answered: whether past figures may also count when ended tests give under 50 values.
+- Chain E: conditions of the past-figures hook, order 569, and its answer on ended tests with little history, order 632: both are in TAB4S03d.md.
