@@ -18,6 +18,7 @@ import {
 import {
   type DrainOptions,
   drainOnce,
+  parseServesNote,
   type StartWorkerOptions,
   startWorker,
 } from '../src/index.ts';
@@ -237,6 +238,47 @@ describe('the drain', () => {
       opened: ['ca1', 'main', 'na1'],
     });
     expect(problems()).toEqual([]);
+  });
+
+  it('leaves alone what a worker of its own region serves; the note of the other region changes nothing', async () => {
+    const [eu, na] = ['jobs.serves:worker', 'jobs.serves:worker.na'];
+    const setNote = (name: string, value: string) =>
+      db.sql('platform', 'select platform_api.job_cursor_set($1, $2)', [name, value]);
+    const noteOf = async (name: string) => {
+      const [row] = await db.sql<{ c: string | null }>(
+        'platform',
+        'select platform_api.job_cursor_get($1) as c',
+        [name],
+      );
+      return parseServesNote(row?.c ?? null);
+    };
+    for (const name of [eu, na]) await setNote(name, '');
+
+    deploy('eu');
+    await lanes();
+    const ofEu = await noteOf(eu);
+    expect(ofEu?.serves).toEqual(['main']);
+    expect(await noteOf(na)).toBeNull();
+
+    // A worker of the other region writes its own note and leaves the first one as it was.
+    deploy('na');
+    await lanes();
+    const ofNa = await noteOf(na);
+    expect([...(ofNa?.serves ?? [])].sort()).toEqual(['ca1', 'na1']);
+    expect(await noteOf(eu)).toEqual(ofEu);
+
+    // At the time of its region's note a pass opens nothing: each region's worker is believed.
+    const at = (note: typeof ofEu) => ({ now: new Date(note?.at ?? Number.NaN) });
+    expect(await drained(at(ofNa))).toEqual({ ran: false, opened: [] });
+    deploy('eu');
+    expect(await drained(at(ofEu))).toEqual({ ran: false, opened: [] });
+
+    // Without a note of its own it looks at its database, whatever the other region's worker says,
+    // even that it serves `main`.
+    await setNote(eu, '');
+    await setNote(na, JSON.stringify({ ...ofNa, serves: ['ca1', 'main', 'na1'] }));
+    expect((await drained(at(ofNa))).opened).toEqual(['main']);
+    for (const name of [eu, na]) await setNote(name, '');
   });
 
   it('without a database yet does not run; the EU without its dispatch URL is refused as before', async () => {

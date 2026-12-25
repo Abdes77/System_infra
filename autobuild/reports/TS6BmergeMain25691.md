@@ -113,3 +113,14 @@ Slow files need `ERP_SLOW_TESTS=1`. First `pnpm db:migrate` on the test database
 6. **Slow**: `packages/db/test/hosts`, `packages/db/test/migrate/versions.slow.test.ts` and `all.slow.test.ts`, `packages/db/test/generated/registry.slow.test.ts`, `packages/server-admin/test/fleet/registry-rows.slow.test.ts`, `tools/db/test/regions-target.slow.test.ts`, `tools/dev/test/regions-signup.slow.test.ts`, `tools/standby/test/setup.slow.test.ts`
 7. **Timed, on a quiet machine**: the suites `registry`, `regions-guard`, `regions-signup`; `pnpm kpi:k1`, `pnpm kpi:k2`
 8. `pnpm verify` in full
+
+## Repairs after the independent review
+
+Review: `autobuild/reports/TS6BmergeMain25691.review.md`, changes needed. Nothing below has run as a test yet.
+
+- F1: repaired | `packages/jobs/test/schedules.test.ts`, "schedule-before-migration". The case asserted two opposite things. It now expects the ask for the tenants of its own database, then the walk over region `eu` from the start in pages of 500, and no call of `sweep_tenants`.
+- F2: repaired | `packages/jobs/test/region-databases.test.ts`, "leaves alone what a worker of its own region serves; the note of the other region changes nothing". It fails if the name of the note loses its region: the North American worker would overwrite the EU's note. TS6C-L2-4 in `autobuild/FINDINGS.md` is marked repaired, with its first run owed.
+- F3: repaired | `docs/RUNBOOK.md`, "Open the North American region" steps 3 and 6, and "Environment rules". One point differs from the review: a restart is still needed when a dispatch variable is added to a running worker, because its environment cannot change. The text says so.
+- F4: left. It is no single line of this merge: it needs a new function in `@erp/db/queue`, a rule in the check `region-sweeps` and a fixture of its self-test. Both calls read only the environment and open nothing. For FINDINGS, low: `localDispatchIds(undefined, 'admin')` in `packages/jobs/src/worker.ts` and `lane.ts` passes the check `region-sweeps`, and so would a loop over every region spelled the same way.
+
+`'TS6C'` is still in `OPENING_WAITS_FOR`.

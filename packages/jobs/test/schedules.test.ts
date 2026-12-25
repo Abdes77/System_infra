@@ -477,10 +477,17 @@ describe('schedules', () => {
         platform.calls = [];
         await makeDue(s.name);
         expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
-        // The walk over the tenants of the deployment's region (track TS7B), never over all.
-        expect(callsOf('sweep_region_tenants').length).toBeGreaterThan(0);
+        // It asked for the tenants of its database, then walked those of the deployment's region
+        // (track TS7B) from the start, page by page.
+        expect(platform.calls.slice(0, 2)).toEqual([
+          { name: 'database_tenants', args: ['main', null, 500] },
+          { name: 'sweep_region_tenants', args: ['eu', null, 500] },
+        ]);
+        for (const [region, , limit] of callsOf('sweep_region_tenants')) {
+          expect([region, limit]).toEqual(['eu', 500]);
+        }
+        // Never the tenants of every region.
         expect(callsOf('sweep_tenants')).toEqual([]);
-        expect(callsOf('sweep_region_tenants')).toEqual([]);
         const jobs = await fetchJobs(queue, s.job);
         expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(
           [a.tenantId, b.tenantId].sort(),
