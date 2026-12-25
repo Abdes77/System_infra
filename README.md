@@ -1036,7 +1036,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 913; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 913; marked away until 2026-12-29T21:00Z; 12 places
 - e: last heard from 2026-12-25T14:06Z, orders read 913 of 913; 26 places
-- f: last heard from 2026-12-25T14:09Z, orders read 913 of 913; 27 places
+- f: last heard from 2026-12-25T14:10Z, orders read 913 of 913; 27 places
 
 ## Held by the owner
 
