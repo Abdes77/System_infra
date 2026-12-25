@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The client of the public door (`src/client/ticket.ts`) as far as it needs no door: `fetch`, the
-// clock and the wait are made up. The cases against the real door are in
-// packages/server/test/sites/door/browser.test.ts.
+// clock and the wait are made up. The cases against the real door are in `browser.test.ts` among
+// the door's own tests (packages/server/test/sites).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { doorClient } from '../src/client/ticket.ts';
 

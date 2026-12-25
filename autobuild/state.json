@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "01LiNex3BzcP5vB2KJ1Livz8",
   "lean": true,
-  "current": {
-    "id": "TWS18S13b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "25518d19fd2d1b0786a09bde1fa7bb118a6e1e85",
-    "issued": false,
-    "issued_at": "2026-12-25T02:11:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -147,8 +138,12 @@
       "review": "applied"
     },
     "TWS18S13b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T02:58:27Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS18S14": {
       "status": "todo",
@@ -216,13 +211,5 @@
   ],
   "watchdog": "trig_01EhsP3omexQZDsC6vRYb7D3",
   "runner_started_at": "2026-12-23T04:03:48Z",
-  "last_failure": {
-    "id": "TWS18S13b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tws18-checks.mjs verified TWS18S13b\" exited with code 1 (twice in a row). Last output:\ntws18-checks verified: 1 problem(s)\n  no report of TWS18S13b has the line \"Verify: exit 0 in 1615 s\"",
-    "log": "autobuild/logs/TWS18S13b.build.1.log",
-    "at": "2026-12-25T02:11:11Z"
-  },
   "taken_over_at": "2026-12-24T21:38:10Z"
 }

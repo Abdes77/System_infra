@@ -1,14 +1,15 @@
 // The script's part (`packages/site/src/client/ticket.ts`; Q45.1801 to Q45.1803) against the real
 // `ticketAnswer`, `openDoor` and `doorRefusal`: `Page` is a browser on a page of the site and the
 // endpoint behind it, which stores the words of a ticket once as `./index.ts` asks for.
+import { spawnSync } from 'node:child_process';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  type TicketPlace as ClientPlace,
-  type DoorAnswer,
-  doorClient,
-} from '../../../../site/src/client/ticket.ts';
+import { type DoorAnswer, doorClient } from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
   type DoorDeps,
@@ -17,7 +18,6 @@ import {
   openDoor,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
-import type { TicketPlace } from '../../../src/sites/door/ticket.ts';
 import { env, lists, newPlace, newRule, newSite, newStand } from './support.ts';
 
 const HOUR = 60 * 60 * 1000;
@@ -463,14 +463,38 @@ describe('the answers of the door', () => {
 });
 
 describe('the file', () => {
-  it('names the place of a ticket as the door does', () => {
-    // Each type is assigned to the other: a field that one of them lacks, or has of another kind,
-    // does not compile.
-    const door: TicketPlace = newPlace();
-    const client: ClientPlace = door;
-    const back: TicketPlace = client;
-    expect(back).toBe(door);
-  });
+  it('names the place of a ticket as the door does', async () => {
+    // Compiled here: Vitest does not check types, and `pnpm typecheck` reads no test of this
+    // package. Each type is assigned to the other, so a field that one of them lacks, or has of
+    // another kind, is an error.
+    const path = (relative: string) => fileURLToPath(new URL(relative, import.meta.url));
+    const dir = await mkdtemp(join(tmpdir(), 'door-place-'));
+    try {
+      const door = path('../../../src/sites/door/ticket.ts');
+      const client = path('../../../../site/src/client/ticket.ts');
+      await writeFile(
+        join(dir, 'place.ts'),
+        `import type { TicketPlace as Client } from ${JSON.stringify(client)};
+import type { TicketPlace as Door } from ${JSON.stringify(door)};
+export const there = (place: Door): Client => place;
+export const back = (place: Client): Door => place;
+`,
+      );
+      const typeRoots = [path('../../../../../node_modules/@types')];
+      const config = {
+        extends: path('../../../../../tsconfig.base.json'),
+        compilerOptions: { types: ['node'], typeRoots },
+        files: ['place.ts'],
+      };
+      await writeFile(join(dir, 'tsconfig.json'), JSON.stringify(config));
+      const tsc = spawnSync(path('../../../node_modules/.bin/tsc'), ['-p', dir], {
+        encoding: 'utf8',
+      });
+      expect([tsc.stdout, tsc.status]).toEqual(['', 0]);
+    } finally {
+      await rm(dir, { recursive: true });
+    }
+  }, 60_000);
 
   it('is at most 3 kB gzip with what it imports, and takes nothing of the server', async () => {
     const file = new URL('../../../../site/src/client/ticket.ts', import.meta.url).pathname;
