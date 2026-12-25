@@ -29,12 +29,21 @@ const FIELDS =
 /** The oldest moment a post looked for can have; a TypeError for a time that is none. */
 export const sinceOf = (t: SendPlan): number => msOf(t.sentAt ?? t.now) - BEFORE_MS;
 
-/** The addresses that stand in a text, without the signs that end a sentence or a bracket. */
-export function addressesIn(text: string | null): string[] {
-  return Array.from((text ?? '').matchAll(/https?:\/\/[^\s<>"]+/gi), ([found]) =>
-    found.replace(found.includes('(') ? /[.,;:!?'…»”’]+$/ : /[.,;:!?'…»”’)\]}]+$/, ''),
-  );
+/** The signs that end a sentence or a quote, and the brackets that close one. */
+const SENTENCE_ENDS = ".,;:!?'…»”’";
+const BRACKETS = ')]}';
+
+/** Sign for sign from the end: a pattern takes seconds for a long run of dots, and visitors write here too. */
+function withoutEnds(address: string): string {
+  const ends = address.includes('(') ? SENTENCE_ENDS : SENTENCE_ENDS + BRACKETS;
+  let to = address.length;
+  while (to > 0 && ends.includes(address.charAt(to - 1))) to -= 1;
+  return address.slice(0, to);
 }
+
+/** The addresses that stand in a text, without the signs that end a sentence or a bracket. */
+export const addressesIn = (text: string | null): string[] =>
+  Array.from((text ?? '').matchAll(/https?:\/\/[^\s<>"]+/gi), ([found]) => withoutEnds(found));
 
 /** The first `https` address that holds the plan's code; null: none, or the plan has no code. */
 export function withCode(t: SendPlan, addresses: readonly string[]): string | null {

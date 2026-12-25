@@ -244,6 +244,15 @@ describe('the list of posts', () => {
     expect(addressesIn(null)).toStrictEqual([]);
   });
 
+  it('a long run of such signs in the post of a visitor takes no time', () => {
+    // The time of a pattern grows with the square of the run: a minute for this one.
+    const address = `https://a.example/${'.'.repeat(400_000)}x`;
+    expect(addressesIn(`${address}.!`)).toStrictEqual([address]);
+    expect(addressesIn(`https://a.example/x${'.'.repeat(400_000)}`)).toStrictEqual([
+      'https://a.example/x',
+    ]);
+  });
+
   it('leaves out what is not public', () => {
     for (const is_published of [false, 'false']) {
       const all = [item('3001_2', 9_000, { is_published }), item('3001_1', 0)];
