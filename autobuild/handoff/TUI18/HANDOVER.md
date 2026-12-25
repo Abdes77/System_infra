@@ -1,6 +1,6 @@
 # Hand-over of track TUI18 (channels, AI replies, knowledge base, website chat; part 59, chain C)
 
-Written 25 December 2026, 06:45 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
+Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
 `autobuild/CHAIN_C.md` ("Differences"), then `autobuild/CHAIN.md`, "A track session, step by step", both on the branch
 `claude/keen-brahmagupta-qnntx5`. The plan is `autobuild/plan.json`, the briefs are `autobuild/steps/`, the spec is `autobuild/SPEC.md`.
 
