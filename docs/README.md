@@ -26,6 +26,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `../autobuild/OWNER_WORDS.md` | The owner's messages of 22 December 2026, word for word. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
+| `WEBSITE_COPY.md` | The copy of the company website (all services and the company), page by page, with the purpose it was written for and three home-page openings to test. |
 | `samples/` | Sample files to look at or validate, such as the six e-invoices of `samples/einvoice/` (`pnpm einvoice:samples`). |
 
 ## For Claude Code (building and changing the platform)
