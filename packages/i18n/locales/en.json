@@ -3167,6 +3167,7 @@
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
       "connector_refused": "The connection or the outside system refused the call this step made.",
       "ai_declined": "The AI declined to answer this step's instruction.",
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",

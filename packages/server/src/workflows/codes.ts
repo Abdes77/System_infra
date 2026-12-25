@@ -42,6 +42,8 @@ export const RUN_ERROR_CODES = [
   'no_approvers',
   /** The tenant's workflows made `workflows.callsPerMonth` connector calls this month (UTC). */
   'limit_calls',
+  /** The workspace holds as many records as its plan allows (`records.count`), for `createRecord`. */
+  'limit_records',
   /**
    * The outside system or the call function refused a connector call for good (a 4xx answer, a
    * missing or switched-off connection, a refused input or host); the call's code is the detail.
