@@ -1,0 +1,37 @@
+# TADRS14 · [after TADS, TADM] Break it
+
+Brief to be corrected from TADRS04. The builder of this step did not build any other step of the track.
+
+## Outcome
+
+Somebody who did not see the work tried to get past the shared ground: a speaker that is too kind, a case that is quietly left out, a raise past the facts, a place too many, a campaign abroad. What got through is repaired with a test that failed before.
+
+## Read
+
+- `autobuild/steps/TADR-common.md`; `C req Q41.2201 Q41.2202 Q41.2203 Q41.2204 Q41.2208 Q41.2210 Q41.2211`; `docs/design/part-41.md` section 10.1
+- `P/*.ts`, `CAP/*.ts`, `PS/{speaker-check,connect,run,money-checks}.ts`, `packages/server/src/advertising/changes/{claim,money-facts}.ts`, `packages/server/src/advertising/managed/{create,deposit-job}.ts` (this track's lines: `git log -p --author-date-order -- <file>`), `tools/ads/live/refusals.mjs`
+- **not** the reports of the builders before you have written down your own attacks
+
+## Owns
+
+- `PS/**`, `CT/**`, `P/**`, `CAP/**`, `KB/**`, `tools/kpi/ads-bindings-lib/**`, `tools/kpi/test/ads-bindings*.test.ts`, `tools/ads/live/**`, `tools/test/ads-live-*`
+- `packages/server/src/advertising/changes/money-facts.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/managed/deposit-job.ts`, `packages/server/src/advertising/managed/create.ts`, `packages/server/src/advertising/accounts/connect.ts`, `packages/server-admin/src/fleet/ads-capacity-rules.ts` (this track's lines)
+- `packages/server/test/advertising/**`, `packages/server-admin/test/fleet/ads-capacity-rules.test.ts`, `autobuild/kpi.json`, `docs/KPI_LOG.md`
+
+## Settled
+
+- At least twenty attacks, written down first, among them: a kit whose `needs` lie about an operation; a speaker that hears what it was told; a wire that drops a page; `live.json` with a point named twice, a money point renamed away, a version with a space; a joined raise; a raise that comes back from `unknown`; an approval by hand while the facts are gone; a cap as the first thing; 51 callers with a renewal between; a hold that ends in the transaction; a tenant
+  that disconnects and connects a hundred times; a place whose label ends in `US` and lies elsewhere; a plan of a managed campaign changed abroad after its launch; a pause of a campaign abroad.
+- A frozen case is changed only where the attack shows it is wrong; the report names it (`Cases changed:`).
+- A hole in another track's code: its case goes to the chain session, not repaired.
+
+## Done when
+
+- the report lists each attack with its result (`Attacks:`) and each hole with its test (`Repaired:`)
+- the KPIs whose code was touched run again in full by the builder (those without `sample` are recorded with this step's id); the report names those that were not touched
+- `C quick PS/ CT/ packages/server/test/advertising packages/server-admin/test/fleet tools/kpi/test tools/test/ads-live-run.test.ts`, `C types`, `C needs`, `C scope TADRS14` pass; the full verify ended with exit 0
+- the report has `Verify: exit 0`, `Rule 14:`, `Attacks:`, `Repaired:`, `Cases changed:`, `For other tracks:`
+
+## Out of scope
+
+- The two reviews on Fable (TADRS15, 16), which read the state after this step.
