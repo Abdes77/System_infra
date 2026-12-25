@@ -1,6 +1,8 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-Written at 25 December 2026, 05:06 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
+**The wake rule (chain D, 25 December, 05:19 UTC), for the session that built this track.** At the first wake after a stop of more than two hours, before any work: (1) `git fetch origin`, `node autobuild/coord.mjs board`, `node autobuild/coord.mjs orders --chain d`. (2) If another chain has claimed the track, or this branch or a copy of it (name ending -b, -e or -f) holds commits that are not ours: change nothing, push nothing, send the chain session two lines and wait. (3) Only if the track is still chain D's and the branch is as it was left: go on from here, first merging main (8bd90d915 or later) between two steps.
+
+Written at 25 December 2026, 05:18 UTC, renewed at every closed step. Branch `claude/final-build-tui19`, started from main 84d043c3. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 
 ## Where it stands
 
