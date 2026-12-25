@@ -27,6 +27,7 @@
   "EXECUTE on platform_api.schedule_route_release",
   "EXECUTE on platform_api.schedule_route_find",
   "EXECUTE on platform_api.door_count",
+  "EXECUTE on platform_api.door_count_all",
   "EXECUTE on platform_api.door_use",
   "EXECUTE on platform_api.door_clean",
   "EXECUTE on platform_api.billing_stage",

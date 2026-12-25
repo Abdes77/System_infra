@@ -1,5 +1,5 @@
 // The door's own table (TWS18S09, autobuild/SPEC.md Q45.1806): `platform.door_marks` with the
-// three functions of platform migration 4578. The rights are read from the catalog of the run's
+// three functions of platform migration 4578 and `door_count_all` of 4579. The rights are read from the catalog of the run's
 // platform database; everything else runs in a scratch database of this file, since `door_clean`
 // deletes whatever is past its end, of any test that runs beside this one.
 import { randomUUID } from 'node:crypto';
@@ -11,7 +11,7 @@ import { pollUntil, withConn } from '../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from './dated/scratch.ts';
 
 const HOUR = 3_600_000;
-const FUNCTIONS = ['door_clean', 'door_count', 'door_use'];
+const FUNCTIONS = ['door_clean', 'door_count', 'door_count_all', 'door_use'];
 
 const scratch = scratchDatabases('erp_door_');
 let db: ScratchDb;
@@ -110,6 +110,7 @@ describe('the rights of the door’s table (docs/contracts/tenancy.md section 3)
     const admin = platformApi('admin', db.env);
     for (const call of [
       () => admin.door_count(newKey(), 60),
+      () => admin.door_count_all([{ key: newKey(), seconds: 60, max: 1 }]),
       () => admin.door_use(randomUUID(), new Date()),
       () => admin.door_clean(1),
     ]) {
@@ -189,6 +190,130 @@ describe('door_count', () => {
   });
 });
 
+describe('door_count_all', () => {
+  const counter = (key = newKey(), max = 3, seconds = 60) => ({ key, seconds, max });
+  /** What is counted under each key; undefined where there is no row. */
+  const countsOf = (counters: { key: string }[]) =>
+    Promise.all(counters.map(async ({ key }) => (await rowOf(key))?.count));
+
+  it('counts as door_count does, and what one counted the other goes on from', async () => {
+    const all = [
+      counter(newKey(), 9, 60),
+      counter(newKey(), 9, 3600),
+      counter(newKey(), 9, 86_400),
+    ];
+    const [one, two, three] = all.map(({ key }) => key) as [string, string, string];
+    const first = await api.door_count_all(all);
+    expect(first.map(({ count }) => count)).toEqual([1, 1, 1]);
+    const lefts = await Promise.all([one, two, three].map(async (key) => (await rowOf(key))?.left));
+    for (const [i, seconds] of [60, 3600, 86_400].entries()) {
+      expect(lefts[i]).toBeGreaterThan(seconds - 20);
+      expect(lefts[i]).toBeLessThanOrEqual(seconds);
+    }
+    // The end of a window stays while it runs, whichever of the two counts.
+    const alone = await api.door_count(two, 60);
+    expect(alone).toEqual({ count: 2, expiresAt: first[1]?.expiresAt });
+    // One that is over starts again with 1 and a new end; one at the top stays there.
+    await owner`update platform.door_marks set expires_at = now() - interval '1 ms', count = 900
+                 where key = ${one}`;
+    await owner`update platform.door_marks set count = 2147483647 where key = ${three}`;
+    const top = all.map((c) => ({ ...c, max: Number.MAX_SAFE_INTEGER }));
+    const again = await api.door_count_all(top);
+    expect(again.map(({ count }) => count)).toEqual([1, 3, 2_147_483_647]);
+    expect(again[0]?.expiresAt.getTime()).toBeGreaterThan(first[0]?.expiresAt.getTime() ?? 0);
+    expect(again[1]).toEqual({ count: 3, expiresAt: first[1]?.expiresAt });
+  });
+
+  it('counts nothing behind the first that is over its limit, which is counted itself', async () => {
+    const all = [counter(newKey(), 9), counter(newKey(), 2), counter(newKey(), 9)];
+    for (const [answer, stored] of [
+      [
+        [1, 1, 1],
+        [1, 1, 1],
+      ],
+      [
+        [2, 2, 2],
+        [2, 2, 2],
+      ],
+      [
+        [3, 3],
+        [3, 3, 2],
+      ],
+      [
+        [4, 4],
+        [4, 4, 2],
+      ],
+    ]) {
+      expect((await api.door_count_all(all)).map(({ count }) => count)).toEqual(answer);
+      expect(await countsOf(all)).toEqual(stored);
+    }
+    // A limit of 0 is over with the first count.
+    const none = [counter(newKey(), 0), counter()];
+    expect(await api.door_count_all(none)).toHaveLength(1);
+    expect(await countsOf(none)).toEqual([1, undefined]);
+  });
+
+  it('answers nothing and counts nothing when one of them is what door_count refuses', async () => {
+    const good = counter();
+    const id = randomUUID();
+    const bad = [
+      ...['', 'k'.repeat(15), 'k'.repeat(201), id, id.toUpperCase()].map((key) => counter(key)),
+      ...[0, -1, 86_401].map((seconds) => counter(newKey(), 3, seconds)),
+      ...[-1, 1.5, 1e16].map((max) => counter(newKey(), max)),
+      { ...counter(), key: null as never },
+      { ...counter(), key: 1e19 as never },
+      { ...counter(), seconds: 1.5 },
+      { ...counter(), seconds: null as never },
+      { ...counter(), max: null as never },
+    ];
+    for (const one of bad) {
+      expect(await api.door_count_all([good, one]), JSON.stringify(one)).toEqual([]);
+    }
+    expect(await api.door_count_all([])).toEqual([]);
+    const many = Array.from({ length: 9 }, () => counter());
+    expect(await api.door_count_all(many)).toEqual([]);
+    // What is no list of lists.
+    const client = db.connect('client');
+    for (const text of [null, 'null', '{}', '"x"', '5', '[null]', '["x"]', '[{}]', '[[]]']) {
+      const rows = await client`select * from platform_api.door_count_all(${text}::text::jsonb)`;
+      expect([...rows], String(text)).toEqual([]);
+    }
+    expect(await rowCount()).toBe(0);
+    expect(await api.door_count_all(many.slice(1))).toHaveLength(8);
+  });
+
+  it('that fails at a later counter leaves none of them counted', async () => {
+    const all = [counter(), counter(), counter()];
+    await api.door_count_all(all);
+    const holder = db.connect('client');
+    await holder.begin(async (tx) => {
+      await tx`select platform_api.door_count(${all[2]?.key ?? ''}, 60)`;
+      await expect(api.door_count_all(all, 300)).rejects.toMatchObject({
+        code: 'PLATFORM_TIMEOUT',
+      });
+      await pollUntil(async () => (await running()) === 0, 5000);
+    });
+    // One by one the first two would have been counted twice: a state a failure at the first of
+    // them leaves as well. The third is the holder's.
+    expect(await countsOf(all)).toEqual([1, 1, 2]);
+    expect((await api.door_count_all(all, 5000)).map(({ count }) => count)).toEqual([2, 2, 3]);
+  });
+
+  it('never deadlocks and loses no count when many share the last key', async () => {
+    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const [shared, network] = [newKey(), [newKey(), newKey()]];
+    await Promise.all(
+      Array.from({ length: 200 }, (_, i) => {
+        const keys = [`door:test:own:key:${i % 5}`, network[i % 2] ?? '', shared];
+        const sql = conns[i % conns.length] as postgres.Sql;
+        const all = JSON.stringify(keys.map((key) => [key, 60, 1000]));
+        return sql`select * from platform_api.door_count_all(${all}::text::jsonb)`;
+      }),
+    );
+    expect(await countsOf([shared, ...network].map((key) => ({ key })))).toEqual([200, 100, 100]);
+  });
+});
+
 describe('door_use', () => {
   it('is true once among 20 uses of one ticket at once', async () => {
     const ticket = randomUUID();
@@ -240,7 +365,7 @@ describe('door_use', () => {
 });
 
 describe('what a commit waits for', () => {
-  it('door_count and door_use do not wait for the disk, and only for their own transaction', async () => {
+  it('door_count, door_count_all and door_use do not wait for the disk, and only for their own transaction', async () => {
     const client = db.connect('client');
     const setting = async (sql: postgres.Sql | postgres.TransactionSql) =>
       (await sql`show synchronous_commit`)[0]?.synchronous_commit;
@@ -248,6 +373,8 @@ describe('what a commit waits for', () => {
     expect(before).toBe('on');
     for (const call of [
       (sql: postgres.TransactionSql) => sql`select platform_api.door_count(${newKey()}, 60)`,
+      (sql: postgres.TransactionSql) =>
+        sql`select platform_api.door_count_all(${JSON.stringify([[newKey(), 60, 1]])}::text::jsonb)`,
       (sql: postgres.TransactionSql) => sql`select platform_api.door_use(${randomUUID()}, now())`,
     ]) {
       const inside = await client.begin(async (tx) => {

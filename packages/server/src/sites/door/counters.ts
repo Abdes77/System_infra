@@ -7,6 +7,8 @@
 //   lane    how many sendings of one ticket kind were let through for this address? This refuses.
 //   passed  how many were let through at the site (`perSite`)? Above it all are suspect, whatever
 //           they proved, and nobody is refused.
+// Lane and passed are what every sending of a flood with solved sums pays, so they go to the table
+// in one call, in this order and with the same end as one by one; when it fails none is counted.
 // Two more are counted in the memory of this process, because they protect it and must write
 // nothing in a flood: `maySolve` bounds the sums made for an address, `mayAsk` the sendings of an
 // address that ask the database at all.
@@ -17,7 +19,17 @@
 import { createHash } from 'node:crypto';
 import { mac } from './keys.ts';
 import type { Sender } from './sender.ts';
-import { type CountMark, isWhole, isWindow, MAX_WINDOW_SECONDS, type WindowRule } from './table.ts';
+import {
+  type Counted,
+  type Counter,
+  type CountMark,
+  type CountMarks,
+  isWhole,
+  isWindow,
+  MAX_WINDOW_SECONDS,
+  oneByOne,
+  type WindowRule,
+} from './table.ts';
 import type { SiteRef, TicketKind } from './ticket.ts';
 
 /** The limits of one public endpoint. One name always goes with the same numbers. */
@@ -136,19 +148,15 @@ export interface DoorCounters {
   mayTrust(): boolean;
   /** Counts a sending that asks the database, before its first statement; false: too many did. */
   mayAsk(): boolean;
-  /** Counts a sending that is let through; false above the lane's limit. */
-  enterLane(kind: TicketKind): Promise<boolean>;
-  /** Counts a sending that was let through at the site; false above `perSite`. */
-  passSite(): Promise<boolean>;
+  /**
+   * Counts a sending in its lane and, when the lane lets it through, at the site. `entered`: false
+   * above the lane's limit; `inside`: false above `perSite`, too.
+   */
+  enter(kind: TicketKind): Promise<{ entered: boolean; inside: boolean }>;
   /** Whether the lane is already known to be full; counts nothing. */
   laneIsFull(kind: TicketKind): boolean;
   /** Counts a sum that is to be made for the address; false when it had too many. */
   maySolve(): boolean;
-}
-
-interface Counter {
-  key: string;
-  rule: WindowRule;
 }
 
 /** The counters of one sending; `dayKey` hashes what names the sender. */
@@ -158,9 +166,12 @@ export function doorCounters(options: {
   sender: Sender;
   dayKey: Buffer;
   count: CountMark;
+  /** Several in one call; without it `count` for each. */
+  countAll?: CountMarks;
   now: () => number;
 }): DoorCounters {
   const { rule, site, sender, dayKey, count, now } = options;
+  const countAll = options.countAll ?? oneByOne(count);
   const short = (hash: Buffer): string => hash.toString('hex').slice(0, 32);
   const hereOf = (who: string): string =>
     short(mac(dayKey, ['here', site.tenantId, site.siteId, who]));
@@ -196,7 +207,7 @@ export function doorCounters(options: {
       rule: { window: rule.perSite.window, max: rule.proofAfter },
     },
   ];
-  const passed: Counter[] = [{ key: keyOf('passed-site', siteHash), rule: rule.perSite }];
+  const passed: Counter = { key: keyOf('passed-site', siteHash), rule: rule.perSite };
   const lane = (kind: TicketKind): Counter[] => ofAddress(kind, rule.perAddress.max);
   const sums = {
     key: keyOf('sums', everywhere),
@@ -212,32 +223,43 @@ export function doorCounters(options: {
     return counters.some(({ key }) => isOver(key, at));
   };
   /**
-   * Counts one after the other while each holds; nothing once one of them is known to be over.
-   * `last`: a counter whose last place this one took is remembered as over, too.
+   * Remembers a counter that is over; with `last` also one whose last place this sending took.
+   * Answers whether it held.
    */
-  const hold = async (counters: Counter[], last = false): Promise<boolean> => {
-    if (known(counters)) return false;
-    for (const { key, rule: limit } of counters) {
-      const counted = await count(key, limit);
-      if (!counted.allowed) {
-        remember(key, now() + (counted.retryAfter ?? limit.window) * 1000);
-        return false;
-      }
-      if (last && counted.count >= limit.max && counted.left !== undefined) {
-        remember(key, now() + counted.left * 1000);
-      }
+  const note = ({ key, rule: limit }: Counter, counted: Counted, last = false): boolean => {
+    if (!counted.allowed) {
+      remember(key, now() + (counted.retryAfter ?? limit.window) * 1000);
+    } else if (last && counted.count >= limit.max && counted.left !== undefined) {
+      remember(key, now() + counted.left * 1000);
+    }
+    return counted.allowed;
+  };
+  /** Counts the trust, one after the other while each holds. */
+  const holdTrust = async (): Promise<boolean> => {
+    for (const counter of trust) {
+      if (!note(counter, await count(counter.key, counter.rule))) return false;
     }
     return true;
   };
   const mayTrust = (): boolean => rule.proofAfter > 0 && addressTrust > 0 && !known(trust);
   return {
-    trusted: async () => mayTrust() && (await hold(trust)),
+    trusted: async () => mayTrust() && (await holdTrust()),
     mayTrust,
     mayAsk: () => countInProcess(asks, now()),
-    // Without an `addressTrust` the lane is the address's one limit: after its last place the next
-    // sending is `too_many` at once, and not asked for a sum that would be solved in vain.
-    enterLane: (kind) => hold(lane(kind), rule.addressTrust === undefined),
-    passSite: () => hold(passed),
+    enter: async (kind) => {
+      const own = lane(kind);
+      if (known(own)) return { entered: false, inside: false };
+      const counters = known([passed]) ? own : [...own, passed];
+      const counted = await countAll(counters);
+      // Without an `addressTrust` the lane is the address's one limit: after its last place the next
+      // sending is `too_many` at once, and not asked for a sum that would be solved in vain.
+      const held = counters.filter((counter, i) => {
+        const one = counted[i];
+        const last = counter !== passed && rule.addressTrust === undefined;
+        return one !== undefined && note(counter, one, last);
+      });
+      return { entered: own.every((one) => held.includes(one)), inside: held.includes(passed) };
+    },
     laneIsFull: (kind) => known(lane(kind)),
     maySolve: () => countInProcess(sums, now()),
   };

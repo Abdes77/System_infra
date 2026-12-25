@@ -2,9 +2,9 @@
 // bothered, whether anything is done twice, and what a flood does to the sign-in
 // (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
 //
-//   node tools/kpi/sites.mjs --only KWS9 [--gate]                      the measurement, 30 minutes
+//   node tools/kpi/sites.mjs --only KWS9 [--gate]                      the measurement, 75 minutes
 //     [--parts <letters>] [--load-minutes <n>] [--sendings <n>]        a trial, any of these
-//     [--address-trust <n>] [--rule form]
+//     [--address-trust <n>] [--rule form] [--quiet]
 //
 // What `measure` answers and when it throws is the contract in the head of ../sites.mjs.
 //
@@ -17,8 +17,10 @@
 //     the same time, then 500 by a program that solves from 10. One seed fixes who sends what and
 //     when (./kws9-plan.mjs).
 //  3. (d) A child (./kws9-double.ts) sends a ticket twice, five ways, to every endpoint there is.
-//  4. (e) A child (./kws9-load.ts) keeps signing people in for 20 minutes, 10 of them while 200
-//     sendings a second reach the door's table.
+//  4. (e) A child (./kws9-load.ts) keeps signing people in, 24 a second, for 69 minutes: for 50 of
+//     them 200 sendings a second reach the door's table in turns of 1.5 seconds, a turn with and a
+//     turn without, and for 10 in the middle without a pause. In the turns without, the door's
+//     process works all the same but asks no table; in 7.5 more minutes nothing is sent at all.
 //  5. What counts is what the database holds afterwards; of (e) also the time of the sign-ins.
 //  6. The database is dropped, with everything in it.
 //
@@ -27,13 +29,17 @@
 // lanes of their addresses let through, 20 each, the only thing that holds them; (d) nothing done
 // or noted twice, nobody locked out; (e) at least 200 a second for ten minutes, and the 95th
 // percentile of both requests of a sign-in at most 1.05 times that without load, no row of the door
-// in `auth.verification`, under 1,000 expired rows two minutes after they expired. A run without
+// in `auth.verification`, under 1,000 expired rows two minutes after they expired. Both ratios come
+// from the turns with their 95 % interval (./kws9-ratio.mjs); one that reaches more than 0.03 to
+// either side is *not measured*, no pass whatever the ratio is, and is recorded as that. A run without
 // Chromium is a miss, and so is one that cannot send 200 a second. The office behind a robot's
 // address is reported.
 //
 // A trial answers `reading: null`, so the runner says its verdict and writes nothing. `--parts`:
 // the letters of the parts, and `p` for the people alone, who come with (a), (b) and (c) anyway.
 // `--load-minutes`: a shorter (e), of which the ratios and the number of sign-ins are only said.
+// `--quiet`: (e) without any load; both states are the same, so both ratios are to be 1, give or
+// take 0.03.
 // `--sendings`: for (a) and (b), the rest of them shrinks with it. `--rule form`: the hour with the
 // limits of TWS8's form (Q45.811) in place of the measurement's.
 import { spawn } from 'node:child_process';
@@ -52,16 +58,16 @@ export const DATABASE = 'erp_kws9_kpi';
 const SENDINGS = 10_000;
 /** Of each way in (d), for each endpoint. */
 const DOUBLES = 500;
-/** All commands of a run together; it takes about 30 minutes. */
-const RUN_MAX_MS = 40 * 60_000;
+/** All commands of a run together; it takes some 75 minutes. */
+const RUN_MAX_MS = 80 * 60_000;
 
 export const kpi = {
   id: 'KWS9',
   target:
-    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
+    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, each with a 95 % interval of at most 0.03 to either side, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
 };
 
-const TRIAL = ['--parts', '--load-minutes', '--sendings', '--address-trust', '--rule'];
+const TRIAL = ['--parts', '--load-minutes', '--sendings', '--address-trust', '--rule', '--quiet'];
 
 /** `small`: a run with other numbers than the measurement's, a trial. */
 export function parseArgs(argv) {
@@ -90,6 +96,7 @@ export function parseArgs(argv) {
     parts,
     loadMinutes: number('--load-minutes', LOAD_MINUTES, 1, LOAD_MINUTES),
     sendings: number('--sendings', SENDINGS, 100, SENDINGS),
+    quiet: argv.includes('--quiet'),
     // A rule without `addressTrust` stays without: it is not the same as one with its number.
     limits:
       rule.addressTrust === undefined && !argv.includes('--address-trust')
@@ -123,11 +130,12 @@ export function childEnv(base = process.env, root = repoRoot) {
 const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
 
 /**
- * One run at a time: it has one database and one child at a time. Throws on a wrong argument and
- * when the measurement broke; the database is dropped either way.
+ * One run at a time: it has one database and one child at a time. Throws on a wrong argument, when
+ * the measurement broke; the database is dropped either way. A run that is not sure enough is no
+ * pass (./kws9-judge.mjs).
  */
 export async function measure({ argv, root = repoRoot }) {
-  const { parts, loadMinutes: minutes, sendings, limits, small } = parseArgs(argv);
+  const { parts, loadMinutes: minutes, sendings, quiet, limits, small } = parseArgs(argv);
   const loadBefore = loadavg()[0].toFixed(2);
   const started = Date.now();
   const end = started + RUN_MAX_MS;
@@ -210,7 +218,7 @@ export async function measure({ argv, root = repoRoot }) {
       measured.double = await answerOf('kws9-double.ts', { times: DOUBLES }, 'DOUBLE');
     }
     if (parts.includes('e')) {
-      measured.load = await answerOf('kws9-load.ts', { run: id, minutes }, 'LOAD');
+      measured.load = await answerOf('kws9-load.ts', { run: id, minutes, quiet }, 'LOAD');
     }
     result = judge(measured, {
       plan: planOf({ sendings, parts: robots }),

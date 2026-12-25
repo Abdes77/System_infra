@@ -518,8 +518,8 @@ export const scheduleHookRoutes = platformSchema.table(
 );
 
 /**
- * The counters of strangers and the used tickets of the public sites' door (track TWS18, migration
- * 4578): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migrations
+ * 4578 and 4579): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
  * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
  */
 export const doorMarks = platformSchema.table(

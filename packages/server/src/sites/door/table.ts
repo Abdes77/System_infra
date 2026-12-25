@@ -9,7 +9,7 @@
 // connection is given back, and at most 100 wait for a turn. All statements of one sending have
 // 1.5 s together, the waiting included: under the 2 s of the site app's role. Whatever goes wrong
 // is `DoorUnavailable`, and nothing is let through uncounted.
-import { type PlatformApi, PlatformTimeout, platformApi } from '@erp/db';
+import { type DoorCount, type PlatformApi, PlatformTimeout, platformApi } from '@erp/db';
 import type { DoorRule } from './counters.ts';
 import { counterKey, mac } from './keys.ts';
 
@@ -34,10 +34,18 @@ export interface DoorDecision {
   retryAfter: number | null;
 }
 /** As the door reads it: also the seconds left when allowed, where they are known. */
-export type CountMark = (
-  key: string,
-  rule: WindowRule,
-) => Promise<DoorDecision & { left?: number }>;
+export type Counted = DoorDecision & { left?: number };
+export type CountMark = (key: string, rule: WindowRule) => Promise<Counted>;
+
+export interface Counter {
+  key: string;
+  rule: WindowRule;
+}
+/**
+ * Counts one counter after the other while each holds: one answer for each that was counted, the
+ * last of them the first over its limit, if there is one. What many share comes last.
+ */
+export type CountMarks = (counters: readonly Counter[]) => Promise<Counted[]>;
 
 /** Notes that the ticket `id` was used, until `until`; false when it was noted before. */
 export type UseTicket = (id: string, until: Date) => Promise<boolean>;
@@ -112,6 +120,25 @@ function takeTurn(ms: number): Promise<void> {
 
 const platform = platformApi();
 
+function decided(row: DoorCount, rule: WindowRule): Counted {
+  const allowed = row.count <= rule.max;
+  const left = Math.max(0, Math.ceil((row.expiresAt.getTime() - Date.now()) / 1000));
+  return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+}
+
+/** `count` for several counters, a call for each. */
+export const oneByOne =
+  (count: CountMark): CountMarks =>
+  async (counters) => {
+    const counted: Counted[] = [];
+    for (const { key, rule } of counters) {
+      const one = await count(key, rule);
+      counted.push(one);
+      if (!one.allowed) break;
+    }
+    return counted;
+  };
+
 /** Runs one statement of the door, which ends by `until` (`performance.now()`) or throws. */
 async function askTable<T>(
   until: number,
@@ -138,20 +165,38 @@ async function askTable<T>(
 }
 
 /** The table for one sending: the time runs from its first statement, for all of them. */
-export function doorTable(env?: NodeJS.ProcessEnv): { count: CountMark; use: UseTicket } {
+export function doorTable(env?: NodeJS.ProcessEnv): {
+  count: CountMark;
+  /** In one statement, which counts all of them or, when it fails, none. */
+  countAll: CountMarks;
+  use: UseTicket;
+} {
   let until: number | undefined;
   const ask = <T>(statement: (api: PlatformApi, limitMs: number) => Promise<T>): Promise<T> => {
     until ??= performance.now() + TABLE_MS;
     return askTable(until, statement);
   };
+  const storedKey = (key: string): string => mac(counterKey(env), [key]).toString('hex');
   return {
     count: async (key, rule) => {
-      const stored = mac(counterKey(env), [key]).toString('hex');
+      const stored = storedKey(key);
       const row = await ask((api, ms) => api.door_count(stored, rule.window, ms));
       if (row === null) throw new DoorUnavailable('the count was refused');
-      const allowed = row.count <= rule.max;
-      const left = Math.max(0, Math.ceil((row.expiresAt.getTime() - Date.now()) / 1000));
-      return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+      return decided(row, rule);
+    },
+    countAll: async (counters) => {
+      const asked = counters.map(({ key, rule }) => ({
+        key: storedKey(key),
+        seconds: rule.window,
+        max: rule.max,
+      }));
+      const rows = await ask((api, ms) => api.door_count_all(asked, ms));
+      const counted = rows.map((row, i) => decided(row, (counters[i] as Counter).rule));
+      // Fewer than asked for only behind one that is over: else something was not counted.
+      if (counted.length < counters.length && counted.at(-1)?.allowed !== false) {
+        throw new DoorUnavailable('the count was refused');
+      }
+      return counted;
     },
     // The id as it is: a random number that names nobody, and the clean goes by its end.
     use: (id, end) => ask((api, ms) => api.door_use(id, end, ms)),
