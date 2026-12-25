@@ -78,6 +78,12 @@ export interface GraphOptions {
   listedAfterMs?: number;
   /** So long Meta works on a video. */
   worksForMs?: number;
+  /** So long after a finish the state of a Reel says only that Meta works on the file. */
+  quietMs?: number;
+  /** What Meta's feed leaves out of every post. */
+  feedLacks?: readonly ('from' | 'application')[];
+  /** The container of a public post says `EXPIRED` after a day; no page says that it does not. */
+  forgetsPublished?: boolean;
 }
 
 type Thing =
@@ -104,7 +110,7 @@ type Thing =
       isPublic: boolean;
     }
   | { is: 'post'; account: string; net: string; ai: boolean | null; shown: number }
-  /** A post on the Page that did not go through us. */
+  /** A post on the Page, or on the account at Instagram, that did not go through us. */
   | ({ is: 'visit'; account: string; at: number; removed: boolean } & Visit)
   | { is: 'comment'; account: string; net: string; said: FoundComment };
 type Of<K extends Thing['is']> = Extract<Thing, { is: K }>;
@@ -160,7 +166,7 @@ export class Graph {
   readonly #network: PretendedNetwork;
   #state: State = { count: 0, things: {}, ids: {}, people: {}, fields: {}, late: [] };
   #faults: Fault[] = [];
-  readonly #told = new Map<number, WireResponse>();
+  readonly #told = new Map<number, { answer: WireResponse; acts: boolean }>();
   #requests = 0;
 
   constructor(options: GraphOptions) {
@@ -176,9 +182,9 @@ export class Graph {
   get requests(): number {
     return this.#requests;
   }
-  /** The request with this number, the first is 1, gets this answer and does nothing. */
-  tell(number: number, answer: WireResponse): void {
-    this.#told.set(number, answer);
+  /** The request with this number, the first is 1, gets this answer and does nothing, unless it `acts`. */
+  tell(number: number, answer: WireResponse, acts = false): void {
+    this.#told.set(number, { answer, acts });
   }
   /** `skip`, `times` and `ms` as at the pretended network, counted over Meta's requests. */
   fault(f: Parameters<PretendedNetwork['fault']>[0]): void {
@@ -195,8 +201,9 @@ export class Graph {
       afterMs,
       response: respond(said, isHalf),
     });
-    const answer = this.#told.get(this.#requests);
-    if (answer !== undefined) return [{ afterMs: 0, response: answer }];
+    const told = this.#told.get(this.#requests);
+    if (told?.acts) this.#act(call, now);
+    if (told !== undefined) return [{ afterMs: 0, response: told.answer }];
     const fault = this.#nextFault(this.#opsOf(call));
     const act = () => this.#act(call, now);
     switch (fault?.kind) {
@@ -329,9 +336,13 @@ export class Graph {
     this.#network.setFigures(this.#postAt(post).net, values);
   }
 
-  /** Somebody else's post on a Page, or one written by hand; its id begins with the Page's too. */
+  /**
+   * Somebody else's post on a Page, or one written by hand; its id begins with the Page's too. At Instagram
+   * one made by hand in the app: its list names neither who wrote it nor by which app.
+   */
   visit(page: string, now: string, visit: Visit): string {
-    const id = `${page}_${this.#newId('post')}`;
+    const number = this.#newId('post');
+    const id = this.#isFacebook ? `${page}_${number}` : number;
     const made = { is: 'visit', account: page, at: Date.parse(now), removed: false } as const;
     this.#state.things[id] = { ...made, ...visit };
     return id;
@@ -770,26 +781,35 @@ export class Graph {
       const photo = one.media.length === 0 ? null : `https://www.facebook.com/photo/${one.id}`;
       return [{ ...by, id: one.id, link: one.link?.url ?? photo, at: Date.parse(one.at) }];
     });
-    const others = Object.entries(this.#state.things).flatMap(([id, one]) =>
-      one.is === 'visit' && one.account === me && !one.removed && one.at <= now
-        ? [{ ...one, id }]
-        : [],
-    );
-    const nodes = [...own, ...others]
+    const { feedLacks = [] } = this.#options;
+    const nodes = [...own, ...this.#visits(me, now)]
       .sort((a, b) => b.at - a.at || Number(numberOf(b.id)) - Number(numberOf(a.id)))
       .map((one) => ({
         id: one.id,
         message: one.text === '' ? undefined : one.text,
         created_time: stamp(one.at),
         is_published: one.isPublished ?? true,
-        from: { id: one.from, name: this.#accountOf(one.from)?.name ?? 'Example Person' },
-        application: one.app === null ? undefined : { id: one.app, name: 'Example App' },
+        from: feedLacks.includes('from')
+          ? undefined
+          : { id: one.from, name: this.#accountOf(one.from)?.name ?? 'Example Person' },
+        application:
+          one.app === null || feedLacks.includes('application')
+            ? undefined
+            : { id: one.app, name: 'Example App' },
         attachments: one.link === null ? undefined : { data: [attachmentOf(one.link)] },
       }));
     // "You can only read a maximum of 100 feed posts with the limit field."
     const { page, paging } = pageOf(call, nodes, { most: PAGE, limitTo: 100, keyOf: idOf });
     const asked = fieldsOf(call, 'created_time,message,id', FEED_FIELDS);
     return told({ data: page.map((one) => pick(one, asked, FEED_FIELDS)), ...paging });
+  }
+
+  #visits(me: string, now: number) {
+    return Object.entries(this.#state.things).flatMap(([id, one]) =>
+      one.is === 'visit' && one.account === me && !one.removed && one.at <= now
+        ? [{ ...one, id }]
+        : [],
+    );
   }
 
   /** What lists may name already, the newest first. */
@@ -832,11 +852,11 @@ export class Graph {
     now: number,
   ): Said {
     const me = video.account;
-    const { secondPublish = 'doubles' } = this.#options;
+    const { secondPublish = 'doubles', quietMs = 0 } = this.#options;
     if (video.finish !== null && secondPublish === 'same') return told({ success: true });
     if (video.finish !== null && secondPublish === 'refused') throw gone();
     const ready = uploaded.at + this.#works;
-    const shown = Math.max(now, ready) + SHORT;
+    const shown = Math.max(now, ready) + Math.max(SHORT, quietMs);
     if (uploaded.isRefused && now < ready) {
       // Taken while Meta still works on the file; what is wrong with it shows later.
       video.finish = { at: now, shown, draft: '', net: null };
@@ -913,6 +933,8 @@ export class Graph {
     const wrong = { status: 'error', error: { message: 'Text' } };
     const state = () => {
       if (uploaded === null) return phases('uploading', 'not_started', none, none);
+      const { quietMs = 0 } = this.#options;
+      if (finish && now < finish.at + quietMs) return phases('processing', 'complete', busy, none);
       const isAsked = finish === null ? none : busy;
       if (now < uploaded.at + this.#works) return phases('processing', 'complete', busy, isAsked);
       if (uploaded.isRefused) return phases('error', 'complete', wrong, finish ? wrong : none);
@@ -1007,10 +1029,11 @@ export class Graph {
     onlyKnown(call.params, 'fields');
     const asked = fieldsOf(call, 'id', CONTAINER_FIELDS);
     const state = () => {
-      if (one.isPublic) {
+      const isOld = now >= one.made + DAY;
+      if (one.isPublic && !(isOld && this.#options.forgetsPublished)) {
         return ['PUBLISHED', 'Published: Media has been successfully published.'];
       }
-      if (now >= one.made + DAY) return ['EXPIRED', 'Expired: Text'];
+      if (isOld) return ['EXPIRED', 'Expired: Text'];
       if (now < one.ready) return ['IN_PROGRESS', 'In Progress: Text'];
       return one.net === null ? ['ERROR', '2207026'] : ['FINISHED', 'Finished: Text'];
     };
@@ -1038,7 +1061,11 @@ export class Graph {
 
   #medias(call: Call, me: string, now: number): Said {
     onlyKnown(call.params, 'fields', 'limit', 'after');
-    const nodes = this.#listed(me, now).map((one) => ({
+    const visits = this.#visits(me, now).map((one) => ({ ...one, at: instantOf(one.at) }));
+    const all = [...this.#listed(me, now), ...visits].sort(
+      (a, b) => Date.parse(b.at) - Date.parse(a.at) || Number(BigInt(b.id) - BigInt(a.id)),
+    );
+    const nodes = all.map((one) => ({
       id: one.id,
       // "Captions don't include the @ symbol unless" the person has a right we do not ask for.
       caption: one.text === '' ? undefined : one.text.replaceAll('@', ''),
