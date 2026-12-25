@@ -1,9 +1,8 @@
 # Keeper's repairs 6: the month's AI quota is asked by every job that asks a model
 
-Branch `claude/keeper-repairs-6-c`, from main `b069e2035`; helper of chain C, accepted by the chain
-session on 25 December 2026 at `232bcc493`. No pull request yet (order 675): it is opened at its turn
-from the pushed head. After `232bcc493` only this file and the words of KR6-F5 changed; the last commit with code or tests
-is `69a9ef007`.
+Branch `claude/keeper-repairs-6-c`, from main `b069e2035`; helper of chain C. HEAD: main `d4c2ca2bc` is
+merged (`494f6dda4`), the texts of an ad ask the quota too (`a9e41bed5`), and this file's own commit
+is the head: it adds documents and one comment. No pull request: the branch goes into chain C's bundle.
 
 - Report: `autobuild/reports/keeper-repairs-6.md`. Review: `autobuild/reports/keeper-repairs-6.review.md`.
 - Decisions: `docs/DECISIONS.md`, "Keeper's repairs 6". Findings: KR6-F1 to F5 in `autobuild/FINDINGS.md`.
@@ -11,13 +10,27 @@ is `69a9ef007`.
 ## What it does
 
 The workflow step `ai`, the inbox reply and the knowledge extraction asked a model without asking the
-quota `ai.tokens_month`. They ask `refuseAiCall` (`packages/server/src/ai/allowance.ts`) now, on top of
+quota `ai.tokens_month`. They and, since the merge, main's new
+`ads.text` (`writeAdTexts`, answer `allowance`) ask `refuseAiCall` (`packages/server/src/ai/allowance.ts`) now, on top of
 `quotaRefusal`, the one rule and T06D's seam. Refused: no model call, no usage written, not retried.
 Outcomes: step code `ai_monthly_limit`; inbox turn `limit` with the notice `inbox.handoff` once a UTC
 day; page code `knowledge_ai_month_limit`. A reading of the quota is shared by who asks at once and
 may take 5 s, then it fails.
 
-## Checks
+## Checks on the merge with main
+
+| Check (code of `a9e41bed5`) | Result |
+| --- | --- |
+| typecheck, lint, `pnpm check`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0 each |
+| `packages/server/test/{ai,limits,inbox,workflows,knowledge}` and `i18n.test.ts` (the repair's six files and ads-text in them) | exit 0; 149 files, 2,612 tests passed, 2 skipped |
+| `ads.text` tests first: before the change | 2 red (`model-callers`, `ads-text/write`), then 181 of 181 green |
+| K1 `--gate`, ten databases dropped and rebuilt | exit 0; 0 leaks, 3,882 cases; tables 133 of 133, procedures 315 of 315, jobs 69 of 69; 276 s |
+| Independent look at the merge, `ads.text` and the timer test | PASS, 0 must, 0 should, 2 low; six plants, all red |
+| `pnpm verify`, KINB9, K2 | NOT RUN on the merge |
+
+No line of main was dropped but those this branch rewrites (order 250).
+
+## Checks before the merge
 
 | Check | At | Result |
 | --- | --- | --- |
@@ -31,10 +44,7 @@ may take 5 s, then it fails.
 
 ## Not verified
 
-- K2 on the final code; browser suites; a live model; the deployed service; the real tenants' settings.
-- ONE TEST WAS NOT REVIEWED: `packages/server/test/limits/quota.test.ts`, "a reading that answered in
-  time leaves no timer behind", written after the second look for its finding SL1. Its author saw it
-  red with `clearTimeout` taken out of `withinLimit`, and green with it.
+- `pnpm verify` on the merge; K2 on the final code (not repeated); browser suites; a live model; the deployed service; the real tenants' settings.
 - Two plants of the review stayed green and stand as low: j5 and p3.
 
 ## Lines for the pull request
@@ -52,37 +62,13 @@ Staff: once enforced, workflow AI steps fail, the inbox stops answering by itsel
 - KR6-F4: a slow reading of the quota takes its time from `ai.converse` and from a step's last attempt.
 - KR6-F5: KINB9; its own section below.
 
-## How to merge main at its turn
+## The merge of main, done
 
-Looked at with main at `f4948a84c` by `git merge-tree`; nothing was merged. Look again if main moved.
-
-1. Conflicts are in two files only, `autobuild/FINDINGS.md` and `docs/DECISIONS.md`: keep both sides'
-   lines. `docs/ARCHITECTURE.md` and `docs/HOWTO.md` merge by themselves; read them. Then list main's
-   lines that the merge would drop (order 250); it must be none.
-2. `ads.text` (pull request 128) DOES NOT ASK THE MONTH'S QUOTA, and a tenant pays for it:
-   `writeAdTexts` in `packages/server/src/ai/ads-text/index.ts` calls `countDaily` only and writes with
-   `writeUsage`, so this process does not note what it spent either. No production code calls it yet.
-   It is the only new model caller of main by its sources. (`ai/actions.ts` asks `quotaRefusal` for `records.count`;
-   it asks no model.) So `packages/server/test/ai/model-callers.test.ts` will be red after the merge.
-   Repair at the merge, by the same helper; the outcome `allowance` exists already:
-   - create `counters` first, then
-     `if (await refuseAiCall({ tenantId, limits: state.limits, at, counters })) return refusedAs('allowance');`
-     in place of the two lines with `limit` and `countDaily`;
-   - `writeAiUsage(...)` in place of `writeUsage(...)`, with the same arguments; take out the imports no longer used;
-   - `end` is counted from `at`, so the reading's 5 s stay inside the call's 17 s;
-   - in `model-callers.test.ts` add the file as `by: 'job'`, `in` itself;
-   - a red test first: month spent and enforced gives `allowance`, no model call, no usage, no request
-     of the day; not enforced writes the texts and counts `over.ai.tokens_month`.
-   An answer `allowance` then means the day or the month; tell the track of the advertising texts.
-3. Pull requests 216 (two users of one browser), 219 (`@erp/ads`) and 225 (the record store's paging)
-   touch none of this branch's code files.
-4. Checks: `pnpm typecheck`, `lint`, `check`; `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`; the six
-   test files below and `packages/server/test/{inbox,workflows,knowledge,limits,ai}`; K1 `--gate` on
-   rebuilt databases; K2 `--gate` on the final code. Never call `tools/kpi/k1.mjs --help`: it starts a
-   real run and writes `autobuild/kpi.json`.
-   The six files, in `packages/server/test`: `workflows/ai-step`, `knowledge/extract`,
-   `inbox/ai/takeover`, `inbox/ai/model`, `limits/quota`, `ai/model-callers` (`.test.ts`).
-5. One independent look at the merge, the `ads.text` repair and the unreviewed test; then one push.
+Conflicts were `autobuild/FINDINGS.md` and `docs/DECISIONS.md`; both sides are kept. `ads.text` was the
+only new model caller. For its track: `allowance` means the day or the month, and a quota that cannot
+be read is thrown as a plain error (no model asked), to be tried again. A later caller of a model turns
+`packages/server/test/ai/model-callers.test.ts` red until it is listed there and asks `refuseAiCall`.
+Never call `tools/kpi/k1.mjs --help`: it starts a real run and writes `autobuild/kpi.json`.
 
 ## KR6-F5, for the keeper's repairs 2 (it holds KINB9)
 

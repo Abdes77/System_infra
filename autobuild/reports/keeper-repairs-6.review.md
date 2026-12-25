@@ -351,3 +351,58 @@ signal, but it now ends within 5 s. S5 stands (KR6-F2), L1 is KR6-F3, L5 is corr
 | `python3 plants.py` a3 h2 h5 n2 n3 z1 z2 z3 z4, one vitest process at a time, one test file each | 8 red, 1 green (z3); 2 min 8 s in all |
 | `npx vitest run` my two probe files `-t zzreview --silent=false` | 3 passed, 14 s |
 | `git worktree remove --force` of both copies | done |
+
+## Third look (merge `494f6dda4`, commit `a9e41bed5`)
+
+### Verdict: PASS
+
+The merge lost no line of either side, the one thing main brought that clashed with the quota repair (a new caller of a model, the texts of an ad) is repaired in `a9e41bed5`, and the new timer test catches plant z3. No must, no should, two low.
+
+### The merge (point 1)
+
+- `autobuild/FINDINGS.md`: the branch added 5 lines and main 45 since the common base `b069e2035`; all 50 are in the merge, word for word. Neither side removed a line. No conflict marker is left.
+- `docs/DECISIONS.md`: the branch added 13 lines and main 926; all 939 are in the merge. Neither side removed a line. No conflict marker is left.
+- Clash in meaning: main brought `packages/server/src/ai/ads-text/` (`writeAdTexts`), a caller of the model adapter that counted only the day's requests. `a9e41bed5` makes it ask `refuseAiCall`.
+- At `a9e41bed5` the callers of `askModel`, `askText` and `runModelSteps` outside the adapter are the ones `model-callers.test.ts` lists. The only uses of `countDaily`, `countDailyKey` and `writeUsage` outside `ai/allowance.ts` are the request path (`procedures/ai.ts`, `procedures/ai-builder.ts`, `middleware/usage.ts`), `intake/ai-map.ts` with its own question, and staff's own counter (`templates-ai.ts`).
+- Main changed none of these files: `limits/quota.ts`, `ai/allowance.ts`, `middleware/rpc.ts`, the three job paths, `en.json`.
+
+### `writeAdTexts` (point 2)
+
+- Order: the checks of the brief, the feature `advertising.text`, the billing stage, then `refuseAiCall` (month, then day), then the call. A refusal by the brief, the feature or billing asks no quota and counts no request. Right.
+- Time limits: `at` is taken before the question and the call must end by `at + ADS_TEXT_TOTAL_MS` (17 s). The question's wait of at most 5 s is therefore inside the 17 s, and at least 12 s are left for the call.
+- Usage on a refusal: none written, no request of the day counted (the new test; plant A2 red).
+- Observe: the texts are written and `over.ai.tokens_month` is written with the call's usage (the new test).
+- The new test, "says allowance once the AI tokens of the month are used up, and counts nothing", is good. It proves that the first call's own tokens stop the next one with one reading only, that two refusals ask no model and write no usage, that two requests a day suffice for the two calls let through, and that observe lets the call through.
+
+### Plants (each alone; only `write.test.ts` and `model-callers.test.ts`, 77 tests, or `quota.test.ts` for z3)
+
+| Plant | Caught by |
+| --- | --- |
+| A1 the month not asked (the day still is) | write "says allowance once the AI tokens of the month are used up, and counts nothing" |
+| A2 usage written on a refusal | the same test, and write "counts one request for a call with repairs, and says allowance once it is used up" |
+| A3 the month's refusal thrown (the job would be tried again) | write "says allowance once the AI tokens of the month are used up, and counts nothing" |
+| A4 the usage written but not added to the process's reading | the same test, and write "the usage that cannot be written fails nothing and logs no word of the brief" |
+| A5 the question's answer ignored | the same test, and write "counts one request for a call with repairs…" |
+| z3 the timer of the reading left running (point 3) | quota "a reading that answered in time leaves no timer behind" |
+
+In A5 the text `refuseAiCall(` stays in the file, so `model-callers.test.ts` stays green; the behaviour test is what catches it.
+
+### Findings
+
+Low only.
+
+TL1. `writeAdTexts` answers `allowance` for the day and the month alike (`packages/server/src/ai/ads-text/index.ts`, `refusedAs('allowance')`), as the inbox turn does. Whoever shows it cannot say "tomorrow" or "next month".
+
+TL2. A quota reading that fails or passes its 5 s is thrown from `writeAdTexts` as a plain error. The function's comment names only `ModelUnavailableError('provider')` as what it throws for the job to be tried again. It is closed (no model call, no usage). A caller that tells the two apart would have to know. No file under `packages/*/src` calls `writeAdTexts` yet, so no job was there to follow.
+
+### Proved by running
+
+- The six plants above, at `a9e41bed5`, one vitest process at a time, single files only.
+- The line count of the merge: every line either parent added to the two conflicted files since `b069e2035` is in `494f6dda4`.
+- With plants A1 to A5 in place only the tests named turned red; the rest of the two files, `model-callers.test.ts` included, stayed green.
+
+### Only read
+
+- The order and the time limits of `writeAdTexts`, TL1 and TL2.
+- That main changed none of the quota's files (by the names of the changed files, not by a test).
+- Not run: any suite, `pnpm verify`, the other tests of `ads-text` beyond `write.test.ts`.

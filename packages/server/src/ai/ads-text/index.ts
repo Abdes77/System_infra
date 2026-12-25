@@ -221,7 +221,8 @@ async function writeAndRepair(
  * Writes `input.variants` texts for an ad of the tenant of `db`, within `ADS_TEXT_TOTAL_MS`, on the
  * tenant's route and as one request of its AI allowance (`refuseAiCall`: the tokens of the month,
  * then the requests of the day). Throws `ModelUnavailableError` ('provider') when no answer came, so
- * that the caller's job is tried again. It writes no tenant row, so `_actor` is not used.
+ * that the caller's job is tried again, and a plain error when the month's use cannot be read (no
+ * model was asked): try that again too. It writes no tenant row, so `_actor` is not used.
  */
 export async function writeAdTexts(
   db: TenantDb,

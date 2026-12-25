@@ -93,4 +93,8 @@ call): stand, SL2 as KR6-F4. The second round of neighbours had ended green afte
 
 Not run: browser suites (no screen changed), anything against a live model or the deployed service.
 
-Done. Waiting for "at the head, merge main".
+## 6. The merge of main (`d4c2ca2bc`, 25 December 2026)
+
+`ads.text` (`writeAdTexts`), new on main, asked the day's allowance only. It asks `refuseAiCall` and
+writes through `writeAiUsage` now. The checks on the merge, and what was not run on it, are in
+`autobuild/handoff/KEEPER6/HANDOVER.md`; the third look is in the review file: PASS.
