@@ -369,3 +369,40 @@ Known limit: a deletion asked for while `closed_at` was empty cannot tell "dated
   TUI08's branch): only `overrides.setFeature` writes the key, one account a call, with an audit row but **without a
   reason** (for S4: whether this key asks for one; staff contract and TUI08's `overrides.ts`). Ways through a plan are
   harmless since `f70c17902`. No branch `-m1` made: the commit is reachable on the work branch.
+- 05:20 UTC. **Two faults of main repaired, each red first** (board orders 778 and 776):
+  1. `createOperation`: the default `not_before` is cut to the millisecond. Same comparison elsewhere, by reading: export
+     requests, leases and checkpoints write JavaScript times (no fault); `lifecycle.setRetention` keeps the
+     microseconds of `closed_at`, a day away from any claim (harmless).
+  2. Export: every platform column named; `override_reason`, `override_by` left out; a test compares with the database.
+     Still in, for a later decision: `setting_preset`, `override_at`; `exportAuthRows` still takes `select *` of
+     organization, invitation and subscription (their columns are the customer's own; not looked at in depth).
+  A first version of the tick test was red for a wrong reason (called wrongly); corrected and seen red on the old code.
+  Lifecycle, export-delete and isolation/lifecycle passed; typecheck, lint, check 0. Independent look: running.
+- Part 2 is being built in the main working copy, branch `claude/chain-f-second-factor`; its record is on that branch.
+- 05:22 UTC. **Independent look at 6b716d485 and 8078fe818 (opus, read only): PASS.** New head for bundle 2: `8078fe818`.
+  Left, older than these commits, for the chain session to place: (1) the export takes every column of the tenant tables but
+  `files.bytes`, by reading also sealed `secret_box` values and token hashes (api_keys, portal, scim), not reproduced;
+  (2) `actor_staff_id` in audit_log, command_log, record_versions and `experiments.staff_id`; (3) `exportAuthRows` with
+  `select *`; (4) `usage_daily` with `api_errors` and `over.*`. Archives made before the deploy keep the note up to 7 days.
+  `cancelOperation` writes a lease with microseconds: a cleanup asked in that millisecond waits one tick (harmless).
+- 05:25 UTC, **part 2** (branch `claude/chain-f-second-factor`, head 86b34e98f; record moved there later): (a) callers `1eea96563`
+  (for TUI01, nothing of the page in it), (b) page with unit tests a4fb4f161, 5c16ecfd9, 86b34e98f. Client and i18n tests
+  497 passed; typecheck, lint, check 0; shell 323.71 kB of 350 (+2.8); page chunk 12.34 kB; 24 planted faults red. Trial
+  merge with TUI01 clean in our files. Not yet against the real server. Now: (c) browser suite and CI job, (d) documents.
+  Then: sign-in review (fable, high, planted faults), full verify, K1, pull request at its turn.
+- 05:25 UTC, chain session: `8078fe818` goes into bundle 2. **New task, after part 2, a commit of its own (not S4): secrets
+  in the account's export.** (1) Reproduce by a test: seal a known secret, make an api key, a portal and a scim token,
+  export, look for them in the file. (2) First find out whether anything reads the export back (restore from the customer's
+  archive); if so the manifest names what was left out and the reader must not fail. (3) Left out: sealed `secret_box`
+  values and token hashes; staff ids become the word `staff`. (4) Tenant columns by name like the platform ones, a new
+  column out until named. Independent review, as it concerns isolation. TADM's `tableShape` list (`ads_deposits.note`): fit to it.
+
+### Secrets in the export of an account (25 December, 08:25 UTC)
+
+- Commit 072a11b878: every column of the tenant and sign-in tables is named (`export-columns.ts`, `AUTH_COLUMNS`); sealed secrets, hashes of tokens and codes, the push address and the Calendly route key are out; staff ids are the word `staff`; the manifest says `leftOut` and `replaced`; format 2 stays. Nothing reads an export back into a database. The builder planted 20 faults, all caught in the end.
+- The builder was cut off by the account's limit once; its half-done work was read by this session before it went on.
+- Merge of main b0f3c081f: 5bf7a9b8b2 (no new tenant table in it). On it: 22 test files, 333 tests of export, deletion, lifecycle, leak and write path passed; typecheck and check 0, frozen ok; lint 0 after one blank line.
+- Under review (independent, opus). Not run: full verify and K1 (bundle 2), `kpi:lifecycle`, restore rehearsal.
+- To say at the hand-over: export files made before the deploy hold the hashes until their 7 days are over; the retained audit archive (staff only) holds staff ids whole; the workspace's own audit log still shows a staff member's id by contract.
+- 09:20 UTC: independent review (opus): no secret, sealed box, token hash or staff id left; CHANGES for two documents and three tests that proved too little. Repaired in cbeb327193 (also: no link to a finished file of an older rule, `EXPORT_RULE`); 20 faults planted by this session, all red. Second look PASS (23 faults, 22 caught); the one missed (an export under way with another number) has its test now, seen red. Main 25691b4a5 merged; `alert-rules.test.ts` counts 14 parts, one rule of main and one of this branch.
+- Left: the comment of `lifecycle.exportLink` in `api-contract-admin/src/contract.ts` does not name the new reason for `export_expired` (chain D works in that file); a second look by nobody at the last small commit (tests and a comment only).

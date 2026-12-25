@@ -1246,6 +1246,13 @@ it (design part 38, 2.4). Do all of this in the same change:
    means something else, and never read a meaning (new, edited twice) from its value. When the
    product deletes rows of the table for good, its audit entry names the row's last `version`, and
    the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
+5. Name its columns for the export of a workspace, which goes to the customer: one line in
+   `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`), and one in
+   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff; a column with the id of a
+   staff member is named and gets a line in `REPLACED_VALUES`. Raise `EXPORT_RULE` there when
+   something that was in the archive is taken out. The same
+   for a new column of a table that exists. Until then it is in no export, and
+   `packages/server/test/export/export-secrets.test.ts` is red.
 
 ## Add a table that names a tenant outside schema tenant
 

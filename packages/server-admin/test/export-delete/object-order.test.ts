@@ -27,6 +27,10 @@ vi.mock('@erp/db', async (original) => {
     // record table the tenant does not use.
     storage: { records: 'split' as const },
     async query(sql: string, params: unknown[] = []) {
+      // The catalog for the manifest: what the archive leaves out (`exportOmissions`).
+      if (sql.includes('array_agg(a.attname')) {
+        return [{ name: 'file_objects', columns: ['tenant_id', 'id', 'deleted_at'] }];
+      }
       if (sql.includes('from pg_class')) return [{ name: 'file_objects' }];
       if (sql.includes('indisprimary')) return [{ column: 'tenant_id' }, { column: 'id' }];
       if (sql.includes('from pg_attribute')) {
