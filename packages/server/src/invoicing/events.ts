@@ -11,12 +11,14 @@ import { invoicingReact } from './reaction.ts';
 
 registerRecordReaction('invoicing.recalc', invoicingReact);
 
+type RowVersion = Pick<RecordRow, 'typeId' | 'id' | 'version'>;
+
 /** One `record.*` event for each row that differs between two readings of rows of one type. */
 export function rowEvents(
-  before: readonly RecordRow[],
-  after: readonly RecordRow[],
+  before: readonly RowVersion[],
+  after: readonly RowVersion[],
 ): OutboxEvent[] {
-  const event = (action: string, { typeId, id }: RecordRow, version: number): OutboxEvent => ({
+  const event = (action: string, { typeId, id }: RowVersion, version: number): OutboxEvent => ({
     topic: `record.${action}`,
     payload: { typeId, id, version },
   });

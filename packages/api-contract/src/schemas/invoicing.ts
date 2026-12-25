@@ -114,7 +114,8 @@ export const invoicingSettingsSetInputSchema = z.strictObject({
 
 /**
  * `exchangeRate`: units of the company's currency for one of the invoice's, as decimal text.
- * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it.
+ * `expectedTotal`: the total the person was shown, in minor units. A screen always sends it;
+ * a call of the assistant without it is refused.
  */
 export const invoicingPostInputSchema = z.strictObject({
   id: idSchema,
@@ -123,6 +124,13 @@ export const invoicingPostInputSchema = z.strictObject({
   exchangeRate: z.string().max(30).optional(),
   expectedTotal: z.strictObject({ amount: z.number(), currency: z.string().max(10) }).optional(),
 });
+
+export const invoicingCreditInputSchema = z.strictObject({
+  id: idSchema,
+  commandId: z.string().uuid(),
+});
+/** The draft that was made. */
+export const invoicingCreditOutputSchema = z.object({ id: z.string() });
 
 export type InvoicingCalculationJson = z.infer<typeof invoicingCalculationSchema>;
 export type InvoicingSettingsJson = z.infer<typeof invoicingSettingsSchema>;

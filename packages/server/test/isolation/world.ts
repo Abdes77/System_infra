@@ -57,7 +57,14 @@ import { recordTablesOf } from '@erp/records/testing';
 import { canonicalJson } from '@erp/workflow';
 import { generateVapidKeys } from '../../../../tools/push/keys.mjs';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
-import { insertSql } from '../../../db/test/contract/support.ts';
+import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
+import {
+  documentWrite,
+  draftInvoice,
+  OK,
+  postOutcome,
+  put,
+} from '../../../db/test/documents/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
@@ -1367,6 +1374,44 @@ async function buildTenant(
     [lineFields('quantity')]: 1,
     [lineFields('unit_price')]: { amount: 4711, currency: entity.baseCurrency },
   });
+  // A second one, posted (T15IS09). With SQL: the entity has no country pack to post it by, and no
+  // record event starts jobs in every test that runs the tenant's jobs to their end.
+  const postedInvoiceId = await inTenant(
+    'admin',
+    'tenant',
+    seeded.tenantId,
+    async (c) => {
+      const owned = { owner_id: user(ownerEmail), created_by: user(ownerEmail) };
+      const id = await draftInvoice(c, seeded.tenantId, entity.id, {
+        ...owned,
+        type_id: INVOICE_TYPE_IDS.invoice,
+        currency: entity.baseCurrency,
+        buyer_name: `${sentinel} buyer`,
+      });
+      await documentWrite(c, true);
+      await put(c, 'rt_invoice_line', {
+        ...owned,
+        tenant_id: seeded.tenantId,
+        id: newId(),
+        type_id: INVOICE_TYPE_IDS.line,
+        invoice_id: id,
+        position: 1,
+        description: `${sentinel} service`,
+        quantity: 1,
+        unit_price: 4711,
+        unit_price_currency: entity.baseCurrency,
+        net_amount: 4711,
+        net_amount_currency: entity.baseCurrency,
+        tax_category: 'S',
+        tax_rate: 25,
+        posted_tax_code: 'S25',
+      });
+      const outcome = await postOutcome(c, id);
+      if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
+      return id;
+    },
+    true,
+  );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1777,6 +1822,7 @@ async function buildTenant(
     entityVersion: entity.version,
     taxRegistrationId,
     invoiceId,
+    postedInvoiceId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1880,6 +1926,7 @@ async function buildTenant(
       ids.entityId,
       ids.taxRegistrationId,
       ids.invoiceId,
+      ids.postedInvoiceId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

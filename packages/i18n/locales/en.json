@@ -4316,7 +4316,8 @@
       "invoicing": {
         "documents": {
           "calculate": "Work out what an invoice comes to",
-          "post": "Post an invoice"
+          "post": "Post an invoice",
+          "credit": "Draft a credit note of an invoice"
         },
         "settings": {
           "get": "Show the invoicing settings",

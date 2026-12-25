@@ -17,6 +17,7 @@ import type { ViesAnswer } from '../../src/adapters/vies.ts';
 import { lockPeriod } from '../../src/finance/periods.ts';
 import { createRegistration } from '../../src/finance/registrations.ts';
 import { checkVatNumber } from '../../src/finance/vat.ts';
+import { calculateInvoice } from '../../src/invoicing/calculate.ts';
 import type { InvoicingContext } from '../../src/invoicing/context.ts';
 import { usePostingFaultForTests } from '../../src/invoicing/post.ts';
 import { recalcInvoices } from '../../src/invoicing/recalc.ts';
@@ -624,6 +625,21 @@ describe('a refused posting leaves nothing', () => {
     const blind = await memberOf(w, adminWithout({ invoice: ['kind'] }));
     expect(await refusedPost(id, {}, undefined, blind)).toEqual(issue('id', 'hidden_field'));
   });
+
+  it('for a buyer in a country that is none, typed or of the customer, and the draft says so too', async () => {
+    const none = issue('buyer_country', 'invalid_country');
+    // The prefix of Greek VAT numbers, and the letters people write for the United Kingdom.
+    for (const country of ['EL', 'UK', 'EU', 'XX']) {
+      const typed = await draft({ buyer_country: country }, [{ supply: 'goods' }]);
+      const customer = await to.company({ country });
+      const named = await draft({ customer }, [{ supply: 'goods' }]);
+      for (const { id } of [typed, named]) {
+        expect(await refusedPost(id), country).toEqual(none);
+        const said = await calculateInvoice(admin, id, { adapter: null });
+        expect(said, country).toMatchObject({ issues: none, total: null });
+      }
+    }
+  }, 30_000);
 
   it('for its day: a closed period', async () => {
     const own = await to.sweden();
@@ -1743,6 +1759,46 @@ describe('a customer the tenant defined otherwise', () => {
     const base = { layer: w.ws.pin.templateId, rev: field.rev };
     return { ...field, base, body: { ...body, computed } } as unknown as ConfigObject;
   };
+
+  it('whose field for the seller`s address holds one line: said in words, with nothing written', async () => {
+    const field = objectOf('field', 'seller_address', TYPES.invoice);
+    const address = newId();
+    const base = { layer: w.ws.pin.templateId, rev: field.rev };
+    const own = await invoicingWorkspace([
+      { id: field.id, kind: 'field', key: field.key, rev: field.rev, base, removed: true },
+      {
+        id: address,
+        kind: 'field',
+        key: 'x_address',
+        rev: 1,
+        body: { ...(field.body as JsonObject), type: 'text' },
+      },
+    ] as unknown as ConfigObject[]);
+    const client = await memberOf(own, templateRole('admin'));
+    const maker = documentMaker(own, client);
+    const [two, one] = [
+      await maker.sweden({ address: { line1: 'Street 1', postalCode: '111 22', city: 'Town' } }),
+      await maker.sweden({ address: { line1: 'Street 1, 111 22 Town' } }),
+    ];
+    const { id } = await maker.draft({ legal_entity: two, buyer_name: 'Kim Berg' });
+    expect(await refusedPost(id, {}, undefined, client)).toEqual(
+      issue('seller_address', 'invalid_format'),
+    );
+    // Hidden from the poster, the field is not said to be of another form.
+    const role = adminWithout({});
+    const rule = role.rules[TYPES.invoice];
+    if (!rule) throw new Error('no rule');
+    rule.fields = { ...rule.fields, [address]: 'hidden' };
+    expect(await refusedPost(id, {}, undefined, await memberOf(own, role))).toEqual(
+      issue('id', 'hidden_field'),
+    );
+    expect(await storedInvoice(own.ws.tenantId, id)).toMatchObject({
+      status: 'draft',
+      number: null,
+    });
+    await maker.change('invoice', id, { legal_entity: one });
+    expect((await post(client, { id })).refused).toBeNull();
+  }, 60_000);
 
   it('is refused when a formula would make it contradict itself, or keeps a field empty', async () => {
     const said = async (field: ConfigObject, bought = false) => {

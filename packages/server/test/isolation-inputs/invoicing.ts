@@ -65,6 +65,10 @@ export const procedures: ProcedureInputs = {
       draft = { of: t.invoiceId, id: invoice.id, version: invoice.version, total };
     },
   },
+  'invoicing.documents.credit': {
+    input: (t) => ({ id: t.postedInvoiceId, commandId: newId() }),
+    swap: { postedInvoiceId: 'postedInvoiceId' },
+  },
   'invoicing.settings.get': {
     input: (t) => ({ legalEntityId: t.entityId }),
     swap: { entityId: 'entityId' },

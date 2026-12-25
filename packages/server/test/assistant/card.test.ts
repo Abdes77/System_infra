@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   type ActionCard,
   cardOf,
@@ -35,6 +36,8 @@ type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;
 
 const actor = { userId: null, staffId: null, requestId: 'card-seed' };
 const LIMITED = newId();
+/** Reads invoices, but not whom they are for. */
+const BUYERLESS = newId();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const PROBABILITY = objectOf('field', 'probability', DEAL).id;
 const COMPANY_OF = objectOf('field', 'company', DEAL).id;
@@ -43,6 +46,8 @@ const OWNER = objectOf('field', 'owner', DEAL).id;
 const NOTE = objectOf('record_type', 'note').id;
 const NOTE_BODY = objectOf('field', 'body', NOTE).id;
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
+const INVOICE = objectOf('record_type', 'invoice').id;
+const BUYER_NAME = objectOf('field', 'buyer_name', INVOICE).id;
 
 const SAVING = [...allRules()].flatMap(([path, rule]) =>
   rule.class === 'write' || rule.class === 'always' ? [{ path, rule: rule as SavingRule }] : [],
@@ -122,6 +127,28 @@ beforeAll(async () => {
                 update: rule,
                 delete: rule,
                 fields: { [AMOUNT]: 'hidden', [PROBABILITY]: 'readonly' },
+              },
+            },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: BUYERLESS,
+          kind: 'role',
+          key: 'x_card_buyerless',
+          body: {
+            name: { en: 'Buyerless' },
+            grants: {},
+            rules: {
+              [INVOICE]: {
+                read: rule,
+                create: rule,
+                update: rule,
+                delete: rule,
+                actions: { post: rule },
+                fields: { [BUYER_NAME]: 'hidden' },
               },
             },
           },
@@ -638,6 +665,53 @@ describe('what a card never leaves out', () => {
     expect(await cardOf(owner, 'invoicing.documents.post', theirs)).toEqual(HIDDEN);
     const mine = { ...post, expectedTotal: total };
     expect(await cardOf(limited, 'invoicing.documents.post', mine)).toEqual(HIDDEN);
+  });
+
+  it('the invoice a credit note is made of, and the credit note when it is posted', async () => {
+    const { postedInvoiceId } = w.a.ids;
+    const input = { id: postedInvoiceId, commandId: newId() };
+    const card = await cardOf(owner, 'invoicing.documents.credit', input);
+    const [{ number } = {}] = await inTenant('admin', 'tenant', w.a.ids.tenantId, (c) =>
+      c.query('select number from tenant.rt_invoice where id = $1::uuid', [postedInvoiceId]),
+    );
+    expect(number).toEqual(expect.any(String));
+    expect(shownAt(card, 'invoice')).toBe(number);
+    expect(shownAt(card, 'kind')).toBe('Invoice');
+    // An invoice of another workspace, and one the caller may not read.
+    const theirs = { ...input, id: w.b.ids.postedInvoiceId };
+    expect(await cardOf(owner, 'invoicing.documents.credit', theirs)).toEqual(HIDDEN);
+    expect(await cardOf(limited, 'invoicing.documents.credit', input)).toEqual(HIDDEN);
+
+    // Its posting asks as that of an invoice does, and says what kind of document it is.
+    const { id } = await call('invoicing.documents.credit', input);
+    const post = { id, expectedVersion: 1, commandId: newId() };
+    const total = { amount: 5_889, currency: 'SEK' };
+    const posting = { ...post, expectedTotal: total };
+    const asked = await cardOf(owner, 'invoicing.documents.post', posting);
+    expect(shownAt(asked, 'invoice')).toBe(`${w.a.sentinel} buyer`);
+    expect(shownAt(asked, 'kind')).toBe('Credit note');
+    expect(shownAt(asked, 'expectedTotal')).toEqual(total);
+    expect(await cardOf(owner, 'invoicing.documents.post', post)).toEqual(HIDDEN);
+  });
+
+  it('an invoice that is posted as the caller may read it: none without what names it to them', async () => {
+    const { db, ids } = w.a;
+    const total = { amount: 125_000, currency: 'SEK' };
+    const post = { expectedVersion: 1, commandId: newId(), expectedTotal: total };
+    const draft = { ...post, id: ids.invoiceId };
+    expect((await cardOf(owner, 'invoicing.documents.post', draft)).kind).toBe('card');
+    await setUserRoles(db, actor, ids.spareId, [BUYERLESS]);
+    try {
+      const buyerless = await contextOf(limitedSession, ids.host, {}, roles);
+      expect(await cardOf(buyerless, 'invoicing.documents.post', draft)).toEqual(HIDDEN);
+      // They do read invoices: one with a number is known by that.
+      const numbered = { ...post, id: ids.postedInvoiceId };
+      const card = await cardOf(buyerless, 'invoicing.documents.post', numbered);
+      expect(shownAt(card, 'kind')).toBe('Invoice');
+      expect(JSON.stringify(card)).not.toContain(`${w.a.sentinel} buyer`);
+    } finally {
+      await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+    }
   });
 
   it('the bank accounts of the invoicing settings, and that no page means the built-in one', async () => {

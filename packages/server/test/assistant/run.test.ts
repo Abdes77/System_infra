@@ -30,6 +30,13 @@ import { impl, procedures } from '../../src/procedures/index.ts';
 import { type TestApp, testApp } from '../../src/testing.ts';
 import { grant } from '../ai/support.ts';
 import {
+  documentMaker,
+  invoicingWorkspace,
+  memberOf,
+  storedInvoice,
+  templateRole,
+} from '../invoicing/support.ts';
+import {
   AMOUNT,
   crmWorkspace,
   DEAL,
@@ -396,12 +403,13 @@ describe('point 4: the approval', () => {
     expect(holdsGrant).not.toHaveBeenCalled();
   });
 
-  // Books that are closed or opened again, an invoice that is posted for good and what the next one
-  // prints: only the person's own yes to the card lets it through.
+  // Books that are closed or opened again, an invoice that is posted for good or credited and what the
+  // next one prints: only the person's own yes to the card lets it through.
   it.each([
     'finance.periods.lock',
     'finance.periods.reopen',
     'invoicing.documents.post',
+    'invoicing.documents.credit',
     'invoicing.settings.set',
   ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
     const rule = ruleOf(path);
@@ -434,6 +442,7 @@ describe('point 4: the approval', () => {
       documents: {
         ...procedures.invoicing.documents,
         post: impl.invoicing.documents.post.handler(count),
+        credit: impl.invoicing.documents.credit.handler(count),
       },
       settings: {
         ...procedures.invoicing.settings,
@@ -456,6 +465,7 @@ describe('point 4: the approval', () => {
         commandId: newId(),
         expectedTotal: { amount: 125_000, currency: 'SEK' },
       },
+      'invoicing.documents.credit': { id: newId(), commandId: newId() },
       'invoicing.settings.set': { legalEntityId: newId(), patch: { paymentTermsDays: 20 } },
     }[path];
     const holdsGrant = vi.fn(async () => true);
@@ -471,6 +481,39 @@ describe('point 4: the approval', () => {
     expect(await run('confirmed')).toEqual(REACHED);
     expect(calls).toEqual([path]);
   });
+
+  // Such a call has no card, so nobody can have confirmed the amount, whatever the caller says.
+  it('posts no invoice and no credit note without the total, also when it is told confirmed', async () => {
+    const own = await invoicingWorkspace();
+    const { tenantId, host, members } = own.ws;
+    const maker = documentMaker(own, await memberOf(own, templateRole('admin')));
+    const header = { legal_entity: await maker.sweden(), buyer_name: 'Kim Berg' };
+    const [{ id }, { id: other }] = [await maker.draft(header), await maker.draft(header)];
+    const admin = await contextOf(members.admin.session, host);
+    const act = (path: string, input: Record<string, unknown>) =>
+      runAction(admin, path, { commandId: newId(), ...input }, 'confirmed');
+    const post = 'invoicing.documents.post';
+    const expectedTotal = { amount: 12_500, currency: 'SEK' };
+    const refusedThenPosted = async (draft: string) => {
+      const input = { id: draft, expectedVersion: 1 };
+      expect(await act(post, input)).toEqual({
+        ok: false,
+        code: 'VALIDATION',
+        issues: [{ path: 'expectedTotal', code: 'required' }],
+      });
+      expect(await storedInvoice(tenantId, draft)).toMatchObject({ status: 'draft', number: null });
+      expect(await act(post, { ...input, expectedTotal })).toMatchObject({ ok: true });
+      expect(await storedInvoice(tenantId, draft)).toMatchObject({ status: 'posted' });
+    };
+    await refusedThenPosted(id);
+    const credited = output(await act('invoicing.documents.credit', { id }));
+    await refusedThenPosted(String(credited.id));
+    // A person's own call stays as it is.
+    const mine = { id: other, expectedVersion: 1, commandId: newId() };
+    expect(await overHttp(app, members.admin.session, host, post, mine)).toMatchObject({
+      ok: true,
+    });
+  }, 60_000);
 
   it('a word nobody knows, or none at all, approves nothing', async () => {
     const { calls, router } = counting();

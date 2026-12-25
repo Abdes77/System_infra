@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016RdqYhXR8TouPNe3pRWQwa",
   "lean": true,
   "current": {
     "id": "T15IS09",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 3,
     "base": "60fe34cb4c8e49d51b845fcb33493def8eed5796",
-    "issued": true,
-    "issued_at": "2026-12-25T21:20:26Z"
+    "issued": false,
+    "issued_at": "2026-12-25T21:22:58Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15IS05a": {
@@ -149,7 +151,7 @@
     },
     "T15IS09": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 3
     },
     "T15IS10": {
       "status": "todo",
@@ -232,5 +234,14 @@
   ],
   "watchdog": "trig_0173cACmc5466Az86NYE9xcH",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-25T14:47:02Z"
+  "taken_over_at": "2026-12-25T14:47:02Z",
+  "last_failure": {
+    "id": "T15IS09",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder changed files but wrote no report at autobuild/reports/T15IS09.md.",
+    "log": null,
+    "at": "2026-12-25T21:22:57Z"
+  },
+  "reason": "file the review of merges 6 and 7 before the review of T15IS09"
 }

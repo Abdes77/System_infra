@@ -39,6 +39,16 @@ defineRules('invoicing', {
       };
     },
   },
+  // It posts nothing, but it concerns money: the draft gives back what the invoice charged. The card
+  // names the invoice; what is given back is on the card of the credit note's own posting.
+  'documents.credit': {
+    class: 'always',
+    about:
+      'Makes the draft of a credit note of a posted invoice, with all its lines, to be changed and then posted.',
+    words: ['credit note', 'credit the invoice', 'correct the invoice', 'refund', 'kreditfaktura'],
+    repeat: 'command',
+    ids: { id: 'invoice' },
+  },
   // Bank accounts are printed on every invoice; pages are those of the configuration, no records.
   'settings.get': {
     class: 'read',
