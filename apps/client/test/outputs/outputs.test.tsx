@@ -329,6 +329,8 @@ describe('the list', () => {
         file('d'),
         file('f', { state: 'failed', size: null, error: 'renderer_timeout' }),
         file('g', { state: 'failed', size: null, error: 'something odd' }),
+        file('rl', { source: 'report', state: 'failed', size: null, error: 'report_too_large' }),
+        file('ro', { source: 'report', state: 'failed', size: null, error: 'something odd' }),
         file('e', { state: 'expired' }),
         file('a', { attached: true }),
       ]),
@@ -340,6 +342,9 @@ describe('the list', () => {
     says('d', 'Ready');
     says('f', en.print.error.renderer_timeout);
     says('g', en.print.error.renderer_failed);
+    // A report says its own reason: "Try again" would not help one that is too large.
+    says('rl', en.reports.error.report_too_large);
+    says('ro', en.reports.error.renderer_failed);
     says('e', 'Expired');
     says('a', files.attached);
     says('a', files.withRecord);
@@ -445,6 +450,19 @@ describe('reading again while a file is made', () => {
     expect(list.mock.calls.length).toBe(ended);
   });
 
+  it('stops when a read is refused', async () => {
+    list.mockImplementation(async () => working());
+    await mount();
+    list.mockImplementation(async () => {
+      throw new ApiError('FORBIDDEN');
+    });
+    await tick(2_000);
+    expect(rows()).toHaveLength(0);
+    const ended = list.mock.calls.length;
+    await tick(30_000);
+    expect(list.mock.calls.length).toBe(ended);
+  });
+
   it('does not ask while the tab is hidden', async () => {
     const { focusManager } = await import('@tanstack/react-query');
     list.mockImplementation(async () => working());
@@ -533,6 +551,36 @@ describe('attach to record', () => {
     expect(document.activeElement?.getAttribute('aria-labelledby')).toBe('files-caption');
   });
 
+  it('takes the writable field beside a read-only one, and has the records read again', async () => {
+    await mount({
+      types: [
+        recordType('deal', [
+          attachmentField('locked', { readonly: true }),
+          attachmentField('papers'),
+        ]),
+      ],
+    });
+    const again = vi.spyOn(runtimeClient, 'invalidateQueries');
+    await openAttach();
+    expect(selectLabels()).toEqual(['Record type', 'Record']);
+    await chooseRecord();
+    await press(confirm());
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ fieldId: 'papers' }));
+    expect(again).toHaveBeenCalledWith({ queryKey: ['records'] });
+  });
+
+  it.each(['print_not_ready', 'print_stale'])('reads the list again after %s', async (code) => {
+    attach.mockImplementation(async () => {
+      throw invalid('outputId', code);
+    });
+    await mount();
+    await openAttach();
+    await chooseRecord();
+    const reads = list.mock.calls.length;
+    await press(confirm());
+    expect(list.mock.calls.length).toBe(reads + 1);
+  });
+
   it('asks for the type and the field when there are several', async () => {
     await mount({
       types: [
@@ -611,6 +659,66 @@ describe('attach to record', () => {
     expect(alerts()).toEqual([files.refusal.notFound]);
     expect(confirm()?.disabled).toBe(true);
   });
+
+  it('says a failed read of the record as a failure, and reads it on "Try again"', async () => {
+    recordGet.mockImplementation(async () => {
+      throw new ApiError('INTERNAL_SERVER_ERROR');
+    });
+    await mount();
+    await openAttach();
+    await chooseRecord();
+    expect(alerts()).toEqual([en.records.detail.loadFailed]);
+    expect(confirm()?.disabled).toBe(true);
+    recordGet.mockImplementation(async () => record('r1', 'deal', 5));
+    await press(button(files.tryAgain, dialog() as HTMLElement));
+    expect(alerts()).toEqual([]);
+    await press(confirm());
+    expect(attach).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 5 }));
+  });
+
+  it.each([
+    ['nothing', async () => null],
+    [
+      'a refusal',
+      async () => {
+        throw new ApiError('FORBIDDEN');
+      },
+    ],
+  ])('sends no version of a record the read after a conflict answers with %s', async (_, again) => {
+    attach.mockImplementationOnce(async () => {
+      recordGet.mockImplementation(again);
+      throw new ApiError('CONFLICT');
+    });
+    await mount();
+    await openAttach();
+    await chooseRecord();
+    await press(confirm());
+    expect(alerts()).toEqual([files.refusal.notFound]);
+    expect(confirm()?.disabled).toBe(true);
+  });
+
+  it('leaves the dialog of another file open when an attach ends after its own was closed', async () => {
+    let done: (value: unknown) => void = () => {};
+    attach.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          done = resolve;
+        }),
+    );
+    list.mockImplementation(async () => page([file('o1'), file('o2')]));
+    await mount();
+    await openAttach();
+    await chooseRecord();
+    await press(confirm());
+    await press(button(en.records.printButton.close, dialog() as HTMLElement));
+    expect(dialog()).toBeNull();
+    await openAttach('o2');
+    await act(async () => done({ row: record('r1', 'deal', 4) }));
+    await settle();
+    expect(dialog()).not.toBeNull();
+    expect(rowOf('o1')?.textContent).toContain(files.attached);
+    expect(rowOf('o2')?.textContent).not.toContain(files.attached);
+  });
 });
 
 describe('another user on the same browser', () => {
@@ -680,5 +788,58 @@ describe('another user on the same browser', () => {
     await settle();
     expect(alerts()).toEqual([]);
     expect(text()).toContain(files.empty);
+  });
+
+  it('has no list read for the first by a late answer to their download or attach', async () => {
+    type Late = { resolve(value: unknown): void; reject(error: unknown): void };
+    const cases: [string, 'download' | 'attach', (late: Late) => void][] = [
+      ['refused download', 'download', (late) => late.reject(new ApiError('NOT_FOUND'))],
+      ['refused attach', 'attach', (late) => late.reject(invalid('outputId', 'print_stale'))],
+      ['attached', 'attach', (late) => late.resolve({ row: record('r1', 'deal', 4) })],
+    ];
+    for (const [name, call, answer] of cases) {
+      await act(async () => root.unmount());
+      client.clear();
+      root = createRoot(host);
+      list.mockImplementation(async () => page([file('o1')]));
+      let late: Late | undefined;
+      (call === 'download' ? download : attach).mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            late = { resolve, reject };
+          }),
+      );
+      await mount();
+      if (call === 'download') await press(button('Download Sheet o1'));
+      else {
+        await openAttach();
+        await chooseRecord();
+        await press(confirm());
+      }
+      list.mockImplementation(async () => page([]));
+      await signInAsSecond();
+      const reads = list.mock.calls.length;
+      expect(late, name).toBeDefined();
+      await act(async () => answer(late as Late));
+      await settle();
+      expect(list.mock.calls.length, name).toBe(reads);
+      expect(text(), name).toContain(files.empty);
+    }
+  });
+
+  it('is sent no attach of the first, pressed before the page is drawn anew', async () => {
+    await mount();
+    await openAttach();
+    await chooseRecord();
+    const send = confirm();
+    list.mockImplementation(async () => page([]));
+    stub.me = meOf('u2');
+    await act(async () => {
+      client.setQueryData(['me'], meOf('u2'));
+      send?.click();
+    });
+    await settle();
+    expect(attach).not.toHaveBeenCalled();
+    expect(dialog()).toBeNull();
   });
 });

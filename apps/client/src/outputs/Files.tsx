@@ -93,6 +93,13 @@ function sizeText(bytes: number, language: string): string {
   }).format(mega ? bytes / 1_000_000 : Math.max(1, bytes / 1_000));
 }
 
+/** The catalog key of why a file could not be made; a report's codes have texts of their own. */
+function failureKey(file: FileRow, exists: (key: string) => boolean): string {
+  const texts = file.source === 'report' ? 'reports:error' : 'print:error';
+  const key = `${texts}.${file.error}`;
+  return file.error && exists(key) ? key : `${texts}.renderer_failed`;
+}
+
 const TOUCH = 'max-sm:h-11';
 const HEAD = 'h-10 px-3 text-xs font-bold tracking-[0.06em] text-muted-foreground';
 const CELL =
@@ -108,7 +115,7 @@ function PhoneName({ text }: { text: string }) {
 }
 
 function FileList({ userId, features }: { userId: string; features: readonly string[] }) {
-  const { t, i18n } = useTranslation('print');
+  const { t, i18n } = useTranslation(['print', 'reports']);
   const [cache] = useState(() => ownCache(queryClient));
   const outputs = useOutputs();
   const config = useQuery(configQuery(), queryClient);
@@ -241,7 +248,6 @@ function FileList({ userId, features }: { userId: string; features: readonly str
               {rows.map((file) => {
                 const isAttached = file.attached || attached.includes(file.id);
                 const title = file.title || t('files.untitled');
-                const errorKey = `error.${file.error}`;
                 return (
                   <TableRow
                     role="row"
@@ -279,11 +285,7 @@ function FileList({ userId, features }: { userId: string; features: readonly str
                         ) : null}
                         {file.state === 'failed' ? (
                           <span className="text-xs whitespace-normal">
-                            {t(
-                              file.error && i18n.exists(`print:${errorKey}`)
-                                ? errorKey
-                                : 'error.renderer_failed',
-                            )}
+                            {t(failureKey(file, (key) => i18n.exists(key)))}
                           </span>
                         ) : null}
                       </span>
@@ -365,7 +367,8 @@ function FileList({ userId, features }: { userId: string; features: readonly str
             types={types}
             onAttached={() => {
               setAttached((ids) => [...ids, attaching.id]);
-              setAttaching(null);
+              // Closed while it was sent, another file's dialog may stand open by now.
+              setAttaching((now) => (now?.id === attaching.id ? null : now));
               void list.refetch();
             }}
             onChanged={() => void list.refetch()}

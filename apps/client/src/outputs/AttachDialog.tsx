@@ -24,6 +24,7 @@ import {
 } from '@erp/ui';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState } from 'react';
+import { isRefusal } from '../../../../packages/runtime/src/data/refusal';
 import { api, queryClient } from '../api';
 
 export interface AttachDialogProps {
@@ -80,9 +81,16 @@ export default function AttachDialog({
   const fields = type?.fields.filter((f) => f.type === 'attachment' && !f.readonly) ?? [];
   const field = fields.find((f) => f.id === fieldChoice) ?? fields[0];
   const record = useRecord(type?.id ?? '', recordId);
-  const row = recordId === null ? null : record.row;
-  const unreadable = recordId !== null && record.status !== 'pending' && row === null;
-  const shown = problem ?? (unreadable ? 'files.refusal.notFound' : null);
+  const row = recordId === null || isRefusal(record.error) ? null : record.row;
+  const missing = recordId !== null && record.status !== 'pending' && row === null;
+  /** The read failed (the server is away): that says nothing about the record. */
+  const failedRead = missing && record.error !== null && !isRefusal(record.error);
+  // A record that is gone after a refusal (a conflict reads it again) wins over what was said then.
+  const shown = failedRead
+    ? 'records:detail.loadFailed'
+    : missing
+      ? 'files.refusal.notFound'
+      : problem;
 
   const attach = async () => {
     if (!type || !field || !row || sent.current || !cache.mine()) return;
@@ -198,6 +206,16 @@ export default function AttachDialog({
         <p role="alert" className="text-sm text-destructive empty:hidden">
           {shown === null ? null : t(shown)}
         </p>
+        {failedRead ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start max-sm:h-11"
+            onClick={() => record.refetch()}
+          >
+            {t('files.tryAgain')}
+          </Button>
+        ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" className="max-sm:h-11" onClick={onClose}>
             {t('records:printButton.close')}
