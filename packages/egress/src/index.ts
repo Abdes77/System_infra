@@ -43,3 +43,4 @@ export {
   type EgressRequest,
   type EgressResponse,
 } from './types.ts';
+export { parseUrl } from './url.ts';

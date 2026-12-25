@@ -8,6 +8,7 @@
   "migrations",
   "markers",
   "no-eval",
+  "url-can-parse",
   "staff-jobs",
   "logical-css",
   "design-colors",

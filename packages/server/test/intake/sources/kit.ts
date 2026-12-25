@@ -13,7 +13,7 @@ import type { Json, JsonObject } from '@erp/config';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
+import { type Egress, EgressError, type EgressPolicy, parseUrl } from '@erp/egress';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -325,8 +325,7 @@ function buildsOf(source: IntakeSource, fake: SourceFake, fail: (why: string) =>
   return out;
 }
 
-const queryNames = (url: string): string[] =>
-  URL.canParse(url) ? [...new URL(url).searchParams.keys()] : [];
+const queryNames = (url: string): string[] => [...(parseUrl(url)?.searchParams.keys() ?? [])];
 
 // ---------- the clock ----------
 

@@ -6,6 +6,7 @@ import { identityUrn, urn } from './ids.ts';
 import { filled, fitName } from './names.ts';
 import { inAccount, restRequest } from './request.ts';
 import { value } from './restli.ts';
+import { isUrl } from './url.ts';
 import type { CreateAdInput, WireOperations } from './wire.ts';
 
 const MAX_LANDING_PAGE = 500;
@@ -22,7 +23,7 @@ function theImage({ images, videos }: CreateAdInput): string {
 /** An address of the customer's website, as it came. `what` names it in the exception. */
 export function webAddress(address: string, what: string): string {
   // `URL` repairs white space, backslashes and a third slash, and what is sent is the text.
-  if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || !URL.canParse(address)) {
+  if (!/^https?:\/\/(?!\/)[^\s\p{Cc}\\]+$/iu.test(address) || !isUrl(address)) {
     throw new TypeError(`${what} is not an http or https address`);
   }
   return address;

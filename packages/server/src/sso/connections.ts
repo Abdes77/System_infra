@@ -16,6 +16,7 @@
 // The OIDC client secret is a box sealed for the tenant and the connection (`./secrets.ts`). It is
 // only ever in `SsoConnection.oidc.clientSecret`; `connectionView` and the audit detail say at
 // most that there is one. A stored secret never follows a connection to an issuer on another host.
+
 import { createHash, X509Certificate } from 'node:crypto';
 import {
   type Actor,
@@ -29,6 +30,7 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { parseUrl } from '@erp/egress';
 import type { SecretBox } from '../connectors/secret-box.ts';
 import { domainOf, isHostname, tenantDomain } from '../domain.ts';
 import { discoveryWorks } from './fetch.ts';
@@ -257,8 +259,8 @@ export const isText = (value: string): boolean => value !== '' && !/[\p{Cc}\p{Cs
 
 /** An `https` address with a hostname and without user info, or null. */
 function httpsUrl(value: string): URL | null {
-  if (!isText(value) || !URL.canParse(value)) return null;
-  const url = new URL(value);
+  const url = isText(value) ? parseUrl(value) : null;
+  if (url === null) return null;
   const plain = url.protocol === 'https:' && url.username === '' && url.password === '';
   return plain && isHostname(url.hostname) ? url : null;
 }

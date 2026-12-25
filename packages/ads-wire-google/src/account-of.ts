@@ -4,6 +4,7 @@
 import { accountNamed, digits } from './ids.ts';
 import { isObject, type JsonObject, member } from './read.ts';
 import { ADS_HOST, API_VERSION, DATA_HOST, DATA_VERSION } from './request.ts';
+import { isUrl } from './url.ts';
 import type { WireRequest } from './wire.ts';
 
 const LIST = `/${API_VERSION}/customers:listAccessibleCustomers`;
@@ -78,7 +79,7 @@ function dataAccount(body: JsonObject): string {
 
 /** The account's number; null only for the list of accounts, which names none. */
 export function accountOf(request: WireRequest): string | null {
-  if (!URL.canParse(request.url)) throw new TypeError('url is not an address');
+  if (!isUrl(request.url)) throw new TypeError('url is not an address');
   const { origin, pathname } = new URL(request.url);
   // No user, port, query, `..` or other spelling: the address is the origin and the path.
   if (request.url !== `${origin}${pathname}`) throw new TypeError('url is not as we write it');

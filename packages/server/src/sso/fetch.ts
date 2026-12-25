@@ -5,7 +5,7 @@
 // docs/research/company-sign-on.md): it may call the issuer's host and, once the issuer's
 // discovery document was read, the hosts of the endpoints the document names. No client secret,
 // header or body of a call reaches a message or a log line.
-import type { EgressPolicy, EgressRequest } from '@erp/egress';
+import { type EgressPolicy, type EgressRequest, parseUrl } from '@erp/egress';
 import * as client from 'openid-client';
 import { egress } from '../adapters/egress.ts';
 import { isHostname } from '../domain.ts';
@@ -28,9 +28,8 @@ const policyFor = (hosts: Iterable<string>): EgressPolicy => ({
 
 /** The host of an address, or null. Never a pattern: `*` in a host would widen the policy. */
 function hostOf(value: unknown): string | null {
-  if (typeof value !== 'string' || !URL.canParse(value)) return null;
-  const host = new URL(value).hostname;
-  return isHostname(host) ? host : null;
+  const host = typeof value === 'string' ? parseUrl(value)?.hostname : undefined;
+  return host !== undefined && isHostname(host) ? host : null;
 }
 
 function bodyOf(body: client.FetchBody): EgressRequest['body'] {
@@ -98,7 +97,7 @@ function callable(value: unknown): boolean {
 }
 
 const isHttps = (value: unknown): boolean =>
-  typeof value === 'string' && URL.canParse(value) && new URL(value).protocol === 'https:';
+  typeof value === 'string' && parseUrl(value)?.protocol === 'https:';
 
 /**
  * Whether the discovery document names one issuer. Microsoft's addresses for every directory
