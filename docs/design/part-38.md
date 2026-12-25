@@ -175,7 +175,7 @@ data; the dry run lists the user ids whose rows there change (`access.tenantRole
 `tenantRestore.start` refuses `access_review_required` unless `confirmAccessChanges: true` when that
 list is not empty. The restored configuration brings its role definitions back too, so the dry run
 also lists the roles that come back otherwise than they are now (`access.roleDefinitionsChanged`,
-with the API keys and portal users bound to each, which stay live), under the same confirmation. The tenant swap commits before this platform transaction (two databases, no
+with the API keys, portal users and webhook endpoints bound to each, which stay live), under the same confirmation. The tenant swap commits before this platform transaction (two databases, no
 common transaction; tenancy forbids SQL across them); if it fails the run stays in phase `auth`
 and is resumed, which is repeatable.
 
@@ -342,7 +342,7 @@ primary key: only live, only in the snapshot, in both), `records: { <type id>: {
 removed, added } }`, `keepLive: { <name>: live }`, `outbox: { setAside, byTopic, ids }`,
 `access: { membersRemoved, membersNotRestored, membersGone, rolesLowered, rolesKeptLive, invitationsRemoved,
 sessionsEnded, tenantRolesChanged }` (user ids) and `access.roleDefinitionsChanged:
-[{ roleId, apiKeys, portalUsers }]` (role ids and counts), `objects: { missing, missingIds, newerKept,
+[{ roleId, apiKeys, portalUsers, webhookEndpoints }]` (role ids and counts), `objects: { missing, missingIds, newerKept,
 newerIds }`, `schema: { migrationsSince, onlineStepsSince }`, `swap: { ms, tables }`, `undoAt`
 (the second before the swap: a second run to that moment undoes this one, while the host's window
 lasts), `durations` per phase.

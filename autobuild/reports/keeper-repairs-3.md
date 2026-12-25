@@ -143,13 +143,30 @@ No line of either side was lost. Looked for again, as for 163:
 - New tenant tables: none. New migrations: none.
 - New writers of tenant rows: none. The changed staff procedures (e-mail pause, overrides, presets,
   trials, retention, deletion) write platform rows, which a restore leaves alone.
-- `rollback` of a configuration takes an `expectedVersion` now. That is a version a caller holds
-  across a restore, so it was checked: the swap publishes the restored configuration above the
+- `rollback` of a configuration takes an `expectedVersion` now. Today only the rollback of
+  an upgrade passes one, read in the same call. Checked all the same: the swap publishes the restored configuration above the
   greatest version the tenant ever had live (`config.republish`), so an old number is refused
   (`stale_base`). Covered, nothing to change.
 - The new lock order of staff changes (`tenant-lock.ts`): the restore's change of the sign-in rows
-  touches no platform row and takes members, then the organization, as the deletion does. No ring;
-  a tenant with an open restore is not deleted anyway. Read, not run.
+  touches no platform row. It takes members before invitations, the deletion the other way round,
+  so the two could wait for each other; only the rule that a tenant with an open restore is not
+  deleted keeps them apart (a check, not a lock). At worst one of them ends with a deadlock error
+  and runs again. For the keeper: name `applyTenantAccess` in `tenant-lock.ts`. Read, not run.
+
+## C-4: a role comes back as it was at the point (board order 562, KR3-26)
+
+- **Fault:** a role cut down since a restore point got its old rights back, also for the API keys,
+  portal users and webhook endpoints the restore leaves bound to it. No list named it and no
+  confirmation was asked.
+- **Repair:** the dry run lists every role that comes back otherwise
+  (`access.roleDefinitionsChanged`, with the number of keys, portal users and endpoints bound to
+  it). The start asks `confirmAccessChanges`; the real run counts again and refuses a role its dry
+  run did not list. No migration. A preview made before the deploy is refused when a role differs:
+  make a new one.
+- **Proof:** `role-definitions.test.ts`, red on the code before. With the list kept but its review
+  switched off, the start was accepted and the role came back wider.
+- **Limits:** a narrowed role is listed too; data sources, link rules and pages that name a role
+  are not compared (KR3-26).
 
 ## Not repaired
 

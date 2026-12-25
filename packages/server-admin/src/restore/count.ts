@@ -14,7 +14,7 @@
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
 // - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
 //   `user_org_units` differ; `access.roleDefinitionsChanged`: the roles the restore gives back
-//   otherwise than they are now, with the API keys and portal users bound to each (roles.ts); and the lists of the sign-in plan (access.ts, TRST1S07):
+//   otherwise than they are now, with what is bound to each and stays (roles.ts); and the lists of the sign-in plan (access.ts, TRST1S07):
 //   `membersRemoved`, `membersNotRestored` (`membersGone`: those no option gives back),
 //   `membersRestored`, `rolesLowered`, `rolesRaised`, `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,

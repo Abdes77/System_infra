@@ -4,19 +4,24 @@
 // with the keys and portal users bound to each, the start asks `confirmAccessChanges`, and the
 // real run counts again. Tenant A changed its roles before the dry run; tenant B after it. One
 // capture (tag `admin-restore-roles`), dropped in `afterAll`.
+import { join } from 'node:path';
 import { commitVersion, getPublished } from '@erp/config/server';
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { roleAccess } from '../../../server/src/role-access.ts';
 import {
   type AdvanceOptions,
   advanceRun,
   loadRestoreRun,
   type RestoreRun,
+  reportTotals,
   requestRun,
 } from '../../src/restore/engine.ts';
+import { roleDefinitionsChanged } from '../../src/restore/roles.ts';
 import {
   type RestoreStaff,
   type RestoreTestTenant,
@@ -42,6 +47,8 @@ const GONE = newId();
 const TAGGED = newId();
 /** A portal role, cut down since. */
 const PORTAL = newId();
+/** A members' role at the point, removed since and made again under its id as a portal role. */
+const FLIPPED = newId();
 /** Made since. */
 const LATER = newId();
 
@@ -81,6 +88,7 @@ const AT_POINT = [
   role(GONE, READ),
   role(TAGGED, READ, hides),
   role(PORTAL, { read: ALLOW, update: ALLOW }, portal),
+  role(FLIPPED, READ),
 ];
 const SINCE = [
   ...model(['secret']),
@@ -95,6 +103,8 @@ let staff: RestoreStaff;
 let a: RestoreTestTenant;
 let b: RestoreTestTenant;
 let at: Date;
+/** Tenant B is on a template too: its roles are read through the pin on both sides. */
+let pins: { templateId: string; version: number }[] = [];
 
 /** Publishes `objects` as the tenant's whole configuration. */
 async function publish(t: RestoreTestTenant, objects: readonly object[]): Promise<void> {
@@ -103,7 +113,7 @@ async function publish(t: RestoreTestTenant, objects: readonly object[]): Promis
   await commitVersion(db, { userId: t.ownerId, staffId: null, requestId: newId() }, {
     source: now === null ? 'provision' : 'upgrade',
     expectedVersion: now?.version ?? null,
-    pins: [],
+    pins: t === b ? pins : [],
     doc: { schemaVersion: 1, objects },
   } as Parameters<typeof commitVersion>[2]);
 }
@@ -169,10 +179,11 @@ const start = (t: RestoreTestTenant, dry: RestoreRun, confirmAccessChanges: bool
 
 const accessOf = (run: RestoreRun) =>
   run.report.access as { tenantRolesChanged: string[]; roleDefinitionsChanged: unknown };
-const listed = (roleId: string, apiKeys: number, portalUsers: number) => ({
+const listed = (roleId: string, apiKeys: number, portalUsers = 0, webhookEndpoints = 0) => ({
   roleId,
   apiKeys,
   portalUsers,
+  webhookEndpoints,
 });
 const byRole = (list: { roleId: string }[]) =>
   [...list].sort((x, y) => (x.roleId < y.roleId ? -1 : 1));
@@ -184,6 +195,16 @@ beforeAll(async () => {
     seedRestoreTenant('ra'),
     seedRestoreTenant('rb'),
   ]);
+  await withConn('admin', 'platform', (conn) =>
+    seedTemplate(
+      conn,
+      { userId: null, staffId: null, requestId: newId() },
+      join(templatesDir, 'crm'),
+    ),
+  );
+  const crm = await platformApi('admin').latest_template('crm');
+  if (!crm) throw new Error('the CRM template is not seeded');
+  pins = [{ templateId: crm.templateId, version: crm.version }];
   for (const t of [a, b]) {
     await publish(t, AT_POINT);
     await makeKey(t, CUT);
@@ -195,10 +216,22 @@ beforeAll(async () => {
   await makePortalUser(a, [PORTAL], 'active');
   await makePortalUser(a, [PORTAL], 'invited');
   await makePortalUser(a, [PORTAL], 'disabled');
+  for (const status of ['active', 'disabled']) {
+    await onTenant(a.tenantId, (q) =>
+      q(
+        `insert into tenant.webhook_endpoints
+           (tenant_id, id, name, url, host, events, role_id, secret_box, status)
+         values ($1::uuid, $2::uuid, 'Hook', 'https://hook.test/x', 'hook.test',
+                 '{record.created}', $3::uuid, '{}'::jsonb, $4)`,
+        [a.tenantId, newId(), CUT, status],
+      ),
+    );
+  }
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   await kit.capture(takenAt);
   await publish(a, SINCE);
+  await publish(a, [...SINCE, role(FLIPPED, READ, portal)]);
 }, HOOK_MS);
 
 afterAll(async () => {
@@ -217,12 +250,14 @@ describe('a role that may do less now than at the restore point', () => {
       // No user's own role rows changed; the role made since and the unchanged one are not listed.
       expect(accessOf(dry).tenantRolesChanged).toEqual([]);
       const expected = byRole([
-        listed(CUT, 1, 0),
-        listed(GONE, 0, 0),
-        listed(TAGGED, 0, 0),
+        listed(CUT, 1, 0, 1),
+        listed(GONE, 0),
+        listed(TAGGED, 0),
         listed(PORTAL, 0, 2),
+        listed(FLIPPED, 0),
       ]);
       expect(accessOf(dry).roleDefinitionsChanged).toEqual(expected);
+      expect(reportTotals(dry.report)).toMatchObject({ usersChanged: 0, rolesChanged: 5 });
       expect(await actionsOf(a, CUT)).toEqual(['read']);
 
       await expect(start(a, dry, false)).rejects.toMatchObject({ code: 'access_review_required' });
@@ -249,10 +284,40 @@ describe('a role that may do less now than at the restore point', () => {
           'access_review_required',
           null,
         ]);
-        expect(accessOf(real).roleDefinitionsChanged).toEqual([listed(CUT, 1, 0)]);
+        expect(accessOf(real).roleDefinitionsChanged).toEqual([listed(CUT, 1)]);
       }
       expect(await actionsOf(b, CUT)).toEqual(['read']);
     },
     RUN_CASE_MS,
   );
+});
+
+describe('a side whose configuration cannot be read', () => {
+  const failing = (code: string): TenantDb => ({
+    tenantId: b.tenantId,
+    read: async () => {
+      throw Object.assign(new Error('refused'), { code });
+    },
+  });
+
+  it('an older snapshot without a column or table: every live role is listed', async () => {
+    const live = getTenantDb(b.tenantId, 'admin');
+    const all = (await roleDefinitionsChanged(live, failing('42703'))).map((r) => r.roleId);
+    expect(all).toEqual(expect.arrayContaining([CUT, SAME, TAGGED, PORTAL]));
+    // The template's roles are among them.
+    expect(all.length).toBeGreaterThan(6);
+    // The live side, whose first read is that of the configuration: the snapshot's roles are listed.
+    let reads = 0;
+    const broken: TenantDb = {
+      tenantId: b.tenantId,
+      read: (fn) => (reads++ === 0 ? failing('42P01').read(fn) : live.read(fn)),
+    };
+    const reversed = (await roleDefinitionsChanged(broken, live)).map((r) => r.roleId);
+    expect(reversed).toEqual(all);
+  });
+
+  it('a lost connection is an error, not "no roles"', async () => {
+    const live = getTenantDb(b.tenantId, 'admin');
+    await expect(roleDefinitionsChanged(live, failing('08006'))).rejects.toThrow('refused');
+  });
 });

@@ -222,6 +222,7 @@ export function reportTotals(report: JsonObject): JsonObject {
     objectsMissing: 0,
     objectsNewer: 0,
     usersChanged: 0,
+    rolesChanged: 0,
   };
   const tables = asObject(report.tables);
   for (const value of Object.values(tables)) {
@@ -244,6 +245,8 @@ export function reportTotals(report: JsonObject): JsonObject {
   }
   const changed = asObject(report.access).tenantRolesChanged;
   if (Array.isArray(changed)) totals.usersChanged = changed.length;
+  const roles = asObject(report.access).roleDefinitionsChanged;
+  if (Array.isArray(roles)) totals.rolesChanged = roles.length;
   return totals;
 }
 

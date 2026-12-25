@@ -1569,7 +1569,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      topic, with up to 10,000 ids. Events already sent stay marked sent and are not sent again.
    - `access`: members removed (added after `at`), members not restored, roles lowered, roles
      kept live, invitations removed, sessions ended, and `tenantRolesChanged` (user ids whose
-     rows in the tenant's own role, group and unit tables change).
+     rows in the tenant's own role, group and unit tables change). `roleDefinitionsChanged`: the
+     roles whose rights differ now from what they were at `at`, or that were removed since. Each
+     comes back as it was at `at`, which may be wider: a role somebody cut down since gets its
+     old rights again. `apiKeys`, `portalUsers` and `webhookEndpoints` count what is bound to the
+     role now; the restore leaves those bound to it. Beside it, everybody who holds the role. The
+     command prints the number of these roles as `rolesChanged`.
    - `objects`: `missing` (a restored file row whose bytes are gone from the object store) and
      `newerKept` (files uploaded after `at`: their rows go, their bytes stay).
    - `schema`: migrations and online steps done since `at`.
@@ -1597,8 +1602,12 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
    preview must be a finished dry run of the same tenant, at most 24 hours old
    (`preview_required`, `preview_expired`); type the tenant's subdomain exactly
    (`subdomain_mismatch`). The real run uses the preview's `at` and reason. When the preview's
-   `access.tenantRolesChanged` is not empty, give `confirmAccessChanges: true` after you have
-   looked at those users, else `access_review_required`. Memberships are only narrowed: members
+   `access.tenantRolesChanged` or `access.roleDefinitionsChanged` is not empty, give
+   `confirmAccessChanges: true` after you have looked at those users and roles, else
+   `access_review_required`. The run ends `failed` with the same code when a user or role changed
+   after the preview, or the preview is older than the list of roles: make a new preview. When a
+   role must not get its old rights back, cut it down again right after the restore, or revoke
+   its keys before. Memberships are only narrowed: members
    added after `at` are removed and roles are lowered to the snapshot's. A member removed
    after `at` stays removed, and a role lowered after `at` stays lowered, unless
    `restoreRemovedAccess` is true. An erased person and a deleted account are never added back.

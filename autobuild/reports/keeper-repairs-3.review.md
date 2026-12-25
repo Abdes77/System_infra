@@ -727,3 +727,63 @@ Verdict: **approved.** No must.
 - Note 18: the export guard has been red since d6bc1a7d8, where `isWriteHeldUp` was exported. My approval of that diff in Closing 3 did not cover it: I never ran `exports.test.ts`. `commit-order.test.ts` passed when I ran it alone (7 passed); I did not see it under load.
 
 Not checked: any run of either file, the full run with these edits, the type check and lint; that the isolated project gives each file a process of its own, which I took from the configuration (`isolate: true`, no pool named) and did not prove.
+
+## Closing 7
+
+Scope: the merge 74ce1746f of main 3ba862cac into the branch (base 72a6fb265, branch side 387cc3290), and fbaf3fc4e. Read only: git and grep. No test was run and no database was used.
+
+Verdict: approved. No must.
+
+1. Nothing was lost. The merge differs from the branch side only in the 133 files main changed, and from main only in the 43 files the branch changed. Four files were changed by both: `autobuild/FINDINGS.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` and `packages/db/src/tenant-db.ts`. In each, every line either side added is there, no line either side removed came back, and the merge adds no line of its own. In `tenant-db.ts` the merge is exactly main's change (the shared JSON types) plus the branch's change (the held-up mark). fbaf3fc4e changes the report only (one file, 28 lines).
+
+2. Main brings no SQL file, no tenant table and no migration. `migrate.ts` and `online.ts` change only how JSON is encoded. No new code writes tenant rows: the changed staff procedures (e-mail pause, overrides, presets, trials, retention, deletion) only replace their own check of the tenant's row by `lockTenant`. The one new version check is `expectedVersion` of the configuration `rollback`. The swap publishes the restored configuration above both the greatest live version and the greatest restored one (`republishConfig`, swap.ts:311), so a number from before the restore is refused. The restore's version rule covers it.
+
+3. Lock order. The restore engine writes only its own run rows in the platform schema, and `tenant-lock.ts` names the insert of a run as a known exception. The swap takes no platform row. `applyTenantAccess` takes its own advisory lock and then the tenant's members, invitations and sessions; it does not call `lockTenant`. Of the transactions that do call `lockTenant`, only the deletion (`lifecycle/delete.ts`) touches sign-in rows. So only a deletion can meet it, and a deletion is refused while a restore run is open. No must.
+
+4. The section "The merge of main 3ba862cac" is true, with notes 19 and 20. The section "Not repaired" is true as far as code can show: the staff API does not map the held-up mark (only `procedure-errors.ts` of the client API does), the limit is 5 s unless a worker sets 30 s, the quoted text is the catalog's `rollback.failed`, an upgrade puts a failing tenant in its `failed` list, and KR3-24 is described as it stands.
+
+Notes:
+
+- Note 19. The report says the restore "takes members, then the organization, as the deletion does". That is true for those two. For invitations the order is the other way round: the deletion takes invitations, members, sessions, organization (`auth/tenant-data.ts:89-98`); the restore takes members, invitations, sessions. A ring is therefore possible in theory. It is shut out only by the rule that a tenant with an open restore is not deleted, and that rule is a check before the deletion, not a lock (the insert of a run locks nothing, as `tenant-lock.ts` says itself). The worst case is a deadlock error on one side; the deletion is run again and the apply is repeatable, so no row is harmed. Suggestion: say this in the report in one sentence, and let the keeper add `applyTenantAccess` to the list of transactions without the lock in `tenant-lock.ts`.
+- Note 20. The report calls `expectedVersion` "a version a caller holds across a restore". In the code only `rollbackUpgrade` (`config/upgrade.ts:323`) passes it, and it reads the number in the same call just before. No API contract takes it from a client (`packages/api-contract` and `packages/api-contract-admin` are unchanged by main). The report's conclusion holds; the risk is smaller than the sentence says.
+- Note 21. The report does not name one thing main changes for every connection: the JSON encoding (`JSON_TYPES`), now also on the platform pool the run rows go through. I read the restore's statements for it. They pass JSON as text through `::text::jsonb` (engine.ts:454, 710, 1068; versions.ts:162), or run on the tenant pool, which had these types before (swap.ts:170). So the restore stores the same as before. Read, not run.
+
+Not checked: any run (no test, no `pnpm verify`, no `pnpm check`, so also not main's new `json-types` check on the merged tree, and not whether the tests of both sides pass together); the database; the figure "about 1.5 s for 20,000 records"; the sentence "the staff access log may name the attempt"; main's test files; main's client changes (two users in one browser, the offline app) beyond seeing that they bring no new version and choose no ids.
+
+## Closing 8
+
+Scope: commit b39882df4 (finding C-4 of chain F, KR3-26). Read only. No test was run, no plant was made, no database was used.
+
+Verdict: the code closes C-4. A role that the restore gives back otherwise than it is live is listed, the start asks for the confirmation, and the real run counts again. One must, which is a text. Three shoulds.
+
+What I checked and found right:
+
+- The compared value is the role as a policy takes it: grants, rules, field rules, and the tag rules worked out with the fields of the same side (`rolesOf` with audience `any`, so member and portal roles). A tag put on a field since, or a tag a computed field takes from what it reads, changes the value and lists the role.
+- Layers and pins: each side is built from its own pins and its own document, as the running app builds it (`loadPublished`). The swap publishes the restored version's document and pins, so the compared snapshot side is what is live after the swap.
+- Both storage forms: a version is read in the form it was written in, on the side it is read from (`readVersionDoc`). Nothing in this path keeps a configuration under the tenant's id; the one cache holds template versions by template and version, which never change.
+- A side that cannot be read: a missing table or column, or a document the code refuses, lists every role of the other side. A connection error is thrown, not read as "no roles". The snapshot keeps the error object, so the code and the class are still there.
+- A dry run made before the list existed names no role. The real run finds the roles itself and refuses `access_review_required`, with the confirmation too. A new dry run is needed. A role changed between dry run and start is refused the same way.
+- Ids: a role id is a lower-case UUID by the format, both lists are lower-cased, and users and roles carry their own prefix, so one cannot stand for the other.
+- The list holds a role id and two counts, nothing else. It is read with the tenant set and with the tenant's id in the count query; template layers are shared content. The audit totals and the command's output hold no role id.
+- KR3-26, design 2.7 and 3.3 and the threat model row say what the code does.
+
+Must:
+
+- M8-1 (text). `docs/RUNBOOK.md` was not changed. Step 4 does not name `access.roleDefinitionsChanged`. Step 5 still says the confirmation is needed "when the preview's `access.tenantRolesChanged` is not empty". A staff member who follows it sees an empty list, starts, gets `access_review_required` and finds no word on what to look at. The repair asks a person to review; the text that person reads must say so: name the list, say that each role comes back as it was at the point, and that the counts are the keys and portal users that keep the role.
+
+Shoulds:
+
+- S8. The totals (`reportTotals`, engine.ts:215) count users only. The command prints the totals and nothing else, so a dry run with changed roles shows `usersChanged=0` and the start is then refused. The tenant's audit entry shows no sign of it either. Add a count of the listed roles to the totals.
+- S9. `roles.ts` reads the template layers with `layersOf`, which connects with the process's default role. The rest of the restore names `admin` each time. In the staff app and its worker the default is `admin`. The command (`tools/tenant-restore/cli.ts`) sets no role, so there it is `client`: the staff tool opens a client connection, and where only the admin URL of the platform is set the count of every tenant with a pin fails. Read the layers with the admin role. Not shown by a run.
+- S10. `webhook_endpoints` is kept too and binds a role (`role_id`). Such an endpoint gets the wider role back like a key does. The role is listed, so the review is asked, but the entry can read `apiKeys: 0, portalUsers: 0` while an endpoint holds the role. Count the endpoints as well, or say in KR3-26 that the counts leave them out.
+
+Notes:
+
+- Note 22. The compared value leaves out the role's audience. A role that is a portal role now and was a member role at the point (or the reverse), with the same rules and no grants, is not listed. The audience of a live role cannot be changed, so this takes a role removed and made again under the same id, which the format allows for a tenant's own role (configuration.md 6.1, 6.3). Far-fetched; closed by adding the audience to the compared value.
+- Note 23. KR3-26 says what is not covered, and that is true. One of the named cases is a real right for members: a data source limited to roles is refused on the server to others, so a data source that named a role at the point serves it again and no list shows it. The same kind: a link rule (`via`) whose field pointed at another type then.
+- Note 24. What is reviewed is the role's id. Between the dry run and the start the live role, or the number of keys and portal users bound to it, may change again and the start is still accepted; what comes back is the same in every case. Between the real run's count and its swap nothing is counted again, as for the users of `tenantRolesChanged`. A real run that was already past its count when this code arrives is not checked for roles.
+- Note 25. `roles.ts` has its own canonical text and its own comparison. `@erp/config` exports `roleDefChanged` for exactly this ("the publish and upgrade checks and later readers use this one helper"). The two agree today.
+- Note 26. A snapshot that cannot be read lists every live role but cannot name a role only the snapshot has. The running app reads the document with the same code, so such a role gives nobody a right after the swap either.
+- Note 27. The test `role-definitions.test.ts` proves the finding's own scenario end to end with the real `roleAccess`: a cut role with its key, a removed role, a role changed only by a field's tag, a portal role, the role that is the same and the role made since, the refusal without the confirmation, the rights after the run, and a role cut after the dry run with and without the confirmation. The exact comparison of the list also proves it holds only the id and the two counts. It does not cover: a dry run's report without the list, a side that cannot be read, a tenant with a template pin (every publish has `pins: []`, so the layers are never read), the row form of the configuration, and the command.
+
+Not checked: any run (the new test, the other restore suites, `pnpm verify`, `pnpm check`). In particular not whether an older restore test changes a role after its capture and starts without the confirmation; such a test is refused now. No plant, so it is not shown that the test fails without the code. The command's path and its environment. Whether reading an old snapshot's formulas for the tags can throw. The builder's report file, which this commit does not change.
