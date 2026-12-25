@@ -11,3 +11,5 @@
 In order: the files both sides changed, `isQuiet` beside main's record reactions, the table counts, the 15 rows and that the assistant has no other way to staged data, the order of the restore hooks (`ai.sends` is never widened), migrations, export columns, the jobs' `account`.
 
 Not read: the insides of the two sources, `intake-propose.ts`, most of `intake-sweep.ts` and `stage.ts`, the SQL of the migrations, main's deletion code. The repairs of M1 and S1 were made after the reading.
+
+Found by the local tests of the join, not by the reading: `packages/server/test/assistant/parity.test.ts` knew no form for the id kind `intakeObjectKey` (the key of a staged table), so the whole file could not start. The form is added; nothing it compares is changed.
