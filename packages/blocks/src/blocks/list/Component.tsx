@@ -237,7 +237,8 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
             return (
               <button
                 type="button"
-                className="inline-flex items-center gap-1 font-medium"
+                // The head's small bold capitals: a button does not take them from the cell by itself.
+                className="inline-flex items-center gap-1 font-bold uppercase"
                 title={t('list.sortBy', { name: label })}
                 onClick={() => setUserSort(nextSort(sort, field.ref))}
               >
@@ -273,13 +274,15 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
 
   return (
-    <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-2">
+    <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-3">
       {settings.userFilter || canCreate || csv ? (
-        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2">
+        // Empty when its one button, "New record", stands in the page's title row.
+        <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2 empty:hidden">
           {settings.userFilter ? (
             <Button
               type="button"
               variant="outline"
+              className="max-md:min-h-[2.75rem]"
               aria-expanded={filterOpen}
               onClick={() => setFilterOpen((o) => !o)}
             >
@@ -303,62 +306,69 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
       {settings.userFilter && filterOpen ? (
         <FilterEditor key={filterKey} fields={filterFields} onChange={setUserFilter} />
       ) : null}
-      <Computed.Provider value={rowComputed}>
-        <Table>
-          <TableHeader>
-            {table.getHeaderGroups().map((group) => (
-              <TableRow key={group.id}>
-                {group.headers.map((header) => {
-                  const dir = sort[0]?.field === header.column.id ? sort[0].dir : undefined;
-                  return (
-                    <TableHead
-                      key={header.id}
-                      data-column={header.column.id}
-                      aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
-                    >
-                      <table.FlexRender header={header} />
-                    </TableHead>
-                  );
-                })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows.map((row) => (
-              <TableRow
-                key={row.id}
-                data-row-id={row.id}
-                tabIndex={0}
-                className="cursor-pointer"
-                onClick={() => open(row.original)}
-                onKeyDown={(e) => onKey(e, row.original)}
+      <div data-slot="list-card" className="overflow-hidden rounded-lg border bg-card">
+        <Computed.Provider value={rowComputed}>
+          {/* Without a row the line under the head would stand on that of the card. */}
+          <Table className="[&:not(:has(tbody_tr))_thead_tr]:border-b-0">
+            <TableHeader className="bg-background">
+              {table.getHeaderGroups().map((group) => (
+                <TableRow key={group.id}>
+                  {group.headers.map((header) => {
+                    const dir = sort[0]?.field === header.column.id ? sort[0].dir : undefined;
+                    return (
+                      <TableHead
+                        key={header.id}
+                        className="px-3 text-xs font-bold tracking-wide text-muted-foreground uppercase"
+                        data-column={header.column.id}
+                        aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
+                      >
+                        <table.FlexRender header={header} />
+                      </TableHead>
+                    );
+                  })}
+                </TableRow>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {table.getRowModel().rows.map((row) => (
+                <TableRow
+                  key={row.id}
+                  data-row-id={row.id}
+                  tabIndex={0}
+                  // The focus line inside the row: the card would cut one around it.
+                  className="cursor-pointer -outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
+                  onClick={() => open(row.original)}
+                  onKeyDown={(e) => onKey(e, row.original)}
+                >
+                  {row.getAllCells().map((cell) => (
+                    <TableCell key={cell.id} data-column={cell.column.id} className="px-3">
+                      <table.FlexRender cell={cell} />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))}
+            </TableBody>
+            {totals ? (
+              <ConvertGate
+                on={settings.convertMoney}
+                pending={
+                  <TotalsFooter index={totals.index} shown={shown} label={t('list.total')} />
+                }
               >
-                {row.getAllCells().map((cell) => (
-                  <TableCell key={cell.id} data-column={cell.column.id}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-          {totals ? (
-            <ConvertGate
-              on={settings.convertMoney}
-              pending={<TotalsFooter index={totals.index} shown={shown} label={t('list.total')} />}
-            >
-              {(convert) => (
-                <TotalsRow
-                  query={totals.query}
-                  convert={convert}
-                  index={totals.index}
-                  shown={shown}
-                  label={t('list.total')}
-                />
-              )}
-            </ConvertGate>
-          ) : null}
-        </Table>
-      </Computed.Provider>
+                {(convert) => (
+                  <TotalsRow
+                    query={totals.query}
+                    convert={convert}
+                    index={totals.index}
+                    shown={shown}
+                    label={t('list.total')}
+                  />
+                )}
+              </ConvertGate>
+            ) : null}
+          </Table>
+        </Computed.Provider>
+      </div>
       <ListStatus
         status={records.status}
         count={records.rows.length}
@@ -393,8 +403,13 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
         ) : null}
       </ListStatus>
       {records.hasMore ? (
-        <div>
-          <Button type="button" variant="outline" size="sm" onClick={records.loadMore}>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            className="max-md:min-h-[2.75rem]"
+            onClick={records.loadMore}
+          >
             {t('list.loadMore')}
           </Button>
         </div>
@@ -493,7 +508,7 @@ function TotalsFooter({
         {shown.map(({ column }, i) => {
           const at = index.get(column.field);
           return (
-            <TableCell key={column.field} data-column={column.field}>
+            <TableCell key={column.field} data-column={column.field} className="px-3">
               {at === undefined ? (
                 i === firstWithout ? (
                   <span className="text-muted-foreground">{label}</span>
@@ -516,7 +531,7 @@ function TotalsFooter({
       </TableRow>
       {totals && noted ? (
         <TableRow data-slot="list-totals-note">
-          <TableCell colSpan={shown.length}>
+          <TableCell colSpan={shown.length} className="px-3">
             <ConvertedNote conversion={totals.conversion} refused={totals.refused} />
           </TableCell>
         </TableRow>

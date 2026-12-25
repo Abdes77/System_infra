@@ -93,6 +93,7 @@ export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvTool
       <Button
         type="button"
         variant="outline"
+        className="max-md:min-h-[2.75rem]"
         data-slot="csv-export"
         aria-disabled={busy}
         onClick={() => void exportNow()}
@@ -104,6 +105,7 @@ export function CsvTools({ csv, typeId, name, filter, sort, canImport }: CsvTool
           ref={opener}
           type="button"
           variant="outline"
+          className="max-md:min-h-[2.75rem]"
           data-slot="csv-import-open"
           aria-haspopup="dialog"
           aria-expanded={open}

@@ -99,7 +99,7 @@ export function SchemaEditor() {
   }
 
   return (
-    <div data-slot="schema-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+    <div data-slot="schema-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('data.types')} data-slot="type-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('data.types')}</h2>
         <ul className="m-0 flex list-none flex-col gap-1 p-0">

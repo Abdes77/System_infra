@@ -11,6 +11,7 @@ import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
+import { registerPaymentJobs } from '../tenant-payments/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
@@ -43,6 +44,7 @@ import { registerSsoDomainsRecheckJob } from './sso-domains-recheck.ts';
 import { registerTotalsCheckJob } from './totals-check.ts';
 import { registerTotalsPlanJob } from './totals-plan.ts';
 import { registerTotalsSyncJob } from './totals-sync.ts';
+import { registerVoiceRecordingsSweepJob } from './voice-recordings-sweep.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
 export const JOB_MESSAGE_WITHHELD = 'error message withheld';
@@ -108,8 +110,10 @@ export function registerServerJobs(): void {
   registerApiKeysAuditJob();
   registerSsoDomainsRecheckJob();
   registerWebhookJobs();
+  registerPaymentJobs();
   registerTotalsSyncJob();
   registerTotalsCheckJob();
   registerTotalsPlanJob();
+  registerVoiceRecordingsSweepJob();
   registerOutboxHandlers(outboxHandlers);
 }

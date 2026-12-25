@@ -121,3 +121,71 @@ The limit is 350 kB; the formula parser is not in the shell of either. `MERGED_K
 ## Skipped
 
 None.
+
+# Second merge, 55ff2d86d
+
+Main with track TUI01 (the shared shell), TPO9, TWS9 and TWS18, into 7bd27f7ae. Resolved and staged, not committed. Merge base 495fd1887; 13 files were conflicted, 24 were changed by both sides.
+
+Verify: shared run, not run yet
+
+## The conflicted files
+
+| File | How it was solved |
+| --- | --- |
+| `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `e2e/README.md` | both sides kept |
+| `packages/blocks/src/blocks/list/Component.tsx` | main's card, small head, button sizes and focus line; the track's computed values, refusals, "without this sort" and "without this filter", saved view |
+| `packages/blocks/src/blocks/list/CsvTools.tsx` | main's button sizes |
+| `packages/blocks/src/blocks/tabs/Component.tsx` | main's row; the track's filter by feature and the scroll to the open tab |
+| `packages/blocks/test/list/component.test.tsx` | both sides' tests |
+| `packages/builder/src/preview/Preview.tsx` | main's `InlineActions` around the track's start page |
+| `packages/builder/src/schema-editor/SchemaEditor.tsx` | the track's table (formulas, status, field gone), which already had main's column spacing; main's breakpoint `lg` came in by itself |
+| `packages/builder/test/puck/visual-mode.test.tsx` | both sides' imports |
+| `e2e/org-units.spec.ts` | the track's workspace nordic; the pages open with main's `openSettings` |
+| `packages/i18n/locales/en.json` | joined key by key, 4306 keys, none changed by both, none lost |
+| `packages/i18n/locales/ar-XB.json` | made by `pnpm i18n:test-language` |
+
+No line of main was left out, except the list's own "New record" button: it is main's `MainAction` now inside the track's `CreateButton`, with the text of the settings.
+
+## Not in conflict, but changed
+
+- `packages/builder/src/views-editor/ViewPreview.tsx`: the new card cuts what is wider than itself, so the preview of a view could not scroll to its last column any more. The card grows with its table there. Measured in Chromium on a copy of the layout, not on the page itself: last column out of reach before, reached after. No browser test holds this.
+- `e2e/a11y/org-units.spec.ts`: `openSettings`, because Groups and Members left the user menu.
+- `packages/i18n/src/language-switch.tsx`: below 381 px the new top bar was wider than the phone (`e2e/calendar-phone.spec.ts`, 61 px too wide at 320 px). The cause is the language switch, which stands there outside production only; it may now shrink. The shell is unchanged.
+- `e2e/calendar-phone.spec.ts`: goes back to 390 px before it changes the language, because the switch has no room at 320 px. All that it measures stays.
+
+## The shell
+
+| Tree | Shell, gzip |
+| --- | --- |
+| main alone (55ff2d86d) | 344.16 kB |
+| joined, before any cut | 349.69 kB |
+| joined, after | 348.29 kB |
+
+By the module list of the bundle the track adds 5.5 kB. Cut, 1.4 kB in all:
+
+- `boardNeeds` has a file of its own (`blocks/board/needs.ts`). `board/model.ts` and `fields/convertedTotal.ts` (in the first load since the first merge, by `formatSum`) now load with the board.
+- `searchUnits` has a file of its own (`fields/unit-search.ts`) and loads with the unit field.
+
+Both are imported by the code of the block that draws them, so no page asks for anything later than before. S27's cut (`fields/computed.ts` to `modes.ts`) was not done here. It should bring about 0.7 kB more, which was not measured on this tree. When S27 comes, the import lines at the top of `board/model.ts` meet: keep this side's shorter list and take `modes.ts` for `queryable`.
+
+What is left of the track in the first load is needed before a page is drawn: the settings of the blocks, the reads of the prefetch, the view helpers and the hooks of the provider. About 0.75 kB is the one style sheet.
+
+## What the reviewer must look at
+
+1. The list on a phone and on a desktop: `CreateButton` in the title row, in the bar, and in each toolbar with several lists.
+2. The language switch: it is the shell's row but not the shell's file. TUI01 may prefer another place for it.
+3. The view preview's card, for which there is no browser test.
+
+## Commands
+
+| Command | Exit | Result |
+| --- | --- | --- |
+| `node tools/verify.mjs --only typecheck`, `lint`, `check` | 0, 0, 0 | after the last change of code |
+| `pnpm test packages/{blocks,builder,runtime,ui,i18n,config}` | 0 | 9145 passed |
+| `pnpm test tools apps/client apps/admin packages/server/test/{assistant,ai,builder,workflows}` | 0 | 7921 passed, 2 skipped |
+| `pnpm test packages/{i18n,ui,builder} apps/client`, after the language switch | 1, then 0 | first a class in `@erp/i18n`, which the style build does not read (`style-sources.test.ts`), now a style; then 4087 passed |
+| `pnpm test:e2e`, 28 files | 1 | 72 passed, 1 failed: `calendar-phone`, see above |
+| `pnpm test:e2e` `calendar-phone`, `navigation`, `a11y/shell`, `rtl`, after that | 0 | 10 passed |
+| `pnpm bundle:report` | 0 | the numbers above |
+
+The 28 files: those of the first merge; `org-units`, `a11y/org-units`; and `a11y/{access,shell,client}`, `blocks-board`, `blocks-actions`, `builder-{gates,roles,schema,permissions}`, `access-rules`, `calendar-phone`, `navigation`, `crm`, `home`, `members`, `two-users`. The 27 that passed were not run again after the change of the language switch, except `navigation` and `a11y/shell`.

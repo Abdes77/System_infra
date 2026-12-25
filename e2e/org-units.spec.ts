@@ -2,10 +2,9 @@
 // `org.units`; with it, an admin builds a tree of units, moves one with the "Parent" select and
 // archives one. The tests with the feature run on `nordic`, which the seed gives it by override;
 // the tests without it on `globex`.
-// Where a page can be reached from the user menu, a later one is opened there: a full load costs about a second.
 import { expect, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { call, openSettings, settingsNames, signIn, tenantHost, unique } from './helpers';
 
 const GLOBEX = tenantHost('globex');
 const NORDIC = tenantHost('nordic');
@@ -43,12 +42,9 @@ test('without org.units there is no Organisation entry and the page is not found
   page,
 }) => {
   await signIn(page, 'admin@globex.test', GLOBEX);
-  await page.goto(`http://${GLOBEX}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Organisation' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const names = await settingsNames(page, GLOBEX);
+  expect(names).toContain('Members');
+  expect(names).not.toContain('Organisation');
 
   await page.goto(`http://${GLOBEX}/settings/organisation`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
@@ -58,9 +54,7 @@ test('without org.units there is no Organisation entry and the page is not found
 test('the tree: add three levels, move a unit, archive a unit', async ({ page }) => {
   test.setTimeout(240_000);
   await signIn(page, 'admin@nordic.test', NORDIC);
-  await page.goto(`http://${NORDIC}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Organisation' }).click();
+  await openSettings(page, NORDIC, 'Organisation');
   await expect(page).toHaveURL(/\/settings\/organisation$/);
   await expect(page.getByRole('heading', { name: 'Organisation', level: 1 })).toBeVisible();
 
@@ -116,17 +110,14 @@ test('without org.units the groups page is not found and a member has no "Units 
   page,
 }) => {
   await signIn(page, 'admin@globex.test', GLOBEX);
-  await page.goto(`http://${GLOBEX}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Groups' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const names = await settingsNames(page, GLOBEX);
+  expect(names).toContain('Members');
+  expect(names).not.toContain('Groups');
 
   await page.goto(`http://${GLOBEX}/settings/groups`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await openSettings(page, GLOBEX, 'Members');
   await expect(page.locator('[data-member="sales@globex.test"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /Units and groups/ })).toHaveCount(0);
 });
@@ -153,9 +144,7 @@ test('groups: create a group with a member, then give a member units and groups 
   expect(other.status).toBe(200);
 
   // The groups page: a new group, then its members.
-  await page.goto(`http://${NORDIC}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Groups' }).click();
+  await openSettings(page, NORDIC, 'Groups');
   await expect(page).toHaveURL(/\/settings\/groups$/);
   await expect(page.getByRole('heading', { name: 'Groups', level: 1 })).toBeVisible();
 
@@ -180,8 +169,7 @@ test('groups: create a group with a member, then give a member units and groups 
   await expect(groupRow.locator('[data-slot="member-count"]')).toHaveText('1');
 
   // The members page: the unit becomes the primary unit and a second group is added.
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await openSettings(page, NORDIC, 'Members');
   await page
     .locator(`[data-member="${email}"]`)
     .getByRole('button', { name: /Units and groups/ })

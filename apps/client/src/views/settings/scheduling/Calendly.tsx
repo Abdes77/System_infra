@@ -172,7 +172,7 @@ export function Calendly({
 
   const toConnections = (label: string) => (
     <Link
-      to="/settings/connections"
+      to={'/settings/connections' as string}
       className="inline-flex items-center font-medium underline underline-offset-4 max-md:min-h-11"
     >
       {label}

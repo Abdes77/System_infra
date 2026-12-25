@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "99 para are 0.99 dinars, and Google bills whole dinars only (`Minimum unit` 1,000,000 micros). Rounded down it would be 0, which is no limit. The harmless read of Q41.606, on the same account.",
+  "context": {
+    "currency": "RSD",
+    "timeZone": "Europe/Belgrade"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 99
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

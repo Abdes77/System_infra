@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": [
+    "../../packages/server/test/billing/revenue-stories/*.ts",
+    "../../packages/server/test/billing/revenue-stories.test.ts",
+    "../../packages/server/test/billing/revenue-types.ts",
+    "../../packages/server/test/experiments/report-as-verdict.ts",
+    "../../tools/kpi/revenue-histories.ts",
+    "../../tools/kpi/test/revenue-histories.test.ts",
+    "../../tools/stripe-mock/test/revenue-objects.ts"
+  ]
+}

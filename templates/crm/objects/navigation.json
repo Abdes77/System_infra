@@ -1,6 +1,20 @@
 {
   "objects": [
     {
+      "id": "0190f200-0000-7000-8000-000000004050",
+      "kind": "nav_item",
+      "key": "nav_today",
+      "rev": 1,
+      "body": {
+        "label": {
+          "en": "Today"
+        },
+        "order": 5,
+        "icon": "sun",
+        "pageId": "0190f200-0000-7000-8000-000000003050"
+      }
+    },
+    {
       "id": "0190f200-0000-7000-8000-000000004001",
       "kind": "nav_item",
       "key": "nav_dashboard",

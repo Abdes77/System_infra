@@ -27,6 +27,8 @@ import { turnTools } from '../../../src/inbox/ai/tools/definitions.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/context.ts';
 import { countDaily } from '../../../src/procedures/ai.ts';
+import { seedTenant } from '../../../src/testing.ts';
+import { billedBeyond, subscribe } from '../../billing/subscribed.ts';
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
@@ -82,11 +84,13 @@ const toolResultsOf = (call: CallOptions) =>
 let written: UsageItem[][];
 let limit: number | undefined;
 let limits: Record<string, number>;
+let billingState: string;
 
 beforeEach(() => {
   written = [];
   limit = undefined;
   limits = {};
+  billingState = 'active';
   inboxModelHooks.writeUsage = async (batch) => {
     written.push(batch);
   };
@@ -94,6 +98,7 @@ beforeEach(() => {
     get: async () =>
       ({
         limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
+        billing: { state: billingState },
       }) as unknown as TenantState,
   };
 });
@@ -333,6 +338,25 @@ describe('the AI tokens of the month', () => {
     await turn(tenantId);
     await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
     vi.mocked(console.error).mockRestore();
+  });
+
+  // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+  it('a tenant billed beyond its allowance is answered; without a subscription, or not active, refused', async () => {
+    limits = billedBeyond(STEP_TOKENS);
+    const name = `inboxbilled${newId().slice(-12)}`;
+    const { tenantId } = await seedTenant({
+      subdomain: name,
+      plan: 'standard',
+      users: [`${name}@example.test`],
+    });
+    await turn(tenantId);
+    await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
+    await subscribe(tenantId);
+    billingState = 'trialing';
+    await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
+    billingState = 'active';
+    await expect(turn(tenantId)).resolves.toMatchObject({ text: 'Hello.' });
+    expect(written.flat().map((item) => item.metric)).not.toContain('over.ai.tokens_month');
   });
 
   it("the website chats' share is each tenant's own", async () => {

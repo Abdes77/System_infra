@@ -16,7 +16,8 @@ export { type ImportRowError, importReasons } from './blocks/list/import-model.t
 export { andExpr, bindScope, joinFilters, knownSort } from './blocks/list/query.ts';
 export * from './contract.ts';
 export * from './fields/index.ts';
-export { searchUnits, type UnitNode, unitOptions } from './fields/units.ts';
+export { searchUnits } from './fields/unit-search.ts';
+export { type UnitNode, unitOptions } from './fields/units.ts';
 export * from './hooks.ts';
 export { type KeyedType, keyedType, REQUIRED_FIELD_KEYS } from './inbox/keyed-type.ts';
 export * from './inbox.ts';
