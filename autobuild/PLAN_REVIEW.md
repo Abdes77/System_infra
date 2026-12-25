@@ -124,3 +124,7 @@ the other numbers stayed. "Applied" names the step that carries it.
 - T12HS04b is reviewed by `fable` at `high`, not `opus`: the evidence it writes decides when
   erp_admin's rights may be taken away, and it adds a definer function that tells the role
   (COORDINATION.md section 13, first kind).
+- The full `pnpm verify` of every step runs on GitHub, on the step's own commit, by the chain
+  session's ruling of 25 December 2026 (KINB9 has no room on this container). The local log check
+  is taken out of the 20 gates; a line per step in `autobuild/GITHUB_VERIFY.md` replaces it, and
+  T12HS18 cannot start its checks while one step's run is not green. No red run is accepted.

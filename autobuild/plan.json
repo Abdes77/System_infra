@@ -132,7 +132,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS01.md || { echo 'T12HS01: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS01; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS01: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS01.review.md || { echo 'T12HS01: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS01.md || { echo 'T12HS01: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -247,7 +247,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS02.md || { echo 'T12HS02: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS02; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS02: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS02.review.md || { echo 'T12HS02: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS02.md || { echo 'T12HS02: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -359,7 +359,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS03.md || { echo 'T12HS03: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS03; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS03: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS03.review.md || { echo 'T12HS03: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS03.md || { echo 'T12HS03: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -472,7 +472,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS04a.md || { echo 'T12HS04a: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS04a; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS04a: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS04a.review.md || { echo 'T12HS04a: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS04a.md || { echo 'T12HS04a: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -563,7 +563,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS04b.md || { echo 'T12HS04b: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS04b; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS04b: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS04b.review.md || { echo 'T12HS04b: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS04b.md || { echo 'T12HS04b: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -662,7 +662,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS05.md || { echo 'T12HS05: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS05; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS05: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS05.review.md || { echo 'T12HS05: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS05.md || { echo 'T12HS05: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -769,7 +769,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS06.md || { echo 'T12HS06: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS06; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS06: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS06.review.md || { echo 'T12HS06: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS06.md || { echo 'T12HS06: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -871,7 +871,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS07a.md || { echo 'T12HS07a: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS07a; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS07a: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS07a.review.md || { echo 'T12HS07a: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS07a.md || { echo 'T12HS07a: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -967,7 +967,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS07b.md || { echo 'T12HS07b: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS07b; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS07b: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS07b.review.md || { echo 'T12HS07b: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS07b.md || { echo 'T12HS07b: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1061,7 +1061,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS08.md || { echo 'T12HS08: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS08; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS08: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS08.review.md || { echo 'T12HS08: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS08.md || { echo 'T12HS08: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1159,7 +1159,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS09.md || { echo 'T12HS09: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS09; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS09: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS09.review.md || { echo 'T12HS09: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS09.md || { echo 'T12HS09: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1270,7 +1270,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS10.md || { echo 'T12HS10: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS10; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS10: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS10.review.md || { echo 'T12HS10: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS10.md || { echo 'T12HS10: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1375,7 +1375,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS11; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS11: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS11.review.md || { echo 'T12HS11: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS11.md || { echo 'T12HS11: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1477,7 +1477,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS12.md || { echo 'T12HS12: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS12; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS12: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS12.review.md || { echo 'T12HS12: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS12.md || { echo 'T12HS12: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1575,7 +1575,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS13; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS13: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS13.review.md || { echo 'T12HS13: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS13.md || { echo 'T12HS13: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1675,7 +1675,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS14.md || { echo 'T12HS14: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS14; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS14: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS14.review.md || { echo 'T12HS14: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS14.md || { echo 'T12HS14: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1774,7 +1774,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS15; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS15: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS15.review.md || { echo 'T12HS15: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS15.md || { echo 'T12HS15: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1876,7 +1876,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS16a.md || { echo 'T12HS16a: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS16a; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS16a: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS16a.review.md || { echo 'T12HS16a: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS16a.md || { echo 'T12HS16a: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -1994,7 +1994,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS16b.md || { echo 'T12HS16b: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS16b; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS16b: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS16b.review.md || { echo 'T12HS16b: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS16b.md || { echo 'T12HS16b: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2149,7 +2149,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "OK='^Verify: (exit 0 in [0-9.,]+ s|missed on time, complete run passed)$'; grep -qE \"$OK\" autobuild/reports/T12HS17.md || { echo 'T12HS17: the report lacks its Verify: line'; exit 1; }; H=$( export GIT_INDEX_FILE=$PWD/.tmp/t12h/idx-gate; mkdir -p .tmp/t12h; rm -f $GIT_INDEX_FILE; git read-tree HEAD; git add -A; git ls-files -s -- . ':!autobuild' ':!docs' | sha1sum | cut -c1-40 ); F=.tmp/t12h/verify-T12HS17; tail -qn 1 $F.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" && exit 0; tail -qn 1 $F-review.log 2>/dev/null | grep -qE \"^VERIFY-END exit 0 .* tree $H$\" || { echo 'T12HS17: no full pnpm verify of exactly this tree ended with exit 0: run it (again)'; exit 1; }; grep -qE \"$OK\" autobuild/reports/T12HS17.review.md || { echo 'T12HS17: the review changed code and lacks its Verify: line'; exit 1; }"
+        "grep -qxE 'Verify: open, GitHub decides on this commit' autobuild/reports/T12HS17.md || { echo 'T12HS17: the report lacks its Verify: line'; exit 1; }"
       ],
       "protect": [
         ".github",
@@ -2221,6 +2221,7 @@
       ],
       "skip_verify": true,
       "checks": [
+        "for s in T12HS01 T12HS02 T12HS03 T12HS04a T12HS04b T12HS05 T12HS06 T12HS07a T12HS07b T12HS08 T12HS09 T12HS10 T12HS11 T12HS12 T12HS13 T12HS14 T12HS15 T12HS16a T12HS16b T12HS17; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| [0-9]+ \\| success \\| yes \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green GitHub verify on its commit\"; exit 1; }; done",
         "node -e \"const fs=require('fs'),cp=require('child_process');const sh=(c)=>cp.execSync(c,{encoding:'utf8'}).trim();const since=Date.parse(sh('git log -1 --format=%cI --grep=^T12HS17:'));const r=fs.readFileSync('autobuild/reports/T12HS18.md','utf8').split('\\\\n');const l=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'));const bad=[];if(!(since>0))bad.push('no commit of T12HS17');for(const id of ['verify','kpi:k1','kpi:k2','kpi:k4']){const s=l.find((x)=>x.id===id);if(!s||!(Date.parse(s.at)>since)){bad.push(id+': no reading newer than T12HS17');continue}if(s.result==='pass')continue;const f='.tmp/t12h/accept-'+id.replace(':','-')+'.log';const ok=id!=='kpi:k4'&&s.timedOut===true&&r.some((t)=>t.startsWith(id+': missed on time, complete run passed (')&&/\\\\([0-9.]+ s, [0-9.]+ s\\\\)\\$/.test(t))&&fs.existsSync(f)&&fs.statSync(f).mtimeMs>since&&/^RUN-END exit 0 /.test(fs.readFileSync(f,'utf8').trim().split('\\\\n').pop());if(!ok)bad.push(id+': neither passed nor a proven time miss')}const n=(t)=>Number(/^(\\\\d+) cases, 0 failed/.exec(JSON.parse(t).K1.detail)?.[1]??0);const k=n(fs.readFileSync('autobuild/kpi.json','utf8'));const m=n(sh('git show origin/main:autobuild/kpi.json'));if(!(k>m))bad.push('K1 ran '+k+' cases, main '+m);if(bad.length){console.error(bad.join('\\\\n'));process.exit(1)}\"",
         {
           "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,staff-access-log,kpi:fleet,kpi:rollout,kpi:lifecycle:kl3,lifecycle:slow --strict",
