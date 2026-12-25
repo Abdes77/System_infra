@@ -14,6 +14,12 @@ export const FAIR_USE = {
   rateKey: { key: 'rate.key', default: 300 },
   /** Requests a minute per portal visitor. */
   ratePortal: { key: 'rate.portal', default: 120 },
+  /** Requests a minute with a public link, per client address; acts in every mode (T20D). */
+  rateLinks: { key: 'rate.links', default: 600 },
+  /** Requests a minute with a public link, the whole tenant; acts in every mode (T20D). */
+  rateLinksTenant: { key: 'rate.linksTenant', default: 6000 },
+  /** Requests a minute per public link; acts in every mode (T20D). */
+  ratePerLink: { key: 'rate.perLink', default: 120 },
   /** Tenant transactions at once, per process. */
   dbConcurrent: { key: 'db.concurrent', default: 4 },
   /** Live records; no quota without a value. */
@@ -50,6 +56,9 @@ export interface FairUse {
   rateUser: number;
   rateKey: number;
   ratePortal: number;
+  rateLinks: number;
+  rateLinksTenant: number;
+  ratePerLink: number;
   dbConcurrent: number;
   recordsCount: number | null;
   storageBytes: number | null;
@@ -80,6 +89,9 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'rateUser'
       | 'rateKey'
       | 'ratePortal'
+      | 'rateLinks'
+      | 'rateLinksTenant'
+      | 'ratePerLink'
       | 'dbConcurrent'
       | 'webhooksDeliveriesMonth'
       | 'importRows'
@@ -104,6 +116,9 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     rateUser: orDefault('rateUser'),
     rateKey: orDefault('rateKey'),
     ratePortal: orDefault('ratePortal'),
+    rateLinks: orDefault('rateLinks'),
+    rateLinksTenant: orDefault('rateLinksTenant'),
+    ratePerLink: orDefault('ratePerLink'),
     dbConcurrent: orDefault('dbConcurrent'),
     recordsCount: quota('recordsCount'),
     storageBytes: quota('storageBytes'),

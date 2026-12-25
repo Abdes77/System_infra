@@ -62,7 +62,7 @@ export async function portalWith(
 export function portalRequest(
   host: string,
   path: string,
-  opts: { cookie?: string | undefined; body?: unknown } = {},
+  opts: { cookie?: string | undefined; body?: unknown; headers?: Record<string, string> } = {},
 ): Request {
   const post = opts.body !== undefined;
   return new Request(`https://${host}${path}`, {
@@ -71,6 +71,7 @@ export function portalRequest(
       origin: `https://${host}`,
       ...(post ? { 'content-type': 'application/json' } : {}),
       ...(opts.cookie ? { cookie: opts.cookie } : {}),
+      ...opts.headers,
     },
     ...(post
       ? { body: typeof opts.body === 'string' ? opts.body : JSON.stringify(opts.body) }

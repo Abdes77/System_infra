@@ -7,7 +7,7 @@
 // (`portalShutStage`), after usage and the charge of the tenant's request bucket (`rate.ts`), as the
 // member API charges before it refuses for the stage. Only when the tenant's cap on database work
 // or the tenant's database (a move or restore, design part 30, 2.4) refuses the settings read does
-// the gate charge the tenant itself: no later stage runs then.
+// the gate charge the tenant itself (a link request its own buckets): no later stage runs then.
 // The member API enforces the stage and never `tenant_runtime.locked` (`middleware/rpc.ts`), so
 // the design's "locked" is the stage `shut` here; `restricted` is applied per procedure (`rpc.ts`).
 //
@@ -24,7 +24,7 @@ import { hostingRefusal } from '../middleware/hosting.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import type { PortalEnv } from './context.ts';
 import { portalLabelOf } from './domain.ts';
-import { portalRateRefusal } from './rate.ts';
+import { portalTenantRefusal } from './rate.ts';
 
 /** The feature that opens the portal on the tenant's own names (design 4.1, T20E). */
 export const PORTAL_DOMAINS_FEATURE = 'portal.domains';
@@ -163,7 +163,7 @@ export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<Porta
       // the tenant (`429 TENANT_BUSY`, `503 TENANT_MOVING`, `app.onError`), so it is charged here,
       // before the rate stage could.
       if (!(error instanceof TenantBusyError) && !hostingRefusal(error)) throw error;
-      const refused = await portalRateRefusal(c, { tenantId: tenant.id, limits: runtime.limits });
+      const refused = await portalTenantRefusal(c, { tenantId: tenant.id, limits: runtime.limits });
       if (refused) return refused;
       throw error;
     }

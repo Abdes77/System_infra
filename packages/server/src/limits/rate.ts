@@ -11,6 +11,9 @@
 // time of its latest hit: a bucket holds at most about 60 entries, and a hit is never counted for
 // less than 60 seconds (only up to one second longer).
 //
+// A few buckets act whatever the tenant's mode is (`chargeAlways`): those of requests anyone can
+// send without signing in (the public links of the portal, `portal/rate.ts`).
+//
 // The store is held behind `RateStore`, so a shared store (Redis, design section 8) can replace
 // the memory one: per app (`AppDeps.rateStore`) or for the process (`setRateStore`), without a
 // change to the callers of `chargeRate`.
@@ -223,10 +226,20 @@ export interface ChargeRateInput {
 
 /** What one request was charged: the tenants charged, and the bucket with the least left. */
 interface Charged {
+  /** Their own bucket, or the buckets charged in its place (`ChargeAlwaysInput.forTenant`). */
   tenants: Set<string>;
   least: RateState | null;
 }
 const chargedOf = new WeakMap<Request, Charged>();
+
+function chargedFor(request: Request): Charged {
+  let charged = chargedOf.get(request);
+  if (!charged) {
+    charged = { tenants: new Set(), least: null };
+    chargedOf.set(request, charged);
+  }
+  return charged;
+}
 
 function keep(charged: Charged, state: RateState): void {
   const least = charged.least;
@@ -258,11 +271,7 @@ export async function chargeRate(
   const store = input.store ?? rateStoreOf(request);
   const fair = fairUseOf(input.limits);
   const mode = limitsMode(input.limits, input.env);
-  let charged = chargedOf.get(request);
-  if (!charged) {
-    charged = { tenants: new Set(), least: null };
-    chargedOf.set(request, charged);
-  }
+  const charged = chargedFor(request);
   const steps: { scope: RateScope; key: string }[] = [];
   if (!charged.tenants.has(input.tenantId))
     steps.push({ scope: 'tenant', key: rateKey(input.tenantId) });
@@ -280,6 +289,63 @@ export async function chargeRate(
     const usage = usageOf(request);
     if (usage) void over({ usage, tenantId: input.tenantId }, limit.key);
     else void over({ tenantId: input.tenantId }, limit.key);
+  }
+  return null;
+}
+
+/** A bucket of `chargeAlways`: its whole key (the tenant's id in it) and its limit. */
+export interface AlwaysBucket {
+  key: string;
+  perMinute: number;
+  /** `peek` refuses when the bucket is empty and draws nothing from it; default `hit`. */
+  how?: 'hit' | 'peek';
+  /** `refusal`: the bucket is in the `RateLimit-*` headers only when it refuses. */
+  headers?: 'refusal';
+}
+
+export interface ChargeAlwaysInput {
+  /** The scope a refusal names. */
+  scope: RateScope;
+  /** Asked in this order; the first empty one refuses, and the later ones are not touched. */
+  buckets: readonly AlwaysBucket[];
+  /**
+   * The tenant whose own bucket these replace for this request: `chargeRate` does not charge it
+   * any more, and a request this tenant was charged for already is not charged again.
+   */
+  forTenant?: string;
+}
+
+/**
+ * Charges buckets that act in every mode: `limits.enforce` and `LIMITS_ENFORCE` are not read, and
+ * nothing is counted as `over`. The headers of a refusal are those of the bucket that refused.
+ */
+export async function chargeAlways(
+  c: RateRequest,
+  input: ChargeAlwaysInput,
+): Promise<RateRefusal | null> {
+  const store = rateStoreOf(c.req.raw);
+  const charged = chargedFor(c.req.raw);
+  if (input.forTenant !== undefined) {
+    if (charged.tenants.has(input.forTenant)) return null;
+    charged.tenants.add(input.forTenant);
+  }
+  for (const { key, perMinute, how, headers } of input.buckets) {
+    let ok: boolean;
+    let state: RateState;
+    if (how === 'peek') {
+      state = await store.peek(key, perMinute);
+      ok = state.remaining >= 1;
+    } else {
+      const hit = await store.hit(key, perMinute, 1);
+      state = hit;
+      ok = hit.ok;
+    }
+    if (!ok) {
+      charged.least = null;
+      keep(charged, state);
+      return { scope: input.scope, retryAfterSeconds: Math.max(1, state.resetSeconds) };
+    }
+    if (how !== 'peek' && headers !== 'refusal') keep(charged, state);
   }
   return null;
 }

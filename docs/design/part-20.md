@@ -262,6 +262,26 @@ tenant, default 1,000, checked by `portalUsers.invite`) and `portal.links` (unex
 links, default 1,000, checked by `portalLinks.create`), both through T06C's `over` in `observe`
 mode and refused with `QUOTA_EXCEEDED` in `enforce` mode.
 
+A *link request* (a path under `/api/rpc/` with the header `x-portal-link`, whatever its value) can
+be sent by anyone, so it is charged to buckets of its own **in place of** `rate.tenant` and never
+uses up that of members and portal users. The three act in every mode, whatever `limits.enforce` and
+`LIMITS_ENFORCE` say (`chargeAlways`); an empty one is `429 RATE_LIMITED`, scope `portal`:
+
+| Key | Default a minute | Bucket |
+| --- | ---: | --- |
+| `rate.links` | 600 | the tenant and the client address (an IPv6 address by its /64); requests without an address share one |
+| `rate.linksTenant` | 6,000 | all link requests of the tenant, the ceiling behind the first |
+| `rate.perLink` | 120 | one link (`l:<link id>`), charged once its row is read; in the `RateLimit-*` headers of its own refusal only |
+
+Before anything is read about the link, the ceiling is looked at, then the address's bucket is
+charged, then the ceiling: a refused address does not use up the ceiling, and an empty ceiling lets
+no new address into the store. What a flood can still do: from ten addresses or more it empties the
+ceiling, and then no link of that tenant opens for up to a minute, while its members, its portal
+users and other tenants are served; people behind one address share its 600; the buckets are per
+process, so each process admits as much again; and a flood of 17 tenants or more at once can fill the
+store of 100,000 buckets, which then forgets the least recently used ones. The address is a key in
+memory only.
+
 ### Public links (T20D)
 
 **2.19 A link shows one record through one portal role, read-only.** Decision 014: "signed,
@@ -1022,6 +1042,10 @@ check (part 4, part 12), `packages/blocks/src/contract.ts` (one optional member)
   feature off or in a read-only workspace, whose portal still answers reads, a leaked address could
   not have been closed. It is `core` and `lockExempt`. A link ends with its creator's membership, and
   the portal switched off only suspends; neither was said.
+- **2.18 (T20DS04a):** a link request was to be charged to `rate.tenant` and then to `rate.portal` of
+  its link. An unknown token has no link, so a stranger could have used up the bucket of the members,
+  and in `observe` nothing would have held them off: link requests have three buckets of their own
+  that always act.
 - **Later, in no track:** passkeys for portal users; uploads and public forms in the portal; a
   record's PDF through a link; a portal user's own language; portal content in the CRM template.
 

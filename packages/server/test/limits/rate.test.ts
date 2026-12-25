@@ -2,6 +2,8 @@
 // clock, and `chargeRate` on bare requests. No database, no real waiting.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  bindRateStore,
+  chargeAlways,
   chargeRate,
   memoryRateStore,
   RATE_WINDOW_MS,
@@ -282,5 +284,73 @@ describe('chargeRate', () => {
     expect(rateStoreOf(request().req.raw)).toBe(mine);
     setRateStore(null);
     expect(rateStore()).not.toBe(mine);
+  });
+});
+
+describe('chargeAlways', () => {
+  /** A request bound to this store, and the headers it would answer. */
+  const bound = (store: ReturnType<typeof memoryRateStore>) => {
+    const r = request();
+    bindRateStore(r.req.raw, store);
+    const headers = () => {
+      const h = new Headers();
+      setRateHeaders(r.req.raw, h);
+      return ['Limit', 'Remaining', 'Reset'].map((name) => h.get(`RateLimit-${name}`));
+    };
+    return { r, headers };
+  };
+
+  it('a refusal carries the headers of the bucket that refused, not of one with a longer wait', async () => {
+    const time = clock(0);
+    const store = memoryRateStore({ now: time.now });
+    store.hit('second', 1);
+    time.set(30_000);
+    const { r, headers } = bound(store);
+    // The first bucket gives its last place, so it waits 60 s; the second is empty for 30 s more.
+    const buckets = [
+      { key: 'first', perMinute: 1 },
+      { key: 'second', perMinute: 1 },
+    ];
+    expect(await chargeAlways(r, { scope: 'portal', buckets })).toEqual({
+      scope: 'portal',
+      retryAfterSeconds: 30,
+    });
+    expect(headers()).toEqual(['1', '0', '30']);
+  });
+
+  it('peek refuses on an empty bucket and draws nothing; a later bucket is not touched', async () => {
+    const store = memoryRateStore({ now: clock(0).now });
+    const buckets = [
+      { key: 'top', perMinute: 1, how: 'peek' as const },
+      { key: 'own', perMinute: 5 },
+    ];
+    const one = bound(store);
+    expect(await chargeAlways(one.r, { scope: 'portal', buckets })).toBeNull();
+    // Only looked at, the first bucket is not among those the request was charged to.
+    expect(one.headers()).toEqual(['5', '4', '0']);
+    expect(store.size()).toBe(1);
+    store.hit('top', 1);
+    const two = bound(store);
+    expect(await chargeAlways(two.r, { scope: 'portal', buckets })).toEqual({
+      scope: 'portal',
+      retryAfterSeconds: 60,
+    });
+    expect(two.headers()).toEqual(['1', '0', '60']);
+    expect(store.peek('own', 5).remaining).toBe(4);
+  });
+
+  it("stands in place of the tenant's bucket once per request, for that tenant only", async () => {
+    const store = memoryRateStore({ now: clock(0).now });
+    const { r } = bound(store);
+    const input = { scope: 'portal', buckets: [{ key: 'x', perMinute: 9 }], forTenant: A } as const;
+    await chargeAlways(r, input);
+    await chargeAlways(r, input);
+    expect(store.peek('x', 9).remaining).toBe(8);
+    const subject = { kind: 'portal', id: 'p' } as const;
+    await chargeRate(r, { tenantId: A, limits: {}, subject });
+    expect(store.peek(rateKey(A), 6000).remaining).toBe(6000);
+    expect(store.peek(rateKey(A, subject), 120).remaining).toBe(119);
+    await chargeRate(r, { tenantId: B, limits: {} });
+    expect(store.peek(rateKey(B), 6000).remaining).toBe(5999);
   });
 });

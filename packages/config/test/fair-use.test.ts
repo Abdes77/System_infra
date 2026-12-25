@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the eighteen keys of the design with their defaults', () => {
+  it('names the twenty-one keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
       ['rate.key', 300],
       ['rate.portal', 120],
+      ['rate.links', 600],
+      ['rate.linksTenant', 6000],
+      ['rate.perLink', 120],
       ['db.concurrent', 4],
       ['records.count', null],
       ['storage.bytes', null],
@@ -31,6 +34,9 @@ describe('fairUseOf', () => {
       rateUser: 600,
       rateKey: 300,
       ratePortal: 120,
+      rateLinks: 600,
+      rateLinksTenant: 6000,
+      ratePerLink: 120,
       dbConcurrent: 4,
       recordsCount: null,
       storageBytes: null,
@@ -52,6 +58,9 @@ describe('fairUseOf', () => {
     const f = fairUseOf({
       'rate.tenant': 12000,
       'rate.user': 5,
+      'rate.links': 50,
+      'rate.linksTenant': 900,
+      'rate.perLink': 12,
       'db.concurrent': 8,
       'records.count': 100000,
       'storage.bytes': 1_000_000_000,
@@ -70,6 +79,9 @@ describe('fairUseOf', () => {
       rateTenant: 12000,
       rateUser: 5,
       rateKey: 300,
+      rateLinks: 50,
+      rateLinksTenant: 900,
+      ratePerLink: 12,
       dbConcurrent: 8,
       recordsCount: 100000,
       storageBytes: 1_000_000_000,
@@ -94,6 +106,9 @@ describe('fairUseOf', () => {
         'rate.user': bad,
         'rate.key': bad,
         'rate.portal': bad,
+        'rate.links': bad,
+        'rate.linksTenant': bad,
+        'rate.perLink': bad,
         'db.concurrent': bad,
         'import.rows': bad,
         'ai.conversationDays': bad,
