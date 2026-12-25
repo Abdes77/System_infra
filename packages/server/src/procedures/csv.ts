@@ -38,6 +38,7 @@
 // (its type, a column or the right is gone), the rows written stay, no further row is written, and
 // the report names the first row that was left out with `schema_changed`; the rows left out count
 // as failed.
+import { holdPublishedVersion } from '@erp/config/server';
 import {
   commitChange,
   ForbiddenError,
@@ -612,18 +613,12 @@ class ConfigMoved extends Error {
 
 /**
  * The first statement of each write of `importCsv`: `version` is still the published one, else
- * `ConfigMoved`. `for key share`: a publish locks this row first (`for update`), so one that comes
- * now waits until the write has committed and its jobs then find the record; one under way is
- * waited for, and the version read is the one it leaves.
+ * `ConfigMoved`. A publish that comes now waits until the write has committed, so its jobs find the
+ * record; it gets its turn before the next row, however many imports run (`holdPublishedVersion`).
  */
 function onVersion(version: number): (tx: TenantWriteTx) => Promise<void> {
   return async (tx) => {
-    const [state] = await tx.query<{ published_version: number }>(
-      `select published_version from tenant.config_state
-        where tenant_id = $1::uuid for key share`,
-      [tx.tenantId],
-    );
-    if (Number(state?.published_version ?? 0) !== version) throw new ConfigMoved();
+    if (((await holdPublishedVersion(tx)) ?? 0) !== version) throw new ConfigMoved();
   };
 }
 

@@ -43,6 +43,7 @@ import type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
+import { takeConfigTurn } from './turn.ts';
 import { ConfigStorageMoved, readVersionDoc, type TenantTx } from './version-doc.ts';
 
 // ---------- rows ----------
@@ -385,6 +386,7 @@ interface Locked {
  * calls the other store).
  */
 async function lock(tx: TenantTx): Promise<Locked | null> {
+  await takeConfigTurn(tx);
   const state = await loadState(tx, true);
   if (!state) return null;
   if (state.storage !== 1) throw new ConfigStorageMoved(state.storage);

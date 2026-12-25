@@ -59,3 +59,4 @@ export {
   rollback,
 } from './store.ts';
 export { lastFieldTypesIn, layersOf, roleIdsIn } from './tenant-store.ts';
+export { holdPublishedVersion } from './turn.ts';

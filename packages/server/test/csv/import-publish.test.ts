@@ -9,6 +9,7 @@ import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
+import { IMPORT_MAX_ERRORS } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, DEAL, NAME, type Workspace } from '../procedures/support.ts';
 
@@ -177,4 +178,41 @@ it('a publish between the last look at the configuration and the write rolls tha
   const rows = await rowsNamed('Between');
   expect(rows.map((v) => v[code]).sort()).toEqual(['A', 'B', 'C', 'D']);
   expect(rows.map((v) => v[twice]).sort()).toEqual([10, 2, 4, 6]);
+}, 120_000);
+
+it('a row whose configuration moves again while it is written again is still written once', async () => {
+  let publishes = 0;
+  hooks.beforeWrite = async (n) => {
+    if (n !== 2 || publishes === 2) return;
+    publishes += 1;
+    await change(ws.db, [add(newId(), `x_twice_moved${publishes}`, { type: 'text' })]);
+  };
+  const res = await importOf(
+    'name,stage',
+    Array.from({ length: 3 }, (_, i) => `Moved ${i},lead`),
+  );
+  expect(res.data).toMatchObject({ created: 3, failed: 0, errors: [] });
+  expect(publishes).toBe(2);
+  expect(await rowsNamed('Moved')).toHaveLength(3);
+}, 120_000);
+
+it('the reason an import stopped is in the report also when its list of errors is full', async () => {
+  const gone = newId();
+  await change(ws.db, [add(gone, 'x_gone2', { type: 'text' })]);
+  let tried = 0;
+  hooks.beforeWrite = async () => {
+    tried += 1;
+    if (tried !== IMPORT_MAX_ERRORS + 1) return;
+    await change(ws.db, [{ op: 'remove', id: gone }]);
+  };
+  const bad = Array.from({ length: IMPORT_MAX_ERRORS }, (_, i) => `Full ${i},no_such_stage,g`);
+  const res = await importOf('name,stage,x_gone2', [...bad, 'Full last,lead,g']);
+  expect(res.data).toMatchObject({ created: 0, failed: IMPORT_MAX_ERRORS + 1 });
+  const { errors } = res.data as { errors: unknown[] };
+  expect(errors).toHaveLength(IMPORT_MAX_ERRORS);
+  expect(errors.at(-1)).toEqual({
+    row: IMPORT_MAX_ERRORS + 2,
+    field: 'x_gone2',
+    message: 'schema_changed',
+  });
 }, 120_000);

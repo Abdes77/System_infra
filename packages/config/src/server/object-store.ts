@@ -81,6 +81,7 @@ import {
   versionsOf,
   viewOf,
 } from './tenant-store.ts';
+import { takeConfigTurn } from './turn.ts';
 import {
   ConfigStorageMoved,
   entriesOf,
@@ -268,6 +269,7 @@ export async function getDraft(db: TenantDb): Promise<DraftView | null> {
 
 /** Locks the state row (storage 2 only) and reads the published version and the draft. */
 async function lock(tx: TenantWriteTx): Promise<RowsLocked | null> {
+  await takeConfigTurn(tx);
   const rows = await tx.query(
     `select ${STATE_COLUMNS} from tenant.config_state where tenant_id = $1::uuid for update`,
     [tx.tenantId],
