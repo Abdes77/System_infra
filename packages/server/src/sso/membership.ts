@@ -17,6 +17,7 @@ import {
   countSeats,
   invitedHere,
   isMember,
+  type SeatsAsked,
 } from '../auth/index.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
@@ -74,37 +75,27 @@ async function defaultRoles(
 }
 
 /**
- * Whether the tenant has a seat for the person. `countSeats` counts the open invitations too: one for
- * the person themselves already holds the seat they take now, as when they accept it.
- */
-async function seatFree(
-  tenantId: string,
-  limit: number,
-  invited: () => Promise<boolean>,
-  auth: ClientAuth | undefined,
-): Promise<boolean> {
-  const used = await countSeats(tenantId, auth);
-  if (used < limit) return true;
-  return used === limit && (await invited());
-}
-
-/**
  * Throws `SsoRefused` (`seat_limit`) when the tenant takes no new member: no free seat, or a payment
- * stage that takes none. `invited` says whether the person holds an open invitation.
+ * stage that takes none. `invited` says whether the person holds an open invitation: `countSeats`
+ * counts the open invitations too, and one for the person themselves already holds the seat they take
+ * now, as when they accept it. Answers what `addMembership` asks again where the membership is
+ * written, for others may take the seat in between; undefined without a limit.
  */
 export async function requireSeat(
   tenantId: string,
   state: Pick<TenantState, 'billing' | 'limits'>,
   invited: () => Promise<boolean>,
   auth?: ClientAuth,
-): Promise<void> {
+): Promise<SeatsAsked | undefined> {
   // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
   const limit = state.limits.seats;
-  if (limit !== undefined && !(await seatFree(tenantId, limit, invited, auth))) {
-    throw new SsoRefused('seat_limit');
-  }
+  if (limit === undefined) return undefined;
+  const asked = { limit, invited: await invited() };
+  const used = await countSeats(tenantId, auth);
+  if (used > limit || (used === limit && !asked.invited)) throw new SsoRefused('seat_limit');
+  return asked;
 }
 
 /** The code of the library's refusal, or of the database's (`23505`, a row that exists). */
@@ -144,16 +135,18 @@ async function giveRoles(
 
 /**
  * Adds the membership; false when a request beside this one did. Throws `SsoRefused` (`seat_limit`)
- * when the last seat is gone by now.
+ * when the last seat is gone by now: over the member limit, or as `seats` (the answer of
+ * `requireSeat`) counts them.
  */
 export async function addMembership(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
   actor?: RequestActor,
+  seats?: SeatsAsked,
 ): Promise<boolean> {
   try {
-    await addOrganizationMember(tenantId, userId, auth, actor);
+    await addOrganizationMember(tenantId, userId, auth, actor, seats);
   } catch (error) {
     const code = codeOf(error);
     if (code === 'ORGANIZATION_MEMBERSHIP_LIMIT_REACHED') throw new SsoRefused('seat_limit');
@@ -192,7 +185,7 @@ export async function ensureMembership(
   if (!(await db.read((tx) => openConnection(tx, connection)))) {
     throw new SsoRefused('sso_connection_changed');
   }
-  await requireSeat(tenantId, state, invited, auth);
+  const seats = await requireSeat(tenantId, state, invited, auth);
   const roleIds = await defaultRoles(
     tenantId,
     connection.defaultRoleIds,
@@ -208,5 +201,5 @@ export async function ensureMembership(
   const actor: Actor = { userId, staffId: null, requestId: newId() };
   await recomputeMembers(db, actor, { by: 'user_id', ids: [userId] }, { auth, joining: true });
   // False: a sign-on beside this one added them, and gave the roles too.
-  return { added: await addMembership(tenantId, userId, auth) };
+  return { added: await addMembership(tenantId, userId, auth, undefined, seats) };
 }

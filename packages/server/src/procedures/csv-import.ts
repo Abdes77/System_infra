@@ -59,18 +59,27 @@ export type ImportMode = 'create' | 'upsert';
 
 // ---------- format ----------
 
-/** A cell that a spreadsheet would run as a formula starts with one of these. */
-const FORMULA_START = /^[=+\-@\t\r]/;
-/** What the export puts in front of such a cell, and what the import takes away again. */
-const NEUTRALISED = /^'[=+\-@\t\r]/;
+// A cell that a spreadsheet would run as a formula starts with `=`, `+`, `-` or `@` (or with a tab or
+// a carriage return in front of one). The cell is the spreadsheet's, not ours: one that splits a line
+// at `;` (its default in most of Europe) or at a tab finds our cell in the middle of a line, where the
+// quotes around it are ordinary characters. A `;`, a tab or a line break inside our text then begins
+// a cell of its own, whose opening quotes it takes off. So a formula sign counts at the start of the
+// text and after each of these.
+//
+// The export puts a `'` in front of such a sign and the import takes it away again. A sign that has
+// apostrophes in front of it already gets one more, so nothing a person wrote is lost: `restore`
+// undoes `neutralise` for every text. `(?<!')` and the order of the tests keep both linear.
+const FORMULA_START = /(?<!')(?='*[=+\-@])(?<=^|[;\t\r\n]"*)|^(?='*[\t\r])/g;
+/** The apostrophe `neutralise` put in front of a formula sign. */
+const NEUTRALISED = /(?<!')'(?='*[=+\-@])(?<=(?:^|[;\t\r\n]"*)')|^'(?='*[\t\r])/g;
 
-/** Text for a cell: a value that starts like a formula gets a quote in front (CSV injection). */
+/** Text for a cell in which no spreadsheet finds a formula (CSV injection). */
 export function neutralise(text: string): string {
-  return FORMULA_START.test(text) ? `'${text}` : text;
+  return text.replace(FORMULA_START, "'");
 }
 /** The reverse of `neutralise`, for a file the export wrote. */
 export function restore(text: string): string {
-  return NEUTRALISED.test(text) ? text.slice(1) : text;
+  return text.replace(NEUTRALISED, '');
 }
 
 /**

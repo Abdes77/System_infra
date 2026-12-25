@@ -13,6 +13,7 @@ import {
   workspaceOf,
 } from './instance.ts';
 import { type BeforeLibrary, routerOver } from './router.ts';
+import { type SeatsAsked, withSeats } from './seats.ts';
 import { deployedMethods } from './signin-methods.ts';
 import { survivesMethodCut } from './signin-policy.ts';
 import {
@@ -86,6 +87,7 @@ export {
   type MemberRefusal,
   type MemberRow,
   moveInvitation,
+  NoInvitationRoom,
   openInvitationsBy,
   removeMember,
   removeOrganizationMember,
@@ -95,6 +97,7 @@ export {
   userNames,
   userTenants,
 } from './members.ts';
+export type { SeatsAsked } from './seats.ts';
 export {
   applyEffective,
   applyInput,
@@ -304,16 +307,19 @@ export async function findOrCreateUser(email: string, auth?: ClientAuth): Promis
 
 /**
  * Adds a user to a tenant's organization as a member (audited as `member.add`): by `actor` when it
- * is given, else by the person themselves.
+ * is given, else by the person themselves. Refused by the library's error
+ * `ORGANIZATION_MEMBERSHIP_LIMIT_REACHED` over the member limit, and without a free seat when
+ * `seats` asks for one.
  */
 export async function addOrganizationMember(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
   actor?: RequestActor,
+  seats?: SeatsAsked,
 ): Promise<void> {
   const instance = instanceOf(auth ?? sharedAuth());
   const add = () =>
     instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
-  await (actor ? changeActor.run(actor, add) : add());
+  await withSeats(seats, () => (actor ? changeActor.run(actor, add) : add()));
 }

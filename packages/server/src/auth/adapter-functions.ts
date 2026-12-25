@@ -28,6 +28,7 @@ import {
 } from 'better-auth/adapters';
 import { FIELD_COLUMNS, keyUuid, snakeCase, UUID_COLUMNS } from './adapter.ts';
 import { type AuthKey, type AuthModelKeys, authModel, recordAuthCall } from './keys.ts';
+import { holdSeats, seatRuleOf } from './seats.ts';
 
 type Clause = {
   field: string;
@@ -620,7 +621,16 @@ export function functionAdapter(db: AuthDb = authDb(), opts: FunctionAdapterOpti
               model === 'verification' && (data as Data).id !== undefined
                 ? { ...(data as Data), id: verificationId((data as Data).id) }
                 : (data as Data);
-            const [made] = await callRows(sql, writes.insert, ['jsonb'], [jsonOf(row)]);
+            const insert = (on: SqlRunner) =>
+              callRows(on, writes.insert as string, ['jsonb'], [jsonOf(row)]);
+            // A row that takes a seat: counted and written in one step (./seats.ts), in the
+            // library's own transaction when it opened one.
+            const rule = seatRuleOf(model, (data as Data).organizationId);
+            const held = async (tx: SqlRunner) => {
+              if (rule) await holdSeats(tx, rule);
+              return insert(tx);
+            };
+            const [made] = await (rule && !inTransaction ? db.transaction(held) : held(sql));
             return (made ? rowOut(typed(model, [made])[0] as Row) : null) as typeof data;
           },
           async findOne({ model, where, select }) {

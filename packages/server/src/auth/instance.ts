@@ -55,6 +55,7 @@ import {
   rateLimitStorage,
   SEND_CODE_PATH,
 } from './rate-limit.ts';
+import { inSeatScope, limitMembers } from './seats.ts';
 import {
   gateSession,
   guardBodies,
@@ -768,7 +769,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
+        // The library only compares a count with it; the row is written under the same limit
+        // (./seats.ts), so members who join at one moment do not pass it.
+        membershipLimit: async (_user, org) => {
+          const limit = await noting(() => seatLimit(org.id));
+          limitMembers(org.id, limit);
+          return limit;
+        },
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
@@ -991,7 +998,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = surfacingUnavailable(build(deps, alias));
+  const instance = inSeatScope(surfacingUnavailable(build(deps, alias)));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

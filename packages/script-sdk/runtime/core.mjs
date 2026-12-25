@@ -7,6 +7,13 @@
 // call is counted, builds `ctx` (the SDK of `@erp/script-sdk`), captures the console, loads the
 // script, calls its default export and checks the output. `opts.load` replaces the literal
 // import of the script in tests only; the entries never pass it.
+//
+// `runText(request, deliver)` is what the entries use: it hands over the answer as finished JSON
+// text. A script may replace any built-in, so the way from its end to that text asks none of them:
+// the text is put together from primitive strings and numbers (`JSON.stringify` of a string looks up
+// no `toJSON`), on objects without a prototype, and is handed over by a call and not by a promise,
+// which would look for a `then` on whatever it is given. What the text says of a run is still the
+// word of the script's process: `@erp/script-sandbox` and the dispatch Worker hold it to the limits.
 
 // ---------- native pieces, taken before any script code runs ----------
 // A script runs in the same global scope and could patch `URL`, `Request` or their getters to
@@ -33,6 +40,8 @@ const sliceText = String.prototype.slice;
 const NativeString = String;
 const stringify = JSON.stringify;
 const parse = JSON.parse;
+const isArray = Array.isArray;
+const isInteger = Number.isInteger;
 
 // ---------- limits that every version has (design 2.9) ----------
 
@@ -125,7 +134,7 @@ function cutChars(value, max) {
   return text;
 }
 
-const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isPlainObject = (v) => typeof v === 'object' && v !== null && !isArray(v);
 
 function messageOf(err) {
   try {
@@ -216,12 +225,18 @@ function formatValue(value) {
   }
 }
 
+/** The lines are kept as JSON text: an array could be filled through a setter of the script's. */
 function createLog() {
-  const lines = [];
+  let json = '';
+  let count = 0;
   let bytes = 0;
   let truncated = false;
+  const add = (line) => {
+    json += `${count === 0 ? '' : ','}${stringify(line)}`;
+    count += 1;
+  };
   return {
-    lines,
+    text: () => `[${json}]`,
     write(values) {
       if (truncated) return;
       let cut;
@@ -232,12 +247,12 @@ function createLog() {
       }
       const line = cut.text;
       const size = cut.bytes;
-      if (lines.length >= LOG_LINES || bytes + size > LOG_BYTES) {
+      if (count >= LOG_LINES || bytes + size > LOG_BYTES) {
         truncated = true;
-        lines[lines.length] = LOG_TRUNCATED;
+        add(LOG_TRUNCATED);
         return;
       }
-      lines[lines.length] = line;
+      add(line);
       bytes += size;
     },
   };
@@ -418,8 +433,33 @@ function createCtx(request, guard, log) {
 
 // ---------- the output ----------
 
+/** How a run ended; `outputText` is JSON. No prototype: a missing part is never the script's. */
+const failure = (status, errorCode, errorMessage) => ({
+  __proto__: null,
+  status,
+  errorCode,
+  errorMessage,
+});
+const success = (outputText) => ({ __proto__: null, status: 'ok', outputText });
+
+/** The answer as JSON text, of primitives only. */
+function answerText(end, logsText, calls) {
+  let text = `{"status":${stringify(end.status)}`;
+  if (end.outputText !== undefined) text += `,"output":${end.outputText}`;
+  text += `,"logs":${logsText},"calls":${calls},"hosts":[]`;
+  if (end.errorCode !== undefined) text += `,"errorCode":${stringify(end.errorCode)}`;
+  if (end.errorMessage !== undefined) text += `,"errorMessage":${stringify(end.errorMessage)}`;
+  return `${text}}`;
+}
+
+/** The answer of a run that has none of its own (the entries' failures). */
+export function failureText(errorCode, errorMessage) {
+  const message = errorMessage === undefined ? undefined : cutChars(errorMessage, MESSAGE_CHARS);
+  return answerText(failure('error', errorCode, message), '[]', 0);
+}
+
 function outputAnswer(result) {
-  if (result === undefined) return { status: 'ok', output: null };
+  if (result === undefined) return success('null');
   let text;
   try {
     text = stringify(result, (_key, v) => {
@@ -430,55 +470,56 @@ function outputAnswer(result) {
       return v;
     });
   } catch (err) {
-    return {
-      status: 'error',
-      errorCode: 'output_invalid',
-      errorMessage: cutChars(`the output is not JSON: ${messageOf(err)}`, MESSAGE_CHARS),
-    };
+    const message = cutChars(`the output is not JSON: ${messageOf(err)}`, MESSAGE_CHARS);
+    return failure('error', 'output_invalid', message);
   }
-  if (text === undefined) {
-    return { status: 'error', errorCode: 'output_invalid', errorMessage: 'the output is not JSON' };
-  }
+  if (text === undefined) return failure('error', 'output_invalid', 'the output is not JSON');
   if (cutBytes(text, OUTPUT_BYTES).text.length < text.length) {
-    return {
-      status: 'limit',
-      errorCode: 'output_too_large',
-      errorMessage: `the output is over ${OUTPUT_BYTES} bytes`,
-    };
+    return failure('limit', 'output_too_large', `the output is over ${OUTPUT_BYTES} bytes`);
   }
-  return { status: 'ok', output: parse(text) };
+  return success(text);
 }
 
-function scriptError(message) {
-  return {
-    status: 'error',
-    errorCode: 'script_error',
-    errorMessage: cutChars(message, MESSAGE_CHARS),
-  };
-}
+const scriptError = (message) => failure('error', 'script_error', cutChars(message, MESSAGE_CHARS));
 
 // ---------- the run ----------
 
 /**
  * Runs the script once. `request = { input, token, apiBase, limits, run }` (design 4.1).
  * Answers `{ status, output?, logs, calls, hosts, errorCode?, errorMessage? }`; never throws for
- * anything the script does.
+ * anything the script does. The object itself is for a caller that trusts the script (the tests);
+ * an entry sends the text of `runText`.
  */
 export async function runOnce(request, opts) {
+  let text;
+  await runText(
+    request,
+    (answer) => {
+      text = answer;
+    },
+    opts,
+  );
+  return parse(text);
+}
+
+/** Runs the script once and calls `deliver(text)` with the answer of `runOnce` as JSON text. */
+export async function runText(request, deliver, opts) {
   const req = isPlainObject(request) ? request : {};
   const limits = isPlainObject(req.limits) ? req.limits : {};
-  const maxCalls =
-    Number.isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
+  const maxCalls = isInteger(limits.calls) && limits.calls >= 0 ? limits.calls : DEFAULT_CALLS;
   const state = { closed: false, calls: 0, limitHit: false };
   const log = createLog();
   const previousFetch = globalThis.fetch;
-  const realConsole = CONSOLE_METHODS.map((name) => console[name]);
+  const realConsole = { __proto__: null };
+  for (let i = 0; i < CONSOLE_METHODS.length; i++) {
+    realConsole[CONSOLE_METHODS[i]] = console[CONSOLE_METHODS[i]];
+  }
   const guard = createGuard(nativeFetch, originOf(req.apiBase), maxCalls, state);
   const capture = (...values) => log.write(values);
   let answer;
   try {
     globalThis.fetch = guard;
-    for (const name of CONSOLE_METHODS) console[name] = capture;
+    for (let i = 0; i < CONSOLE_METHODS.length; i++) console[CONSOLE_METHODS[i]] = capture;
     const ctx = createCtx(req, guard, log);
     try {
       const mod = opts?.load ? await opts.load() : await import('./script.mjs');
@@ -492,11 +533,7 @@ export async function runOnce(request, opts) {
       answer = scriptError(messageOf(err));
     }
     if (state.limitHit) {
-      answer = {
-        status: 'limit',
-        errorCode: 'limit_calls',
-        errorMessage: `more than ${maxCalls} calls`,
-      };
+      answer = failure('limit', 'limit_calls', `more than ${maxCalls} calls`);
     }
   } finally {
     state.closed = true;
@@ -504,12 +541,15 @@ export async function runOnce(request, opts) {
     // live (worker.mjs lets one start once this run is past its wall clock), the globals hold that
     // run's guard and capture, and handing its script the unguarded fetch or the real console
     // here would undo its fetch guard and its log capture.
-    if (globalThis.fetch === guard) globalThis.fetch = previousFetch;
-    CONSOLE_METHODS.forEach((name, i) => {
-      if (console[name] === capture) console[name] = realConsole[i];
-    });
+    try {
+      if (globalThis.fetch === guard) globalThis.fetch = previousFetch;
+      for (let i = 0; i < CONSOLE_METHODS.length; i++) {
+        const name = CONSOLE_METHODS[i];
+        if (console[name] === capture) console[name] = realConsole[name];
+      }
+    } catch {
+      // The script made them its own (a setter, a frozen object): that takes no answer away.
+    }
   }
-  const logs = [];
-  for (let i = 0; i < log.lines.length; i++) logs[i] = log.lines[i];
-  return { ...answer, logs, calls: state.calls, hosts: [] };
+  deliver(answerText(answer, log.text(), state.calls));
 }
