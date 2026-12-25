@@ -1,33 +1,27 @@
-# TAB3: hand-over at the park of 25 December 2026
+# TAB3: hand-over at the weekly limit of 25 December 2026, about 21:00 UTC
 
-**Taken over by chain F on 25 December, 18:04 UTC, on the copy `claude/final-build-tab3-e-f`.** Check-in trig_01Lu8qZNnid1SddqDMDCKQqW; reports go to session_016RdqYhGuzd8qWTWriut11c. What chain F does differently is at the end of `autobuild/steps/TAB3-notes.md` and wins over the lines below.
+Chain F has the track on the copy `claude/final-build-tab3-e-f` (never push to `claude/final-build-tab3-e`). The account starts again on Thursday 31 December, 13:00 UTC; check-in trig_01Lu8qZNnid1SddqDMDCKQqW (minute 41) goes on from here. Reports go only to session_016RdqYhGuzd8qWTWriut11c. Read this file, `autobuild/steps/TAB3-session.md`, and the last part of `autobuild/steps/TAB3-notes.md` (chain F's rules, they win).
 
-Branch `claude/final-build-tab3-e`, chain E. Written by the track session session_01LiNewyYEAuadggz98x8ksH for itself or for a stranger. The account is parked until the chain session writes after the weekly reset, Thursday 31 December, 21:10 UTC. If the board gives the track to another chain before that, this branch is not pushed any more: continue on a copy (COORDINATION.md section 2).
+**20 of 26 steps done. TAB3S12 is built, not reviewed.**
 
-**20 of 26 steps done. Next: TAB3S12.** Nothing is unfinished, no patch is waiting.
+## State of TAB3S12
 
-## To go on
+Its build passed the gate (f737c4a8e, 22:10 UTC; full verify exit 0 in 3,099 s, 99,464 tests). KTB8 0.9727 of its targets, KTB9 0 too late, both faults found. The run is paused before its review: `node autobuild/ab.mjs resume`, `next` prints the review; its range must begin at d2bb5ff90 and end at f737c4a8e. In the merge commit after it lie only this file and merge-plan.md.
 
-1. Read this file, `autobuild/steps/TAB3-session.md`, and in `autobuild/steps/TAB3-notes.md` the part "Notes of the track session in chain E".
-2. New machine: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then with `--target test` and `--target split`.
-3. The same session: check-in trig_01UhDjh9gxTABYf1LNH7fato on again (update_trigger, enabled true). Another session: `node autobuild/ab.mjs takeover`, a check-in of its own, `ab watchdog <id>`.
-4. `node autobuild/ab.mjs resume`, then `start`. Reports go to the chain session of chain E, session_01LiNex3EWvEKm6pVDSwp3dq (board, order 888).
+**The reviewer looks at** (all in autobuild/reports/TAB3S12.md): the change of the KTB7 judge in tools/kpi/experiments/guard-judge.mjs (one broken history in 1,000, called the judge's mistake: is it?); the limit of the repair in the two watches (one silent test per kind and tick is passed by; more than about eight on the platform would exceed 5 minutes); 20 "measurement broke" rows in docs/KPI_LOG.md; the timer in packages/server/test/billing/revenue-webhook.test.ts (main 67c333883b repairs the same case: at the merge main's side).
 
-## What is done and proven
+## Next, in this order
 
-- Merged: `main` b069e2035 (autobuild/reports/TAB3-merge-main.md), TAB1 whole, TAB2 up to its S11b.
-- TAB3S09c: platform tick 1,783 and 1,836 ms (limit 2,000), a round of the watch 9 ticks (limit 10).
-- TAB3S09d: orders 530 and 610, point 3, reviewed on Fable.
-- TAB3S10b: seven alerts, reviewed. TAB3S10a: staff procedures, reviewed, K2 100 %.
-- TAB3S11: KTB 7, 0 broken in 1,000 histories, 12 of 12 planted faults found. It found and repaired one fault of the product: two ticks at once, the loser failed instead of changing nothing.
-- The last full `pnpm verify`: exit 0 in 3,475 s, on the code of TAB3S11. The limit of 1,000 s is missed; that is the keeper's work.
+1. TAB3S12 to its review (opus); while its reviewer works nothing is merged.
+2. TAB3S13 (attacks). While its reviewer works: `ab pause`, and the one merge that brings code: first TAB2's closing (origin/claude/final-build-tab2-e, e4b56738c), then `main` (67c333883b or later, bundle 2 is in it). The plan, tried in a worktree: `autobuild/handoff/TAB3/merge-plan.md` (28 and 24 conflicts; `git fetch --unshallow origin` first, without it 87 false ones). Two repairs with cases come with it: the hourly job's `watch` must not apply winners in an account that is not open (tenantPolicyNow), and the lines for `experiment_applies` and `experiments.return_wanted` in export-columns.ts. A stored limit of 0 means none.
+3. TAB3S14a, TAB3S14b (the required review; one on Fable under 70 % of the week, see the notes). **After S14b is reviewed: branch and full head to the chain session at once.**
+4. S15, S16, closing (CHAIN.md, step 6), draft pull request, "ready" with the `Deploy:` line.
 
-## What is left
+New machine: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then with `--target test` and `--target split`.
 
-S12 (KTB 8, KTB 9), S13 (attacks), then one pause with the merge of `main` and of TAB2's closing (`claude/final-build-tab2-e`, when it is there), S14a, S14b, S15, S16, closing (CHAIN.md step 6).
+## Goes into the message "ready"
 
-- **Reviews owed**: none until now. S14a and S14b are the required reviews of the guard: on Fable while the account's Fable usage of the week is under 70 %, else Opus with a line in FABLE_OWED.md (`tab3-checks.mjs fable on|skip|off`).
-- **After S14b is reviewed**, before S15: tell the chain session branch and head at once; chain F's TAB4 and TAB6 wait for it.
-- **In 'ready' also**: P7, P8, P9 of part 44, section 8.1, each with file and test (all given; the notes have the two remarks on P8); whether this track pages records by a time (none known).
-- **Open and safe**: a tenant's test that ends as `changed_since` tells no staff member, and one tenant's silent watch raises no alert (both in the brief of S14a). A disk stall of more than 0.2 s late in a platform tick can still miss the 2 seconds. `KTB4 --part ask` has not been measured since index 4329 (S15 does it).
-- **Red once by chance, not this track's, green on the second run**: packages/db/test/migrate/invalid-index.test.ts, "written with names in capitals" (5,286 ms of 5,000, in the gate of S11); packages/server/test/billing/revenue-webhook.test.ts, "Stripe that answers after 6 seconds, or slowly each time, holds an event for 5" (TAB2's, once in a full verify). Both go into the message "ready".
+- P7, P8, P9 of part 44, section 8.1, each with file and test (the notes have the two remarks on P8); whether this track pages records by a time (none known).
+- Open and safe: a tenant's test that ends as `changed_since` tells no staff member, one tenant's silent watch raises no alert (brief of S14a). A disk stall late in a platform tick can miss the 2 seconds. `KTB4 --part ask` not measured since index 4329 (S15 does it).
+- Red once by chance: packages/db/test/migrate/invalid-index.test.ts, "written with names in capitals"; packages/db/test/migrate/migrate.test.ts at 5 s (S12, cause not looked for). (The slow Stripe case of revenue-webhook.test.ts is repaired in main 67c333883b.)
+- The full `pnpm verify` takes about 3,500 s against 1,000; the keeper's work.
