@@ -1,0 +1,65 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Found in the first stage; the second still follows, because all objects with the marker are asked for.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00062"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH",
+          "status": "ENABLED"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "ENABLED"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroup.name,adGroup.status,campaign.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "222",
+          "parentId": "111~777~S",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "asset_group",
+          "token": "0"
+        }
+      }
+    }
+  }
+}

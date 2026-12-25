@@ -1,0 +1,21 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getgeolocationsfileurl?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page names the host of the address or the size of the file (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "headers": {},
+    "body": null,
+    "secrets": [],
+    "maxResponseBytes": 8388608
+  },
+  "account": null
+}

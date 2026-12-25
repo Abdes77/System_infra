@@ -1,0 +1,29 @@
+{
+  "operation": "setEndDay",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the body of an answer that never reached the service. The change may have been made all the same.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupIds": ["9000000401", "9000000402", "9000000403"],
+    "endDay": "2027-02-28"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "text": "<html><body>Service Unavailable</body></html>"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

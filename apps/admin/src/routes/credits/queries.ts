@@ -1,4 +1,5 @@
 // The queries and small helpers of the service credit screens (`credits.*` of the staff API).
+import { currencyDigits } from '@erp/money';
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query';
 import { api, errorCode, issuesOf } from '../../api';
 
@@ -54,16 +55,21 @@ export function issueKey(error: unknown): string {
 }
 
 /**
- * Money in minor units, written for its currency. The fraction digits come from the formatter
- * (two for EUR, none for JPY); a currency the formatter does not know shows the plain number.
+ * Money in minor units, written for its currency. The fraction digits are the platform's
+ * (`currencyDigits`: two for EUR, none for JPY, three for KWD), never the browser's own; a text
+ * that is no currency code shows the plain number.
  */
 export function formatMinor(minor: number, currency: string, lang: string): string {
   const code = currency.trim().toUpperCase();
   if (code === '') return String(minor);
   try {
-    const format = new Intl.NumberFormat(lang, { style: 'currency', currency: code });
-    const digits = format.resolvedOptions().maximumFractionDigits ?? 2;
-    return format.format(minor / 10 ** digits);
+    const digits = currencyDigits(code);
+    return new Intl.NumberFormat(lang, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(minor / 10 ** digits);
   } catch {
     return `${minor} ${code}`;
   }

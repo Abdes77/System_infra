@@ -511,6 +511,35 @@ describe('membership (design 2.19)', () => {
     }
   });
 
+  it('sign-ons at one moment take the one free seat once, open invitations counted', async () => {
+    const c = await connect(ws);
+    await sql(
+      `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+      [newId(), ws.tenantId, `${unique('inv')}@example.test`, ws.members.admin.userId],
+    );
+    const [used] = await sql(
+      `select (select count(*) from auth.member where organization_id = $1::uuid)::int
+            + (select count(*) from auth.invitation
+                where organization_id = $1::uuid and status = 'pending' and expires_at > now())::int as n`,
+      [ws.tenantId],
+    );
+    const people = await Promise.all(Array.from({ length: 4 }, () => person()));
+    try {
+      await override('limits', { seats: Number(used?.n) + 1 });
+      const answers = await Promise.allSettled(
+        people.map((userId) => ensureMembership(ws.tenantId, userId, c)),
+      );
+      const added = answers.filter((a) => a.status === 'fulfilled');
+      expect(added.map((a) => a.value)).toEqual([{ added: true }]);
+      for (const a of answers) {
+        if (a.status === 'rejected') expect(a.reason).toEqual(refused('seat_limit'));
+      }
+    } finally {
+      await override('limits', {});
+    }
+  });
+
   it('a workspace that is read-only or shut for an unpaid bill takes nobody', async () => {
     const c = await connect(ws);
     const userId = await person();

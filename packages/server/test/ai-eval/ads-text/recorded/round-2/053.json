@@ -1,0 +1,29 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Rooftop solar",
+        "Solar, no hype",
+        "Solar in Fort Collins",
+        "Home battery installation",
+        "Solar repair and service",
+        "No door-to-door sales",
+        "Is the solar system down?",
+        "Send us your electric bills"
+      ],
+      "longHeadlines": [
+        "We look at your bills and roof, then tell you plainly if solar makes sense.",
+        "We service systems installed by others, from panels to monitoring."
+      ],
+      "descriptions": [
+        "Our own electricians do the work.",
+        "Send your electric bills and a photo of the breaker panel. We draw it up.",
+        "Some roofs should be replaced before solar goes up. If so, we tell you.",
+        "25-year panel warranty from the manufacturer. Ask what it covers."
+      ],
+      "primaryTexts": [],
+      "paths": ["solar", "batteries"],
+      "businessName": ""
+    }
+  ]
+}

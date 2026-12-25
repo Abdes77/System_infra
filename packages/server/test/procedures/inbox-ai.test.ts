@@ -662,6 +662,22 @@ describe('inbox.messages.approveDraft and discardDraft', () => {
     ]);
   });
 
+  it('takes the AI’s own text, which the form always sends, for no edit', async () => {
+    const lead = await twoChannelLead();
+    // As a model writes it: the blanks around it are not stored.
+    const draftId = await draftIn(lead.test, '  Hello,\n\nwe can come by.\n');
+    const shown = field(await messageRecord(draftId), 'body') as string;
+    expect(shown).toBe('Hello,\n\nwe can come by.');
+    await ok('inbox.messages.approveDraft', { messageId: draftId, text: shown });
+    const record = await messageRecord(draftId);
+    expect(field(record, 'body')).toBe(shown);
+    expect(field(record, 'author')).toBe('ai');
+    expect((await auditOf('inbox.message.approve')).slice(-1)[0]).toEqual({
+      conversationId: lead.test,
+      edited: false,
+    });
+  });
+
   it('approves an edited draft: the text replaced, the caller its author, the edited text sent', async () => {
     const lead = await twoChannelLead();
     const draftId = await draftIn(lead.test, 'We can come by on Monday.');

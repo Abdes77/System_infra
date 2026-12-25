@@ -1,0 +1,110 @@
+{
+  "id": "ads.text.escape-room-new-game",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Lantern & Lock Escape Rooms",
+      "what": "Four escape rooms: the Submarine, the Bakery Heist, Grandpa's Attic and the new one, Night Train. 60 minutes, 2 to 8 players, birthday parties, team outings.",
+      "where": "Grand Rapids, Michigan",
+      "tone": "mysterious but silly"
+    },
+    "offer": "New room: Night Train",
+    "audience": "Friend groups, families with teens, companies",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Private games for 2 to 8 players",
+        "Only 31% of teams make it out of Night Train"
+      ],
+      "brands": ["Lantern & Lock", "Night Train", "Bakery Heist"],
+      "otherBrands": []
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": [],
+          "longHeadlines": [],
+          "descriptions": [],
+          "primaryTexts": [
+            "The conductor is gone. The train is not.",
+            "Your friends say they are good at puzzles. Bring them."
+          ],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "better"
+      },
+      {
+        "text": {
+          "headlines": [],
+          "longHeadlines": [],
+          "descriptions": [],
+          "primaryTexts": [
+            "A new room is open in Grand Rapids. All aboard.",
+            "Somebody robbed the bakery. Was it you?"
+          ],
+          "paths": [],
+          "businessName": ""
+        },
+        "verdict": "unknown"
+      }
+    ],
+    "variants": 3
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Night Train has no driver, and yet it is right on time. Book a seat.",
+              "Only 31% of teams make it out of Night Train. Get your tickets.",
+              "The dining car serves clues. Bring an appetite and book Night Train."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Private games for 2 to 8 players. The suspicious looks are included.",
+              "That one friend who reads the manual? Tonight they get a locked room.",
+              "Pick your crew, pick a room, pick a lock. Book at Lantern & Lock."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "The vault smells of cinnamon. Book the Bakery Heist and look into it.",
+              "A trail of crumbs, a locked door, a very nervous baker. Care to play?",
+              "Grand Rapids has a secret, and it is covered in flour. Book a game."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: escape room. Two earlier texts for a platform with one field."
+}

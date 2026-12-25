@@ -1,0 +1,79 @@
+{
+  "operation": "createAdGroup",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Goal, bid, places, languages and categories belong to the campaign or have no field.",
+  "input": {
+    "campaignId": "9000000301",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "calls",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 3000,
+      "maxClickMinor": 150
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "43000002",
+          "label": "Holyoke, Massachusetts, United States"
+        }
+      ],
+      "languages": ["es"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": ["housing"],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CampaignId": "9000000301",
+      "AdGroups": [
+        {
+          "Name": "Repairs [AB12CD34EF56]",
+          "Status": "Active",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 1,
+            "Year": 2027
+          },
+          "Network": "OwnedAndOperatedOnly"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

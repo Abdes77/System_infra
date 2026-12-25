@@ -1,0 +1,24 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows a file without rows. Our reading: an object without any movement has no row, so nothing moved.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF73HeZSUwAAAGYAAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2HYo7DoAgEER7j7G1lzBWdv4uQHA0G2GXgHB+s1Tz5uXRyRErMutFI03ea5VvMZ5dTI4f6edIENslpoxSWKVYEti/HVQactdbdYFvhtU7GqSChh9QSwECFAAUAAAACAAAYCRe9x3mUlMAAABmAAAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAAIYAAAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": []
+  }
+}
