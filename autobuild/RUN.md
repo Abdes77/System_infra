@@ -4,7 +4,7 @@ Nothing failed. The board says who holds the track; if another chain took it ove
 
 **Where it stands.** 16 of 42 steps are done and reviewed (01 to 05, 06a, 07a, 08, 09, 09a, 10, 11, 12, 12a, 13, 13a).
 Nothing is issued. The run is paused for the merge of `main` f4948a84c, which is made (`reports/TS10B.merge3.md`) and
-waits for its review. It holds the keeper's repairs 5, for which TS10BS14 had waited (board orders 448, 450, 455, 458).
+was reviewed (`reports/TS10B.merge3.review.md`). It holds the keeper's repairs 5, for which TS10BS14 had waited (board orders 448, 450, 455, 458).
 The next step is TS10BS14, whose full `pnpm verify` is the first one on this merge.
 
 **To go on:**
