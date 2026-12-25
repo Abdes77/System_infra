@@ -11,14 +11,14 @@ Branch: `claude/final-build-tui04-d-e-f`. Chain E's `claude/final-build-tui04-d-
 - **Main `67c333883b` (with bundle 2) is merged** in `4e033bbe17`. Its rights code was reviewed on the stronger model by an agent that did not see the work: no fault, four tests added (`autobuild/reports/TUI04merge3.review.md`). The same report closes the owed reading of S01f.
 - **The remaining briefs were corrected** on that main (`autobuild/reports/TUI04replan2.md`): S09b is split into S09b and S09c, "blocks first" (order 935) stands in every screen's brief, S11 and S12 register their own shell entries. **The run does not know S09c yet.**
 - **The run is paused** ("merge of main after S06"). **Next:**
-  1. Read "Verified" below: is the full verify of the merge recorded there? If not, run `pnpm verify` once, alone.
+  1. The full verify of the merge is green (see "Verified"); nothing is owed before S07.
   2. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs replan`, then `next`: it prints the build of **S07** (step forms: e-mail, notify, approval).
 - Next merge of main: before S15 only when TUI05 or TUI08 landed (`autobuild/SPEC.md` section 6), and before S18.
 - No pull request exists.
 
 ## Verified, and on what
 
-- **On the merge of main `67c333883b`:** typecheck, lint and check exit 0; K1 `--gate` exit 0, 0 leaks (4,259 cases, 0 failed; tables 140 of 140, procedures 329 of 329, jobs 74 of 74). **The full verify was started at 20:33 UTC on `934ba364be`; RESULT NOT YET RECORDED.**
+- **On the merge of main `67c333883b`:** typecheck, lint and check exit 0; K1 `--gate` exit 0, 0 leaks (4,259 cases, 0 failed; tables 140 of 140, procedures 329 of 329, jobs 74 of 74). **Full verify on `934ba364be`: exit 0 in 4,828 s, 138,833 passed, 84 skipped** (only this hand-over changed after it).
 - S06 with its review's repairs, before the merge: full verify exit 0 (the reviewer's run).
 - **S01f on main `0f415bde3`: full verify exit 0 in 3,349 s, 114,847 passed;** K2 100 % (23,864 cases). K1 `--gate` on S01f (this also covers the merge of main): exit 0, 0 leaks (3979 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69).
 - K1 `--gate` on S01e's code before the merge: exit 0, 0 leaks in 3,831 cases, all tables, procedures and jobs covered.
@@ -57,6 +57,6 @@ Branch: `claude/final-build-tui04-d-e-f`. Chain E's `claude/final-build-tui04-d-
 - **TUI01's shell** (`registerShellEntries`) is in main and in this branch.
 - **Known chance case more:** packages/intake/test/plan-size.test.ts "50 tables of 500 columns ... cut in under 2 s", red by its milliseconds alone.
 - **An agent stopped by the usage limit** keeps its context: look at the working tree for planted faults, then send it a message to go on. The five-hour window is the one that stops it.
-- **The full verify** takes 3,000 to 3,200 s now; nothing runs beside it.
+- **The full verify** took 4,828 s on 25 December with main `67c333883b`; nothing runs beside it.
 - **Browser proof** (orders 112 and 132): for the pull request GitHub's `e2e` on the head that holds main, plus the track's own specs run locally.
 - **S02b keeps a copy** of about 25 lines of the draft checks of `workflows.check` in `packages/builder/src/workflow-editor/browser-check.ts`; `packages/server/test/workflows/browser-check.test.ts` compares both.
