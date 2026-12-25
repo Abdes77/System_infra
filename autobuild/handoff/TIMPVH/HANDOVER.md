@@ -8,4 +8,4 @@ Track session `session_016RdqYmk1GTFEK8bqcYL78Y`, check-in `trig_01W7mXM3Bh8gxVV
 **At the closing:** `claude/chain-f-repairs-7` changes `connectors/call.ts` too; TIMPVG and TIMPVM add `import_*` operations that need `sources: ['import']`.
 **Nothing deployed, nothing bought, no vendor called.**
 
-**Update, 04:35 UTC:** S04a is being built; `TIMPVHS04a-in-progress.patch` (against 62cb012dc and the commits after it, which change only `autobuild/`) is a copy of its code, without a report and not reviewed. If the session's container still stands after the limit: go on there (its builder writes the report; then the gate). If not: `git apply` the patch, start the S04a builder and tell it the code is there to be checked and finished.
+**Update, 04:47 UTC:** S04a is built, its gate passed and it is pushed (56596afb2). Its review and a second independent reading are running. If they were cut off: `node autobuild/ab.mjs start` prints the review again; the second reading (sign-in, a client per connection; form as for S03) goes to `autobuild/reviews/TIMPVHS04a-second-review.md`. Then S04b.
