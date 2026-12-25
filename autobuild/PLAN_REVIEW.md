@@ -101,3 +101,9 @@ A critic read the new and changed briefs before they went in: eight MUST and nin
 ## The brief of TIMPVNS06b simulated as it stands (25 December 2026)
 
 A second model, on the connector's own `build` and `read`: about 27,000 lists and 16,000 lists of fields as written, 11,000 lists with repairs. The core holds: no table that a search or a page names was lost without a notice or given twice. Nine wordings changed: labels that stay different across questions, when `tries` goes back to 0, an outage against a broken table, a database that fails while its tables are being given, room for ids, sizes per phase, odd ids counted once, ids that cannot be decoded.
+
+## The last briefs against the changed plan (25 December 2026)
+
+One agent read TIMPVNS06, 08, 09 and 10 against the plan, the kit's cases, the code and `main`. Applied: TIMPVNS06 (size bounds, no odd name on a title, columns in the source's order), TIMPVNS08 (one attack asked for something the shared cleaning makes impossible: now a known limit; the limits of the lists), TIMPVNS09 (a third lock, `ERP_LIVE`, since `pnpm verify` collects the live test too; `Answer: yes` beside the tick; four open questions of the vendor), TIMPVNS10 (the clauses are checked by their words, the line must be unticked, the two new steps).
+
+**Full runs.** The plan had full runs in TIMPVNS03, 07 and 09 only. Chain F's decision of 24 December, 23:57 UTC (after this plan was written) asks for one full `pnpm verify` per build step, small steps joined, in a clean worktree of the step's commit while the review goes on. From TIMPVNS02b on the track session does that: one run on the commit of TIMPVNS02b for TIMPVNS02, 04, 05 and 02b, which were closed on their own tests and the phases; one for TIMPVNS06 and 06b; TIMPVNS07 and 09 have their own; the closing run covers 08 and 10. Results stand in `autobuild/handoff/TIMPVN.md`.

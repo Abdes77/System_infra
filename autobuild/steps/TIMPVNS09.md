@@ -29,18 +29,20 @@ Any file under a `src` folder, any other test. A failing command is reported, no
 
 ## Interfaces
 
-**The live test** `live intake-notion` has two locks, read before anything else, and one line on stderr for each:
+**The live test** `live intake-notion` has three locks, read before anything else, and one line on stderr for each:
 1. no `INTAKE_NOTION_TOKEN`: `live intake-notion: skipped, INTAKE_NOTION_TOKEN is not set`
-2. docs/HUMAN_TODO.md has no line that matches `^- \[[xX]\] \*\*TIMPVN-1 \(`, the ticked item itself and not one that only mentions it: `live intake-notion: skipped, the terms are not answered (docs/HUMAN_TODO.md, TIMPVN-1)`. TIMPVNS10 writes that line, unticked; until then it is missing, which locks too. A missing file locks.
+2. docs/HUMAN_TODO.md has no line that matches `^- \[[xX]\] \*\*TIMPVN-1 \(`, the ticked item itself and not one that only mentions it: `live intake-notion: skipped, the terms are not answered (docs/HUMAN_TODO.md, TIMPVN-1)`. TIMPVNS10 writes that line, unticked; until then it is missing, which locks too. A missing file locks. **The same item must hold a line `Answer: yes`**; TIMPVNS10 writes `Answer:` with nothing behind it, so that a tick after a "no" opens nothing.
+3. `ERP_LIVE` is not `1`, which only `pnpm test:live` sets: no line, nothing runs but the locked tests. `pnpm verify` collects this file too, and must never call Notion, whatever stands in the shell.
 
-Skipped means: exit 0, no connection made, no request, no database. The function that decides is tested in the same file with texts for: no line, unticked, ticked, a ticked line of another track, `TIMPVN-10`, and a ticked `**TIMPVN-2 (only after TIMPVN-1)**`. **A test named `locked: no request` runs both locked ways with a gate that throws on any request** (`setEgressForTests`); it runs whenever the file runs, also without the variable. Clause 3.1(l) of the terms stands in the file's head.
+Skipped means: exit 0, no connection made, no request, no database. The function that decides is tested in the same file with texts for: no line, unticked, ticked, a ticked line of another track, `TIMPVN-10`, a ticked `**TIMPVN-2 (only after TIMPVN-1)**`, ticked without an answer, with `Answer: no`, and `Answer: yes` in another item. **A test named `locked: no request` runs all locked ways with a gate that throws on any request** (`setEgressForTests`); it runs whenever the file runs, also without the variable. Clause 3.1(l) of the terms stands in the file's head.
 
 **Nobody runs it with a real token in this track.** When it may run, it reads through the real gate and runner and prints counts, codes, statuses and lengths only. The runner and the connector do not hand on a status, `request_status` or a cursor our pattern refuses: a wrapper round the gate, given to `setEgressForTests` as `watched` in kit.ts does it, notes these. It settles "Not stated":
 - account, tables, the fields and one page of each, users; notices by code
-- an encoded property id in the query string: do its values come; 100 ids in one address, and the longest address that is taken
+- **an encoded property id in the query string: is it to be encoded once more or twice, tried both ways**; do its values come; 100 ids in one address, and the longest address that is taken
 - a cursor used after ten minutes; a second page with a smaller `page_size`; what a query answers for an unknown property id (the vendor says 400 `validation_error`: a check, no open fact)
 - **a table with more than 100 columns and several rows of one minute: do two queries with different properties give the same order**
 - characters of property ids and cursors that our patterns do not take, and **the longest cursor seen** against our 2,048 (the vendor says length and format may change); `request_status` present on an ordinary answer or not; whether `time_zone` is ever filled (the vendor's pages disagree); whether the items of a rollup carry its id or another, and whether the pieces of one text are one item there; whether times are on the minute
+- what stands in place of the 26th mention; whether more than 100 pieces of a text, options or files are cut; whether a rollup over a relation that is not shared stays in the schema, and whether its `relation_property_id` is written like the property's `id`
 - how long 100 rows of the widest table take against our 3,000 ms
 - only by hand, before a second run: a row archived, a row restored from the trash (does its `last_edited_time` move), a column renamed, a relation whose table is not shared
 
@@ -52,8 +54,8 @@ kB; the p95 of one run moves and is held to its limit of 150 ms. If it alone is 
 
 ## Done when
 
-- both locked runs of the live test exit 0 and print their line, and `locked: no request` passes
-- **its body has run once against the fake**: a temporary copy with a made-up token and `makeNotionFake`, both locks taken out, passes and is deleted; its counts are in the report
+- the locked runs of the live test exit 0 and print their line, and `locked: no request` passes
+- **its body has run once against the fake**: a temporary copy with a made-up token and `makeNotionFake`, the locks taken out, its gate `createTestEgress` with `api.notion.com` on 127.0.0.1 set before anything else (never `egressFromEnv`), passes and is deleted; its counts are in the report
 - docs/KPI_LOG.md has the four rows of this step, and only rows were added
 - all commands exit 0, and the report has `Verify: exit 0 in <s> s`, and says which way the suite `verify` went
 

@@ -73,7 +73,7 @@ No requirement and no KPI target is weaker. What differs, and why:
 - **Q40.280, windows:** a new query starts at the last minute of almost every page, not only when a query ends `incomplete`, because rows of a border minute would otherwise come twice, which KIMP20 and the kit refuse. More than 10,000 rows in one minute are `refused`, as asked; exactly 10,000 with later rows behind them are refused too, since the answer cannot be told apart.
 - **Q40.279:** rows in Notion's trash never come from a query, so a read of changes cannot show them; named as a known limit for TIMPVW.
 - **Ten steps in place of five:** facts, fake, connector, cells, window rule and odd tables are small steps a cheaper model can build; source and hardening stay on the strong one.
-- **Gates:** build steps run their own tests and the phases; full `pnpm verify` runs in TIMPVNS03, TIMPVNS07 and TIMPVNS09 and at the closing, through `autobuild/steps/gate.mjs`. The acceptance suite `verify` stops at 1,000 s and a full run needs more here, so the proof of a full run replaces it; no limit is raised.
+- **Gates:** build steps run their own tests and the phases; full `pnpm verify` runs in TIMPVNS03, TIMPVNS07 and TIMPVNS09 and at the closing, through `autobuild/steps/gate.mjs`. The other build steps are covered by joined full runs of the track session in a clean worktree (PLAN_REVIEW.md, "Full runs"). The acceptance suite `verify` stops at 1,000 s and a full run needs more here, so the proof of a full run replaces it; no limit is raised.
 - **Models:** haiku, sonnet, opus. `autobuild/CHAIN.md` step 3 names four tiers, but the retry ladder would start the fourth, which this track's rules do not allow.
 
 ## Step outline

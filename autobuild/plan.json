@@ -1409,11 +1409,11 @@
       ],
       "checks": [
         {
-          "cmd": "grep -qxF -- '## Reading from Notion (track TIMPVN)' docs/ARCHITECTURE.md",
+          "cmd": "mkdir -p .tmp && grep -qxF -- '## Reading from Notion (track TIMPVN)' docs/ARCHITECTURE.md && awk '/^## Reading from Notion [(]track TIMPVN[)]$/{p=1;next} /^## /{p=0} p' docs/ARCHITECTURE.md > .tmp/notion-arch.txt && for w in connectors/types/notion.ts notion-lists.ts notion-window.ts notion-cells.ts notion-ids.ts list_may_be_short values_cut may_be_cut rows_gone computed_columns too_many_tables; do grep -qF -- \"$w\" .tmp/notion-arch.txt || { echo \"the Notion section of ARCHITECTURE lacks $w\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp && awk '/^## Connected platforms: Notion [(]track TIMPVN[)]$/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md > .tmp/notion-todo.txt && awk '/^- \\[/{n++} n==1' .tmp/notion-todo.txt | tr -s '\n ' ' ' > .tmp/notion-first.txt; for w in 'TIMPVN-1 (' '3.1(l)' '3.1(c)' '3.1(h)' '2 April 2026' 'https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20' 'must not be switched on' 'file' 'Confirm:'; do grep -qF -- \"$w\" .tmp/notion-first.txt || { echo \"the first Notion line lacks $w\"; exit 1; }; done; for i in 2 3 4 5; do grep -qE -- \"TIMPVN-$i([^0-9]|$)\" .tmp/notion-todo.txt || { echo \"no TIMPVN-$i\"; exit 1; }; done",
+          "cmd": "mkdir -p .tmp && awk '/^## Connected platforms: Notion [(]track TIMPVN[)]$/{p=1;next} /^## /{p=0} p' docs/HUMAN_TODO.md > .tmp/notion-todo.txt && awk '/^- \\[/{n++} n==1' .tmp/notion-todo.txt | tr -s '\n ' ' ' > .tmp/notion-first.txt; for w in 'TIMPVN-1 (' '3.1(l)' '3.1(c)' '3.1(h)' '3.1(g)' 'solicit or receive End User tokens' 'replicate or compete with the Services' 'competes with or substantially replicates' 'data extraction methods' '24 December 2026' 'Answer:' '2 April 2026' 'https://www.notion.so/Developer-Terms-ba4131408d0844e08330da2cbb225c20' 'must not be switched on' 'file' 'Confirm:'; do grep -qF -- \"$w\" .tmp/notion-first.txt || { echo \"the first Notion line lacks $w\"; exit 1; }; done; for i in 2 3 4 5; do grep -qE -- \"TIMPVN-$i([^0-9]|$)\" .tmp/notion-todo.txt || { echo \"no TIMPVN-$i\"; exit 1; }; done; grep -qE '^- \\[ \\] \\*\\*TIMPVN-1 \\(owner, first\\): the terms' docs/HUMAN_TODO.md || { echo 'TIMPVN-1 is missing or ticked'; exit 1; }",
           "timeout_s": 60
         },
         {
@@ -1421,7 +1421,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "mkdir -p .tmp; awk '/^## Final build, track TIMPVN$/{p=1;next} /^## /{p=0} p' docs/BUILD_REPORT.md | tr -s '\n ' ' ' > .tmp/notion-report.txt; for w in 'Not verified' 'Frozen clauses changed: none' 'KIMP20' 'KIMP21' 'KIMP22' 'K6' 'TIMPVNS10' '3.1(l)'; do grep -qF -- \"$w\" .tmp/notion-report.txt || { echo \"the report section lacks $w\"; exit 1; }; done",
+          "cmd": "mkdir -p .tmp; awk '/^## Final build, track TIMPVN$/{p=1;next} /^## /{p=0} p' docs/BUILD_REPORT.md | tr -s '\n ' ' ' > .tmp/notion-report.txt; for w in 'Not verified' 'Frozen clauses changed: none' 'KIMP20' 'KIMP21' 'KIMP22' 'K6' 'TIMPVNS02b' 'TIMPVNS06b' 'TIMPVNS10' '3.1(l)'; do grep -qF -- \"$w\" .tmp/notion-report.txt || { echo \"the report section lacks $w\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
