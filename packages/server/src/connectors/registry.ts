@@ -186,23 +186,34 @@ export function splitSecrets(
 }
 
 /**
- * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space
- * or a backslash, whose first 4 do not stand a second time in it, in either case. A shorter one
+ * Whether `platformCleaner` can look for a value: 8 to 200 printable ASCII characters without a space,
+ * a backslash or a `#`, whose first 4 do not stand a second time in it, in either case. A shorter one
  * stands in texts by chance, and a beginning that comes again lets a hostile answer keep the search
- * busy at every place for as long as it repeats.
+ * busy at every place for as long as it repeats. The gate looks for the part before a `#` by itself
+ * (a URL ends there), which would cut the value in every form the gate does not know.
  */
 function cleanable(value: string): boolean {
-  if (!/^[\x21-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
+  if (!/^[\x21\x22\x24-\x5B\x5D-\x7E]{8,200}$/.test(value)) return false;
   const small = value.toLowerCase();
   return !small.includes(small.slice(0, 4), 1);
 }
 
 /**
+ * Whether one of the values holds a shorter one, in either case. The gate, which cleans first and
+ * knows fewer forms than `platformCleaner`, would take the shorter out of an echo of the longer
+ * (`Planted/App\u002BKey`) and leave the rest standing.
+ */
+function oneHoldsAnother(values: readonly string[]): boolean {
+  const small = values.map((value) => value.toLowerCase());
+  return small.some((a) => small.some((b) => a.length > b.length && a.includes(b)));
+}
+
+/**
  * The values of `ConnectorDef.platformSecrets` from the environment, by name. `complete` is false
- * when one is missing or blank, or has a form that cannot be cleaned (`cleanable`). A blank one is
- * not among the values, any other is: a token answer is cleaned of it, though no call is made with
- * it. White space around a value is no part of it: a header loses it on its way, and an echo would
- * not be the value that is cleaned.
+ * when one is missing or blank, has a form that cannot be cleaned (`cleanable`) or holds another
+ * (`oneHoldsAnother`). A blank one is not among the values, any other is: a token answer is cleaned
+ * of it, though no call is made with it. White space around a value is no part of it: a header loses
+ * it on its way, and an echo would not be the value that is cleaned.
  */
 export function platformValues(def: ConnectorDef): {
   values: Record<string, string>;
@@ -213,7 +224,8 @@ export function platformValues(def: ConnectorDef): {
   );
   return {
     values: Object.fromEntries(all.filter(([, value]) => value !== '')),
-    complete: all.every(([, value]) => cleanable(value)),
+    complete:
+      all.every(([, value]) => cleanable(value)) && !oneHoldsAnother(all.map(([, value]) => value)),
   };
 }
 
@@ -231,8 +243,10 @@ const XML_NAMES: ReadonlyMap<string, string> = new Map([
  * percent-encoded (up to four times over), as the JSON escape `\u00xx`, or as an entity of HTML. A JSON
  * writer inside another doubles the backslashes, up to four here. One that escapes punctuation does
  * so inside the percent and entity forms too (`\u0026#43;`), and reading its JSON gives those forms
- * back: found only then, a text the tenant typed could have cut them before. Every repetition has an
- * upper bound, so the search stays quick on a hostile answer.
+ * back: found only then, a text the tenant typed could have cut them before. The character itself comes
+ * last, for it begins some of its own forms (`%25`, `&amp;`, `\u0075`): taken first at the end of a
+ * value, it would leave the rest of the form standing. Every repetition has an upper bound, so the
+ * search stays quick on a hostile answer.
  */
 function characterForms(character: string): string {
   const hexOf = (code: number) => code.toString(16);
@@ -248,8 +262,8 @@ function characterForms(character: string): string {
   // After the `&`.
   const numbered = `(?:#|\\\\{1,4}u0023)(?:0{0,6}(?:${codes.join('|')})|x0{0,6}(?:${hex}))`;
   const entity = `(?:${numbered}${name === undefined ? '' : `|${name}`})(?:;|\\\\{1,4}u003b)`;
-  const afterBackslashes = `${own}|u00(?:${hex}|25${percent}|26${entity})`;
-  return `(?:${own}|\\\\{1,4}(?:${afterBackslashes})|%${percent}|&${entity}${isPlus ? '| ' : ''})`;
+  const afterBackslashes = `u00(?:25${percent}|26${entity}|${hex})|${own}`;
+  return `(?:\\\\{1,4}(?:${afterBackslashes})|%${percent}|&${entity}|${own}${isPlus ? '| ' : ''})`;
 }
 
 /**
@@ -328,8 +342,8 @@ export interface ConnectorDef {
    * (`OAUTH_...`), the same for every tenant. The gate fills them in as `{{secret:<name>}}`, and
    * they are cleaned from every answer and record; `build`, `deriveSecrets` and `cleanSecrets`
    * never get them, and no list, log or error names one. Only with fixed hosts or account hosts by
-   * `choices`: a host a tenant typed gets none. With one missing, or in a form that cannot be cleaned
-   * (`platformValues`), a call is `oauth_not_configured`.
+   * `choices`: a host a tenant typed gets none. With one missing, in a form that cannot be cleaned or
+   * holding another (`platformValues`), a call is `oauth_not_configured`.
    *
    * No secret a person types stands beside them, except a client of the connection
    * (`clientSecretNames`), which the gate never gets in an API call. The gate looks for all values of
@@ -343,8 +357,9 @@ export interface ConnectorDef {
    *
    * Known limits. Not found in an answer: base64, named entities other than the five of XML, an entity
    * without its `;` or written twice, JSON three deep, JSON escapes for the digits of a percent form or
-   * an entity, a UTF-16 body. In the scopes and the error of a token answer a value is found plain and
-   * percent-encoded, in its own case. The time of a call is not equal for every body.
+   * an entity or for a backslash (`\u005cu002B`), a UTF-16 body. In the scopes and the error of a token
+   * answer a value is found plain and percent-encoded, in its own case. The time of a call is not equal
+   * for every body.
    *
    * No tenant may name one, so a text of a setting or an input that holds `{{` or `{secret:` is
    * refused (`namesGateValue`). For that to be enough, `build` of such a connector never joins two

@@ -549,6 +549,15 @@ function secretsOf(
   // The kept values (the refresh token, a client of the connection) stay here: they are never
   // handed to the gate or to the connector's code, only cleaned from what comes back.
   const { seen: own, kept } = splitSecrets(def, values);
+  if (def.platformSecrets !== undefined) {
+    // Such a connector declares no secret but its client, yet a box sealed before it had values of
+    // the platform may still hold one that was typed: that must not stand beside them either.
+    for (const [name, value] of Object.entries(own)) {
+      if (name === OAUTH_GATE_NAME) continue;
+      kept.push(value);
+      delete own[name];
+    }
+  }
   try {
     // Derived names are added, but none of the kept ones; an opened value is never replaced, and a
     // value of the platform by neither.

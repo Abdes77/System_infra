@@ -1424,6 +1424,28 @@ describe("the platform's values for the gate", () => {
     }
   });
 
+  // After the test of the time: the engine makes slower searches once it has made many.
+  it('V01: a form that begins with its own character is found whole at the end of a value too', () => {
+    const every = (write: (code: number) => string) => (t: string) =>
+      [...t].map((c) => write(c.charCodeAt(0))).join('');
+    const lasts: ((t: string) => string)[] = [
+      every((code) => `%${code.toString(16)}`),
+      every((code) => `%25${code.toString(16)}`),
+      every((code) => `&#${code};`),
+      every((code) => `\\u0025${code.toString(16)}`),
+      every((code) => `\\u0026#x${code.toString(16)};`),
+      (t) => t.replaceAll('&', '&amp;'),
+      escapeAll,
+    ];
+    for (const last of '%&uU+;"<0z') {
+      const cleanLast = platformCleaner([`Zq7-Wk3${last}`]);
+      for (const echo of lasts) {
+        const echoed = echo(`Zq7-Wk3${last}`);
+        expect(cleanLast(`<${echoed}>`), echoed).toBe('<[secret]>');
+      }
+    }
+  });
+
   // ---------- V02: a missing value, and the connector's own code ----------
 
   it('V02: a missing or blank value answers oauth_not_configured before the refresh, and nothing is written or sent', async () => {
@@ -1468,6 +1490,8 @@ describe("the platform's values for the gate", () => {
     const refused = [
       ...['abc', 'abcdefg', `abcd${'e'.repeat(197)}`, 'abcd efgh', 'abcd\tefgh', 'abcdéfgh'],
       ...['abcd\\efgh', `${'0'.repeat(31)}a`, 'abcdefabcd', 'abcdefABCD', 'aaaaabcdef'],
+      // The gate would take `abcd` out of an echo by itself.
+      'abcd#efgh',
     ];
     expect(refused.map((value) => value.length).slice(0, 3)).toEqual([3, 7, 201]);
     for (const value of refused) {
@@ -1492,6 +1516,60 @@ describe("the platform's values for the gate", () => {
       expect(await call(plainId), value).toMatchObject({ ok: true });
       expect(titans.requests.at(-1)?.headers['st-app-key']).toBe(value);
     }
+  });
+
+  it('V02: two values of which one holds the other make no call, for the gate would cut the longer', async () => {
+    const second = 'OAUTH_TIMPVHS04B_SECOND';
+    const def = defineConnector(fixed({ platformSecrets: { appKey: APP_ENV, second } }));
+    const id = await makeFixed(def);
+    for (const held of [
+      APP_KEY.slice(0, 8),
+      APP_KEY.slice(5, 14),
+      APP_KEY.slice(-9).toUpperCase(),
+    ]) {
+      for (const [one, other] of [
+        [APP_KEY, held],
+        [held, APP_KEY],
+      ]) {
+        vi.stubEnv(APP_ENV, one);
+        vi.stubEnv(second, other);
+        expect(await call(id), held).toMatchObject({ ok: false, code: 'oauth_not_configured' });
+      }
+    }
+    expect(titans.asked).toEqual([]);
+    vi.stubEnv(APP_ENV, APP_KEY);
+    vi.stubEnv(second, `${APP_KEY.slice(0, 8)}-other`);
+    reply = () => json(`{"a":"key ${APP_KEY.replaceAll('+', '\\u002B')}"}`);
+    expect(await call(id)).toMatchObject({ ok: true, output: { answer: { a: 'key [secret]' } } });
+  });
+
+  it('V01: a typed secret a box still holds from before the connector had platform values stays here', async () => {
+    const def = defineConnector(typed());
+    const right = await makeFixed(def, { token: '/P' });
+    const wrong = await makeFixed(def, { token: '/Q' });
+    // The next release of the connector asks for no token and has a value of the platform.
+    const { secrets, operations, platformSecrets } = fixed();
+    const seen: string[][] = [];
+    Object.assign(def, {
+      secrets,
+      operations,
+      platformSecrets,
+      deriveSecrets: (own: Record<string, string>) => {
+        seen.push(Object.keys(own));
+        return {};
+      },
+    });
+    reply = () => json({ error: `no route /of/${APP_KEY}/items` });
+    const answers = [];
+    for (const id of [right, wrong]) answers.push(await call(id, 'in_path'));
+    for (const answer of answers) {
+      expect(answer).toMatchObject({
+        ok: true,
+        output: { answer: { error: 'no route /of/[secret]/items' } },
+      });
+    }
+    expect(titans.asked.map((asked) => asked.secretNames)).toEqual([['appKey'], ['appKey']]);
+    expect(seen).toEqual([[], []]);
   });
 
   it("V02: the connector's own code gets neither the value nor its name, at create, at update and at a call", async () => {
