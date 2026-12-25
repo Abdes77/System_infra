@@ -808,6 +808,53 @@ it('one event 20 times at once: one effect', { timeout: 30_000 }, async () => {
   expect(await auditOf(p)).toHaveLength(1);
 });
 
+describe('a closed workspace', () => {
+  const setStatus = (t: PayingTenant, status: 'active' | 'closed') =>
+    withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenants set status = $2 where id = $1::uuid', [t.tenantId, status]),
+    );
+
+  it('takes no dispute and notes no other event of a paid payment; its account is still stored', async () => {
+    const t = await payingTenant(rig);
+    const p = await rig.opened(t);
+    const paid = await paidEvent(p);
+    expect((await sent(paid)).status).toBe(200);
+    const intent = rig.intentOf(p.sessionId);
+    const [opened] = (await rig.during(() =>
+      rig.connect.openDispute(intent, { dueBy: 1_800_000_000 }),
+    )) as Delivered[];
+    const charge = { object: 'charge', id: 'ch_1', payment_intent: intent };
+    const other = rig.forged(paid, { type: 'charge.updated' }, charge);
+    const [limited] = (await rig.during(() =>
+      rig.connect.setAccount(t.accountId, { cardPayments: false }),
+    )) as Delivered[];
+    const before = [await storedPayment(p), await eventsOf(p), await auditOf(p), await toldOf(p)];
+    await setStatus(t, 'closed');
+    try {
+      // The price of the closing: Stripe got its 200 and does not send these again by itself.
+      for (const event of [opened, other] as Delivered[]) {
+        expect(await sent(event)).toEqual(IGNORED);
+      }
+      expect([
+        await storedPayment(p),
+        await eventsOf(p),
+        await auditOf(p),
+        await toldOf(p),
+      ]).toEqual(before);
+      expect(await effectsOf(p)).toEqual(PAID_ONCE);
+      // What the account may do is a row of the platform, where the deletion locks the tenant.
+      expect((await sent(limited as Delivered)).status).toBe(200);
+      expect((await platformApi().payment_account_get(t.tenantId))?.state).toBe('limited');
+    } finally {
+      await setStatus(t, 'active');
+    }
+    // Nothing of it was stored, so an event sent again by hand causes its look.
+    expect((await sent(opened as Delivered)).status).toBe(200);
+    expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'open' });
+    expect(await effectsOf(p)).toEqual([...PAID_ONCE, ['disputed', 'paid']]);
+  });
+});
+
 describe('a failure: 500, nothing is stored, and the repeat works', () => {
   const failsThenWorks = async (p: Opened, begin: () => () => unknown) => {
     const event = await paidEvent(p);
