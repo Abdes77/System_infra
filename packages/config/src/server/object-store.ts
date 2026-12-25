@@ -66,6 +66,7 @@ import {
   invalid,
   issuesOf,
   type Locked,
+  lastHeldIn,
   layerOf,
   layersOf,
   loadVersion,
@@ -439,7 +440,25 @@ export function applyDraftOps(
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
       // The check reads whole bodies and the true kind of every entry, never a stored patch.
-      check?.({ doc: wholeDoc(layers, shown.doc), layers }, input.ops);
+      const whole = wholeDoc(layers, shown.doc);
+      const head = current.published;
+      // Without an open draft the document shown is the published one. The published document is
+      // made whole only when the check reads it.
+      const headLayers =
+        state.draft === null || same(shown.pins, head.pins) ? layers : await layersOf(head.pins);
+      let published = state.draft === null ? whole : undefined;
+      await check?.(
+        {
+          doc: whole,
+          layers,
+          get published() {
+            published ??= wholeDoc(headLayers, head.doc);
+            return published;
+          },
+          lastHeld: lastHeldIn(tx),
+        },
+        input.ops,
+      );
       try {
         const doc = applyOps(
           {

@@ -74,6 +74,9 @@ const ENTRY_FUNCTIONS = [
   'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
+  // TS6CS07 (part 30, 2.12): one fixed read (`pg_database_size`) on the admin pool of one tenant
+  // database, for no tenant and outside any transaction.
+  'databaseSizeBytes',
   // T11AS08: the tenant database ids with an admin connection, from the environment and the
   // registry (`tenantDatabaseIds`); opens no tenant database.
   'datedPartsDatabaseIds',
@@ -105,6 +108,8 @@ const ENTRY_FUNCTIONS = [
   // Keeper repairs 3 (KR3-23): a pure look-up of an error in the set of those that ended a write
   // while it waited for the tenant's locks; it reaches no database and changes nothing.
   'isWriteHeldUp',
+  // TS6CS06: hands a promise to the platform's `waitUntil`; it reaches no database.
+  'keepAlive',
   // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
   // it opens no tenant connection and no transaction.
   'listDatabases',
@@ -128,6 +133,9 @@ const ENTRY_FUNCTIONS = [
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
+  // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
+  // for a caller's own read; reaches no database.
+  'pausedDeletionSql',
   'pingDb',
   'planHash',
   'platformApi',
@@ -210,6 +218,9 @@ const ENTRY_FUNCTIONS = [
   'tenantTableIssues',
   'tenantWorkInUse',
   'tenantWorkSettingsOf',
+  // TS6CS06 (part 30, 2.15): one fixed platform call (`platform_api.database_touch`) for one database
+  // id; it opens no tenant connection and no transaction.
+  'touchDatabase',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
   // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
@@ -217,6 +228,8 @@ const ENTRY_FUNCTIONS = [
   // TS7BS12 (part 31, 2.18): the scope in which provisioning may reach another region's database;
   // it runs the function it is given and opens nothing.
   'withCrossRegion',
+  // TS6CS06: runs a function in a scope that only stops the touch of one database id.
+  'withoutTouch',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',
@@ -233,7 +246,13 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
 // expressions for the select list of a caller's own read; strings too.
-const STATEMENT_TEXT = ['FEED_EPOCH_SQL', 'FEED_HORIZON_SQL', 'RESTORE_SWAP_SQL'];
+// `pausedDeletionSql` answers such a text for the alias it is given.
+const STATEMENT_TEXT = [
+  'FEED_EPOCH_SQL',
+  'FEED_HORIZON_SQL',
+  'RESTORE_SWAP_SQL',
+  'pausedDeletionSql',
+];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
 // Keeper repairs 3: a pure check of a caught error, which says whether a write was held up.
@@ -262,6 +281,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
+    expect(typeof entry.pausedDeletionSql('o')).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The check answers yes or no about an error, and no for any it was not given.
     expect(entry.isWriteHeldUp.length).toBe(1);
@@ -400,6 +420,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // `platform.archive_runs` on a platform connection of the migrator; on a tenant database
         // only whether a part exists. The drop itself is `dropArchivedPartOn` of dated-parts.ts.
         'archive-drop.ts',
+        // TS6CS07: the size of one tenant database, one read on the admin pool (`tenantStatement`).
+        'capacity.ts',
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
         // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
