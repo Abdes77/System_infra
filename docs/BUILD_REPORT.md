@@ -106,6 +106,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k1 | `pnpm kpi:k1` | pass | 191.2 | the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1; T20C's acceptance (23 December 2026) stopped it at the suite's 240 s, time alone, not passed; the full `pnpm kpi:k1 --gate` that followed was green (2,516 cases, 0 failed, about 260 s) |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 130.1 | K3, keeper repairs 2, 24 December 2026, alone on the machine with its data set in place: both targets met (see the K3 row) |
 | kpi:k3 | `pnpm kpi:k3` | missed | 35.1 | K3, track T11F, 23 December 2026: grouped total over its target on this machine, as for the base `6befe96fa` (see the K3 row) |
@@ -7572,3 +7573,31 @@ What is open (details and places in `autobuild/FINDINGS.md`):
 - A person cannot set their own name in either app.
 - Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
   Calendly accounts.
+
+## Final build, track T20C
+
+Track T20C counts requests on portal hosts against the tenant's fair-use limits and gives each portal visitor a bucket of their own (`rate.portal`), sets `portal.users` and `portal.links` (1,000 each, raised with `overrides.setLimit`), refuses an invitation at the portal-user ceiling in `enforce` mode, and closes four ways round the limits and the sign-in throttles (the change feed's path uncounted, a member resetting the throttle, a busy tenant telling which address is a portal user, a NUL character answering 500) plus a timing tell of the sign-in ids. No migration, no online step, no screen. "Portal fair use (track T20C)" in `docs/ARCHITECTURE.md` describes the code, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` the risks. Start = a33e2fd5 (parent of the plan commit); readings are of 22 and 23 December 2026 from the gate of T20CS04a unless said.
+
+| KPI | Target | Start | Now | Verdict |
+| --- | --- | --- | --- | --- |
+| KP6 portal rate | 600 requests in a minute against 120: 118 to 122 accepted, each refusal with `Retry-After` | not measured (new) | asserted by `rate.test.ts`, green in T20C's own run of the file; the accepted count itself not measured | pass |
+| K1 isolation leaks | 0 | 0 (2,510 cases) | 0 (2,516 cases, full `pnpm kpi:k1 --gate`); the suite stopped on time, see below | pass |
+| K2 permission matrix | 100 % | 100 % (13,003 of 13,003) | 100 % (13,003 of 13,003) | pass |
+| KL3 limit cost | at most 1 ms at p95 | not measured | 0.687 ms (the larger: `me.get`; `portal.me` 0.018 ms) | pass |
+| K3 grouped total and list p95 | not worse than at the start; grouped total 1,000 ms, list p95 300 ms | medians of 3 in turn on this machine: grouped 1,162.4 ms, list p95 69.3 ms (committed at the start, another machine: 553.3 ms, 47.7 ms) | medians of 3: grouped 1,182.2 ms, list p95 83 ms; single reading 1,170.1 ms, 82.6 ms | missed (absolute grouped total 1,000 ms); not worse than at the start (start 1,162.4 ms, branch 1,182.2 ms, ratio 1.017; the comparison judges the grouped total only) |
+| K5 signup | not worse; signup 60 s, provisioning 5 s | 6.11 s, 1.3 s (committed at the start) | 8.74 s, 1.68 s; inside the gate's tolerance of x1.5 + 1 s (10.17 s); earlier readings of the track 10.79 s and 8.39 s | target met; not worse within the tolerance |
+| K6 navigation and shell | not worse; 150 ms, 350 kB | shell 319.71 kB (measured here); navigation 86 ms (committed, not compared) | shell 319.71 kB; navigation p95 122.1 ms, compared with its target only | pass |
+| K7 fixtures | not worse; 100 % | 100 % (69 of 69) | 100 % (69 of 69) | pass |
+| KA browser suite | all pass, none skipped | not measured | `test:e2e`: 190 passed in 2,242.9 s | pass |
+
+**Not in the acceptance run yet: `portal:rate`** (`pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts`, 35 tests). The core budget of `tools/accept/suites.json` is full, so no entry was added and no other suite's limit was lowered (order 730 of the board). T20C ran it itself: green each time, 16.9 to 38.0 s (`docs/KPI_LOG.md`). The same tests run in every `pnpm verify` and on GitHub. Suites of this track (`docs/acceptance/suites.json`): `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k2` and `test:e2e` pass. `kpi:k1` stopped at its 240 s (240.1 s), time alone, and is not passed; the full run is green and no limit was raised. No accessibility run belongs to this track.
+
+Suite verify: pnpm accept:run did not run it for this track; the entry in docs/acceptance/suites.json is another track's older time-out. T20C's full pnpm verify: exit 0 in 1803 s, 1525 test files, code 3662315f2827
+
+Deferred: the T20C row of `autobuild/UI_DEFERRED.md` (the portal app's answer to `RATE_LIMITED` and `TENANT_BUSY`, the sign-in page's text, the client's text on `QUOTA_EXCEEDED`, a browser case). The Fable second looks at T20CS01, T20CS02 and T20CS03 (with the sign-in repair d40810833) are done, the plan review is closed (`autobuild/FABLE_OWED.md`, "Track T20C"). Findings: `autobuild/FINDINGS.md`, T20C-F1 to F9: open are F1, F3, F4, F5 and, from the review of the sign-in repair, F7 and F8; F2 needs nothing, F6 was corrected in the replan, F9 is an accepted residual.
+
+Deploy: nothing (no variable needed to start, no start-up check, no migration; `LIMITS_ENFORCE=1` on the portal project goes with 12.T06C-5).
+
+Not verified: the limits against a deployed portal (no hosting account here); the sign-in findings T20C-F7 to F9 were read, not reproduced; K3 on a machine where the start meets 1,000 ms; why this machine is slower; the list p95 difference of K3 (69.3 to 83 ms, under its 300 ms, not judged by the comparison); the last full `pnpm verify` ran before the comment of `LIMITS_ENFORCE` in `.env.example` changed here.
+
+Merge of main (24 December 2026, dcf8366bc): the readings above are of the branch before it; no KPI, no browser suite and no full `pnpm verify` ran on the merged code in the merge step. The two files of `portal:rate` have 35 tests now (32 before), and main's portal procedures (track T20B), its answers of a moving tenant (TS6A) and its one-transaction sign-in are under the limits too (`docs/DECISIONS.md`, `- T20C merge` lines). Every limit of `tools/accept/suites.json` is main's. Findings T20C-F7 (narrowed by the merge) and F8 stay open; so do T20C-F10, the sign-in lock-out (its repair is chain F's, from `autobuild/archive/T20C/next-signin-lockout.md`), and F11, for the keeper. Main was merged again on 25 December at 3ba862cac, fccd63fb6 and later, each time with conflicts in documents and `autobuild/kpi.json` only. In one code file both sides changed different parts (`packages/server/src/limits/quota.ts`, main 3709b473e). On the merge of 9d38f8b31 (d08fa217b) the tests of `packages/config`, `api-contract`, `server`, `tools/kpi`, `tools/accept` and `tools/autobuild` passed (24,343) and `pnpm kpi:k1 --gate` found 0 leaks in 3,959 cases; what came after it is documents and `packages/ads-text`. The full `pnpm verify` and the browser suite on the merged code are GitHub's. T20C-F13 is open (low). Report: `autobuild/archive/T20C/reports/T20C-merge-main.md`.

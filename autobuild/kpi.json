@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "3900 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69"
+    "detail": "3959 cases, 0 failed; tenant tables covered 133 of 133; tenant procedures covered 316 of 316; tenant jobs covered 69 of 69"
   },
   "K2": {
     "value": 100,
@@ -460,5 +460,11 @@
     "target": "0 violations of Q41.129 in 100,000 histories with the shares of Q41.130; guardChanges <= 5 ms at the median; at most 30 minutes",
     "pass": true,
     "detail": "100000 histories, seed 19: 0 violations (0 without the watchdog); 941729 months and 55716071 moments checked, 233839 guard calls asked again in another order; a raise allowed in 87345 (87.3 %), refused in 94311 (94.3 %), held back in two months in 18231 (18.2 %); an account month of 95 % of its limit in 8979 (9.0 %); rarest crash point after_recording 21459 (21.5 %), platform linkedin 28879 (28.9 %), reason not_lowering 1831 (1.8 %); 6018 months above the limit in force at their end (no_raise 955, limit_lowered 4986, account_joined 77, not_explained 0); with the watchdog 50306 (50.3 %), paused in 24144 (24.1 %), resumed in 36524 (36.5 %); without the watchdog 49694 (49.7 %); guardChanges 0.58 ms at the median, 0.62 ms at a month end; 746 s on 4 processors"
+  },
+  "KL3": {
+    "value": 0.035,
+    "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
+    "pass": true,
+    "detail": "me.get 0.035 ms: p95 18.357 ms with the limiter, 18.7 ms with a pass-through store (difference -0.343 ms; p50 13.501 / 13.524), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.022 ms, database place 0.004 ms, quota pre-check 0.009 ms; portal.me 0.03 ms: p95 6.963 ms with the limiter, 6.948 ms with a pass-through store (difference 0.015 ms; p50 4.763 / 4.69), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.012 ms, database place 0.003 ms"
   }
 }
