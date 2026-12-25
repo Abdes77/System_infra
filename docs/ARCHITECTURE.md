@@ -48,7 +48,7 @@ details of §3–§8 and win over this file where they are more precise.
 
 A region is data: `platform.regions` (in code `REGIONS` of `packages/db/src/regions.ts`; a test fails when the two disagree). Each region that serves itself has its own client hosting project, built from `apps/client` with `APP_REGION`; no router stands in front, a workspace's address is put on its region's project. The platform database stays in the EU and every deployment reads it until track TS7E. The staff app and the control plane stay in the EU; there is no North American portal project.
 
-**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until tracks TS6B and TS6C have landed (without TS6B a release does not migrate a database only the registry knows, without TS6C jobs, staff jobs and the nightly copy do not reach it) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
+**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until findings `TS7B-F2`, `TS7B-F4`, `TS6B-F6` and `TS6B-F7` are repaired; tracks TS6B and TS6C are in (a release migrates every database of the registry; jobs, staff jobs and the nightly copy reach it, on two conditions the operator keeps: `docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
 
 ## 2. Dependency rules
 
@@ -4454,7 +4454,7 @@ Track TS7B (regions; `.env.example`):
 - `APP_REGION` (client and portal projects, job worker; empty means `eu`; `na` on the North American client project; read by `appRegion()` of `packages/db/src/regions.ts`).
 - `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`: once North America is open, `HOSTING_PROJECT_ID_NA` on the EU client project and the admin project; the admin project then also needs `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`. The North American project sets `HOSTING_PROJECT_ID` to its own id.
 - A regional deployment sets no `TENANT_DATABASE_URL`: `loadDbEnv` does not ask for it for the roles `client` and `dispatch` (`admin` and `migrator` ask as before), its databases are found through the registry and their sealed `client` credentials (`DATABASE_SECRET_KEYS`, the same key ring in every region), and the dispatcher needs a `DISPATCH_TENANT_DATABASE_URL_<ID>` for each.
-- North America is closed until tracks TS6B and TS6C have landed (section 1); no project sets these for it before then.
+- North America is closed (section 1); no project sets these for it before it is opened.
 
 ## Outgoing calls and connectors (track T08A)
 

@@ -618,7 +618,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
 | `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
-| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until tracks TS6B and TS6C have landed) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -2301,7 +2301,7 @@ setup migrates it once per run, registers `b` and sets the run's `logs` flag on 
 
 ## Add a region
 
-A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until tracks TS6B and TS6C have landed.
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed (`docs/RUNBOOK.md`, "Open the North American region").
 
 1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
 2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
