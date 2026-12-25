@@ -16,6 +16,7 @@ Track TIMPS1, the intake core, chain D. Branch `claude/final-build-timps1`; push
 - Then main 3709b473e was merged (ccb6f115d). It was red (`MERGE_226.md`); **S11b repaired it, reviewed and closed (79ad11b9d)**: the restore tests are green. Typecheck, lint, check and
   K1 (0 leaks in 4,128 cases) pass; the whole verify was not run on it.
 - Then main b0f3c081f was merged. K1 before it: 0 leaks in 4,128 cases. **The whole verify on that merge started 08:27 UTC and writes its own result to `VERIFY_MERGE.md` (it must name this merge's commit; else it did not finish).** The run is paused (`ab.mjs resume`). The account may be cut off from 09:00 UTC on 25 December.
+- **Chain F takes this track over on a copy (board 826).** Nothing is half built: the head holds everything. The builder of this branch starts nothing more once the claim stands.
 - `node autobuild/ab.mjs status` tells the open step; a check that this file is old: `git log -3 --oneline`.
 
 ## What comes next, in this order
