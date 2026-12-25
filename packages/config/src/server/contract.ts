@@ -7,6 +7,7 @@ import type {
   ConfigLayer,
   ConfigStack,
   DraftOp,
+  LiveObject,
   Pin,
   VersionSource,
 } from '../contract.ts';
@@ -62,9 +63,29 @@ export interface DraftOpsTarget {
   doc: ConfigDoc;
   /** The template layers under it, in the order of its pins. */
   layers: readonly ConfigLayer[];
+  /**
+   * The document of the published version, its bodies whole as those of `doc` are. A store makes
+   * it only when the check reads it. Absent on a target no store made: nothing is published then.
+   */
+  readonly published?: ConfigDoc;
+  /**
+   * The object each of `ids` last was in the versions of the tenant: as the newest version that
+   * has it has it, by that version's own document (a change of a template object whole) or,
+   * where that document has no entry for it, live in a template layer that version pinned; a
+   * version that has removed it does not have it. An id no version has is left out. Read from
+   * both forms of a version, in the transaction of the write and under its lock, so no version is
+   * written in between; nothing is read unless the check asks. Absent on a target no store made.
+   */
+  lastHeld?(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
-/** Refuses operations by throwing; runs before any of them is applied. */
-export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
+/**
+ * Refuses operations by throwing, or by a promise that rejects; runs before any of them is
+ * applied, and the write waits for it.
+ */
+export type DraftOpsCheck = (
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+) => void | Promise<void>;
 export interface DiscardDraftInput {
   expectedRev: number;
 }
