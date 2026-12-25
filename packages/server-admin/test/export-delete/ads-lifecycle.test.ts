@@ -4,24 +4,35 @@
 // go in the batches of the phase `purge` (the deposits too, which no app role may delete), its
 // places, tasks and invoice lines in the phase `platform`, all of them or none; the ids of its
 // accounts stay blocked and watched, and nothing of a second tenant changes. The accounts are at
-// meta, where no other file looks over a whole platform.
+// meta, where no other file looks over a whole platform. Then TADMS05e: money that may lie at TikTok
+// holds the deletion up (staff who ask for one: ../lifecycle/delete.test.ts), an account counts as
+// closed since the tenant was, and no file that is kept holds a note of staff.
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { DELETION_DUE_RULE } from '../../src/lifecycle/alert-rules.ts';
+import { autoDeletions } from '../../src/lifecycle/auto.ts';
 import {
+  ADS_MONEY_WAIT_MS,
   AUTOMATIC_REASON,
   createDeleteRunner,
+  DELETE_EXPORT_WAIT_MS,
   type DeletePhase,
 } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
+import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import {
   inTenant,
   newTenant,
   operationRow,
+  plantAudit,
+  registered,
+  retainedLines,
   runToEnd,
+  setStatus,
   stubStores,
 } from '../lifecycle/delete-support.ts';
 
@@ -106,6 +117,17 @@ async function customer(label: string): Promise<Customer> {
   return c;
 }
 
+/** An automatic deletion of the tenant whose notice went 8 days ago. */
+async function automatic(tenantId: string) {
+  const op = await createOperation(tenantId, 'delete', { reason: AUTOMATIC_REASON });
+  await sql(
+    `update platform.tenant_operations set notice_sent_at = now() - interval '8 days'
+      where id = $1::uuid`,
+    [op.id],
+  );
+  return op;
+}
+
 /** The platform's rows about the customer, by its tenant id and by its accounts. */
 const platformRows = async (c: Customer) =>
   Object.fromEntries(
@@ -135,12 +157,7 @@ it('an automatic deletion, stopped after every phase and inside the last transac
   const [bBefore, aBefore] = [await ofB(), await platformRows(a)];
   expect([aBefore.slots.length, aBefore.tasks.length, aBefore.lines.length]).toEqual([4, 2, 1]);
 
-  const op = await createOperation(a.tenantId, 'delete', { reason: AUTOMATIC_REASON });
-  await sql(
-    `update platform.tenant_operations set notice_sent_at = now() - interval '8 days'
-      where id = $1::uuid`,
-    [op.id],
-  );
+  const op = await automatic(a.tenantId);
   const stops: DeletePhase[] = [];
   const seen: { phase: unknown; rows: number; platform: unknown }[] = [];
   const runner = createDeleteRunner({
@@ -217,3 +234,229 @@ it('an automatic deletion, stopped after every phase and inside the last transac
   ]);
   expect(await ofB()).toEqual(bBefore);
 }, 30_000);
+
+const DAY = 86_400_000;
+const NOTHING = { state: 'failed', failed_how: 'answer', ended_at: T0 };
+const SENT = { failed_how: null, ended_at: null, request_id: '1', sent_at: T0, balance_minor: 0 };
+const TIKTOK = `tenant_id = $1::uuid and account_id = $2::uuid`;
+
+/** A tenant closed 40 days ago with one account at TikTok: a deposit of 500.00 and a balance. */
+async function atTiktok(label: string, deposit: object, balance: number | null) {
+  const { tenantId } = await newTenant(`adm${label}`);
+  made.push(tenantId);
+  await sql(
+    `update platform.tenants set closed_at = now() - interval '40 days' where id = $1::uuid`,
+    [tenantId],
+  );
+  const accountId = newId();
+  const set = async (over: object, minor: number | null) => {
+    await inTenant(tenantId, async (q) => {
+      // As the migrator: no app role may delete a deposit.
+      await q(`delete from tenant.ads_deposits where ${TIKTOK}`, [tenantId, accountId]);
+      await q(`delete from tenant.ads_balances where ${TIKTOK}`, [tenantId, accountId]);
+      for (const [table, row] of [
+        ['ads_deposits', { delta_minor: 50_000, note: `note-${RUN}`, ...over }],
+        ['ads_balances', { balance_minor: minor, balance_read_at: minor === null ? null : T0 }],
+      ] as const) {
+        const base = tenantRows[table]?.(tenantId).row ?? {};
+        const { text, params } = insertSql(table, { ...base, account_id: accountId, ...row });
+        await q(text, params);
+      }
+    });
+  };
+  await set(deposit, balance);
+  const rows = () => rowCounts('tenant', tenantId, ['ads_deposits', 'ads_balances']);
+  return { tenantId, set, rows };
+}
+const HELD = { ads_deposits: 1, ads_balances: 1 };
+const small = (afterPhase?: (next: DeletePhase) => Promise<void>) =>
+  createDeleteRunner({ onlyTables: ADS_TABLES, ...(afterPhase ? { afterPhase } : {}) });
+const slice = (id: string, now: Date, runner = small()) =>
+  runOperationInline(id, 60_000, { now, clock: () => 0, seams: { runners: { delete: runner } } });
+/** A minute from now, so that an operation made in the meantime is due. */
+const soon = () => Date.now() + 60_000;
+/** One slice at `now` that has to stop at the money: when it looks again, and what staff see. */
+async function waits(id: string, now: Date, phase: DeletePhase, runner = small()) {
+  expect(await slice(id, now, runner)).toBe('queued');
+  const row = await operationRow(id);
+  expect(row).toMatchObject({ error_code: null, progress: { phase, waitsFor: 'ads_money' } });
+  expect(row?.not_before.getTime()).toBe(now.getTime() + ADS_MONEY_WAIT_MS);
+}
+
+it('an automatic deletion does not pass money: it waits a day at a time with nothing gone, and ends once the money is gone', async () => {
+  const start = soon();
+  const [a, b] = [
+    await atTiktok('a', { ...SENT, state: 'unknown' }, 48_000),
+    await atTiktok('b', { ...SENT, state: 'unknown' }, 48_000),
+  ];
+  const op = await automatic(a.tenantId);
+  // More looks than an operation has attempts, each a day later.
+  for (let day = 0; day < 6; day++) {
+    const now = new Date(start + day * DAY);
+    await waits(op.id, now, 'check');
+    // Staff are told as long as it waits: the alert stays open, its day moving on.
+    const next = new Date(now.getTime() + ADS_MONEY_WAIT_MS).toISOString().slice(0, 10);
+    expect(await DELETION_DUE_RULE.evaluate({ now, tenantIds: [a.tenantId] })).toEqual([
+      expect.objectContaining({ params: { tenantId: a.tenantId, day: next } }),
+    ]);
+  }
+  expect(await a.rows()).toEqual(HELD);
+  expect(await registered(a.tenantId)).toEqual([]);
+
+  // The money of another tenant holds up nobody.
+  await a.set(NOTHING, 0);
+  expect(await slice(op.id, new Date(start + 6 * DAY))).toBe('done');
+  expect((await operationRow(op.id))?.progress).not.toHaveProperty('waitsFor');
+  expect(await a.rows()).toEqual({ ads_deposits: 0, ads_balances: 0 });
+  expect(await sql('select 1 from platform.tenants where id = $1::uuid', [a.tenantId])).toEqual([]);
+  expect(await b.rows()).toEqual(HELD);
+});
+
+it('an automatic deletion does not pass money of any kind: a deposit that was not refused for certain, a balance below 0 or never read', async () => {
+  const start = soon();
+  const t = await atTiktok('k', NOTHING, 0);
+  const op = await automatic(t.tenantId);
+  const kinds: [object, number | null][] = [
+    [{ ...SENT, state: 'ready' }, 0],
+    [{ ...SENT, state: 'sending' }, 0],
+    [{ ...SENT, state: 'unknown' }, 0],
+    [{ ...SENT, state: 'done', ended_at: T0 }, 0],
+    [{ ...SENT, ...NOTHING, failed_how: 'silence' }, 0],
+    [{ ...SENT, ...NOTHING, failed_how: 'staff' }, 0],
+    [NOTHING, 1],
+    [NOTHING, -1],
+    [NOTHING, null],
+  ];
+  for (const [i, [deposit, balance]] of kinds.entries()) {
+    await t.set(deposit, balance);
+    // Each look says when the next one is: a kind that is passed shows here.
+    await waits(op.id, new Date(start + i * DAY), 'check');
+  }
+  expect(await t.rows()).toEqual(HELD);
+});
+
+it('money that arrives while the audit log is written stops the deletion before anything is removed', async () => {
+  const start = soon();
+  const t = await atTiktok('l', NOTHING, 0);
+  const op = await automatic(t.tenantId);
+  const late = small(async (next) => {
+    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+  });
+  await waits(op.id, new Date(start), 'objects', late);
+  expect(await t.rows()).toEqual(HELD);
+  await t.set(NOTHING, 0);
+  expect(await slice(op.id, new Date(start + DAY))).toBe('done');
+});
+
+it('an export that staff start while the deletion waits before the first removal is waited for: nothing goes under it', async () => {
+  const start = soon();
+  const t = await atTiktok('e', NOTHING, 0);
+  const op = await automatic(t.tenantId);
+  const late = small(async (next) => {
+    if (next === 'objects') await t.set({ ...SENT, state: 'sending' }, 0);
+  });
+  await waits(op.id, new Date(start), 'objects', late);
+  await t.set(NOTHING, 0);
+  const exp = await createOperation(t.tenantId, 'export');
+  const exporting = (state: string) =>
+    sql(
+      `update platform.tenant_operations set state = $2, lease_until = null where id = $1::uuid`,
+      [exp.id, state],
+    );
+  await exporting('running');
+  const now = new Date(start + DAY);
+  expect(await slice(op.id, now)).toBe('queued');
+  expect((await operationRow(op.id))?.not_before.getTime()).toBe(
+    now.getTime() + DELETE_EXPORT_WAIT_MS,
+  );
+  expect(await t.rows()).toEqual(HELD);
+  await exporting('cancelled');
+  expect(await slice(op.id, new Date(now.getTime() + DELETE_EXPORT_WAIT_MS))).toBe('done');
+});
+
+it('a tenant that is reopened while its deletion waits for money is kept, whoever looks first', async () => {
+  const start = soon();
+  for (const first of ['slice', 'hourly', 'closed again'] as const) {
+    const t = await atTiktok('r', { ...SENT, state: 'unknown' }, 48_000);
+    const op = await automatic(t.tenantId);
+    await waits(op.id, new Date(start), 'check');
+    await setStatus(t.tenantId, 'active');
+    if (first === 'closed again') await setStatus(t.tenantId, 'closed');
+    // The money is gone too: nothing but the tenant's own state holds the deletion back.
+    await t.set(NOTHING, 0);
+    if (first === 'hourly') {
+      await autoDeletions({
+        now: new Date(start + DAY),
+        left: () => 60_000,
+        cursorPrefix: `adl-${RUN}`,
+        tenantIds: [t.tenantId],
+      });
+    } else {
+      expect(await slice(op.id, new Date(start + DAY)), first).toBe('cancelled');
+    }
+    expect(await operationRow(op.id), first).toMatchObject({
+      state: 'cancelled',
+      error_code: 'not_closed',
+    });
+    expect(await t.rows(), first).toEqual(HELD);
+  }
+});
+
+it('closed since the closing, not since the deletion: the accounts of a deleted tenant are read from the day after they were closed', async () => {
+  const c = await customer('s');
+  const day = (at: unknown, plus = 0) =>
+    new Date(new Date(String(at)).getTime() + plus * DAY).toISOString().slice(0, 10);
+  const [closed] = await sql(
+    `select to_char(closed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+       from platform.tenants where id = $1::uuid`,
+    [c.tenantId],
+  );
+  const op = await automatic(c.tenantId);
+  expect((await runToEnd(op.id, { runner: small() })).state).toBe('done');
+
+  const since = await sql(
+    `select external_id, tenant_id,
+            to_char(since at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as since
+       from platform_api.ads_closed_accounts() where external_id = any($1::text[]) order by 1`,
+    [[c.freed, c.used]],
+  );
+  // The one that was closed before the tenant keeps its own day.
+  expect(since).toEqual([
+    { external_id: c.freed, tenant_id: null, since: T0.replace('.000Z', '.000000Z') },
+    { external_id: c.used, tenant_id: null, since: closed?.at },
+  ]);
+  // What the job is told, in a transaction that is taken back: it leases the accounts it is given.
+  const from: Record<string, unknown> = {};
+  await withConn('migrator', 'platform', async (q) => {
+    await q.query('begin');
+    for (let i = 0; i < 100 && !(c.used in from && c.freed in from); i++) {
+      const [next] = await q.query(
+        `select external_id, watch_from::text as watch_from
+           from platform_api.ads_watch_next('meta', now())`,
+      );
+      if (!next) break;
+      from[String(next.external_id)] = next.watch_from;
+    }
+    await q.query('rollback');
+  });
+  expect(from).toMatchObject({ [c.used]: day(closed?.at, 1), [c.freed]: day(T0, 1) });
+});
+
+it('a note of staff is in no export, nor in a file that a deletion keeps', async () => {
+  const t = await atTiktok('n', NOTHING, 0);
+  await plantAudit(t.tenantId, [{ table: 'audit_log', id: newId(), at: '2026-01-01T00:00:00Z' }]);
+  const op = await automatic(t.tenantId);
+  expect((await runToEnd(op.id, { runner: small() })).state).toBe('done');
+  const kept = [];
+  for (const { object_key } of await registered(t.tenantId)) {
+    kept.push(...(await retainedLines(object_key)));
+  }
+  expect(kept.length).toBeGreaterThan(0);
+  const [certificate] = await sql(
+    'select x::text as r from platform.deletion_certificates x where tenant_id = $1::uuid',
+    [t.tenantId],
+  );
+  const all = JSON.stringify([kept, certificate, await operationRow(op.id)]);
+  expect(all).toContain(t.tenantId);
+  expect(all).not.toContain(`note-${RUN}`);
+});

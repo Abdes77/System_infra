@@ -10,9 +10,13 @@
 //            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
 //            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
 //            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
-//            (`notice.ts`); no ops store: `failed` `no_store`; then its Stripe subscriptions are
+//            (`notice.ts`); no ops store: `failed` `no_store`; money that may lie at an advertising
+//            platform (`adsMoney`): `failed` `ads_money`, and an automatic one waits a day at a
+//            time with the code in `progress.waitsFor`; then its Stripe subscriptions are
 //            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
 //            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
+//   `objects` asks for that money once more: a job that was under way may have moved some since. An
+//   automatic deletion that waits there is `queued`, so an export may start: `objects` waits for it.
 //   Each slice in `retain`, and `objects` right before it removes anything, reads the tenant
 //   again: reopened (or, an automatic deletion, closed again since) it ends `cancelled`
 //   `not_closed`. From `purge` on the rows are going, and the deletion runs to its end.
@@ -212,10 +216,9 @@ export async function deleteTenant(
     // under the platform's limit, and the platform looks after the account from now on. What may
     // still lie at an account (`left_minor`, the task `money_left`, Q41.1202) is TADMS23b's.
     // The locks come in the order of the platform functions, or the two could wait for each other:
-    // the tenant's row (`ads_slot_take` locks it before the place), then the places by id.
-    await tx.query('select 1 as one from platform.tenants where id = $1::uuid for update', [
-      tenantId,
-    ]);
+    // the tenant's row (`lockTenant` at the top; `ads_slot_take` locks it before the place too),
+    // then the places by id. An account counts as closed since its own closing, else since the
+    // tenant's: spending between that day and this deletion is still found.
     await tx.query(
       `select 1 as one from platform.ads_slots where tenant_id = $1::uuid order by id for update`,
       [tenantId],
@@ -227,7 +230,9 @@ export async function deleteTenant(
     );
     await tx.query(
       `update platform.ads_slots
-          set tenant_id = null, closed_at = coalesce(closed_at, now()),
+          set tenant_id = null,
+              closed_at = coalesce(closed_at,
+                (select t.closed_at from platform.tenants t where t.id = $1::uuid), now()),
               state = case state when 'held' then 'used' else state end
         where tenant_id = $1::uuid`,
       [tenantId],
@@ -282,6 +287,28 @@ export async function hasOpenRestoreRun(
   return open !== undefined;
 }
 
+/**
+ * True while money of ours may lie at an advertising platform for the tenant (TADMS05e): a deposit
+ * the platform did not refuse for certain (`failed` by `answer`; silence, or the word of staff, is
+ * no proof), or an account whose balance is not known to be 0. It fails closed: until TADMS23b
+ * remembers the amount outside the tenant's rows, a deletion does not go past such money.
+ */
+async function adsMoney(tenantId: string): Promise<boolean> {
+  const rows = await getTenantDb(tenantId, 'admin').read((tx) =>
+    tx.query(
+      `select 1 as one from tenant.ads_deposits
+        where tenant_id = $1::uuid
+          and (state <> 'failed' or failed_how is distinct from 'answer')
+       union all
+       select 1 from tenant.ads_balances
+        where tenant_id = $1::uuid and balance_minor is distinct from 0
+       limit 1`,
+      [tenantId],
+    ),
+  );
+  return rows.length > 0;
+}
+
 // ---------- the runner ----------
 
 export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
@@ -306,6 +333,11 @@ export const AUTOMATIC_REASON = 'automatic';
 export const NO_BILLING_USER = 'no_billing_user';
 /** How long the check of an automatic deletion waits for its notice before it looks again. */
 export const NOTICE_WAIT_MS = 3_600_000;
+
+/** The code of a deletion that stops at money at an advertising platform (`adsMoney`). */
+export const ADS_MONEY = 'ads_money';
+/** How long an automatic deletion waits for that money to be gone before it looks again. */
+export const ADS_MONEY_WAIT_MS = 86_400_000;
 
 /** The two audit tables, unqualified: purged last, after the retain tail. */
 const AUDIT_TABLE_NAMES: readonly string[] = AUDIT_TABLES.map((t) => t.slice('tenant.'.length));
@@ -352,6 +384,8 @@ interface DeleteCursor {
   stripeSubscriptionId?: string;
   /** Why an automatic deletion went without a notice (`progress.notice`, T11FS06). */
   notice?: string;
+  /** What an automatic deletion waits for (`progress.waitsFor`): `ADS_MONEY`. */
+  waitsFor?: string;
 }
 
 const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
@@ -372,6 +406,7 @@ function cursorOf(raw: Record<string, unknown>): DeleteCursor {
     rows: c.rows ?? {},
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(typeof c.notice === 'string' ? { notice: c.notice } : {}),
+    ...(typeof c.waitsFor === 'string' ? { waitsFor: c.waitsFor } : {}),
   };
 }
 
@@ -393,6 +428,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(c.notice ? { notice: c.notice } : {}),
+    ...(c.waitsFor ? { waitsFor: c.waitsFor } : {}),
   };
 }
 
@@ -532,6 +568,19 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       await options.afterPhase?.(phase, operation.id);
     };
 
+    /** How the slice ends while money may lie at an advertising platform; null: it may go on. */
+    const stoppedByMoney = async (): Promise<SliceAnswer | null> => {
+      if (!(await adsMoney(tenantId))) {
+        delete c.waitsFor;
+        return null;
+      }
+      if (!isAutomatic(operation)) return { failed: ADS_MONEY };
+      // Not a throw: five of them would end the operation as failed.
+      c.waitsFor = ADS_MONEY;
+      await save();
+      return { wait: new Date(ctx.now.getTime() + ADS_MONEY_WAIT_MS) };
+    };
+
     /** Writes the sources of `run` to their monthly files; true once every source is written. */
     const retain = async (
       store: OpsStore,
@@ -638,6 +687,9 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           if (await exportRunning(tenantId)) {
             return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
           }
+          // Before Stripe is asked too: a deletion that stops here has changed nothing.
+          const money = await stoppedByMoney();
+          if (money) return money;
           if (cancelSubscriptions) {
             try {
               await cancelTenantSubscriptions(tenantId);
@@ -686,6 +738,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           // The last look before the first thing that cannot be undone.
           const stop = await reopened(operation);
           if (stop) return stop;
+          // As in `check`: while it waited here for money, staff could start an export.
+          if (await exportRunning(tenantId)) {
+            return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
+          }
+          const money = await stoppedByMoney();
+          if (money) return money;
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
           if (c.filesRemoved === null) {

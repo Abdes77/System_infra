@@ -135,6 +135,12 @@ const ENTRIES: readonly Entry[] = [
     reason: `the count of the files a deletion removes: ${DELETION}`,
   },
   {
+    file: 'lifecycle/delete.ts',
+    expression: "const rows = await getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason: `whether money lies at an advertising platform, yes or no: ${DELETION}; for one that stops there, and so leaves the tenant, platform.tenant_operations keeps who asked, when and the code`,
+  },
+  {
     file: 'lifecycle/retained.ts',
     expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
     kind: 'exempt',

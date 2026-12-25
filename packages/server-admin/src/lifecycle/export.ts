@@ -27,8 +27,9 @@
 //             has no entry; without an object store the rows are in and the bytes are not).
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
-//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
-//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
+//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
+//             leftOut }` (`counts`: rows per table; `entries`: tar entries per table and of each
+//             file kind; `leftOut`: the columns no line has, `LEFT_OUT_COLUMNS`).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -122,13 +123,23 @@ export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
   return tables.map((t) => t.name);
 }
 
+/**
+ * The columns of schema `tenant` that no line of the archive has, each with the code of the reason
+ * the manifest gives (`leftOut`): `own_entries`, the archive holds it as entries of its own;
+ * `staff_only`, it is written by staff for staff and never leaves the staff side.
+ */
+export const LEFT_OUT_COLUMNS = [
+  { table: 'ads_deposits', column: 'note', reason: 'staff_only' },
+  { table: 'files', column: 'bytes', reason: 'own_entries' },
+] as const;
+
 /** A table's primary key columns (in key order) and the columns of its lines. */
 export interface TableShape {
   key: string[];
   columns: string[];
 }
 
-/** The shape of table `tenant.<name>`; the bytes of a file are entries, not a column of its lines. */
+/** The shape of table `tenant.<name>`, without its `LEFT_OUT_COLUMNS`. */
 export async function tableShape(tx: TenantReadTx, name: string): Promise<TableShape> {
   const key = await tx.query<{ column: string }>(
     `select a.attname::text as "column"
@@ -144,9 +155,9 @@ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableS
        from pg_attribute a
       where a.attrelid = (quote_ident('tenant') || '.' || quote_ident($1))::regclass
         and a.attnum > 0 and not a.attisdropped
-        and not ($1 = 'files' and a.attname = 'bytes')
+        and a.attname <> all ($2::text[])
       order by a.attnum`,
-    [name],
+    [name, LEFT_OUT_COLUMNS.filter((c) => c.table === name).map((c) => c.column)],
   );
   return { key: key.map((k) => k.column), columns: columns.map((c) => c.column) };
 }
@@ -578,6 +589,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             snapshot: c.snapshot,
             counts: sortedKeys(c.counts),
             entries: sortedKeys(c.entries),
+            leftOut: LEFT_OUT_COLUMNS.map((x) => ({ ...x, table: `tenant.${x.table}` })),
           };
           await append(
             tarEntry(

@@ -1825,6 +1825,22 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
   yesterday (UTC) is above 0.
+- `ads_task_old` (warning): staff tasks of managed advertising have been open for more than 3 days;
+  the alert says how many. Work through the open staff tasks, the oldest first: the text of each task
+  says what to do, and a customer may be waiting for it. It is evaluated hourly and resolves when no
+  staff task is older than 3 days.
+- `ads_deposit_unclear` (critical, one per task): we moved money to or from a customer's account at
+  TikTok and do not know whether it arrived. **Do not send it again by hand**, or it may be paid
+  twice. Look for the transfer in the transactions of our Business Center, then settle the deposit
+  with a note: as done when the transfer is there, as failed when it is not. Until then the money
+  counts as sent and the account may get no new money. Until step TADMS23b a customer with such a
+  deposit cannot be deleted, settled or not (`ads_money`). It resolves when the task is over.
+- `ads_account_twice` (warning, one per task): a platform made two accounts for one request, and only
+  one is used. Open the other one at the platform (the task names it), make sure that no campaign
+  runs in it, close it if the platform allows that, then end the task. Never give it to another
+  customer. It resolves when the task is over.
+  The staff procedures for these three come with steps TADMS26b, TADMS26 and TADMS27; until then nothing in
+  production makes such a task, so an alert of these three is a defect: report it.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
@@ -3074,9 +3090,9 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **What each phase does** (`progress.phase` of the operation):
 
-1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
+1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), no money may lie at the customer's TikTok account (`ads_money`, below), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
 2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
-3. `objects`: the tenant's uploaded files and its export files are removed.
+3. `objects`: an export and that money are looked for once more; then the tenant's uploaded files and its export files are removed.
 4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
 5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
 
@@ -3086,7 +3102,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
 
-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `ads_money` (money may still lie at the customer's TikTok account: a deposit that TikTok did not refuse for certain, or a balance that is not known to be 0; no row was removed; an automatic deletion does not fail but waits a day at a time with `progress.waitsFor: ads_money`; it can go on only when that money is gone, and until step TADMS23b a deposit that arrived keeps it waiting), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
 
@@ -3094,7 +3110,7 @@ Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }
 
 A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. Without the storage for retained files (`OPS_S3_BUCKET`) no automatic deletion is made and no email goes out; once it exists the next hour makes the deletions that are due, each with its email and a day at least 7 days later. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
 
-- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
+- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days. When the day in that alert moves on by one each day, the deletion does not happen but waits: `lifecycle.operations` says for what (`progress.waitsFor: ads_money`, see "A failed deletion" above). No other alert says so, and it waits until the money is gone or you cancel it.
 - Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.
 - Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
 

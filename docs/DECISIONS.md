@@ -12208,3 +12208,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS20e (review): `gapReading` deviates from contract section 7, condition 3, for the day an account became unreadable: a deposit in sent before it has only to have ended, not to have ended before it; else what TikTok keeps of a closed account could never be written off.
 - TADMS20e (review): an entry known by its id with less arrived than asked and another amount taken than asked proves no tax; `autoWriteOff` counts losses below 0 as 0.
 - TADMS20e (review): the random model excuses a loss in both bounds only as far as the money is gone by the true spending, not by the known figures.
+- TADMS05e: a deletion stops at every deposit that is not `failed` by `answer`, so also at `done`, `silence` and `staff`, and at every balance that is not known to be 0, a null one included: it fails closed, nothing writes a deposit before TADMS23b, and only `answer` is a certain no (Q41.1242).
+- TADMS05e: the money is asked for in the phase `check` and again in `objects`, before the first removal; an automatic deletion waits a day in either phase with `progress.waitsFor` `ads_money`, one by staff ends `failed` `ads_money`.
+- TADMS05e: `manifest.json` of an export names the columns left out (`leftOut`: table, column, reason code); the format stays 2, because a member was only added.

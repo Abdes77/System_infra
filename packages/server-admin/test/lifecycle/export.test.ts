@@ -4,7 +4,8 @@
 // over its limit and nothing of another tenant; an export cut off inside a slice and resumed writes
 // the same bytes; `tenant_gone`, `no_store` and `deletion_running`; `tenants.export`, `lifecycle.exportLink` with
 // `not_ready`, the link and its audit row; the expiry 7 days later on an injected clock; a staff
-// cancel while it runs removes the upload and the partial file. Every table with a row factory is
+// cancel while it runs removes the upload and the partial file; what staff wrote about a deposit is in no
+// entry (TADMS05e). Every table with a row factory is
 // export-full.slow.test.ts.
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -12,6 +13,8 @@ import { join } from 'node:path';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import {
   createExportExpiry,
   createExportRunner,
@@ -144,6 +147,40 @@ describe('the export operation (T11FS07)', () => {
     expect(text).toContain(a.tenantId);
     for (const value of [markerOfB, b.tenantId, b.subdomain]) expect(text).not.toContain(value);
     expect(row?.progress).toMatchObject({ phase: 'finish', rows: expect.any(Number) });
+  });
+
+  it('a note of staff is in no export: every other column of the deposit is, and the manifest says so', async () => {
+    const { tenantId } = await newTenant('exn', 'active');
+    const note = unique('zqnote');
+    const error = { code: unique('zqerror') };
+    const id = newId();
+    const deposit = { ...tenantRows.ads_deposits?.(tenantId).row, id, note, error };
+    const columns = await inTenant(tenantId, async (q) => {
+      const { text, params } = insertSql('ads_deposits', deposit);
+      await q(text, params);
+      const [row] = await q('select to_jsonb(d) as r from tenant.ads_deposits d where note = $1', [
+        note,
+      ]);
+      return Object.keys(row?.r as object);
+    });
+    expect(columns).toContain('note');
+
+    const op = await createOperation(tenantId, 'export', { notBefore: START });
+    expect((await runExport(op.id, { runner: createExportRunner(), start: START })).state).toBe(
+      'done',
+    );
+    const store = opsStore();
+    if (!store) throw new Error('no ops store');
+    const { entries, manifest } = readArchive(await exportedFile(op.id, store));
+    expect([...entries].filter(([, bytes]) => bytes.includes(note)).map(([n]) => n)).toEqual([]);
+    const [line, ...more] = lines(entries.get('tenant/ads_deposits/00001.jsonl'));
+    expect(more).toEqual([]);
+    expect(line).toMatchObject({ id, tenant_id: tenantId, error });
+    expect(Object.keys(line ?? {}).sort()).toEqual(columns.filter((c) => c !== 'note').sort());
+    expect(manifest.leftOut).toEqual([
+      { table: 'tenant.ads_deposits', column: 'note', reason: 'staff_only' },
+      { table: 'tenant.files', column: 'bytes', reason: 'own_entries' },
+    ]);
   });
 
   it('writes the same bytes when slices are cut off after an append and resumed', async () => {

@@ -1,0 +1,23 @@
+{
+ "step": "TADMS05e",
+ "at": "2026-12-25T12:19:35.121Z",
+ "exit": 0,
+ "seconds": 2881,
+ "files": 2553,
+ "tests": 112034,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "c410fa0b068323325c2bdbbc13bcd5836cc0d55fb2731d4a09020492ce8497c6",
+ "code": {
+  "packages/db/test/ads-managed-tables.test.ts": "2ec19e5626a30feb5d06d05c9bb389dc624bf2a3ad6f588a99cfd52db46f0347",
+  "packages/db/test/tenant-rows.ts": "6f04f5f2aec8cd7bff21be6e0682e1fd10f6f701e7fd425677b416d7e5e90da1",
+  "packages/server-admin/src/lifecycle/alert-rules.ts": "778c40a54f687144da796dc83b25bad6146974f9c240e1816d99b2cb96f81947",
+  "packages/server-admin/src/lifecycle/delete.ts": "db83c0282e246faaeaf2abf4b22f6b95cf3f308da5d2d5042d2db1ff0274d60d",
+  "packages/server-admin/src/lifecycle/export.ts": "8991df9f97e884405dbf0a039bbd14a5d1ca70db0e621e7bf07b5b3c385e63b0",
+  "packages/server-admin/test/export-delete/ads-lifecycle.test.ts": "d989e5a0cb36874d41aba8baae96f5f72dd3463acd1835376cf0660d25c90301",
+  "packages/server-admin/test/lifecycle/delete.test.ts": "b780508a8c14cd3d8d92f71da50266d92807f8fb52b0e95ca2cea85051a6ca8c",
+  "packages/server-admin/test/lifecycle/export-support.ts": "a519f3bdea818af4c8ae9373dbf016a45a488798b8006288d26a89ed97dc07ee",
+  "packages/server-admin/test/lifecycle/export.test.ts": "0d6b81efaa076d9e60c7f6aff146bba65047896350d3956a7b5bebce1f075a88",
+  "packages/server-admin/test/tenant-access/logged.test.ts": "93b063d2c7c742fed62702133377de4d724cfd9e21314691f4b82f7f4a700011"
+ }
+}

@@ -1016,7 +1016,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       wanted_by: 'choice',
     },
   }),
-  ads_balances: (tenantId) => ({ row: { tenant_id: tenantId, account_id: newId() } }),
+  // No money at the platform in either row, as nothing else lets a deletion go on (TADMS05e).
+  ads_balances: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      account_id: newId(),
+      balance_minor: 0,
+      balance_read_at: '2027-03-01T04:00:00Z',
+    },
+  }),
   ads_deposits: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -1025,7 +1033,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       delta_minor: 5000,
       currency: 'EUR',
       cause: 'top_up',
-      state: 'ready',
+      state: 'failed',
+      failed_how: 'answer',
+      ended_at: '2027-03-01T04:00:00Z',
     },
   }),
   // A file given to the assistant (TAS9, migration 4630), not read yet.

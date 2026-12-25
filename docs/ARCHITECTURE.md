@@ -11584,7 +11584,18 @@ where the platform counts on). `ads_slot_take` counts under a lock per platform:
 known is never deleted**: no other tenant can get that id. When a tenant is deleted, its slots without an account go, and those with
 one lose only the tenant. The deletion is an operation in phases (`packages/server-admin/src/lifecycle/delete.ts`), also an
 automatic one: the four tables of the tenant are emptied in the phase `purge`, the platform's rows change in the last transaction
-(`deleteTenant`), all or none. Between the two the slots still name the tenant, but its deposits and balances are gone.
+(`deleteTenant`), all or none. Between the two the slots still name the tenant, but its deposits and balances are gone. An account
+that has no `closed_at` of its own counts as closed since the tenant was, not since the deletion, so the days between are read too.
+
+**Money stops a deletion** (`adsMoney` in `lifecycle/delete.ts`, TADMS05e). While the tenant has a deposit that TikTok did not refuse
+for certain (`failed` by `answer`), or a balance that is not known to be 0, a deletion asked for by staff ends `failed` with
+`ads_money`, and an automatic one waits a day at a time with `progress.waitsFor: 'ads_money'`. It is asked in the phase `check` and
+once more in `objects`, before the first removal. So a tenant that ever paid in cannot be deleted yet: TADMS23b remembers the amount
+outside the tenant's rows and then lets the deletion go on. Nothing writes a deposit before that. `deleteTenant` called by itself
+(tests, the pruning of local test tenants) does not ask.
+
+**The note of staff on a deposit is in no export**: `LEFT_OUT_COLUMNS` of `lifecycle/export.ts` names the columns the archive has not,
+and `leftOut` of its `manifest.json` says which and why. A new column that staff write for staff in a tenant table gets a line there.
 
 **Closed accounts.** The view `platform.ads_slots_watched` (4126) is the one place that says which accounts no tenant looks after any
 more: closed, or of a closed tenant. A tenant is closed by its status, or by a stored billing state `closed` that `billing_state`
@@ -11629,7 +11640,7 @@ one; `expected/` holds results worked out by hand; `model/` plays random histori
 for a longer run); `attacks/` holds the attack cases, each naming the step that runs it (`node autobuild/steps/tadm-checks.mjs
 attacks --all` prints those that no test runs yet). The functions: `packages/db/test/ads-*.test.ts`.
 
-**What is missing until TADS is here**: the account's own row (`registerManagedAccount`), routes, stops and the clock (`adsNow`); the
-door to a platform (TADH's `sendManager`) and the wires' extra calls (TADT); payments and costs (TADY). So there is no job that opens
-an account, no store for deposits, no asking for a Page or proof of one, no leaving, no daily look, no staff procedure, no tenant
-procedure and no feature key. Each has its step in `autobuild/plan.json`.
+**What is missing until TADS is here**: the account's own row (`registerManagedAccount`), routes, stops and the clock (`adsNow`);
+payments and costs (TADY). So there is no job that opens an account, no store for deposits, no asking for a Page or proof of one, no
+leaving, no daily look, no staff procedure and no tenant procedure. Each has its step in `autobuild/plan.json`. What is there and not
+used yet: the door to a platform (TADH's `sendManager`), the wires' extra calls (TADT) and the feature key `advertising.managed`.

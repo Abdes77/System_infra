@@ -4,7 +4,8 @@
 // the tail row that arrived after the retain phase in its `-tail` file, the files read back equal
 // to the rows, registered with the right `expires_at`, kept after `removeTenant`; the certificate
 // and the staff audit row; tenant B unchanged; and the refusals: a reopened tenant (`not_closed`),
-// an open restore run (`restore_open`), a running export (wait), a running deletion
+// an open restore run (`restore_open`), money at an advertising platform (`ads_money`; the automatic
+// deletion is ../export-delete/ads-lifecycle.test.ts), a running export (wait), a running deletion
 // (`operation_open`), a queued automatic deletion taken over by staff, the cleanup of an
 // unfinished retained file, and the restore guard; a store that goes away and a tenant reopened
 // between two slices; the years of the retained files changed while it runs. Small tenants, a handful of tables, pages of 2
@@ -16,9 +17,17 @@ import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { insertSql } from '../../../db/test/contract/support.ts';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import '../../src/index.ts';
-import { createDeleteRunner, type DeletePhase, RETAIN_LAG_MS } from '../../src/lifecycle/delete.ts';
+import { LIFECYCLE_ERROR_CODES } from '../../src/lifecycle/alert-rules.ts';
+import {
+  ADS_MONEY,
+  createDeleteRunner,
+  type DeletePhase,
+  RETAIN_LAG_MS,
+} from '../../src/lifecycle/delete.ts';
 import {
   createOperation,
   getOperation,
@@ -33,6 +42,7 @@ import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.
 import {
   auditCounts,
   auditLog,
+  inTenant,
   newTenant,
   operationRow,
   type PlantedAudit,
@@ -331,6 +341,47 @@ describe('the deletion operation', () => {
         c.query(`update platform.tenant_restore_runs set state = 'cancelled' where id = $1`, [run]),
       );
     }
+  });
+
+  it('refuses staff with ads_money while a deposit is in doubt, also when they take over the automatic deletion that waits, and deletes once it was refused', async () => {
+    const t = await newTenant('dlm');
+    await storeFile(t.tenantId, 'bytes of M');
+    const row = {
+      ...tenantRows.ads_deposits?.(t.tenantId).row,
+      ...{ state: 'unknown', failed_how: null, ended_at: null },
+      ...{ request_id: '1', sent_at: '2027-03-01T04:00:00Z', balance_minor: 0 },
+    };
+    const { text, params } = insertSql('ads_deposits', row);
+    await inTenant(t.tenantId, (q) => q(text, params));
+    const refused = async (operationId: unknown) => {
+      const res = await del(t.tenantId, t.subdomain);
+      expect(res.status).toBe(409);
+      expect(res.data).toMatchObject({ data: { reason: 'ads_money', fields: [operationId] } });
+      expect(await fileRowCount(t.tenantId)).toBe(1);
+      expect(existsSync(join(stores.objectsDir, 't', t.tenantId))).toBe(true);
+      expect(await registered(t.tenantId)).toEqual([]);
+    };
+    await refused(expect.any(String));
+    // The alert about a failed operation names this code instead of `other`.
+    expect(LIFECYCLE_ERROR_CODES).toContain(ADS_MONEY);
+    const waiting = await createOperation(t.tenantId, 'delete', {
+      reason: 'automatic',
+      notBefore: new Date(Date.now() + 86_400_000),
+    });
+    await refused(waiting.id);
+    expect(await operationRow(waiting.id)).toMatchObject({
+      state: 'failed',
+      error_code: 'ads_money',
+      requested_by: owner.staffId,
+    });
+
+    await inTenant(t.tenantId, (q) =>
+      q(`update tenant.ads_deposits set state = 'failed', failed_how = 'answer', ended_at = now()`),
+    );
+    const op = await createOperation(t.tenantId, 'delete', { requestedBy: owner.staffId });
+    const runner = createDeleteRunner({ onlyTables: ['file_objects'] });
+    expect((await runToEnd(op.id, { runner })).state).toBe('done');
+    expect(await platformCount('platform.tenants where id = $1::uuid', t.tenantId)).toBe(0);
   });
 
   it('waits a minute while an export of the tenant runs, and the restore guard refuses meanwhile', async () => {

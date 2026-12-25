@@ -17,11 +17,16 @@ const TABLES = ['ads_account_requests', 'ads_advertisers', 'ads_balances', 'ads_
 type Table = (typeof TABLES)[number];
 const [REQUESTS, ADVERTISERS, BALANCES, DEPOSITS] = TABLES;
 
-/** The factory's valid row of `table` for `tenant`, with `over` set on it. */
+/** Where the cases start: a deposit not sent yet, a balance never read (the factory's are over). */
+const START: Partial<Record<Table, JsonObject>> = {
+  ads_balances: { balance_minor: null, balance_read_at: null },
+  ads_deposits: { state: 'ready', failed_how: null, ended_at: null },
+};
+/** The factory's valid row of `table` for `tenant`, from `START`, with `over` set on it. */
 const rowOf = (table: Table, tenant: string, over: JsonObject = {}): JsonObject => {
   const make = tenantRows[table];
   if (make === undefined) throw new Error(`no row factory for ${table}`);
-  return { ...make(tenant).row, ...over };
+  return { ...make(tenant).row, ...START[table], ...over };
 };
 /** 'ok', the name of the constraint that refused the statement, or the SQLSTATE without one. */
 async function tried(c: SqlRunner, text: string, params: readonly unknown[] = []) {
