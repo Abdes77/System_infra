@@ -14,6 +14,7 @@
 // quota is thrown on). The tenant's state is read from `ctx.runtime`; its frozen column `locked`
 // is never read.
 import type { ProcedureMeta } from '@erp/api-contract';
+import { billedBeyondOf } from '../billing/beyond.ts';
 import { grantHeld, holdsGrant } from '../context.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import type { RequestContext } from './context.ts';
@@ -79,10 +80,18 @@ export async function gateProcedure(
   }
 
   // A procedure that grows a quota (design part 6, 2.12) is refused while the tenant's measured
-  // amount is at or above its limit; in observe mode only `over.<key>` is counted.
+  // amount is at or above its limit; in observe mode only `over.<key>` is counted. AI tokens that
+  // are billed beyond the allowance are neither (`billing/beyond.ts`).
   if (meta.quota !== undefined && ctx.tenant && ctx.runtime) {
+    const tenantId = ctx.tenant.id;
+    const { limits, billing } = ctx.runtime;
     const data = await quotaRefusal(
-      { tenantId: ctx.tenant.id, limits: ctx.runtime.limits, usage: ctx.usage },
+      {
+        tenantId,
+        limits,
+        usage: ctx.usage,
+        billedBeyond: () => billedBeyondOf({ tenantId, limits, billing }),
+      },
       meta.quota,
     );
     if (data) return { code: 'QUOTA_EXCEEDED', data };

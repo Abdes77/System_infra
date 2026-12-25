@@ -1,7 +1,7 @@
 // Accessibility scans of the calendar block (T10CS06, R27): the gallery page `Calendar` in the
 // month, week and agenda views and with the "Move to…" dialog open, each in the default language
 // and in the right-to-left test language. See e2e/a11y/scan.ts.
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 import { call, signIn, tenantHost, unique } from '../helpers';
 import { scanBoth } from './scan';
 
@@ -36,7 +36,8 @@ function dayOfThisSpec(): string {
   return free[Math.floor((13 * free.length) / 14)] as string;
 }
 
-test('calendar: month, week and agenda views and the Move dialog', async ({ page }) => {
+/** Makes this spec's item and opens the page in the month view, with the item's entry in sight. */
+async function openMonth(page: Page) {
   await signIn(page, 'admin@gallery.test', GALLERY);
   const { data } = await call(page, GALLERY, 'config.resolved');
   const pageId = data.config.pages.find((p: { key: string }) => p.key === 'x_calendar').id;
@@ -64,22 +65,32 @@ test('calendar: month, week and agenda views and the Move dialog', async ({ page
   const entry = cell.locator(`[data-entry-key="0:${id}"]`);
   // The day may hold more than three entries after repeated runs: "+n more" opens it.
   const more = cell.locator('[data-slot="calendar-more"][aria-expanded="false"]');
-  await expect(entry.or(more).first()).toBeVisible();
-  if (!(await entry.isVisible())) await more.click();
+  const seen = async () => {
+    await expect(entry.or(more).first()).toBeVisible();
+    if (!(await entry.isVisible())) await more.click();
+  };
+  await seen();
   await expect(entry).toBeVisible();
+  return { calendar, day, entry, seen };
+}
+
+test('calendar: month and week views', async ({ page }) => {
+  const { calendar } = await openMonth(page);
   await scanBoth(page, 'calendar, month view');
 
   await calendar.locator('button[data-view="week"]').click();
   await expect(calendar.locator('[data-slot="calendar-week"]')).toBeVisible();
   await scanBoth(page, 'calendar, week view');
+});
 
+test('calendar: agenda view and the Move dialog', async ({ page }) => {
+  const { calendar, day, entry, seen } = await openMonth(page);
   await calendar.locator('button[data-view="agenda"]').click();
   await expect(calendar.locator(`[data-slot="calendar-agenda"] [data-day="${day}"]`)).toBeVisible();
   await scanBoth(page, 'calendar, agenda view');
 
   await calendar.locator('button[data-view="month"]').click();
-  await expect(entry.or(more).first()).toBeVisible();
-  if (!(await entry.isVisible())) await more.click();
+  await seen();
   await entry.focus();
   await page.keyboard.press('Enter');
   await page.locator('[data-slot="calendar-menu-move"]').click();

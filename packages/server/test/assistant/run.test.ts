@@ -14,6 +14,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { decide } from '../../src/assistant/decide.ts';
 import {
   type ActionResult,
   type Approval,
@@ -21,7 +22,7 @@ import {
   type RunDeps,
   runAction,
 } from '../../src/assistant/index.ts';
-import { allRules } from '../../src/assistant/rules/index.ts';
+import { allRules, ruleOf } from '../../src/assistant/rules/index.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -394,6 +395,59 @@ describe('point 4: the approval', () => {
     expect(doubles.modeReads).toBe(0);
     expect(holdsGrant).not.toHaveBeenCalled();
   });
+
+  // Books that are closed or opened again: only the person's own yes to the card lets it through.
+  it.each(['finance.periods.lock', 'finance.periods.reopen'])(
+    '%s never runs without the card, whatever the switches and a permit say',
+    async (path) => {
+      const rule = ruleOf(path);
+      expect(rule?.class).toBe('always');
+      expect(rule).not.toHaveProperty('covers');
+      const freest = {
+        class: rule?.class ?? 'never',
+        mode: 'on',
+        autosave: true,
+        askBeforeSaving: false,
+        covered: true,
+        reacts: false,
+        savesInTurn: 0,
+        dayAllowed: true,
+      } as const;
+      expect(decide({ ...freest, class: 'write' })).toBe('run');
+      expect(decide(freest)).toBe('ask');
+      const calls: string[] = [];
+      const count = () => {
+        calls.push(path);
+        throw new ORPCError('CONFLICT', { status: 409 });
+      };
+      const periods = {
+        ...procedures.finance.periods,
+        lock: impl.finance.periods.lock.handler(count),
+        reopen: impl.finance.periods.reopen.handler(count),
+      };
+      const finance = { ...procedures.finance, periods };
+      const router = { ...procedures, finance } as unknown as AnyRouter;
+      const input = {
+        legalEntityId: newId(),
+        area: 'all',
+        through: '2026-01-31',
+        expectedVersion: 1,
+        ...(path.endsWith('reopen') ? { reason: 'A late invoice' } : {}),
+      };
+      const holdsGrant = vi.fn(async () => true);
+      const { runtime } = contexts.admin;
+      const features = [...runtime.features, 'finance.periods'];
+      const admin = { ...contexts.admin, runtime: { ...runtime, features } } as TenantContext;
+      const run = (approval: Approval) =>
+        runAction(admin, path, input, approval, { router, holdsGrant });
+      for (const approval of ['none', 'permit'] as const) {
+        expect(await run(approval), approval).toEqual({ ok: false, code: 'NOT_APPROVED' });
+      }
+      expect(calls).toEqual([]);
+      expect(await run('confirmed')).toEqual(REACHED);
+      expect(calls).toEqual([path]);
+    },
+  );
 
   it('a word nobody knows, or none at all, approves nothing', async () => {
     const { calls, router } = counting();

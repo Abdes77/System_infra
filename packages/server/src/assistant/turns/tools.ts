@@ -180,6 +180,8 @@ function chatRead(name: 'describe_schema' | 'list_records' | 'totals'): Assistan
       const noting: Noting = {
         grounds: collectGrounds(),
         stored: true,
+        // Told to the model by the result's own `note`.
+        cut: { open: new Set(), lost: false },
         // No draft, so nothing is held back here; the schema says what the user may write.
         proposals: { all: collectGrounds(), drafts: [], max: 0, workflows: false },
       };

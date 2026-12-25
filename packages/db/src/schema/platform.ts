@@ -14,6 +14,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgSchema,
   primaryKey,
   smallint,
@@ -199,6 +200,61 @@ export const signups = platformSchema.table('signups', {
   createdAt: at('created_at').notNull().defaultNow(),
 });
 
+/**
+ * What each company paid (migration 4312), one row per paid invoice line, refund and dispute:
+ * written only through `platform_api.revenue_put`. No foreign key: the rows outlive the company,
+ * `tenantId` is null once it is deleted.
+ */
+export const revenueEntries = platformSchema.table(
+  'revenue_entries',
+  {
+    source: text('source', {
+      enum: ['invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    line: text('line').notNull(),
+    tenantId: uuid('tenant_id'),
+    userId: uuid('user_id'),
+    signedUpAt: at('signed_up_at'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    paidAt: at('paid_at').notNull(),
+    periodFrom: at('period_from').notNull(),
+    periodTo: at('period_to').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.line] }),
+    index('revenue_entries_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    index('revenue_entries_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('revenue_entries_paid_idx').on(t.paidAt).where(sql`${t.userId} is not null`),
+    check(
+      'revenue_entries_source_check',
+      sql`${t.source} in ('invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won')`,
+    ),
+    check('revenue_entries_source_id_check', sql`char_length(${t.sourceId}) between 1 and 255`),
+    check('revenue_entries_line_check', sql`char_length(${t.line}) between 1 and 255`),
+    check('revenue_entries_amount_check', sql`${t.amountMinor} <> 0`),
+    check('revenue_entries_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('revenue_entries_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+  ],
+);
+
+/**
+ * When the people of deleted signups signed up (migration 4314); `people` of each moment count
+ * nowhere else. Written and read by staff processes only. It holds no id, name or address, but is
+ * not anonymous in the strict sense: with staff rights on the database a row can be joined to the
+ * deletion's certificate and audit row by the transaction number (`xmin`) the database keeps beside
+ * each row. Rows older than 180 days are cleared, except the newest of them, which stays.
+ */
+export const deletedSignups = platformSchema.table(
+  'deleted_signups',
+  {
+    signedUpAt: at('signed_up_at').primaryKey(),
+    people: integer('people').notNull(),
+  },
+  (t) => [check('deleted_signups_people_check', sql`${t.people} >= 0`)],
+);
+
 export const funnelEvents = platformSchema.table(
   'funnel_events',
   {
@@ -279,10 +335,27 @@ export const jobCursors = platformSchema.table('job_cursors', {
   updatedAt: at('updated_at').notNull().defaultNow(),
 });
 
-/** The payment events processed once each (`platform_api.billing_event_once`). */
+/**
+ * The payment events whose work is done: a row is written after the work
+ * (`platform_api.billing_event_finish`, migration 0647), or before it by a build that still
+ * calls `platform_api.billing_event_once`.
+ */
 export const billingEvents = platformSchema.table('billing_events', {
   eventId: text('event_id').primaryKey(),
   receivedAt: at('received_at').notNull().defaultNow(),
+});
+
+/**
+ * The payment events a run took and that are not done yet (migration 0647): `token` and
+ * `claimedAt` name the run that holds one and since when, both null when none does; `firstAt`
+ * and `tries` say since when and how often it was taken.
+ */
+export const billingEventClaims = platformSchema.table('billing_event_claims', {
+  eventId: text('event_id').primaryKey(),
+  token: uuid('token'),
+  claimedAt: at('claimed_at'),
+  firstAt: at('first_at').notNull().defaultNow(),
+  tries: integer('tries').notNull().default(1),
 });
 
 /**
@@ -789,6 +862,54 @@ export const scheduleHookRoutes = platformSchema.table(
   ],
 );
 
+/**
+ * Every payment account a tenant ever had, and what it may do (track TWS9, migration 4530); at most
+ * one a tenant is not `closed`. Reached by erp_client only through
+ * `platform_api.payment_account_*`.
+ */
+export const paymentAccounts = platformSchema.table(
+  'payment_accounts',
+  {
+    accountId: text('account_id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    provider: text('provider').notNull(),
+    state: text('state').notNull(),
+    checkedAt: at('checked_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('payment_accounts_provider_check', sql`${t.provider} in ('stripe')`),
+    check(
+      'payment_accounts_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    check(
+      'payment_accounts_state_check',
+      sql`${t.state} in ('open', 'ready', 'limited', 'closed')`,
+    ),
+    uniqueIndex('payment_accounts_current_idx').on(t.tenantId).where(sql`${t.state} <> 'closed'`),
+    index('payment_accounts_tenant_idx').on(t.tenantId),
+  ],
+);
+
+/**
+ * The counters of strangers and the used tickets of the public sites' door (track TWS18, migrations
+ * 4578 and 4579): a key is a counter's hash or a ticket's id, so a row names no person and no tenant. No
+ * role holds a privilege on it: erp_client reaches it only through `platform_api.door_*`.
+ */
+export const doorMarks = platformSchema.table(
+  'door_marks',
+  {
+    key: text('key').primaryKey(),
+    count: integer('count').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [index('door_marks_expires_idx').on(t.expiresAt)],
+);
+
 // Tests with real visitors, companies or cases (track TAB1, migration 4300, docs/design/part-43.md):
 // the tests about things of the platform; schema `tenant` has the same three tables. The database
 // refuses a change of what is tested after the start.
@@ -922,6 +1043,38 @@ export const experimentEvents = platformSchema.table(
     check('experiment_events_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
     check('experiment_events_detail_len', sql`octet_length(${t.detail}::text) <= 4096`),
     check('experiment_events_origin_check', sql`${t.origin} in ('ai', 'staff', 'kind', 'watch')`),
+  ],
+);
+
+/** The figures of a test per goal, stage, version and source; `sum` and `squares` are exact. */
+export const experimentTotals = platformSchema.table(
+  'experiment_totals',
+  {
+    testId: uuid('test_id').notNull(),
+    goal: text('goal').notNull(),
+    stage: integer('stage').notNull(),
+    version: text('version').notNull(),
+    source: text('source').notNull(),
+    n: bigint('n', { mode: 'number' }).notNull(),
+    sum: numeric('sum').notNull(),
+    squares: numeric('squares').notNull(),
+    hits: bigint('hits', { mode: 'number' }).notNull(),
+    seq: bigint('seq', { mode: 'number' }).notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.testId, t.goal, t.stage, t.version, t.source] }),
+    check('experiment_totals_goal_len', sql`char_length(${t.goal}) between 1 and 80`),
+    check('experiment_totals_stage_check', sql`${t.stage} >= 1`),
+    check('experiment_totals_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_totals_source_len', sql`char_length(${t.source}) between 1 and 60`),
+    check('experiment_totals_n_check', sql`${t.n} >= 0`),
+    check('experiment_totals_hits_check', sql`${t.hits} between 0 and greatest(${t.n}, 0)`),
+    check('experiment_totals_sum_check', sql`${t.sum} >= 0`),
+    check('experiment_totals_squares_check', sql`${t.squares} >= 0`),
+    check('experiment_totals_sum_finite', sql`${t.sum} < 'Infinity'::numeric`),
+    check('experiment_totals_squares_finite', sql`${t.squares} < 'Infinity'::numeric`),
+    check('experiment_totals_seq_check', sql`${t.seq} >= 0`),
   ],
 );
 
@@ -1105,6 +1258,43 @@ export const adsAlarms = platformSchema.table(
     check('ads_alarms_platform_check', sql`${t.platform} in ${ADS_PLATFORM_KEYS}`),
     check('ads_alarms_code_check', sql`${t.code} in ('wrong_account')`),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
+  ],
+);
+
+/**
+ * When a vendor last refused the platform's own OAuth client at a refresh, one row per connector
+ * type (migration 3742): written by erp_client only through `oauth_client_refusal_note`.
+ */
+export const oauthClientRefusals = platformSchema.table(
+  'oauth_client_refusals',
+  {
+    connector: text('connector').primaryKey(),
+    code: text('code').notNull(),
+    refusedAt: at('refused_at').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_client_refusals_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_client_refusals_code_check', sql`${t.code} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+  ],
+);
+
+/**
+ * When a refresh of a connector type last worked (`refreshed`) and when it was last refused with a
+ * code nobody listed (migration 3743): written by erp_client only through
+ * `oauth_refresh_outcome_note`.
+ */
+export const oauthRefreshOutcomes = platformSchema.table(
+  'oauth_refresh_outcomes',
+  {
+    connector: text('connector').notNull(),
+    outcome: text('outcome').notNull(),
+    seenAt: at('seen_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.connector, t.outcome] }),
+    check('oauth_refresh_outcomes_connector_check', sql`${t.connector} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('oauth_refresh_outcomes_outcome_check', sql`${t.outcome} ~ '^[a-z][a-z0-9_]{0,59}$'`),
   ],
 );
 

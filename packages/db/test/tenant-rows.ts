@@ -24,6 +24,27 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new payment of `tenantId`, `started`, 10.00 EUR (TWS9, migration 4531). */
+function paymentRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    purpose: 'test',
+    reference_id: newId(),
+    command_id: newId(),
+    amount_minor: 1000,
+    currency: 'EUR',
+    lines: [{ name: 'A thing', quantity: 1, unitMinor: 1000 }],
+    automatic_tax: false,
+    success_url: 'https://shop.example.test/thanks',
+    cancel_url: 'https://shop.example.test/cart',
+    account_id: 'acct_test',
+    pay_token_hash: createHash('sha256').update(newId()).digest('hex'),
+    pay_until: '2030-01-07T22:00:00Z',
+    state: 'started',
+  };
+}
+
 /** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
 function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   return {
@@ -54,6 +75,20 @@ function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
  */
 const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
 const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
+
+/** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
+function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
+}
+
+/** A row of a table whose rows belong to an invoice, with its draft invoice as the parent. */
+function ofDraftInvoice(tenantId: string): TenantRows {
+  const invoice = draftInvoiceRow(tenantId);
+  return {
+    row: { tenant_id: tenantId, id: newId(), type_id: newId(), invoice_id: invoice.id },
+    parents: [{ table: 'rt_invoice', row: invoice }],
+  };
+}
 
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
@@ -419,6 +454,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       status: 'valid',
       source: 'fixture',
       checked_at: '2026-12-22T10:00:00.000Z',
+    },
+  }),
+  period_locks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      area: 'sales',
+      locked_through: '2026-01-31',
+    },
+  }),
+  rt_invoice: (tenantId) => ({ row: draftInvoiceRow(tenantId) }),
+  rt_invoice_line: ofDraftInvoice,
+  // Its `invoice_id` is a system column: an app role needs the setting of 1510 to insert the row.
+  rt_invoice_tax: ofDraftInvoice,
+  document_renders: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      document_id: newId(),
+      kind: 'pdf',
+      file_id: newId(),
+      content_type: 'application/pdf',
+      bytes: 3,
+      sha256: createHash('sha256').update(newId()).digest('hex'),
     },
   }),
   jobs_done: (tenantId) => ({
@@ -798,6 +858,37 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tenant payments (TWS9, migrations 4531 to 4533). A refund is stored by the owner only here:
+  // the app's role is refused one of a payment without money, and a new payment has none.
+  payments: (tenantId) => ({ row: paymentRow(tenantId) }),
+  payment_events: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        event_id: `evt_${newId()}`,
+        payment_id: payment.id,
+        type: 'checkout.session.completed',
+        outcome: 'changed',
+        at: '2030-01-07T09:00:00Z',
+      },
+    };
+  },
+  payment_refunds: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        payment_id: payment.id,
+        command_id: newId(),
+        amount_minor: 100,
+        state: 'asked',
+      },
+    };
+  },
   // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
   experiments: (tenantId) => ({
     row: {
@@ -836,6 +927,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   experiment_events: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
   }),
+  // The figures of a test (TAB2, migration 4311).
+  experiment_totals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      goal: 'booked_14d',
+      stage: 1,
+      version: 'a',
+      source: 'units',
+      n: 10,
+      sum: 4,
+      squares: 4,
+      hits: 4,
+    },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),
@@ -870,6 +976,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       content: 'We repair gas boilers of every brand.',
     },
   }),
+  // The business profile and its pictures (TWS5, migrations 4541 and 4542).
+  knowledge_profile: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  knowledge_images: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        source: 'website',
+        page_url: 'https://example.test/',
+        object_key: `knowledge/${id}`,
+        sha256: createHash('sha256').update(id).digest('hex'),
+        width: 400,
+        height: 120,
+        role: 'logo',
+      },
+    };
+  },
   knowledge_crawl_pages: (tenantId) => {
     const url = `https://example.test/${newId()}`;
     return {
@@ -1014,6 +1138,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       version: 1,
       bucket: '2026-12-22T00:00:00.000Z',
       ...TOTALS_KEYS,
+    },
+  }),
+  // A kept voice recording (track TAS3, migration 4620).
+  voice_recordings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      file_id: newId(),
+      seconds: 12,
+      language: 'en',
     },
   }),
   // A user's assistant settings (TAS8, migration 4600): the key alone, every other column has a

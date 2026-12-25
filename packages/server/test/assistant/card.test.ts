@@ -592,6 +592,28 @@ describe('what a card never leaves out', () => {
     expect(shownAt(two, 'maxPerDay')).toBe(2);
   });
 
+  it('the company, the area and the day of a period that is locked or reopened, and the reason', async () => {
+    const { entityId } = w.a.ids;
+    const day = { legalEntityId: entityId, area: 'all', through: '2026-01-31' };
+    const lock = await cardOf(owner, 'finance.periods.lock', day);
+    const entity = shownAt(lock, 'entity');
+    expect(entity).toEqual(expect.any(String));
+    expect(entity).not.toBe(entityId);
+    expect(shownAt(lock, 'area')).toBe('all');
+    expect(shownAt(lock, 'through')).toBe('2026-01-31');
+    const open = await cardOf(owner, 'finance.periods.reopen', {
+      ...day,
+      reason: 'A late invoice',
+      expectedVersion: 1,
+    });
+    expect(shownAt(open, 'entity')).toBe(entity);
+    expect(shownAt(open, 'through')).toBe('2026-01-31');
+    expect(shownAt(open, 'reason')).toBe('A late invoice');
+    // A company of another workspace has no name here.
+    const theirs = { ...day, legalEntityId: w.b.ids.entityId };
+    expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);
+  });
+
   it('that an empty member of the tax settings means every code, the default of the pack or no end', async () => {
     const { entityId, taxRegistrationId } = w.a.ids;
     const settings = { legalEntityId: entityId, expectedVersion: 1 };

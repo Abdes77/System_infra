@@ -6,6 +6,7 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
   BillingAdvance,
+  BillingEventClaim,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -32,12 +33,18 @@ import type {
   Json,
   JsonObject,
   ListedDomain,
+  MeterClaim,
+  MeterDue,
+  MeterMetric,
   OAuthState,
+  PaymentAccountRow,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
   RecordTypeMoveReport,
   RecordTypeMoveRequests,
+  RevenueEntry,
+  RevenueWorkspace,
   Row,
   ScriptConnection,
   SigninSession,
@@ -51,7 +58,7 @@ import type {
   TrialOfferMatch,
   UsageItem,
 } from './contract.ts';
-import { PlatformApiError } from './contract.ts';
+import { PlatformApiError, PlatformTimeout } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf } from './env.ts';
 import { JSON_TYPES } from './json-types.ts';
@@ -78,10 +85,12 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'ACCOUNT_TAKEN',
   'SIGNUP_NOT_STARTED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'INVALID_METER',
   'NO_DATABASE',
   'DATABASE_IN_USE',
   'DATABASE_NOT_ACTIVE',
@@ -193,57 +202,80 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
+
 /** How long `assistant_mode` waits for an answer, in milliseconds. */
 export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
 /**
- * The rows of one fixed statement on a pooled platform connection of `role`. It rejects when the
- * database does not answer within `limitMs`, and the query is then cancelled, so a slow database
- * cannot fill the pool with waiting reads.
+ * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
+ * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
+ * database cannot fill the pool with waiting pings (see `withinLimit`).
+ */
+export async function pingDb(
+  role: DbRole = 'client',
+  env?: Env,
+  limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  await withinLimit(poolOf(role, env), limitMs, (conn) => conn.unsafe('select 1'));
+}
+
+/**
+ * Runs one query on a connection of the pool; `PlatformTimeout` when it has not answered within
+ * `limitMs`, the wait for a connection included, and the query is then cancelled.
  *
- * The read holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * The query holds its connection as its own (`reserve`). After a timeout the connection goes back
  * to the pool only when the server has served the cancel request and the cancelled query has
  * settled: the cancel travels on a connection of its own and may reach the server after the
  * answer it was meant to stop, and it must not then stop the next query sent on that backend.
  */
-async function readWithin(
-  role: DbRole,
-  env: Env | undefined,
-  statement: string,
+async function withinLimit(
+  pool: Sql,
   limitMs: number,
-): Promise<Row[]> {
-  const lease = poolOf(role, env).reserve();
+  send: (conn: postgres.ReservedSql) => postgres.PendingQuery<postgres.Row[]>,
+): Promise<postgres.Row[]> {
+  const lease = pool.reserve();
   let timedOut = false;
   let conn: postgres.ReservedSql | undefined;
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
-  const answer = (async (): Promise<Row[]> => {
+  const answer = (async (): Promise<postgres.Row[]> => {
     const reserved = await lease;
-    // The limit passed while the read waited for its connection: nothing was sent on it.
     if (timedOut) {
+      // The limit passed while the query waited for its connection: nothing was sent on it.
       reserved.release();
       return [];
     }
     conn = reserved;
-    query = reserved.unsafe(statement);
-    return (await query) as Row[];
+    query = send(reserved);
+    return await query;
   })();
-  // Whatever happens to the read after the race is settled is not an unhandled rejection.
+  // Whatever happens to the query after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let noteReleased = (): void => {};
+  const released = new Promise<void>((done) => {
+    noteReleased = done;
+  });
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
       // Reject first: cancelling a query that is still queued settles it at once with a cancel
       // error of its own, which would otherwise win the race.
-      reject(new Error(`the database did not answer within ${limitMs} ms`));
+      reject(new PlatformTimeout(limitMs, released));
       if (conn && query) {
         const reserved = conn;
         // The cancel travels on its own connection; whether it fails, now or later, is not the
         // caller's concern (an unhandled rejection of it would crash the process).
         const cancelled = query.cancel().catch(() => {});
-        void Promise.allSettled([cancelled, query]).then(() => reserved.release());
+        void Promise.allSettled([cancelled, query]).then(() => {
+          reserved.release();
+          noteReleased();
+        });
       } else {
         void lease.cancel().catch(() => {});
+        // Settled either way: withdrawn from the queue, or granted this moment and given back.
+        answer.then(noteReleased, noteReleased);
       }
     }, limitMs);
   });
@@ -253,15 +285,6 @@ async function readWithin(
     clearTimeout(timer);
     if (!timedOut) conn?.release();
   }
-}
-
-/** `select 1` on a pooled platform connection of `role`, within `limitMs` (5 s); it reads no table. */
-export async function pingDb(
-  role: DbRole = 'client',
-  env?: Env,
-  limitMs: number = PING_LIMIT_MS,
-): Promise<void> {
-  await readWithin(role, env, 'select 1', limitMs);
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -315,6 +338,15 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `payment_account_get` or `payment_account_put`. */
+const paymentAccountOf = (r: Row): PaymentAccountRow => ({
+  provider: r.provider as PaymentAccountRow['provider'],
+  accountId: r.account_id as string,
+  state: r.state as PaymentAccountRow['state'],
+  checkedAt: r.checked_at as Date,
+  updatedAt: r.updated_at as Date,
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
@@ -417,9 +449,14 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
-  async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
+  /** The rows of one call; with `limitMs` it is cancelled after that time (`PlatformTimeout`). */
+  async function rows(text: string, params: unknown[] = [], limitMs?: number): Promise<Row[]> {
     try {
-      const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
+      const pool = poolOf(role ?? currentDbRole(), env);
+      const result =
+        limitMs === undefined
+          ? await pool.unsafe(text, params as never[])
+          : await withinLimit(pool, limitMs, (conn) => conn.unsafe(text, params as never[]));
       return result.map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
@@ -526,6 +563,70 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
+    async meter_open() {
+      await rows('select platform_api.meter_open()', []);
+    },
+    async meter_due(limit, after = null) {
+      const list = await rows(
+        `select tenant_id, metric, month::text as month, used::text as used,
+                allowance::text as allowance, owed::text as owed, reported::text as reported,
+                pending::text as pending, plan_key, live, item_known, customer_id, subscription_id
+           from platform_api.meter_due($1::int, $2::uuid)`,
+        [limit, after],
+      );
+      return list.map(
+        (r): MeterDue => ({
+          tenantId: r.tenant_id as string,
+          metric: r.metric as MeterMetric,
+          month: r.month as string,
+          used: Number(r.used),
+          allowance: r.allowance === null ? null : Number(r.allowance),
+          owed: Number(r.owed),
+          reported: Number(r.reported),
+          pending: r.pending === null ? null : Number(r.pending),
+          planKey: r.plan_key as string,
+          live: r.live as boolean,
+          itemKnown: r.item_known as boolean,
+          customerId: r.customer_id as string,
+          subscriptionId: r.subscription_id as string,
+        }),
+      );
+    },
+    async meter_subscribed(tenantId) {
+      const r = await first('select platform_api.meter_subscribed($1::uuid) as subscribed', [
+        tenantId,
+      ]);
+      return r?.subscribed === true;
+    },
+    async meter_item_noted(tenantId, metric, month, itemFor) {
+      await rows(
+        'select platform_api.meter_item_noted($1::uuid, $2::text, $3::text::date, $4::text)',
+        [tenantId, metric, month, itemFor],
+      );
+    },
+    async meter_claim(tenantId, metric, month, total, customerId) {
+      const r = await first(
+        `select reported::text as reported, pending::text as pending, customer_id, stale,
+                other_customer
+           from platform_api.meter_claim($1::uuid, $2::text, $3::text::date, $4::text::int8, $5::text)`,
+        [tenantId, metric, month, total, customerId],
+      );
+      if (!r) return null;
+      const claim: MeterClaim = {
+        reported: Number(r.reported),
+        pending: r.pending === null ? null : Number(r.pending),
+        customerId: r.customer_id as string | null,
+        stale: r.stale as boolean,
+        otherCustomer: r.other_customer as boolean,
+      };
+      return claim;
+    },
+    async meter_reported(tenantId, metric, month, reported) {
+      await rows(
+        'select platform_api.meter_reported($1::uuid, $2::text, $3::text::date, $4::text::int8)',
+        [tenantId, metric, month, reported],
+      );
+    },
     async template_version(templateId, version) {
       const r = await first('select * from platform_api.template_version($1::uuid, $2::int)', [
         templateId,
@@ -604,6 +705,77 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_begin(eventId, token) {
+      const r = await first(
+        'select platform_api.billing_event_begin($1::text, $2::uuid) as claim',
+        [eventId, token],
+      );
+      return (r as Row).claim as BillingEventClaim;
+    },
+    async billing_event_finish(eventId, token) {
+      const r = await first('select platform_api.billing_event_finish($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
+    },
+    async billing_event_release(eventId, token) {
+      const r = await first('select platform_api.billing_event_release($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
+    },
+    async revenue_put(entries) {
+      const batch = entries.map((e) => ({
+        source: e.source,
+        source_id: e.sourceId,
+        line: e.line,
+        invoice: e.invoice,
+        subscription: e.subscription,
+        amount_minor: e.amountMinor,
+        currency: e.currency,
+        paid_at: e.paidAt,
+        period_from: e.periodFrom,
+        period_to: e.periodTo,
+      }));
+      const r = (await first('select * from platform_api.revenue_put($1::text::jsonb)', [
+        jsonText(batch),
+      ])) as Row;
+      return { added: r.added as number, unknown: r.unknown as number };
+    },
+    async revenue_of(userIds, tenantIds) {
+      const result = await rows('select * from platform_api.revenue_of($1::uuid[], $2::uuid[])', [
+        [...userIds],
+        [...tenantIds],
+      ]);
+      return result.map((r): RevenueEntry => {
+        const signedUpAt = r.signed_up_at as Date | null;
+        return {
+          source: r.source as RevenueEntry['source'],
+          tenantId: r.tenant_id as string | null,
+          userId: r.user_id as string | null,
+          signedUpAt: signedUpAt === null ? null : iso(signedUpAt),
+          // A bigint arrives as text; `revenue_put` lets in only what a number holds exactly.
+          amountMinor: Number(r.amount_minor),
+          currency: r.currency as string,
+          paidAt: iso(r.paid_at as Date),
+          periodFrom: iso(r.period_from as Date),
+          periodTo: iso(r.period_to as Date),
+        };
+      });
+    },
+    async revenue_workspaces_of(userIds) {
+      const result = await rows('select * from platform_api.revenue_workspaces_of($1::uuid[])', [
+        [...userIds],
+      ]);
+      return result.map(
+        (r): RevenueWorkspace => ({
+          userId: r.user_id as string,
+          signedUpAt: iso(r.signed_up_at as Date),
+        }),
+      );
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [
@@ -865,6 +1037,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;
@@ -1116,6 +1295,41 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
     },
+    async payment_account_get(tenantId) {
+      const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...paymentAccountOf(r),
+        accounts: r.accounts as number,
+        askedAt: r.asked_at as Date,
+      };
+    },
+    async payment_account_find(accountId) {
+      const r = await first('select * from platform_api.payment_account_find($1::text)', [
+        accountId,
+      ]);
+      if (!r) return null;
+      return {
+        tenantId: r.tenant_id as string,
+        state: r.state as PaymentAccountRow['state'],
+        updatedAt: r.updated_at as Date,
+      };
+    },
+    async payment_account_put(tenantId, provider, accountId) {
+      const r = await first(
+        'select * from platform_api.payment_account_put($1::uuid, $2::text, $3::text)',
+        [tenantId, provider, accountId],
+      );
+      return paymentAccountOf(r as Row);
+    },
+    async payment_account_set(tenantId, accountId, state, askedAt) {
+      const r = await first(
+        `select platform_api.payment_account_set($1::uuid, $2::text, $3::text, $4::timestamptz)
+           as stored`,
+        [tenantId, accountId, state, askedAt],
+      );
+      return (r as Row).stored as boolean;
+    },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');
       return result.map((r) => ({
@@ -1130,6 +1344,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async database_touch(databaseId) {
+      await rows('select platform_api.database_touch($1::text)', [databaseId], TOUCH_LIMIT_MS);
+    },
+    async dispatch_endpoint(databaseId) {
+      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
         databaseId,
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
@@ -1214,6 +1437,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         code,
       ]);
     },
+    async oauth_client_refusal_note(connector, code) {
+      await rows('select platform_api.oauth_client_refusal_note($1::text, $2::text)', [
+        connector,
+        code,
+      ]);
+    },
+    async oauth_refresh_outcome_note(connector, outcome) {
+      await rows('select platform_api.oauth_refresh_outcome_note($1::text, $2::text)', [
+        connector,
+        outcome,
+      ]);
+    },
+    async oauth_refreshed_at(connector) {
+      const r = await first('select platform_api.oauth_refreshed_at($1::text) as at', [connector]);
+      return r?.at ? new Date(r.at as Date | string) : null;
+    },
     async ads_manager_get(platform) {
       const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
       if (!r) return null;
@@ -1268,6 +1507,34 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         platform,
       ]);
       return (r as Row).wrote as boolean;
+    },
+    async door_count(key, seconds, limitMs) {
+      const [r] = await rows(
+        'select d.count, d.expires_at from platform_api.door_count($1::text, $2::int) d',
+        [key, seconds],
+        limitMs,
+      );
+      return r ? { count: r.count as number, expiresAt: r.expires_at as Date } : null;
+    },
+    async door_count_all(counters, limitMs) {
+      const counted = await rows(
+        'select d.count, d.expires_at from platform_api.door_count_all($1::text::jsonb) d order by d.place',
+        [jsonText(counters.map(({ key, seconds, max }) => [key, seconds, max]))],
+        limitMs,
+      );
+      return counted.map((r) => ({ count: r.count as number, expiresAt: r.expires_at as Date }));
+    },
+    async door_use(ticketId, until, limitMs) {
+      const [r] = await rows(
+        'select platform_api.door_use($1::uuid, $2::timestamptz) as first',
+        [ticketId, iso(until)],
+        limitMs,
+      );
+      return (r as Row).first as boolean;
+    },
+    async door_clean(limit) {
+      const r = await first('select platform_api.door_clean($1::int) as deleted', [limit]);
+      return (r as Row).deleted as number;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
@@ -1406,12 +1673,8 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async assistant_mode() {
       // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
       const text = 'select platform_api.assistant_mode() as mode';
-      try {
-        const [r] = await readWithin(role ?? currentDbRole(), env, text, ASSISTANT_MODE_LIMIT_MS);
-        return String((r as Row).mode);
-      } catch (error) {
-        throw toPlatformError(error);
-      }
+      const [r] = await rows(text, [], ASSISTANT_MODE_LIMIT_MS);
+      return String((r as Row).mode);
     },
     async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
       await rows(

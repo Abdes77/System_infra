@@ -1,5 +1,7 @@
 // The rows of `knowledge` (packages/api-contract/src/contract/knowledge.ts). Facts and website
 // sources are not records; what the AI tells customers comes from them, so each change is asked.
+// What of them may go to a model is the workspace's setting `ai.sends`: the handlers apply it to
+// every answer the assistant gets (`toModel` in ../../procedures/knowledge.ts).
 import { defineRules } from './registry.ts';
 
 defineRules('knowledge', {
@@ -39,14 +41,15 @@ defineRules('knowledge', {
   },
   'items.create': {
     class: 'always',
-    about: 'Adds a fact that the AI may tell customers.',
+    about:
+      'Adds a fact to the knowledge base: one the AI may tell customers, or with audience internal only for members.',
     words: ['knowledge base', 'faq', 'new', 'write'],
     repeat: 'once',
   },
   'items.update': {
     class: 'always',
     about:
-      'Changes the text, title or category of a fact; reading the website no longer changes it.',
+      'Changes the text, title, category or audience of a fact; reading the website no longer changes it.',
     words: ['knowledge base', 'faq', 'edit', 'correct'],
     repeat: 'safe',
     ids: { id: 'fact' },
@@ -64,6 +67,22 @@ defineRules('knowledge', {
     words: ['knowledge base', 'important', 'always'],
     repeat: 'safe',
     ids: { id: 'fact' },
+  },
+  'profile.get': {
+    class: 'read',
+    about:
+      "Shows the business profile: names, numbers, address, opening hours, phone, and each value's source.",
+    words: ['firm', 'business', 'opening hours', 'address', 'phone number'],
+    grounds: 'none',
+  },
+  // A stale version is refused, so a second call changes nothing.
+  'profile.update': {
+    class: 'always',
+    about:
+      'Changes fields of the business profile, which the AI tells customers. Read the profile first.',
+    words: ['firm', 'business', 'opening hours', 'address', 'phone number', 'edit'],
+    repeat: 'safe',
+    ids: { 'fields.logoId': 'picture' },
   },
   'playbook.get': {
     class: 'read',

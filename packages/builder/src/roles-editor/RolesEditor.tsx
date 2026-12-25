@@ -79,7 +79,7 @@ export function RolesEditor() {
 
   return (
     <FormLookupsProvider lookups={lookups}>
-      <div data-slot="roles-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+      <div data-slot="roles-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
         <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
           <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
           {roles.map((r) => (

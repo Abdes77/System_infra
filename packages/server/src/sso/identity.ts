@@ -8,7 +8,8 @@
 //    code mailed to that address (`resolveIdentity` answers `confirm`, then `confirmLink`). Whom the
 //    tenant's directory names by the address goes first, and the code is mailed to the address of
 //    their account (`directoryPerson`).
-// 4. An address neither of them has makes a person (`findOrCreatePerson`).
+// 4. An address neither of them has makes a person (`findOrCreatePerson`), but only an address the
+//    identity provider proves (`emailProven`, ./oidc.ts): else the sign-in is refused.
 // 5. Nothing here changes an existing person: not their name, their address or their credentials.
 //
 // Every write of an identity or a link code locks the connection's row and is refused when the
@@ -55,6 +56,8 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export interface IdentityClaims {
   subject: string;
   email: string;
+  /** Whether it proves that the address is the person's; else it makes nobody (rule 4). */
+  emailProven: boolean;
   name?: string | undefined;
   /** The SAML assertion they come from: the write of this sign-in uses it up. */
   assertion?: Assertion | undefined;
@@ -161,8 +164,8 @@ async function directoryPerson(
 
 /**
  * The person this single sign-on is, or a pending confirmation. Throws `SsoRefused`
- * (`sso_domain_not_verified`, `sso_claims_invalid`, `sso_connection_changed`, `sso_code_limit`,
- * `saml_replayed`).
+ * (`sso_domain_not_verified`, `sso_claims_invalid`, `sso_email_unproven`, `sso_connection_changed`,
+ * `sso_code_limit`, `saml_replayed`).
  * `connection` is the one the sign-in began with, at its version then.
  */
 export async function resolveIdentity(
@@ -203,6 +206,16 @@ export async function resolveIdentity(
     }
     const their = { ...proven, email: listed.email };
     return { kind: 'confirm', linkId: await sendLinkCode(db, connection, their, listed.userId) };
+  }
+  if (!claims.emailProven) {
+    // The mailed code proves the address of somebody who exists; nobody is made on this word alone.
+    const holder = await findPerson(email, auth);
+    if (holder === undefined) {
+      throw new SsoRefused('sso_email_unproven', {
+        cause: new Error('the provider does not confirm the address, and nobody has it'),
+      });
+    }
+    return { kind: 'confirm', linkId: await sendLinkCode(db, connection, proven, holder) };
   }
   const person = await findOrCreatePerson({ email, name: claims.name }, auth);
   if (person.created) {
@@ -296,11 +309,6 @@ async function sendLinkCode(
   { subject, email, assertion }: Proven,
   userId: string,
 ): Promise<string> {
-  // The one count of the codes mailed to an address, whichever way in sends them: without it every
-  // new sign-in would give five more tries, and fill the person's mailbox.
-  if (!(await countCodeRequest(authDb(), 'auth', email)).allowed) {
-    throw new SsoRefused('sso_code_limit');
-  }
   const linkId = newId();
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   await linkChange(
@@ -331,6 +339,13 @@ async function sendLinkCode(
           LINK_CODE_SECONDS,
         ],
       );
+      // The one count of the codes mailed to an address, whichever way in sends them: without it
+      // every new sign-in would give five more tries, and fill the person's mailbox. Last, so that
+      // an answer refused above (a replayed one, a changed connection) uses up none of the
+      // person's codes; its own refusal takes back what this transaction wrote.
+      if (!(await countCodeRequest(authDb(), 'auth', email)).allowed) {
+        throw new SsoRefused('sso_code_limit');
+      }
     },
     () => ({ connectionId: connection.id, userId }),
   );

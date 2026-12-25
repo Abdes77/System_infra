@@ -30,6 +30,7 @@ import { listHooks } from '../workflows/hooks.ts';
 import { textIn } from '../workflows/render.ts';
 import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
 import { callAsUser, contractProcedures, GateRefusedError } from './run.ts';
+import { type SettingNow, settingRows } from './setting-rows.ts';
 import { assistantText } from './text.ts';
 import { oneLine } from './unseen.ts';
 
@@ -324,6 +325,8 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     },
     source: async (id) =>
       nameOf(byId((await call<{ sources: Listed[] }>('knowledge.sources.list')).sources, id)?.url),
+    // Nothing tells a person which picture an id is, and a card draws none.
+    picture: async () => null,
     // From what every member reads: a member may check a VAT number for an entity.
     entity: async (id) => {
       const { entities } = await call<{ entities: Listed[] }>('money.context');
@@ -475,6 +478,11 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     }
   }
 
+  const name: CardTools['name'] = async (kind, id, beside = {}, otherwise) => {
+    const found = typeof id === 'string' ? await named(kind, id, beside) : null;
+    return found === null ? (otherwise ?? hide()) : String(found.value);
+  };
+
   return {
     lang,
     named,
@@ -483,9 +491,13 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     text,
     own,
     hide,
-    name: async (kind, id, beside = {}, otherwise) => {
-      const found = typeof id === 'string' ? await named(kind, id, beside) : null;
-      return found === null ? (otherwise ?? hide()) : String(found.value);
+    name,
+    setting: async (module, key, change) => {
+      const view = await call<{ settings: SettingNow[] }>('settings.module.get', { module });
+      const now = byId(view.settings, String(key), 'key');
+      const person = (id: string, otherwise?: string) => name('person', id, {}, otherwise);
+      const words = { lang, own, person, hide };
+      return settingRows({ module: String(module), key: String(key), now }, change, words);
     },
   };
 }

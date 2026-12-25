@@ -1,0 +1,244 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:33:47Z",
+  "runner": "016RdqYjSRo2FkdS5eJXyPPu",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAS8S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:32:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S02": {
+      "status": "blocked",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "partial_work": "autobuild/failed/TAS8S02.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
+      "blocked_at": "2026-12-23T06:59:56Z"
+    },
+    "TAS8S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:40:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:30:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS8S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:38:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS8S09": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S02, which was not built"
+    },
+    "TAS8S06": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S09, which was not built"
+    },
+    "TAS8S07a": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
+    },
+    "TAS8S07b": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S07a, which was not built"
+    },
+    "TAS8S08a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:46:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S08b": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
+    },
+    "TAS8S08c": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
+    },
+    "TAS8S08d": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S06, which was not built"
+    },
+    "TAS8S10a": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S07b, which was not built"
+    },
+    "TAS8S10b": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S10a, which was not built"
+    },
+    "TAS8S11": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S10b, which was not built"
+    },
+    "TAS8S12": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TAS8S11, which was not built"
+    },
+    "TAS8S02r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:21:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S09r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:58:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S06r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:56:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S07ar": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:21:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S07br": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:00:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S08br": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:58:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S08cr": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:55:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S08dr": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:50:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S10ar": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:13:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAS8S10br": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:26:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAS8S11r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:51:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied",
+      "review_changed_protected": [
+        "tools/contract-frozen.json"
+      ]
+    },
+    "TAS8S12r": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T13:45:03Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAS8S01",
+    "TAS8S02r",
+    "TAS8S03",
+    "TAS8S04",
+    "TAS8S05",
+    "TAS8S09r",
+    "TAS8S06r",
+    "TAS8S07ar",
+    "TAS8S07br",
+    "TAS8S08a",
+    "TAS8S08br",
+    "TAS8S08cr",
+    "TAS8S08dr",
+    "TAS8S10ar",
+    "TAS8S10br",
+    "TAS8S11r",
+    "TAS8S12r"
+  ],
+  "watchdog": "trig_01YVza2RqCD1yYZyfhfKqSNb",
+  "runner_started_at": "2026-12-23T02:33:49Z",
+  "last_failure": {
+    "id": "TAS8S02",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T06:59:56Z"
+  },
+  "taken_over_at": "2026-12-24T23:15:05Z",
+  "finished_at": "2026-12-25T13:45:17Z"
+}

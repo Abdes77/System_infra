@@ -30,6 +30,7 @@ import {
   type Workspace,
 } from '../../procedures/support.ts';
 import { unique } from '../../request-path/support.ts';
+import { alone } from '../alone.ts';
 import type { ModelUse } from '../checks.ts';
 import { clearModelSettings, isModelSetting } from '../runner.ts';
 import { ADS_TEXT_SETUPS, type AdsTextCase, type AdsTextSeed, type AdsTextSetup } from './case.ts';
@@ -221,7 +222,15 @@ async function withModelSettingsKept<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /** Stores the case's seeds, makes its switch and calls `write`; everything set is undone. */
-export async function runAdsTextCase(
+export function runAdsTextCase(
+  world: AdsTextWorld,
+  c: AdsTextCase,
+  options: AdsTextRunOptions,
+): Promise<AdsTextOutcome> {
+  return alone(() => adsTextRun(world, c, options));
+}
+
+async function adsTextRun(
   world: AdsTextWorld,
   c: AdsTextCase,
   { write, live, hooks }: AdsTextRunOptions,

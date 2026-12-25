@@ -185,6 +185,47 @@ export interface BillingNotice {
   key: string;
   kind: BillingNoticeKind;
 }
+/** The metric of `platform.meter_reports` (migration 0670): the AI tokens of a UTC month. */
+export type MeterMetric = 'ai_tokens';
+/** What the meter job has to do for one tenant and month (`platform_api.meter_due`). */
+export interface MeterDue {
+  tenantId: string;
+  metric: MeterMetric;
+  /** The first day of the UTC month, `YYYY-MM-DD`. */
+  month: string;
+  /** The use of the month. */
+  used: number;
+  /** The allowance as last noted; null when the row is stopped. */
+  allowance: number | null;
+  /** What should be reported: the use beyond the allowance, or what a stopped row is settled up to. */
+  owed: number;
+  reported: number;
+  /** The total an event under way reports up to; null when none is. */
+  pending: number | null;
+  planKey: string;
+  /** The row is open: its month runs and the tenant is billed beyond its allowance. */
+  live: boolean;
+  /** The metered item is known to be there for this subscription and plan. */
+  itemKnown: boolean;
+  /** The Stripe customer and subscription of the tenant's newest current subscription. */
+  customerId: string;
+  subscriptionId: string;
+}
+/** What is under way for a tenant and month (`platform_api.meter_claim`). */
+export interface MeterClaim {
+  reported: number;
+  /** The total to report up to; null: nothing to send. */
+  pending: number | null;
+  /** The customer the pending total is for; null when nothing is pending. */
+  customerId: string | null;
+  /** Pending for 23 hours or more: the event's identifier no longer protects a repeat. */
+  stale: boolean;
+  /**
+   * Part of `reported` went to another customer than the pending total is for, or to one that is
+   * not known: that customer's sum does not tell whether the event arrived.
+   */
+  otherCustomer: boolean;
+}
 /** An active public plan (`platform_api.plans_public`). */
 export interface PublicPlan {
   key: string;
@@ -361,6 +402,47 @@ export interface PlatformApi {
   billing_notices_claim(limit: number): Promise<BillingNotice[]>;
   /** Marks a claimed notice sent; a sent or unknown one stays as it is. */
   billing_notice_sent(tenantId: string, key: string): Promise<void>;
+  /**
+   * Brings the meter rows of the running UTC month in line with the limits of every active tenant:
+   * the only function that creates them (tenancy.md §3).
+   */
+  meter_open(): Promise<void>;
+  /**
+   * The meter rows of the running and the previous month with something to do, for at most `limit`
+   * tenants with an id above `after`, by tenant, then month. `INVALID_LIMIT`.
+   */
+  meter_due(limit: number, after?: string | null): Promise<MeterDue[]>;
+  /**
+   * Whether `meter_due` could list the tenant for its subscription: the newest current one has a
+   * customer and a subscription id at the payment provider.
+   */
+  meter_subscribed(tenantId: string): Promise<boolean>;
+  /** Notes the metered item (`<subscription id>:<plan key>`) that is there; no row: nothing. */
+  meter_item_noted(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    itemFor: string,
+  ): Promise<void>;
+  /**
+   * Fixes the total an event reports up to before it is sent, in the running month never above what
+   * the limits in force now allow, and answers what is pending now; null without a row and for a
+   * month before the previous one. `INVALID_METER`.
+   */
+  meter_claim(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    total: number,
+    customerId: string,
+  ): Promise<MeterClaim | null>;
+  /** The use up to `reported` was reported: never lowers, settles a pending total at or below it. */
+  meter_reported(
+    tenantId: string,
+    metric: MeterMetric,
+    month: string,
+    reported: number,
+  ): Promise<void>;
   template_version(templateId: string, version: number): Promise<TemplateVersion | null>;
   latest_template(key: string): Promise<TemplateVersion | null>;
   signup_create(input: SignupInput): Promise<Signup>;
@@ -399,6 +481,41 @@ export interface PlatformApi {
   billing_set_past_due(tenantId: string, since: Date | null): Promise<void>;
   /** Records a payment event id: true the first time, false when it was recorded before. */
   billing_event_once(eventId: string): Promise<boolean>;
+  /**
+   * Takes a payment event for the run `token` (an id of `newId()` made for this run; migration
+   * 0647). `run`: the caller holds the event, does the work and then calls
+   * `billing_event_finish`, or `billing_event_release` when the work failed. `busy`: another run
+   * took it less than 300 seconds ago and has not answered; the caller does nothing and the
+   * sender must come again. `done`: its work was finished.
+   */
+  billing_event_begin(eventId: string, token: string): Promise<BillingEventClaim>;
+  /**
+   * The work of the event is finished: it is recorded and every later `billing_event_begin`
+   * answers `done`. False, and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_finish(eventId: string, token: string): Promise<boolean>;
+  /**
+   * The run failed: no run holds the event, so the next delivery does its work at once. False,
+   * and nothing written, when `token` does not hold the claim.
+   */
+  billing_event_release(eventId: string, token: string): Promise<boolean>;
+  /**
+   * Stores what companies paid (`platform.revenue_entries`, migration 4312): at most 500 rows, each
+   * written once and never changed. The database finds the company and the person of a row itself.
+   * `added`: the rows that are new. `unknown`: rows of a subscription no company has; nothing is
+   * written for them. `INVALID_BATCH` refuses all.
+   */
+  revenue_put(rows: readonly RevenueRowInput[]): Promise<{ added: number; unknown: number }>;
+  /**
+   * `erp_admin` only. The entries of these persons and of these companies, each once, the oldest
+   * payment first; at most 500 ids of each (`INVALID_BATCH`).
+   */
+  revenue_of(userIds: readonly string[], tenantIds: readonly string[]): Promise<RevenueEntry[]>;
+  /**
+   * `erp_admin` only. When these persons made a workspace, those of deleted companies that paid
+   * included; at most 500 ids (`INVALID_BATCH`).
+   */
+  revenue_workspaces_of(userIds: readonly string[]): Promise<RevenueWorkspace[]>;
   handoff_create(userId: string, tenantId: string): Promise<HandoffTicket>;
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
@@ -489,6 +606,11 @@ export interface PlatformApi {
     event: FunnelEvent,
   ): Promise<boolean>;
   sweep_tenants(after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Ids of `active` tenants whose tenant database is `databaseId`, greater than `after` (null: from
+   * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
@@ -736,6 +858,34 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Counts one more under `key` in the door's own table (`platform.door_marks`) and answers the
+   * count with the end of its window; a window that is over starts again with 1. Null, and nothing
+   * counted, for a key shorter than 16 or longer than 200 characters or in the form of a ticket's
+   * id, and for a window outside 1 to 86,400 seconds: the caller treats null as over its limit.
+   * With `limitMs`, a call that takes longer, the wait for a connection included, is cancelled and
+   * throws `PlatformTimeout`; whether it was counted is then unknown.
+   */
+  door_count(key: string, seconds: number, limitMs?: number): Promise<DoorCount | null>;
+  /**
+   * Counts one more under each of 1 to 8 keys, one after the other as `door_count` does, and stops
+   * after the first count over its `max`: the answer has one count for each key counted, in their
+   * order. All or nothing: a call that fails has counted none of them. Name what many callers share
+   * last. Empty, and nothing counted, when `door_count` would answer null for one of them.
+   * `limitMs` as for `door_count`.
+   */
+  door_count_all(counters: readonly DoorCounter[], limitMs?: number): Promise<DoorCount[]>;
+  /**
+   * Uses a ticket of the door up: true the first time, false ever after. The id is kept until
+   * `until`, at most 26 hours. `limitMs` as for `door_count`; whether the ticket was used up is
+   * then unknown.
+   */
+  door_use(ticketId: string, until: Date, limitMs?: number): Promise<boolean>;
+  /**
+   * Deletes at most `limit` (1 to 10,000) rows of the door whose end is past, the oldest first,
+   * and answers how many; it waits for no row a sending holds. `INVALID_LIMIT`.
+   */
+  door_clean(limit: number): Promise<number>;
   /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
   experiments_open(): Promise<ExperimentRow[]>;
   /**
@@ -779,6 +929,52 @@ export interface PlatformApi {
    */
   database_endpoint(databaseId: string): Promise<string | null>;
   /**
+   * The tenant's payment account that is not `closed`, else the one that was closed last, and the
+   * time of this look (`askedAt`, for `payment_account_set`: take it before asking the provider);
+   * null for a tenant that never had one.
+   */
+  payment_account_get(tenantId: string): Promise<PaymentAccount | null>;
+  /**
+   * The tenant an account belongs to, also after it was closed or replaced, with its state; null
+   * for an unknown one.
+   */
+  payment_account_find(accountId: string): Promise<PaymentAccountOwner | null>;
+  /**
+   * Stores a new account of the tenant and answers the tenant's account that is not `closed`. A
+   * tenant that has one keeps it, and the new one is stored as `closed`: the answer then names
+   * another account than the one given. `ACCOUNT_TAKEN` when another tenant has the account,
+   * closed or not, or when it is a closed one of this tenant, which never opens again;
+   * `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  payment_account_put(
+    tenantId: string,
+    provider: PaymentAccountProvider,
+    accountId: string,
+  ): Promise<PaymentAccountRow>;
+  /**
+   * Stores the state of an account of the tenant; true when it has that state afterwards. `closed`
+   * is stored whatever the time, and a closed account never changes again; another state only when
+   * `askedAt` (of `payment_account_get`, never the caller's own clock) is not older than the
+   * stored `checkedAt`.
+   */
+  payment_account_set(
+    tenantId: string,
+    accountId: string,
+    state: PaymentAccountState,
+    askedAt: Date,
+  ): Promise<boolean>;
+  /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
+  /**
+   * The sealed `dispatch` credential of a database, for a process that runs the queue
+   * (`erp_dispatch` itself reads nothing here, tenancy.md §1.8); null when it has none and for a
+   * database of kind `restore`.
+   */
+  dispatch_endpoint(databaseId: string): Promise<string | null>;
+  /**
    * Takes requests from a bucket of an advertising platform and from the tenant's share of it, both
    * or neither: 0 when taken, else the milliseconds until the caller may ask again (at least 1).
    * `ADS_PACE_INPUT` for a cost below 1 or above `max`, a window outside 1 to 3,600 seconds, a
@@ -811,6 +1007,18 @@ export interface PlatformApi {
    * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
    */
   ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  /**
+   * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
+   * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
+   */
+  oauth_client_refusal_note(connector: string, code: string): Promise<void>;
+  /**
+   * Notes that a refresh of the connector type worked (`refreshed`) or was refused with a code
+   * nobody listed, for the staff alert `oauth_refusal_unlisted`; names no tenant.
+   */
+  oauth_refresh_outcome_note(connector: string, outcome: string): Promise<void>;
+  /** When a refresh of the connector type last worked, for any customer; null for never. */
+  oauth_refreshed_at(connector: string): Promise<Date | null>;
   /**
    * The manager credential of an advertising platform, still sealed (`box`) or still encrypted
    * (`inbox`); null without a row. This and the next four are the client role's alone.
@@ -866,6 +1074,19 @@ export interface PlatformApi {
    * nothing and says nothing: a caller with more tables than that asks more than once.
    */
   intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** A counter `door_count_all` counts: `max` is a whole number from 0. */
+export interface DoorCounter {
+  key: string;
+  seconds: number;
+  max: number;
+}
+
+/** What `door_count` answers: the count with this call, and the end of its window. */
+export interface DoorCount {
+  count: number;
+  expiresAt: Date;
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
@@ -1140,6 +1361,33 @@ export interface ScheduleRouteTarget {
   connectionId: string;
 }
 
+export type PaymentAccountProvider = 'stripe';
+/** What the tenant's payment account may do; `closed` is disconnected. */
+export type PaymentAccountState = 'open' | 'ready' | 'limited' | 'closed';
+/** What `payment_account_find` answers: whose account it is, and its state. */
+export interface PaymentAccountOwner {
+  tenantId: string;
+  state: PaymentAccountState;
+  /** When the state was last stored; of a `closed` account: when it was closed. */
+  updatedAt: Date;
+}
+/** The payment account of a tenant (`platform.payment_accounts`), as `payment_account_put` answers it. */
+export interface PaymentAccountRow {
+  provider: PaymentAccountProvider;
+  accountId: string;
+  state: PaymentAccountState;
+  /** When the stored state was asked for, by the platform database's clock. */
+  checkedAt: Date;
+  updatedAt: Date;
+}
+/** What `payment_account_get` answers. */
+export interface PaymentAccount extends PaymentAccountRow {
+  /** How many accounts the tenant ever had, this one included. */
+  accounts: number;
+  /** The platform database's time of this look, in whole milliseconds. */
+  askedAt: Date;
+}
+
 /** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
 export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
 /** Where a registry database runs; `local` is the stand-in. */
@@ -1218,6 +1466,51 @@ export interface EmailTenantInfo {
   resumedAt: Date | null;
 }
 
+/** What a row of `revenue_put` stands for; the last four take money back or return it. */
+export type RevenueSource = 'invoice' | 'refund' | 'refund_failed' | 'dispute' | 'dispute_won';
+
+/** One paid invoice line, or the part of a refund or dispute that falls on it (`revenue_put`). */
+export interface RevenueRowInput {
+  source: RevenueSource;
+  /** The id of the Stripe invoice (then the same as `invoice`), refund or dispute. */
+  sourceId: string;
+  /** The id of the invoice line. */
+  line: string;
+  /** The Stripe invoice the row belongs to. */
+  invoice: string;
+  /** The Stripe subscription of that invoice. */
+  subscription: string;
+  /** Signed, in minor units, without tax; a whole number other than 0. */
+  amountMinor: number;
+  /** Three capital letters. */
+  currency: string;
+  /** ISO times with their zone, as `periodFrom` and `periodTo`. */
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** One stored row of `platform.revenue_entries` (`revenue_of`); times are ISO in UTC. */
+export interface RevenueEntry {
+  source: RevenueSource;
+  /** Null once the company is deleted. */
+  tenantId: string | null;
+  userId: string | null;
+  /** When the company's oldest signup was made. */
+  signedUpAt: string | null;
+  amountMinor: number;
+  currency: string;
+  paidAt: string;
+  periodFrom: string;
+  periodTo: string;
+}
+
+/** A workspace a person made (`revenue_workspaces_of`); the time is ISO in UTC. */
+export interface RevenueWorkspace {
+  userId: string;
+  signedUpAt: string;
+}
+
 /** One reference rate to store: 1 base currency = `rate` `currency` on `day`. */
 export interface FxRateItem {
   /** `YYYY-MM-DD`. */
@@ -1281,10 +1574,12 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
+  | 'INVALID_METER'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
   | 'DATABASE_NOT_ACTIVE'
@@ -1477,10 +1772,31 @@ export class TenantNotFoundError extends Error {
     this.name = 'TenantNotFoundError';
   }
 }
+/** What `billing_event_begin` answers. */
+export type BillingEventClaim = 'run' | 'busy' | 'done';
+
 export class PlatformApiError extends Error {
   constructor(readonly code: PlatformErrorCode) {
     super(code);
     this.name = 'PlatformApiError';
+  }
+}
+/**
+ * The platform database did not answer within the limit the caller gave: the query was cancelled
+ * and its connection goes back to the pool. Whether the query took effect is unknown.
+ */
+export class PlatformTimeout extends Error {
+  readonly code = 'PLATFORM_TIMEOUT';
+  /**
+   * `released`: fulfilled (never rejected) once the cancelled call holds no connection any more,
+   * for a caller that bounds how many connections it takes.
+   */
+  constructor(
+    readonly limitMs: number,
+    readonly released: Promise<void> = Promise.resolve(),
+  ) {
+    super(`the database did not answer within ${limitMs} ms`);
+    this.name = 'PlatformTimeout';
   }
 }
 export type UnsafeDbRoleReason =

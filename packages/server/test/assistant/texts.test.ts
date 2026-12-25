@@ -18,7 +18,14 @@ describe('the texts of the assistant', () => {
   it('are the same on the server and on the screens', () => {
     const screens = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as Catalog;
     expect(Object.keys(en)).toEqual(['assistant']);
-    expect(screens.assistant).toEqual(en.assistant);
+    // `voice` holds the texts of the page of recordings, which the server never says.
+    const { voice, ...said } = screens.assistant as Catalog;
+    expect(said).toEqual(en.assistant);
+    expect(Object.keys(voice as Catalog).sort()).toEqual([
+      'keepRecordings',
+      'keepRecordingsHelp',
+      'page',
+    ]);
   });
 
   it('hold a title for every row that is not never, and for nothing else', () => {

@@ -41,7 +41,9 @@ const kit = restoreKit('admin-restore-schedules');
 const HOOK_MS = 120_000;
 const RUN_CASE_MS = 120_000;
 const REASON = `schedules-restore-${newId().slice(-10)} restore`;
-const DAILY = { every: 'day', hour: 2, minute: 30, timeZone: 'UTC' } as const;
+/** Twelve hours from now: at a fixed time a run that crosses it finds the firings due and run. */
+const HOUR = (new Date().getUTCHours() + 12) % 24;
+const DAILY = { every: 'day', hour: HOUR, minute: 30, timeZone: 'UTC' } as const;
 
 let staff: RestoreStaff;
 let a: RestoreTestTenant;

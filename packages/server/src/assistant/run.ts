@@ -227,7 +227,12 @@ export async function runAction(
     const stop = stopOf(await (deps.mode ?? assistantMode)(), approval, rule.class);
     if (stop !== null) return refusal(stop);
 
-    const output = await callAsUser(ctx, path, meta, input, deps);
+    // Whoever calls gives the answer to a model: a handler that has to know reads `toModel`, also
+    // in the context with the access read again (`freshAccess`).
+    const again = ctx.freshAccess;
+    const freshAccess = again && (async () => ({ ...(await again()), toModel: true }));
+    const context = { ...ctx, toModel: true, freshAccess };
+    const output = await callAsUser(context, path, meta, input, deps);
     return { ok: true, output, grounds: groundsOfRun(action, output, input) };
   } catch (thrown) {
     return failure(thrown, ctx.requestId, deps.report ?? reportError);

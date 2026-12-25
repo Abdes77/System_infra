@@ -1,9 +1,33 @@
-// The rows of `finance` (packages/api-contract/src/contract/finance.ts): tax codes, tax settings
-// and tax registrations of a legal entity, and VAT number checks. All of it concerns money.
+// The rows of `finance` (packages/api-contract/src/contract/finance.ts): the locked periods, tax
+// codes, tax settings and tax registrations of a legal entity, and VAT number checks. All of it
+// concerns money.
 import { defineRules } from './registry.ts';
 import { nullMeans } from './types.ts';
 
 defineRules('finance', {
+  'periods.list': {
+    class: 'read',
+    about: 'Lists up to which day the books of a legal entity are locked, for each area.',
+    words: ['closed month', 'month end', 'close', 'accounting period'],
+    grounds: 'none',
+  },
+  // Without the version it read, a second call would lock again what was reopened after the first.
+  'periods.lock': {
+    class: 'always',
+    about:
+      'Locks the periods of a legal entity up to a day: nothing dated until then can be posted.',
+    words: ['close the month', 'month end', 'close the books', 'accounting period'],
+    repeat: 'once',
+    ids: { legalEntityId: 'entity' },
+  },
+  // The version it must name makes a second call a conflict.
+  'periods.reopen': {
+    class: 'always',
+    about: 'Reopens locked periods of a legal entity, back to an earlier day, with a reason.',
+    words: ['unlock', 'open the month', 'accounting period'],
+    repeat: 'safe',
+    ids: { legalEntityId: 'entity' },
+  },
   'tax.codes.list': {
     class: 'read',
     about: 'Lists the tax codes of a legal entity with their rates on a day.',

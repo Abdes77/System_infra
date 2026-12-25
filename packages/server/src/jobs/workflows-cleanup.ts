@@ -16,9 +16,18 @@
 // no run names `for update skip locked` (a held row is skipped) and then deletes those that a
 // second `not exists` test, in a snapshot taken after the locks, still finds unnamed, so it never
 // deletes the definition of a run being started or just committed. A full slice returns `again`.
-import type { Json, TenantWriteTx } from '@erp/db';
-import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { commitChange, type Json, OUTBOX_SOURCE, type TenantWriteTx } from '@erp/db';
+import {
+  defineJob,
+  defineSchedule,
+  enqueueJob,
+  type JobContext,
+  type JobResult,
+  jobByName,
+} from '@erp/jobs';
 import { clockNow } from '../workflows/clock.ts';
+import { FAILED_ATTEMPTS, hasLostSchedule, WORKFLOWS_ARM_JOB } from '../workflows/schedules.ts';
+import { failStepForGood } from './workflows-step.ts';
 
 export const WORKFLOWS_CLEANUP_JOB = 'workflows.cleanup';
 /** The most rows one run deletes, in all. */
@@ -228,11 +237,57 @@ const totalOf = (c: WorkflowsCleanupCounts): number =>
   c.usage +
   c.definitions;
 
+/** The most lost step runs one run closes. */
+export const LOST_STEP_SLICE = 200;
+
+/**
+ * The daily pass for what a job killed outside its handler left behind (review G, G1 and G2),
+ * when neither the handler nor the job's own `failed` could close it (the tenant's database was
+ * away too): an open step run whose job failed for good ends its run `failed`,
+ * `retries_exhausted`; a schedule row whose job is gone, done or failed for good is armed anew by
+ * `workflows.arm`. Resolves to what it did; a tenant with nothing lost writes nothing.
+ */
+export async function closeLost(
+  ctx: Pick<JobContext, 'db' | 'actor'>,
+): Promise<{ steps: number; armed: boolean }> {
+  const lost = await ctx.db.read((tx) =>
+    tx.query<{ run_id: string; id: string; outbox_id: string }>(
+      `select s.run_id::text as run_id, s.id::text as id, s.outbox_id::text as outbox_id
+         from tenant.workflow_step_runs s
+         join ${OUTBOX_SOURCE} o on o.tenant_id = s.tenant_id and o.id = s.outbox_id
+        where s.tenant_id = $1::uuid and s.status in ('queued', 'running', 'waiting')
+          and o.processed_at is null and o.attempts >= ${FAILED_ATTEMPTS}
+        order by s.id limit ${LOST_STEP_SLICE}`,
+      [tx.tenantId],
+    ),
+  );
+  let steps = 0;
+  for (const row of lost) {
+    const ids = { runId: row.run_id, stepRunId: row.id, outboxId: row.outbox_id };
+    if (await failStepForGood(ctx.db, ids)) steps++;
+  }
+  const armed = await hasLostSchedule(ctx.db);
+  if (armed) {
+    await commitChange(ctx.db, {
+      actor: ctx.actor,
+      action: 'workflow.schedules.rearm',
+      object: { kind: 'workflow', id: ctx.db.tenantId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) => enqueueJob(tx, WORKFLOWS_ARM_JOB, {}),
+      audit: (): Json => ({}),
+      events: () => [{ topic: 'workflow.schedules.rearm', payload: {} }],
+    });
+  }
+  return { steps, armed };
+}
+
 /**
  * One run of `workflows.cleanup` at the engine's clock: one slice of at most 1,000 deleted rows,
  * `again` in a minute when the slice was full.
  */
 export async function workflowsCleanupRun(ctx: JobContext): Promise<JobResult> {
+  await closeLost(ctx);
   const cut = cutoffsAt(clockNow());
   const counts = await ctx.commit<WorkflowsCleanupCounts>({
     actor: ctx.actor,

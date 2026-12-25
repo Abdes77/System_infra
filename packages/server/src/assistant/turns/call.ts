@@ -27,6 +27,7 @@ import {
   type ModelStepsResult,
   type ModelTurn,
   ModelUnavailableError,
+  requestRefusal,
   runModelSteps,
   type StepsMessage as SdkMessage,
   type StepPrompt,
@@ -37,7 +38,6 @@ import { countModelUsage } from '../../ai/usage.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { reportError } from '../../middleware/report.ts';
 import { parseStack } from '../../middleware/stack.ts';
-import { refusedRequest } from '../../workflows/ai-step.ts';
 import {
   callClock,
   type LimitCode,
@@ -425,7 +425,7 @@ class Call {
     }
     const api = apiErrorOf(error);
     if (OVERLOADED.has(statusOf(error))) return this.giveBack('busy', RETRY_MOST_MS);
-    if (refusedRequest(api)) return this.failed('ai_request', error);
+    if (requestRefusal(api) !== null) return this.failed('ai_request', error);
     if (error instanceof ModelUnavailableError || api) {
       const outcome = await this.giveBack('busy');
       if (outcome.kind !== 'working') return outcome;

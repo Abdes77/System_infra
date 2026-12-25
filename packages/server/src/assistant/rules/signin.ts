@@ -22,6 +22,10 @@ defineRules('signin', {
     class: 'never',
     why: 'It concerns how people sign in, their sessions or the rules for them.',
   },
+  policyLoosen: {
+    class: 'never',
+    why: 'It concerns how people sign in, their sessions or the rules for them.',
+  },
   policySet: {
     class: 'never',
     why: 'It concerns how people sign in, their sessions or the rules for them.',
