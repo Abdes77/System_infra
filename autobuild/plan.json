@@ -1138,7 +1138,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'configuration names no member' 'a page that names a member at its root is unknown_page, in linkChoices too' 'an action to another page, a record or a workflow goes and its block stays' 'an id of something the configuration does not hold takes its part with it' 'a link is given no rule, view or data source' 'a block whose required list became empty goes' 'a page left without blocks is unknown_page, in linkChoices too' 'the portal user of the same role still gets all of it'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'configuration names no member' 'a page that names a member at its root is unknown_page, in linkChoices too' 'an action to another page, a record or a workflow goes and its block stays' 'an id of something the configuration does not hold takes its part with it' 'a link is given no rule, view or data source' 'a block whose required list became empty goes' 'a page left without blocks is unknown_page, in linkChoices too' 'the portal user of the same role still gets all of it' 'an ordinary page of a quote with its lines comes out as stored but for its actions' 'a tab with nothing left in it goes' 'blocks that nothing draws go'",
           "timeout_s": 120
         },
         {

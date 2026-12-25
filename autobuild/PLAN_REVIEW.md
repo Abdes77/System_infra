@@ -169,6 +169,35 @@ One finding, low, proved by a script: taking parts away from a rule the store re
 the brief of T20DS05 with its three cases and three more tests. Nothing calls the function before T20DS03a. Otherwise it holds
 (60,000 random policies, none wrong).
 
+## Fifth reading, 25 December 2026
+
+One reading of the brief T20DS04d against the code (f07de312a), by an agent that had not written it. The planning agent checked each
+of the 8 findings and both notes in the code; all hold and are applied, in T20DS04d and its plan entry only. No check was dropped;
+three titles joined its gate.
+
+| No. | Finding | What changed |
+|---|---|---|
+| 1 | Tabs whose blocks have gone keep their labels, which name types the link does not show | From the leaves up a tab with an empty slot goes, then a block with an empty required list, also when the portal resolution emptied it; "a tab with nothing left in it goes" |
+| 2 | Slots no tab names, and blocks under a block that draws none, are sent and never drawn | `children` only under `text` and `figure`, `slots` only under `tabs` and named by a tab; "blocks that nothing draws go" |
+| 3 | A new member of a block node, parameter, variable or nested part of a field passed both tests | All are named in the lists and in the test; `autoNumber` is left out, because it may name a hidden field |
+| 4 | By the wording every block's own id went | An id of a block of the page may stand; a node's own `id` is not judged |
+| 5 | "Still parse" let a trimming lose words or a filter | Full settings equal what went in but for `defaults`; "an ordinary page of a quote with its lines comes out as stored but for its actions" is a gate title |
+| 6 | An old case compares the access given to `reads` with that of `loadLinkAccess` | `linkChoices` gives `reads` the access with the configuration of the first usable page |
+| 7 | Ground (5) of the clause did not know a page of which nothing is left | It gains that condition, in the clause change of T20DS04d |
+| 8 | `mode` of a form has the default `edit` and may be absent | A form without `mode` stays |
+| Note | The clause promised more than the rule | It speaks of ids in the page and in show-when conditions; an id typed into a field's name or an option's label is out of scope |
+| Note | At a block's second version the test would ask to remove paths stored pages still use | Such a path stays in the table, marked |
+
+Carried in besides: what is built for a link is kept in the `VersionFacts` of its version object, so never longer than that object;
+"had blocks" is judged by the page as stored, since an author's empty `children` looks like an emptied one.
+
+## The start the KPIs are compared with, after the merge of main (25 December 2026)
+
+`main` b0f3c081f (with T20C) is merged. Its own client shell is 3.6 kB larger than the readings taken before, so K5, K6 and K7
+were read again right after the merge (the commit "T20D: K5, K6 and K7 after the merge of main") and `t20d-checks.mjs start`
+compares with those. `t20d-checks.mjs k3` compares with the merge base with `main`, which holds no code of this track. No target
+and no allowed difference was changed.
+
 ## Hand-over (kept current by the track session)
 
 - The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
@@ -178,7 +207,7 @@ the brief of T20DS05 with its three cases and three more tests. Nothing calls th
 - T20C landed on 25 December 2026 (pull request 138, b0f3c081f) and is merged here in `main`'s form. It has no `portal:rate`
   entry in `tools/accept/suites.json`, so nothing is left for the closing merge to take; the keeper adds it when there is room
   (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands").
-- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. T20DS03a is next.
+- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. main b0f3c081f (with T20C) is merged. T20DS03a is next.
   Continue: `node autobuild/ab.mjs start`, start the agent it prints.
 - T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in
   `packages/permissions/src/portal.ts`, design 4.5). A builder of T20DS02b follows the code there where a brief says "the branch goes".

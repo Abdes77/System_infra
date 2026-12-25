@@ -166,15 +166,22 @@ function floors() {
 
 /** The parent of the plan commit: the start of the track, with the readings of K5 to K7 taken on it. */
 function start() {
-  const plan = git('log', '--reverse', '--format=%H', '--grep=^autobuild: plan for erp-final-T20D').split('\n')[0];
-  const base = plan && git('rev-parse', '--verify', '-q', `${plan}~1`).trim();
-  if (!base) bad.push('the parent of the plan commit was not found (git fetch --unshallow origin)');
+  // The readings taken right after the merge of main (autobuild/PLAN_REVIEW.md, "The start the KPIs are compared with").
+  const base = git('log', '-1', '--format=%H', '--grep=^T20D: K5, K6 and K7 after the merge of main').trim();
+  if (!base) bad.push('the commit with the readings of the start was not found (git fetch --unshallow origin)');
+  return base || null;
+}
+
+/** The commit of main this branch is built on: it holds no code of this track. */
+function mainBase() {
+  const base = git('merge-base', 'HEAD', 'origin/main').trim();
+  if (!base) bad.push('the merge base with origin/main was not found (git fetch origin main)');
   return base || null;
 }
 
 function k3() {
   stepOf(args[0]);
-  const base = start();
+  const base = mainBase();
   if (!base) return '';
   // Without --gate the command fails only without a reading. The machine misses the absolute time of the grouped total
   // (docs/KPI_LOG.md, T20C), so the gate is the comparison with the start, in turn on this machine.
