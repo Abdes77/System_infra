@@ -1,17 +1,17 @@
-# Hand-over of track TUI04, renewed 24 December 2026, 22:10 UTC (chain D)
+# Hand-over of track TUI04, renewed 25 December 2026, 02:20 UTC (chain D)
 
 Branch `claude/final-build-tui04-d` (chain D's copy; the old branch `claude/final-build-tui04` stays untouched). How far the run is, exactly: `node autobuild/ab.mjs status`.
 
 ## Where the track is
 
-- **Closed and reviewed (7 of 25):** S01, S02a, S02b, S03, S01b, S01c, S04.
-- The rights part is done: S01c closed what S01b's review left, reviewed twice (`autobuild/reports/TUI04S01c.{review,second-look}.md`). Its two last lines in `docs/DECISIONS.md` were decided by the chain session: **S01d** does both (rights code: independent review on the stronger model).
-- **Next: S01d,** then S05 to S19, one step at a time. No pull request exists.
+- **Closed and reviewed (8 of 27):** S01, S02a, S02b, S03, S01b, S01c, S04, S01d. The rights code of S01d was looked at three times (`autobuild/reports/TUI04S01d.{review,second-look,third-look}.md`).
+- Main `fccd63fb6` is merged (`ea7626fc4`): six conflicts, only `configuration.md` 7.14/7.15 and `Builder.tsx` joined by hand. It brought TUI05's formula editor.
+- **Next: S03b** (new: the formula input is that editor; `formula-input-source.test.ts` is red until then, and its full verify is the merge's), **then S01e** (new, decided by the chain session: a notice, no refusal, when a role's own condition starts to reach a hidden field), then S05 to S19. No pull request exists.
 
 ## Verified, and on what
 
-- Main `4b92b1610` is merged (`9d07091e0`): full verify exit 0 in 3,144 s, 90,588 tests. The hand-joined rights code of that merge was reviewed in S01b's review.
-- `pnpm kpi:k1 --gate` on `35ea62a10` (with S01c and S04's build), after the prune and vacuum: exit 0, 0 leaks in 3,614 cases, 336 s.
+- On `ea7626fc4`: typecheck, lint, check exit 0; `pnpm kpi:k1 --gate` exit 0 in 363 s, 0 leaks in 3,831 cases (with S01d). The full verify comes with S03b.
+- S01d with its three looks: full verify exit 0 in 3,016 s, 90,783 tests, before the merge; K2 100 %.
 - S01b with its review: full verify exit 0 in 3,210 s, 90,594 tests; K2 100 %.
 - S01c with its review: full verify exit 0 in 2,896 s; K2 100 %.
 - S04 with its review: full verify exit 0 in 3,008 s, 90,743 tests.
@@ -29,7 +29,7 @@ Branch `claude/final-build-tui04-d` (chain D's copy; the old branch `claude/fina
 - **After a pause of the account** PostgreSQL can be down: start it.
 - **A protected path changed by anybody fails the step,** the track session included. To change a brief, the spec or to merge main:
   `ab.mjs pause <reason>` **before** the gate that closes a step, then the gate, the change, a commit, `resume` (or `replan`), `next`.
-- **Next merge of main: right before S15.** It brings the formula editor (pull request 206: `@erp/ui/formula-editor`, `LazyFormulaEditor`, `useFormulaTools()`).
+- **Next merge of main: right before S15,** or when the chain session asks.
   After it: the lines removed from main's side read for each conflicted file; `fingerprint` in `packages/server/test/isolation/world.ts` and `autobuild/ab.mjs` are main's, whole; typecheck, lint, check, `pnpm kpi:k1 --gate`, one full verify.
   With pull request 184 K1 refuses a platform or auth table with a tenant column that has no fingerprint entry (this track adds no table). `git diff origin/main HEAD --stat -- docs/research` must show nothing.
 - **TUI01's shell** (`registerShellEntries`) comes from chain C; the chain session says when its part A is in main.
