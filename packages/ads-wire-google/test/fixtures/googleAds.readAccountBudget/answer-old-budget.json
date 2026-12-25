@@ -1,0 +1,41 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/account_budget",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A budget from before 2019 has no approved start: the proposed one counts.",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00296"
+  },
+  "body": {
+    "results": [
+      {
+        "accountBudget": {
+          "resourceName": "customers/1234567890/accountBudgets/999",
+          "id": "999",
+          "status": "APPROVED",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "proposedStartDateTime": "2018-06-01 00:00:00",
+          "approvedEndTimeType": "FOREVER",
+          "approvedSpendingLimitMicros": "150000000",
+          "adjustedSpendingLimitMicros": "150000000",
+          "amountServedMicros": "100000000"
+        }
+      }
+    ],
+    "fieldMask": "accountBudget.id,accountBudget.status,accountBudget.billingSetup,accountBudget.approvedStartDateTime,accountBudget.proposedStartDateTime,accountBudget.approvedEndDateTime,accountBudget.approvedEndTimeType,accountBudget.approvedSpendingLimitMicros,accountBudget.approvedSpendingLimitType,accountBudget.adjustedSpendingLimitMicros,accountBudget.adjustedSpendingLimitType,accountBudget.amountServedMicros,accountBudget.pendingProposal.accountBudgetProposal"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "accountBudgetId": "999",
+      "billingSetupId": "555",
+      "limitMinor": 15000,
+      "spentMinor": 10000,
+      "pending": false
+    }
+  }
+}

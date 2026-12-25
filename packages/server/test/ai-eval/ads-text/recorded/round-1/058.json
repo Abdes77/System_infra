@@ -1,0 +1,50 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Used Trucks",
+        "Used Cars in Columbia",
+        "Come Walk the Lot",
+        "SUVs, Trucks and Cars",
+        "Take a Test Drive",
+        "Palmetto Pre-Owned",
+        "Kick a Few Tires"
+      ],
+      "longHeadlines": [
+        "More than 150 cars on the lot in Columbia, South Carolina",
+        "Stop by Palmetto Pre-Owned, look around and take a drive"
+      ],
+      "descriptions": [
+        "More than 150 cars on the lot. Come take a look.",
+        "Sedans, pickups and SUVs. Walk the rows and open some doors.",
+        "See a truck you like? Ask for the keys and take it for a drive."
+      ],
+      "primaryTexts": [],
+      "paths": ["used-cars", "columbia"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Trade-ins welcome",
+        "Trade In a Car",
+        "Inspected Used Cars",
+        "Bring Your Old Truck By",
+        "Ask About Any Car",
+        "Pre-Owned Cars, Plain Talk",
+        "Visit Us in Columbia"
+      ],
+      "longHeadlines": [
+        "Every car gets a 120-point inspection, so ask us what we found",
+        "Trade-ins welcome. Drive over and let us take a look at yours"
+      ],
+      "descriptions": [
+        "Trade-ins welcome. Drive yours over to our lot.",
+        "Every car gets a 120-point inspection. Come see for yourself.",
+        "Have a question about a used car? Stop in and talk with us."
+      ],
+      "primaryTexts": [],
+      "paths": ["trade-ins", "visit"],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "texts": ["free", "jobs"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "NegativeKeywordIds": [
+        {
+          "Ids": ["9000000801", null]
+        }
+      ],
+      "NestedPartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "free",
+        "error": null
+      },
+      {
+        "text": "jobs",
+        "error": {
+          "class": "unknown",
+          "code": "unreadable",
+          "retryAfterMs": null,
+          "field": "NegativeKeywordIds",
+          "outcome": "unknown"
+        }
+      }
+    ]
+  }
+}
