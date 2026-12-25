@@ -2,6 +2,7 @@
 // goes into `hash.ts` and nowhere else: not into a request, an error or an exception.
 import { decimalText } from './amounts.ts';
 import { constants } from './constants.ts';
+import { digitsOf } from './currencies.ts';
 import { DAY_MS, instantOf } from './days.ts';
 import { clean, createdId, MAX_CODE, MAX_TEXT, parsing, readError, unreadable } from './errors.ts';
 import { emailHash, phoneHash } from './hash.ts';
@@ -101,10 +102,13 @@ const errorOf = (
 type Outcome = { event: object; error?: undefined } | { event?: undefined; error: WireError };
 type Checked = { key: string } & Outcome;
 
-/** The value, when the context gives the digits of its currency. The input does not give them. */
+/** The value, when it is in the currency of the context: the input does not give its digits. */
 function worthOf(ctx: WireContext, { valueMinor, currency }: WireResult): object {
-  if (valueMinor === null || currency === null || currency !== ctx.currency) return {};
-  const amount = decimalText(valueMinor, ctx.currencyDigits);
+  if (valueMinor === null || currency === null) return {};
+  // First: beside a currency nobody knows, every value would be left out in silence.
+  const digits = digitsOf(ctx);
+  if (currency !== ctx.currency) return {};
+  const amount = decimalText(valueMinor, digits);
   return { conversionValue: { currencyCode: currency, amount } };
 }
 

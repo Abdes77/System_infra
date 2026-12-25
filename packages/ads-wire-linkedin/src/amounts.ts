@@ -1,5 +1,6 @@
 // Amounts: whole minor units on our side, decimal text at LinkedIn's, never a floating number
 // (Q41.1022).
+import { digitsOf } from './currencies.ts';
 import type { WireContext } from './wire.ts';
 
 /** As many places as a currency can have. */
@@ -19,8 +20,9 @@ export function decimalText(minor: number, digits: number): string {
   return digits === 0 ? text : `${text.slice(0, point)}.${text.slice(point)}`;
 }
 
+/** An amount as LinkedIn takes it. Digits that are not the currency's are a `TypeError`. */
 export function money(ctx: WireContext, minor: number): { amount: string; currencyCode: string } {
-  return { amount: decimalText(minor, ctx.currencyDigits), currencyCode: ctx.currency };
+  return { amount: decimalText(minor, digitsOf(ctx)), currencyCode: ctx.currency };
 }
 
 /** An amount that limits spending: null, zero and less are a `TypeError`. */

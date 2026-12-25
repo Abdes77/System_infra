@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T01:07:56Z",
   "runner": "01LiNex18MJ3X4Rco3E1UZYv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADL2S09a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "db54dab57470b2e119e118750b2956105612343a",
+    "issued": false,
+    "issued_at": "2026-12-25T00:01:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADL2S01": {
       "status": "done",
@@ -125,6 +134,10 @@
     "TADL2S21": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADL2S09a": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -154,6 +167,5 @@
     "TADL2S21"
   ],
   "watchdog": "trig_01FpsggM1cqB1oJDf6SttMmc",
-  "runner_started_at": "2026-12-23T01:07:58Z",
-  "reason": "S09a added"
+  "runner_started_at": "2026-12-23T01:07:58Z"
 }
