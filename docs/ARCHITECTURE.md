@@ -11009,13 +11009,16 @@ The one new procedure is `inbox.conversations.replyOptions` (`packages/server/sr
 
 - `maySend`: the right to create messages at the level of the type; a rule with a condition is decided by
   `send`.
+  Without a thread it is false, with window `none`, `ai` null and no templates.
 - `window`: `none`, `open` or `closed` by the same rule `send` uses; `closesAt` only for a caller who may read
   the message it is counted from.
 - `ai` (null without `inbox.ai.reply`): `on`, `paused` or `off`; `pausedUntil` and `mode` (`draft`, `auto`)
   only for a caller whose role reads who wrote a message (and, for the end, when it was sent).
+  That means every message: a read right with a condition is not enough.
 - `templates`, `templatesCut`, `templatesUnbound`: only with `maySend`, for WhatsApp with `inbox.whatsapp`; the
   approved ones of that conversation's own channel, at most 200, without those that need a value outside the
   body. No channel id, external id, rejection reason or category leaves the server.
+  The 200 counts the rows read; a template whose positions are not 1 to n is left out too.
 
 `ai.state` says `on` for a thread that is not held and whose channel has a reply mode while the AI is switched
 on. It does not look at whether the lead is closed, the channel inactive or the customer opted out.
@@ -11031,6 +11034,11 @@ is never drawn for the next.
 | Newest page of the list, of the open timeline, the coming meetings | every 30 s without the change feed (2 reads a minute); every 60 s with it (1 a minute), and on a change the feed names, once more 5 s later; 0 in a hidden tab, once on its return (`data/live/newest-page.ts`) |
 | The same while an outgoing message on screen is `staged`, `queued` or `sending` | every 3 s for at most 60 s |
 | Older pages, the conversations, the lead, `replyOptions` | on opening, after the member's own change, and when the newest page or the feed shows a change |
+| Older pages, besides | when the member asks for more, and down to the depth shown when the list has to start anew |
+| `replyOptions`, besides | just after the end of a hold of the AI, then every 60 s while the hold still stands |
+| The free times | while the booking drawer is open, 31 days at a time; again after a booking, a cancel or a refusal that says a time is gone |
+| The business's time zone (`schedule.slots` for one day) | once, then kept; again on the next opening after a failed call |
+| One booking | on opening, after an own change and when the feed names it |
 | Files of a message | only when its field is not empty; while one is `scanning`, again after 5, 10, 20, 40, 80, 120, 150 and 180 s |
 
 The delivery state and the unread count are not record fields, so the feed does not report them: hence the 60 s.
@@ -11045,6 +11053,10 @@ the input makes a new one (`data/live/attempts.ts`). A refusal is one of `VALIDA
 `QUOTA_EXCEEDED`, `NETWORK_NOT_ALLOWED`, `REFRESH_REQUIRED`. Everything else (a 5xx, `TENANT_BUSY`, an unknown
 code, no HTTP answer) counts as no answer. A repeat of a message that is refused is taken as "not sent" only
 when the timeline was read and could have shown it.
+After `NOT_FOUND` it stays unknown (`data/inbox/sending.ts`), and a booking counts as not made only after a
+refusal the server gives once it has looked for the id (`saysNotBooked`, `data/meetings/access.ts`). One gap is
+left: a first call that still runs on the server while its repeat is refused (`autobuild/FINDINGS.md`,
+TUI17-close-20).
 
 ### What is kept in memory, and when it goes
 
@@ -11054,6 +11066,10 @@ edited AI draft and the attempts without an answer; booking forms and their pres
 goes with a reload or a closed tab, or with `clearRuntimeCache()`, which the apps call only when the server
 speaks against the device copy (`apps/client/src/offline.ts`); sign-out does not call it. While unsent text or an
 unanswered attempt is kept, leaving the tab asks first (`data/live/leaving.ts`).
+
+At sign-out it goes all the same: the store belongs to the query client, and the shell lets that go when it
+closes (`holdRuntimeClient`, `apps/client/src/page-data.ts`). The attempt that makes the tab ask is that of a
+message, also while it is being sent; of a booking it is the typed text of the form.
 
 ### Fields, places for posts, files
 
@@ -11077,3 +11093,7 @@ A block may name in `BlockDefinition.ahead` a read that is no record (`inbox.lea
 in `nav/prefetch.ts` starts it when a menu link is hovered or focused, beside the block's chunk and declared
 data. It is never started by the warm-up after the start, on a device that cannot hover (`(hover: none)`), for a
 hidden page or block, or for a feature that is off.
+
+The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
+(`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
+than 10 s is not asked for again.

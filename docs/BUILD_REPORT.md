@@ -6611,6 +6611,7 @@ Built:
 - A change outside the screens: every message item carries `senderProven`, told null to a caller from whom the
   text is hidden. Its files: `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/inbox/leads.ts`,
   `packages/server/test/procedures/inbox-sender.test.ts`.
+  It is null too for everything but an incoming e-mail whose sender was judged.
 - Reading ahead on a hovered menu entry (`BlockDefinition.ahead`).
 
 Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/reports/TUI17S20a.md`):
@@ -6622,8 +6623,10 @@ Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `aut
 | K2 (limit 100 s) | 100 % (22,543 of 22,543); stopped twice at 100.1 s, then passed in 83.1 s; without the cut 117 and 88 s; main alone 98 s | met, close to its limit |
 | K6 | navigation p95 85 ms; shell 321.99 kB gzip (at most 323.62) | met |
 | K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/reports/TUI17S19b.md`) | repaired |
+| K6, a hovered page in TUI17S20a | p95 59.3 ms | met |
 | KU17.1 (reads a minute, without and with the feed) | list 2 and 1, one lead 2 and 1, meetings 2 and 1, 0 in a hidden tab | met |
 | KU17.2 (doubled messages) | 0 in 200 sends with a lost answer, 0 in 200 answered 500 after the effect | met |
+| KU17.3 (typing with 500 messages loaded) | no message is drawn again | met |
 | KU17.4 (`replyOptions`) | p95 58.4 ms with 200 templates and 1,000 other tenants | met |
 | KE2E (3 new browser tests, limit 40 s) | 44.3 s once on a dev server that had just started; then 37.0, 36.1 and 36.9 s | met on repeat |
 | Browser and accessibility suites | 199 and 30 passed, 0 failed | pass |
@@ -6640,6 +6643,14 @@ What is open (details and places in `autobuild/FINDINGS.md`):
   member's own settings. "Disconnect" of Calendly names no connection.
 - `replyOptions` can say the AI is on when it will not answer (lead closed, channel inactive, opted out).
 - Templates that need a value outside their body are not offered.
+- An approved AI draft is not checked against the messaging window and can fail later.
+- `inbox.messages.send` answers `NOT_FOUND` after queueing to a member who may create but not read messages
+  (read in the code, not tried).
+- The block `calendar` tells a member without the read right on bookings that its settings could not be upgraded
+  (reported by a review, not reproduced); on a phone the page Meetings can be a little wider than the screen.
+- The page `/settings/scheduling` does not say that a shown value stands in for a stored one that cannot be
+  read, and an unchanged "Save" writes a version and an audit row.
+- The worker of the local stack queued jobs for record events about twice, cause unknown.
 - Not built: sending files (not in the API), a lead's assessment panel with "Assess now" and the mark for
   unconfirmed facts, an unread total in the menu, a menu entry for Meeting hours.
 - A person cannot set their own name in either app.
