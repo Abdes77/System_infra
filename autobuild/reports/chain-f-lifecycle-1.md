@@ -173,3 +173,10 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   (2) The staff app's plan page offers the key; its files are TUI08's, so chain D is asked to add the key
   to `NOT_FOR_PLANS`. (3) With the key off nobody is reminded of the 30 days: written in RUNBOOK and
   HUMAN_TODO as a task of staff.
+- 02:00 UTC: S1's independent review started on a fixed snapshot of its diff while its verify runs.
+  Chain D asked, through the chain session, for `lifecycle.auto_delete` in `NOT_FOR_PLANS`.
+- Part 2's plan is rewritten after its review (`chain-f-second-factor-plan.md`, all 12 findings); a second
+  reading by an agent that did not write it is started. Open: the core list of the acceptance has too little
+  room for the new suite (83 s to be found against about 174 needed), put to the chain session; and the
+  form of the CI step (a condition in the shell, because the rule allows no `if` on a step), to be judged
+  by the reviewer and shown openly in the pull request.
