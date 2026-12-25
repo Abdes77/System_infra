@@ -4,12 +4,12 @@
 
 Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/final-build-tui05` only. Read CLAUDE.md, autobuild/CHAIN.md ("A track session, step by step"), CHAIN_D.md, then this file; notes and all findings: `NOTES.md` beside it. Plan: autobuild/plan.json (37 steps, order as there), SPEC: autobuild/SPEC.md, briefs: autobuild/steps/TUI05S*.md.
 
-## Where it stands (07:18 UTC, 25 December)
+## Where it stands (08:23 UTC, 25 December; chain F takes over on a copy, board 826)
 - Closed (gated, reviewed, pushed; 26 of 37): S00 S01 S04 S06 S03 S01b S20 S05 S08 S10 S07 S09 S23 S07b S12 S14 S12b S11 S11b S15 S21 S11c S22 S22b S24 S30. `ab.mjs` is PAUSED between two steps ("merge of main"): `ab.mjs resume` first.
 - In the branch as merges: main 9d38f8b31 (f77cb9a3d; K1 --gate 0 leaks in 3,953 cases); TUI02S01 to S04b (162a21b79, merge 5b1a18792); TUI09S01 to S07 (a133c6562). Both of today's merges independently reviewed: sound (autobuild/reports/TUI05-merges.review.md); typecheck, lint, check 0; 10,704 tests of the touched packages and 16 browser tests green. A full verify on the merges has NOT run yet: it comes with S25.
-- At work (07:55): S25 and S13 built, each in independent review (S25*.patch, S13*.patch, .open = the reviewer's repairs); then ONE shared full verify for both and the gates (verify-and-close.sh in tools.tar.gz). Last full verify: exit 0, 98,217 passed (S24 and S30, before the merges).
-- Not begun: S25, S31, S13, S16, S17, S18, S19, S26, S27, S29, S28 (in this order).
-- Next three things: (1) S25 and S13 built, reviewed, one full verify, gates; (2) S31; (3) S16.
+- Built ahead, not gated, in autobuild/ahead (`git am -3` in this order on the branch): S25.patch (built; in review: S25.open.patch = the reviewer's work so far; its own review report may be missing), S13.patch (built AND reviewed, good), S16.patch/S16.open.patch (HALF BUILT, on top of S13; report file says how far). Then ONE shared full verify for S25 and S13 and the gates (verify-and-close.sh in tools.tar.gz). Last full verify: exit 0, 98,217 passed (S24 and S30), before the merges of main and TUI02: on those only 10,704 near tests, 16 browser tests, types, lint, check and K1.
+- Not begun: S31, S17, S18, S19, S26, S27, S29, S28 (in this order, S16 after S31).
+- Next three things: (1) finish the review of S25 (still() of e2e/a11y/state.ts must never hang), verify S25 and S13 together, gate; (2) S31; (3) S16 finished and reviewed, then verify S31 and S16 together.
 - K1 for S11b and S11c is measured (25 Dec, exit 0, 0 leaks in 3,831 cases; docs/KPI_LOG.md); again at the closing.
 
 ## Where the unfinished work lies: autobuild/ahead/

@@ -1,0 +1,1973 @@
+diff --git a/autobuild/reports/TUI05S16.md b/autobuild/reports/TUI05S16.md
+new file mode 100644
+index 0000000000..3063c35b2f
+--- /dev/null
++++ b/autobuild/reports/TUI05S16.md
+@@ -0,0 +1,3 @@
++STATUS: BLOCKED
++
++In work (not finished): model.ts, list and forms, editor, tests, browser look, wide checks.
+diff --git a/e2e/zz-s16-look.spec.ts b/e2e/zz-s16-look.spec.ts
+new file mode 100644
+index 0000000000..c04c9eb589
+--- /dev/null
++++ b/e2e/zz-s16-look.spec.ts
+@@ -0,0 +1,100 @@
++// throw-away
++import { expect, type Page, test } from '@playwright/test';
++import { findings } from './a11y/scan';
++import { DESKTOP, PHONE, setLanguage, still } from './a11y/state';
++import { signIn, tenantHost } from './helpers';
++
++const GLOBEX = tenantHost('globex');
++test.use({ viewport: DESKTOP });
++
++async function look(page: Page, label: string) {
++  await still(page);
++  const size = await page.evaluate(() => [
++    document.documentElement.scrollWidth,
++    document.documentElement.clientWidth,
++  ]);
++  console.log('LOOK', label, 'width', size.join('/'), 'findings', JSON.stringify(await findings(page)));
++  await page.screenshot({ path: `.tmp/s16-${label}.png`, fullPage: true });
++}
++async function all(page: Page, label: string, again?: () => Promise<void>) {
++  await look(page, `${label}-en-wide`);
++  await page.setViewportSize(PHONE);
++  await look(page, `${label}-en-390`);
++  await page.setViewportSize(DESKTOP);
++  await setLanguage(page, 'ar-XB');
++  await again?.();
++  await look(page, `${label}-ar-wide`);
++  await page.setViewportSize(PHONE);
++  await look(page, `${label}-ar-390`);
++  await page.setViewportSize(DESKTOP);
++  await setLanguage(page, 'en');
++}
++
++test('look', async ({ page }) => {
++  test.setTimeout(180_000);
++  const errors: string[] = [];
++  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
++  page.on('pageerror', (e) => errors.push(String(e)));
++  const asked: string[] = [];
++  page.on('request', (r) => asked.push(new URL(r.url()).pathname));
++  await signIn(page, 'admin@globex.test', GLOBEX);
++  await page.goto(`http://${GLOBEX}/builder`);
++  const tab = page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Views', exact: true });
++  await expect(tab).toBeVisible();
++  console.log('LOOK views code before open', asked.filter((p) => p.includes('views-editor')).length);
++  await tab.click();
++  await expect(page.locator('[data-slot="views-editor"]')).toBeVisible();
++  console.log('LOOK views code after open', asked.filter((p) => p.includes('views-editor')).length);
++  await look(page, 'empty-en-wide');
++  await page.getByRole('button', { name: 'New view' }).click();
++  await page.getByRole('textbox', { name: /en/ }).first().fill('Open deals');
++  const type = page.getByRole('combobox', { name: 'Record type' });
++  console.log('LOOK types', JSON.stringify(await type.locator('option').allTextContents()));
++  await type.selectOption({ label: 'Deal' });
++  await look(page, 'new-en-wide');
++  await page.getByRole('button', { name: 'Create view' }).click();
++  await expect(page.getByRole('heading', { name: 'Open deals' })).toBeFocused();
++  const columns = page.getByRole('group', { name: 'Columns' });
++  await columns.getByRole('button', { name: 'Add' }).click();
++  await columns.getByRole('button', { name: 'Add' }).click();
++  const first = await columns.getByRole('combobox', { name: 'Columns' }).first().inputValue();
++  const up = columns.getByRole('button', { name: 'Move up 2' });
++  await up.focus();
++  await page.keyboard.press('Enter');
++  await expect(columns.getByRole('combobox', { name: 'Columns' }).nth(1)).toHaveValue(first);
++  console.log('LOOK focus after move', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
++  const filter = page.locator('[data-slot="view-filter"]');
++  await filter.getByRole('button', { name: 'Add condition' }).click();
++  const fieldSelect = filter.locator('select.rule-fields').last();
++  console.log('LOOK fields', JSON.stringify(await fieldSelect.locator('option').allTextContents()));
++  await fieldSelect.selectOption({ label: 'Amount' });
++  await filter.locator('select.rule-operators').last().selectOption('gt');
++  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
++  await look(page, 'unfinished-en-wide');
++  await filter.locator('input.rule-value').last().fill('100');
++  console.log('LOOK filter text', JSON.stringify(await filter.innerText()));
++  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
++  await page.getByRole('group', { name: 'Sort' }).getByRole('button', { name: 'Add' }).click();
++  await all(page, 'edit');
++  const sent = page.waitForRequest((r) => r.url().includes('builder/draftApply'));
++  await page.getByRole('button', { name: 'Save', exact: true }).click();
++  console.log('LOOK sent', (await sent).postData());
++  await expect(page.locator('[data-slot="view-status"]')).toHaveText('Saved');
++  console.log('LOOK issues', await page.locator('[data-slot="draft-issues"]').count());
++  console.log('LOOK lines after save', await filter.locator('select.rule-fields').count(), await filter.locator('input.rule-value').last().inputValue());
++  // A reload: the stored view opens untouched.
++  await page.reload();
++  await tab.click();
++  await page.getByRole('button', { name: 'Open deals', exact: true }).click();
++  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
++  await page.waitForTimeout(1000);
++  console.log('LOOK reopened', await page.locator('[data-slot="view-status"]').innerText(), await filter.locator('input.rule-value').last().inputValue());
++  await look(page, 'reopened-en-wide');
++  page.once('dialog', (d) => {
++    console.log('LOOK confirm', d.message());
++    void d.accept();
++  });
++  await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
++  await expect(page.getByRole('button', { name: 'New view' })).toBeFocused();
++  console.log('LOOK errors', JSON.stringify(errors));
++});
+diff --git a/packages/builder/src/Builder.tsx b/packages/builder/src/Builder.tsx
+index ea68fc16c8..e0b4be1a84 100644
+--- a/packages/builder/src/Builder.tsx
++++ b/packages/builder/src/Builder.tsx
+@@ -5,7 +5,7 @@
+ import type { BlockRegistry } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
+-import { useEffect, useMemo, useState } from 'react';
++import { Suspense, useEffect, useMemo, useState } from 'react';
+ import { holdsAny, canPublish as mayPublish } from './access.ts';
+ import type { AssistTexts } from './assist/AssistPanel.tsx';
+ import { useAssist } from './assist/entry.tsx';
+@@ -268,7 +268,9 @@ export function Builder({
+               inert={proposed}
+               className={proposed ? 'invisible relative h-0 overflow-hidden' : 'contents'}
+             >
+-              <section.Component key={assist.written} />
++              <Suspense fallback={<p className="text-sm text-muted-foreground">{t('loading')}</p>}>
++                <section.Component key={assist.written} />
++              </Suspense>
+             </div>
+           ) : null}
+           {assist.drawer}
+diff --git a/packages/builder/src/sections.ts b/packages/builder/src/sections.ts
+index 80c9388ba1..cea96e7315 100644
+--- a/packages/builder/src/sections.ts
++++ b/packages/builder/src/sections.ts
+@@ -1,9 +1,9 @@
+-// The sections of the builder: one tab each: pages, navigation, theme, data (record types and
++// The sections of the builder: one tab each: pages, navigation, saved views, theme, data (record types and
+ // fields), roles and the version history. Each names the grant that opens it, and may name a
+ // feature it also needs; a section whose grant the user lacks, or whose feature is off, is not
+ // shown.
+ import { CONFIG_GRANT_KEYS, type GrantKey } from '@erp/config';
+-import type { ComponentType } from 'react';
++import { type ComponentType, lazy } from 'react';
+ import { NavEditor } from './nav-editor/NavEditor.tsx';
+ import { PageEditor } from './page-editor/PageEditor.tsx';
+ import { RolesEditor } from './roles-editor/RolesEditor.tsx';
+@@ -12,6 +12,11 @@ import { THEME_FEATURE } from './theme-editor/model.ts';
+ import { ThemeEditor } from './theme-editor/ThemeEditor.tsx';
+ import { VersionsSection } from './versions/VersionsSection.tsx';
+ 
++// Loaded when the tab is first opened: none of it is in the builder's first chunk.
++const ViewsSection = lazy(() =>
++  import('./views-editor/ViewsSection.tsx').then((m) => ({ default: m.ViewsSection })),
++);
++
+ export interface BuilderSection {
+   /** Unique; also the end of the catalog key of its label, `builder:sections.<key>`. */
+   key: string;
+@@ -25,6 +30,12 @@ export interface BuilderSection {
+ export const defaultSections: readonly BuilderSection[] = [
+   { key: 'pages', Component: PageEditor, grant: 'config.edit.pages' },
+   { key: 'navigation', Component: NavEditor, grant: 'config.edit.pages' },
++  {
++    key: 'views',
++    Component: ViewsSection,
++    grant: 'config.edit.pages',
++    feature: 'views.core',
++  },
+   { key: 'theme', Component: ThemeEditor, grant: 'config.edit.pages', feature: THEME_FEATURE },
+   { key: 'data', Component: SchemaEditor, grant: 'config.edit.data' },
+   { key: 'roles', Component: RolesEditor, grant: 'config.edit.roles' },
+diff --git a/packages/builder/src/views-editor/ViewEditor.tsx b/packages/builder/src/views-editor/ViewEditor.tsx
+new file mode 100644
+index 0000000000..3b51ae76cf
+--- /dev/null
++++ b/packages/builder/src/views-editor/ViewEditor.tsx
+@@ -0,0 +1,302 @@
++// One view (QU05.51 to .53, .56, .63, .64): its name, columns, filter and sort, saved with a
++// button. A view is never stored with a part of its filter: while a line is unfinished, Save is off.
++
++import { VIEW_COLUMNS_MAX, VIEW_SORT_MAX, type ViewSort } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import type { RecordTypeDef } from '@erp/records/model';
++import { FIELD_TYPE_KEYS, FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
++import { Button } from '@erp/ui';
++import { useEffect, useId, useRef, useState } from 'react';
++import type { ConditionChange } from '../condition/types.ts';
++import { useBuilder } from '../context.tsx';
++import { useLookups } from '../forms/context.tsx';
++import { ListEditor } from '../forms/ListEditor.tsx';
++import { LocalizedTextEditor } from '../forms/LocalizedTextEditor.tsx';
++import { ErrorList, selectClass } from '../forms/parts.tsx';
++import { FieldListPicker, FieldPicker } from '../forms/pickers.tsx';
++import {
++  issueWords,
++  type KnownIds,
++  removeViewOps,
++  sameBody,
++  unindexed,
++  updateViewOps,
++  type ViewChanges,
++  type ViewObject,
++  type ViewPart,
++  viewIssues,
++  viewUses,
++  withChanges,
++} from './model.ts';
++import { ViewFilter } from './ViewFilter.tsx';
++
++const SORTABLE = FIELD_TYPE_KEYS.filter((k) => FIELD_TYPES[k].sortable);
++/** The parts that have no editor of their own yet: their problems stand together. */
++const ELSEWHERE: ReadonlySet<ViewPart> = new Set(['groupBy', 'measures', 'roles']);
++const partClass = 'm-0 flex min-w-0 flex-col gap-1.5 border-0 p-0';
++
++export function ViewEditor({
++  view,
++  type,
++  known,
++  focusHeading,
++  onDirty,
++  onRemoved,
++}: {
++  view: ViewObject;
++  /** The view's record type as the draft has it. */
++  type: RecordTypeDef | undefined;
++  known: KnownIds;
++  /** The view was just created: the focus goes to its heading. */
++  focusHeading: boolean;
++  onDirty(dirty: boolean): void;
++  onRemoved(): void;
++}) {
++  const { t, i18n } = useTranslation('views');
++  const { t: tb } = useTranslation('builder');
++  const { store } = useBuilder();
++  const { recordTypes } = useLookups();
++  const base = useId();
++  const heading = useRef<HTMLHeadingElement>(null);
++  // Only the members the person changed: a save puts them on the body that is stored then.
++  const [changes, setChanges] = useState<ViewChanges>({});
++  // Whether the filter has an unfinished line, which no stored body holds.
++  const [open, setOpen] = useState(false);
++  // Cancel mounts the filter anew: lines only begun must not stay.
++  const [round, setRound] = useState(0);
++  const body = withChanges(view.body, changes);
++  const dirty = open || !sameBody(body, view.body);
++
++  useEffect(() => {
++    if (focusHeading) heading.current?.focus();
++  }, [focusHeading]);
++  useEffect(() => {
++    onDirty(dirty);
++  }, [dirty, onDirty]);
++  useEffect(() => () => onDirty(false), [onDirty]);
++
++  const picker = recordTypes.find((r) => r.id === body.typeId);
++  const name = text(view.body.name, i18n.language) || view.key;
++  const problems = viewIssues(body, type, known);
++  const words = (part: ViewPart) => [
++    ...new Set(
++      problems.filter((p) => p.part === part).map((p) => t(`issue.${issueWords(p.code)}`)),
++    ),
++  ];
++  const elsewhere = [
++    ...new Set(
++      problems.filter((p) => ELSEWHERE.has(p.part)).map((p) => t(`issue.${issueWords(p.code)}`)),
++    ),
++  ];
++  // What the server says about the stored view, unless a line here says the same already.
++  const said = new Set(problems.map((p) => t(`issue.${issueWords(p.code)}`)));
++  const reported = [
++    ...new Set(
++      (store.state?.issues ?? [])
++        .filter((i) => i.path === `objects.${view.id}` || i.path.startsWith(`objects.${view.id}.`))
++        .map((i) => t(`issue.${issueWords(i.code, i.message)}`))
++        .filter((line) => !said.has(line)),
++    ),
++  ];
++  const plain = type ? unindexed(body, type) : [];
++  const set = (patch: ViewChanges) => setChanges((now) => ({ ...now, ...patch }));
++
++  function filterChanged(change: ConditionChange) {
++    setOpen(change.status === 'incomplete');
++    if (change.status === 'complete') set({ filter: change.value });
++    if (change.status === 'empty') set({ filter: undefined });
++  }
++
++  async function save() {
++    const sent = changes;
++    if (await store.applyOps(updateViewOps(view.id, withChanges(view.body, sent)))) {
++      setChanges((now) => (now === sent ? {} : now));
++    }
++  }
++
++  async function remove() {
++    const uses = viewUses(store.pages, view.id);
++    const question =
++      uses.length === 0
++        ? t('confirmRemove', { name })
++        : t('confirmRemoveUsed', {
++            name,
++            count: uses.length,
++            pages: uses.map((u) => text(u.title, i18n.language) || u.id).join(', '),
++          });
++    if (!window.confirm(question)) return;
++    if (await store.applyOps(removeViewOps(view.id))) onRemoved();
++  }
++
++  const sort = body.sort ?? [];
++  const sortBy = sort.map((s) => s.field);
++  /** A field a new sort key starts with: the first one that can be sorted and is not used. */
++  const nextSort = (): ViewSort | undefined => {
++    const own = picker?.fields.find(
++      (f) => f.mode !== 'read' && SORTABLE.includes(f.type) && !sortBy.includes(f.id),
++    )?.id;
++    const system = Object.entries(SYSTEM_FIELDS).find(
++      ([id, f]) => SORTABLE.includes(f.type) && !sortBy.includes(id),
++    )?.[0];
++    const field = own ?? system;
++    return field === undefined ? undefined : { field, dir: 'asc' };
++  };
++
++  return (
++    <section
++      data-slot="view-work"
++      data-view-key={view.key}
++      aria-labelledby={`${base}-heading`}
++      className="flex min-w-0 flex-col gap-4"
++    >
++      <div className="flex flex-wrap items-center gap-2">
++        <h3
++          id={`${base}-heading`}
++          ref={heading}
++          tabIndex={-1}
++          className="m-0 me-auto min-w-0 text-lg font-semibold break-words"
++        >
++          {name}
++        </h3>
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          disabled={store.saving}
++          onClick={() => void remove()}
++        >
++          {t('remove')}
++        </Button>
++      </div>
++      <ErrorList errors={reported} />
++
++      <LocalizedTextEditor
++        label={t('name')}
++        value={body.name}
++        errors={words('name')}
++        onChange={(next) => set({ name: next })}
++      />
++      <div className="flex flex-col gap-1">
++        <p className="m-0 text-sm">
++          {t('type')}:{' '}
++          <span data-slot="view-type">
++            {(picker && text(picker.name, i18n.language)) || body.typeId}
++          </span>
++        </p>
++        <p className="m-0 text-xs text-muted-foreground">{t('typeFixed')}</p>
++      </div>
++
++      <fieldset
++        data-part="columns"
++        className={partClass}
++        aria-describedby={`${base}-columns-hint ${base}-columns-error`}
++      >
++        <FieldListPicker
++          label={t('columns')}
++          typeId={body.typeId}
++          system
++          max={VIEW_COLUMNS_MAX}
++          value={body.columns}
++          onChange={(next) => set({ columns: next.length === 0 ? undefined : next })}
++        />
++        <p id={`${base}-columns-hint`} className="m-0 text-xs text-muted-foreground">
++          {t('columnsHint')}
++        </p>
++        <ErrorList id={`${base}-columns-error`} errors={words('columns')} />
++      </fieldset>
++
++      <div data-part="filter" className="flex min-w-0 flex-col gap-1.5">
++        <ViewFilter
++          key={round}
++          typeId={body.typeId}
++          value={body.filter}
++          onChange={filterChanged}
++          errors={words('filter')}
++        />
++      </div>
++
++      <fieldset data-part="sort" className={partClass} aria-describedby={`${base}-sort-error`}>
++        <ListEditor<ViewSort>
++          label={t('sort')}
++          items={sort}
++          max={VIEW_SORT_MAX}
++          onChange={(next) => set({ sort: next.length === 0 ? undefined : next })}
++          makeItem={nextSort}
++          renderItem={(item, _i, onItem) => (
++            <div className="flex flex-wrap gap-2">
++              <div className="min-w-32 flex-1">
++                <FieldPicker
++                  label={t('sortField')}
++                  typeId={body.typeId}
++                  system
++                  queryable
++                  types={SORTABLE}
++                  exclude={sortBy}
++                  value={item.field}
++                  onChange={(field) => onItem({ ...item, field: field ?? '' })}
++                />
++              </div>
++              <div className="min-w-32 flex-1">
++                <select
++                  aria-label={t('sortDir')}
++                  className={selectClass}
++                  value={item.dir}
++                  onChange={(e) => onItem({ ...item, dir: e.target.value as ViewSort['dir'] })}
++                >
++                  <option value="asc">{tb('forms.option.asc')}</option>
++                  <option value="desc">{tb('forms.option.desc')}</option>
++                </select>
++              </div>
++            </div>
++          )}
++        />
++        <ErrorList id={`${base}-sort-error`} errors={words('sort')} />
++      </fieldset>
++
++      {plain.length > 0 ? (
++        <p data-slot="view-index-note" className="m-0 text-sm text-muted-foreground">
++          {t('notIndexed', {
++            fields: plain
++              .map((id) => {
++                const field = picker?.fields.find((f) => f.id === id);
++                return (field && text(field.name, i18n.language)) || id;
++              })
++              .join(', '),
++          })}
++        </p>
++      ) : null}
++      <ErrorList errors={elsewhere} />
++
++      <div className="flex flex-wrap items-center gap-2">
++        <p
++          role="status"
++          data-slot="view-status"
++          className="m-0 me-auto text-sm text-muted-foreground"
++        >
++          {dirty ? t('unsaved') : t('saved')}
++        </p>
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          disabled={!dirty}
++          onClick={() => {
++            setChanges({});
++            setOpen(false);
++            setRound((n) => n + 1);
++          }}
++        >
++          {t('cancel')}
++        </Button>
++        <Button
++          type="button"
++          size="sm"
++          disabled={!dirty || open || problems.length > 0 || store.saving}
++          onClick={() => void save()}
++        >
++          {t('save')}
++        </Button>
++      </div>
++    </section>
++  );
++}
+diff --git a/packages/builder/src/views-editor/ViewForm.tsx b/packages/builder/src/views-editor/ViewForm.tsx
+new file mode 100644
+index 0000000000..15e37ae5b6
+--- /dev/null
++++ b/packages/builder/src/views-editor/ViewForm.tsx
+@@ -0,0 +1,113 @@
++// The form of a new view (QU05.51, .63): a name, a short key and a record type, which cannot be
++// changed afterwards.
++import { useTranslation } from '@erp/i18n';
++import { Button, Input, Label } from '@erp/ui';
++import { useId, useState } from 'react';
++import { useKeyPrefix } from '../context.tsx';
++import { LocalizedTextEditor } from '../forms/LocalizedTextEditor.tsx';
++import { ErrorList } from '../forms/parts.tsx';
++import { RecordTypePicker } from '../forms/pickers.tsx';
++import { fullKey, keyIssue, slug, textValid } from '../schema-editor/model.ts';
++
++export interface NewView {
++  shortKey: string;
++  name: Record<string, string>;
++  typeId: string;
++}
++
++export function ViewForm({
++  taken,
++  busy,
++  onSubmit,
++  onCancel,
++}: {
++  /** The keys of the views there are. */
++  taken: ReadonlySet<string>;
++  busy: boolean;
++  onSubmit(input: NewView): void;
++  onCancel(): void;
++}) {
++  const { t } = useTranslation('views');
++  const prefix = useKeyPrefix();
++  const base = useId();
++  const [name, setName] = useState<Record<string, string>>({ en: '' });
++  const [shortKey, setShortKey] = useState('');
++  const [typeId, setTypeId] = useState<string>();
++  // A problem is said once the person has been at the form, not on an empty one.
++  const [touched, setTouched] = useState(false);
++  const [keyTouched, setKeyTouched] = useState(false);
++  const key = keyIssue(shortKey, taken, prefix);
++  const valid = textValid(name) && !key && typeId !== undefined;
++  const nameError = touched && !textValid(name) ? [t('issue.name')] : [];
++  const keyError = key && (keyTouched || shortKey !== '') ? [t(`issue.${key}`)] : [];
++  const typeError = touched && typeId === undefined ? [t('issue.type')] : [];
++  return (
++    <form
++      data-slot="view-form"
++      aria-labelledby={`${base}-title`}
++      className="flex min-w-0 flex-col gap-3 rounded-md border p-3"
++      onSubmit={(e) => {
++        e.preventDefault();
++        if (valid && !busy) onSubmit({ shortKey, name, typeId });
++      }}
++    >
++      <h3 id={`${base}-title`} className="m-0 text-base font-medium">
++        {t('new')}
++      </h3>
++      <LocalizedTextEditor
++        label={t('name')}
++        value={name}
++        errors={nameError}
++        onChange={(next) => {
++          setTouched(true);
++          setName(next);
++          if (!keyTouched) setShortKey(slug(next.en ?? ''));
++        }}
++      />
++      <div className="flex flex-col gap-1.5">
++        <Label htmlFor={`${base}-key`}>{t('key')}</Label>
++        <div dir="ltr" className="flex items-center gap-1">
++          <span className="text-sm text-muted-foreground" aria-hidden="true">
++            {fullKey('', prefix)}
++          </span>
++          <Input
++            id={`${base}-key`}
++            value={shortKey}
++            aria-invalid={keyError.length > 0 || undefined}
++            aria-describedby={`${base}-key-hint ${base}-key-error`}
++            onChange={(e) => {
++              setTouched(true);
++              setKeyTouched(true);
++              setShortKey(e.target.value);
++            }}
++          />
++        </div>
++        <p id={`${base}-key-hint`} className="m-0 text-xs text-muted-foreground">
++          {t('keyHint')}
++        </p>
++        <ErrorList id={`${base}-key-error`} errors={keyError} />
++      </div>
++      <div className="flex flex-col gap-1.5">
++        <Label htmlFor={`${base}-type`}>{t('type')}</Label>
++        <RecordTypePicker
++          id={`${base}-type`}
++          value={typeId}
++          errors={typeError}
++          optional
++          onChange={(next) => {
++            setTouched(true);
++            setTypeId(next);
++          }}
++        />
++      </div>
++      <div className="flex flex-wrap gap-2">
++        <Button type="button" size="sm" variant="outline" onClick={onCancel}>
++          {t('cancel')}
++        </Button>
++        <Button type="submit" size="sm" disabled={!valid || busy}>
++          {t('create')}
++        </Button>
++      </div>
++    </form>
++  );
++}
+diff --git a/packages/builder/src/views-editor/ViewsSection.tsx b/packages/builder/src/views-editor/ViewsSection.tsx
+new file mode 100644
+index 0000000000..869a91c116
+--- /dev/null
++++ b/packages/builder/src/views-editor/ViewsSection.tsx
+@@ -0,0 +1,154 @@
++// The tab "Views" of the builder (QU05.50, .51): the views of the draft, the form of a new one and
++// the editor of the chosen one. Loaded when the tab is first opened (`../sections.ts`).
++import { toSchemaView } from '@erp/config';
++import { newId } from '@erp/db/id';
++import { text, useTranslation } from '@erp/i18n';
++import type { RecordTypeDef } from '@erp/records/model';
++import { Button } from '@erp/ui';
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { useBuilder, useKeyPrefix } from '../context.tsx';
++import { FormLookupsProvider } from '../forms/context.tsx';
++import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
++import { addViewOps, type KnownIds, viewsOf } from './model.ts';
++import { ViewEditor } from './ViewEditor.tsx';
++import { type NewView, ViewForm } from './ViewForm.tsx';
++
++export function ViewsSection() {
++  const { t, i18n } = useTranslation('views');
++  const { store, viewsNote } = useBuilder();
++  const prefix = useKeyPrefix();
++  const [selected, setSelected] = useState<string | null>(null);
++  const [creating, setCreating] = useState(false);
++  const [created, setCreated] = useState<string | null>(null);
++  const [removed, setRemoved] = useState(0);
++  const unsaved = useRef(false);
++  const newButton = useRef<HTMLButtonElement>(null);
++
++  const views = useMemo(() => viewsOf(store.objects), [store.objects]);
++  const view = views.find((v) => v.id === selected);
++  const lookups = useSame(lookupsOf(store.objects, { modes: draftModes(store.state) }));
++  const types = useMemo((): readonly RecordTypeDef[] => {
++    try {
++      return toSchemaView({ objects: store.objects }).types;
++    } catch {
++      return [];
++    }
++  }, [store.objects]);
++  const known = useMemo((): KnownIds => {
++    const ids = (kind: string) =>
++      new Set(store.objects.flatMap((o) => (o.kind === kind ? [o.id] : [])));
++    return { fields: ids('field'), roles: ids('role') };
++  }, [store.objects]);
++  const taken = useMemo(() => new Set(views.map((v) => v.key)), [views]);
++  const onDirty = useCallback((dirty: boolean) => {
++    unsaved.current = dirty;
++  }, []);
++
++  // After a removal the editor is gone; the focus goes to "New view".
++  useEffect(() => {
++    if (removed > 0) newButton.current?.focus();
++  }, [removed]);
++
++  /** Whether what is edited may be left: asked only when something is not saved. */
++  const leave = () => !unsaved.current || window.confirm(t('confirmLeave'));
++
++  async function create(input: NewView) {
++    const id = newId();
++    if (await store.applyOps(addViewOps({ id, ...input }, prefix))) {
++      setCreating(false);
++      setSelected(id);
++      setCreated(id);
++    }
++  }
++
++  return (
++    <FormLookupsProvider lookups={lookups}>
++      <div data-slot="views-editor" className="flex min-w-0 flex-col gap-3">
++        <div className="flex flex-col gap-1">
++          <h2 className="m-0 text-base font-medium">{t('title')}</h2>
++          {viewsNote ? (
++            <p data-slot="views-note" className="m-0 text-sm text-muted-foreground">
++              {viewsNote}
++            </p>
++          ) : null}
++          <p className="m-0 text-sm text-muted-foreground">{t('intro')}</p>
++        </div>
++        <div className="grid gap-4 md:grid-cols-[14rem_1fr]">
++          <nav
++            aria-label={t('title')}
++            data-slot="view-list"
++            className="flex min-w-0 flex-col gap-1"
++          >
++            {views.length > 0 ? (
++              <ul className="m-0 flex list-none flex-col gap-1 p-0">
++                {views.map((v) => (
++                  <li key={v.id}>
++                    <Button
++                      type="button"
++                      size="sm"
++                      variant={v.id === selected && !creating ? 'secondary' : 'ghost'}
++                      className="h-auto min-h-8 w-full justify-start text-start break-words whitespace-normal"
++                      aria-current={v.id === selected && !creating ? 'page' : undefined}
++                      data-view-key={v.key}
++                      onClick={() => {
++                        if (v.id === selected && !creating) return;
++                        if (!leave()) return;
++                        setSelected(v.id);
++                        setCreated(null);
++                        setCreating(false);
++                      }}
++                    >
++                      {text(v.body.name, i18n.language) || v.key}
++                    </Button>
++                  </li>
++                ))}
++              </ul>
++            ) : (
++              <p className="m-0 text-sm text-muted-foreground">{t('none')}</p>
++            )}
++            <Button
++              ref={newButton}
++              type="button"
++              size="sm"
++              variant="outline"
++              aria-expanded={creating}
++              onClick={() => {
++                if (!creating && leave()) setCreating(true);
++              }}
++            >
++              {t('new')}
++            </Button>
++          </nav>
++          <div className="flex min-w-0 flex-col gap-4">
++            {creating ? (
++              <ViewForm
++                taken={taken}
++                busy={store.saving}
++                onSubmit={(input) => void create(input)}
++                onCancel={() => {
++                  setCreating(false);
++                  newButton.current?.focus();
++                }}
++              />
++            ) : view ? (
++              <ViewEditor
++                key={view.id}
++                view={view}
++                type={types.find((x) => x.id === view.body.typeId)}
++                known={known}
++                focusHeading={created === view.id}
++                onDirty={onDirty}
++                onRemoved={() => {
++                  setSelected(null);
++                  setRemoved((n) => n + 1);
++                }}
++              />
++            ) : (
++              <p className="m-0 text-sm text-muted-foreground">{t('choose')}</p>
++            )}
++          </div>
++        </div>
++      </div>
++    </FormLookupsProvider>
++  );
++}
+diff --git a/packages/builder/src/views-editor/model.ts b/packages/builder/src/views-editor/model.ts
+new file mode 100644
+index 0000000000..656d4750ff
+--- /dev/null
++++ b/packages/builder/src/views-editor/model.ts
+@@ -0,0 +1,224 @@
++// What the tab "Views" decides, apart from the screen (QU05.51 to .53, .56, .63, .64): the draft
++// operations of a view, the pages that use it, what keeps it from being saved and which of its
++// fields have no index. Pure.
++import {
++  conditionFields,
++  type DraftOp,
++  type LiveObject,
++  nodesOf,
++  TENANT_KEY_PREFIX,
++  VIEW_ISSUE_MESSAGES,
++  type ViewBody,
++  viewFieldRefs,
++  viewObjectBodySchema,
++} from '@erp/config';
++import type { LocalizedText } from '@erp/i18n';
++import { ExprError, evaluate, parseExpr } from '@erp/records/expr';
++import { FIELD_TYPES, type RecordTypeDef, SYSTEM_FIELDS } from '@erp/records/model';
++import { canonicalJson } from '@erp/workflow/canonical';
++import { fullKey, textValid } from '../schema-editor/model.ts';
++import type { PageObject } from '../store.ts';
++
++export const VIEWS_FEATURE = 'views.core';
++
++export interface ViewObject {
++  id: string;
++  key: string;
++  body: ViewBody;
++}
++
++export function viewsOf(objects: readonly LiveObject[]): ViewObject[] {
++  return objects
++    .flatMap((o) => (o.kind === 'view' ? [{ id: o.id, key: o.key, body: o.body }] : []))
++    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
++}
++
++export function addViewOps(
++  input: { id: string; shortKey: string; name: LocalizedText; typeId: string },
++  prefix: string = TENANT_KEY_PREFIX,
++): DraftOp[] {
++  const { id, shortKey, name, typeId } = input;
++  return [
++    {
++      op: 'add',
++      object: { id, kind: 'view', key: fullKey(shortKey, prefix), body: { name, typeId } },
++    },
++  ];
++}
++
++export function updateViewOps(id: string, body: ViewBody): DraftOp[] {
++  return [{ op: 'update', id, body }];
++}
++
++export function removeViewOps(id: string): DraftOp[] {
++  return [{ op: 'remove', id }];
++}
++
++/** The members a person changed; one that is `undefined` was cleared. */
++export type ViewChanges = { [K in keyof ViewBody]?: ViewBody[K] | undefined };
++
++/** The stored body with the changed members, cleared members deleted: what a save sends. */
++export function withChanges(stored: ViewBody, changes: ViewChanges): ViewBody {
++  const next: Record<string, unknown> = { ...stored, ...changes };
++  for (const [key, value] of Object.entries(next)) if (value === undefined) delete next[key];
++  return next as unknown as ViewBody;
++}
++
++export const sameBody = (a: ViewBody, b: ViewBody): boolean =>
++  canonicalJson(a) === canonicalJson(b);
++
++/** The pages with a block that names the view, at any depth. */
++export function viewUses(
++  pages: readonly PageObject[],
++  viewId: string,
++): { id: string; title: LocalizedText }[] {
++  return pages
++    .filter((p) => nodesOf(p.body.root).some((n) => n.settings?.viewId === viewId))
++    .map((p) => ({ id: p.id, title: p.body.title }));
++}
++
++export type ViewPart = 'name' | 'columns' | 'filter' | 'sort' | 'groupBy' | 'measures' | 'roles';
++export interface ViewProblem {
++  part: ViewPart;
++  code: string;
++}
++
++/** The ids the draft has, to tell a field of another record type from one that is gone. */
++export interface KnownIds {
++  fields: ReadonlySet<string>;
++  roles: ReadonlySet<string>;
++}
++
++/** What has words of its own (`views:issue.<…>`). */
++const WORDS: ReadonlySet<string> = new Set([
++  ...VIEW_ISSUE_MESSAGES,
++  'name',
++  'type',
++  'field',
++  'keyTaken',
++  'missing_ref',
++  'invalid_condition',
++]);
++
++/** The end of the catalog key of a problem, also of an issue the server reports. */
++export function issueWords(code: string, message?: string): string {
++  if (code === 'duplicate_key') return 'keyTaken';
++  if (code === 'invalid_view' && message && WORDS.has(message)) return message;
++  return WORDS.has(code) ? code : 'other';
++}
++
++const PART_OF: Record<string, ViewPart> = {
++  columns: 'columns',
++  filter: 'filter',
++  sort: 'sort',
++  groupBy: 'groupBy',
++  thenBy: 'groupBy',
++  measures: 'measures',
++  roles: 'roles',
++};
++
++const infoOf = (type: string) =>
++  Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type as keyof typeof FIELD_TYPES] : undefined;
++
++/** As `stackIssues` checks a filter: evaluated on a record of the type without values. */
++function filterRefused(filter: unknown, type: RecordTypeDef): boolean {
++  try {
++    evaluate(
++      parseExpr(filter),
++      { type, row: { values: {} } },
++      { user: { id: null }, now: '1970-01-01T00:00:00.000Z' },
++    );
++    return false;
++  } catch (error) {
++    // Anything else: a field of a type this build does not know, which it does not judge.
++    return error instanceof ExprError;
++  }
++}
++
++/**
++ * Why the view cannot be saved: the rules of `viewRules` of `@erp/config` on the body as it is
++ * edited, then its shape. `type`: the view's record type as the draft has it.
++ */
++export function viewIssues(
++  body: ViewBody,
++  type: RecordTypeDef | undefined,
++  known?: KnownIds,
++): ViewProblem[] {
++  const found: ViewProblem[] = [];
++  const add = (part: ViewPart, code: string) => {
++    if (!found.some((p) => p.part === part && p.code === code)) found.push({ part, code });
++  };
++  if (!textValid(body.name)) add('name', 'name');
++  // The record type of a view cannot be chosen again: said where the view is named.
++  if (!type) add('name', 'type');
++
++  // The filter's fields are judged with the filter, which may be no expression at all.
++  for (const ref of viewFieldRefs({ ...body, filter: undefined })) {
++    if (ref.place === 'filter') continue;
++    const part = PART_OF[ref.place] as ViewPart;
++    if (ref.field === '') {
++      add(part, 'field');
++      continue;
++    }
++    let kind: string | undefined;
++    if (Object.hasOwn(SYSTEM_FIELDS, ref.field)) {
++      kind = SYSTEM_FIELDS[ref.field as keyof typeof SYSTEM_FIELDS].type;
++    } else {
++      if (!type) continue;
++      kind = type.fields.find((f) => f.id === ref.field)?.type;
++      if (kind === undefined) {
++        add(part, known?.fields.has(ref.field) ? 'field_of_other_type' : 'missing_ref');
++        continue;
++      }
++    }
++    // A type this build does not know is left to the server to judge.
++    const info = infoOf(kind);
++    if (!info) continue;
++    if (ref.place === 'measures' && !info.totalable) add(part, 'measure_needs_number');
++    if (ref.place === 'groupBy' || ref.place === 'thenBy') {
++      const ok =
++        ref.period === undefined ? info.groupable && ref.field !== 'id' : Boolean(info.periods);
++      if (!ok) add(part, 'not_groupable');
++    }
++    if (ref.place === 'sort' && !info.sortable && ref.field !== 'id') add(part, 'not_sortable');
++  }
++  if (body.groupBy && !body.measures) add('measures', 'group_without_measure');
++  if (body.filter !== undefined && type && filterRefused(body.filter, type)) {
++    add('filter', 'invalid_condition');
++  }
++  if (known && body.roles?.some((id) => !known.roles.has(id))) add('roles', 'missing_ref');
++
++  const shape = viewObjectBodySchema.safeParse(body);
++  if (!shape.success) {
++    for (const issue of shape.error.issues) {
++      // Without a path: the one rule across members, "then by" needs "group by".
++      const member = String(issue.path[0] ?? 'thenBy');
++      const part = member === 'name' || member === 'typeId' ? 'name' : (PART_OF[member] ?? 'name');
++      // Said once: what a rule above already names needs no second line.
++      if (found.some((p) => p.part === part)) continue;
++      add(part, member === 'name' ? 'name' : member === 'typeId' ? 'type' : 'other');
++    }
++  }
++  return found;
++}
++
++/** The custom fields a filter names; none for one that is no expression. */
++function filterFields(filter: unknown): string[] {
++  if (filter === undefined) return [];
++  try {
++    return conditionFields(parseExpr(filter));
++  } catch {
++    return [];
++  }
++}
++
++/** The custom fields that filter, sort and grouping read and that are not marked `indexed`. */
++export function unindexed(body: ViewBody, type: RecordTypeDef): string[] {
++  const named = new Set(
++    viewFieldRefs({ ...body, filter: undefined })
++      .filter((r) => r.place !== 'columns' && r.place !== 'measures')
++      .map((r) => r.field),
++  );
++  for (const field of filterFields(body.filter)) named.add(field);
++  return type.fields.filter((f) => named.has(f.id) && f.indexed !== true).map((f) => f.id);
++}
+diff --git a/packages/builder/test/views-editor/editor.test.tsx b/packages/builder/test/views-editor/editor.test.tsx
+new file mode 100644
+index 0000000000..1da9b83283
+--- /dev/null
++++ b/packages/builder/test/views-editor/editor.test.tsx
+@@ -0,0 +1,659 @@
++// The tab "Views" in the builder, on a draft kept in memory that applies the operations with the
++// real `applyOps`. Controls are found by their role and accessible name.
++import { readFileSync } from 'node:fs';
++import { createRequire } from 'node:module';
++import { dirname, join, resolve } from 'node:path';
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import {
++  applyOps,
++  type ConfigDoc,
++  type ConfigLayer,
++  type ConfigObject,
++  type DraftOp,
++  effectiveConfig,
++  type ViewBody,
++} from '@erp/config';
++import { act } from 'react';
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import {
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type DraftIssue,
++  type DraftSource,
++  type DraftState,
++  noGrants,
++} from '../../src/index.tsx';
++import { click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
++
++const id = (n: number) => `0190f517-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const TYPE = id(1);
++const TITLE = id(11);
++const AMOUNT = id(12);
++const NOTES = id(13);
++const ODD = id(14);
++const UNIT = id(15);
++const PAGE = id(21);
++const VIEW = id(31);
++const OTHER = id(32);
++
++const object = (objectId: string, kind: string, key: string, body: unknown) =>
++  ({ id: objectId, kind, key, rev: 1, body }) as ConfigObject;
++const field = (objectId: string, type: string, name: string, order: number, more = {}) =>
++  object(objectId, 'field', `x_${name.toLowerCase()}`, {
++    typeId: TYPE,
++    type,
++    name: { en: name },
++    order,
++    ...more,
++  });
++const title = (value: string) => ({
++  v: 1,
++  root: { op: 'eq', left: { field: TITLE }, right: { value } },
++});
++const OPEN: ViewBody = {
++  name: { en: 'Open items' },
++  typeId: TYPE,
++  columns: [TITLE, AMOUNT],
++  filter: title('a') as ViewBody['filter'],
++};
++
++function layerOf(views: ViewBody[], extra: ConfigObject[] = []): ConfigLayer {
++  return {
++    templateId: id(9),
++    version: 1,
++    doc: {
++      schemaVersion: 2,
++      objects: [
++        object(TYPE, 'record_type', 'x_item', {
++          name: { en: 'Item' },
++          pluralName: { en: 'Items' },
++          storage: 'json',
++        }),
++        field(TITLE, 'text', 'Title', 10, { indexed: true }),
++        field(AMOUNT, 'number', 'Amount', 20),
++        field(NOTES, 'longText', 'Notes', 30),
++        ...extra,
++        object(PAGE, 'page', 'deals', {
++          title: { en: 'Deals page' },
++          params: [],
++          vars: [],
++          root: { id: id(22), type: 'list', v: 2, settings: { typeId: TYPE, viewId: VIEW } },
++        }),
++        ...views.map((body, i) =>
++          object(i === 0 ? VIEW : OTHER, 'view', i === 0 ? 'x_open' : 'x_other', body),
++        ),
++      ],
++    } as ConfigDoc,
++  };
++}
++
++interface Options {
++  views?: ViewBody[];
++  extra?: ConfigObject[];
++  features?: string[];
++  grants?: ReturnType<typeof allGrants>;
++  issues?: DraftIssue[];
++  note?: string;
++}
++
++function draft(given: Options) {
++  const layer = layerOf(given.views ?? [OPEN], given.extra);
++  let state: DraftState = {
++    open: false,
++    baseVersion: 1,
++    rev: 0,
++    doc: { schemaVersion: 2, objects: [] },
++    layers: [layer],
++    issues: given.issues ?? [],
++    grants: given.grants ?? allGrants(),
++  };
++  const calls: DraftOp[][] = [];
++  const apply = (ops: DraftOp[]) => {
++    calls.push(ops);
++    const doc = applyOps(
++      {
++        owner: 'tenant',
++        layers: [layer],
++        base: { schemaVersion: 2, objects: [] },
++        doc: state.doc,
++      },
++      ops,
++    );
++    state = { ...state, open: true, rev: state.rev + 1, doc };
++    return structuredClone(state);
++  };
++  const views = () =>
++    effectiveConfig({ layers: [layer], doc: state.doc }).objects.flatMap((o) =>
++      o.kind === 'view' ? [o] : [],
++    );
++  return { calls, apply, views, layer, state: () => state, refuse: false };
++}
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++const settle = (ms = 20) =>
++  act(async () => {
++    await new Promise((r) => setTimeout(r, ms));
++  });
++
++let shown: Mounted | undefined;
++/** `window.confirm` answering `yes`; the test browser has none of its own. */
++function answer(yes: boolean) {
++  const confirm = vi.fn((_question?: string) => yes);
++  vi.stubGlobal('confirm', confirm);
++  window.confirm = confirm;
++  return confirm;
++}
++afterEach(async () => {
++  vi.unstubAllGlobals();
++  shown?.unmount();
++  shown = undefined;
++  vi.restoreAllMocks();
++  await i18n.changeLanguage('en');
++});
++
++const t = (key: string, values?: Record<string, unknown>) => String(i18n.t(key, values ?? {}));
++
++/** The accessible name of an element: `aria-label`, what labels it, its legend or its words. */
++function nameOf(el: Element): string {
++  const own = el.getAttribute('aria-label');
++  if (own) return own;
++  const by = el.getAttribute('aria-labelledby');
++  if (by) return document.getElementById(by)?.textContent ?? '';
++  const labels = [...((el as HTMLInputElement).labels ?? [])].map((l) => l.textContent);
++  if (el.tagName === 'FIELDSET') return el.querySelector(':scope > legend')?.textContent ?? '';
++  return (labels.join(' ') || el.textContent || '').trim();
++}
++const ROLES: Record<string, string> = {
++  button: 'button',
++  textbox: 'textarea, input:not([type]), input[type="text"]',
++  combobox: 'select, [role="combobox"]',
++  heading: 'h1, h2, h3',
++  navigation: 'nav',
++  group: 'fieldset',
++  status: '[role="status"]',
++};
++const allByRole = (role: string, name: string, root: ParentNode = shown?.host as ParentNode) =>
++  [...root.querySelectorAll<HTMLElement>(ROLES[role] as string)].filter((e) => nameOf(e) === name);
++function byRole<E extends HTMLElement = HTMLElement>(
++  role: string,
++  name: string,
++  root?: ParentNode,
++): E {
++  const found = allByRole(role, name, root);
++  expect(found.length, `${role} "${name}"`).toBeGreaterThan(0);
++  return found[0] as E;
++}
++const press = async (name: string, root?: ParentNode) => {
++  await click(byRole('button', name, root));
++  await settle();
++};
++
++async function open(given: Options = {}, source?: DraftSource, api?: BuilderApi) {
++  const d = draft(given);
++  const memory: DraftSource = {
++    load: async () => structuredClone(d.state()),
++    apply: async (_now, ops) => {
++      if (d.refuse) throw new Error('refused');
++      return d.apply(ops);
++    },
++    discard: async () => d.state(),
++    publish: async () => undefined,
++  };
++  const me = { features: given.features ?? ['core', 'builder', 'views.core'] };
++  shown = mount();
++  await shown.render(
++    <Builder
++      api={api ?? ({ me: { get: async () => me }, builder: {} } as unknown as BuilderApi)}
++      registry={registry}
++      source={source ?? memory}
++      {...(given.note ? { viewsNote: given.note } : {})}
++    />,
++  );
++  await settle();
++  return d;
++}
++
++/** Opens the tab and waits for its code. */
++async function openTab() {
++  const tab = () => allByRole('button', t('builder:sections.views')).find((b) => b.closest('nav'));
++  await click(tab());
++  await vi.waitFor(async () => {
++    await settle();
++    expect(shown?.host.querySelector('[data-slot="views-editor"]')).not.toBeNull();
++  });
++}
++/** The body the call number `i` sent. */
++const sentBody = (calls: DraftOp[][], i = 0): ViewBody => {
++  const op = calls[i]?.[0];
++  if (op?.op !== 'update') throw new Error(`call ${i} is no update`);
++  return op.body as ViewBody;
++};
++const work = () => shown?.host.querySelector('[data-slot="view-work"]') as HTMLElement;
++const openView = async (name = 'Open items') => press(name);
++const save = () => byRole<HTMLButtonElement>('button', t('views:save'));
++const status = () => shown?.host.querySelector('[data-slot="view-status"]')?.textContent;
++const nameBox = (root?: ParentNode) =>
++  byRole<HTMLInputElement>('textbox', t('builder:forms.languageText', { lang: 'en' }), root);
++const selects = (name: string) => allByRole('combobox', name) as HTMLSelectElement[];
++const columns = () => selects(t('views:columns')).map((s) => s.value);
++const part = (name: string) => work().querySelector(`[data-part="${name}"]`) as HTMLElement;
++const errorsOf = (root: ParentNode) =>
++  [...root.querySelectorAll('[data-slot="field-errors"] li')].map((li) => li.textContent);
++
++const addLine = () => press(t('records:list.editor.addRule'));
++const lineSelect = async (cls: string, value: string) => {
++  const all = shown?.host.querySelectorAll(`select.${cls}`) as NodeListOf<HTMLSelectElement>;
++  await setValue(all[all.length - 1], value);
++};
++const lineValue = async (value: string) => {
++  const all = shown?.host.querySelectorAll('input.rule-value') as NodeListOf<HTMLInputElement>;
++  await setValue(all[all.length - 1], value);
++};
++
++describe('the tab "Views"', () => {
++  it('QU05.50 shows only with views.core and config.edit.pages', async () => {
++    await open({ features: ['core', 'builder'] });
++    expect(allByRole('button', t('builder:sections.views'))).toEqual([]);
++    shown?.unmount();
++    await open({ grants: { ...noGrants(), 'config.edit.data': true, 'config.edit.roles': true } });
++    expect(allByRole('button', t('builder:sections.views'))).toEqual([]);
++    shown?.unmount();
++    await open();
++    await openTab();
++    expect(byRole('button', 'Open items')).toBeTruthy();
++  });
++
++  it('QU05.50 none of views-editor is imported without `import()` from the entry of the builder', () => {
++    const src = resolve(dirname(new URL(import.meta.url).pathname), '../../src');
++    const seen = new Set<string>();
++    const walk = (file: string) => {
++      if (seen.has(file)) return;
++      seen.add(file);
++      const code = readFileSync(file, 'utf8');
++      // Static imports and re-exports that bring code; `import type` and `import()` do not.
++      for (const m of code.matchAll(
++        /^(?:import|export)\s+(?!type\b)[^;]*?from\s+'(\.[^']+)';/gms,
++      )) {
++        walk(join(dirname(file), m[1] as string));
++      }
++    };
++    walk(join(src, 'index.tsx'));
++    expect([...seen].some((f) => f.endsWith('sections.ts'))).toBe(true);
++    expect([...seen].filter((f) => f.includes('views-editor'))).toEqual([]);
++    expect(readFileSync(join(src, 'sections.ts'), 'utf8')).toContain(
++      "import('./views-editor/ViewsSection.tsx')",
++    );
++  });
++
++  it('QU05.51 creates a view with one call and moves the focus to its heading', async () => {
++    const d = await open({ views: [] });
++    await openTab();
++    expect(shown?.host.textContent).toContain(t('views:none'));
++    await press(t('views:new'));
++    const create = () => byRole<HTMLButtonElement>('button', t('views:create'));
++    expect(create().disabled).toBe(true);
++    await setValue(nameBox(), 'Won deals');
++    expect(byRole<HTMLInputElement>('textbox', t('views:key')).value).toBe('won_deals');
++    expect(create().disabled).toBe(true);
++    await setValue(byRole('combobox', t('views:type')), TYPE);
++    await press(t('views:create'));
++    expect(d.calls).toHaveLength(1);
++    expect(d.calls[0]).toEqual([
++      {
++        op: 'add',
++        object: expect.objectContaining({
++          kind: 'view',
++          key: 'x_won_deals',
++          body: { name: { en: 'Won deals' }, typeId: TYPE },
++        }),
++      },
++    ]);
++    expect(document.activeElement).toBe(byRole('heading', 'Won deals'));
++    // The record type is text from now on.
++    expect(allByRole('combobox', t('views:type'))).toEqual([]);
++    expect(work().querySelector('[data-slot="view-type"]')?.textContent).toBe('Item');
++    expect(work().textContent).toContain(t('views:typeFixed'));
++  });
++
++  it('QU05.51 changes a view with one call that holds the whole body; untouched, Save is off', async () => {
++    const d = await open();
++    await openTab();
++    await openView();
++    expect(save().disabled).toBe(true);
++    expect(status()).toBe(t('views:saved'));
++    expect(d.calls).toEqual([]);
++    await setValue(nameBox(work()), 'Open work');
++    expect(status()).toBe(t('views:unsaved'));
++    await press(t('views:save'));
++    expect(d.calls).toEqual([
++      [{ op: 'update', id: VIEW, body: { ...OPEN, name: { en: 'Open work' } } }],
++    ]);
++    expect(status()).toBe(t('views:saved'));
++    expect(save().disabled).toBe(true);
++  });
++
++  it('QU05.51 keeps the edits when the save is refused, and asks before another view', async () => {
++    const d = await open({ views: [OPEN, { name: { en: 'Second' }, typeId: TYPE }] });
++    await openTab();
++    await openView();
++    await setValue(nameBox(work()), 'Changed');
++    d.refuse = true;
++    await press(t('views:save'));
++    expect(shown?.host.querySelector('[data-slot="builder-error"]')?.textContent).toBe('refused');
++    expect(nameBox(work()).value).toBe('Changed');
++    const confirm = answer(false);
++    await press('Second');
++    await press(t('views:new'));
++    expect(confirm.mock.calls).toEqual([[t('views:confirmLeave')], [t('views:confirmLeave')]]);
++    expect(nameBox(work()).value).toBe('Changed');
++    confirm.mockReturnValue(true);
++    await press('Second');
++    expect(nameBox(work()).value).toBe('Second');
++    // Nothing is changed now: nothing to ask.
++    confirm.mockClear();
++    await press('Open items');
++    expect(confirm).not.toHaveBeenCalled();
++    expect(nameBox(work()).value).toBe('Open items');
++  });
++
++  it('QU05.52 names the pages that use a view before it is removed, then the focus is on "New view"', async () => {
++    const d = await open({ views: [OPEN, { name: { en: 'Second' }, typeId: TYPE }] });
++    await openTab();
++    await openView();
++    const confirm = answer(false);
++    await press(t('views:remove'));
++    expect(confirm).toHaveBeenLastCalledWith(
++      t('views:confirmRemoveUsed', { count: 1, name: 'Open items', pages: 'Deals page' }),
++    );
++    expect(confirm.mock.calls[0]?.[0]).toContain('Deals page');
++    expect(d.calls).toEqual([]);
++    confirm.mockReturnValue(true);
++    await press(t('views:remove'));
++    expect(d.calls).toEqual([[{ op: 'remove', id: VIEW }]]);
++    expect(d.views().map((v) => v.id)).toEqual([OTHER]);
++    expect(document.activeElement).toBe(byRole('button', t('views:new')));
++    await openView('Second');
++    await press(t('views:remove'));
++    expect(confirm).toHaveBeenLastCalledWith(t('views:confirmRemove', { name: 'Second' }));
++  });
++
++  it('QU05.53 orders columns, removes the member with the last one, sorts by up to three fields', async () => {
++    const d = await open();
++    await openTab();
++    await openView();
++    await press(t('builder:forms.moveDown', { n: 1 }), part('columns'));
++    expect(columns()).toEqual([AMOUNT, TITLE]);
++    const offered = [...(selects(t('views:columns'))[0] as HTMLSelectElement).options].map(
++      (o) => o.value,
++    );
++    expect(offered).toContain('createdAt');
++    expect(offered).not.toContain(TITLE);
++    for (let i = 0; i < 4; i++) await press(t('builder:forms.add'), part('sort'));
++    const sortFields = selects(t('views:sortField'));
++    expect(sortFields).toHaveLength(3);
++    expect(new Set(sortFields.map((s) => s.value)).size).toBe(3);
++    expect([...(sortFields[0] as HTMLSelectElement).options].map((o) => o.value)).not.toContain(
++      NOTES,
++    );
++    await setValue(selects(t('views:sortDir'))[0], 'desc');
++    await press(t('views:save'));
++    const sent = sentBody(d.calls);
++    expect(sent.columns).toEqual([AMOUNT, TITLE]);
++    expect(sent.sort?.map((s) => s.dir)).toEqual(['desc', 'asc', 'asc']);
++    await press(t('builder:forms.remove', { n: 1 }), part('columns'));
++    await press(t('builder:forms.remove', { n: 1 }), part('columns'));
++    await press(t('views:save'));
++    expect('columns' in sentBody(d.calls, 1)).toBe(false);
++  });
++
++  it('QU05.56 names the fields of filter and sort that have no index', async () => {
++    await open();
++    await openTab();
++    await openView();
++    const note = () => work().querySelector('[data-slot="view-index-note"]')?.textContent;
++    expect(note()).toBeUndefined();
++    await press(t('builder:forms.add'), part('sort'));
++    expect(note()).toBeUndefined();
++    await setValue(selects(t('views:sortField'))[0], AMOUNT);
++    expect(note()).toBe(t('views:notIndexed', { fields: 'Amount' }));
++  });
++
++  it('QU05.63 does not save an invalid view and says each problem at its part', async () => {
++    const gone = id(99);
++    const d = await open({
++      views: [{ ...OPEN, columns: [gone], sort: [{ field: NOTES, dir: 'asc' }] }],
++    });
++    await openTab();
++    await openView();
++    await setValue(nameBox(work()), '');
++    expect(errorsOf(part('columns'))).toEqual([t('views:issue.missing_ref')]);
++    expect(errorsOf(part('sort'))).toEqual([t('views:issue.not_sortable')]);
++    expect(errorsOf(work())).toContain(t('views:issue.name'));
++    expect(save().disabled).toBe(true);
++    await setValue(nameBox(work()), 'Named');
++    expect(save().disabled).toBe(true);
++    await setValue(selects(t('views:columns'))[0], TITLE);
++    await press(t('builder:forms.remove', { n: 1 }), part('sort'));
++    expect(errorsOf(work())).toEqual([]);
++    expect(save().disabled).toBe(false);
++    expect(d.calls).toEqual([]);
++  });
++
++  it('QU05.63 says at its part that grouping has no measure and that a role is gone', async () => {
++    await open({ views: [{ ...OPEN, groupBy: { field: TITLE }, roles: [id(98)] }] });
++    await openTab();
++    await openView();
++    expect(errorsOf(work())).toEqual([
++      t('views:issue.group_without_measure'),
++      t('views:issue.missing_ref'),
++    ]);
++  });
++
++  it('QU05.64 shows in words what the server reports for the view, and nothing of another', async () => {
++    await open({
++      issues: [
++        { path: `objects.${VIEW}`, code: 'invalid_view', message: 'not_sortable' },
++        { path: `objects.${VIEW}`, code: 'duplicate_key' },
++        { path: `objects.${VIEW}`, code: 'brand_new_code' },
++        { path: `objects.${OTHER}`, code: 'missing_ref' },
++      ],
++    });
++    await openTab();
++    await openView();
++    expect(errorsOf(work())).toEqual([
++      t('views:issue.not_sortable'),
++      t('views:issue.keyTaken'),
++      t('views:issue.other'),
++    ]);
++  });
++
++  it('never stores a part of the filter: an unfinished line turns Save off (QU05.54)', async () => {
++    const d = await open();
++    await openTab();
++    await openView();
++    await setValue(nameBox(work()), 'Also renamed');
++    expect(save().disabled).toBe(false);
++    await addLine();
++    expect(save().disabled).toBe(true);
++    await lineSelect('rule-fields', AMOUNT);
++    await lineSelect('rule-operators', 'gt');
++    expect(save().disabled).toBe(true);
++    await click(save());
++    expect(d.calls).toEqual([]);
++    await lineValue('5');
++    expect(save().disabled).toBe(false);
++    await press(t('views:save'));
++    const sent = sentBody(d.calls);
++    expect(sent.filter?.root).toEqual({
++      op: 'and',
++      args: [title('a').root, { op: 'gt', left: { field: AMOUNT }, right: { value: 5 } }],
++    });
++  });
++
++  it('brings the stored filter back on Cancel, and keeps begun lines in their own view', async () => {
++    const d = await open({
++      views: [OPEN, { name: { en: 'Second' }, typeId: TYPE, filter: OPEN.filter }],
++    });
++    await openTab();
++    await openView();
++    const lines = () => shown?.host.querySelectorAll('select.rule-fields').length;
++    await addLine();
++    expect(lines()).toBe(2);
++    expect(status()).toBe(t('views:unsaved'));
++    await press(t('views:cancel'));
++    expect(lines()).toBe(1);
++    expect(status()).toBe(t('views:saved'));
++    await addLine();
++    answer(true);
++    await press('Second');
++    expect(lines()).toBe(1);
++    expect(status()).toBe(t('views:saved'));
++    expect(d.calls).toEqual([]);
++  });
++
++  it('deletes the filter with its last line', async () => {
++    const d = await open();
++    await openTab();
++    await openView();
++    const remove = [
++      ...work().querySelectorAll<HTMLElement>('[data-slot="view-filter"] button'),
++    ].find((b) => b.textContent?.includes(t('records:list.editor.removeRule')));
++    await click(remove);
++    await press(t('views:save'));
++    expect('filter' in sentBody(d.calls)).toBe(false);
++  });
++
++  it('does not break on a field of a type this step does not name, in columns, filter or sort', async () => {
++    const d = await open({
++      views: [{ ...OPEN, columns: [ODD, TITLE] }],
++      extra: [field(ODD, 'legalEntity', 'Odd', 40), field(UNIT, 'orgUnit', 'Unit', 50)],
++    });
++    await openTab();
++    await openView();
++    expect(columns()).toEqual([ODD, TITLE]);
++    expect(errorsOf(part('columns'))).toEqual([]);
++    await press(t('builder:forms.add'), part('sort'));
++    expect(selects(t('views:sortField'))).toHaveLength(1);
++    await addLine();
++    const offered = [...(shown?.host.querySelectorAll('select.rule-fields option') ?? [])].map(
++      (o) => (o as HTMLOptionElement).value,
++    );
++    expect(offered).toEqual(expect.arrayContaining([TITLE, ODD, UNIT]));
++    await press(t('views:cancel'));
++    await press(t('builder:forms.add'), part('sort'));
++    await press(t('views:save'));
++    expect(sentBody(d.calls).columns).toEqual([ODD, TITLE]);
++  });
++
++  it('shows the note of the staff app as one line under the title', async () => {
++    await open({ note: 'Customers without the function see no view.' });
++    await openTab();
++    const notes = shown?.host.querySelectorAll('[data-slot="views-note"]');
++    expect(notes).toHaveLength(1);
++    expect(notes?.[0]?.textContent).toBe('Customers without the function see no view.');
++  });
++
++  it('creates and saves through the calls of the oRPC client', async () => {
++    const d = draft({ views: [] });
++    const app = createRequire(
++      join(dirname(new URL(import.meta.url).pathname), '../../../../apps/client/package.json'),
++    );
++    const { createORPCClient } = app('@orpc/client') as {
++      createORPCClient(link: {
++        call(path: readonly string[], input: unknown): Promise<unknown>;
++      }): unknown;
++    };
++    const sent: string[] = [];
++    const view = () => {
++      const { layers, grants, ...rest } = d.state();
++      return rest;
++    };
++    const client = createORPCClient({
++      call: async (path, input) => {
++        const name = path.join('.');
++        sent.push(name);
++        if (name === 'me.get') {
++          return { features: ['views.core'], grants: allGrants(), user: { id: id(77) } };
++        }
++        if (name === 'builder.draftGet') return { draft: view(), layers: [d.layer] };
++        if (name === 'builder.draftApply') {
++          d.apply((input as { ops: DraftOp[] }).ops);
++          return view();
++        }
++        throw new Error(`unexpected call ${name}`);
++      },
++    }) as BuilderApi;
++    shown = mount();
++    await shown.render(<Builder api={client} registry={registry} />);
++    await settle();
++    await openTab();
++    await press(t('views:new'));
++    await setValue(nameBox(), 'Over the wire');
++    await setValue(byRole('combobox', t('views:type')), TYPE);
++    await press(t('views:create'));
++    await press(t('builder:forms.add'), part('sort'));
++    await press(t('views:save'));
++    expect(status()).toBe(t('views:saved'));
++    expect(sent.filter((n) => n === 'builder.draftApply')).toHaveLength(2);
++    expect(d.views()[0]?.body.sort).toHaveLength(1);
++  });
++});
++
++describe('QU05.66 every control has its role and name, and the focus goes where it should', () => {
++  it.each(['en', 'ar-XB'])('in %s', async (lang) => {
++    if (lang !== 'en') {
++      const catalog = JSON.parse(readFileSync(`packages/i18n/locales/${lang}.json`, 'utf8'));
++      for (const [ns, texts] of Object.entries(catalog)) {
++        i18n.addResourceBundle(lang, ns, texts as object, true, true);
++      }
++    }
++    await i18n.changeLanguage(lang);
++    await open({ views: [] });
++    await openTab();
++    if (lang !== 'en') expect(t('views:new')).not.toBe('New view');
++
++    // The empty tab.
++    expect(byRole('navigation', t('views:title'))).toBeTruthy();
++    expect(byRole('heading', t('views:title'))).toBeTruthy();
++    const unnamed = () =>
++      [...(shown?.host.querySelectorAll('button, input, select, textarea') ?? [])]
++        .filter((e) => nameOf(e) === '')
++        .map((e) => e.outerHTML);
++    expect(unnamed()).toEqual([]);
++
++    // The new-view form.
++    await press(t('views:new'));
++    expect(byRole('button', t('views:cancel'))).toBeTruthy();
++    await setValue(nameBox(), 'One');
++    await setValue(byRole('textbox', t('views:key')), 'one');
++    await setValue(byRole('combobox', t('views:type')), TYPE);
++    expect(unnamed()).toEqual([]);
++    await press(t('views:create'));
++    expect(document.activeElement).toBe(byRole('heading', 'One'));
++
++    // A column moved: every button of the list is a button, reached and pressed by keys.
++    for (const group of ['views:columns', 'views:sort']) {
++      expect(byRole('group', t(group))).toBeTruthy();
++    }
++    await press(t('builder:forms.add'), part('columns'));
++    await press(t('builder:forms.add'), part('columns'));
++    expect(columns()).toEqual([TITLE, AMOUNT]);
++    const up = byRole<HTMLButtonElement>('button', t('builder:forms.moveUp', { n: 2 }));
++    expect(up.tagName).toBe('BUTTON');
++    expect(up.tabIndex).toBe(0);
++    up.focus();
++    await press(t('builder:forms.moveUp', { n: 2 }));
++    expect(columns()).toEqual([AMOUNT, TITLE]);
++    await press(t('builder:forms.add'), part('sort'));
++    expect(selects(t('views:sortDir'))).toHaveLength(1);
++    expect(selects(t('views:sortField'))).toHaveLength(1);
++    expect(byRole('status', t('views:unsaved'))).toBeTruthy();
++    expect(unnamed()).toEqual([]);
++
++    answer(true);
++    await press(t('views:remove'));
++    expect(document.activeElement).toBe(byRole('button', t('views:new')));
++  });
++});
+diff --git a/packages/builder/test/views-editor/model.test.ts b/packages/builder/test/views-editor/model.test.ts
+new file mode 100644
+index 0000000000..89ae356714
+--- /dev/null
++++ b/packages/builder/test/views-editor/model.test.ts
+@@ -0,0 +1,305 @@
++// The pure part of the tab "Views": the operations, the pages that use a view, the fields without
++// an index, and the problems of a body, held against `stackIssues` of `@erp/config`.
++import {
++  applyOps,
++  ConfigFormatError,
++  type ConfigObject,
++  type ConfigStack,
++  effectiveConfig,
++  stackIssues,
++  toSchemaView,
++  type ViewBody,
++} from '@erp/config';
++import { describe, expect, it } from 'vitest';
++import { defaultSections } from '../../src/index.tsx';
++import type { PageObject } from '../../src/store.ts';
++import { viewFilterFields, viewFilterNames } from '../../src/views-editor/condition.ts';
++import {
++  addViewOps,
++  issueWords,
++  removeViewOps,
++  sameBody,
++  unindexed,
++  updateViewOps,
++  VIEWS_FEATURE,
++  viewIssues,
++  viewsOf,
++  viewUses,
++  withChanges,
++} from '../../src/views-editor/model.ts';
++
++const id = (n: number) => `0190f516-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const TYPE = id(1);
++const OTHER_TYPE = id(2);
++const TEXT = id(11);
++const NUMBER = id(12);
++const LONG = id(13);
++const DATE = id(14);
++const MONEY = id(15);
++const FOREIGN = id(19);
++const ROLE = id(21);
++const GONE = id(99);
++const VIEW = id(301);
++
++const recordType = (objectId: string, key: string): ConfigObject => ({
++  id: objectId,
++  kind: 'record_type',
++  key,
++  rev: 1,
++  body: { name: { en: key }, pluralName: { en: `${key}s` }, storage: 'json' },
++});
++const field = (objectId: string, typeId: string, key: string, type: string, more = {}) =>
++  ({
++    id: objectId,
++    kind: 'field',
++    key,
++    rev: 1,
++    body: { typeId, type, name: { en: key }, order: 1, ...more },
++  }) as ConfigObject;
++
++const below: ConfigObject[] = [
++  recordType(TYPE, 'ticket'),
++  recordType(OTHER_TYPE, 'task'),
++  field(TEXT, TYPE, 'subject', 'text', { indexed: true }),
++  field(NUMBER, TYPE, 'priority', 'number'),
++  field(LONG, TYPE, 'notes', 'longText'),
++  field(DATE, TYPE, 'due', 'date'),
++  field(MONEY, TYPE, 'price', 'money'),
++  field(FOREIGN, OTHER_TYPE, 'hours', 'number'),
++  {
++    id: ROLE,
++    kind: 'role',
++    key: 'agent',
++    rev: 1,
++    body: { name: { en: 'A' }, grants: {}, rules: {} },
++  },
++];
++const stackOf = (body: unknown): ConfigStack => ({
++  layers: [{ templateId: id(9000), version: 1, doc: { schemaVersion: 2, objects: below } }],
++  doc: {
++    schemaVersion: 2,
++    objects: [{ id: VIEW, kind: 'view', key: 'x_v', rev: 1, body: body as ViewBody }],
++  },
++});
++
++const schema = toSchemaView(
++  effectiveConfig({ layers: stackOf({}).layers, doc: { schemaVersion: 2, objects: [] } }),
++);
++const known = {
++  fields: new Set([TEXT, NUMBER, LONG, DATE, MONEY, FOREIGN]),
++  roles: new Set([ROLE]),
++};
++const simple = (over: Record<string, unknown> = {}): ViewBody =>
++  ({ name: { en: 'Simple' }, typeId: TYPE, ...over }) as ViewBody;
++const where = (op: string, fieldId: string, value: unknown) => ({
++  v: 1,
++  root: { op, left: { field: fieldId }, right: { value } },
++});
++const issuesOf = (body: ViewBody) =>
++  viewIssues(
++    body,
++    schema.types.find((t) => t.id === body.typeId),
++    known,
++  );
++
++/** What both say about a body whose shape is sound: the codes, each once. */
++const fromStack = (body: ViewBody) =>
++  [
++    ...new Set(
++      stackIssues(stackOf(body))
++        .filter((i) => i.path === `objects.${VIEW}`)
++        .map((i) => (i.code === 'invalid_view' ? (i.message ?? i.code) : i.code)),
++    ),
++  ].sort();
++const fromEditor = (body: ViewBody) =>
++  [...new Set(issuesOf(body).map((p) => (p.code === 'type' ? 'missing_ref' : p.code)))].sort();
++
++const SOUND_SHAPE: [string, ViewBody][] = [
++  ['the smallest', simple()],
++  [
++    'every member',
++    simple({
++      filter: where('eq', TEXT, 'a'),
++      sort: [
++        { field: NUMBER, dir: 'desc' },
++        { field: 'createdAt', dir: 'asc' },
++        { field: 'id', dir: 'asc' },
++      ],
++      columns: [TEXT, LONG, 'ownerId'],
++      groupBy: { field: TEXT },
++      thenBy: { field: DATE, period: 'month' },
++      measures: [{ fn: 'count' }, { fn: 'sum', field: NUMBER }, { fn: 'avg', field: MONEY }],
++      roles: [ROLE],
++    }),
++  ],
++  ['a column that is gone', simple({ columns: [GONE] })],
++  ['a column of another type', simple({ columns: [FOREIGN] })],
++  ['a sort by long text', simple({ sort: [{ field: LONG, dir: 'asc' }] })],
++  ['a sort by a field that is gone', simple({ sort: [{ field: GONE, dir: 'asc' }] })],
++  ['a filter on a field that is gone', simple({ filter: where('eq', GONE, 'a') })],
++  ['a filter of the wrong value', simple({ filter: where('eq', NUMBER, 'a') })],
++  ['a group by long text', simple({ groupBy: { field: LONG }, measures: [{ fn: 'count' }] })],
++  [
++    'a period on a text',
++    simple({ groupBy: { field: TEXT, period: 'month' }, measures: [{ fn: 'count' }] }),
++  ],
++  ['a sum of a text', simple({ measures: [{ fn: 'sum', field: TEXT }] })],
++  ['a group without a measure', simple({ groupBy: { field: TEXT } })],
++  ['a role that is gone', simple({ roles: [GONE] })],
++  ['a record type that is gone', simple({ typeId: GONE })],
++];
++
++describe('viewIssues and stackIssues (QU05.63, .64)', () => {
++  it.each(SOUND_SHAPE)('agree on %s', (_name, body) => {
++    expect(fromEditor(body)).toEqual(fromStack(body));
++  });
++
++  it.each([
++    ['no name', simple({ name: {} }), 'name'],
++    ['a filter that is no expression', simple({ filter: { nonsense: true } }), 'filter'],
++    ['a column twice', simple({ columns: [TEXT, TEXT] }), 'columns'],
++    ['no column in the list', simple({ columns: [] }), 'columns'],
++    ['an unchosen column', simple({ columns: [''] }), 'columns'],
++    [
++      'four sort keys',
++      simple({
++        sort: ['createdAt', 'updatedAt', 'ownerId', TEXT].map((f) => ({ field: f, dir: 'asc' })),
++      }),
++      'sort',
++    ],
++    ['then by without group by', simple({ thenBy: { field: TEXT } }), 'groupBy'],
++  ])('both refuse %s, the editor at its part', (_name, body, part) => {
++    // A document with a body of a wrong shape may be refused as a whole.
++    let refused: number;
++    try {
++      refused = stackIssues(stackOf(body)).length;
++    } catch (error) {
++      expect(error).toBeInstanceOf(ConfigFormatError);
++      refused = 1;
++    }
++    expect(refused).toBeGreaterThan(0);
++    expect(issuesOf(body).map((p) => p.part)).toContain(part);
++  });
++
++  it('does not break on a field of a type this build does not know', () => {
++    const type = {
++      ...(schema.types.find((t) => t.id === TYPE) as (typeof schema.types)[number]),
++      fields: [{ id: id(70), key: 'x', type: 'hologram' as never, required: false }],
++    };
++    const body = simple({
++      columns: [id(70)],
++      sort: [{ field: id(70), dir: 'asc' }],
++      filter: where('eq', id(70), 'a'),
++    });
++    expect(() => viewIssues(body, type, known)).not.toThrow();
++    expect(viewIssues(body, type, known).filter((p) => p.part !== 'filter')).toEqual([]);
++  });
++
++  it('offers a filter no field of an unknown type, and keeps its name for the words', () => {
++    const type = {
++      id: TYPE,
++      name: { en: 'T' },
++      fields: [{ id: id(70), type: 'hologram' as never, name: { en: 'Odd' } }],
++    };
++    const t = (key: string) => key;
++    expect(viewFilterFields(type, t, 'en').map((f) => f.id)).not.toContain(id(70));
++    expect(viewFilterNames(type, [], t, 'en').fields[id(70)]?.name).toBe('Odd');
++  });
++
++  it('has words for every code, and a general line for one it does not know', () => {
++    expect(issueWords('invalid_view', 'not_sortable')).toBe('not_sortable');
++    expect(issueWords('duplicate_key')).toBe('keyTaken');
++    expect(issueWords('invalid_view', 'something_new')).toBe('other');
++    expect(issueWords('invalid_shape')).toBe('other');
++  });
++});
++
++describe('unindexed (QU05.56)', () => {
++  it('names the custom fields of filter, sort and grouping without an index', () => {
++    const type = schema.types.find((t) => t.id === TYPE) as (typeof schema.types)[number];
++    const body = simple({
++      columns: [LONG],
++      filter: where('eq', NUMBER, 1),
++      sort: [
++        { field: TEXT, dir: 'asc' },
++        { field: 'createdAt', dir: 'asc' },
++      ],
++      groupBy: { field: DATE, period: 'day' },
++      measures: [{ fn: 'sum', field: MONEY }],
++    });
++    expect(unindexed(body, type).sort()).toEqual([NUMBER, DATE].sort());
++  });
++});
++
++describe('the operations and the uses', () => {
++  it('adds, changes and removes a view, each as one operation the draft takes', () => {
++    const add = addViewOps({ id: VIEW, shortKey: 'open', name: { en: 'Open' }, typeId: TYPE });
++    expect(add).toEqual([
++      {
++        op: 'add',
++        object: {
++          id: VIEW,
++          kind: 'view',
++          key: 'x_open',
++          body: { name: { en: 'Open' }, typeId: TYPE },
++        },
++      },
++    ]);
++    const context = {
++      owner: 'tenant' as const,
++      layers: stackOf({}).layers,
++      base: { schemaVersion: 2, objects: [] },
++    };
++    const added = applyOps({ ...context, doc: { schemaVersion: 2, objects: [] } }, add);
++    const changed = applyOps(
++      { ...context, doc: added },
++      updateViewOps(VIEW, simple({ columns: [TEXT] })),
++    );
++    const views = (doc: typeof added) =>
++      viewsOf(effectiveConfig({ layers: context.layers, doc }).objects);
++    expect(views(changed)[0]?.body).toEqual(simple({ columns: [TEXT] }));
++    expect(views(applyOps({ ...context, doc: changed }, removeViewOps(VIEW)))).toEqual([]);
++  });
++
++  it('keeps the stored members and deletes the cleared ones', () => {
++    const stored = simple({ columns: [TEXT], roles: [ROLE] });
++    const next = withChanges(stored, { columns: undefined, name: { en: 'New' } });
++    expect(next).toEqual({ name: { en: 'New' }, typeId: TYPE, roles: [ROLE] });
++    expect('columns' in next).toBe(false);
++    expect(sameBody(stored, withChanges(stored, {}))).toBe(true);
++    expect(sameBody(stored, next)).toBe(false);
++  });
++
++  it('finds the pages that use a view, at any depth and in slots (QU05.52)', () => {
++    const node = (n: number, more = {}) => ({
++      id: id(n),
++      type: 'list',
++      v: 2,
++      settings: {},
++      ...more,
++    });
++    const page = (n: number, title: string, root: unknown) =>
++      ({
++        id: id(n),
++        key: title,
++        body: { title: { en: title }, params: [], vars: [], root },
++      }) as PageObject;
++    const pages = [
++      page(
++        1,
++        'deep',
++        node(2, { children: [node(3, { children: [node(4, { settings: { viewId: VIEW } })] })] }),
++      ),
++      page(5, 'slot', node(6, { slots: { a: [node(7, { settings: { viewId: VIEW } })] } })),
++      page(8, 'other', node(9, { settings: { viewId: GONE } })),
++    ];
++    expect(viewUses(pages, VIEW).map((u) => u.title.en)).toEqual(['deep', 'slot']);
++  });
++
++  it('is shown by the feature views.core and the grant config.edit.pages (QU05.50)', () => {
++    const section = defaultSections.find((s) => s.key === 'views');
++    expect(section?.feature).toBe(VIEWS_FEATURE);
++    expect(section?.grant).toBe('config.edit.pages');
++    expect(defaultSections.map((s) => s.key).slice(0, 3)).toEqual(['pages', 'navigation', 'views']);
++  });
++});
