@@ -109,3 +109,7 @@ NOT run: the whole verify, the whole browser suite, `test:pwa`, any KPI.
 
 - Conflicts in two documents only: `docs/THREAT_MODEL.md` (both rows) and `autobuild/kpi.json` (the reading of this tree, 4,116 cases). No permission code conflicted.
 - The join, read: `config-edit-rules.ts`, `tenant-config.ts` and `store.ts` of the builder are the repair's to the byte; `procedures/builder.ts` differs from it by our menu entry alone, which writes nothing.
+
+## Workers and shards (e64a530f7, chain F, order 928)
+
+- Conflict in `docs/DECISIONS.md` only: both sides' lines. Read before the merge: every shard of 8 runs, no test dropped, no limit raised.
