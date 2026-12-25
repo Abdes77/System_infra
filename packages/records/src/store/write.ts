@@ -64,11 +64,11 @@ import {
   UUID,
 } from './get.ts';
 import { callerVersion, changedSince } from './history.ts';
-import { blockedBy } from './links.ts';
+import { blockedBy, refuseRulesOnMoving } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
-import { placedType } from './placement.ts';
+import { placedType, refuseWhileMoving } from './placement.ts';
 import { columnSets, rowValues } from './row-values.ts';
 
 const VERSION_MAX = 2_147_483_647;
@@ -180,6 +180,7 @@ export async function create(
     action: 'record.create',
     object: { kind: 'record', id },
     authorize: async (tx) => {
+      refuseWhileMoving(type);
       const allowed = writeAccess(ctx, type, 'create');
       // A numbered field is never required of the caller (records.md §6.8): the store gives its
       // value, so a caller who may not write or see it can still create the record.
@@ -373,6 +374,8 @@ export function locked(ctx: StoreContext, type: RecordTypeDef, id: string, actio
     state,
     row,
     async authorize(tx: TenantWriteTx): Promise<void> {
+      // Before the permission: the answer is the same for a caller who may not read the type.
+      refuseWhileMoving(type);
       // A record the caller may not read does not exist for them, on an unreadable type too.
       const read = readAccessOrNull(ctx, type);
       const raw = read ? await lockRow(tx, type, id, read) : null;
@@ -596,6 +599,8 @@ export async function remove(
       // refusal rolls the write back. Then the record's own links, its search row and index
       // entries are released and the history row written.
       if (await blockedBy(tx, ctx.schema, type, id)) throw new ReferencedError();
+      // A delete rule that would have to write a type that is being moved refuses the whole delete.
+      await refuseRulesOnMoving(tx, ctx.schema, type, id);
       const row = step.row(raw);
       await afterRemove(tx, type, id, {
         ...callerVersion(ctx, type, id, row.version, 'delete', {}),

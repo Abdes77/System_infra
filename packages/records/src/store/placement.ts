@@ -3,7 +3,7 @@
 // move to a table of their own; the placement the transaction read is laid over the configured type
 // here, and nowhere else: every SQL builder of the record store asks `placedType` first.
 import { currentTenantStorage, currentTypePlacement, type TypePlacement } from '@erp/db';
-import type { FieldDef, RecordTypeDef } from '../contract.ts';
+import { type FieldDef, type RecordTypeDef, RecordTypeMovingError } from '../contract.ts';
 
 /** The placement of a type for the running tenant transaction; undefined outside one too. */
 function placementHere(typeId: string): TypePlacement | undefined {
@@ -90,4 +90,13 @@ export function placedType(type: RecordTypeDef): RecordTypeDef {
 export function isMoving(typeId: string): boolean {
   const state = currentTypePlacement(typeId)?.state;
   return state === 'switching' || state === 'reverting';
+}
+
+/**
+ * Refuses a write of a record of `type` while the records of the type are on their way
+ * (records.md §6.1; design part 33, "Writes in the window"). Every function that writes a record
+ * row calls it before it writes anything.
+ */
+export function refuseWhileMoving(type: RecordTypeDef): void {
+  if (isMoving(type.id)) throw new RecordTypeMovingError(type.id);
 }

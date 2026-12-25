@@ -26,6 +26,7 @@ import { afterRemove, afterSave } from './after-write.ts';
 import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
+import { isMoving, refuseWhileMoving } from './placement.ts';
 import { columnSets, rowValues } from './row-values.ts';
 
 /** The field types whose values point at records. */
@@ -127,6 +128,37 @@ export async function blockedBy(
     if (rows.length > 0) return true;
   }
   return false;
+}
+
+/**
+ * Refuses (`RecordTypeMovingError`) the delete of record `id` of `type` while a delete rule of it,
+ * `clear` or `cascade`, would have to write a live record of a type that is being moved. The rules
+ * run after the delete committed, so the delete waits instead of leaving them half done.
+ */
+export async function refuseRulesOnMoving(
+  tx: TenantWriteTx,
+  schema: SchemaView,
+  type: RecordTypeDef,
+  id: string,
+): Promise<void> {
+  for (const from of schema.types) {
+    if (!isMoving(from.id)) continue;
+    const fields = fieldsTargeting(from, type.id)
+      .filter((f) => f.onDelete !== 'block')
+      .map((f) => f.id);
+    if (fields.length === 0) continue;
+    const rows = await tx.query(
+      `select 1 from tenant.record_links l
+       join ${tableOf(from)} r on r.tenant_id = l.tenant_id and r.id = l.from_record_id
+       where l.tenant_id = $1::uuid and l.to_record_id = $2::uuid
+         and l.field_id in (select jsonb_array_elements_text($3::jsonb)::uuid)
+         and l.from_type_id = $4::uuid
+         and r.type_id = $4::uuid and r.deleted_at is null
+       limit 1`,
+      [tx.tenantId, id, fieldList(fields), from.id],
+    );
+    if (rows.length > 0) refuseWhileMoving(from);
+  }
 }
 
 // ---------- delete rules (design D9; section 4.2, "System writes") ----------
@@ -373,7 +405,7 @@ function clearChange(
     actor: sys.actor,
     action: 'record.update',
     object: { kind: 'record', id },
-    authorize: noCheck,
+    authorize: async () => refuseWhileMoving(p.from),
     validate: noCheck,
     apply: async (tx) => {
       const before = await lockedRow(tx, sys, p, id, target, plan);
@@ -444,7 +476,7 @@ function deleteChange(
     actor: sys.actor,
     action: 'record.delete',
     object: { kind: 'record', id },
-    authorize: noCheck,
+    authorize: async () => refuseWhileMoving(p.from),
     validate: noCheck,
     apply: async (tx) => {
       const before = await lockedRow(tx, sys, p, id, target, plan);

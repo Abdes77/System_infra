@@ -74,7 +74,7 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
-import { placedType } from './placement.ts';
+import { placedType, refuseWhileMoving } from './placement.ts';
 import { switchOffRollupsOf } from './rollup/switch-off.ts';
 import { columnOfField, columnSets, elementSets, rowValues } from './row-values.ts';
 import { syncSearchIndexMany } from './search.ts';
@@ -668,6 +668,7 @@ export async function writeComputed(
   type: RecordTypeDef,
   changes: readonly ComputedChange[],
 ): Promise<string[]> {
+  refuseWhileMoving(type);
   if (!Array.isArray(changes)) throw new TypeError('writeComputed: changes must be an array');
   const computed = new Set(type.fields.filter(isComputed).map((f) => f.id));
   for (const change of changes) {
@@ -1122,7 +1123,7 @@ export async function recalcComputed(
     actor: systemActor(ctx, RECALC_REQUEST),
     action: 'formula.recalculated',
     object: { kind: 'type', id: typeId },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const rows = await fillingRows(tx, typeId, hashes, true);
@@ -1206,7 +1207,7 @@ async function recalcJobSlice(
     actor,
     action: 'formula.recalculated',
     object: { kind: 'type', id: typeId },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const filling = await fillingRows(tx, typeId, jobs, true);

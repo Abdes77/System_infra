@@ -47,6 +47,7 @@ import {
 import { entitiesIn, type LegalEntity, lockEntitiesIn } from './entities.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
+import { refuseWhileMoving } from './placement.ts';
 import { columnSets, rowValues } from './row-values.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
 
@@ -382,7 +383,7 @@ function numberChange(
     actor,
     action: 'record.update',
     object: { kind: 'record', id },
-    authorize: async () => {},
+    authorize: async () => refuseWhileMoving(type),
     validate: async () => {},
     apply: async (tx) => {
       const [before] = await tx.query<RawRow & Record<string, unknown>>(

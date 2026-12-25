@@ -2,6 +2,7 @@
 // RECORD_TYPE_MOVING` with `Retry-After: 5`, nothing written and nothing reported, from
 // `records.*` and from any other procedure that writes records; every other 503 is still reported.
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { type RecordStore, RecordTypeMovingError } from '@erp/records';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxBindings } from '../../src/inbox/binding.ts';
@@ -75,6 +76,15 @@ const dealNames = async (app: App) => {
   const { rows } = (await jsonOf(page)) as { rows: { values: Record<string, unknown> }[] };
   return rows.map((r) => r.values[NAME]);
 };
+
+/** Runs `sql` as the migrator with the workspace's tenant set, and commits. */
+const asMigrator = (sql: string, params: unknown[]) =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+    await c.query(sql, params);
+    await c.query('commit');
+  });
 
 describe('RECORD_TYPE_MOVING on the member API', () => {
   it('a save of a moving type answers 503 with Retry-After 5 and is not reported', async () => {
@@ -232,5 +242,33 @@ describe('RECORD_TYPE_MOVING on the member API', () => {
       ],
     });
     await expectMoving(await app.fetch(new Request('https://x.erp.test/api/moving')), DEAL);
+  });
+
+  // The store itself, not the stand-in above (`moving` is empty): the placement refuses.
+  it('through the API it is 503 and the save works a moment later', async () => {
+    const app = testApp({ reportError: report });
+    const row = await saved(app, 'records/create', newDeal('Before the window'));
+    const target = { typeId: DEAL, id: row.id, expectedVersion: row.version };
+    const change = { ...target, values: { [NAME]: 'After the window' } };
+    await asMigrator(
+      `insert into tenant.record_type_placements (tenant_id, type_id, state)
+       values ($1::uuid, $2::uuid, 'switching')`,
+      [ws.tenantId, DEAL],
+    );
+    try {
+      await expectMoving(await send(app, 'records/create', newDeal('Meanwhile')), DEAL);
+      await expectMoving(await send(app, 'records/update', change), DEAL);
+      await expectMoving(await send(app, 'records/remove', target), DEAL);
+      expect(await dealNames(app)).toContain('Before the window');
+    } finally {
+      await asMigrator(
+        'delete from tenant.record_type_placements where tenant_id = $1::uuid and type_id = $2::uuid',
+        [ws.tenantId, DEAL],
+      );
+    }
+    await saved(app, 'records/update', change);
+    const names = await dealNames(app);
+    expect(names).toContain('After the window');
+    expect(names).not.toContain('Meanwhile');
   });
 });
