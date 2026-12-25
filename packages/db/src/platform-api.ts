@@ -36,6 +36,7 @@ import type {
   MeterDue,
   MeterMetric,
   OAuthState,
+  PaymentAccountRow,
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
@@ -83,6 +84,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'DOMAIN_NOT_FOUND',
   'UNKNOWN_PROVIDER',
   'ROUTE_TAKEN',
+  'ACCOUNT_TAKEN',
   'SIGNUP_NOT_STARTED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
@@ -332,6 +334,15 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `payment_account_get` or `payment_account_put`. */
+const paymentAccountOf = (r: Row): PaymentAccountRow => ({
+  provider: r.provider as PaymentAccountRow['provider'],
+  accountId: r.account_id as string,
+  state: r.state as PaymentAccountRow['state'],
+  checkedAt: r.checked_at as Date,
+  updatedAt: r.updated_at as Date,
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
@@ -1258,6 +1269,41 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async payment_account_get(tenantId) {
+      const r = await first('select * from platform_api.payment_account_get($1::uuid)', [tenantId]);
+      if (!r) return null;
+      return {
+        ...paymentAccountOf(r),
+        accounts: r.accounts as number,
+        askedAt: r.asked_at as Date,
+      };
+    },
+    async payment_account_find(accountId) {
+      const r = await first('select * from platform_api.payment_account_find($1::text)', [
+        accountId,
+      ]);
+      if (!r) return null;
+      return {
+        tenantId: r.tenant_id as string,
+        state: r.state as PaymentAccountRow['state'],
+        updatedAt: r.updated_at as Date,
+      };
+    },
+    async payment_account_put(tenantId, provider, accountId) {
+      const r = await first(
+        'select * from platform_api.payment_account_put($1::uuid, $2::text, $3::text)',
+        [tenantId, provider, accountId],
+      );
+      return paymentAccountOf(r as Row);
+    },
+    async payment_account_set(tenantId, accountId, state, askedAt) {
+      const r = await first(
+        `select platform_api.payment_account_set($1::uuid, $2::text, $3::text, $4::timestamptz)
+           as stored`,
+        [tenantId, accountId, state, askedAt],
+      );
+      return (r as Row).stored as boolean;
     },
     async databases_list() {
       const result = await rows('select * from platform_api.databases_list()');

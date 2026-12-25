@@ -342,6 +342,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',

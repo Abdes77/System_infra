@@ -90,6 +90,7 @@ export interface PortalTestApp {
 // `ai.builder` (builder help) and `ai.actions` (proposed actions) of part 13 are off unless granted: a test grants them by override.
 // `experiments.core` of part 43 too.
 // `assistant.screens` (screens the assistant makes) likewise, as is `assistant.voice` (speaking to the assistant).
+// `payments.tenant` of part 45 (tenant payments) too.
 // `totals.rollups` of part 32 (stored totals) is off unless granted: a test grants it by override.
 // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
 // `lifecycle.auto_delete` of part 11 (the automatic deletion) is off unless granted: a test grants it by override.
@@ -152,6 +153,7 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'experiments.core' &&
     key !== 'assistant.files' &&
     key !== 'assistant.screens' &&
+    key !== 'payments.tenant' &&
     key !== 'assistant.voice' &&
     key !== 'webhooks.core' &&
     key !== 'totals.rollups' &&

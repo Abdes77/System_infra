@@ -266,6 +266,12 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
+  // set by the tenant id the server passes; found by the provider's account id alone.
+  payment_account_get: at('CF-8'),
+  payment_account_find: at('CF-8'),
+  payment_account_put: at('CF-8'),
+  payment_account_set: at('CF-8'),
   // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
   // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
   // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing

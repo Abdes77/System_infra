@@ -105,6 +105,7 @@ import {
 import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+import { plantPaidPayment } from '../isolation-inputs/payments.ts';
 import { PLATFORM_TEST } from '../isolation-inputs/platform-api.ts';
 import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
@@ -250,6 +251,9 @@ export interface World {
     roleId: string;
   };
 }
+
+/** The payment account of a tenant: named after its id, without dashes, which no account id has. */
+const paymentAccountIdOf = (tenantId: string): string => `k1acct_${tenantId.replaceAll('-', '')}`;
 
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core`, `staff` or `lifecycle.auto_delete` (it deletes). */
 async function ensurePlan(): Promise<void> {
@@ -1054,6 +1058,11 @@ async function buildTenant(
       greeting: `Hello from ${sentinel}`,
     },
   });
+  const paymentId = await plantPaidPayment(
+    seeded.tenantId,
+    paymentAccountIdOf(seeded.tenantId),
+    sentinel,
+  );
   const subscriptionId = newId();
   const intakeOfferId = newId();
   const memberRowId = await onHeld('platform', async (c) => {
@@ -1160,6 +1169,12 @@ async function buildTenant(
       `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // The payment account of the tenant (TWS9S02), named after the tenant id.
+    await c.query(
+      `insert into platform.payment_accounts (account_id, tenant_id, provider, state, checked_at)
+       values ($1, $2::uuid, 'stripe', 'ready', now())`,
+      [paymentAccountIdOf(seeded.tenantId), seeded.tenantId],
     );
     // Tests with real visitors (TAB1S04): one running platform test that both tenants share, the
     // tenant's owner as a unit of it, the staff index row of a test with the id of the tenant's
@@ -1752,6 +1767,8 @@ async function buildTenant(
     ssoConnectionId: ssoConnection.id,
     scimTokenId: scimToken.id,
     directoryGroupId: directoryGroup.id,
+    paymentAccountId: paymentAccountIdOf(seeded.tenantId),
+    paymentId,
     intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
@@ -1851,6 +1868,8 @@ async function buildTenant(
       ids.ssoConnectionId,
       ids.scimTokenId,
       ids.directoryGroupId,
+      ids.paymentAccountId,
+      ids.paymentId,
       ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
@@ -2481,6 +2500,10 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    'platform.payment_accounts': [
+      'x::text',
+      'platform.payment_accounts x where x.tenant_id = $1::uuid',
     ],
     // No column names the tenant (`catalogPlatformTables` does not find these two): a unit may be a
     // company, by its id, or a person, as `user:<id>`; a source of totals may be a tenant's id.

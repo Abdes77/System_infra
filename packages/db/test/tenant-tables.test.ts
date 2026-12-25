@@ -130,15 +130,24 @@ describe('the kinds of design part 38, 2.4', () => {
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 67 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2)', () => {
+  // TWS9S02b: money that moved at the provider is never rewound.
+  const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
+  it('keeps the three payment tables (TWS9)', () => {
+    expect(PAYMENTS_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(
+      PAYMENTS_KEEP.map(() => 'keep'),
+    );
+  });
+
+  it('keeps the change log and the feed epoch, 70 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(67);
+    expect(of('keep')).toHaveLength(70);
   });
 
   it('has 60 restore, 65 keep, two counters, five transient and three guard', () => {
     expect(of('restore')).toHaveLength(60);
-    // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(65);
+    // T06A's two tables and TWS9's three are counted by the cases before this one.
+    const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
+    expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(65);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

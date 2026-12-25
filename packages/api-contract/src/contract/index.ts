@@ -33,6 +33,7 @@ import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
+import { payments } from './payments.ts';
 import { people } from './people.ts';
 import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
@@ -67,6 +68,7 @@ export const contract = {
   money,
   finance,
   org,
+  payments,
   access,
   builder,
   ai,

@@ -905,6 +905,41 @@ export interface PlatformApi {
    */
   database_endpoint(databaseId: string): Promise<string | null>;
   /**
+   * The tenant's payment account that is not `closed`, else the one that was closed last, and the
+   * time of this look (`askedAt`, for `payment_account_set`: take it before asking the provider);
+   * null for a tenant that never had one.
+   */
+  payment_account_get(tenantId: string): Promise<PaymentAccount | null>;
+  /**
+   * The tenant an account belongs to, also after it was closed or replaced, with its state; null
+   * for an unknown one.
+   */
+  payment_account_find(accountId: string): Promise<PaymentAccountOwner | null>;
+  /**
+   * Stores a new account of the tenant and answers the tenant's account that is not `closed`. A
+   * tenant that has one keeps it, and the new one is stored as `closed`: the answer then names
+   * another account than the one given. `ACCOUNT_TAKEN` when another tenant has the account,
+   * closed or not, or when it is a closed one of this tenant, which never opens again;
+   * `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  payment_account_put(
+    tenantId: string,
+    provider: PaymentAccountProvider,
+    accountId: string,
+  ): Promise<PaymentAccountRow>;
+  /**
+   * Stores the state of an account of the tenant; true when it has that state afterwards. `closed`
+   * is stored whatever the time, and a closed account never changes again; another state only when
+   * `askedAt` (of `payment_account_get`, never the caller's own clock) is not older than the
+   * stored `checkedAt`.
+   */
+  payment_account_set(
+    tenantId: string,
+    accountId: string,
+    state: PaymentAccountState,
+    askedAt: Date,
+  ): Promise<boolean>;
+  /**
    * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
    * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
    */
@@ -1290,6 +1325,33 @@ export interface ScheduleRouteTarget {
   connectionId: string;
 }
 
+export type PaymentAccountProvider = 'stripe';
+/** What the tenant's payment account may do; `closed` is disconnected. */
+export type PaymentAccountState = 'open' | 'ready' | 'limited' | 'closed';
+/** What `payment_account_find` answers: whose account it is, and its state. */
+export interface PaymentAccountOwner {
+  tenantId: string;
+  state: PaymentAccountState;
+  /** When the state was last stored; of a `closed` account: when it was closed. */
+  updatedAt: Date;
+}
+/** The payment account of a tenant (`platform.payment_accounts`), as `payment_account_put` answers it. */
+export interface PaymentAccountRow {
+  provider: PaymentAccountProvider;
+  accountId: string;
+  state: PaymentAccountState;
+  /** When the stored state was asked for, by the platform database's clock. */
+  checkedAt: Date;
+  updatedAt: Date;
+}
+/** What `payment_account_get` answers. */
+export interface PaymentAccount extends PaymentAccountRow {
+  /** How many accounts the tenant ever had, this one included. */
+  accounts: number;
+  /** The platform database's time of this look, in whole milliseconds. */
+  askedAt: Date;
+}
+
 /** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
 export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
 /** Where a registry database runs; `local` is the stand-in. */
@@ -1476,6 +1538,7 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
