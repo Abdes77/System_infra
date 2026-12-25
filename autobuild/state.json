@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "d2d9410f6eab3eb676b5785eed3c930ebfc950bb",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T14:02:33Z"
   },
   "steps": {
@@ -323,8 +323,8 @@
     "TUI05S29",
     "TUI05S28"
   ],
-  "watchdog": "trig_01X1h5wfkEtJi7ojnrf2g9XM",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:04:05Z",
-  "taken_over_at": "2026-12-25T09:35:47Z",
+  "taken_over_at": "2026-12-25T19:23:56Z",
   "reason": "S19 is built ahead"
 }
