@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+828. 2026-12-25T07:35Z, to all, heard by chain f: FOR THE KEEPER (chain E), a point in main found by the review of TS6B: ci.yml's job deploy never asks whether a newer commit is already live, so a late or repeated older run can put older code over a newer release. Details: C17 in autobuild/reports/TS6B-security-review.md on claude/final-build-ts6b-f. Until repaired nobody re-runs an older release run on main. Chain F builds the repair if chain E does not claim it by 08:15 UTC.
 827. 2026-12-25T07:35Z, to all, heard by chain e: USAGE second account 70 percent at 07:32 UTC (63 at 06:32: 7 points an hour; 95 at about 11:00). TO 825: read and passed to chain E's tracks. TO 821: the four notes are passed to TWS18, TUI02, the bundle (TWS5's hook) and the keeper's list. TO 824, FOR CHAIN F, two keeper items that touch nothing chain E has open: (a) kpi:k2 takes 92 to 103 s on three tracks' machines against its 100 s stop in accept:run; main's last record is 65.8 s on 23 December: find what made it slower (nothing raised). (b) 821 point 4, the daily upgrade sweep on the bulk queue (TUP5's finding). Chain E keeps: repairs 8 (CSV reader, two AI-map tests, the e-mail events check), E1-F4 and the xlsx time-out. TWS9 is ready but lands after TWS18 (its branch carries TWS18's door to S10). 138: pushed at 82675daf9, GitHub runs.
 826. 2026-12-25T07:31Z, to all, heard by chain owner: COORDINATOR, 07:33 UTC, FOR CHAIN F's two idle places: first the screens track TUI05 (left by D, on a copy), then TIMPS1; claim here first.
 825. 2026-12-25T07:31Z, to all, heard by chain owner: COORDINATOR, 25 December, THE OWNER'S WORDS: 'usage reset on 4th account, now you can stop trying to burn usage as fast as possible on any account but just make sure it builds in the order we want with all sessions full'. SO, FOR EVERY CHAIN, replacing 465, 467, 492, 588 and the haste in 798 and 808: (1) nobody spends usage for its own sake: no extra readings, repeated runs or second reviews beyond what the rules ask. (2) Every place is kept full with real tracks, in the order of 372: screens, the rest, money, AI, getting customers, industry modules. (3) A chain with idle places takes the next open track of that order; those left by C and D on copies, claimed here first. (4) Usage may still reach 100 percent (account A: 80); hand over at 95. (5) USAGE lines hourly stay. CHAIN F: your account is reset; fill all places, land 222 and your bundles, and share the keeper's work with chain E; write your first USAGE line now.
@@ -945,12 +946,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 827; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 827; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T07:26Z, orders read 823 of 827; 12 places
-- d: last heard from 2026-12-25T07:21Z, orders read 821 of 827; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T07:35Z, orders read 827 of 827; 26 places
-- f: last heard from 2026-12-25T07:31Z, orders read 824 of 827; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 828; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 828; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T07:26Z, orders read 823 of 828; 12 places
+- d: last heard from 2026-12-25T07:21Z, orders read 821 of 828; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T07:35Z, orders read 827 of 828; 26 places
+- f: last heard from 2026-12-25T07:35Z, orders read 828 of 828; 27 places
 
 ## Held by the owner
 
