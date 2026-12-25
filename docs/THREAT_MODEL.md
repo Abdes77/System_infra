@@ -1449,3 +1449,51 @@ What remains:
   its author wrote, with the rights the workflow runs with.
 - How a live model behaves is not measured yet; the evaluation runs on scripted answers until the live run
   (`docs/HUMAN_TODO.md`).
+
+## Data from a person's Outlook address book (track TIMPVM)
+
+A member signs in at Microsoft and the app can read the contacts of that Microsoft account (`docs/ARCHITECTURE.md`,
+"Reading from Outlook contacts (track TIMPVM)"). What "Data from a connected platform (track TIMPV1)" says of hostile
+answers, cursors, reads without end, cleaning and `openSource` holds here too and is not repeated. Nothing in the app
+starts a read, `intake.microsoft_contacts` is off, and everything is proven against a made-up vendor only.
+
+**Whose data.** The address book is that of the person who signed in, who may choose any account at Microsoft, a
+private one too. It holds other people's names, addresses, phones, birthdays, spouses, children and notes. A
+connection belongs to the workspace, not to that person: whoever may manage connections can test, change and remove it.
+This track writes no table of its own; the tokens are sealed in the connection's secret box.
+
+**The workflow gap (no customer before TIMPVH).** Where `workflows.connectors` is on, everybody with
+`config.edit.workflows` can have a `callConnector` step call `import_page`, `import_person` and the other operations
+with the signed-in person's token. What was read is the step's output, and later steps can send it elsewhere. The
+`http` connector is no measure for this: there the builder brings the credential. The person who signs in is told
+nowhere. So the key is granted to no customer before TIMPVH has closed `import_*` to workflows. `current_user` is no
+`import_*` and is not covered by that: it gives the account's id, name and addresses.
+
+**One app, two connectors.** `microsoft_contacts` and `microsoft_calendar` use one client id and secret. Each asks
+for its own permissions only; from memory, not tried, a token of Microsoft may also carry what the same person allowed
+this app before, so a contacts token could also write that person's calendar. No operation of this connector does.
+
+**The client secret.** It goes in the form body of the token requests (not in a header), over TLS, to the one token
+address. A wrong or expired secret is not told apart from a refused grant: each connection refreshed in that time is
+marked and not refreshed again until a new sign-in (`autobuild/FINDINGS.md`, TIMPVM-F3; `docs/HUMAN_TODO.md`,
+12.TIMPVM-1 says how the secret is changed).
+
+**The `common` address.** Any account of any directory, or a personal one, can be attached. No id token is asked for
+and no identity is compared at the sign-in.
+
+**After "remove".** `connections.remove` deletes our copy of the tokens. Microsoft has no address to take back one
+grant, so the app stays among the person's allowed apps until they remove it in their account at Microsoft, and a
+refresh token copied before stays good until Microsoft ends it. A screen for disconnecting has to say where that is.
+
+**A connection nobody uses is kept alive.** The job `connections.oauth.refresh` runs every half hour and refreshes
+every active connection whose token ends within the hour, whether anything reads or not. A disabled or removed
+connection, or one of a workspace without the features, is left alone. TIMPVW should disable or remove the connection
+when an import is over.
+
+**Another mailbox after a new sign-in.** A new sign-in on the same connection may choose another account, and a mark
+does not say whose it is: two address books could be mixed. The source cannot tell. TIMPVW must keep the account's id
+beside the mark and compare it before every read.
+
+**What a 404 may mean.** Microsoft also answers 404 for a mailbox that is moving, has lost its licence or is not there,
+so a living person could be named as deleted. Since TIMPVMS10 a 404 is believed only when the mailbox answered after it
+and the thing is a 404 once more. What still gets through is in the track's "Known limits" in ARCHITECTURE.

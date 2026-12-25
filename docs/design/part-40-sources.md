@@ -257,9 +257,11 @@ length), sets `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`, and never ta
 page" address from a vendor is reduced to its cursor. `test` is a cheap read of the account.
 
 **Known gap until TIMPVH.** A person with the workflow grant could call `import_page` from a
-workflow step and store a page in the run. The `http` connector gives the same person the same
-ability today and all keys start off, so nothing waits for it. TIMPVH closes it with
-`ConnectorOperation.sources`.
+workflow step and store a page in the run. TIMPVH closes it with `ConnectorOperation.sources`.
+For a connector that signs a person in (`oauth`) the `http` connector gives no such ability: with
+`http` the builder brings the credential, here the token is that person's and a step reads their
+private data. So `intake.microsoft_contacts` is granted to no customer before TIMPVH has closed
+`import_*` to workflows.
 
 ## 5. Isolation, sign-in and permissions
 

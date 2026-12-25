@@ -1,6 +1,6 @@
 # TIMPVM: reading from Outlook contacts (Microsoft Graph)
 
-State of 25 December 2026, 02:45 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
+State of 25 December 2026, 02:50 UTC. Branch `claude/final-build-timpvm`; main 72a6fb26 is merged in (`301fc5a60`).
 Nothing was checked against the real Microsoft, by anyone: the pull request has to say so.
 
 ## Closed
@@ -18,8 +18,10 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
 ## Half done
 
 - **TIMPVMS13** (new, `microsoft_contacts.ts`): a person moved into a folder left out by `too_many_folders` is named `deleted`.
-- **TIMPVMS12** (documents). Both are being built side by side. Each is closed when its report and its `.review.md` are in
-  `autobuild/archive/TIMPVM/reports/` on this branch; without a report, build it anew from its brief.
+  It is being built.
+- **TIMPVMS12** (documents) is built and pushed, its review is running. Each of the two is closed when its report and its
+  `.review.md` are in `autobuild/archive/TIMPVM/reports/` on this branch; without a report, build it anew from its brief.
+- After both: BUILD_REPORT names TIMPVMS13 as "being repaired"; give it its result.
 
 ## Next three things
 
@@ -27,7 +29,7 @@ The steps run by hand, without `ab.mjs`: builder, gate of the brief, commit, pus
 push. Briefs: `autobuild/archive/TIMPVM/steps/`.
 
 1. TIMPVMS13 and its review.
-2. TIMPVMS12 and its review.
+2. The review of TIMPVMS12.
 3. Closing: merge a newer main if needed; prune; `pnpm verify` alone; `pnpm test:e2e`; `pnpm kpi:k1 --gate`;
    `pnpm kpi:k6 --gate` with the growth of the shell split between this track and main; `frozen --reviewed` and
    `e2e-gate --reviewed`; read the list of deleted files against main. None of these was run since the merge.
@@ -54,14 +56,15 @@ push. Briefs: `autobuild/archive/TIMPVM/steps/`.
 ## Deploy:
 
 Nothing to migrate. Two optional variables, `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, for the client app and
-the job worker. `intake.microsoft_contacts` is off and is granted to nobody before TIMPVH.
+the job worker. `intake.microsoft_contacts` is off and is granted to no customer before TIMPVH
+and before TIMPVM-F3 (`autobuild/FINDINGS.md`, for TOAU: an expired client secret marks every connection for good) is repaired.
 
 ## HUMAN_TODO
 
 All in `docs/HUMAN_TODO.md`, to be done in this order:
 
 1. 12.TIMPVM-3 Microsoft's terms for Graph, read for this use (nobody has read them for it)
-2. 12.TIMPVM-1 the app in Microsoft Entra (text to be corrected by TIMPVMS12: shared with the calendar, see 12.TSCH2-2)
+2. 12.TIMPVM-1 the app in Microsoft Entra (shared with the calendar, see 12.TSCH2-2)
 3. 12.TIMPVM-2 publisher verification
 4. 12.TIMPVM-4 the live check
 5. 12.TIMPVM-5 the text for a customer's administrator

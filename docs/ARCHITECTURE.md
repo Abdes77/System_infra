@@ -11239,7 +11239,8 @@ the connector file.
 
 - Hosts `graph.microsoft.com` and `login.microsoftonline.com`. OAuth 2 code flow (with the platform's PKCE) at
   `login.microsoftonline.com/common/oauth2/v2.0`, `prompt=select_account`, the client secret in the body, no revoke
-  address. Variables `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`.
+  address. Variables `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, which the connector
+  `microsoft_calendar` (track TSCH2) reads too: one app in Entra serves both.
 - Three scopes: `Contacts.Read`, `User.Read`, `offline_access`.
 - Every operation is a GET to a path written in the file, with every input checked; policy 4,000 ms and 4,194,304
   bytes. Operations: `import_home` (one person of the default folder, for that folder's id), `import_page` (a page of
@@ -11369,7 +11370,7 @@ The codes are TIMPV1's; here they mean:
 
 | Code | Meaning |
 | --- | --- |
-| `signed_out` | sign in to Microsoft again (401, a refused refresh, also when Conditional Access asks for a new sign-in) |
+| `signed_out` | sign in to Microsoft again (401, a refused refresh, also when Conditional Access asks for a new sign-in; today also when our own client secret is wrong or expired, TIMPVM-F3) |
 | `not_allowed` | Microsoft does not let this account read (403: no licence, or a rule of the company) |
 | `not_found` | nothing to read: most likely the mailbox is not in Microsoft's cloud (from memory), so use a file |
 | `rate_limited`, `unavailable` | Microsoft asks to slow down or does not answer; the read goes on later by itself, and stops after a day of it |
@@ -11378,6 +11379,17 @@ The codes are TIMPV1's; here they mean:
 | `too_large`, `too_many_rows`, `too_many_bytes` | more than one read takes |
 | `bad_answer`, `refused` | Microsoft answered something we do not accept; report it |
 | `connection_off` | the connection or the feature is switched off |
+
+A screen takes the sentence of a notice from `connectors.importNotices.<code>` (`en` and `ar-XB`); the codes that end or
+delay a read have no text in any catalog yet. The labels of the two objects stand under
+`connectors.microsoft_contacts.objects`.
+
+### Who can reach it
+
+`intake.microsoft_contacts` is granted to no customer before TIMPVH. Where `workflows.connectors` is on, a person with
+`config.edit.workflows` can have a `callConnector` step call any operation of the connector, `import_*` included, with
+the token of whoever signed in; what it read is the step's output. The threats of this track are in
+`docs/THREAT_MODEL.md`, "Data from a person's Outlook address book (track TIMPVM)".
 
 ### Answers without content
 

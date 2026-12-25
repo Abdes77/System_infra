@@ -6890,7 +6890,9 @@ No file was copied and no package added; `jose` became a runtime dependency of `
 Reading a person's Outlook contacts through Microsoft Graph: a connector with sign-in and a source on TIMPV1's
 interface and kit (`docs/ARCHITECTURE.md`, "Reading from Outlook contacts (track TIMPVM)"). For people using the app,
 nothing starts a read; `intake.microsoft_contacts` is off (a workspace that is granted it with `connectors.core` and
-`connectors.oauth` sees "Outlook contacts" among the connectors, and staff see it in their list of connectors). No
+`connectors.oauth` sees "Outlook contacts" among the connectors, and staff see it in their list of connectors). **No
+customer is to get the key before TIMPVH** (workflow builders could read the signed-in person's contacts;
+`docs/HUMAN_TODO.md`, 12.TIMPVM-6). No
 migration, no procedure, no job, no screen. No file was copied and no dependency added.
 
 | Step | What | State | Full `pnpm verify` of the step |
@@ -6901,9 +6903,15 @@ migration, no procedure, no job, no screen. No file was copied and no dependency
 | TIMPVMS04 | The source, pure part (second attempt; the first was refused for a commit of the orchestrator) | done | not run |
 | TIMPVMS05 | The source: the first, whole read | done | not run |
 | TIMPVMS06 | The source: what changed, lookups | done | exit 0, 2833 s |
-| TIMPVMS07 | Harden: six findings repaired, one open at medium in `run.ts` (track TIMPV1) | done | exit 0, 2957 s |
+| TIMPVMS07 | Harden: six findings repaired, one left open at medium in `run.ts` (track TIMPV1, repaired there since) | done | exit 0, 2957 s |
 | TIMPVMS08 | Acceptance and the live test file | done | exit 0, 2890 s |
-| TIMPVMS09 | Documents | this section | not run, documents only (`pnpm check`) |
+| TIMPVMS09 | Documents | done | not run, documents only (`pnpm check`) |
+| TIMPVMS10 | Repairs after an outside reading: a 404 is believed only from a mailbox that answers; an empty answer is not "nothing changed"; 4 s a call | done | not run; check, typecheck, lint and the tests of the sources and connectors |
+| TIMPVMS11 | Texts for the eight notices and the two objects; one sign-in of the registered connector from start to finish | done | not run; the same, and the tests of `packages/i18n` |
+| TIMPVMS12 | These documents after the outside reading, and the feature's description | done | not run; check, typecheck and the tests of `packages/config` and `packages/api-contract` |
+
+The review of TIMPVMS11 found that a person in a folder left out by `too_many_folders` was named deleted although
+alive. That is being repaired in its own step, TIMPVMS13: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.
 
 | Command (TIMPVMS08, before its review changed the live test file) | Result |
 | --- | --- |
@@ -6923,7 +6931,8 @@ migration, no procedure, no job, no screen. No file was copied and no dependency
 Screens owed (none is built): the platform in the picker with its sign-in, and the words when an administrator must
 allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,
 folders as a choice of what to import, and private matters (birthday, spouse, children) left out until the person asks
-for them; the words for `cursor_expired` ("read again from the start") and for each notice code.
+for them; the words for `cursor_expired` ("read again from the start") and for the other codes that end or delay a
+read (the notice codes have theirs since TIMPVMS11).
 
 Not verified:
 
@@ -6935,7 +6944,10 @@ Not verified:
 - A token sent back split, in base64 or in `\u` escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
 - Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
 - `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
-- Open at medium, in a file of track TIMPV1: a page with only `deleted` counts as empty in `run.ts`.
+- Open at medium, in a file of the sign-in code (track TOAU): a refresh refused for our own wrong or expired client
+  secret marks the connection until its person signs in again (`autobuild/FINDINGS.md`, TIMPVM-F3).
+- Wrong deletions that remain possible: two outages of the mailbox just around its proof, and the other known limits of
+  `docs/ARCHITECTURE.md`.
 
 Deploy: nothing to migrate, two optional variables (`OAUTH_MICROSOFT_CLIENT_ID`, `OAUTH_MICROSOFT_CLIENT_SECRET`).
 
