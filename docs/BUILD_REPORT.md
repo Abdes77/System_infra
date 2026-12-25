@@ -7699,13 +7699,13 @@ development dependency (`graphql` 17.1.0, MIT), for one test.
 | TIMPVDS03c | Rows that move and long boards | done | not run; covered by the run of 04 |
 | TIMPVDS03d | Subitems, levels, the cases of the kit, notices | done | not run; covered by the run of 04 |
 | TIMPVDS04 | Harden; nothing open at high after the review | done | exit 0, 3523 s; the review's repairs came later and are covered by the run of 05a |
-| TIMPVDS05a | Acceptance: live test file, readings, commands | done | exit 0, 4518 s |
+| TIMPVDS05a | Acceptance: live test file, readings, commands | done | exit 0, 4518 s; the review's repairs came later and touch only the live test, which that run skips, and `docs/DECISIONS.md` |
 | TIMPVDS05b | Documents | this section | not run, documents only |
 
 | Measure | Target | Reading (TIMPVDS05a) | Verdict |
 | --- | --- | --- | --- |
 | KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 1,737 rows, 0 missing, 0 repeated; 16 pages, 16 stops | target met, against the made-up vendor only |
-| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (949 requests; one review run counted 950, cause not found) | target met, against the made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (949 requests; two of seven runs of the review counted 950, cause not found) | target met, against the made-up vendor only |
 | KIMP22: secrets | 0 planted secrets found | 0 of 1 planted | target met, against the made-up vendor only |
 | K6 bundle | SPEC: not worse than at the start | navigation p95 68.7 ms, shell 324.66 kB gzip. `Shell against main: +0.03 kB gzip (main 324.63, here 324.66)` | a difference of 0.03 kB over main (the connector's texts, its notices and one feature key), within the 2 kB the gate allows; the limits of 350 kB and 150 ms are met |
 
