@@ -1449,3 +1449,37 @@ What remains:
   its author wrote, with the rights the workflow runs with.
 - How a live model behaves is not measured yet; the evaluation runs on scripted answers until the live run
   (`docs/HUMAN_TODO.md`).
+
+## Automatic deletion of closed accounts (chain-f-lifecycle-1)
+
+What can go wrong is not that somebody reads data, but that an account is deleted that should have been
+kept. Nothing brings it back except a backup.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| The switch | closed accounts are deleted because a release or a variable came, not because a person decided it | the key `lifecycle.auto_delete` is off everywhere; staff give it to one tenant with an audited override; the hourly job asks it inside its queries, and a waiting deletion whose key is off is never started | `packages/server-admin/test/lifecycle/auto-switch.test.ts` |
+| Reopening against the first removal | staff reopen an account in the moment its deletion begins, and an open account is deleted | the last look, under a lock on the tenant's row, and the mark that removal began are one transaction: a reopening comes before it and stops the deletion, or after it and finds the mark | `packages/server-admin/test/lifecycle/line.test.ts` |
+| A request in the instant before a reopening | staff ask for the deletion, or take one over, while a colleague reopens the account; or an old request meets a new closing | the request is written under the same lock, only for a closed account, with the closing it was made for; the deletion compares it at every look | `packages/server-admin/test/lifecycle/line.test.ts` |
+| Two runners of one deletion | a runner that lost its turn removes files beside, or after, the one that took over | the mark is written only by the holder of the lease, in the transaction of the last look; else that transaction is undone and the runner stops | `packages/server-admin/test/lifecycle/line.test.ts`, `packages/server-admin/test/lifecycle/tick.test.ts` ("checkpointOn") |
+| The clock of one server | a server with a wrong clock mails a wrong day to every closed account, or deletes early | the days are judged on the database's clock; more than 5 minutes apart, the hourly job makes, mails and dates nothing | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/line.test.ts` |
+| Nobody was told | an account is deleted although no email could be sent | no notice, no automatic deletion; the alert `deletion_untold` tells staff once the day has passed | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts` |
+| The key seen by customers | a customer reads that its account is marked for deletion | `me.get` and `billing.plans` leave the key out | `packages/server/test/device/open.test.ts`, `packages/server/test/billing/self-service.test.ts` |
+
+What remains:
+
+- **A customer's invoices are deleted with the account**, although they must be kept for at least 7 years. The app cannot
+  recognise them. So the key is given to no account until the question about posted documents is connected
+  (after T15D), and by hand only a person's check prevents it (`docs/RUNBOOK.md`,
+  "Automatic deletion of closed tenants, and how to hold it"; `docs/OPEN_QUESTIONS.md`, C11F-1).
+- The page of a plan in the staff app offers the key like any other. A staff member with `plans.write` who
+  switches it on there switches it on for every closed account of that plan. Each still gets its email
+  and 7 days, and staff the alert `deletion_due`.
+- A key switched off and on again through a plan is noticed only if the hourly job ran in between.
+- A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
+  again since", and goes on in both cases.
+- The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff
+  have to look at Stripe (`docs/RUNBOOK.md`, "Delete a tenant").
+- A sent notice is one the mail provider took. A mail that came back is not noticed.
+- Reopening is done by hand in the database until a staff command for it exists. The database does not refuse
+  it after the line; staff have to look first.
+- With the key off everywhere, closed accounts stay longer than 30 days unless staff delete them.
