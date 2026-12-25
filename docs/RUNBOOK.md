@@ -1317,17 +1317,20 @@ enforced for that field.
 
 ## Where the service keys live (9 December 2026)
 
-The owner's service keys are Vercel team shared environment variables (encrypted): `RESEND_API_KEY`
+The owner's service keys are Vercel team shared environment variables (encrypted) of the go-live
+team `vanyre-ai` (`docs/ACCOUNTS.md` says which are there yet): `RESEND_API_KEY`
 (production, preview, development), `SENTRY_DSN` and `BETTERSTACK_API_TOKEN` (production). Also
-`RENDER_API_KEY` and `NEON_API_KEY`. The
+`RENDER_API_KEY`. The
 Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are written here; the
 values never enter the repository. Build sessions do not use these keys: every live check stays
 one the owner starts (`docs/HUMAN_TODO.md`).
 
-The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `restless-cell-39913324`),
-organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
-migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
-against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
+The go-live Neon project is `vanyre-erp` (id `rough-pine-19978355`), organization `VANYRE AI`
+(Scale plan), region `aws-eu-central-1`, PostgreSQL 16 (`docs/ACCOUNTS.md`). Since 25 December
+2026 it holds the database `erp` and the roles `erp_migrator`, `erp_client`, `erp_admin` and
+`erp_dispatch`; nothing is migrated yet, and build sessions do not touch it. The first
+`pnpm db:migrate` against it runs in the CI job `migrate` once the GitHub secrets are set
+(`docs/HUMAN_TODO.md` 10.2).
 
 ## Resume a workspace's paused email
 

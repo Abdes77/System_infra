@@ -18,7 +18,7 @@ import {
 
 const KEY = 'neon-test-key-SECRET-0123456789';
 const API = 'https://console.neon.tech/api/v2';
-const PROJECT = 'restless-cell-39913324';
+const PROJECT = 'fixture-project-00000000';
 const OTHER_PROJECT = 'other-project-12345';
 const RUN = '00000000-0000-4000-8000-000000000001';
 const BRANCH = 'br-quiet-moon-a1b2c3';

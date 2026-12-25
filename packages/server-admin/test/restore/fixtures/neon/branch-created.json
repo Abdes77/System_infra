@@ -1,7 +1,7 @@
 {
   "branch": {
     "id": "br-quiet-moon-a1b2c3",
-    "project_id": "restless-cell-39913324",
+    "project_id": "fixture-project-00000000",
     "parent_id": "br-aged-salad-637688",
     "parent_timestamp": "2026-12-10T08:50:00Z",
     "name": "erp-restore-00000000-0000-4000-8000-000000000001",
@@ -16,7 +16,7 @@
     {
       "host": "ep-calm-river-d4e5f6.eu-central-1.aws.neon.tech",
       "id": "ep-calm-river-d4e5f6",
-      "project_id": "restless-cell-39913324",
+      "project_id": "fixture-project-00000000",
       "branch_id": "br-quiet-moon-a1b2c3",
       "region_id": "aws-eu-central-1",
       "type": "read_only",

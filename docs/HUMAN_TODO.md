@@ -169,12 +169,12 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
 "owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
 (Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
 
-2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
-   repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
-   every-minute scheduled job, item 5.4, needs it) and to buy the domains.
-2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, free plan, empty.
-   Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
-   before the first paying customer (**owner**: the yes to spend).
+2.1 **Hosting: Vercel**: team `vanyre-ai`, Pro plan (`docs/ACCOUNTS.md`). The two projects exist since
+   25 December 2026 with their database variables; no git link (the CI job `deploy` deploys, item
+   10.2). **Owner**: the yes to buy the domains (item 4.1).
+2.2 **Database: Neon**: project `vanyre-erp` (`rough-pine-19978355`, org `VANYRE AI`, Scale plan) exists
+   in Frankfurt, PostgreSQL 16, with the database `erp` and the four roles of item 3.1 (25 December
+   2026). Claude, at go-live: the first migration and the first data (sections 3 and 6).
 2.3 **Payment: Stripe**: account exists (Vanyre Group LLC, US), test key stored. Claude does the
    test-mode setup. The account is already verified (charges and payouts enabled). **Owner**: the
    live secret key, only when the first real customer is to pay (item 12.1).
@@ -182,7 +182,7 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    domains are bought (item 4) and verify it.
 2.5 **Error reporting: Sentry**: project `vanyre-group/vanyre-server` (EU) exists, a test error
    arrived, the DSN is stored. Claude sets `SENTRY_DSN` in the hosting projects at go-live.
-2.6 **GitHub**: the repository is public with Actions running.
+2.6 **GitHub**: the repository is public with Actions running (free for a public repository).
 2.7 **Backup storage: Amazon Web Services** (**owner**: the access keys are still missing; once given
    they are stored as `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`), an account of your company's own,
    for the nightly copies of item 1.12 (`docs/plan/STACK.md`): Claude Code sets up an S3 bucket
@@ -501,7 +501,8 @@ itself.
    `buildCommand` runs `node ../../tools/build/functions.mjs <app>` (`docs/RUNBOOK.md`, "Deploy the
    repository as it is (track TDEP)"); no step of yours changes.
    - Confirm: `https://<host>/api/health` answers 200 (item 9.4 as before).
-6.TDEP-2 (from TDEPS05, track TDEP) **Optional: a free test on Vercel Hobby.** Follow
+6.TDEP-2 (from TDEPS05, track TDEP) **Optional: a free test on Vercel Hobby** (no longer needed: the
+   go-live team is on Pro since 25 December 2026; kept for a test on another shared domain). Follow
    `docs/RUNBOOK.md`, "Test hosting on a shared platform domain (track TDEP)" in its order (deploy
    both projects, `pnpm staff:owner`, add the alias, create the workspace from the staff app), and
    "Background work without an every-minute cron (track TDEP)": the build variable
@@ -951,12 +952,13 @@ runs no online steps.
    (from T01A) The `vercel.json` property `git.deploymentEnabled` and the deploy commands
    of job `deploy` are unverified; check them on the first push to `main`.
    - Done in track T01A (T01AS14): the CI job `deploy` runs after `verify`, `e2e` and `migrate`, shares their release concurrency group, refuses to run when the migration did not run, and skips itself until the Vercel secrets above are set.
-10.3 (from TCIS03) GitHub stopped starting the checks on 8 December 2026 with the message
-   "recent account payments have failed or your spending limit needs to be increased". In the
-   billing settings of the GitHub account that owns the repository, settle the failed payment or
-   raise the spending limit for Actions. The workflow now runs on pull requests and on pushes to
-   `main` only, so far fewer runs are made than before.
-   - Confirm: the checks `verify` and `e2e` of the newest pull request start and turn green.
+   - (25 December 2026) **The values are ready; the owner pastes them once.** A session cannot set
+     Actions secrets (the proxy refuses that API). Copy from the Vercel team `vanyre-ai` (Team
+     settings, Environment Variables) `RELEASE_VERCEL_TOKEN` and `MIGRATOR_PLATFORM_DATABASE_URL`
+     as stored; set `VERCEL_ORG_ID`, `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` to the
+     ids in `docs/ACCOUNTS.md`. Then the next push to `main` migrates and deploys.
+10.3 Closed (25 December 2026): the repository is public, so GitHub runs its checks without a
+   spending limit; nothing to do while it stays public.
 10.4 (from TS10A) **Generated migrations.** The workflow `generated-migrations` runs `pnpm db:migrate --generated` every hour with the migrator secret. While GitHub runs no jobs, run it by hand when the page 'Large record types' shows a type waiting for its table. Confirm: `pnpm db:typemoves status` lists no pending request.
 
 ## 11. Notes kept from the build
@@ -979,7 +981,7 @@ runs no online steps.
    6.43.0 and `standardwebhooks` 1.4.2 (both MIT, read from the npm packages), not as kept from
    memory; what that cannot show is the live service's own answers, which item 9.19 covers.
    - Confirm: you compared the page and the file and wrote down any difference, or that there is none.
-11.TDEP-1 (from TDEPS05, track TDEP) **DONE 11 December 2026:** the free test deployment (Vercel Hobby, main fdcfdbe) was built by Vercel with the committed build commands, no local bundle; kept below for the paid deployment. **The function build was proved locally only.** `pnpm
+11.TDEP-1 (from TDEPS05, track TDEP) **DONE 11 December 2026** (on the retired Hobby team; the go-live projects of 25 December 2026 have not deployed yet)**:** the free test deployment (main fdcfdbe) was built by Vercel with the committed build commands, no local bundle; kept below for the paid deployment. **The function build was proved locally only.** `pnpm
    check:deploy-build` started the built functions under plain node on one computer; no deploy
    ran. The first real deploy is the proof. If it fails, look first at the build log of the
    project (the line of `tools/build/functions.mjs`), then at the function log of
@@ -1187,16 +1189,16 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 12.TRST1-1 (from TRST1, design part 38) **Restore one tenant, live on Neon.** Done by Claude at
    go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track TRST1 is
    merged and the database is live. In the admin project and the staff worker set
-   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=restless-cell-39913324` (the key is already shared
+   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=rough-pine-19978355` (the key is already shared
    there), redeploy, then run the skipped live check
-   `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
+   `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
    it makes a branch at a time ten minutes ago, opens it read only, runs a dry run of tenant number
    one, and deletes the branch. How far back a restore can go is the Neon plan's history window:
-   item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
+   item 2.2 (the Scale plan, paid for since 25 December 2026) decides it; on the free plan a restore further back is
    refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
-   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
-12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the app cannot recognise a customer's invoices yet and would delete them too. The check for them comes after track T15D; then the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
