@@ -97,7 +97,14 @@ const it = (name: string, body: () => Promise<void>): void => {
     return running;
   });
 };
-/** Resolves once the last case's code has ended, however it ended. */
+/** A set-up that changes what later cases meet, waited for like a case. */
+const setUp = (body: () => Promise<void>): void => {
+  beforeAll(() => {
+    running = body();
+    return running;
+  });
+};
+/** Resolves once the last case's or set-up's code has ended, however it ended. */
 const ended = (): Promise<void> => running.catch(() => {});
 afterEach(ended);
 
@@ -1005,7 +1012,7 @@ describe('cross-cutting attacks', () => {
     let invited: string;
     let asPersonOnA: { host: string; cookie: string };
     let asPersonOnApp: { host: string; cookie: string };
-    beforeAll(async () => {
+    setUp(async () => {
       start = await fingerprint(w.b);
       const person = await newMemberOfA('k1-insufficient');
       const onA = await signInAs(person.email, w.a.ids.host);
@@ -1054,7 +1061,7 @@ describe('cross-cutting attacks', () => {
     let asMember: { host: string; cookie: string };
     let start: Record<string, string>;
     const invitedEmail = `k1-pending-invited-${newId().replaceAll('-', '').slice(0, 12)}@example.test`;
-    beforeAll(async () => {
+    setUp(async () => {
       start = await fingerprint(w.b);
       const run = newId().replaceAll('-', '').slice(0, 12);
       const [plan] = await withConn('migrator', 'platform', (conn) =>
