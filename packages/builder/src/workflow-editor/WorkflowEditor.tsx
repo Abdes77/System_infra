@@ -1,6 +1,6 @@
 // The page of one workflow: name, description, switch, what starts it and whose rights it runs
-// with, its steps, and its problems in words. Each of the two cards opens its form; the steps get
-// their tree at the place named here (`TreePlace`).
+// with, its steps, and its problems in words. Each of the two cards opens its form; the steps are
+// drawn and changed by `StepTree`.
 import { text, useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, AlertTitle, Button, Skeleton, Switch } from '@erp/ui';
 import { type WorkflowBody, type WorkflowIssue, workflowBodySchema } from '@erp/workflow';
@@ -23,6 +23,7 @@ import type { WorkflowListRow } from './list.ts';
 import { workflowNameOk } from './NewWorkflow.tsx';
 import { workflowUpdateOps } from './ops.ts';
 import { RightsDrawer } from './RunAsPicker.tsx';
+import { StepTree } from './StepTree.tsx';
 import { TriggerDrawer } from './TriggerForm.tsx';
 import { triggerWords } from './trigger-words.ts';
 import {
@@ -190,7 +191,7 @@ export function WorkflowEditor({ row, body, lookups, ...props }: WorkflowEditorP
             />
             <RightsCard body={body} onEdit={() => edit('rights')} {...editProps} />
           </div>
-          <TreePlace />
+          <StepTree lookups={lookups} offId={off ? offId : undefined} />
           {editing === 'name' ? (
             <NameDrawer lookups={lookups} onClose={() => setEditing(null)} />
           ) : null}
@@ -368,35 +369,6 @@ function Problems({
         </ul>
       </AlertDescription>
     </Alert>
-  );
-}
-
-/** The place of the step tree: until it is drawn, how many steps there are and what is wrong. */
-function TreePlace() {
-  const { t } = useTranslation('workflowEditor');
-  const { body } = useWorkflowEditor();
-  const check = useCheck();
-  return (
-    <Card slot="workflow-tree" title={t('list.steps')}>
-      <p className="m-0 text-sm">{t('list.stepCount', { count: body.steps.length })}</p>
-      {body.steps.length === 0 ? (
-        <p data-slot="workflow-no-steps" className="m-0 text-sm text-muted-foreground">
-          {t('editor.noSteps')}
-        </p>
-      ) : null}
-      {check.places.steps.size === 0 ? null : (
-        <ul className="m-0 text-sm text-destructive" style={LIST}>
-          {body.steps.map((step, index) => (
-            <IssueList
-              key={step.id}
-              issues={check.places.steps.get(step.id) ?? []}
-              body={body}
-              stepNumber={index + 1}
-            />
-          ))}
-        </ul>
-      )}
-    </Card>
   );
 }
 

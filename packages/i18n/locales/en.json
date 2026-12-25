@@ -4203,6 +4203,127 @@
       "chooseRole": "Choose a role",
       "choose": "Choose a role.",
       "noRoles": "There is no role yet. Make one in the section Roles."
+    },
+    "tree": {
+      "add": "Add step",
+      "noTypes": "No step can be added",
+      "name": "Name of the step (optional)",
+      "nameOnly": "Only the name of this step can be changed here so far.",
+      "menu": "Actions for {{name}}",
+      "edit": "Edit",
+      "up": "Move up",
+      "down": "Move down",
+      "remove": "Remove",
+      "nth": "{{name}} ({{number}})",
+      "ai": "AI",
+      "off": "Switched off",
+      "locked": "Nothing can be changed now.",
+      "closed": "Nothing can follow {{name}} here: what comes next goes into one of its two paths.",
+      "under": "of {{name}}",
+      "lane": {
+        "then": "If true",
+        "else": "Otherwise",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "place": {
+        "start": "Add step at the start",
+        "after": "Add step after {{name}}",
+        "inLane": "{{place}}, in {{lane}}"
+      },
+      "removeTitle": "Remove {{name}}?",
+      "removeText_one": "{{count}} step is removed.",
+      "removeText_other": "{{count}} steps are removed: this one and those in its paths.",
+      "said": {
+        "added": "{{name}} was added.",
+        "movedUp": "{{name}} was moved up.",
+        "movedDown": "{{name}} was moved down.",
+        "removed_one": "{{name}} was removed.",
+        "removed_other": "{{name}} was removed; {{count}} steps are gone."
+      },
+      "refused": {
+        "not_a_tree": "These steps are not linked as they should be, so they cannot be changed here.",
+        "unknown_step": "This step is not there any more.",
+        "unknown_lane": "This path is not there any more.",
+        "bad_position": "A step cannot go there.",
+        "lane_closed": "Nothing can follow a step that splits into paths.",
+        "too_many_steps": "A workflow can hold no more steps.",
+        "duplicate_step": "This step is there already.",
+        "invalid_step": "This step cannot be made as it is.",
+        "name_taken": "The name it saves under is already in use.",
+        "unknown_name": "The record it would use is not known at this place.",
+        "name_in_use": "It cannot be done: {{steps}} uses what this would take away.",
+        "at_edge": "There is no step there to change places with.",
+        "branch_last": "A step that splits into paths stays last."
+      },
+      "ask": {
+        "recordType": "Choose the record type this step works with.",
+        "chooseType": "Choose a record type",
+        "noTypes": "There is no record type yet. Make one first.",
+        "connection": "A call to a connected system needs a connection and one of its operations. They cannot be chosen here yet."
+      },
+      "preset": {
+        "emailSubject": "News from a workflow",
+        "emailBody": "A workflow sent this message.",
+        "notifyTitle": "A workflow has news for {record}",
+        "approvalTitle": "Please approve {record}",
+        "instruction": "Summarise the record in two sentences."
+      },
+      "words": {
+        "if": "If {{field}} is {{value}}",
+        "ifNot": "If {{field}} is not {{value}}",
+        "noCondition": "No condition yet",
+        "create": "Creates a record of {{type}}",
+        "updateTrigger": "Changes the record that started it",
+        "updateVar": "Changes the record {{name}}",
+        "updateOther": "Changes a record of {{type}}",
+        "unknownType": "a removed type",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "roles_one": "{{count}} role",
+        "roles_other": "{{count}} roles",
+        "to": "To {{who}}",
+        "asks": "Asks {{who}}",
+        "nobody": "Nobody is chosen yet",
+        "waitHours_one": "Waits {{count}} hour",
+        "waitHours_other": "Waits {{count}} hours",
+        "waitUntil": "Waits until {{formula}}",
+        "call": "Calls {{operation}}",
+        "ai": {
+          "text": "Asks the AI for a text",
+          "choice": "Asks the AI to choose",
+          "number": "Asks the AI for a number"
+        }
+      }
+    },
+    "steps": {
+      "condition": {
+        "name": "Condition"
+      },
+      "createRecord": {
+        "name": "Create a record"
+      },
+      "updateRecord": {
+        "name": "Change a record"
+      },
+      "email": {
+        "name": "Send an e-mail"
+      },
+      "notify": {
+        "name": "Notify"
+      },
+      "approval": {
+        "name": "Ask for approval"
+      },
+      "wait": {
+        "name": "Wait"
+      },
+      "callConnector": {
+        "name": "Call a connected system"
+      },
+      "ai": {
+        "name": "Ask the AI"
+      }
     }
   }
 }

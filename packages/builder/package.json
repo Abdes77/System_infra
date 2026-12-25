@@ -22,6 +22,7 @@
     "@erp/workflow": "workspace:*",
     "@orpc/contract": "catalog:",
     "@puckeditor/core": "catalog:",
+    "lucide-react": "catalog:",
     "react": "catalog:",
     "react-querybuilder": "catalog:",
     "zod": "catalog:"
