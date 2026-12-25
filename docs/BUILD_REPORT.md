@@ -7692,7 +7692,6 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
-
 ## Chain F: the automatic deletion of closed accounts, made safe to switch on (chain-f-lifecycle-1)
 
 The deletion of T11F ran by itself as soon as its bucket existed. Now it is off for every account until
@@ -7716,3 +7715,17 @@ caught, the last one is caught since. Two slow tests (`ERP_SLOW_TESTS=1`, "drops
 
 Open: a customer's invoices are deleted with its account (`docs/OPEN_QUESTIONS.md`, C11F-1), until that
 question is connected; the key never goes to a plan.
+
+## Keeper's repairs 7: a test that counts, and the last answer after a refusal (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 7"; the report:
+`autobuild/reports/keeper-repairs-7.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.
+
+## Keeper's repairs 8: main and repairs 7 joined, and tests that count (25 December 2026)
+
+What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 8"; the state:
+`autobuild/handoff/KEEPER8/HANDOVER.md`.
+
+Deploy: no migration, no variable, no start-up check, no online step.

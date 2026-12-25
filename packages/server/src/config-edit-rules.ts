@@ -5,7 +5,8 @@
 // audience of a role, which an operation keeps whole (`portalRoleIssue`, part 20, 4.4). Moved
 // unchanged from `procedures/builder.ts` (T13ES02), which imports and re-exports them, so
 // `builder.draftApply` and the builder help (`ai/builder-help.ts`) judge an operation the same way.
-// The governed parts of an object are compared with the last body known under its id (TUI02-F1).
+// The governed parts of an object are compared with the last body known under its id (TUI02-F1);
+// `builder.rollback` is held to the same rule by `rollbackFeatureIssues` (TUI02-F2).
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
@@ -225,6 +226,64 @@ function patchedBody(
   }
 }
 
+type Differs = (kind: string, from: unknown, to: unknown) => boolean;
+
+/**
+ * What the keys of `ACCESS_FEATURES` that `features` lacks say of two bodies under one id: the one
+ * place the operations of a draft (`featureIssue`) and a rollback (`rollbackFeatureIssues`) are
+ * judged by.
+ */
+function accessKeysOf(features: readonly string[]): {
+  /** Whether one of the keys is off; with none off nothing is compared. */
+  off: boolean;
+  /** One per key: whether its units differ, false with the key on. */
+  differs: readonly Differs[];
+  /**
+   * Whether `back`, coming in place of `was`, the last body known under the id, takes away or
+   * changes what a key that is off governs: a unit `was` has and `back` has not as it is
+   * (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
+   * a member role stay with its id: a portal role in its place takes them away, whatever units
+   * that one has.
+   */
+  takesAway: (was: Before | undefined, back: Before) => boolean;
+} {
+  const accessRules = features.includes(ACCESS_RULES_FEATURE);
+  const portal = features.includes(PORTAL_FEATURE);
+  /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
+  const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
+    if (accessRules) return false;
+    const toPortal = kind === 'role' && isPortalBody(to);
+    const fromPortal = kind === 'role' && isPortalBody(from);
+    // The units of a role stay with its id, whatever the audience of the body written: those of
+    // a member role always, those of a portal role where `portal` does not stand in for the key.
+    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
+      return true;
+    }
+    if (toPortal && portal) return false;
+    const was = fromPortal && !toPortal ? undefined : from;
+    return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
+  };
+  return {
+    off: !accessRules,
+    differs: [accessRulesOff],
+    takesAway(was, back) {
+      if (was === undefined) return false;
+      const { kind, body } = was;
+      // An object of another kind has none of the units of this one.
+      const to = back.kind === kind ? back.body : undefined;
+      const leaves =
+        kind === 'role' &&
+        !isPortalBody(body) &&
+        isPortalBody(to) &&
+        hasAccessRuleUnits(kind, body);
+      return (
+        accessRulesOff(kind, body, to) &&
+        (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))
+      );
+    },
+  };
+}
+
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
  * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
@@ -297,7 +356,8 @@ function patchedBody(
  * member role's and has such units, no body with the audience `portal` is written under it
  * without the key, with `portal` on or off (TUI02-F1). So do those of a portal role where
  * `portal` is off too: no body of another audience, and no object of another kind, is written
- * under its id then.
+ * under its id then. Nor is a portal role shown in the place of such a member role by a
+ * `restore`, whatever units the portal role has.
  *
  * With both keys on nothing of the published version or of `history` is read.
  */
@@ -308,8 +368,7 @@ export function featureIssue(
   history?: HeldBodies,
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
-  const accessRules = features.includes(ACCESS_RULES_FEATURE);
-  const portal = features.includes(PORTAL_FEATURE);
+  const access = accessKeysOf(features);
   const themes = features.includes(THEME_FEATURE);
   const on = (key: string): boolean => features.includes(key);
   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
@@ -392,26 +451,9 @@ export function featureIssue(
     }
     return true;
   };
-  /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
-  const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
-    if (accessRules) return false;
-    const toPortal = kind === 'role' && isPortalBody(to);
-    const fromPortal = kind === 'role' && isPortalBody(from);
-    // The units of a role stay with its id, whatever the audience of the body written: those of
-    // a member role always, those of a portal role where `portal` does not stand in for the key.
-    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
-      return true;
-    }
-    if (toPortal && portal) return false;
-    const was = fromPortal && !toPortal ? undefined : from;
-    return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
-  };
-  type Differs = (kind: string, from: unknown, to: unknown) => boolean;
   /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
   const layoutDiffers: Differs = (kind, from, to) =>
     !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
-  /** One per key of `ACCESS_FEATURES`: whether its units differ, false with the key on. */
-  const accessDiffers: Differs[] = [accessRulesOff];
   /**
    * Whether `body`, as an object of `kind`, has other governed units than `was`, the last body
    * known under its id; under an object of another kind, whether either has any.
@@ -420,32 +462,21 @@ export function featureIssue(
     was === undefined || was.kind === kind
       ? differs(kind, was?.body, body)
       : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
-  const accessOff = !accessRules;
   /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
   const moves = (id: string, kind: string, body: unknown): boolean => {
     if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
-    if (!accessOff) return false;
+    if (!access.off) return false;
     const was = kept(id);
-    return accessDiffers.some((differs) => differsFrom(differs, was, kind, body));
+    return access.differs.some((differs) => differsFrom(differs, was, kind, body));
   };
   /**
-   * Whether the body a `restore` of `id` shows again, the one live below, lacks a unit that a key
-   * of `ACCESS_FEATURES` that is off governs and the last body known under the id has, or has it
-   * otherwise (`covers`). Units the last body lacks may come with the template's body.
-   * `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
+   * Whether a `restore` of `id` takes away or changes what a key of `ACCESS_FEATURES` that is off
+   * governs (`takesAway`): of the last body known under the id, by the body the restore shows
+   * again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
    */
   const restoreMoves = (id: string): boolean => {
-    const below = accessOff ? liveBelowOf(id) : undefined;
-    if (below === undefined) return false;
-    const was = kept(id);
-    if (was === undefined) return false;
-    const { kind, body } = was;
-    // An object of another kind below has none of the units of this one.
-    const back = below.kind === kind ? below.body : undefined;
-    return (
-      accessRulesOff(kind, body, back) &&
-      !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, back))
-    );
+    const below = access.off ? liveBelowOf(id) : undefined;
+    return below !== undefined && access.takesAway(kept(id), below);
   };
   const formulas = on(FORMULAS_FEATURE);
   // The formula rule reads the objects as the store lays them, patch entries applied.
@@ -592,6 +623,33 @@ export async function featureIssueWithHistory(
   const ids = historyIds(target, ops, features);
   const history = ids.length > 0 ? await target.lastHeld?.(ids) : undefined;
   return featureIssue(target, ops, features, history);
+}
+
+/**
+ * Why a tenant's features do not allow a rollback (TUI02-F2): one `feature_off` at `objects.<id>`
+ * per object whose governed parts it would take away or change, in the order of `after`; nothing of
+ * a body is told. Judged as a `restore` is, by the keys of `ACCESS_FEATURES` that are off
+ * (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
+ * effective configuration of the target version, is compared with the last body known under its id.
+ * That is the one live in `before`, the published version; where it has none, the one the newest
+ * version that had the object had (`lastHeld`, which the store reads in the transaction of the
+ * write, under its lock). An object `after` does not have is removed, which passes. `lastHeld` is
+ * asked only with a key off and only for the ids that come back.
+ */
+export async function rollbackFeatureIssues(
+  before: EffectiveConfig,
+  after: EffectiveConfig,
+  features: readonly string[],
+  lastHeld: (ids: readonly string[]) => Promise<HeldBodies>,
+): Promise<{ path: string; code: 'feature_off' }[]> {
+  const access = accessKeysOf(features);
+  if (!access.off) return [];
+  const published = new Map<string, Before>(before.objects.map((o) => [o.id, o]));
+  const back = after.objects.flatMap((o) => (published.has(o.id) ? [] : [o.id]));
+  const held: HeldBodies = back.length > 0 ? await lastHeld(back) : new Map();
+  return after.objects
+    .filter((o) => access.takesAway(published.get(o.id) ?? held.get(o.id), o))
+    .map((o) => ({ path: `objects.${o.id}`, code: 'feature_off' }));
 }
 
 /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */

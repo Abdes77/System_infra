@@ -2,7 +2,8 @@
 // check they give the store (`publishCheck`): of the workflows they make live (design part 8,
 // 2.25, 2.26), of the formulas of record types (`formulaPublishIssues`: none may read what is
 // hidden from who publishes it) and of the roles (design part 12, 2.13: `exceeds_own_rights`,
-// `last_admin`). The draft and its edits stand in `builder.ts`.
+// `last_admin`); that of `rollback` also refuses what the tenant's features do not allow
+// (`rollbackFeatureIssues`). The draft and its edits stand in `builder.ts`.
 import {
   addedTypeIds,
   type ConfigStack,
@@ -26,6 +27,7 @@ import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
 import { typesWrittenByOthers } from '@erp/records';
 import type { SchemaView } from '@erp/records/model';
 import { listTenantMembers } from '../auth/index.ts';
+import { rollbackFeatureIssues } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { reusedFieldIssues } from '../reused-fields.ts';
 import {
@@ -175,17 +177,22 @@ async function hiddenFieldIssues(
  * Reused ids (`reusedFieldIssues`), whoever writes: `type_changed` for a field that comes back under
  * the id of a removed one with another type while records still hold values of the old type.
  *
- * Every issue is reported together (workflows, then formulas, then roles, then fields, then `last_admin`) and
- * refuses the write with VALIDATION; nothing is written.
+ * Features (`rollbackFeatureIssues`, TUI02-F2), given `features`, which only `rollback` gives: with
+ * a key off, a governed part of the last body known under an id may not be taken away or changed
+ * (`feature_off` at `objects.<id>`). Not asked of staff without a user, as the roles are not.
+ *
+ * Every issue is reported together (workflows, then formulas, then roles, then fields, then
+ * `last_admin`, then features) and refuses the write with VALIDATION; nothing is written.
  */
 export function publishCheck(
   actor: { userId: string | null; staffId: string | null },
   limits: Readonly<Record<string, number>>,
   db: TenantDb,
   memberIds?: () => Promise<readonly string[]>,
+  features?: readonly string[],
 ): PublishCheck {
   const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastFields }) => {
+  return async ({ before, after, roleIdsOf, inTransaction, neverHeld, lastFields, lastHeld }) => {
     const staff = actor.staffId !== null && actor.staffId !== undefined;
     const userId = actor.userId ?? null;
     const heldRoleIds = userId === null ? null : await roleIdsOf(userId);
@@ -269,6 +276,9 @@ export function publishCheck(
           issues.push(...lost.map((id) => ({ path: `objects.${id}`, code: 'last_admin' })));
       }
     }
+    if (features !== undefined && (userId !== null || !staff)) {
+      issues.push(...(await rollbackFeatureIssues(was, now, features, lastHeld)));
+    }
     if (issues.length > 0) throw new ValidationError(issues);
   };
 }
@@ -302,6 +312,9 @@ export const publishing = {
     }),
   ),
 
+  // With a key that governs access off, a rollback leaves the governed parts of an object as the last
+  // body known under its id had them: VALIDATION `feature_off` at `objects.<id>`, judged by the
+  // check under the store's lock (TUI02-F2).
   rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
     mapped(errors, () => {
       const t = tenantContext(context);
@@ -312,7 +325,7 @@ export const publishing = {
           toVersion: input.toVersion,
           ...(input.note !== undefined ? { note: input.note } : {}),
         },
-        publishCheck(t.actor, t.limits, t.db, publishMembers(t)),
+        publishCheck(t.actor, t.limits, t.db, publishMembers(t), t.features),
       );
     }),
   ),
