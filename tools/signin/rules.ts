@@ -12,8 +12,10 @@
 //   policy-without-key, network-without-key, sso-without-key
 //                      a saved policy, network list or rule that relies on company sign-on holds
 //                      although the plan does not include the key: from the release of J-3 on it does
-// and a last line with the counts. The first three are what readiness calls `signin-rule-unmet`
-// (docs/RUNBOOK.md). Exits 1 when a workspace could not be read, else 0.
+// and a last line with the counts. Exits 1 when a workspace has one of the first three (its people are,
+// or will be, kept out: do not release with these methods before that is settled) or could not be
+// read, else 0: the `*-without-key` findings alone keep nobody out. The staff alert
+// `signin_rule_unmet` counts the first three (docs/RUNBOOK.md).
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
@@ -42,6 +44,9 @@ export const FINDINGS = [
   'sso-without-key',
 ] as const;
 export type Finding = (typeof FINDINGS)[number];
+
+/** The findings that keep people out. */
+const KEPT_OUT: readonly Finding[] = ['methods', 'second-factor', 'no-method'];
 
 /** The deployed methods a command line asks about. */
 export function methodsOf(argv: readonly string[], env: Env = process.env): string[] {
@@ -152,7 +157,7 @@ export async function runRules(
   log(
     `signin:rules (methods: ${deployed.join(', ') || 'none'}): ${seen} workspaces, ${said}, not read ${failed}`,
   );
-  return failed > 0 ? 1 : 0;
+  return failed > 0 || KEPT_OUT.some((f) => counts.has(f)) ? 1 : 0;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

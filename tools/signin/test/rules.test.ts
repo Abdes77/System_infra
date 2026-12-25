@@ -50,7 +50,8 @@ describe('signin:rules', () => {
 
   it('names each workspace with what is to say of it, and the counts', async () => {
     const { code, lines, found } = await run(['password']);
-    expect(code).toBe(0);
+    // Somebody is kept out: a release with these methods must not go on.
+    expect(code).toBe(1);
     expect(found).toEqual([
       [],
       ['methods', 'policy-without-key'],
@@ -66,7 +67,10 @@ describe('signin:rules', () => {
   });
 
   it('asks about the methods named: nothing is unmet where they are deployed', async () => {
-    const { found } = await run(methodsOf(['--methods', 'passkey,totp']));
+    const { code, found } = await run(methodsOf(['--methods', 'passkey,totp']));
+    // Saved rules that hold without their key keep nobody out: no reason to stop.
+    expect(found.flat()).toContain('policy-without-key');
+    expect(code).toBe(0);
     expect(found.flat()).not.toContain('methods');
     expect(found.flat()).not.toContain('second-factor');
     expect(methodsOf(['--methods', 'none'])).toEqual([]);

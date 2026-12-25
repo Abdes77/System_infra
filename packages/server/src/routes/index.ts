@@ -4,7 +4,6 @@
 // `createApp` mounts it itself next to the router.
 import { authDb } from '@erp/db';
 import { signInWithoutAddress } from '../auth/rate-limit.ts';
-import { unmetRuleFinder } from '../auth/unmet-rules.ts';
 import { gatherReadinessFacts } from '../health/facts.ts';
 import { cronRoute } from './cron.ts';
 import { emailEventsRoute } from './email-events.ts';
@@ -25,14 +24,9 @@ import { ssoRoute } from './sso.ts';
 import type { RouteModule } from './types.ts';
 
 export type { RouteModule } from './types.ts';
-
 /** `GET /api/health/ready` with the real facts. */
-const signinRuleUnmet = unmetRuleFinder();
 export const readinessRoute: RouteModule = readinessRouteWith(() =>
-  gatherReadinessFacts({
-    signInWithoutAddress: () => signInWithoutAddress(authDb('client')),
-    signinRuleUnmet,
-  }),
+  gatherReadinessFacts({ signInWithoutAddress: () => signInWithoutAddress(authDb('client')) }),
 );
 export const routes: readonly RouteModule[] = [
   healthRoute,

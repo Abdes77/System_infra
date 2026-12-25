@@ -160,6 +160,7 @@ export type {
   AuthWorkspace,
   ClientAuth,
 } from './types.ts';
+export { hasUnmetRule } from './unmet-rules.ts';
 
 let shared: ClientAuth | undefined;
 const sharedAuth = (): ClientAuth => {

@@ -10,9 +10,10 @@
 //   database_last_open warning, database  300 s   the last shared database of a region that takes
 //                                                 new tenants is 90 % full
 //
-// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s) and
+// `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s).
 //
-// The rules read platform tables only (`tenant_health` joined to the active tenants,
+// The rules of this file read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
 // (`failures.openCounts`) of each tenant database. The databases are the registry's shared and
@@ -62,6 +63,7 @@ import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
+import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
   type FleetPart,
@@ -472,6 +474,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   CREDITS_PENDING_RULE,
   DATABASE_LAST_OPEN_RULE,
   FINDER_CANARY_RULE,
+  SIGNIN_RULE_UNMET_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

@@ -12,7 +12,6 @@ export const READINESS_CODES = [
   'jobs-dead',
   'configuration-missing',
   'client-address-missing',
-  'signin-rule-unmet',
 ] as const;
 export type ReadinessCode = (typeof READINESS_CODES)[number];
 
@@ -29,8 +28,6 @@ export interface ReadinessFacts {
   missingConfiguration: readonly string[];
   /** A sign-in request without a client address is being counted: all such share one count; null when unknown. */
   signInWithoutAddress: boolean | null;
-  /** A workspace has a saved sign-in rule this deployment's methods cannot meet; null when unknown. */
-  signinRuleUnmet: boolean | null;
 }
 
 export interface ReadinessLimits {
@@ -61,7 +58,6 @@ export function readinessVerdict(
   if (facts.deadJobs !== null && facts.deadJobs > limits.deadJobs) failing.add('jobs-dead');
   if (facts.missingConfiguration.length > 0) failing.add('configuration-missing');
   if (facts.signInWithoutAddress === true) failing.add('client-address-missing');
-  if (facts.signinRuleUnmet === true) failing.add('signin-rule-unmet');
   const codes = READINESS_CODES.filter((code) => failing.has(code));
   return { ready: codes.length === 0, codes };
 }
