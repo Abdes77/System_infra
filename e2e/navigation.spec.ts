@@ -195,12 +195,16 @@ test('Settings, Navigation: the side menu, the bottom bar or both, per device', 
     await create.click();
     await expect(page.getByRole('dialog').locator('[data-slot="form-block"]')).toBeVisible();
   } finally {
-    for (const company of companies) {
-      expect((await admin.call('records.remove', company)).status).toBe(200);
+    try {
+      for (const company of companies) {
+        expect((await admin.call('records.remove', company)).status).toBe(200);
+      }
+    } finally {
+      // Also when a company could not be removed: the specs after this one share the workspace.
+      await resetNavigation(admin);
+      // The workspace is as seeded again.
+      expect((await admin.call('me.get')).data.navigation).toEqual(seeded.navigation);
     }
-    await resetNavigation(admin);
-    // The workspace is as seeded again.
-    expect((await admin.call('me.get')).data.navigation).toEqual(seeded.navigation);
   }
 });
 
