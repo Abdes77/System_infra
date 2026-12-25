@@ -51,3 +51,8 @@ Walked again with the amended text, each with one answer:
 | Consigned, bought while for sale, sold, undone | the period of the consigned holding ended `other`, the sale is on the own one. `back` while `sold`: `for_sale` with a new period; after the holder changed `undoesSale`: `return`, `received`; costs and margin on the own holding |
 
 Left on purpose: no step of kind `harden` (a pure package without data, sign-in or permissions). S05 has no step any more: readings are in S03.
+
+## After the plan: readings while the steps were built (25 December 2026)
+
+- A second reading of S01 and S02 (no MUST): `back` from `reserved` to `for_sale` asks the holding, and a test holds the `order` column of `UNIT_MOVES`. Both are repaired in S07a.
+- The briefs of S04, S06, S07a and S07b against the code: `sold_waiting` is defined in S07a, a key counts per function, `closeSalePeriod` and `addUnitReading` repeat their first answer, `requiring` has the field's key beside its id, a `unit` case of the suite holds nothing of money, an empty field is `null`, one answer of `arrivalOf` with `undoes`, `receivedOn` of the holding `callOffOrder` opens is `null`. No exported name changed.

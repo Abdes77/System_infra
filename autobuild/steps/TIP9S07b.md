@@ -28,10 +28,11 @@ type UnitsHarness<H extends UnitsHandles> = { open(r?: UnitsRegistrations<H>): P
 type UnitsBench<H extends UnitsHandles> = {
   api: UnitsApi<H>; close(): Promise<void>;                       // close puts back the registrations that were there before
   change<R>(work: (c: H['change'], tx: H['tx']) => Promise<R>): Promise<R>; ctx(o?: { hidden?: readonly string[] }): H['ctx'];
+  // fields: every key of design 3.2 is there, an empty field is null, never absent
   fields(unitId: string): Promise<Record<string, unknown> | null>; events(): Promise<UnitEvent[]>;   // events since open
   setAskedPrice(unitId: string, price: Money | null): Promise<void>; decideHold(holdId: string): Promise<void>;
   newId(): string; party(n: 1 | 2): Subject; legalEntities: readonly [string, string]; branches: readonly [string, string];
-  classes: { plain: string; withoutMeasure: string; requiring: { key: string; field: string } };   // field: the id of the required field
+  classes: { plain: string; withoutMeasure: string; requiring: { key: string; field: string; fieldKey: string } };   // field: the id of the required field, for profile.fields; fieldKey: its key, as in `missing`
   today: string; currency: string; otherCurrency: { withRate: string; withoutRate: string };
   convert(amount: Money, day: string): Promise<Money | null>;     // into `currency`, by the rate of the day
   codeOf(error: unknown): string | null };
@@ -41,7 +42,7 @@ function pretendedHarness(): UnitsHarness<UnitsHandles>;           // a fresh st
 ```
 
 - Every case opens its own bench and closes it, also when it fails: no case depends on another or on the order.
-- `needs: 'unit'` runs in TIP2, `'money'` when TIP3 has the tables, `'checks'` (holds) in TIP7.
+- `needs: 'unit'` runs in TIP2, `'money'` when TIP3 has the tables, `'checks'` (holds) in TIP7. A `unit` case checks no cost, price, `cost_total` or sale period and does not use `undoesSale`; a life that has one of these is a second case, marked `money`, so that TIP2 still runs the cases on arrival and return.
 - The cases do their own small comparisons, no `describe` or `it`: the package has no dependency. A test runs them with `for (const c of unitsSuite(h)) it(c.name, c.run)`.
 - **The suite holds what the design states and what the track's section of docs/DECISIONS.md decides, and nothing else**; a case names its source in its name (`10.2`, `D19`, `TIP9`), so TIP2, TIP3 and TIP7 see what binds them. Where you read the design otherwise than a decision there, the decision holds; where neither says it, there is no case, and the report names the gap.
 
