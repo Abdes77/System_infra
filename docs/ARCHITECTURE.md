@@ -14313,7 +14313,7 @@ under one id. The link of an attachment ends after 2 hours, so its bytes need th
 
 Closed since, in shared code: G1 (a read answered 401 because its token was refreshed meanwhile is sent once more with
 the new one), G3 (only a dead token ends a connection; any other refusal of a refresh pauses it, the read is
-`unavailable` and goes on by itself), N1 and N2 (at most 100 names of rights are kept, none that holds a token), and F3
+`unavailable` and goes on by itself, unless a day of it has stopped the read, its place kept), N1 and N2 (at most 100 names of rights are kept, none that holds a token), and F3
 for a sign-in.
 
 **For TIMPVW** (the job that reads):
