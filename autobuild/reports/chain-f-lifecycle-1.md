@@ -63,9 +63,17 @@ below are in that job. Read in the code; each needs a test that is red on main f
 8. **The switch.** Feature key `lifecycle.auto_delete`, starts off: no plan, seed or test plan has it.
    Staff give it to a plan or to one account through the plans and overrides they have, audited, so it
    can be tried on one account first. Asked at three places: when the operation is made, before a
-   notice goes, and under the lock in `beginRemoval`. Off: waiting automatic operations end
-   `cancelled` `switched_off`, which is no hold; on again means a new operation, a new notice and at
-   least 7 new days. A deletion that staff asked for (`tenants.delete`) never looks at the switch.
+   notice goes, and under the lock in `beginRemoval`.
+   - Off: nothing new is made, no notice goes out, and a waiting automatic operation **stays
+     `queued`** and removes nothing (the chain session, 25 December). It gets the mark
+     `progress.paused`.
+   - On again: a marked operation is replaced (`cancelled` `switched_off`, no hold) by a new one with
+     a new notice and at least 7 full days from it, because the day its old notice named may have
+     passed and one operation can mail only once. Accounts closed long ago get the same: the notice
+     first, then 7 full days.
+   - **The line** is the commit of `beginRemoval`. Before it, off stops the operation. After it, the
+     operation runs to its end with the switch off too: a half-deleted account is worse.
+   - A deletion that staff asked for (`tenants.delete`) never looks at the switch.
 
 **Migration: none.** The mark is in the operation's `cursor` (jsonb), the switch in existing tables.
 
@@ -101,3 +109,7 @@ draft pull request.
 ## Record
 
 - 25 December 2026: premise corrected and sent to the chain session.
+- 25 December 2026, 00:58 UTC: the chain session confirmed the premise, corrected orders 501 and 514,
+  approved G1 to G4 and set the rules for the switch in point 8. The Deploy line and
+  `docs/HUMAN_TODO.md` name that staff turn the key on; RUNBOOK's sentence on the bucket changes (S3).
+- Baseline: 7 lifecycle test files, 91 tests, pass on unchanged code.
