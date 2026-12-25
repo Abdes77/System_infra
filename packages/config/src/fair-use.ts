@@ -36,6 +36,10 @@ export const FAIR_USE = {
   apiCallsMonth: { key: 'api.calls_month', default: 100_000 },
   /** API keys of a tenant at once. */
   apiKeysMax: { key: 'api.keys_max', default: 10 },
+  /** Portal users of the tenant, whatever their status. */
+  portalUsers: { key: 'portal.users', default: 1000 },
+  /** Public links that are neither expired nor revoked. */
+  portalLinks: { key: 'portal.links', default: 1000 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
 } as const;
@@ -57,6 +61,8 @@ export interface FairUse {
   importSchedules: number;
   apiCallsMonth: number;
   apiKeysMax: number;
+  portalUsers: number;
+  portalLinks: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
 }
@@ -81,7 +87,9 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'dataSourceCallsMonth'
       | 'importSchedules'
       | 'apiCallsMonth'
-      | 'apiKeysMax',
+      | 'apiKeysMax'
+      | 'portalUsers'
+      | 'portalLinks',
   ): number => {
     const v = read(member);
     return positive(v) ? v : FAIR_USE[member].default;
@@ -107,6 +115,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     importSchedules: orDefault('importSchedules'),
     apiCallsMonth: orDefault('apiCallsMonth'),
     apiKeysMax: orDefault('apiKeysMax'),
+    portalUsers: orDefault('portalUsers'),
+    portalLinks: orDefault('portalLinks'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
 }
