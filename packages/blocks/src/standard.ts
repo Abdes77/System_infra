@@ -8,6 +8,7 @@ import { detailBlock } from './blocks/detail/definition.ts';
 import { figureBlock } from './blocks/figure/definition.ts';
 import { formBlock } from './blocks/form/definition.ts';
 import { listBlock } from './blocks/list/definition.ts';
+import { modulePanelsBlock } from './blocks/module_panels/definition.ts';
 import { tabsBlock } from './blocks/tabs/definition.ts';
 import { textBlock } from './blocks/text/definition.ts';
 import type { BlockRegistry } from './registry.ts';
@@ -25,4 +26,5 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(buttonBlock);
   registry.register(chatBlock);
   registry.register(calendarBlock);
+  registry.register(modulePanelsBlock);
 }

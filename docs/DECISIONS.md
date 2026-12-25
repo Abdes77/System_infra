@@ -11214,3 +11214,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP14S01: `blockShown` is in `packages/blocks/src/Boundary.tsx`: `contract.ts` cannot import `migrateNode` (`registry.ts` imports `contract.ts`), and the boundary is where a block is judged today.
 - TIP14S01: a `shown` that throws leaves one console warning with the block's type only. The error itself is left out: it may quote settings, which on a made screen are its writer's text.
 - TIP14S01: the page prefetch and the start from the device skip only the block that is not shown, not the blocks inside it, exactly as they already do for a block whose feature is off. No block with `shown` has blocks inside it; the first one that does needs a change of both.
+
+## TIP14S02: the block `module_panels` (25 December 2026)
+
+- TIP14S02: "Try again" after an error while drawing mounts the panel's component anew and does not call its loader again: the component is kept per panel, and a second load would give the same module.
+- TIP14S02: the log of an error while drawing holds place, key, the kind of error and the component stack, not its message: a panel's error may quote values of the record.
+- TIP14S02: each panel stands in a `Suspense` of its own, so a panel that waits for something of its own shows the loading state in its tab and does not take the strip away.

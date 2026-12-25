@@ -76,6 +76,7 @@ const SAMPLES: Record<string, Settings> = {
     weekStart: 'locale',
     allowMove: true,
   },
+  module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -125,6 +126,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
   },
+  module_panels: async (h) => {
+    await setValue(byLabel(h, 'Place'), 'sale');
+    return (s) => s.on;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -138,6 +143,7 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   calendar: 'week',
+  module_panels: 'sale',
 };
 
 interface Seen {

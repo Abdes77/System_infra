@@ -880,6 +880,118 @@
     }
   },
   {
+    "type": "module_panels",
+    "feature": "core",
+    "version": 1,
+    "title": "Record panels",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "string",
+          "enum": [
+            "unit",
+            "customer",
+            "person",
+            "sale",
+            "offer",
+            "invoice",
+            "supplier_bill",
+            "purchase",
+            "work_order",
+            "rental",
+            "storage_set"
+          ],
+          "title": "Place",
+          "x-label": "records:module_panels.settings.on"
+        },
+        "typeId": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "title": "Record type",
+          "x-label": "records:module_panels.settings.typeId",
+          "x-widget": "recordType"
+        },
+        "recordId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "records:module_panels.settings.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "records:module_panels.settings.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Record id",
+          "x-label": "records:module_panels.settings.recordId",
+          "x-widget": "operand"
+        },
+        "order": {
+          "title": "Order of the panels",
+          "x-label": "records:module_panels.settings.order",
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "title": "Panel",
+            "x-label": "records:module_panels.settings.panel",
+            "x-widget": "recordPanel"
+          }
+        },
+        "hidden": {
+          "title": "Hidden panels",
+          "x-label": "records:module_panels.settings.hidden",
+          "maxItems": 60,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "title": "Panel",
+            "x-label": "records:module_panels.settings.panel",
+            "x-widget": "recordPanel"
+          }
+        }
+      },
+      "required": [
+        "on",
+        "typeId",
+        "recordId"
+      ]
+    }
+  },
+  {
     "type": "tabs",
     "feature": "core",
     "version": 1,

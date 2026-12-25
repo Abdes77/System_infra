@@ -17,7 +17,7 @@ packages/blocks/test/<type>/   unit tests
 
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
-`detail`, `figure`, `form`, `list`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`detail`, `figure`, `form`, `list`, `module_panels`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -35,6 +35,14 @@ no literal text), so a new block passes it before anything else.
   separate layout block, so a page of several blocks has a `text` root). A block whose slot
   names come from its settings (`tabs`: one slot per tab id) lists none and reads `slots`.
 - `print`: optional; `text` has one. A block without it is left out of a printed page.
+- `shown(settings, view)`: optional; `module_panels` has one. False means this person has nothing to
+  see here: nothing is drawn, no placeholder either, and the block's own code is not loaded. Its limits:
+  - it is asked with the migrated settings and `{ features, recordTypes }` of the person, nothing else;
+  - the answer is true when the settings cannot be migrated or `shown` throws, so that the block
+    shows its placeholder instead of vanishing;
+  - it decides only what is drawn and gives no right: the server refuses on its own;
+  - printing does not ask it, so a block with both `print` and `shown` must judge again in `print`;
+  - the code of blocks nested inside an absent block is still loaded ahead, though never drawn.
 
 ## Settings with labels
 
@@ -115,6 +123,18 @@ to three record types by a date or date-time field in a month, week or agenda vi
 - Keyboard (T10CS05, `focusAfterKey` in `model.ts`; the month and week grids): one day cell is in the tab order (`tabindex` 0; the week view's all-day cell) and takes the focus on each move, `aria-selected` marks the focused day, and the entries of the cell follow it in the tab order. ArrowRight and ArrowLeft step a day with the reading direction (the nearest `[dir]` of the target, as the tabs block: in `rtl` ArrowRight goes back in time), ArrowDown and ArrowUp a week, Home and End go to the first and last day of the focused week, Page Down and Page Up a month (clamped to its last day) or, in the week view, a week; Enter on a day emits `create`. A day outside the range moves the anchor so it shows; Page Up and Page Down in the month view always show the new day's month, also when that day is a leading or trailing cell of the current grid. The grid is named by the block label and the range shown, every day cell by its full date (`Intl`). The agenda is a list of entry buttons in reading order.
 - Print (T10CS09, feature `records.pdf`): `print` gives the block label (a `text` node, when set) and a `table` of the entries `ctx.list()` returns for each source's need (the month of `scope.today`; the page print loads those needs through `api.records.list`, a need that fails gives `[]`), ordered by local day, all-day first, then start. Columns date, time ("All day" for a date entry), title and record type; headings are the `records.calendar.print.{date,time,allDay,title,type}` texts. A date-time shows in the zone the print runs in (the browser's). A context without `list`, or a month without entries, prints the label only. The header has a PDF button (`data-slot="calendar-pdf"`, text `pdf` of the `calendar` namespace) when `useAction().printPage` exists.
 - Catalog keys (namespace `calendar` in `packages/i18n/locales/en.json`): `unavailable`, `truncated`, `loadFailed`, `untitled`, `navigation`, `previous`, `today`, `next`, `views.{label,month,week,agenda}`, `allDay`, `pdf`, `more`, `less`, `empty`, `hour`, `instructions`, `menu.{label,open,moveTo}`, `dialog.{title,description,date,dateTime,move,cancel}`, `conflict`, `moveFailed`, `moved`, `movedTime`, `drag.{start,over,overTime,cancel}`, and `settings.*` for the builder. Dates, weekday and month names come from `Intl` in the user's language; every class is logical (`ms-`/`me-`, `border-s-4`, `text-start`).
+
+## Panels of a record
+
+Block `module_panels` (feature `core`: each panel names its own; version 1) shows one tab per panel that the
+modules registered for a place (`registerRecordPanel`, `packages/blocks/src/panels.ts`) and this person is given.
+Without a panel, or without a record, there is no block at all. It is for members, and does not print.
+
+- Settings: `on` (one of `PANEL_PLACES`), `typeId` and `recordId` (the record, as in `detail`), `order?` and `hidden?` (at most 60 panel keys each): the keys of `order` come first, the others follow as registered, `hidden` wins, and a key no module has today is ignored and kept.
+- Loading: only the open panel is mounted; its loader is called when its tab is first opened, never on hover, and its component is kept. A failed load and an error while drawing stay in the tab, with "Try again" (the focus then goes to the tab panel). The log names place and key, never a value of the record.
+- Which tab: the address parameter `panel.<on>` (`panel.customer`) is read once and written when a person chooses a tab; without it the first panel opens. The open tab stays when another panel is given later and when the page goes to another record. With `ShowOnlyContext` the address is neither read nor written.
+- Class of a unit: a panel with `needs.class` gets its tab once the reader (`setPanelClassReader`, set before the first render) says the class fits. When the address names such a panel, nothing else is loaded until the reader answers, for at most 3 seconds (`CLASS_WAIT_MS`) per record; then the first panel opens.
+- Markup: `data-slot="module-panels-block"`, `data-tab-id` on the tabs, `data-panel` on the open tab panel. The strip scrolls in its own row. It is a second strip beside the one of `tabs`; the two are to be made one after track TUI09.
 
 ## Tests
 

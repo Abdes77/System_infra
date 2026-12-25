@@ -571,6 +571,22 @@
         "variable": "Variable"
       }
     },
+    "module_panels": {
+      "label": "Parts of this record",
+      "loading": "Loading…",
+      "failed": "This part could not be shown.",
+      "retry": "Try again",
+      "settings": {
+        "on": "Place",
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "order": "Order of the panels",
+        "hidden": "Hidden panels",
+        "panel": "Panel"
+      }
+    },
     "screen": {
       "part": "Part {{number}}"
     },
@@ -1021,7 +1037,18 @@
         "create": "Create",
         "edit": "Edit",
         "asc": "Ascending",
-        "desc": "Descending"
+        "desc": "Descending",
+        "unit": "Unit",
+        "customer": "Customer",
+        "person": "Person",
+        "sale": "Sale",
+        "offer": "Offer",
+        "invoice": "Invoice",
+        "supplier_bill": "Supplier bill",
+        "purchase": "Purchase",
+        "work_order": "Work order",
+        "rental": "Rental",
+        "storage_set": "Storage set"
       }
     },
     "title": "Builder",
@@ -1115,7 +1142,8 @@
         "tabs": "Tabs",
         "button": "Button",
         "chat": "Chat",
-        "calendar": "Calendar"
+        "calendar": "Calendar",
+        "module_panels": "Record panels"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
