@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 1,
     "base": "e01376d6fb3eb43e3a29ffa1800a4220cbc4753d",
-    "issued": false,
-    "issued_at": "2026-12-25T01:30:54Z"
+    "issued": true,
+    "issued_at": "2026-12-25T10:08:30Z"
   },
   "steps": {
     "TS7ES01": {
@@ -131,7 +131,7 @@
     "TS7ES12",
     "TS7ES13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Ad1391VwdmYKDg4Ec5eQqx",
   "runner_started_at": "2026-12-25T01:30:52Z",
   "taken_over_at": "2026-12-25T10:08:26Z"
 }
