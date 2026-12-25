@@ -134,6 +134,7 @@
     "test:a11y": "playwright test e2e/a11y --trace off",
     "test:pwa": "playwright test --config playwright.pwa.config.ts --trace off",
     "test:perf": "playwright test --config playwright.perf.config.ts --trace off",
+    "test:second-factor": "playwright test --config playwright.second-factor.config.ts --trace off",
     "preview:client": "node tools/build/preview-client.mjs",
     "bundle:report": "node tools/bundle/report.mjs",
     "api:openapi": "node tools/api/openapi.mjs"
