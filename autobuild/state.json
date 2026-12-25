@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "016RdqYmK5KxQ2eMupviv89j",
   "lean": true,
-  "current": {
-    "id": "TIP1S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "bb1f25d276863d0fdb2babb1f4a0450b15c1481e",
-    "issued": false,
-    "issued_at": "2026-12-25T09:31:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP1S01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TIP1S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T10:45:53Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIP1S06": {
       "status": "todo",
@@ -123,5 +118,6 @@
     "TIP1S14"
   ],
   "watchdog": "trig_01PLVFZt7RBRoEZWCoD2LwxL",
-  "runner_started_at": "2026-12-24T23:49:46Z"
+  "runner_started_at": "2026-12-24T23:49:46Z",
+  "reason": "corrected briefs S06 to S14"
 }
