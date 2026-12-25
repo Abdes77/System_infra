@@ -11241,3 +11241,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP1S16: the rule of a capital goes by the first part of the tag alone, so a tag the runtime refuses but that begins `tr-` still has the Turkish capital; any title-case letter (`\p{Lt}`, also the Greek ones) stays as it is.
 - TIP1S16: `$t(` + white space + `words:` is listed by `wordsIn` with `known: false` and left by `resolveWords`, because i18next in the browser would replace it and the server does not.
 - TIP1S16: a form of more than 10 characters (the longest name of a form) stays unknown without a lookup, as in TIP1S02; the 40 of the brief is the upper limit.
+- TIP1S04: the matcher spreads each item out into places (`x{2,4}` is four, the last two optional) and keeps the reached places; `CompiledPattern` is `{ places }`, so work per character is two passes over the places and a longer value than there are places is refused.
+- TIP1S04: a count is 0 to 64 and the upper one at least 1 also in the one-number form, so `{0}` is refused; `^` alone at the start or `$` alone at the end is accepted.
+- TIP1S04: the step counter of the bounded-work test is an argument of `matchCounted` in `src/pattern.ts`, which `src/index.ts` does not export, so `matchesPattern` keeps the two arguments of the brief.

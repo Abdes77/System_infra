@@ -32,6 +32,8 @@ export {
   UNIT_FIELDS,
   UNIT_STATES,
 } from './lists.ts';
+export type { CompiledPattern } from './pattern.ts';
+export { isCheckName, matchesPattern, parsePattern } from './pattern.ts';
 export type {
   CapName,
   FormName,
