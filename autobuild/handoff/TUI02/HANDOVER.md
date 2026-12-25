@@ -1,14 +1,15 @@
-# Hand-over of track TUI02 (chain E), 25 December 2026, 10:00 UTC
+# Hand-over of track TUI02 (chain E), 25 December 2026, 14:20 UTC
 
 Branch `claude/final-build-tui02-e`, chain session `session_01LiNex3EWvEKm6pVDSwp3dq`. Kept current after every closed step.
 
 ## State
 
-- Done and reviewed, 7 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05. `main` was merged in at 3ba862cac and 8a8fd3a7b.
-- TUI02S06 is being built since 25 December, 10:00 UTC.
-- TUI02-F1 is in `main` (pull request 243). TUI02-F2 is repaired here (54491906e) and goes to `main` as `autobuild/handoff/TUI02/f2.patch`; the chain session opens it, and waits for "F2 condition passed" from this session (a second reader of one changed rule).
+- Done and reviewed, 8 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05, S06. `main` was merged in at 3ba862cac and 8a8fd3a7b.
+- TUI02S07a is being built since 25 December, 14:20 UTC.
+- TUI02-F1 (pull request 243) and TUI02-F2 (248) are in `main`.
 - `main` 8a8fd3a7b is merged in. The next merge of `main` meets F1 and F2 again: keep one rule, the track's side holds `access.tags` too.
-- Asked of the chain session: whether platform staff are asked for the key at a rollback too.
+- TUI02-F3 (ruled by the chain session): platform staff are asked for the feature key at `tenantConfig.rollback` too, and a `feature_off` names its key. Built for `main` f91b68c121 as one commit in a worktree outside the repository, in its independent review (Opus, line in `autobuild/FABLE_OWED.md` of that commit); it becomes `autobuild/handoff/TUI02/f3.patch`. If the patch is not there and the container is gone, it is built again. This branch gets F3 by its next merge of `main`.
+- No Fable agent before 31 December 21:00 UTC (orders 871, 872). The review of TUI02S17 then: `plan.json`, note "FABLE".
 
 ## To continue
 
@@ -19,6 +20,7 @@ Branch `claude/final-build-tui02-e`, chain session `session_01LiNex3EWvEKm6pVDSw
 ## Traps
 
 - Measure the first load of every merged `main` (`autobuild/plan.json`, "SHELL SIZE"). b069e2035 is in `MEASURED`; 3ba862cac measures 320.77 kB, as its record says.
+- After tests in a worktree with a newer `main`: drop `erp_test`, `erp_moved_*`, `erp_multi_*` and `erp_tpl_*`, then `pnpm db:setup`. One left over made a full verify red (`tools/db/global-setup.test.ts`).
 - The test database is shared by all worktrees and its port is fixed: one vitest run at a time. A worktree with a newer `main` leaves newer tables in `erp_test`; merge that `main` before the next run here.
 - At the next merge of `main`: `finance.tax` stands last in the feature list, main's keys first, then `access.tags`; one rule for TUI02-F1 (`packages/server/src/config-edit-rules.ts`), not two.
 - `isolation/experiments.test.ts` "TAB1 attack 6" is red by chance (order 741). The gate needs a run that ends in exit 0, so the whole verify is run again.
@@ -33,3 +35,5 @@ Branch `claude/final-build-tui02-e`, chain session `session_01LiNex3EWvEKm6pVDSw
 - `autobuild/SPEC.md` line 118 still says 319.73 kB.
 - `packages/db/test/ads-pace.test.ts` was red once on 24 December and green ever since; cause unknown.
 - When units cannot be loaded, every unit cell of a list shows its own alert (review of TUI02S04b, low).
+- `tools/kpi/test/totals.test.ts` timed out once at 180 s in a full verify (review of TUI02S06) and passed four times since; cause unknown.
+- The builder's shared error line shows raw paths and codes; TUI02S08b gives refusals their place.
