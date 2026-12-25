@@ -1,0 +1,70 @@
+# TUP5S09: rescue copy of the review (builder, Fable)
+
+Written 25 December 2026, 20:45 UTC. First copy. No source file is changed yet, no planted fault is in the tree,
+`autobuild/handoff/TUP5/S09-wip.patch` is empty for that reason. Nothing here is a report: `autobuild/reports/TUP5S09.md` does not exist yet.
+
+## Done so far
+
+- Read whole, line by line: packages/db/src/personal.ts, the change of packages/db/src/logs.ts, both migrations 47xx,
+  packages/server/src/personal/{makers,caller,load,sweep,forget,switch,batch,parts,settings}.ts, parts/layout.ts,
+  packages/server/src/jobs/personal-sweep.ts, tools/checks/personal-tables.mjs, the track's diff of packages/server/src/procedures
+  (audit, config, me, settings), settings-module/store.ts, shell/answer.ts, shell/registry.ts, packages/server-admin/src (audit.ts,
+  lifecycle/export.ts, procedures/personal-switch.ts, restore/engine.ts `reportTotals`), both contracts' changes, apps/client/src/api.ts,
+  packages/runtime/src/data/cache.ts lines 600 to 834, `git show --remerge-diff 035d69ad3 -- apps packages tools` whole (17 files).
+- Ran, green: `pnpm test packages/server/test/export packages/server/test/jobs/accounts.test.ts packages/server/test/personal`
+  (15 files, 194 tests, exit 0). Running when this was written: server-admin export-delete, logs, restore; then packages/db/test,
+  config, api-contract, records owner, billing, client-functions (script in the scratchpad, log first.log; not kept).
+- `node autobuild/steps/tup5-checks.mjs reviewed --control TUP5S01 ... TUP5S10a`: passes, no review was dropped, so no line
+  `Reviewed here:` is owed.
+- `node autobuild/steps/tup5-checks.mjs merges TUP5S09 b60069848`: 4 merges, 17 files settled by hand, all read (see above).
+
+## Findings so far (state: only read, unless said)
+
+1. **The archive of a workspace holds the rows the admin's log hides.** packages/server-admin/src/lifecycle/export.ts,
+   `ROWS_KEPT_OUT` (line 234): the audit rows `personal.changed`, the rows another part writes about a `personal.*` procedure and the
+   events `personal.*` are written to `tenant/audit_log*/…` and `tenant/outbox*/…`. The file goes to the customer since the sixth merge.
+   This is choice 2 of the brief. Decision I was about to take: leave them out by the same map, the audit tables by
+   `hiddenFromTenant('t')` (then it must be exported by packages/db/src/index.ts), the outbox by `topic like 'personal.%'`, with a
+   case (an archive of a tenant with a row of `personal_users`, a row `personal.changed` and an event `personal.swept` holds none of
+   the three, nor the word `has_layout`). `EXPORT_RULE` can stay 1: no archive of `main` ever held such a row. State: only read.
+2. **A restore's row, cut when read, is whole in two other places.** packages/server-admin/src/restore/swap.ts, lines 712 to 735:
+   the detail (`tables`, `versions`, `outbox.byTopic`, `reopened`) is also the payload of the event `tenant.restore.applied`
+   (`feed: feed.all`), and the raw row and the raw event both go into the archive (finding 1's file; export-columns.ts names
+   `audit_log.detail` and `outbox.payload`). `withoutPersonalCounts` (packages/server/src/procedures/audit.ts) cuts only what
+   `audit.list` and the log's export answer. Not yet looked at: who else reads an event's payload for a tenant's reader (the change
+   feed, webhooks, workflows). The row cannot be written without the versions: an undo reads them (`loggedVersions`). A repair would
+   be the same cut as SQL in `REPLACED_VALUES` of export-columns.ts (detail and payload of that kind), with a case that compares it to
+   `auditDetails`. State: only read.
+3. **The check does not hold the files that may name a table to `ownRows`.** tools/checks/personal-tables.mjs, lines 525 to 533:
+   `statements` is true only inside the two personal folders. A statement on a personal table in packages/db/src/personal.ts,
+   tenant-tables.ts, schema/tenant.ts or copy/policies.ts passes, and the list "What it cannot see" (lines 17 to 30) does not say so.
+   Planned: a probe, then either a rule (in a naming file a text that is more than the bare name is a statement) with a fixture, or
+   the line in the list. State: only read, not probed.
+4. **The check takes the condition of another table.** Same file, `takesOwn` (line 394): `ownRows('personal_users', who)` in a
+   statement that names `personal_page_shares` passes; there the column `user_id` would be the person a page is shown to. Planned:
+   probe, then the rule or the line in the list. State: only read, not probed.
+5. **An old `gone_since` outlives a return.** packages/server/src/personal/sweep.ts, `sweepOne` (lines 144 to 163 of the file):
+   the date is cleared only by a run that meets the user as a member, and `markPersonal` never clears it. Removed, marked, back and
+   removed again before a run noted the return: the next run counts 30 days from the first date. To be judged with the new cases
+   `attack leaver` (not written yet). State: only read.
+6. **Between the second membership question and the last transaction of the forgetting** (sweep.ts `sweepOne`, forget.ts
+   `forgetLast`) a person can be invited again: membership stands in the platform database, so no lock of the tenant covers it. What
+   they write after the lock stays (forget.test.ts has the case); what they had is gone. A remainder, to be named in THREAT_MODEL.md.
+7. **`ACCESS_CODE`** (personal-tables.mjs line 89) lacks `import-schedules/`, `datasources/`, `comments/`, `offline/`, `device/`,
+   `portal/`, `knowledge/`, `shell/`, `voice/`. None imports personal code today. Not yet decided folder by folder.
+8. `memberContext` (packages/server/src/personal/caller.ts line 92) tells a portal visitor by `'portalUser' in ctx` and an API key
+   by `ctx.apiKey`. Not yet checked: whether `main` brought another kind of caller with `user` and `session` set (device, voice).
+
+## Not looked at yet
+
+- The screens: apps/client/src/views/settings/personal.tsx, personal-access.ts, own-api.ts, the change of views/shell.tsx
+  (`useConfigFollows`), apps/admin/src/routes/personal-switch/, apps/admin/src/staff-session.ts.
+- Every planted fault of the brief (none planted yet): the lines `Existing case:` for 11, 17, the race, the outage; `ownerOf`,
+  `followOwner`, the `versions` cut, `reopened`, `tablesLeftOut`, the three faults of the company's page, `shellOf` by `ctx.features`.
+- packages/server/test/personal/attacks.test.ts (new): `attack 14`, `attack 16` (2), `attack two companies`, `attack leaver` (2).
+- `Callers:` and `Exports:`; "No access by the layer" (`config`, `permissionsVersion`, `configVersion`, `accessDigest`).
+- The restore: `forgetPersonalIn(tx, who)` in a hook's `run`, `TENANT_BUSY` for personal writes and the sweep, the job's account
+  `records` against `sweepRun`, `kpiEnv()` with `NODE_ENV: 'test'`.
+- Two people in one browser: the second-factor page (`goOn` calls `forgetSession`, read only), `leaveAllTo`, two tabs, the staff page.
+- docs/THREAT_MODEL.md rows, autobuild/FINDINGS.md lines, docs/DECISIONS.md lines, the grep of the reports for what was left open.
+- The full `pnpm verify` (TUP5S10a's took 4,954 s): not started.
