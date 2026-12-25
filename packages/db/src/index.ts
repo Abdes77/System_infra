@@ -130,6 +130,7 @@ export {
   uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
+export { AUTOMATIC_DELETION_REASON, pausedDeletionSql } from './paused-deletion.ts';
 export {
   type AuthDb,
   authDb,
