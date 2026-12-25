@@ -1463,9 +1463,9 @@ function MeGate({
   const outputs = useMemo(
     () =>
       hasOutputs && api.print
-        ? createOutputsRuntime(api.print, { useTenantId: useTenantIdImpl })
+        ? createOutputsRuntime(api.print, { useTenantId: useTenantIdImpl, mine: cache.mine })
         : undefined,
-    [hasOutputs, api],
+    [hasOutputs, api, cache],
   );
   const emails = useMemo(
     () =>

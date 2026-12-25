@@ -11228,6 +11228,7 @@ Where the design leaves the first cut or the build report; all decisions with th
 - TUI10S06d: two tabs with the same `id` share a slot, so the slot stays while one of them does.
 - TUI10S06d: after a refusal the four print hooks of the runtime give nothing of their last answer, also `usePreview` and `useEmailPreview`, whose screens hide it already: `useEmailPreview` of the member `print` gives no error, so its reader could not know.
 - TUI10S06d: a print block made of a hidden field alone keeps the place and the words its builder wrote (a dash, a label of its own such as "Twice") for a person the field is hidden from: they are the same for every record and tell no value; print is not changed for it.
+- TUI10S06d (review): `download` of a made file ends with `UNAUTHENTICATED` once somebody else is signed in in the same browser (`OwnCache.mine`, as main's writes do since the merge): the link opens the file for whoever holds it, so a late link of the first user would have put their file into the second's downloads. The screen that asked is gone by then, so nobody reads the code.
 ## Final build, track TIMPA
 
 - TIMPAS01: the task `intake.map`, the feature key `intake.ai` (off, in no plan) and `T('intake')` are appended at the end of their lists, so that the merge with other branches only adds lines; no frozen contract test pins the tasks or feature keys.

@@ -126,6 +126,10 @@ describe('seed gallery documents', () => {
       .filter((key: string | undefined) => key !== undefined);
     expect(features).toContain('print.templates');
     for (const key of features) expect(GALLERY_FEATURES).toContain(key);
+    // No page names these, but `navigation.spec.ts`, `design-pickers.spec.ts` and the calendar need them.
+    for (const key of ['calendar.view', 'settings.module', 'design.packs']) {
+      expect(GALLERY_FEATURES).toContain(key);
+    }
   });
 
   it('has a print template of items that opens without a record too', () => {

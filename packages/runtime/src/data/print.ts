@@ -76,11 +76,21 @@ export function PrintLanguage({ into }: { into: MutableRefObject<string | null> 
   return null;
 }
 
-/** `BlockRuntime.outputs`: the user's made files. `useTenantId` is a hook, as below. */
+export interface OutputsRuntimeOptions {
+  /** The tenant of the provider (a hook). */
+  useTenantId(): string;
+  /** False once somebody else is signed in (`OwnCache.mine`): a file is downloaded by its user alone. */
+  mine(): boolean;
+}
+
+/** `BlockRuntime.outputs`: the user's made files. */
 export function createOutputsRuntime(
   print: Pick<PrintApi, 'outputGet' | 'outputDownload'>,
-  { useTenantId }: { useTenantId(): string },
+  { useTenantId, mine }: OutputsRuntimeOptions,
 ): OutputsRuntime {
+  const stillMine = (): void => {
+    if (!mine()) throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
+  };
   return {
     useOutput(outputId) {
       const client = useQueryClient();
@@ -122,12 +132,15 @@ export function createOutputsRuntime(
       };
     },
     async download(outputId) {
+      stillMine();
       let url: string;
       try {
         ({ url } = await print.outputDownload({ outputId }));
       } catch (error) {
         throw toDataError(error);
       }
+      // The link opens the file for whoever holds it.
+      stillMine();
       window.location.assign(url);
     },
   };
