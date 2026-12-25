@@ -34,6 +34,8 @@ interface Call {
   method: string;
   path: string;
   body: Json | undefined;
+  /** The token of the page that is asked for. */
+  page: string | null;
   at: number;
 }
 interface Post {
@@ -138,6 +140,7 @@ function fake(start: { posts?: Post[]; place?: Json } = {}) {
       method: request.method,
       path: url.pathname,
       body: request.body === undefined ? undefined : JSON.parse(request.body),
+      page: url.searchParams.get('pageToken'),
       at: state.time,
     };
     calls.push(call);
@@ -617,6 +620,26 @@ describe('when something goes wrong', () => {
       expect(g.mine()).toEqual([]);
       expect(g.said()).not.toContain('was not there when it was deleted');
       expect(g.said()).not.toContain('may still');
+    }
+  });
+
+  it('[lost and late] a lost delete of a post not seen yet: a 404 after it proves nothing', async () => {
+    for (const told of ['throw', problem(503, 'UNAVAILABLE')] as const) {
+      const g = fake();
+      const fifth = nth(isCreate, 5);
+      const first = nth((c) => c.method === 'DELETE' && c.path.endsWith('/105'), 1);
+      g.state.hook = (call, act) => {
+        // The delete is not done.
+        if (first(call)) return told;
+        if (!fifth(call)) return undefined;
+        g.state.lag = 40_000;
+        const given = act();
+        g.state.lag = 0;
+        return given;
+      };
+      expect(await g.run()).toBe(1);
+      expect(g.said()).toContain(`a post was not there when it was deleted: ${BASE}/105`);
+      expect(g.mine()).toEqual([]);
     }
   });
 
@@ -1264,6 +1287,35 @@ describe('a delete proves nothing: every post is asked by its id at the end', ()
     expect(g.mine()).toEqual([]);
   });
 
+  it('[lost and found] a post that answers a moment longer after the delete at the end', async () => {
+    const g = kept(1);
+    const hook = g.state.hook as Hook;
+    let until = 0;
+    g.state.hook = (call, act) => {
+      const isOfIt = call.path.endsWith('/105');
+      if (isOne(call) && isOfIt && g.state.time < until) {
+        return answer(200, { name: `${BASE}/105`, state: 'LIVE' });
+      }
+      const given = hook(call, act);
+      if (isDelete(call) && isOfIt && given === undefined) until = g.state.time + 10_000;
+      return given;
+    };
+    expect(await g.run()).toBe(0);
+    expect(g.said()).not.toContain('may still stand');
+  });
+
+  it('[lost and found] refused three times and deleted at the end: it stands no more', async () => {
+    const g = fake();
+    const isOfFifth = (c: Call) => isDelete(c) && c.path.endsWith('/105');
+    g.state.hook = (call) =>
+      isOfFifth(call) && g.count(isOfFifth) <= 3 ? problem(403, 'PERMISSION_DENIED') : undefined;
+    // The deletes that failed were said: the run was not whole.
+    expect(await g.run()).toBe(1);
+    expect(g.mine()).toEqual([]);
+    expect(g.said()).toContain(`a post could not be deleted (no_right): ${BASE}/105`);
+    expect(g.said()).not.toContain('may still stand');
+  });
+
   it('[clean] a deleted post that still answers by its id is not called gone', async () => {
     const g = fake({ posts: [old('5', 'older123')] });
     g.state.hook = (call) => {
@@ -1427,7 +1479,8 @@ describe('the picture as PNG', () => {
 
   it('[good run] refused with a 400 beside the plain post: no', async () => {
     const g = fake();
-    g.state.hook = (call) => (isPngCreate(call) ? refused() : undefined);
+    // Its control is the plain post: that offers are refused as well does not matter.
+    g.state.hook = (call) => (isPngCreate(call) || createOf('OFFER')(call) ? refused() : undefined);
     await g.run();
     expect(g.answered('picture_png')).toBe('question picture_png: no 400 INVALID_ARGUMENT');
   });
@@ -1443,6 +1496,22 @@ describe('the button to call, and posts that Google rejects', () => {
     expect(g.answered('call_state')).toBe(
       'question call_state: unclear (invalid) 400 INVALID_ARGUMENT',
     );
+  });
+
+  it('[good run] a rejection beside a plain post that was never seen live answers nothing', async () => {
+    const g = fake();
+    g.state.hook = (call, act) => {
+      if (!isCreate(call)) return undefined;
+      const isPlain = g.count(isCreate) === 1;
+      const given = act();
+      for (const p of g.mine()) p.state = isPlain ? 'PROCESSING' : 'REJECTED';
+      return given;
+    };
+    expect(await g.run()).toBe(0);
+    for (const key of ['call_state', 'picture_png']) {
+      expect(g.answered(key)).toBe(`question ${key}: unclear (control_not_live)`);
+    }
+    expect(g.mine()).toEqual([]);
   });
 
   it('[good run] live without the button: unclear', async () => {
@@ -1475,6 +1544,32 @@ describe('the order of the list', () => {
     await g.run();
     expect(g.answered('look_order')).toBe('question look_order: unclear (too_few)');
     expect(g.mine()).toEqual([]);
+  });
+
+  it('[empty object] nor when the pair of two stands the other way round', async () => {
+    const g = fake({ posts: [] });
+    g.state.hook = (call, act) =>
+      isList(call)
+        ? told(act, (json) =>
+            json.localPosts ? { localPosts: [...json.localPosts].reverse() } : json,
+          )
+        : undefined;
+    await g.run();
+    expect(g.answered('look_order')).toBe('question look_order: unclear (too_few)');
+  });
+
+  it('[good run] the times of the second page are not looked at', async () => {
+    const g = fake({ posts: earlier(3, 2) });
+    const newer = { ...earlier(1)[0], name: `${BASE}/20` };
+    g.state.hook = (call, act) => {
+      if (!isList(call)) return undefined;
+      if (call.page === null) return told(act, (json) => ({ ...json, nextPageToken: 'more' }));
+      const createTime = new Date(newer.made ?? 0).toISOString();
+      const post = { name: newer.name, summary: newer.summary, state: 'LIVE', createTime };
+      return answer(200, { localPosts: [post] });
+    };
+    await g.run();
+    expect(g.answered('look_order')).toBe('question look_order: yes');
   });
 
   it('[good run] older posts that are not newest first: no', async () => {
@@ -1535,6 +1630,24 @@ describe('the ids and the change of the text', () => {
       isEdit(call) ? told(act, (p) => ({ ...p, state: 'PROCESSING' })) : undefined;
     await g.run();
     expect(g.answered('edit_state')).toBe('question edit_state: no (was_processing)');
+  });
+
+  it('[good run] rejected in the answer to the change, live at the look: no', async () => {
+    const g = fake();
+    g.state.hook = (call, act) =>
+      isEdit(call) ? told(act, (p) => ({ ...p, state: 'REJECTED' })) : undefined;
+    await g.run();
+    expect(g.answered('edit_state')).toBe('question edit_state: no');
+  });
+
+  it('[good run] no known state in the answer to the change: it may have been processing', async () => {
+    for (const state of [undefined, 'LOCAL_POST_STATE_UNSPECIFIED']) {
+      const g = fake();
+      g.state.hook = (call, act) =>
+        isEdit(call) ? told(act, (p) => ({ ...p, state })) : undefined;
+      expect(await g.run()).toBe(0);
+      expect(g.answered('edit_state')).toBe('question edit_state: unclear (no_state)');
+    }
   });
 
   it('[good run] a look after the change that shows the old words proves nothing', async () => {
@@ -1612,16 +1725,21 @@ describe('what the owner reads', () => {
 });
 
 describe('the button of an offer that is not live', () => {
-  it('[offer button] kept while Google still examines the post, or rejects it: not told', async () => {
-    for (const [state, why] of [
-      ['PROCESSING', 'not_live_yet'],
-      ['REJECTED', 'rejected'],
+  it('[offer button] kept or not while Google examines the post, or rejects it: not told', async () => {
+    for (const [state, why, isKept] of [
+      ['PROCESSING', 'not_live_yet', true],
+      ['REJECTED', 'rejected', true],
+      ['PROCESSING', 'not_live_yet', false],
+      ['REJECTED', 'rejected', false],
     ] as const) {
       const g = fake();
       g.state.hook = (call, act) => {
         if (!createOf('OFFER')(call) || !call.body?.callToAction) return undefined;
         const given = act();
-        for (const p of g.mine()) p.state = state;
+        for (const p of g.mine()) {
+          p.state = state;
+          if (!isKept) p.callToAction = undefined;
+        }
         return given;
       };
       await g.run();

@@ -261,14 +261,17 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     paged: false,
     /** Every post of this run that has an id: each is asked by it at the end. */
     ids: new Set(),
-    /** The kinds of post (`plain`, `offer`, ...) that were made, and those Google rejected. */
+    /** The kinds of post (`plain`, `offer`, ...) that were made. */
     kinds: new Set(),
-    rejected: new Set(),
+    /** What the looks said of the plain post at last: `published`, `refused`, `not_yet`. */
+    plainState: null,
     /** Whether a look showed the button of a post that may have one. */
     showsButton: false,
     made: new Set(),
     standing: new Set(),
-    /** Posts a delete was sent for that was done, or that nobody knows the end of. */
+    /** Posts that an answer by id or a list has shown. */
+    seen: new Set(),
+    /** Posts a delete was done for, and seen ones with a delete that nobody knows the end of. */
     deleted: new Set(),
     strange: new Map(),
     answers: new Map(),
@@ -490,6 +493,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
         for (const entry of json.localPosts) {
           const found = typeof entry?.summary === 'string' ? OURS.exec(entry.summary) : null;
           posts.push({ name: entry?.name, code: found?.[1] ?? null });
+          state.seen.add(entry?.name);
         }
       }
       const said = wire.readLook(response, plan, NOTHING_PREPARED, step);
@@ -516,7 +520,10 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       return { state: null, error: null, raw: undefined };
     }
     const said = wire.readLook(response, plan, NOTHING_PREPARED, null);
-    if (said.ok) return { state: said.value.state, error: null, raw: jsonOf(response) };
+    if (said.ok) {
+      state.seen.add(id);
+      return { state: said.value.state, error: null, raw: jsonOf(response) };
+    }
     if (!['later', 'not_found'].includes(said.error.class)) halt(said.error.code);
     return { state: null, error: said.error, raw: undefined };
   }
@@ -599,11 +606,13 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
    * ends the wait before it; the delete is then asked once more at once, and after that no more.
    */
   async function remove(id) {
+    // Of a post nobody has seen, a 404 after a lost delete may still mean that it is not there yet.
+    const perhapsDeleted = () => state.seen.has(id) && state.deleted.add(id);
     for (let again = 0, isHurried = false; ; again++) {
       const request = wire.remove(account, id);
       const response = await ask(request);
       if (response === null) {
-        state.deleted.add(id);
+        perhapsDeleted();
         return { ok: false, why: 'lost' };
       }
       const error = wire.errorOf(response, request);
@@ -615,7 +624,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       if (error.class !== 'later' || again >= DELETES_AGAIN || isHurried) {
         if (error.class === 'unclear') {
           state.lost = true;
-          state.deleted.add(id);
+          perhapsDeleted();
         }
         return { ok: false, why: error.code };
       }
@@ -663,8 +672,11 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
       answer(key, isProven ? `no${made.google}` : unclear('control_refused', made.google));
     } else if (made.kind !== 'not_tried') answer(key, unclear(made.why, made.google));
   }
-  /** `no` for a post that Google rejected; the plain post rejected too says it is not about the question. */
-  const rejected = () => (state.rejected.has('plain') ? unclear('control_refused') : 'no');
+  /** `no` for a post that Google rejected, only beside a plain post that was live: else it may reject all. */
+  const rejected = () => {
+    if (state.plainState === 'published') return 'no';
+    return unclear(state.plainState === 'refused' ? 'control_refused' : 'control_not_live');
+  };
 
   /** The first post proves that the tool can find and delete what it makes. */
   async function firstPost(plan) {
@@ -672,7 +684,7 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     if (made.kind !== 'made') return halt('first_post');
     const seen = await watch(made.id);
     if (!seen) return halt('first_post');
-    if (seen.state === 'refused') state.rejected.add('plain');
+    state.plainState = seen.state;
     state.showsButton = Boolean(seen.raw?.callToAction);
     if (!(await drop(made.id)).ok) return;
     const look = await lookById(made.id);
@@ -709,7 +721,6 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     if (made.kind !== 'made') return held;
     const seen = await watch(made.id);
     if (!seen) return held;
-    if (seen.state === 'refused') state.rejected.add(key);
     if (key === 'call') {
       // Live without the button, it would answer another question.
       const isKept = seen.raw?.callToAction?.actionType === 'CALL';
@@ -754,6 +765,8 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     if (after.state === null) answer('edit_state', unclear(after.error?.code ?? 'lost'));
     else if (after.state !== 'published' || atOnce === 'refused') answer('edit_state', 'no');
     else if (atOnce === 'working') answer('edit_state', 'no (was_processing)');
+    // Without a state it may have been processing until the look.
+    else if (atOnce !== 'public') answer('edit_state', unclear('no_state'));
     // A look that still shows the old words is not one at the changed post.
     else if (normalText(String(after.raw?.summary)) !== normalText(changed)) {
       answer('edit_state', unclear('not_shown'));
@@ -796,12 +809,12 @@ function runOf({ wire, send, env, now, sleep, say, code, stop }) {
     const seen = await watch(made.id);
     if (!seen) return;
     const button = seen.raw?.callToAction;
-    if (!button) answer('offer_button', state.showsButton ? 'no' : unclear('not_shown'));
+    if (!button && !state.showsButton) answer('offer_button', unclear('not_shown'));
     // A button with another address was kept, and yet not as it was sent.
-    else if (!isSameAddress(button.url, env[`${PREFIX}LINK_URL`])) {
+    else if (button && !isSameAddress(button.url, env[`${PREFIX}LINK_URL`])) {
       answer('offer_button', unclear('other_address'));
-    } else if (seen.state === 'published') answer('offer_button', 'yes');
-    // Google may still take it away while it examines the post.
+    } else if (seen.state === 'published') answer('offer_button', button ? 'yes' : 'no');
+    // Google may still take it away, or show it only later, while it examines the post.
     else answer('offer_button', unclear(seen.state === 'refused' ? 'rejected' : 'not_live_yet'));
     if (seen.state === 'published') {
       const url = typeof seen.raw?.searchUrl === 'string' ? seen.raw.searchUrl : '';
