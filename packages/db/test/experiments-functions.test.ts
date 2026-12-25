@@ -774,8 +774,10 @@ describe('experiment_unit_note, calls at once', () => {
           async () =>
             (
               await sql(
-                `select count(*)::int as n from pg_stat_activity
-                  where $1::int = any(pg_blocking_pids(pid))`,
+                `select count(*)::int as n from pg_locks
+                  where not granted and $1::int = any(pg_blocking_pids(pid))
+                    -- not an index built concurrently by another file: it waits for all
+                    and locktype <> 'virtualxid'`,
                 [pid],
               )
             )[0]?.n,

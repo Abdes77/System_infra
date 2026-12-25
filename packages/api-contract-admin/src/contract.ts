@@ -502,7 +502,9 @@ const upgrades = {
 /**
  * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
  * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
- * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
+ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API, and
+ * so is the refusal `feature_off` of `draftApply` and `rollback`: the feature keys of the tenant are
+ * asked of staff too, and the issue's `message` is the key to switch on (`overrides.setFeature`).
  */
 const tenantConfig = {
   draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
