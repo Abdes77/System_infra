@@ -456,6 +456,21 @@ describe('the setting ai.sends', () => {
     expect(await settingOf(tenant)).toMatchObject({ value: 'off', version: 10 });
   });
 
+  it('a live value that is not one of the three was off, and is kept as off', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tenant = await seedRestoreTenant('kl');
+    await putSetting(tenant, { value: 'everything', version: 2 });
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'all', version: 1 }));
+    expect(await settingOf(tenant)).toMatchObject({ value: 'off', version: 3 });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('everything');
+  });
+
+  it('without a live row the default was in force: all in the snapshot comes back as public', async () => {
+    const tenant = await seedRestoreTenant('kn');
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'all', version: 1 }));
+    expect(await settingOf(tenant)).toMatchObject({ value: 'public', version: 2 });
+  });
+
   it('a restored value that is not one of the three counts as off and stays', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tenant = await seedRestoreTenant('ki');

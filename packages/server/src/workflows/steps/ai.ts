@@ -62,7 +62,13 @@ defineStepRunner('ai', async (ctx) => {
   const tenantId = ctx.job.tenantId;
   const at = aiStepHooks.now();
   const counters = new UsageCounters();
-  const refused = await refuseAiCall({ tenantId, limits: ctx.limits, at, counters });
+  const refused = await refuseAiCall({
+    tenantId,
+    limits: ctx.limits,
+    billing: ctx.billing,
+    at,
+    counters,
+  });
   if (refused) {
     const code = refused.period === 'month' ? 'ai_monthly_limit' : 'ai_daily_limit';
     return { kind: 'fail', code };

@@ -244,7 +244,13 @@ export async function writeAdTexts(
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') return refusedAs('ai_off');
   const counters = new UsageCounters();
-  const spent = await refuseAiCall({ tenantId, limits: state.limits, at, counters });
+  const spent = await refuseAiCall({
+    tenantId,
+    limits: state.limits,
+    billing: state.billing,
+    at,
+    counters,
+  });
   if (spent) return refusedAs('allowance');
 
   counters.add('ai_requests', 1);

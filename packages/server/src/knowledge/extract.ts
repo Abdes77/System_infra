@@ -569,7 +569,13 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
     const at = new Date();
     const counters = new UsageCounters();
     const { tenantId } = ctx;
-    const refused = await refuseAiCall({ tenantId, limits: state.limits, at, counters });
+    const refused = await refuseAiCall({
+      tenantId,
+      limits: state.limits,
+      billing: state.billing,
+      at,
+      counters,
+    });
     if (refused) {
       const code = refused.period === 'month' ? EXTRACT_AI_MONTH_LIMIT : EXTRACT_AI_LIMIT;
       await commit(markPage(ctx, page, code));

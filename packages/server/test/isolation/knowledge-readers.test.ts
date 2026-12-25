@@ -1268,7 +1268,7 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
 
     // The swap: the staged rows in place of the live ones, then the hook, in one transaction.
     const hook = restoreReplays().find((h) => h.name === 'knowledge.audience');
-    expect(hook).toBeDefined();
+    expect(hook?.before).toBeDefined();
     const runId = newId();
     for (const [i, table] of tables.entries()) {
       const rows = snapshot[i] as string;
@@ -1383,7 +1383,7 @@ describe('K1 knowledge readers: attacks on who may read what', () => {
     expect(dated?.n).toBe(0);
 
     const hook = restoreReplays().find((h) => h.name === 'knowledge.audience');
-    expect(hook).toBeDefined();
+    expect(hook?.before).toBeDefined();
     const runId = newId();
     for (const [i, table] of tables.entries()) {
       const rows = snapshot[i] as string;

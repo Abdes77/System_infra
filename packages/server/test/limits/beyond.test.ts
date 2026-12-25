@@ -528,6 +528,7 @@ describe('limits.status billedBeyond', () => {
       ['storage.bytes', false],
       [KEY, c.billed],
       ['datasources.calls_month', false],
+      ['voice.seconds_month', false],
       ['webhooks.deliveries_month', false],
     ]);
   });
