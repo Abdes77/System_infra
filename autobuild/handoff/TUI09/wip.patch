@@ -1,0 +1,1608 @@
+diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
+index 9a6fc32fb..f8e61a858 100644
+--- a/docs/BLOCKS.md
++++ b/docs/BLOCKS.md
+@@ -162,12 +162,17 @@ to three record types by a date or date-time field in a month, week or agenda vi
+ 
+ ## Timeline
+ 
+-Block `timeline` (feature `records.comments`, off unless granted; version 1) shows what happened to one record: comments with their replies, events and field changes in one list, newest first. People write comments and mention colleagues; reply, edit and delete are not built yet.
++Block `timeline` (feature `records.comments`, off unless granted; version 1) shows what happened to one record: comments with their replies, events and field changes in one list, newest first. People write comments, answer them, mention colleagues, and change and delete their own.
+ 
+ - Settings: `typeId`, `recordId` (an operand, as in `detail`), `title?` (language map; without it "Latest activity"), `comments`, `changes`, `events` and `compose` (all default true), `pageSize` (5 to 50, default 25). It has no `data`, no `print` and no events.
+ - Data: `useTimeline` (comments and events, pages of `pageSize`) and `useRecordHistory` (field changes, pages of 25; absent without the feature `records.history`, then the block shows the rest and says nothing of it). `useRecordHistory` is called in a component keyed by whether the runtime offers it, because the tenant may gain or lose that key while the block shows.
+ - Writing: the composer (`Composer.tsx`, label "Write a comment") stands above the list when `compose` and `comments` are on and the runtime has a timeline; a refused or unreadable record takes it away with the rest. What is typed is held in `RecordTimeline`, so it outlives a change of `records.history`; a refused post keeps it and says why. Ctrl or Cmd with Enter sends.
+ - Mentions: `@` at the start or after white space asks `usePeople` for the word typed; arrows, Enter or Tab and the pointer choose, Escape closes. The text shows `@Name`, the body sent holds `@[<user id>]`; a mention that is edited becomes plain text. `mentions.ts` (no React) holds the draft and both conversions. At most 10,000 code points and 20 people. Without the people lookup the field is a plain text area.
++- Reply (`CommentActions.tsx`): every comment of the top level that is not deleted or pending has "Reply" when `compose` is on; the editor stands under the replies and posts `parentId`. Own comments that are not pending have a menu "Actions for the comment of <name>" with "Edit" and "Delete", with `compose` off too; there is no button for anybody else's.
++- One editor is open in the block at most. It replaces the body it edits, starts from `fromBody` with the names of `usePeopleNames` (a token of somebody who left stays a token), and an unchanged edit calls nothing. Escape closes an unchanged editor only (and never reaches the drawer around); "Cancel" always. What was typed into an editor that another one replaced comes back when it is opened again.
++- A comment under an open editor stays in the list, also when somebody else deleted it (it shows as deleted); saving then says why it cannot be done. Nothing typed is taken away.
++- Delete (`DeleteDialog.tsx`): a dialog with the first 80 characters; both buttons off while it runs; a refusal is said in it. `NOT_FOUND` on a reply, edit or delete says "This comment no longer exists" and reads the list again.
++- Focus: a closed editor or a given-up delete returns it to the button that opened it; after a delete it goes to the next entry, else to the composer, else to the heading.
+ - `entries.ts` (no React) turns each source into a feed of one entry shape (`kind`, `id`, `at`, and the kind's part), merges the feeds with `mergeTimeline` and decides what shows. A new source is one more `Feed` and one more `kind`.
+ - How much shows: the newest `pageSize` entries, replies under their comment not counted. "Load more" shows `pageSize` more and, only when the loaded entries do not fill that, loads the one feed that `mergeTimeline` names in `next`. The button is gone when nothing is hidden and `next` is null.
+ - Replies stand under their comment, oldest first. While the comment does not show (older than the last entry shown, or not loaded) the reply is an entry of its own with "in reply to a comment".
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index b9a530d93..deaf1aef9 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -11307,3 +11307,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI09S08 (review): The composer takes Escape on the window while its list, hint or "Cancel" is there (as `FormulaEditor`): a drawer listens on the document in the capture phase, so it closed with the text in it.
+ - TUI09S08 (review): Line ends of a stored body stay as they are until something is typed, then they are those of the text area (`\n`); an untouched body is sent unchanged.
+ - TUI09S08 (review): What is half typed is dropped when the user of the page changes (the block's key holds the user id).
++- TUI09S09: "Reply" needs `compose`; the menu with "Edit" and "Delete" on the own comments does not (the brief ties only "Reply" to it). A pending comment offers neither.
++- TUI09S09: The comment under an open editor stays in the list when newer entries would push it out, and, shown as deleted, when somebody else deleted it: the editor closes only by the person, so typed text is never taken away. Saving then answers "This comment no longer exists" or "can no longer be answered".
++- TUI09S09: An editor that another one replaces keeps its text until it is opened again, sent or cancelled; while a changed editor is open Escape does nothing and does not reach the drawer, "Cancel" closes it.
++- TUI09S09: A refused delete stays in its dialog with its own two sentences ("You cannot delete this comment.", "The comment could not be deleted."); only `NOT_FOUND` closes it and is said above the list.
++- TUI09S09: A status line says "Comment added", "Comment changed" or "Comment deleted", for a screen reader only, as the editor or dialog that did it is gone.
++- TUI09S09: The menu button shows the character U+22EF: `@erp/blocks` has no icon library and none was added.
++- TUI09S09: The composer asks for nobody at `@[`: the token of a member who left, which an edited body keeps, opened "No people match".
+diff --git a/packages/blocks/src/blocks/timeline/CommentActions.tsx b/packages/blocks/src/blocks/timeline/CommentActions.tsx
+new file mode 100644
+index 000000000..852e102a6
+--- /dev/null
++++ b/packages/blocks/src/blocks/timeline/CommentActions.tsx
+@@ -0,0 +1,210 @@
++// What a person does to a comment of the timeline (QU09.6): "Reply" under a comment of the top
++// level, a menu with "Edit" and "Delete" on the own ones, and the editor that answers or changes
++// one. One editor is open in the block at most; what was typed into one that another took the
++// place of is there again when it is opened again.
++import { useTranslation } from '@erp/i18n';
++import {
++  Button,
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuItem,
++  DropdownMenuTrigger,
++} from '@erp/ui';
++import { useRef, useState } from 'react';
++import type { TimelineEntry } from '../../hooks.ts';
++import { Composer, type ComposerKept, type ComposerState } from './Composer.tsx';
++import type { EntryTools, Names } from './Entry.tsx';
++import type { CommentEntry } from './entries.ts';
++import { fromBody, toBody } from './mentions.ts';
++
++export interface OpenEditor {
++  /** Another for each opening: a late answer for an editor that was closed changes nothing. */
++  key: number;
++  kind: 'reply' | 'edit';
++  /** The comment answered or changed, as it was when the editor opened. */
++  comment: CommentEntry;
++  state: ComposerState;
++}
++
++const sameText = (a: string, b: string) => a.replace(/\r\n?/g, '\n') === b.replace(/\r\n?/g, '\n');
++
++/** Whether the person has typed something that is not sent yet. */
++function changed({ kind, comment, state }: OpenEditor): boolean {
++  if (kind === 'reply') return state.draft.text.trim() !== '';
++  return !sameText(toBody(state.draft), comment.body);
++}
++
++const slot = (kind: string, commentId: string) => `${kind}:${commentId}`;
++
++export interface Editors {
++  open: OpenEditor | null;
++  /** The open editor as it is now, for who asks after waiting. */
++  current(): OpenEditor | null;
++  /** Opens one; an edit starts from the stored body with the names of `names`. */
++  start(kind: OpenEditor['kind'], comment: CommentEntry, names: Names): void;
++  /** Closes it and forgets what was typed. */
++  close(editor: OpenEditor): void;
++  /** The composer state of the editor `key`. */
++  kept(key: number): ComposerKept;
++}
++
++export function useEditors(): Editors {
++  const [open, setOpen] = useState<OpenEditor | null>(null);
++  const latest = useRef(open);
++  latest.current = open;
++  const aside = useRef(new Map<string, ComposerState>());
++  const count = useRef(0);
++  return {
++    open,
++    current: () => latest.current,
++    start(kind, comment, names) {
++      // One that is being sent is not kept: its answer no longer reaches it.
++      if (open && changed(open) && !open.state.sending) {
++        aside.current.set(slot(open.kind, open.comment.id), open.state);
++      }
++      const draft = kind === 'edit' ? fromBody(comment.body, names) : { text: '', mentions: [] };
++      const state = aside.current.get(slot(kind, comment.id)) ?? {
++        draft,
++        sending: false,
++        refusal: null,
++        posted: false,
++      };
++      count.current += 1;
++      setOpen({ key: count.current, kind, comment, state });
++    },
++    close(editor) {
++      aside.current.delete(slot(editor.kind, editor.comment.id));
++      setOpen((o) => (o?.key === editor.key ? null : o));
++    },
++    kept(key) {
++      // Only called while `open` is the editor `key`.
++      const state = (open as OpenEditor).state;
++      return [
++        state,
++        (next) =>
++          setOpen((o) =>
++            o?.key === key ? { ...o, state: typeof next === 'function' ? next(o.state) : next } : o,
++          ),
++      ];
++    },
++  };
++}
++
++/**
++ * The loaded timeline with the comment of the open editor in it: when the list no longer has it,
++ * it stands at its place as deleted, or, older than all that is loaded, as it was.
++ */
++export function withTarget(
++  loaded: { entries: TimelineEntry[]; hasMore: boolean },
++  target: CommentEntry | undefined,
++): { entries: TimelineEntry[]; hasMore: boolean } {
++  const { entries, hasMore } = loaded;
++  if (!target || entries.some((e) => e.id === target.id)) return loaded;
++  const found = entries.findIndex((e) => target.at >= e.at);
++  const notLoaded = found < 0 && hasMore;
++  const at = found < 0 ? entries.length : found;
++  const entry = notLoaded ? target : { ...target, body: '', mentions: [], deleted: true };
++  return { entries: [...entries.slice(0, at), entry, ...entries.slice(at)], hasMore };
++}
++
++export function CommentActions({
++  comment,
++  author,
++  tools,
++}: {
++  comment: CommentEntry;
++  /** The author's name as shown. */
++  author: string;
++  tools: EntryTools;
++}) {
++  const { t } = useTranslation('records');
++  // A dialog or an editor takes the focus from the menu: it is not given back to its button.
++  const chosen = useRef(false);
++  if (comment.pending) return null;
++  const reply = tools.canReply && comment.parentId === null;
++  if (!reply && !comment.mine) return null;
++  const choose = (run: (c: CommentEntry) => void) => () => {
++    chosen.current = true;
++    run(comment);
++  };
++  return (
++    <div data-slot="timeline-actions" className="flex flex-wrap items-center gap-1">
++      {reply ? (
++        <Button
++          type="button"
++          variant="ghost"
++          data-slot="timeline-reply"
++          data-comment={comment.id}
++          onClick={() => tools.onReply(comment)}
++        >
++          {t('timeline.actions.reply')}
++        </Button>
++      ) : null}
++      {comment.mine ? (
++        <DropdownMenu>
++          <DropdownMenuTrigger asChild>
++            <Button
++              type="button"
++              variant="ghost"
++              size="icon"
++              data-slot="timeline-menu"
++              data-comment={comment.id}
++              aria-label={t('timeline.actions.menu', { name: author })}
++            >
++              <span aria-hidden="true">{'\u22EF'}</span>
++            </Button>
++          </DropdownMenuTrigger>
++          <DropdownMenuContent
++            align="start"
++            onCloseAutoFocus={(e) => {
++              if (chosen.current) e.preventDefault();
++              chosen.current = false;
++            }}
++          >
++            <DropdownMenuItem onSelect={choose(tools.onEdit)}>
++              {t('timeline.actions.edit')}
++            </DropdownMenuItem>
++            <DropdownMenuItem variant="destructive" onSelect={choose(tools.onDelete)}>
++              {t('timeline.actions.delete')}
++            </DropdownMenuItem>
++          </DropdownMenuContent>
++        </DropdownMenu>
++      ) : null}
++    </div>
++  );
++}
++
++export function CommentEditor({
++  editor,
++  kept,
++  onCancel,
++  onReply,
++  onEdit,
++}: {
++  editor: OpenEditor;
++  kept: ComposerKept;
++  onCancel(): void;
++  onReply(body: string): Promise<void>;
++  onEdit(body: string): Promise<void>;
++}) {
++  const { t } = useTranslation('records');
++  const edit = editor.kind === 'edit';
++  return (
++    <div data-slot="timeline-editor" data-kind={editor.kind} className="mt-1">
++      <Composer
++        autoFocus
++        kept={kept}
++        label={t(edit ? 'timeline.actions.editLabel' : 'timeline.actions.replyLabel')}
++        submitLabel={t(edit ? 'timeline.actions.save' : 'timeline.actions.send')}
++        onSubmit={async (body) => {
++          // An untouched text is not sent: the server would mark the comment as edited.
++          if (!edit) await onReply(body);
++          else if (sameText(body, editor.comment.body)) onCancel();
++          else await onEdit(body);
++        }}
++        onCancel={onCancel}
++        keepOnEscape={changed(editor)}
++      />
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/blocks/timeline/Component.tsx b/packages/blocks/src/blocks/timeline/Component.tsx
+index 964c9b6a8..cd0cb1018 100644
+--- a/packages/blocks/src/blocks/timeline/Component.tsx
++++ b/packages/blocks/src/blocks/timeline/Component.tsx
+@@ -1,11 +1,12 @@
+ // The timeline block in the page: what happened to a record, newest first, in the look of mock-up
+ // 24 ("Latest activity"). It reads the comments and events (`useTimeline`) and the field changes
+ // (`useRecordHistory`), each by its own pages; what shows and which one loads next is decided in
+-// `entries.ts`. With `compose` a comment is written above the list.
++// `entries.ts`. With `compose` a comment is written above the list, and a comment is answered under
++// it; the own ones are changed and deleted. Where the focus goes afterwards is decided here.
+ import type { ResolvedRecordType } from '@erp/config';
+ import { text as pickText, useTranslation } from '@erp/i18n';
+ import { Button, Card, Skeleton } from '@erp/ui';
+-import { useId, useState } from 'react';
++import { useId, useLayoutEffect, useRef, useState } from 'react';
+ import type { BlockProps } from '../../contract.ts';
+ import {
+   type BlockDataError,
+@@ -16,9 +17,20 @@ import {
+   useTimeline,
+ } from '../../hooks.ts';
+ import { resolveRecordId } from '../form/model.ts';
++import { CommentEditor, type Editors, useEditors, withTarget } from './CommentActions.tsx';
+ import { Composer, type ComposerKept, useComposerState } from './Composer.tsx';
+-import { EntryItem } from './Entry.tsx';
+-import { arrange, changeFeed, commentFeed, type Feed, peopleIn, showMore } from './entries.ts';
++import { DeleteDialog } from './DeleteDialog.tsx';
++import { EntryItem, type EntryTools } from './Entry.tsx';
++import {
++  arrange,
++  type CommentEntry,
++  changeFeed,
++  commentFeed,
++  type Feed,
++  peopleIn,
++  showMore,
++  type Thread,
++} from './entries.ts';
+ import type { TimelineSettings } from './settings.ts';
+ 
+ function Notice({ id, children }: { id: string; children: string }) {
+@@ -65,6 +77,7 @@ function RecordTimeline(props: TimelineProps) {
+   const [limit, setLimit] = useState(props.settings.pageSize);
+   const offersHistory = useBlockRuntime().useRecordHistory !== undefined;
+   const writing = useComposerState();
++  const editors = useEditors();
+   return (
+     <Timeline
+       key={String(offersHistory)}
+@@ -72,6 +85,7 @@ function RecordTimeline(props: TimelineProps) {
+       limit={limit}
+       setLimit={setLimit}
+       writing={writing}
++      editors={editors}
+     />
+   );
+ }
+@@ -96,6 +110,43 @@ function useStanding(error: BlockDataError | null, loading: boolean): Standing {
+   return fault ?? (loading ? 'loading' : 'ready');
+ }
+ 
++/** Where the focus goes once the screen shows what was done. */
++interface FocusTo {
++  /** The entry that was acted on. */
++  id: string;
++  /** Its button that was used, when the focus goes back to it. */
++  opener?: 'reply' | 'menu';
++  /** The entries that followed it then, in the order of the page: the next one still there. */
++  after: string[];
++}
++
++/** The ids of the entries that follow `id` in the page. */
++function following(root: HTMLElement | null, id: string): string[] {
++  const ids = [...(root?.querySelectorAll<HTMLElement>('[data-entry-id]') ?? [])].map(
++    (e) => e.dataset.entryId ?? '',
++  );
++  const at = ids.indexOf(id);
++  return at < 0 ? [] : ids.slice(at + 1);
++}
++
++/** The opener, else the next entry, else the composer, else the heading of the list. */
++function focusAfter(root: HTMLElement, to: FocusTo): void {
++  const find = (selector: string): HTMLElement | null => root.querySelector(selector);
++  const entry = (id: string) => find(`[data-entry-id="${CSS.escape(id)}"]`);
++  const opener = to.opener
++    ? find(`[data-slot="timeline-${to.opener}"][data-comment="${CSS.escape(to.id)}"]`)
++    : null;
++  const target =
++    opener ??
++    to.after.map(entry).find((e) => e !== null) ??
++    find('[data-compose] textarea') ??
++    find('h3');
++  target?.focus();
++}
++
++const shows = (threads: readonly Thread[], id: string) =>
++  threads.some((t) => t.entry.id === id || t.replies.some((r) => r.id === id));
++
+ /** A feed as the list draws it: its loaded entries, how it stands, and its calls. */
+ interface Source extends Feed {
+   standing: Standing;
+@@ -113,7 +164,13 @@ function Timeline({
+   limit,
+   setLimit,
+   writing,
+-}: TimelineProps & { limit: number; setLimit(limit: number): void; writing: ComposerKept }) {
++  editors,
++}: TimelineProps & {
++  limit: number;
++  setLimit(limit: number): void;
++  writing: ComposerKept;
++  editors: Editors;
++}) {
+   const { t, i18n } = useTranslation('records');
+   const headingId = useId();
+   const { comments, events, changes, pageSize } = settings;
+@@ -122,9 +179,24 @@ function Timeline({
+   const commentsStand = useStanding(timeline.error, timeline.status === 'pending');
+   const changesStand = useStanding(history?.error ?? null, history?.isLoading ?? false);
+ 
++  const section = useRef<HTMLElement>(null);
++  const [deleting, setDeleting] = useState<CommentEntry | null>(null);
++  /** What the last edit, reply or delete came to; a comment that is gone is said for all to see. */
++  const [said, setSaid] = useState<'added' | 'changed' | 'deleted' | 'gone' | null>(null);
++  const [focusTo, setFocusTo] = useState<FocusTo | null>(null);
++  const afterDelete = useRef<FocusTo | null>(null);
++  useLayoutEffect(() => {
++    if (!focusTo) return;
++    setFocusTo(null);
++    if (section.current) focusAfter(section.current, focusTo);
++  }, [focusTo]);
++
++  const editor = editors.open;
+   const sources: Source[] = [
+     {
+-      ...commentFeed(timeline, { comments, events }),
++      // The comment under an open editor stays, also once somebody else has deleted it: what is
++      // typed is never taken away.
++      ...commentFeed(withTarget(timeline, editor?.comment), { comments, events }),
+       standing: commentsStand,
+       failedText: t(comments ? 'timeline.failed.comments' : 'timeline.failed.events'),
+       loadMore: timeline.loadMore,
+@@ -140,11 +212,18 @@ function Timeline({
+       refetch: history.refetch,
+     });
+   }
+-  const { threads, hidden, next } = arrange(sources, limit);
++  let view = arrange(sources, limit);
++  // New activity does not push the comment with the open editor out of the list.
++  for (let n = limit + 1; editor && view.hidden && !shows(view.threads, editor.comment.id); n++) {
++    view = arrange(sources, n);
++  }
++  const { threads, hidden, next } = view;
+   const names = usePeopleNames(peopleIn(threads));
+ 
+   // The feeds are read apart: one that says the record is not to be read speaks for them all.
+-  if (sources.some((s) => s.standing === 'gone')) {
++  const gone = sources.some((s) => s.standing === 'gone');
++  if (gone && deleting) setDeleting(null);
++  if (gone) {
+     return <Notice id={id}>{t('detail.notFound')}</Notice>;
+   }
+   const loading = sources.some((s) => s.standing === 'loading');
+@@ -156,23 +235,128 @@ function Timeline({
+     setLimit(step.limit);
+     sources.find((s) => s.name === step.load)?.loadMore();
+   };
++  const canWrite = comments && timeline.available;
++
++  const open = (kind: 'reply' | 'edit', comment: CommentEntry) => {
++    setSaid(null);
++    editors.start(kind, comment, names);
++  };
++  /** Closes the editor `key`; the focus goes back to what opened it, if it is still in there. */
++  const close = (key: number, came: 'added' | 'changed' | null = null) => {
++    const now = editors.current();
++    if (now?.key !== key) return;
++    const active = document.activeElement;
++    const within = active?.closest('[data-slot="timeline-editor"]');
++    if (came === null || !active || active === document.body || within) {
++      setFocusTo({
++        id: now.comment.id,
++        opener: now.kind === 'reply' ? 'reply' : 'menu',
++        after: following(section.current, now.comment.id),
++      });
++    }
++    setSaid(came);
++    editors.close(now);
++  };
++  /** A write of a comment: one that answers `NOT_FOUND` says so and reads the list again. */
++  const writeOr = async <T,>(write: Promise<T>): Promise<T> => {
++    try {
++      return await write;
++    } catch (error) {
++      if ((error as { code?: unknown } | null)?.code !== 'NOT_FOUND') throw error;
++      timeline.refetch();
++      throw { code: 'NOT_FOUND', reason: 'gone' };
++    }
++  };
++  const tools: EntryTools = {
++    canReply: settings.compose && canWrite,
++    onReply: (comment) => open('reply', comment),
++    onEdit: (comment) => open('edit', comment),
++    onDelete: (comment) => {
++      setSaid(null);
++      setDeleting(comment);
++    },
++    editor:
++      editor && canWrite && (editor.kind === 'edit' || settings.compose)
++        ? {
++            kind: editor.kind,
++            commentId: editor.comment.id,
++            node: (
++              <CommentEditor
++                key={editor.key}
++                editor={editor}
++                kept={editors.kept(editor.key)}
++                onCancel={() => close(editor.key)}
++                onReply={async (body) => {
++                  await writeOr(
++                    timeline.post({
++                      typeId: type.id,
++                      recordId,
++                      body,
++                      parentId: editor.comment.id,
++                    }),
++                  );
++                  close(editor.key, 'added');
++                }}
++                onEdit={async (body) => {
++                  await writeOr(timeline.edit(editor.comment.id, body));
++                  close(editor.key, 'changed');
++                }}
++              />
++            ),
++          }
++        : null,
++  };
++  const remove = async (comment: CommentEntry) => {
++    // Read before the write: the list changes as it starts.
++    const to = { id: comment.id, after: following(section.current, comment.id) };
++    try {
++      await writeOr(timeline.remove(comment.id));
++      setSaid('deleted');
++    } catch (error) {
++      if ((error as { reason?: unknown } | null)?.reason !== 'gone') throw error;
++      setSaid('gone');
++    }
++    afterDelete.current = to;
++    setDeleting(null);
++  };
++
+   return (
+-    <section data-slot="timeline-block" data-block-id={id} aria-labelledby={headingId}>
++    <section
++      ref={section}
++      data-slot="timeline-block"
++      data-block-id={id}
++      aria-labelledby={headingId}
++    >
+       <Card className="gap-3.5 p-5 shadow-none">
+-        <h3 id={headingId} className="text-base font-bold">
++        <h3 id={headingId} tabIndex={-1} className="text-base font-bold">
+           {pickText(settings.title ?? {}, i18n.language) || t('timeline.title')}
+         </h3>
+         {/* Only where the comments are read: a refusal of them takes the writing away too. */}
+-        {settings.compose && comments && timeline.available ? (
+-          <Composer
+-            kept={writing}
+-            label={t('timeline.compose.label')}
+-            submitLabel={t('timeline.compose.submit')}
+-            onSubmit={async (body) => {
+-              await timeline.post({ typeId: type.id, recordId, body });
+-            }}
+-          />
++        {settings.compose && canWrite ? (
++          <div data-compose="">
++            <Composer
++              kept={writing}
++              label={t('timeline.compose.label')}
++              submitLabel={t('timeline.compose.submit')}
++              onSubmit={async (body) => {
++                await timeline.post({ typeId: type.id, recordId, body });
++              }}
++            />
++          </div>
+         ) : null}
++        <p
++          role="status"
++          data-slot="timeline-said"
++          className={said === 'gone' ? 'text-sm text-destructive' : 'sr-only'}
++        >
++          {said === 'gone'
++            ? t('timeline.compose.refused.gone')
++            : said === 'added'
++              ? t('timeline.compose.added')
++              : said
++                ? t(`timeline.actions.${said}`)
++                : ''}
++        </p>
+         {failed.map((s) => (
+           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />
+         ))}
+@@ -181,7 +365,7 @@ function Timeline({
+         {threads.length > 0 ? (
+           <ol className="flex flex-col gap-3.5">
+             {threads.map((thread) => (
+-              <EntryItem key={thread.entry.id} thread={thread} names={names} />
++              <EntryItem key={thread.entry.id} thread={thread} names={names} tools={tools} />
+             ))}
+           </ol>
+         ) : null}
+@@ -197,6 +381,20 @@ function Timeline({
+           </Button>
+         ) : null}
+       </Card>
++      {deleting && canWrite ? (
++        <DeleteDialog
++          comment={deleting}
++          names={names}
++          onDelete={() => remove(deleting)}
++          onClose={() => setDeleting(null)}
++          onClosed={() => {
++            // Given up: back to the menu of the comment. Deleted: on to what follows it.
++            const to = afterDelete.current ?? { id: deleting.id, opener: 'menu', after: [] };
++            afterDelete.current = null;
++            setFocusTo(to);
++          }}
++        />
++      ) : null}
+     </section>
+   );
+ }
+diff --git a/packages/blocks/src/blocks/timeline/Composer.tsx b/packages/blocks/src/blocks/timeline/Composer.tsx
+index 672cc1d3d..9a6199adf 100644
+--- a/packages/blocks/src/blocks/timeline/Composer.tsx
++++ b/packages/blocks/src/blocks/timeline/Composer.tsx
+@@ -36,6 +36,7 @@ type Refusal =
+   | 'too_long'
+   | 'too_many_mentions'
+   | 'invalid_parent'
++  | 'gone'
+   | 'forbidden'
+   | 'other';
+ 
+@@ -46,6 +47,7 @@ function refusalOf(error: unknown): Refusal {
+     case 'too_long':
+     case 'too_many_mentions':
+     case 'invalid_parent':
++    case 'gone':
+       return reason;
+     default:
+       return code === 'FORBIDDEN' ? 'forbidden' : 'other';
+@@ -79,6 +81,8 @@ export interface ComposerProps {
+   onSubmit(body: string): Promise<void>;
+   /** Shows "Cancel"; Escape calls it too while no list is open. */
+   onCancel?(): void;
++  /** With "Cancel": Escape does not call it, and still goes no further than this editor. */
++  keepOnEscape?: boolean;
+   autoFocus?: boolean;
+   /** The state, when it outlives the composer; `initial` is then not read. */
+   kept?: ComposerKept;
+@@ -108,7 +112,14 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
+   const word = lookup ? queryAt(shown.text, caret) : null;
+   const at = word === null ? null : caret - word.length - 1;
+   // An `@` of a mention that is already there (a name may hold one too) asks for nobody.
+-  const asking = focused && !sending && at !== null && at !== dismissed && !inMention(shown, at);
++  // Nor does the token `@[…]` of somebody who has left, which an edited body keeps.
++  const asking =
++    focused &&
++    !sending &&
++    at !== null &&
++    at !== dismissed &&
++    !word?.startsWith('[') &&
++    !inMention(shown, at);
+   const found = usePeople(asking ? (word ?? '') : '');
+   const people = asking && word ? found.people : [];
+   const open = people.length > 0;
+@@ -140,8 +151,12 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
+         ? limit(refusal)
+         : t(`timeline.compose.refused.${refusal}`);
+ 
++  // The caret starts behind a text that is there already.
+   useEffect(() => {
+-    if (props.autoFocus) area.current?.focus();
++    const field = area.current;
++    if (!props.autoFocus || !field) return;
++    field.focus();
++    field.setSelectionRange(field.value.length, field.value.length);
+   }, [props.autoFocus]);
+ 
+   // A chosen mention puts the caret behind it, once the new text is in the field.
+@@ -192,17 +207,19 @@ export function Composer({ initial, kept, ...props }: ComposerProps) {
+ 
+   // Escape belongs to the list, then to "Cancel". A drawer or a window listens on the document while
+   // the event goes down and would close with the text in it, so it is stopped one step earlier, on
+-  // the window (as `FormulaEditor` does).
++  // the window (as `FormulaEditor` does). With "Cancel" its buttons keep it too.
+   useEffect(() => {
+     const listed = open || note !== '';
+-    const { onCancel } = props;
++    const { onCancel, keepOnEscape } = props;
+     if (!listed && !onCancel) return;
+     const stop = (e: KeyboardEvent) => {
+-      if (e.key !== 'Escape' || inComposition(e) || e.target !== area.current) return;
++      if (e.key !== 'Escape' || inComposition(e)) return;
++      const ours = onCancel ? root.current?.contains(e.target as Node) : e.target === area.current;
++      if (!ours) return;
+       e.preventDefault();
+       e.stopPropagation();
+       if (listed) setDismissed(at);
+-      else onCancel?.();
++      else if (!keepOnEscape) onCancel?.();
+     };
+     window.addEventListener('keydown', stop, true);
+     return () => window.removeEventListener('keydown', stop, true);
+diff --git a/packages/blocks/src/blocks/timeline/DeleteDialog.tsx b/packages/blocks/src/blocks/timeline/DeleteDialog.tsx
+new file mode 100644
+index 000000000..2ebd263e1
+--- /dev/null
++++ b/packages/blocks/src/blocks/timeline/DeleteDialog.tsx
+@@ -0,0 +1,87 @@
++// The question before a comment is deleted (QU09.6): its first words, "Cancel" and "Delete". While
++// the delete runs both are off and the dialog stays; a refusal is said in it.
++import { useTranslation } from '@erp/i18n';
++import {
++  Button,
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++} from '@erp/ui';
++import { useState } from 'react';
++import type { Names } from './Entry.tsx';
++import type { CommentEntry } from './entries.ts';
++import { fromBody } from './mentions.ts';
++
++/** Characters (code points) of the comment the question shows. */
++const PREVIEW = 80;
++
++export function DeleteDialog(props: {
++  comment: CommentEntry;
++  names: Names;
++  /** Deletes; rejects when the server refuses, else the caller closes the dialog. */
++  onDelete(): Promise<void>;
++  /** Cancel or Escape. */
++  onClose(): void;
++  /** The dialog has closed: the caller puts the focus. */
++  onClosed(): void;
++}) {
++  const { t } = useTranslation('records');
++  const [running, setRunning] = useState(false);
++  const [refused, setRefused] = useState<'forbidden' | 'other' | null>(null);
++  const { comment, names } = props;
++  const given = Object.fromEntries(comment.mentions.map((m) => [m.id.toLowerCase(), m.name]));
++  const text = [...fromBody(comment.body, { ...given, ...names }).text];
++  const preview = text.slice(0, PREVIEW).join('') + (text.length > PREVIEW ? '\u2026' : '');
++
++  const run = () => {
++    setRunning(true);
++    setRefused(null);
++    props.onDelete().catch((error: unknown) => {
++      setRunning(false);
++      setRefused(
++        (error as { code?: unknown } | null)?.code === 'FORBIDDEN' ? 'forbidden' : 'other',
++      );
++    });
++  };
++
++  return (
++    <Dialog
++      open
++      onOpenChange={(open) => {
++        if (!open && !running) props.onClose();
++      }}
++    >
++      <DialogContent
++        showCloseButton={false}
++        data-slot="timeline-delete-dialog"
++        onCloseAutoFocus={(e) => {
++          e.preventDefault();
++          props.onClosed();
++        }}
++      >
++        <DialogHeader>
++          <DialogTitle>{t('timeline.delete.title')}</DialogTitle>
++          <DialogDescription dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">
++            {preview}
++          </DialogDescription>
++        </DialogHeader>
++        {refused ? (
++          <p role="alert" className="text-sm text-destructive">
++            {t(`timeline.delete.${refused}`)}
++          </p>
++        ) : null}
++        <DialogFooter>
++          <Button type="button" variant="outline" disabled={running} onClick={props.onClose}>
++            {t('timeline.compose.cancel')}
++          </Button>
++          <Button type="button" variant="destructive" disabled={running} onClick={run}>
++            {t('timeline.actions.delete')}
++          </Button>
++        </DialogFooter>
++      </DialogContent>
++    </Dialog>
++  );
++}
+diff --git a/packages/blocks/src/blocks/timeline/Entry.tsx b/packages/blocks/src/blocks/timeline/Entry.tsx
+index 0d009ceed..650247939 100644
+--- a/packages/blocks/src/blocks/timeline/Entry.tsx
++++ b/packages/blocks/src/blocks/timeline/Entry.tsx
+@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
+ import { filesKey, filesText, formatDateTime, type WidgetField } from '../../fields/format.ts';
+ import { FieldValue } from '../../fields/index.ts';
+ import { parseBody } from './body.ts';
++import { CommentActions } from './CommentActions.tsx';
+ import type { CommentEntry, Entry, FieldChange, Thread } from './entries.ts';
+ 
+ /** The names of the shown people by id, as `usePeopleNames` gave them. */
+@@ -65,23 +66,41 @@ function Body({ comment, names }: { comment: CommentEntry; names: Names }) {
+   );
+ }
+ 
++/** What a person can do to the shown comments. */
++export interface EntryTools {
++  /** The editor that is open in the block, if one is. */
++  editor: { kind: 'reply' | 'edit'; commentId: string; node: ReactNode } | null;
++  /** Whether comments may be answered here. */
++  canReply: boolean;
++  onReply(comment: CommentEntry): void;
++  onEdit(comment: CommentEntry): void;
++  onDelete(comment: CommentEntry): void;
++}
++
+ function Comment({
+   comment,
+   names,
+   alone,
++  tools,
+ }: {
+   comment: CommentEntry;
+   names: Names;
+   /** A reply whose comment does not show above it. */
+   alone?: boolean;
++  tools: EntryTools;
+ }) {
+   const { t } = useTranslation('records');
+   const nameOf = useNameOf(names);
++  const editing =
++    tools.editor?.kind === 'edit' && tools.editor.commentId === comment.id
++      ? tools.editor.node
++      : null;
+   if (comment.deleted) {
+     return (
+       <>
+         <p className="text-muted-foreground">{t('timeline.deleted')}</p>
+         <When at={comment.at} />
++        {editing}
+       </>
+     );
+   }
+@@ -95,8 +114,15 @@ function Comment({
+           </span>
+         ) : null}
+       </p>
+-      <Body comment={comment} names={names} />
++      {editing ?? <Body comment={comment} names={names} />}
+       <When at={comment.at} edited={comment.editedAt !== null} />
++      {editing ? null : (
++        <CommentActions
++          comment={comment}
++          author={nameOf(comment.author.id, comment.author.name)}
++          tools={tools}
++        />
++      )}
+     </>
+   );
+ }
+@@ -227,10 +253,10 @@ function Change({ entry, names }: { entry: Extract<Entry, { kind: 'change' }>; n
+   );
+ }
+ 
+-function content(entry: Entry, names: Names, alone: boolean): ReactNode {
++function content(entry: Entry, names: Names, alone: boolean, tools: EntryTools): ReactNode {
+   switch (entry.kind) {
+     case 'comment':
+-      return <Comment comment={entry.comment} names={names} alone={alone} />;
++      return <Comment comment={entry.comment} names={names} alone={alone} tools={tools} />;
+     case 'event':
+       return (
+         <>
+@@ -247,10 +273,12 @@ function content(entry: Entry, names: Names, alone: boolean): ReactNode {
+ export function EntryItem({
+   thread,
+   names,
++  tools,
+   reply = false,
+ }: {
+   thread: Thread;
+   names: Names;
++  tools: EntryTools;
+   /** The item is a reply under its comment. */
+   reply?: boolean;
+ }) {
+@@ -261,18 +289,30 @@ export function EntryItem({
+       data-slot="timeline-entry"
+       data-kind={entry.kind}
+       data-entry-id={entry.id}
+-      className="relative flex gap-2.5"
++      // The focus is put here when the comment before this one is deleted.
++      tabIndex={-1}
++      className="relative flex gap-2.5 rounded-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+     >
+       <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-chart-1" />
+       <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm [overflow-wrap:anywhere]">
+-        {content(entry, names, alone)}
++        {content(entry, names, alone, tools)}
+         {replies.length > 0 ? (
+           <ul data-slot="timeline-replies" className="mt-2 flex flex-col gap-3">
+             {replies.map((r) => (
+-              <EntryItem key={r.id} thread={{ entry: r, replies: [] }} names={names} reply />
++              <EntryItem
++                key={r.id}
++                thread={{ entry: r, replies: [] }}
++                names={names}
++                tools={tools}
++                reply
++              />
+             ))}
+           </ul>
+         ) : null}
++        {/* Under the replies: the new one will stand there. */}
++        {tools.editor?.kind === 'reply' && tools.editor.commentId === entry.id
++          ? tools.editor.node
++          : null}
+       </div>
+     </li>
+   );
+diff --git a/packages/blocks/test/timeline/actions.test.tsx b/packages/blocks/test/timeline/actions.test.tsx
+new file mode 100644
+index 000000000..97b62a7eb
+--- /dev/null
++++ b/packages/blocks/test/timeline/actions.test.tsx
+@@ -0,0 +1,607 @@
++// Answering, changing and deleting comments in the timeline (QU09.6): who is offered what, what is
++// sent, each refusal, what Escape closes (also inside a real drawer), where the focus goes after
++// every way out, and a comment that somebody else deletes while its editor is open.
++import { Sheet, SheetContent, SheetTitle } from '@erp/ui';
++import { act } from 'react';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { createORPCClient } from '../../../../apps/client/node_modules/@orpc/client/dist/index.mjs';
++import {
++  BlockBoundary,
++  BlockRuntimeContext,
++  createRegistry,
++  loadBlock,
++  registerStandardBlocks,
++  type TimelineEntry,
++} from '../../src';
++import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import {
++  BEN,
++  comment,
++  DEAL,
++  event,
++  GONE,
++  RECORD,
++  refusal,
++  SARA,
++  type TimelineRuntime,
++  timelineRuntime,
++} from './helpers.tsx';
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++beforeAll(() => loadBlock(timelineBlock));
++
++let m: Mounted | undefined;
++afterEach(() => {
++  m?.unmount();
++  m = undefined;
++});
++
++const tick = () =>
++  act(async () => {
++    await new Promise((r) => setTimeout(r, 5));
++  });
++
++interface Shown {
++  settings?: object;
++  /** Inside a drawer, as a detail page is; it records that it was asked to close. */
++  drawer?: (open: boolean) => void;
++}
++async function show(rt: TimelineRuntime, { settings = {}, drawer }: Shown = {}) {
++  m ??= mount();
++  const block = (
++    <BlockRuntimeContext.Provider value={rt.runtime()}>
++      <BlockBoundary
++        registry={registry}
++        node={{
++          id: 'node-1',
++          type: 'timeline',
++          v: 1,
++          settings: { typeId: DEAL, recordId: { var: 'page.deal' }, ...settings },
++        }}
++      />
++    </BlockRuntimeContext.Provider>
++  );
++  await m.render(
++    drawer ? (
++      <Sheet open onOpenChange={drawer}>
++        <SheetContent closeLabel="Close" aria-describedby={undefined}>
++          <SheetTitle>Deal</SheetTitle>
++          {block}
++        </SheetContent>
++      </Sheet>
++    ) : (
++      block
++    ),
++  );
++}
++
++const q = <E extends Element = HTMLElement>(selector: string) =>
++  document.querySelector<E>(selector);
++const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
++const entry = (id: string) => q(`[data-entry-id="${id}"]`) as HTMLElement;
++const replyButton = (id: string) => q(`[data-slot="timeline-reply"][data-comment="${id}"]`);
++const menuButton = (id: string) => q(`[data-slot="timeline-menu"][data-comment="${id}"]`);
++const editor = () => q('[data-slot="timeline-editor"]');
++const field = () => q<HTMLTextAreaElement>('[data-slot="timeline-editor"] textarea');
++const topField = () => q<HTMLTextAreaElement>('[data-compose] textarea');
++const dialog = () => q('[data-slot="timeline-delete-dialog"]');
++const items = () => all('[role="menuitem"]');
++const byText = (text: string, within: ParentNode = document) =>
++  [...within.querySelectorAll('button')].find((b) => b.textContent === text) as HTMLButtonElement;
++const alerts = () => all('[role="alert"]').map((a) => a.textContent);
++const said = () => q('[data-slot="timeline-said"]')?.textContent;
++const focused = () => document.activeElement;
++
++async function key(name: string, more: KeyboardEventInit = {}, on = focused()) {
++  const e = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...more });
++  await act(async () => {
++    on?.dispatchEvent(e);
++  });
++  await tick();
++  return e;
++}
++/** What Enter or the space bar do to a button that has the focus. */
++async function press(button: HTMLElement | null | undefined) {
++  if (!button) throw new Error('press: no button');
++  await act(async () => {
++    button.focus();
++    button.click();
++  });
++  await tick();
++}
++/** Opens the menu of a comment with Enter and chooses with the keys. */
++async function choose(id: string, item: 'Edit' | 'Delete') {
++  act(() => menuButton(id)?.focus());
++  await key('Enter');
++  const target = items().find((i) => i.textContent === item);
++  if (!target) throw new Error(`no item ${item}`);
++  act(() => target.focus());
++  await key('Enter');
++}
++async function type(value: string) {
++  const area = field() as HTMLTextAreaElement;
++  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
++  await act(async () => {
++    area.focus();
++    set?.call(area, value);
++    area.setSelectionRange(value.length, value.length);
++    area.dispatchEvent(new Event('input', { bubbles: true }));
++  });
++}
++const send = () => key('Enter', { ctrlKey: true }, field());
++
++const BODY = `Ask @[${BEN}] and @[${GONE}]`;
++/** Sara's own comment, somebody else's with a reply of hers, and an event. */
++const feed = (): TimelineEntry[] => [
++  comment('mine', 1, { body: BODY, mine: true }),
++  comment('answer', 2, { parentId: 'theirs', mine: true }),
++  comment('theirs', 3, { author: { id: BEN, name: 'Ben Okafor' } }),
++  event('happened', 4, 'Something happened'),
++];
++const runtime = () => timelineRuntime({ comments: feed() });
++/** As the runtime does: what a delete takes away is gone from the list. */
++function removes(rt: TimelineRuntime) {
++  rt.remove.mockImplementation(async (id) => {
++    rt.comments.entries = rt.comments.entries.filter((e) => e.id !== id);
++  });
++}
++
++describe('what is offered', () => {
++  it('"Reply" on comments of the top level, a menu on the own ones, nothing mounted else', async () => {
++    const rt = runtime();
++    rt.comments.entries.push(
++      comment('deleted', 5, { deleted: true, body: '', mine: true }),
++      comment('pending', 6, { mine: true, pending: true }),
++      comment('alone', 7, { parentId: 'not-loaded' }),
++    );
++    await show(rt);
++    const offered = all('[data-slot="timeline-reply"]').map((b) => b.dataset.comment);
++    expect(offered).toEqual(['mine', 'theirs']);
++    expect(all('[data-slot="timeline-menu"]').map((b) => b.dataset.comment)).toEqual([
++      'mine',
++      'answer',
++    ]);
++    expect(menuButton('mine')?.getAttribute('aria-label')).toBe(
++      'Actions for the comment of Sara K.',
++    );
++    expect(editor()).toBeNull();
++    expect(dialog()).toBeNull();
++    expect(items()).toEqual([]);
++    expect(entry('theirs').tabIndex).toBe(-1);
++  });
++
++  it('no "Reply" with "compose" off, and the own comment can still be changed', async () => {
++    await show(runtime(), { settings: { compose: false } });
++    expect(all('[data-slot="timeline-reply"]')).toEqual([]);
++    expect(all('[data-slot="timeline-menu"]')).toHaveLength(2);
++    await choose('mine', 'Edit');
++    expect(field()).not.toBeNull();
++  });
++
++  it.each(['NOT_FOUND', 'FORBIDDEN'])(
++    'offers nothing and shows nothing old while the comments are refused with %s',
++    async (code) => {
++      const rt = runtime();
++      await show(rt);
++      await press(replyButton('theirs'));
++      await type('Half');
++      rt.comments.error = refusal(code);
++      await show(rt);
++      expect(all('textarea, [data-slot="timeline-actions"], [data-slot="timeline-entry"]')).toEqual(
++        [],
++      );
++      rt.comments.error = null;
++      await show(rt);
++      expect(field()?.value).toBe('Half');
++    },
++  );
++});
++
++describe('reply', () => {
++  it('opens under the comment, posts with its parentId, and goes back to "Reply"', async () => {
++    const rt = runtime();
++    await show(rt);
++    await press(replyButton('theirs'));
++    expect(focused()).toBe(field());
++    const inTheirs = entry('theirs').querySelector('[data-slot="timeline-editor"]');
++    expect(inTheirs?.previousElementSibling?.getAttribute('data-slot')).toBe('timeline-replies');
++    await send();
++    expect(rt.post).not.toHaveBeenCalled();
++    await type('Sure');
++    await press(byText('Post reply'));
++    expect(rt.post).toHaveBeenCalledExactlyOnceWith({
++      typeId: DEAL,
++      recordId: RECORD,
++      body: 'Sure',
++      parentId: 'theirs',
++    });
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(replyButton('theirs'));
++    expect(said()).toBe('Comment added');
++  });
++
++  it('has one editor in the block at most and keeps what was typed into the other', async () => {
++    await show(runtime());
++    await press(replyButton('theirs'));
++    await type('For Ben');
++    await press(replyButton('mine'));
++    expect(all('[data-slot="timeline-editor"]')).toHaveLength(1);
++    expect(field()?.value).toBe('');
++    await choose('mine', 'Edit');
++    expect(all('[data-slot="timeline-editor"]')).toHaveLength(1);
++    await press(replyButton('theirs'));
++    expect(field()?.value).toBe('For Ben');
++    // "Cancel" forgets it.
++    await press(byText('Cancel', editor() as HTMLElement));
++    await press(replyButton('theirs'));
++    expect(field()?.value).toBe('');
++  });
++
++  it('closes an unchanged editor with Escape, a changed one only with "Cancel"', async () => {
++    await show(runtime());
++    await press(replyButton('theirs'));
++    await key('Escape');
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(replyButton('theirs'));
++    await press(replyButton('theirs'));
++    await type('Do not lose me');
++    expect((await key('Escape')).defaultPrevented).toBe(true);
++    expect(field()?.value).toBe('Do not lose me');
++    await press(byText('Cancel', editor() as HTMLElement));
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(replyButton('theirs'));
++  });
++
++  it.each([
++    [
++      { ...refusal('VALIDATION'), reason: 'invalid_parent' },
++      'This comment can no longer be answered.',
++    ],
++    [refusal('FORBIDDEN'), 'You cannot comment here.'],
++    [refusal('INTERNAL'), 'The comment could not be saved.'],
++    [refusal('NOT_FOUND'), 'This comment no longer exists.'],
++  ])('keeps the text after a refusal %o', async (error, text) => {
++    const rt = runtime();
++    rt.post.mockRejectedValue(error);
++    await show(rt);
++    await press(replyButton('theirs'));
++    await type('Kept');
++    await send();
++    expect(alerts()).toEqual([text]);
++    expect(field()?.value).toBe('Kept');
++    expect(rt.comments.refetch).toHaveBeenCalledTimes(error.code === 'NOT_FOUND' ? 1 : 0);
++  });
++
++  it('leaves the next editor alone when the answer for a cancelled one arrives', async () => {
++    const rt = runtime();
++    let answer = () => {};
++    rt.post.mockImplementation(
++      () =>
++        new Promise((resolve) => {
++          answer = () => resolve(comment('new', 0));
++        }),
++    );
++    await show(rt);
++    await press(replyButton('theirs'));
++    await type('First');
++    await send();
++    await press(replyButton('mine'));
++    await type('Second');
++    await act(async () => answer());
++    await tick();
++    expect(field()?.value).toBe('Second');
++    expect(focused()).toBe(field());
++    expect(said()).toBe('');
++    // The one that was sent is not offered again.
++    await press(replyButton('theirs'));
++    expect(field()?.value).toBe('');
++  });
++});
++
++describe('edit', () => {
++  it('starts from the body with its names, keeps every mention and goes back to the menu', async () => {
++    const rt = runtime();
++    await show(rt);
++    await choose('mine', 'Edit');
++    // Who has left stays a token.
++    expect(field()?.value).toBe(`Ask @Ben Okafor and @[${GONE}]`);
++    expect(focused()).toBe(field());
++    expect(field()?.selectionStart).toBe(field()?.value.length);
++    expect(entry('mine').querySelector('[data-slot="timeline-body"]')).toBeNull();
++    expect(menuButton('mine')).toBeNull();
++    await type(`Ask @Ben Okafor and @[${GONE}] today`);
++    await press(byText('Save'));
++    expect(rt.edit).toHaveBeenCalledExactlyOnceWith('mine', `${BODY} today`);
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(menuButton('mine'));
++    expect(said()).toBe('Comment changed');
++  });
++
++  it('changes a reply', async () => {
++    const rt = runtime();
++    await show(rt);
++    await choose('answer', 'Edit');
++    await type('Better');
++    await send();
++    expect(rt.edit).toHaveBeenCalledExactlyOnceWith('answer', 'Better');
++    expect(focused()).toBe(menuButton('answer'));
++  });
++
++  it('calls nothing when the text is as it was, also with Windows line ends', async () => {
++    const rt = timelineRuntime({
++      comments: [comment('mine', 1, { body: 'One\r\ntwo', mine: true })],
++    });
++    await show(rt);
++    await choose('mine', 'Edit');
++    await press(byText('Save'));
++    expect(rt.edit).not.toHaveBeenCalled();
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(menuButton('mine'));
++    await choose('mine', 'Edit');
++    await type('One\ntwo!');
++    await type('One\ntwo');
++    await send();
++    expect(rt.edit).not.toHaveBeenCalled();
++    expect(editor()).toBeNull();
++  });
++
++  it('closes an untouched editor with Escape', async () => {
++    const rt = runtime();
++    await show(rt);
++    await choose('mine', 'Edit');
++    await key('Escape');
++    expect(editor()).toBeNull();
++    expect(focused()).toBe(menuButton('mine'));
++    expect(rt.edit).not.toHaveBeenCalled();
++  });
++
++  it.each([
++    [refusal('NOT_FOUND'), 'This comment no longer exists.', 1],
++    [refusal('FORBIDDEN'), 'You cannot comment here.', 0],
++    [
++      { ...refusal('VALIDATION'), reason: 'too_long' },
++      'A comment can have at most 10,000 characters.',
++      0,
++    ],
++    [refusal('UNKNOWN'), 'The comment could not be saved.', 0],
++  ])('keeps the text after a refusal %o', async (error, text, reads) => {
++    const rt = runtime();
++    rt.edit.mockRejectedValue(error);
++    await show(rt);
++    await choose('mine', 'Edit');
++    await type('Changed');
++    await send();
++    expect(alerts()).toEqual([text]);
++    expect(field()?.value).toBe('Changed');
++    expect(rt.comments.refetch).toHaveBeenCalledTimes(reads);
++  });
++
++  it.each([
++    ['with replies', [comment('mine', 1, { deleted: true, body: '' })]],
++    ['without replies', []],
++  ])('keeps the editor when another person deletes the comment %s', async (_name, left) => {
++    const rt = timelineRuntime({
++      comments: [comment('mine', 1, { mine: true }), event('happened', 4, 'Something')],
++    });
++    rt.edit.mockRejectedValue(refusal('NOT_FOUND'));
++    await show(rt);
++    await choose('mine', 'Edit');
++    await type('Still here');
++    rt.comments.entries = [...left, event('happened', 4, 'Something')];
++    await show(rt);
++    expect(field()?.value).toBe('Still here');
++    expect(focused()).toBe(field());
++    expect(entry('mine').textContent).toContain('This comment was deleted');
++    await send();
++    expect(alerts()).toEqual(['This comment no longer exists.']);
++    await press(byText('Cancel', editor() as HTMLElement));
++    // Its button is gone with it: on to what follows, or what is left of it.
++    expect(focused()).toBe(entry('happened'));
++  });
++
++  it('keeps the edited comment in the list when newer ones arrive', async () => {
++    const rt = timelineRuntime({
++      comments: [1, 2, 3, 4, 5].map((i) => comment(`c${i}`, i + 10, { mine: true })),
++    });
++    await show(rt, { settings: { pageSize: 5 } });
++    await choose('c5', 'Edit');
++    await type('Typing');
++    rt.comments.entries = [comment('new', 0), ...rt.comments.entries];
++    await show(rt, { settings: { pageSize: 5 } });
++    expect(field()?.value).toBe('Typing');
++    expect(focused()).toBe(field());
++  });
++});
++
++describe('delete', () => {
++  it('asks with the first 80 characters and gives up to the menu', async () => {
++    const rt = timelineRuntime({
++      comments: [comment('mine', 1, { body: `@[${BEN}] ${'😀'.repeat(90)}`, mine: true })],
++    });
++    await show(rt);
++    await choose('mine', 'Delete');
++    expect(dialog()?.textContent).toContain('Delete this comment?');
++    expect(dialog()?.querySelector('[data-slot="dialog-description"]')?.textContent).toBe(
++      `@Ben Okafor ${'😀'.repeat(68)}…`,
++    );
++    expect(focused()).toBe(byText('Cancel', dialog() as HTMLElement));
++    await key('Escape');
++    expect(dialog()).toBeNull();
++    expect(focused()).toBe(menuButton('mine'));
++    await choose('mine', 'Delete');
++    await press(byText('Cancel', dialog() as HTMLElement));
++    expect(dialog()).toBeNull();
++    expect(focused()).toBe(menuButton('mine'));
++    expect(rt.remove).not.toHaveBeenCalled();
++  });
++
++  it('has both buttons off while it runs and goes to the next entry', async () => {
++    const rt = runtime();
++    let answer = () => {};
++    rt.remove.mockImplementation(
++      (id) =>
++        new Promise((resolve) => {
++          answer = () => {
++            rt.comments.entries = rt.comments.entries.filter((e) => e.id !== id);
++            resolve();
++          };
++        }),
++    );
++    await show(rt);
++    await choose('mine', 'Delete');
++    const inside = dialog() as HTMLElement;
++    await press(byText('Delete', inside));
++    expect(byText('Delete', inside).disabled).toBe(true);
++    expect(byText('Cancel', inside).disabled).toBe(true);
++    await key('Escape', {}, inside);
++    expect(dialog()).not.toBeNull();
++    await act(async () => answer());
++    await tick();
++    expect(rt.remove).toHaveBeenCalledExactlyOnceWith('mine');
++    expect(dialog()).toBeNull();
++    expect(entry('mine')).toBeNull();
++    expect(focused()).toBe(entry('theirs'));
++    expect(said()).toBe('Comment deleted');
++  });
++
++  it('of a comment with replies leaves it as deleted and goes to the first reply', async () => {
++    const rt = timelineRuntime({
++      comments: [comment('answer', 1, { parentId: 'mine' }), comment('mine', 2, { mine: true })],
++    });
++    rt.remove.mockImplementation(async () => {
++      rt.comments.entries = [
++        comment('answer', 1, { parentId: 'mine' }),
++        comment('mine', 2, { mine: true, deleted: true, body: '' }),
++      ];
++    });
++    await show(rt);
++    await choose('mine', 'Delete');
++    await press(byText('Delete', dialog() as HTMLElement));
++    expect(entry('mine').textContent).toContain('This comment was deleted');
++    expect(menuButton('mine')).toBeNull();
++    expect(replyButton('mine')).toBeNull();
++    expect(focused()).toBe(entry('answer'));
++  });
++
++  it.each([
++    ['the composer', {}, () => topField()],
++    ['the heading', { compose: false }, () => q('h3')],
++  ])('of the last entry goes to %s', async (_name, settings, target) => {
++    const rt = timelineRuntime({ comments: [comment('mine', 1, { mine: true })] });
++    removes(rt);
++    await show(rt, { settings });
++    await choose('mine', 'Delete');
++    await press(byText('Delete', dialog() as HTMLElement));
++    expect(focused()).toBe(target());
++  });
++
++  it('says that the comment is gone, reads again and goes on', async () => {
++    const rt = runtime();
++    rt.remove.mockRejectedValue(refusal('NOT_FOUND'));
++    await show(rt);
++    await choose('mine', 'Delete');
++    await press(byText('Delete', dialog() as HTMLElement));
++    expect(dialog()).toBeNull();
++    expect(said()).toBe('This comment no longer exists.');
++    expect(q('[data-slot="timeline-said"]')?.className).not.toContain('sr-only');
++    expect(rt.comments.refetch).toHaveBeenCalledTimes(1);
++    expect(focused()).toBe(entry('theirs'));
++  });
++
++  it.each([
++    ['FORBIDDEN', 'You cannot delete this comment.'],
++    ['INTERNAL', 'The comment could not be deleted.'],
++  ])('stays open with the reason after %s', async (code, text) => {
++    const rt = runtime();
++    rt.remove.mockRejectedValue(refusal(code));
++    await show(rt);
++    await choose('mine', 'Delete');
++    await press(byText('Delete', dialog() as HTMLElement));
++    expect(alerts()).toEqual([text]);
++    expect(byText('Delete', dialog() as HTMLElement).disabled).toBe(false);
++    expect(byText('Cancel', dialog() as HTMLElement).disabled).toBe(false);
++  });
++});
++
++describe('inside a drawer', () => {
++  it('gives the first Escape to the editor, the reply, the menu and the question', async () => {
++    const drawer = vi.fn<(open: boolean) => void>();
++    await show(runtime(), { drawer });
++    await press(replyButton('theirs'));
++    await key('Escape');
++    expect(editor()).toBeNull();
++    await press(replyButton('theirs'));
++    await type('Changed');
++    await key('Escape');
++    // Also from its buttons.
++    act(() => byText('Cancel', editor() as HTMLElement).focus());
++    await key('Escape');
++    expect(field()?.value).toBe('Changed');
++    await choose('mine', 'Edit');
++    act(() => byText('Save').focus());
++    await key('Escape');
++    expect(editor()).toBeNull();
++    act(() => menuButton('mine')?.focus());
++    await key('Enter');
++    expect(items()).toHaveLength(2);
++    await key('Escape');
++    expect(items()).toEqual([]);
++    await choose('mine', 'Delete');
++    await key('Escape');
++    expect(dialog()).toBeNull();
++    expect(drawer).not.toHaveBeenCalled();
++    // With nothing open in the block it is the drawer's.
++    await key('Escape');
++    expect(drawer).toHaveBeenCalledExactlyOnceWith(false);
++  });
++});
++
++// Blocks may not import the runtime: its writes are stood in for by the same calls on a real
++// client, over a faked link, so that a call that sends nothing is seen.
++describe('through the real client', () => {
++  it('sends the reply, the edit and the delete', async () => {
++    const sent: [string, unknown][] = [];
++    const client = createORPCClient({
++      async call(path: readonly string[], input: unknown) {
++        sent.push([path.join('.'), input]);
++        return { entry: comment('new', 0) };
++      },
++    }) as unknown as {
++      comments: Record<'create' | 'edit' | 'delete', (input: unknown) => Promise<never>>;
++    };
++    const rt = runtime();
++    rt.post.mockImplementation((input) => client.comments.create(input));
++    rt.edit.mockImplementation((id, body) => client.comments.edit({ id, body }));
++    rt.remove.mockImplementation((id) => client.comments.delete({ id }));
++    await show(rt);
++    await press(replyButton('theirs'));
++    await type('Yes');
++    await send();
++    await choose('mine', 'Edit');
++    await type('No');
++    await send();
++    await choose('answer', 'Delete');
++    await press(byText('Delete', dialog() as HTMLElement));
++    expect(sent).toEqual([
++      ['comments.create', { typeId: DEAL, recordId: RECORD, body: 'Yes', parentId: 'theirs' }],
++      ['comments.edit', { id: 'mine', body: 'No' }],
++      ['comments.delete', { id: 'answer' }],
++    ]);
++  });
++});
++
++it('drops the open editor when another person takes over the session', async () => {
++  const rt = runtime();
++  await show(rt);
++  await press(replyButton('theirs'));
++  await type('Of Sara');
++  rt.scope = { ...rt.scope, scope: { ...rt.scope.scope, user: { id: BEN } } };
++  await show(rt);
++  expect(editor()).toBeNull();
++  rt.scope = { ...rt.scope, scope: { ...rt.scope.scope, user: { id: SARA } } };
++  await show(rt);
++  await press(replyButton('theirs'));
++  expect(field()?.value).toBe('');
++});
+diff --git a/packages/blocks/test/timeline/helpers.tsx b/packages/blocks/test/timeline/helpers.tsx
+index 2242879fc..29aefcf4a 100644
+--- a/packages/blocks/test/timeline/helpers.tsx
++++ b/packages/blocks/test/timeline/helpers.tsx
+@@ -170,6 +170,9 @@ export interface TimelineRuntime {
+   askedNames: (readonly string[])[];
+   /** What `useTimeline` posts with; a test makes it refuse, wait or call a client. */
+   post: ReturnType<typeof vi.fn<TimelineAccess['post']>>;
++  /** What `useTimeline` edits and removes with; they change nothing unless a test makes them. */
++  edit: ReturnType<typeof vi.fn<TimelineAccess['edit']>>;
++  remove: ReturnType<typeof vi.fn<TimelineAccess['remove']>>;
+   /** The members the lookup knows; a word of a name starting with the search finds them. */
+   members: Person[];
+   /** How the lookup stands. */
+@@ -200,6 +203,8 @@ export function timelineRuntime(
+     askedHistory: [],
+     askedNames: [],
+     post: vi.fn<TimelineAccess['post']>(async (input) => comment('posted', 0, input)),
++    edit: vi.fn<TimelineAccess['edit']>(async (id, body) => comment(id, 0, { body, mine: true })),
++    remove: vi.fn<TimelineAccess['remove']>(async () => {}),
+     members: [
+       { id: SARA, name: 'Sara K.' },
+       { id: BEN, name: 'Ben Okafor' },
+@@ -265,8 +270,8 @@ export function timelineRuntime(
+           return { ...state, status, error, entries: error ? entries : state.entries };
+         },
+         post: (input) => out.post(input),
+-        edit: unused,
+-        remove: unused,
++        edit: (id, body) => out.edit(id, body),
++        remove: (id) => out.remove(id),
+       },
+       ...(history
+         ? {
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 12b124c3d..de2815508 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -756,10 +756,28 @@
+           "too_long": "⟦Å çöɱɱéñţ çáñ ĥáṽé áţ ɱöšţ {{max}} çĥáŕáçţéŕš.⟧",
+           "too_many_mentions": "⟦Å çöɱɱéñţ çáñ ɱéñţíöñ áţ ɱöšţ {{max}} ðíƒƒéŕéñţ þéöþļé.⟧",
+           "invalid_parent": "⟦Ţĥíš çöɱɱéñţ çáñ ñö ļöñĝéŕ ƀé áñšŵéŕéð.⟧",
++          "gone": "⟦Ţĥíš çöɱɱéñţ ñö ļöñĝéŕ éẋíšţš.⟧",
+           "forbidden": "⟦Ýöü çáññöţ çöɱɱéñţ ĥéŕé.⟧",
+           "other": "⟦Ţĥé çöɱɱéñţ çöüļð ñöţ ƀé šáṽéð.⟧"
+         }
+       },
++      "actions": {
++        "reply": "⟦Ŕéþļý⟧",
++        "menu": "⟦Åçţíöñš ƒöŕ ţĥé çöɱɱéñţ öƒ {{name}}⟧",
++        "edit": "⟦Éðíţ⟧",
++        "delete": "⟦Ðéļéţé⟧",
++        "editLabel": "⟦Éðíţ ýöüŕ çöɱɱéñţ⟧",
++        "replyLabel": "⟦Ŵŕíţé á ŕéþļý⟧",
++        "save": "⟦Šáṽé⟧",
++        "send": "⟦Þöšţ ŕéþļý⟧",
++        "changed": "⟦Çöɱɱéñţ çĥáñĝéð⟧",
++        "deleted": "⟦Çöɱɱéñţ ðéļéţéð⟧"
++      },
++      "delete": {
++        "title": "⟦Ðéļéţé ţĥíš çöɱɱéñţ?⟧",
++        "forbidden": "⟦Ýöü çáññöţ ðéļéţé ţĥíš çöɱɱéñţ.⟧",
++        "other": "⟦Ţĥé çöɱɱéñţ çöüļð ñöţ ƀé ðéļéţéð.⟧"
++      },
+       "settings": {
+         "typeId": "⟦Ŕéçöŕð ţýþé⟧",
+         "recordId": "⟦Ŕéçöŕð íð⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index d088cf1f6..3e93f1bcd 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -756,10 +756,28 @@
+           "too_long": "A comment can have at most {{max}} characters.",
+           "too_many_mentions": "A comment can mention at most {{max}} different people.",
+           "invalid_parent": "This comment can no longer be answered.",
++          "gone": "This comment no longer exists.",
+           "forbidden": "You cannot comment here.",
+           "other": "The comment could not be saved."
+         }
+       },
++      "actions": {
++        "reply": "Reply",
++        "menu": "Actions for the comment of {{name}}",
++        "edit": "Edit",
++        "delete": "Delete",
++        "editLabel": "Edit your comment",
++        "replyLabel": "Write a reply",
++        "save": "Save",
++        "send": "Post reply",
++        "changed": "Comment changed",
++        "deleted": "Comment deleted"
++      },
++      "delete": {
++        "title": "Delete this comment?",
++        "forbidden": "You cannot delete this comment.",
++        "other": "The comment could not be deleted."
++      },
+       "settings": {
+         "typeId": "Record type",
+         "recordId": "Record id",

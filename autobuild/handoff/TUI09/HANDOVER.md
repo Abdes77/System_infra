@@ -43,6 +43,8 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## Traps
 
+- Main is f4948a84c or later: merge it between two steps (real merge commit, order 250). Order 705: use `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`store/cursor.ts`), drop own copies; an old cursor of a time sort is refused with `invalid_cursor`.
+- Second known chance case: `packages/intake/test/plan-size.test.ts`, "50 tables of 500 columns", red by its milliseconds alone (repair: `claude/chain-d-repairs-2`). Not yet in `KNOWN` of our check script.
 - Order 448: lists paged by createdAt or updatedAt lose or repeat rows of one instant until the keeper's repairs 5 are in main; no workaround in a block.
 - `packages/records/test/rollup/store-answer.test.ts` "memory-separate" ran over its 5 s in two of three full runs of S06a's review (FINDINGS TS9B-16-1), passes alone; in `KNOWN` since 25 December by the chain session's ruling: time-out only, the only red of the run, green alone 2 of 3 on a clean database, exit 1 always named. The full verify takes 50 to 57 minutes since the merge.
 - Red by chance, pass alone: `packages/db/test/isolation-probe.test.ts` (known race); once `theme-public` and `schedule_slot_unavailable`, cause unknown. The full verify takes about 1,900 s; rebuild `erp_test` first (gate note of every brief).
