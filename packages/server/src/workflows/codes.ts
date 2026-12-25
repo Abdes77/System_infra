@@ -17,6 +17,12 @@ export const RUN_ERROR_CODES = [
   'step_limit',
   /** The step failed with a transient error on each of its five attempts. */
   'retries_exhausted',
+  /**
+   * The run waited more than 24 hours because the account was not active, and its next step
+   * sends (an email, a notification, a connector call): it is not sent late by itself; a person
+   * retries the run or leaves it.
+   */
+  'account_waited',
   /** The principal may not do what the step asks. */
   'forbidden',
   /** A record the step needs does not exist or the principal cannot read it. */

@@ -678,6 +678,31 @@ describe('workflows.step', () => {
     expect((await state(runId)).run.status).toBe('done');
   }, 30_000);
 
+  it('a sending step whose run waited more than 24 hours for the account does not send: the run fails account_waited for a person', async () => {
+    const runId = await start(W.chain);
+    setStepRuntime(readOnly());
+    expect(stepJobs(await runJobs())).toEqual(['again']);
+    const paused = await state(runId);
+    expect(paused.run.status).toBe('paused');
+    // The account stayed read-only for 25 hours, then the company paid.
+    await asOwner((tx) =>
+      tx.query(
+        `update tenant.workflow_runs set updated_at = now() - interval '25 hours' where id = $1`,
+        [runId],
+      ),
+    );
+    setStepRuntime(runtimeReader());
+    const runs = calls.length;
+    expect(await callHandler(paused.steps[0]?.outbox_id as string)).toBeUndefined();
+    // The step did not run: nothing was sent.
+    expect(calls.length).toBe(runs);
+    const after = await state(runId);
+    expect(after.run).toMatchObject({ status: 'failed', error_code: 'account_waited' });
+    expect(after.steps.map((s) => [s.status, s.error_code])).toEqual([
+      ['failed', 'account_waited'],
+    ]);
+  }, 30_000);
+
   it('a formula naming a field removed since the run started fails definition_stale', async () => {
     behaviours.set(S.stale as string, async (ctx) => {
       const step = ctx.step as { when: { formula: string } };

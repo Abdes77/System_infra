@@ -3156,6 +3156,7 @@
       "feature_off": "A feature this step needs is switched off for the workspace.",
       "step_limit": "The run stopped after 200 steps.",
       "retries_exhausted": "The step failed five times in a row and was given up.",
+      "account_waited": "Not sent: the account was not active for more than a day. Retry the run to send it now.",
       "forbidden": "The workflow is not allowed to do what this step asks.",
       "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
       "invalid_formula": "A formula of this step could not be worked out.",

@@ -163,6 +163,15 @@ async function record(
   }
 }
 
+/** A run paused for the account longer than this does not send by itself when it goes on. */
+export const ACCOUNT_WAIT_LIMIT_MS = 24 * 3_600_000;
+/** The step types that send to people or to an outside system. */
+export const SENDING_STEP_TYPES: ReadonlySet<string> = new Set([
+  'email',
+  'notify',
+  'callConnector',
+]);
+
 /** The run is `paused` (a change of its own, so the event stays open for the next attempt). */
 async function pause(ctx: JobContext, run: RunRow, stepRun: StepRunRow): Promise<void> {
   if (run.status === 'paused') return;
@@ -262,6 +271,17 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     if (cannotWrite && (WRITING_STEP_TYPES.has(step.type) || !featuresOn)) {
       await pause(ctx, run, stepRun);
       return { again: { afterSeconds: PAUSE_SECONDS } };
+    }
+    // The account is open again. What the run would have sent more than a day ago is not sent
+    // late by itself (review R5, MUST 2): the run ends `failed`, `account_waited`, named in its
+    // history, and a person retries it (`workflows.retry`) or leaves it. `updated_at` is the
+    // time of the pause: nothing writes the run while it is paused.
+    if (
+      run.status === 'paused' &&
+      SENDING_STEP_TYPES.has(step.type) &&
+      Date.now() - run.updatedAt.getTime() > ACCOUNT_WAIT_LIMIT_MS
+    ) {
+      return fail('account_waited');
     }
     if (!featuresOn) return fail('feature_off');
     if (run.stepsDone >= STEP_LIMIT) return fail('step_limit');
