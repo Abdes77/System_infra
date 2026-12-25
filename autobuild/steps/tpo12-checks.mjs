@@ -46,6 +46,7 @@ const TESTS = {
   TPO12S02b: { 'errors.test.ts': 40 },
   TPO12S02c: { 'errors.test.ts': 108, 'request.test.ts': 70, 'read.test.ts': 145, 'recorded/run.test.ts': 125 },
   TPO12S03: { 'accounts.test.ts': 30, 'account-of.test.ts': 27, 'post.test.ts': 35 },
+  TPO12S03b: { 'request.test.ts': 105, 'accounts.test.ts': 68, 'post.test.ts': 135, 'recorded/run.test.ts': 160 },
   TPO12S05: { 'look.test.ts': 30, 'change.test.ts': 20, 'wire.test.ts': 4 },
   TPO12S06a: { 'pretended.test.ts': 196 },
   TPO12S06a2: { 'caller.test.ts': 20 },
@@ -55,6 +56,7 @@ const ORDER = Object.keys(TESTS);
 /** What stands in square brackets in the names of tests, with the least number of passing ones; 1 where none is given. */
 const NAMES = {
   TPO12S02c: ['recorded/run.test.ts', Object.fromEntries(['status alone', 'other 2xx', '4xx with an empty object', 'scalar as empty', 'throws at null', 'gone under 200', 'gone under 500', 'foreign word as refusal', 'foreign word as code', 'member twice', 'BOM', 'blanks', 'raw query', 'inherited header', 'hidden member'].map((name) => [name, 1]))],
+  TPO12S03b: ['recorded/run.test.ts', { 'throws at a missing member': 1, 'throws at another kind': 1, 'reason as code': 1, 'gone at any 404': 1 }],
   TPO12S06a: ['pretended.test.ts', { 'at once': 86, '7 minutes': 86, strict: 12, headers: 1, 'refused text': 1, 'oldest first': 1, 'button learn_more': 1, 'button book': 1, 'button call': 1, event: 1, language: 1, 'link of a post': 1, 'link of an offer': 1, places: 1, 'two companies': 1 }],
   TPO12S06a2: ['caller.test.ts', { 'caller words': 1, 'caller link': 1, 'caller picture': 1, 'caller no words': 1, 'caller offer': 1, 'caller offer no address': 1, 'caller 429': 1, 'caller signed out': 1, 'late 90 minutes': 1, 'late post': 1, 'late answer': 1, rejected: 1, 'same words last week': 1, 'two that fit': 1, 'broken at null': 1, 'broken at now': 1, 'broken processing': 1, 'broken early': 1, 'broken no words': 1, 'broken link': 1 }],
 };
@@ -397,7 +399,11 @@ const modes = {
     for (const id of ['TPO12S07', 'TPO12S08']) if (!new RegExp(`^- ${id}:`, 'm').test(read('docs/DECISIONS.md'))) errors.push(`docs/DECISIONS.md has no line "- ${id}: ..."`);
     const report = read('autobuild/reports/TPO12S08.md').split('\n');
     for (const l of ['Deploy: nothing', 'Wires:', 'Not verified:', 'For TPO1:', 'For TPO2:', 'For TPO9:', 'For chain E:']) if (!report.some((x) => x.startsWith(l))) errors.push(`the report has no line "${l}"`);
-    const base = run('git', ['log', '-1', '--format=%H', '--grep=^TPO12S06']).stdout.trim() || 'HEAD';
+    // What this step itself deletes: against the commit before its build, or HEAD while it is not committed.
+    // A line the session reworded between two steps, or a merge brought, is not this step's.
+    const subject = `${ITS_OWN}: ${JSON.parse(read('autobuild/plan.json')).steps.find((s) => s.id === ITS_OWN)?.title}`;
+    const built = run('git', ['log', '--format=%H%x09%s']).stdout.split('\n').map((l) => l.split('\t')).filter(([, title]) => title === subject).at(-1)?.[0];
+    const base = built ? `${built}^` : 'HEAD';
     for (const l of run('git', ['diff', '--numstat', base, '--', 'docs', `:!${RESEARCH}`]).stdout.split('\n').filter(Boolean)) if (l.split('\t')[1] !== '0') errors.push(`lines deleted: ${l}`);
   },
 };
