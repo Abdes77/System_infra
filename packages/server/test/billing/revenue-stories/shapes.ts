@@ -1,6 +1,6 @@
 // The shapes of the revenue stories, and small builders that write out full Stripe objects.
 // Nothing here works out an answer: every amount of a row is written by hand in invoices.ts and
-// windows.ts (the rules M1 to M15 are in autobuild/steps/TAB2-money.md).
+// windows.ts (the rules M1 to M15 are in autobuild/archive/TAB2/steps/TAB2-money.md).
 import type Stripe from 'stripe';
 
 export type RevenueSource = 'invoice' | 'refund' | 'refund_failed' | 'dispute' | 'dispute_won';

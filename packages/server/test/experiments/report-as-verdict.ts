@@ -1,6 +1,6 @@
 // The report as the verdict of `nextMove`: what track TAB3 does with it, and the four tests both report test files
 // do it for. Every member has its declared type, nothing is cast, so a name that differs is an error of the types
-// (`node autobuild/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts`).
+// (`node autobuild/archive/TAB2/steps/tab2-checks.mjs types packages/server/test/experiments/report-as-verdict.ts`).
 import { type Move, type MoveInput, nextMove, type Verdict } from '@erp/experiment-rules';
 import type { VersionKey } from '@erp/experiments';
 import type { PutTotals, TestReport, TestRow } from '@erp/server/experiments';

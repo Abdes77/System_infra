@@ -1,5 +1,5 @@
 // K1, the figures of the tests with real visitors (track TAB2, step TAB2S09): the attacks of
-// autobuild/steps/TAB2S09.md on the totals, the units, the verdicts and what companies paid, written
+// autobuild/archive/TAB2/steps/TAB2S09.md on the totals, the units, the verdicts and what companies paid, written
 // apart from their code. Tenant A is the attacker's, B the target, C another one. Every case is titled
 // `TAB2 attack <n>: …`; attack 9, the staff, stands in
 // packages/server-admin/test/experiments/figures-permissions.test.ts.

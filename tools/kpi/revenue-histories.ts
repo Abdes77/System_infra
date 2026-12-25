@@ -1,6 +1,6 @@
 // Histories of companies that pay, change seats, get money back and are deleted, made from a seed in
 // Stripe's shapes, and the right rows and values for them (KTB 10). The rules M1 to M15 are in
-// autobuild/steps/TAB2-money.md.
+// autobuild/archive/TAB2/steps/TAB2-money.md.
 //
 // The arithmetic here judges the arithmetic of the product. So it shares nothing with it: no file of
 // packages/server/src or packages/money/src is imported, numbers are fractions of two `BigInt`, and the
