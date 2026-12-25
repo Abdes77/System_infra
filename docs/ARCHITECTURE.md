@@ -29,9 +29,11 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
+| `packages/ads-text` | the checker of the text of an ad: platform limits, style, claims, forbidden content and facts, as data (track TADW, "Ad text" below) | pure (only `server` imports it) |
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
+| `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6m) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
@@ -55,6 +57,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-text      -> (none)
 automations   -> (none)
 experiment-rules -> ads-signals
 ads           -> money, workflow (canonical only)
@@ -64,6 +67,8 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
 experiments   -> (none)
+ads-wire-microsoft -> (none)
+ads-wire-google -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 intake        -> money             (track TIMPK, section 6j)
@@ -78,7 +83,7 @@ blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
 server        -> db, records, permissions, config, api-contract, workflow, print
-              + tax (T15T), einvoice (T15X)
+              + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
 api-contract-admin -> api-contract, config
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
@@ -143,6 +148,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
+- `packages/ads-wire-google` imports no workspace package, only `@noble/hashes` and `libphonenumber-js`; it
+  opens no connection; no package imports it yet (TADG2 is the first) (`.dependency-cruiser.cjs`,
+  `packages/ads-wire-google/test/imports.test.ts`, track TADG).
 - `packages/purchasing` imports nothing and has no dependency; no package may import it yet, only
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track T17P); like every
   folder it may import `@erp/script-sdk` types through the loop that grants that to all, and
@@ -174,6 +182,9 @@ Further rules, each enforced by a check in `pnpm verify`:
   `server`, `apps/client` or `apps/admin` (`.dependency-cruiser.cjs`, track TIMPR, section 6k); TIMPS adds
   the rule that lets `server` import it. It is Node only. `packages/intake-files/test/imports.test.ts`
   keeps `src` to its own files, `node:` modules and the packages of its own `package.json`.
+- `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
+  import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
 - `packages/ads` imports only `@erp/money` and `@erp/workflow/canonical` of the workspace (beside `zod`, `@noble/hashes`
   and `get-east-asian-width`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of
   `.dependency-cruiser.cjs` (track TADK); like purchasing it may import `@erp/script-sdk` types through the loop, and
@@ -2181,6 +2192,71 @@ The reader hands on what a file says. These are left to whoever shows, stores or
 `pnpm test packages/intake-files`: the fixed files of `test/fixtures` (made by `test/make-fixtures.ts`)
 and the hostile cases of `test/cases`, the tests of each reader, the limits, the attack files of
 `test/attack`, and KIMP10 over 2,000 damaged copies, which prints three figures.
+
+## 6m. Wire: Microsoft Advertising (track TADB)
+
+`packages/ads-wire-microsoft` (`@erp/ads-wire-microsoft`) holds pure functions that write the requests to
+Microsoft Advertising's REST interface, version 13, and read its answers and report files. It opens no
+connection and holds no credential: a request names its secrets, and the server adds them at the gate. It
+follows the contract `src/wire.ts` (the same bytes as `autobuild/specs/part-41/wire.ts.txt`) and was built
+from `docs/research/advertising-wire-microsoft.md`; nothing was sent to Microsoft. `WIRE_NOTES` says for each
+of the 31 operations what it refuses, what it does not send and what is not confirmed (22 are not): read it
+before a call. `createCampaign` cannot set places, so a new campaign advertises worldwide until
+`microsoftTargeting` has set them; it may be set active only after `readTargets` shows a wanted place in force
+and the intent `PeopleIn`. No app or package imports it yet.
+
+The exports of `src/index.ts` (besides the types of the contract and of the side operations):
+
+- `wire`: the `AdsWire` of the contract (22 operations, `manager.createAccount` and `manager.findAccounts`,
+  `accountOf`, `hosts`, `maxResults` 350, `leadHook` null).
+- `microsoftTargeting`: `setTargets`, `readTargets`, `setIntent`, `placesFileUrl`, `placesFile`.
+- `microsoftCall`: `createPhone`, `attachPhone`.
+- `WIRE_NOTES`: page, day read, `confirmed` and note of each operation.
+- `IMAGE_LIMITS`: the limits of a picture.
+
+## 6l. Google Ads wire (track TADG)
+
+A wire is the part of a platform connection that only writes requests and reads answers. It sends nothing:
+every call leaves the server through the gate (`packages/egress`), which alone adds the credential, holds the
+limits of size and lets a request out only to the hosts it was told. So everything that can spend money or
+send personal data can be tested without a connection.
+`packages/ads-wire-google` (`@erp/ads-wire-google`) does this for Google Ads API `v26`
+(`googleads.googleapis.com`) and Data Manager API `v1` (`datamanager.googleapis.com`). It reads no clock
+(`ctx.now` is handed in) and takes no random value. Its entry `src/index.ts` exports `wire` (an `AdsWire`:
+`operations`, `manager`, `leadHook`, `accountOf`), `googleAds`, `WIRE_NOTES`, `IMAGE_LIMITS` and the types of
+`src/wire.ts` (the frozen contract). Google was never called: what each shape rests on is
+`docs/research/advertising-wire-google.md`, and `WIRE_NOTES` says per operation what a caller must know.
+
+- **Request frame and `accountOf`.** `src/request.ts` is the only place that makes a request: the address, the
+  placeholder `{{secret:oauthAccessToken}}`, `login-customer-id` and the size of the body (262,144 bytes).
+  No request asks for another secret, so none names a developer token. A request names a larger limit where
+  it needs one: figures, search terms, leads and keywords an answer of up to 8,388,608 bytes
+  (`maxResponseBytes`), `uploadImage` a body of up to 6,291,456 (`maxRequestBytes`). Whoever sends it hands
+  these to the gate; today the gate takes no body over 262,144 bytes (`EgressPolicy.maxRequestBytes` is TADH's,
+  `docs/design/part-41.md`). `accountOf` reads the account from the
+  finished request alone (the address for Google Ads, the destination for Data Manager) and throws for what
+  it cannot name for certain; it gives `null` only for the list of reachable accounts.
+- **Ids** (`src/ids.ts`) are opaque to callers. A campaign is `<campaign>~<budget>~<S, P, D or O>`, an ad
+  group a number or `g<number>` (an asset group), an ad `<ad group>~<ad>` or `g<number>~ad`, a keyword
+  `<ad group>~<criterion>`.
+- **Refusals** (`src/refuse.ts`). When Google cannot do an operation, or the wire will not send it, nothing
+  is thrown: `build` makes a harmless read on the same account and `parse` answers class `invalid`, outcome
+  `not_applied`, whatever Google says. A `TypeError` is only for an input that breaks the contract.
+- **Errors** (`src/errors.ts`). `parse` never throws; a success answer it cannot read is class `unknown`, an
+  error answer it cannot read gets the class of its HTTP status. `outcome` is `not_applied` only when Google
+  certainly did nothing; a status 200 with an `error` in it is `unknown`. Tokens are cut out of messages.
+- **Operations.** 25 of an account, 3 of our manager account and the lead notification. Performance Max makes
+  ad group and ad in one request (`googleAds.createAssetGroup`). Not possible, and refused: an account cap
+  through `setAccountCap` and closing an account (`closeAccount`); Local Services (`localServices`), political
+  advertising, the kinds `feed` and `product`, every entry of `targeting.targets`, and in `createLeadForm` the question
+  `message`. Absent: identities, reports by job, video upload, `getLead`, money moved between accounts.
+- **Side operations** (`googleAds`): `createAssetGroup`, `linkCampaignAssets` (lead form and phone number of
+  Performance Max), `accountCapFor` (only proposes: a first account budget, or a new limit for the running one)
+  and `readAccountBudget`.
+- **Fixtures and conformance.** `test/fixtures/<operation>/` holds `build`, `answer` and `error` files, each
+  naming Google's page, the day read and `confirmed`. `test/conformance.test.ts` runs every operation over
+  them, checks that the names a request uses are in Google's definition (`test/fixtures/v26-fields.json`) and
+  prints KAD14 (33 of 33 operations). `test/attacks.test.ts` holds the hostile cases.
 
 ## 7. Permissions
 
@@ -11247,6 +11323,97 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### Who may import what
 
 `sendWire`, `sendWireAsPage` and `sendDiscovery`: only `packages/server/src/advertising/**`. `sendManager`: only `advertising/managed/` (TADM). Never workflows, scripts or the public API. `test/advertising/transport/importers.test.ts` reads the imports.
+
+## Ad text (track TADW)
+
+`packages/ads-text` (`@erp/ads-text`) judges the text of an ad. `packages/server/src/ai/ads-text` holds the AI task
+`ads.text`, which writes texts and gives out only what the checker passes (design `docs/design/part-41.md` 14.7).
+Nothing calls `writeAdTexts` yet (track TADA will), the feature `advertising.text` is off, and there is no screen,
+table, procedure or job.
+
+**The package.** Pure and deterministic: no workspace package, no Node built-in, one runtime dependency
+(`get-east-asian-width`, MIT); `test/imports.test.ts` holds that. `src/index.ts` gives `checkAdText`,
+`lengthRules`, `textLength` and `CHECKED_LANGUAGES` (`en`, `es`). `checkAdText` takes the platform, kind, language,
+categories, the text and the facts, and returns a list of issues. A text with an issue of severity `error` is never
+sent.
+
+**Frozen types** (`src/types.ts`, design 14.7 word for word): `AdsPlatform` (`google`, `meta`, `microsoft`,
+`tiktok`, `linkedin`, `amazon`), `TextKind` (`search`, `performance_max`, `demand_gen`, `feed`), `TextField`,
+`Category` (`housing`, `employment`, `credit`, `political`), `AdText`, `TextRule` (`length`, `words`, `style`),
+`TextIssueCode`, `TextIssue`, `TextFacts` (`proven`, `brands`, `otherBrands`) and `RuleSource` (`page`, `read`,
+`confirmed`).
+
+**Rule files** (`src/rules/`): `length.google.json`, `length.linkedin.json`, `length.meta.json`,
+`length.microsoft.json`, `length.tiktok.json`, `style.json`, `words.en.json` and `words.es.json`, together 149
+rules, each with its `source`; 30 of them have `confirmed: false`. What the checker needs besides the rules is data
+in `src/data/` (`acronyms`, `contacts`, `figures`, `lookalikes`, `small-words`). Amazon has no length rule, so a
+text for it is `not_supported`. Where each rule comes from: `docs/research/advertising-text-rules.md`.
+
+**Order of the checks.** A platform and kind without length rules, or a language other than English and Spanish
+(read by its first part, `es-MX` as `es`), gives the one issue `not_supported`. Otherwise every line of
+`headlines`, `longHeadlines`, `descriptions`, `primaryTexts`, `paths` and `businessName` gets, in this order:
+length; empty; a field the platform does not take; hidden characters; style; claims, forbidden content and figures;
+brands that must not be named; swear words hidden by asterisks; words the checker cannot read; planted signs
+(braces, signs of an address in a path, framed characters, star ratings). Then the text as a whole: number of
+lines, repeated lines, words split over two lines, the category `political`. Issues are ordered by field, line,
+place, code and rule. A word is looked for in every way a reader may read the line (look-alike letters, signs for
+letters, letters pulled apart). Of the word lists a `businessName` is checked for `platform_name` and `shocking`
+only, and its figures are not judged.
+
+**What a proven claim lifts.** A place that lies inside one entry of `facts.proven` or one own brand of
+`facts.brands`, word for word, lifts the rules with `unlessProven: true` (superlatives and credentials, words of a
+price or a number, the terms of a credit, lasting warranties) and the figures (`price_unproven`,
+`number_unproven`, `credit_terms_missing`). It does not lift any other guarantee, money or health results, words
+about who the reader is, preferences, political words, platform names, forbidden products or shocking words. A
+claim or own brand of one bare word such as "licensed" or "Best" lifts no word, and a bare number lifts nothing. Two claims do not add up
+to one. An own brand or a proven claim may also be written in another script, which is refused otherwise.
+
+**`writeAdTexts(db, actor, input)`**, in short:
+
+1. The category `political`, the platform and kind, the language and the business name are checked without a
+   model: `not_valid`, and no request is counted.
+2. No tenant state, the feature `advertising.text` off, or billing stage `restricted` or `shut`: `ai_off`. The
+   daily allowance used up: `allowance`. One call counts as one request.
+3. The first try goes to the tenant's route with `maxRetries: 0` and no tool. The input is cut to
+   `ADS_TEXT_INPUT_LIMITS`, loses what a person would not see, and stands as escaped JSON between `<brief>`
+   markers. The answer is parsed again with the schema. A refusal is `refused`; an answer outside the shape is a
+   failed try.
+4. The code puts in `businessName`: the business's name if it passes, else the first own brand that does, else,
+   when the name is only too long, its first words, else `not_valid`.
+5. Each text goes through `checkAdText`. A text that repeats an earlier one or another variant, and a line that
+   copies seven words in a row of the system prompt, are errors; a missing text has failed.
+6. The failed texts are asked again together, at most twice, in a message that begins `<repair n>`.
+7. After that, wrong lines are dropped where the field keeps its smallest number, lines beyond the largest number
+   are cut, and the text is checked again; a text still in error is left out.
+8. At least one right text: `{ ok: true, texts }` with `tries` and the warnings; else `not_valid` with at most 50
+   issues. No returned text has an error.
+
+**Time and usage.** The whole call has 17,000 ms (`ADS_TEXT_TOTAL_MS`), because a run of a job has 20 s; no repair
+starts with less than 4,000 ms left. When no answer came at all (time or provider) it throws
+`ModelUnavailableError('provider')`, so that the job is tried again; a route that is not set up is `ai_off`. Any
+other error is thrown again with its name and status only, because the original may hold the prompt. `ai_requests`
+and the tokens of each try (as far as an error carries them) are written with `writeUsage` in a `finally`. No log
+line holds input or text, no tenant row is written, and it is never called inside a transaction. The task row
+(`ai/tasks.ts`): model `default`, effort `high`, 8,000 output tokens.
+
+**Evaluation.** `packages/server/test/ai-eval/cases/ads.text/` holds 121 cases: 60 quality briefs for the first
+try, 20 more quality cases, 30 injection, 5 canary and 6 permission. `ads-text/case.ts` loads them, `run.ts` runs
+one through the real `writeAdTexts`, `check.ts` judges it, `ads-text.test.ts` is the suite, and
+`pnpm ai:eval --task ads.text` (`eval.ts`) writes a report. The answers to the 60 briefs are **recorded answers**:
+an agent that saw only the rendered request wrote each, and nobody edited one. `recorded/round-<n>/manifest.json`
+holds for each request its number, case id and SHA-256; the test of the newest round fails as soon as today's code
+renders another request. There were two rounds: 53 of 60 and 58 of 60 when recorded; with the rules added by
+TADWS12b the second reads 57. The prompt was changed after round 1 and is measured on the same briefs, so
+it was tuned on what it is measured on; the live run `TADW-1` (`docs/HUMAN_TODO.md`) is the independent figure.
+
+**KAD9** (`node tools/kpi/ads-text.mjs --gate`, on the stand-in): KAD9a, texts inside the length limits after the
+loop (target 100 %); KAD9b, briefs right at the first try, from recorded answers (at least 95 %; 57 of 60); KAD9c,
+texts with an error that were given out (0). KAD9a and KAD9c hold whatever a model answers, because the code
+enforces them.
+
+**Files.** `packages/ads-text/**`, `packages/server/src/ai/ads-text/{index,types,input,prompt,repair}.ts`,
+`packages/server/test/ai-eval/{cases/ads.text,ads-text}/**`, `packages/server/test/ai-eval/ads-text*.test.ts`,
+`tools/kpi/ads-text.mjs`.
 
 ## The kernel of advertising (track TADK)
 

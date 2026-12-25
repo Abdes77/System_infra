@@ -44,6 +44,7 @@ catalog:
   "dependency-cruiser": 18.9.0
   "fflate": 0.8.4
   "file-type": 22.3.0
+  "get-east-asian-width": 1.7.0
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "fake-indexeddb": 6.2.9
@@ -128,7 +129,6 @@ catalog:
   "openid-client": 6.9.1
   "@node-saml/node-saml": 5.2.0
   "xml-crypto": 6.4.0
-  "get-east-asian-width": 1.7.0
 
 onlyBuiltDependencies:
   - esbuild

@@ -1,0 +1,45 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Electricista en Fresno",
+        "Presupuesto sin costo",
+        "Cambio de panel eléctrico",
+        "Cargador de auto eléctrico",
+        "Voltaria Electric",
+        "Contactos y ventiladores",
+        "Licensed C-10 contractor",
+        "Llame a un electricista"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Instalamos cargadores para auto eléctrico en casas de Fresno y Clovis.",
+        "Presupuesto sin costo. Llame y díganos qué necesita instalar.",
+        "Paneles, contactos, ventiladores de techo y cargadores para el hogar."
+      ],
+      "primaryTexts": [],
+      "paths": ["electricista", "fresno"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "¿Se va la luz en un cuarto?",
+        "Atendemos en español e inglés",
+        "Electricista en Clovis",
+        "Fallas eléctricas en casa",
+        "¿Se bota el breaker?",
+        "Revisión de contactos",
+        "Llámenos hoy"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Buscamos la falla, le explicamos qué pasa y acordamos el trabajo con usted.",
+        "Atendemos en español e inglés. Llame y cuéntenos qué está fallando.",
+        "Voltaria es Licensed C-10 contractor y trabaja en Fresno y Clovis."
+      ],
+      "primaryTexts": [],
+      "paths": ["fallas", "clovis"],
+      "businessName": ""
+    }
+  ]
+}

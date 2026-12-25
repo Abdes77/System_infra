@@ -1,0 +1,68 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "An asset group found by its name; its ad has another marker, in the suffix.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": {
+      "$cursor": {
+        "stage": "asset_group",
+        "token": "0"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00063"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/112",
+          "id": "112",
+          "campaignBudget": "customers/1234567890/campaignBudgets/778",
+          "advertisingChannelType": "PERFORMANCE_MAX",
+          "status": "ENABLED"
+        },
+        "assetGroup": {
+          "resourceName": "customers/1234567890/assetGroups/333",
+          "id": "333",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "ENABLED",
+          "primaryStatus": "ELIGIBLE",
+          "finalUrls": ["https://example.com/offer"],
+          "finalUrlSuffix": "utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=uvwxyz234567"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,assetGroup.id,assetGroup.name,assetGroup.status,assetGroup.primaryStatus,assetGroup.primaryStatusReasons,assetGroup.finalUrls,assetGroup.finalUrlSuffix,campaign.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "g333",
+          "parentId": "112~778~P",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://example.com/offer?utm_source=google&utm_medium=paid&utm_campaign=mnopqrst6722&utm_content=uvwxyz234567"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

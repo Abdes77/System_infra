@@ -49,6 +49,8 @@ const allowedMajor = {
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
+  // Wide characters for the text length of an ad (TADWS01, `@erp/ads-text`; MIT).
+  'get-east-asian-width': '1',
   '@puckeditor/core': '0.24',
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).
@@ -153,8 +155,6 @@ const allowedMajor = {
   leven: '4',
   // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
   'csv-parse': '7',
-  // Width of a character in the text lengths of @erp/ads (TADKS01; MIT).
-  'get-east-asian-width': '1',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).

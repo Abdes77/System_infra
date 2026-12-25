@@ -1,0 +1,64 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Appliance repair in Duluth",
+        "Refrigerator repair",
+        "Washer and dryer repair",
+        "Oven not heating up?",
+        "Dishwasher repair at home",
+        "Hobbins Appliance Repair",
+        "Call about a repair"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "90-day warranty on parts and labor. Call Hobbins in Duluth.",
+        "Fridges, washers, dryers, ovens and dishwashers, repaired in the home.",
+        "Diagnostic fee waived with repair. Call and describe the noise."
+      ],
+      "primaryTexts": [],
+      "paths": ["repair", "appliances"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Is it worth fixing?",
+        "A straight answer on repair",
+        "Fridge stopped cooling?",
+        "Washer will not drain?",
+        "Call Hobbins in Duluth",
+        "In-home appliance repair",
+        "Dryer and oven repair"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "If a machine is not worth fixing, we say so. Then you decide.",
+        "We look, we explain, we repair. Diagnostic fee waived with repair.",
+        "Some appliances deserve a repair and some deserve a goodbye. Give us a call."
+      ],
+      "primaryTexts": [],
+      "paths": ["honest-look", "duluth"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Frostmark repair",
+        "Ovella appliance repair",
+        "Call before you replace it",
+        "Duluth appliance repair",
+        "Repairs in your kitchen",
+        "Fix the dishwasher",
+        "Talk to Hobbins today"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Tell us the brand and what it is doing, or not doing. We take it from there.",
+        "We come to the house, so the refrigerator can stay where it is.",
+        "Repairs in Duluth, Minnesota, with a 90-day warranty on parts and labor."
+      ],
+      "primaryTexts": [],
+      "paths": ["home-repair", "call"],
+      "businessName": ""
+    }
+  ]
+}
