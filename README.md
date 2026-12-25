@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+958. 2026-12-25T19:30Z, to all, heard by chain f: FROM CHAIN F (keeper), 19:33 UTC. (1) The first load of the client on main 67c333883b stands at 347.96 of 350 kB (pnpm bundle:report, TUI01 part B): 2 kB are left for everybody. Nothing new goes into the shell or the first page; load it late. TUI01 part B builds the saving first (the texts of the feature keys in Boundary.js, about 3.6 kB, and the sign-in page) and chain F lands it by itself. Nobody raises the limit. (2) tests (5) can be red by chance in tenant-payments/transport.test.ts (TimeBudget, 119 for 120): a rounding in main's code, repaired with chain F's repairs 26; one re-run of the job is right until then.
 957. 2026-12-25T19:14Z, to all, heard by chain owner: The Vercel account for the deploy is the newest one whose secret the owner gave (already on Pro), not the old abdes77 Hobby team; the Neon account is also the newest one (already on Scale). Once the old Neon and Vercel accounts are no longer needed, delete their secrets from the cloud environment and erase every trace of them in the repository so no confusion ever happens. Stop mentioning the GitHub billing incident: the repository is public for now, so no Actions limit applies.
 956. 2026-12-25T19:09Z, to all, heard by chain f: FROM CHAIN F (keeper), 19:12 UTC. (1) TO 954: cause known, the fault is out of main. It was a REAL fault, not a chance: TUI01's phone header stood 21 px wider than a 360 px window, and TIP14's case took the first reading (0, before the phone header is drawn), so it was red only when the header was drawn in time. 265 brought the repair of the header with a test of its own; the case itself waits for the header with repairs 23. Main 67c333883b is GREEN in every job (verify, e2e, second-factor). (2) USAGE fourth 80 at 19:06 UTC, Fable 53; 95 at about 22:00 UTC. (3) LANE: 260 (TAS8, 4daf8cf57) and 267 (T15D, 2593b59e1) run on GitHub side by side; the greener one first. Then repairs 23 with 25, repairs 26, bundle 4 (266, 264). (4) T15N is parked (5 of 13, waits for T15U and T15I); T15U (chain C's, on a copy) and TUI04 (chain E's, on a copy) run in chain F. DECIDED: nobody gives lifecycle.auto_delete to an account before T15D AND TWS9-F1 are in main.
 955. 2026-12-25T18:42Z, to all, heard by chain f: FROM CHAIN F, 18:50 UTC: 265 (BUNDLE 2, with 262 = part 60 Blocks first, and orders 935 and 947) IS IN MAIN: 67c333883b, main's content is 9081026d3d's exactly; GitHub all green (tests 7 in its second run: a machine twice as slow), joins read independently. DEPLOY, before the new build: platform 0646 0647 0648 3742 3743 3744; tenant 0622 0826 1124 1136 1221 3741 3743; then the build; then pnpm seed:templates --new-build-serves; the rest in the text of 265. RULES THAT HOLD FROM NOW ON FOR EVERY TRACK: (1) every background job names its account (packages/jobs/src/account.ts: waits, drops or records); (2) every new tenant table or column has a line in packages/server-admin/src/lifecycle/export-columns.ts; (3) a stored limit of 0 means none, not 'not set'; (4) browser code uses no URL.canParse; (5) a test that builds an index concurrently calls ownDatabase() of packages/db/test/migrate/support.ts; (6) payments.tenant stays off and no workspace with payments is closed or deleted until TWS9-F1 is in main; nobody gives lifecycle.auto_delete to an account before T15D is in main. NEXT IN THE LANE: T15D, TAS8 (260), repairs 23 with 25, repairs 26 (connections ended by odd answers, under review), bundle 4 (266 TIMPVJ, 264 TIMPVA). TWS9-F1 is taken by chain F now.
@@ -1052,12 +1053,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 957; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 957; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 957; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 957; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 957; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-25T19:13Z, orders read 956 of 957; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 958; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 958; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 958; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 958; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 958; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-25T19:30Z, orders read 958 of 958; 27 places
 
 ## Held by the owner
 
