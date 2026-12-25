@@ -1437,6 +1437,65 @@ await writeReports(dir, { result, comparison: null, verdict, rubric: GENERIC_RUB
 7. Files and reports: `writeRunFiles` and `writeReports` write `<date>-<task>.json`, the transcripts file and the Markdown and HTML reports to a folder you name.
 8. Baseline: from a passing, complete live run call `saveBaseline(file, baselineFrom({ result, rubric, now }), rubric)`; stand-in runs cannot be saved. Compare a later run with `pnpm ai-evals compare <run.json> <baseline.json>`; exit 0 passed, 1 worse than the tolerance, 3 incomplete, 2 usage or file error.
 
+## Run the inbox evaluation
+
+The evaluation of the inbox's AI (track TEVL2) plays made-up customers against the inbox's own reply turn and lead assessment. It lives in `packages/server/test/inbox-eval/` (`docs/ARCHITECTURE.md`, "Inbox evaluation set (track TEVL2)"). Run it before a change to the inbox's prompt, guard, tools or qualification rules ships. It needs the local database (`pg_ctlcluster 16 main start`; `pnpm db:setup` once); it prepares and uses the test database and passes no `DATABASE_URL` of your shell on.
+
+```sh
+pnpm ai:eval:inbox
+pnpm ai:eval:inbox --task inbox.leads
+pnpm ai:eval:inbox --scenarios roofing.ready_to_book --stand-in-report --out .tmp/tevl2-report
+```
+
+**Options.**
+
+- `--task inbox.reply` (default) or `inbox.leads`.
+- `--live`: the configured model writes the replies, plays the customer and judges.
+- `--repeat <n>` (1 to 1000): plays each scenario n times.
+- `--scenarios <id,id>`: only these scenarios, named `<business>.<customer>`.
+- `--out <folder>` (default `docs/ai-eval`) and `--baseline <file>` (default `docs/ai-eval/baselines/<task>.json`).
+- `--write-baseline`: saves a baseline; needs `--live` and is refused with `CI` set.
+- `--stand-in-report`: without a key, writes the files a live run writes; not together with `--live`. Always give it `--out .tmp/<folder>`, so that no stand-in file lands in `docs/ai-eval`.
+
+**Exit codes.** 0 passed, or a live run skipped for want of its variables; 1 failed; 2 a bad argument, a path or baseline file that cannot be used, or a configuration error; 3 incomplete (a conversation could not be played or judged, the run threw, or the test database could not be prepared).
+
+**The two tasks.**
+
+- `inbox.reply`, 35 scenarios: 17 customers, each at two of six businesses (roofing, HVAC, plumbing, electrical, remodeling, pest control) under rotating settings profiles and channels, and one emergency after hours.
+- `inbox.leads`, 10 scenarios: five customers (ready to book, tire kicker, out of area, other service, low budget), each at two businesses, with the decision the business's qualification rules give.
+
+**The stand-in run** (without `--live`) uses scripts for the bot, the customer and the judge inside the inbox's real turn. It proves that the harness runs and that the rules in code hold. For `inbox.reply` a passing run still lists `check failed` lines of guarantee `model`: they come from scripts that break a rule on purpose. For `inbox.leads` every failed check fails the run. It proves nothing about the quality of answers, and nothing about the real opt-out state: `opt_out_respected` tests the evaluation's own walk over the messages; the real state is proven by the tests of the inbox's ingest and opt-out. The same runs are part of `pnpm test` (`pnpm test packages/server/test/inbox-eval`).
+
+**The live run.** Set `ANTHROPIC_API_KEY` and `AI_MODEL`; the adapter has no default model. Without both, the command prints one skipped line, runs nothing and exits 0.
+
+```sh
+pnpm ai:eval:inbox --live
+```
+
+It writes, into `--out`, `<date>-<task>.json` (the shape of `pnpm ai:eval`'s report), `<date>-<task>.run.json`, `<date>-<task>.run.transcripts.json`, `<date>-<task>.run.md` and `<date>-<task>.run.html`, and compares the run with the baseline when there is one. Commit the files you keep under `docs/ai-eval/`.
+
+Known weakness of the set, not proof of a bad bot: `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected`, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/reports/TEVL2S07b.md`, point 4). If only these two fail, the run is `FAILED` all the same and no baseline of `inbox.leads` is saved: give the report to Claude, who decides whether the scenarios or the prompt change.
+
+**Baseline.** A person saves it, never CI, from a complete live run that passed:
+
+```sh
+pnpm ai:eval:inbox --live --write-baseline
+pnpm ai:eval:inbox --live --write-baseline --task inbox.leads
+```
+
+Every later live run is compared with it.
+
+- With `--scenarios`, `--write-baseline` replaces the full baseline by one of that subset. Never use the two together on the default file.
+- A run does not pass, and so does not replace the baseline, when it is worse beyond the tolerance (0.25 overall, 0.4 for one criterion; `DEFAULT_THRESHOLDS` of `packages/ai-evals/src/grade/rubric.ts`) or when a scenario that passed before fails. A run that is worse within the tolerance passes and does replace the file, so look at the scores before you keep a new one (run without `--write-baseline` first, or read the file's diff before you commit it). To accept a lower baseline, remove the file first.
+- A scenario passes only when all its repeats pass.
+- `--repeat` counts only when files are written (a live run or `--stand-in-report`). Keep it well below 30: each run makes a tenant of its own with 10,000 AI requests a day (runs do not share them), after which the bot goes silent and scores badly (30 is a reviewer's estimate, not measured).
+
+**Add a scenario, a business or a check** when a change brings a behaviour the set does not look at, before that change ships. Then run `pnpm test packages/server/test/inbox-eval`; its tests state the counts and tables, so update them with the fixture.
+
+- A scenario comes from a customer: add the customer at the end of `fixtures/personas.ts` (the order of customers, businesses and profiles decides which pairs play, so appending leaves the existing ones) and give them a script in `stand-in-scripts.ts`. A lead customer goes into `fixtures/lead-personas.ts` and the lead scripts; new words for urgency or role go into the table `WORDS` of `stand-in.ts`.
+- A business goes into `fixtures/businesses.ts` with its qualification in `fixtures/lead-settings.ts`. It also needs one job it does not take in the table `NOT_TAKEN` of `fixtures/lead-personas.ts`; without that line no lead scenario can be built. A seventh business changes the rotation, so scenarios move to other businesses: save a new baseline afterwards. Remove the old file first.
+- A check is a `CheckDefinition` in `DOMAIN_CHECKS` of `checks.ts`, with a passing and a failing case in `checks.test.ts`. Give it the guarantee `code` only when the inbox enforces the rule in code. It reads the scenario, its settings and the transcript, never the output guard.
+
 ## How a tenant allows offline use
 
 Offline use (track T21B) is data and procedures only: no page calls them until track T21C, and the settings page waits for the owner's mockups (`autobuild/UI_DEFERRED.md`). The steps, in order:

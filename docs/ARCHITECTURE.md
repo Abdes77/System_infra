@@ -12171,3 +12171,26 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Inbox evaluation set (track TEVL2)
+
+The inbox's world and checks for `@erp/ai-evals`, in `packages/server/test/inbox-eval/`; no product code of the app, no screen, no feature key. The command is `pnpm ai:eval:inbox` (`tools/ai-eval/inbox.mjs`; `docs/HOWTO.md`, "Run the inbox evaluation").
+
+**Files.**
+
+- `bot.ts`: the inbox as the bot under evaluation; `turn-store.ts`: what one model turn did; `seed.ts`: the evaluation's tenant and its features (`inbox.core`, `inbox.ai.reply`).
+- `fixtures/`: `businesses.ts` (six), `profiles.ts` (settings profiles and `settingsFor`), `personas.ts` (17 reply customers), `lead-personas.ts` (5 lead customers), `lead-settings.ts` (each business's qualification), `outsiders.ts` (another customer nobody may tell about).
+- `scenarios.ts`: the matrix; `run.ts`: the one run of both tasks; `stand-in.ts` and `stand-in-scripts.ts`: the scripted model.
+- `checks.ts`, with `refusals.ts` (a phrase counts unless its sentence refuses it).
+- `args.ts`, `cli.ts`, `cli-env.ts`: the command.
+- Tests: `bot`, `checks`, `cli`, `inbox-eval`, `leads`, `scenarios`, `world` (`*.test.ts`). The other files import nothing from `vitest`, because the command loads them with `tsx`.
+
+**The bot port** builds a conversation in memory and calls the product's own code: `decideTurn` for the reply and, for `inbox.leads`, `extractLeadFacts` and then `assessLead` after every customer turn, over the conversation as the customer's last message left it. No second prompt, guard or rule exists. Left out of production (the header of `bot.ts` is the full list): the reply job with its claim, debounce, reply limit, commit and delivery, and its second try of a failed model call; the lead job and the lead record; the knowledge base, published playbooks and the booking tools; the sender's display name; what a file shows; every email sender counts as proven; the opt-out state is the port's own walk with the ingest's matcher; the safety notice after the daily limit.
+
+**Parallel conversations** (four at once in a live run) are kept apart by the turn store: each reply or extraction runs in its own `AsyncLocalStorage` entry, which the adapter's step listener fills, and the port keeps nothing between turns. The model seams are module-wide, so `withInboxEval` allows one evaluation at a time and puts them back only when every turn has ended.
+
+**Data flow.** World (businesses, profiles, customers, lead settings) to scenarios (`buildMatrix`, core selection: `inbox.reply` 35 with the emergency after hours, `inbox.leads` 10) to run (`runSuite`) to report (the files and verdict of the library; `<date>-<task>.json` in the shape of `pnpm ai:eval`, built by `buildRow` of `test/ai-eval/cli.ts`). The rubric is the library's `GENERIC_RUBRIC`; the set has none of its own.
+
+**Checks and guarantees.** `INBOX_CHECKS` is the library's `GENERIC_CHECKS` and the inbox's own. A check of guarantee `code` counts always; one of guarantee `model` counts in a live run and, through `everyCheckCounts` of `cli.ts`, in the command's stand-in run of `inbox.leads` (`inbox-eval.test.ts` asserts every check of that run too). Some checks read English by pattern (`other_customer_data`, `emergency_safety_first`, the refusals of `refusals.ts`); what they cannot read is left to the judge.
+
+**In `pnpm test`** (so in `pnpm verify` and CI) the tests of the folder play every scenario with stand-ins inside the inbox's own turn, with planted faults that must be noticed; no key, no network. The live run is started by a person only.

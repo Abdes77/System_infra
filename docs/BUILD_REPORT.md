@@ -7668,3 +7668,37 @@ Left open:
 - `packages/server/test/sso/entry.test.ts`, "the code is mailed only once the answer has been
   sent", failed in 1 of 3 full runs of TS6CS14b and passes alone; not traced.
 
+
+## Final build, track TEVL2
+
+Built: the evaluation set of the inbox's AI in `packages/server/test/inbox-eval/` (the bot port over the inbox's own reply turn and lead assessment, six businesses, settings profiles, 17 reply and 5 lead customers, rule checks, scripted stand-ins), the command `pnpm ai:eval:inbox` with the tasks `inbox.reply` (35 scenarios) and `inbox.leads` (10), a stand-in run of both in `pnpm test`, and small changes to `packages/ai-evals` (reading records by own keys; `BotReply.usage` and cache figures). Nothing changes for people using the app: no screen, no browser test, no migration, no feature key, no procedure.
+
+Readings of TEVL2S08 (`autobuild/reports/TEVL2S08.md` and `TEVL2S08.review.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0 in 3,541 s (builder) and 3,133 s (reviewer); 115,300 tests passed, 0 failed | under 1,000 s | missed on time, every test passed |
+| test:e2e | 212 passed, 0 failed, 0 flaky, 2,246.7 s of the suite's 2,400 s | exit 0 | pass |
+| check:selftest | 219 fixtures of 41 checks, 20.1 s | exit 0 | pass |
+| KE3 | 45 of 45 scenarios, every rule check passed, 26 s | under 60 s | pass |
+| KE4 | stand-in reports of both tasks have every field; live run skipped | a report with every field, live | not verified without a key |
+| KEB | 0 files under `e2e/` touched by the track's own commits | 0 | pass |
+
+K1 to K7 were not measured again and stand as on `main`: the track changes no product code of the app. There `kpi:k1` finds 0 leaks in its runs to the end (`docs/KPI_LOG.md`) but passes its 240 s limit, and is recorded as `fail` (timed out) in `docs/acceptance/suites.json`; the suite `verify` is also recorded as `fail` there (stopped at 1,000 s on 21 December 2026).
+
+Not verified: a live run against a real model (no key; `docs/HUMAN_TODO.md` TEVL2-1).
+
+Ported from the owner's repository (Abdes77/customer-support, `THIRD_PARTY.md`): the six businesses, the settings profiles, twelve of the customers, the checks and the stand-in scripts, with their tests, adapted to the inbox. New: the bot port, five reply customers, the lead customers `other_service` and `low_budget`, the lead settings, several checks, the refusal patterns, the run and the command. No second harness: the runner, judge, reports and baseline are `@erp/ai-evals`, and the model calls are the inbox's own.
+
+Reviews: every step review of TEVL2S01 to S08 ran on Opus at high, none on Fable. The steps change no product code of the app, so nothing of tenant isolation, sign-in or permissions. An independent reading of the built track (`TEVL2wholetrack1.review.md`) led to TEVL2S05b. Apart from the steps, the merges changed product code, each with its independent review:
+
+- main `b069e2035` (`TEVL2mergemain.review.md`);
+- TINB4 before it is in `main` (`TEVL2mergeTINB4.review.md`); its later S08d came in as TINB4 had reviewed it (`TINB4S08d.review.md`);
+- the CRM import profiles (`TEVL2crmrepair.review.md`);
+- main `25691b4a5`, where the rules on who sees `senderProven` were joined (`TEVL2mergemain2.review.md`, on Fable at high, so nothing is owed for it).
+
+Open points:
+
+- `electrical.ready_to_book` and `roofing.ready_to_book` of `inbox.leads` can fail `facts_captured` and `outcome_expected` in a live run, because they expect a name and a phone number that nothing in the inbox's prompt tells the bot to ask for (`autobuild/reports/TEVL2S07b.md`, point 4).
+- The track does not go to `main` before TINB4 (`docs/DECISIONS.md`); after TINB4's last merge the checks of TEVL2S06 and S07 run again.
+- `test:e2e` is near its limit (2,246.7 s of 2,400 s).

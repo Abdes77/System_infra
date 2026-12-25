@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:43:07Z",
   "runner": "016RdqYk63yCG3QakfXSwUQs",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TEVL2S09",
+    "phase": "review",
+    "attempt": 2,
+    "base": "e69a76307e466fac8c1a19f30503e501441bbc9d",
+    "issued": false,
+    "issued_at": "2026-12-25T17:28:38Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TEVL2S01": {
       "status": "done",
@@ -94,7 +103,7 @@
     },
     "TEVL2S09": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescued": true
     },
     "TEVL2S05b": {
@@ -144,8 +153,8 @@
     "id": "TEVL2S09",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TEVL2S09.md) says:\n# TEVL2S09: documents of the track\n\nBlocked by one test outside the track that depends on the time of day; the documents are complete.\n\n- Red: `packages/server/test/schedule/calendars-flow.test.ts`, the two cases \"after hours (silent|auto_reply) a turn has no booking tool: the customer would not hear of the meeting\".\n- Runs: full verify (25 December 2026, about 16:27 to 17:24 UTC): `exit 1 in 3412 s`, `1 failed | 2666 passed | 34 skipped` files, `2 failed | 115298 passed | 63 skipped` tests. The file alone at 17:25 UTC: the same 2 failed, 26 passed.\n- Cause, read from the code: the test sets `hours` to `weekly: {}` to close the office, but the settings schema fills an empty `weekly` with Monday to Friday 08:00 to 17:00 (`weeklyHours.prefault` in `inbox/ai/settings.ts`), in the zone of `SAMPLE_BUSINESS`, `America/Denver`. So the office is open on weekdays from 15:00 to 00:00 UTC and both cases fail then. This step changes only documents. Both TEVL2S08 runs met the file before 15:00 UTC and passed.\n- What is needed: the file is under `packages/**` (\"Do not change\"). Either run the full verify again between 00:00 and 15:00 UTC or at a weekend, or its owner repairs the test (the seven ",
+    "summary": "The builder changed files but wrote no report at autobuild/reports/TEVL2S09.md.",
     "log": null,
-    "at": "2026-12-25T17:26:50Z"
+    "at": "2026-12-25T17:28:01Z"
   }
 }
