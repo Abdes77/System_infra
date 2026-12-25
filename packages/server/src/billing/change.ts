@@ -331,9 +331,16 @@ async function lookIfAnswered(changing: Changing): Promise<Seen | null> {
   }
 }
 
-/** Saves the subscription with its seats and its plan, in one step, unless its token is an old one. */
-const keep = ({ api, deps, tenantId }: Changing, { sub, token }: Seen) =>
-  keepSubscription(api, deps, tenantId, sub, token);
+/**
+ * Saves the subscription with its seats and its plan, in one step, unless its token is an old one. The
+ * price of the change names its plan also when Stripe gave its lookup key to a newer price meanwhile
+ * (`priceObjectOf` keeps a price for five minutes).
+ */
+const keep = ({ api, deps, tenantId, change }: Changing, { sub, token }: Seen) =>
+  keepSubscription(api, deps, tenantId, sub, token, {
+    planKey: change.plan.key,
+    priceId: change.price.id,
+  });
 
 /**
  * Whether something changed the subscription since it was `checked`, at Stripe or here; what Stripe

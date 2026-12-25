@@ -146,7 +146,11 @@ describe('a card-less trial pays from inside the workspace', () => {
     expect(url.startsWith(`${rig.mock.publicUrl}/checkout/`)).toBe(true);
     // The session names the tenant (never a signup), has no trial, and goes back to the workspace.
     const session = await rig.stripe.checkout.sessions.retrieve(sessionIdOf(url));
-    expect(session.metadata).toEqual({ tenantId: ended.tenantId });
+    expect(session.metadata).toEqual({
+      tenantId: ended.tenantId,
+      planKey: plans.paid,
+      priceId: await priceOf(rig.stripe, plans.paid),
+    });
     expect(session.client_reference_id).toBeNull();
     expect(session.customer).toBeNull();
     expect(session.customer_email).toBe(ended.ownerEmail);
