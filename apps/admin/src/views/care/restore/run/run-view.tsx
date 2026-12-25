@@ -8,7 +8,7 @@ import { Button } from '@erp/ui';
 import type { ReactNode } from 'react';
 import { useFormat } from '../../../../routes/operations/format';
 import { ConfirmCare } from '../../confirm';
-import { bothZones } from '../moment';
+import { momentWords } from '../moment';
 import { CANCELLABLE, phasesOfRestore } from './phases';
 import { StartView, type StartViewProps } from './start-view';
 import { otherRefusals, whyFailed } from './why';
@@ -50,7 +50,6 @@ export function RunView(props: RunViewProps) {
   const { run, tenantName, zone, mayRestore, off, cancel } = props;
   const { t } = useTranslation('admin');
   const { when } = useFormat();
-  const moment = bothZones(run.at, zone);
   const others = otherRefusals(run);
   const undo = undoOf(run);
   return (
@@ -59,9 +58,7 @@ export function RunView(props: RunViewProps) {
         {t(run.dryRun ? 'restore.run.preview' : 'restore.run.real')}
       </h2>
       <div className="flex min-w-0 flex-col gap-1 text-sm wrap-anywhere">
-        <p className="m-0">
-          {t('restore.run.moment', { local: moment.local, zone, utc: moment.utc })}
-        </p>
+        <p className="m-0">{t('restore.run.moment', { moment: momentWords(run.at, zone, t) })}</p>
         <p className="m-0">{t('restore.run.reason', { reason: run.reason })}</p>
         <p data-slot="run-asked" className="m-0 text-muted-foreground">
           {t('restoreRun.askedBy', { who: props.asker, time: when(run.createdAt) })}
@@ -159,7 +156,6 @@ function undoOf(run: RestoreRunDetail): string | null {
 
 function Undo({ at, zone, onUndo }: { at: string; zone: string; onUndo: RunViewProps['onUndo'] }) {
   const { t } = useTranslation('admin');
-  const moment = bothZones(at, zone);
   return (
     <section
       data-slot="restore-undo"
@@ -169,9 +165,7 @@ function Undo({ at, zone, onUndo }: { at: string; zone: string; onUndo: RunViewP
       <h3 id="restore-undo-title" className="m-0 text-sm font-bold">
         {t('restoreRun.undo.title')}
       </h3>
-      <p className="m-0">
-        {t('restoreRun.undo.moment', { local: moment.local, zone, utc: moment.utc })}
-      </p>
+      <p className="m-0">{t('restoreRun.undo.moment', { moment: momentWords(at, zone, t) })}</p>
       <p className="m-0">{t('restoreRun.undo.text')}</p>
       {onUndo ? (
         <Button type="button" variant="outline" onClick={() => onUndo(at)}>

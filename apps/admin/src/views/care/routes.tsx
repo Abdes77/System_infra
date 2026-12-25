@@ -95,6 +95,22 @@ export function validateWaveSearch(raw: Record<string, unknown>): WaveSearch {
   return out;
 }
 
+/** The kinds of change that hold for every customer, as `finder.changes.list` names them today. */
+export const CATALOGUE_KINDS = ['catalogue', 'removal'] as const;
+
+/** What `/catalogue` shows; without `part` it is the releases. `kind` filters the changes. */
+export type CatalogueSearch = {
+  part?: 'changes' | 'removals';
+  kind?: (typeof CATALOGUE_KINDS)[number];
+};
+
+export function validateCatalogueSearch(raw: Record<string, unknown>): CatalogueSearch {
+  if (raw.part === 'removals') return { part: 'removals' };
+  if (raw.part !== 'changes') return {};
+  const kind = CATALOGUE_KINDS.find((known) => known === raw.kind);
+  return kind ? { part: 'changes', kind } : { part: 'changes' };
+}
+
 export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
   [
     createRoute({
@@ -131,5 +147,11 @@ export const careRoutes = <TParent extends AnyRoute>(authRoute: TParent) =>
         () => import('../../routes/change-sets/set/page'),
         'ChangeSetPage',
       ),
+    }),
+    createRoute({
+      getParentRoute: () => authRoute,
+      path: '/catalogue',
+      validateSearch: validateCatalogueSearch,
+      component: lazyRouteComponent(() => import('../../routes/catalogue/page'), 'CataloguePage'),
     }),
   ] as const;

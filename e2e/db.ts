@@ -313,16 +313,19 @@ export async function removeChangeSets(name: string): Promise<void> {
   });
 }
 
-/** The calendar day (UTC) `days` days ago, as `yyyy-mm-dd`. */
-export const dayAgo = (days: number): string =>
-  new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+/**
+ * The calendar day (UTC) `days` days before `now`, as `yyyy-mm-dd`. A test that writes days and looks
+ * for them later hands the same `now` to both, so that midnight between the two moves nothing.
+ */
+export const dayAgo = (days: number, now = Date.now()): string =>
+  new Date(now - days * 86_400_000).toISOString().slice(0, 10);
 
 /**
  * A measurement that says the customer `tenantId` is in trouble, as the fleet tick writes it (the
- * browser's stack runs none), and numbers for every third of the last 90 days. Take them away with
- * `removeHealth`.
+ * browser's stack runs none), and numbers for every third of the 90 days that end at `now`. Take them
+ * away with `removeHealth`.
  */
-export async function seedHealth(tenantId: string): Promise<void> {
+export async function seedHealth(tenantId: string, now: number): Promise<void> {
   const reasons = [
     { code: 'errors_high', value: 412 },
     { code: 'near_limit', metric: 'records', value: 46_000, limit: 50_000 },
@@ -332,11 +335,11 @@ export async function seedHealth(tenantId: string): Promise<void> {
       insert into platform.tenant_health
         (tenant_id, refreshed_at, state, reasons, last_active_day, api_calls_7d, api_errors_7d,
          emails_30d, ai_tokens_30d, records, seats, storage_bytes, config_version)
-      values (${tenantId}::uuid, now(), 'bad', ${sql.json(reasons)}, ${dayAgo(1)}::date, 18200, 412,
+      values (${tenantId}::uuid, now(), 'bad', ${sql.json(reasons)}, ${dayAgo(1, now)}::date, 18200, 412,
               960, 1250000, 46000, 12, 7340032000, 3)`;
     await sql`
       insert into platform.usage_daily (tenant_id, day, metric, value)
-      select ${tenantId}::uuid, (now() at time zone 'UTC')::date - ago, metric,
+      select ${tenantId}::uuid, ${dayAgo(0, now)}::date - ago, metric,
              (first + (90 - ago) * step)::bigint
         from generate_series(0, 87, 3) as ago,
              (values ('api_calls', 900, 20), ('api_errors', 2, 1), ('records', 28000, 200))
@@ -509,5 +512,96 @@ export async function seedRunningRestore(
 export async function removeRestores(tenantId: string): Promise<void> {
   await asMigrator(
     (sql) => sql`delete from platform.tenant_restore_runs where tenant_id = ${tenantId}::uuid`,
+  );
+}
+
+/** What `seedCatalogue` wrote into the catalogue of businesses. */
+export interface SeededCatalogue {
+  /** A release that is ready, newer than every real one; it is never put into use. */
+  release: string;
+  /** An older one whose files are gone. */
+  gone: string;
+  /** The change that says it was put into use, and the one that took the business out. */
+  changeId: string;
+  removalChangeId: string;
+  removalId: string;
+  placeId: string;
+}
+
+/**
+ * Two releases, a change and a business taken out, all noted by the staff member `email`, as the
+ * import and the staff API would write them; no file belongs to them and none is in use, because
+ * that would hold for every customer of the stack. Take them away with `removeCatalogue`.
+ */
+export async function seedCatalogue(email: string): Promise<SeededCatalogue> {
+  const [release, gone] = await freeReleases();
+  const made: SeededCatalogue = {
+    release,
+    gone,
+    changeId: randomUUID(),
+    removalChangeId: randomUUID(),
+    removalId: randomUUID(),
+    placeId: randomUUID(),
+  };
+  const reason = 'The owner asked for it';
+  const countries = {
+    AT: { places: 512_400, withSite: 201_300, withPhone: 388_100, packedBytes: 48_200_000 },
+    DE: { places: 4_213_000, withSite: 1_904_000, withPhone: 3_120_000, packedBytes: 412_000_000 },
+    NL: { places: 1_020_500, withSite: 498_000, packedBytes: 96_400_000 },
+  };
+  await asMigrator((sql) =>
+    sql.begin(async (tx) => {
+      const [staff] = await tx<{ id: string }[]>`
+        select id::text as id from staff."user" where email = ${email}`;
+      if (!staff) throw new Error(`e2e/db.ts: no staff member ${email}`);
+      await tx`
+        insert into platform.finder_catalogues
+          (release, source, state, places, countries, imported_at, activated_at, cleaned_at)
+        values (${release}, 'overture', 'ready', 5745900, ${tx.json(countries)},
+                now() - interval '2 days', null, null),
+               (${gone}, 'overture', 'old', 5611000, ${tx.json({ AT: countries.AT })},
+                now() - interval '62 days', now() - interval '60 days', now() - interval '1 day')`;
+      await tx`
+        insert into platform.finder_removals (id, place_id, reason, by)
+        values (${made.removalId}::uuid, ${made.placeId}, ${reason}, ${staff.id}::uuid)`;
+      const removed = {
+        id: made.removalId,
+        placeId: made.placeId,
+        source: null,
+        recordId: null,
+        reason,
+      };
+      const used = { release: gone, content: '0'.repeat(32) };
+      await tx`
+        insert into platform.finder_changes (id, kind, subject, before, after, reason, by)
+        values (${made.changeId}::uuid, 'catalogue', 'places', null, ${tx.json(used)},
+                'The first release for customers', ${staff.id}::uuid),
+               (${made.removalChangeId}::uuid, 'removal', ${made.removalId}, null,
+                ${tx.json(removed)}, ${reason}, ${staff.id}::uuid)`;
+    }),
+  );
+  return made;
+}
+
+/** Two names of releases that no row has, of a year that no import reaches; the newer one first. */
+async function freeReleases(): Promise<[string, string]> {
+  const day = `20${90 + Math.floor(Math.random() * 10)}-12-${10 + Math.floor(Math.random() * 18)}`;
+  const names: [string, string] = [`${day}.1`, `${day}.0`];
+  const taken = await asMigrator(
+    (sql) => sql`select 1 from platform.finder_catalogues where release = any(${names})`,
+  );
+  return taken.length === 0 ? names : freeReleases();
+}
+
+/** Takes what `seedCatalogue` wrote away again. */
+export async function removeCatalogue(made: SeededCatalogue): Promise<void> {
+  await asMigrator((sql) =>
+    sql.begin(async (tx) => {
+      const changes = [made.changeId, made.removalChangeId];
+      await tx`delete from platform.finder_changes where id = any(${changes}::uuid[])`;
+      await tx`delete from platform.finder_removals where id = ${made.removalId}::uuid`;
+      await tx`
+        delete from platform.finder_catalogues where release = any(${[made.release, made.gone]})`;
+    }),
   );
 }

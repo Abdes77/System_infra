@@ -1,6 +1,9 @@
 // A restore point as staff type and read it: a date and a time in the reader's own zone, and the
 // same moment in UTC beside it (QU19.7). The clock arithmetic is that of `@erp/scheduling`.
+import type { useTranslation } from '@erp/i18n';
 import { isValidTimeZone, localMoment, wallClockInstant } from '@erp/scheduling';
+
+type Translate = ReturnType<typeof useTranslation<'admin'>>['t'];
 
 export type TypedMoment =
   | { kind: 'ok'; instant: Date }
@@ -34,17 +37,29 @@ export function typedMoment(date: string, time: string, zone: string): TypedMome
   }
 }
 
+/** The names under which a browser can call UTC itself its zone. */
+const IS_UTC = /^(?:Etc\/)?(?:UTC|UCT|Universal|Zulu)$/;
+
 /**
  * An instant as `local` in the zone and `utc`, both `yyyy-mm-dd hh:mm`, with its seconds when it
- * has any: the moment that undoes a restore is one second before its swap.
+ * has any: the moment that undoes a restore is one second before its swap. In a zone that is UTC
+ * itself there is no second reading, and no `utc`.
  */
-export function bothZones(iso: string | Date, zone: string): { local: string; utc: string } {
+export function bothZones(iso: string | Date, zone: string): { local: string; utc?: string } {
   const instant = new Date(iso);
   const local = localMoment(instant, zone);
   const utc = instant.toISOString();
   const seconds = utc.slice(16, 19) === ':00' ? '' : utc.slice(16, 19);
   return {
     local: `${local.date} ${local.time}${seconds}`,
-    utc: `${utc.slice(0, 16).replace('T', ' ')}${seconds}`,
+    ...(IS_UTC.test(zone) ? {} : { utc: `${utc.slice(0, 16).replace('T', ' ')}${seconds}` }),
   };
+}
+
+/** `bothZones` in words: the moment in the reader's zone and in UTC, once when these are the same. */
+export function momentWords(iso: string | Date, zone: string, t: Translate): string {
+  const { local, utc } = bothZones(iso, zone);
+  return utc === undefined
+    ? t('restore.utc', { time: local })
+    : t('restore.both', { local, zone, utc });
 }

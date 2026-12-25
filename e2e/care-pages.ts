@@ -23,9 +23,10 @@ export const fullRun = FULL || PICTURES;
 
 /**
  * The states that the suites too read in all four combinations, as many as the seconds of section 8
- * allow; each costs about 1.7 s more than two readings.
+ * allow; each costs about 1.7 s more than two readings. None since the catalogue of businesses came
+ * into the journey: `CARE_FULL=1` reads every state in all four.
  */
-export const fourTimes: ReadonlySet<string> = new Set<string>(['restore-start']);
+export const fourTimes: ReadonlySet<string> = new Set<string>();
 
 /** Reads the state `name` as it stands, twice or four times; an open dialog stays open. */
 export async function scanned(page: Page, name: string): Promise<void> {

@@ -5,7 +5,7 @@
 import type { RestoreRunDetail } from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bothZones, typedMoment } from '../src/views/care/restore/moment';
+import { bothZones, momentWords, typedMoment } from '../src/views/care/restore/moment';
 import { phasesOfRestore } from '../src/views/care/restore/run/phases';
 import { whyFailed } from '../src/views/care/restore/run/why';
 import {
@@ -422,7 +422,9 @@ describe('the start', () => {
     staff.answers['tenantRestore.start'] = { runId: 'run-2' };
     await askStart();
     expect(dialog().textContent).toContain(NAME);
-    expect(dialog().textContent).toContain('2026-12-20 10:00 (UTC), 2026-12-20 10:00 UTC');
+    // The browser of the tests runs in UTC: the moment is said once.
+    expect(dialog().textContent).toContain('goes back to 2026-12-20 10:00 UTC.');
+    expect(dialog().textContent?.match(/2026-12-20 10:00/g)).toHaveLength(1);
     // Neither box is ticked beforehand.
     for (const box of dialog().querySelectorAll('[role="checkbox"]')) {
       expect(box.getAttribute('aria-checked')).toBe('false');
@@ -1228,6 +1230,21 @@ describe('the undo point', () => {
       local: '2026-12-23 11:04:36',
       utc: '2026-12-23 10:04:36',
     });
+  });
+
+  it('says a moment once in a zone that is UTC, and twice in another one', () => {
+    const say = i18n.getFixedT('en', 'admin');
+    for (const zone of ['UTC', 'Etc/UTC', 'Etc/Universal']) {
+      expect(bothZones(UNDO, zone)).toEqual({ local: '2026-12-23 10:04:36' });
+      expect(momentWords(UNDO, zone, say)).toBe('2026-12-23 10:04:36 UTC');
+    }
+    expect(momentWords(UNDO, 'Europe/Berlin', say)).toBe(
+      '2026-12-23 11:04:36 (Europe/Berlin), 2026-12-23 10:04:36 UTC',
+    );
+    // Today the same clock as UTC, but its name says more.
+    expect(momentWords(UNDO, 'Europe/London', say)).toBe(
+      '2026-12-23 10:04:36 (Europe/London), 2026-12-23 10:04:36 UTC',
+    );
   });
 });
 

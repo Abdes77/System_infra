@@ -8,7 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Field } from '../../page-parts';
 import { ConfirmCare } from '../confirm';
 import { Link } from './link';
-import { bothZones, type TypedMoment, typedMoment } from './moment';
+import { bothZones, momentWords, type TypedMoment, typedMoment } from './moment';
 
 const REASON_MIN = 3;
 const REASON_MAX = 500;
@@ -160,7 +160,7 @@ function PreviewForm({
         </div>
         <p id="restore-at-zone" className="m-0 text-[13px] text-muted-foreground">
           {t('restore.form.zone', { zone })}
-          {shown ? ` ${t('restore.utc', { time: shown.utc })}` : ''}
+          {shown?.utc ? ` ${t('restore.utc', { time: shown.utc })}` : ''}
         </p>
         {atError ? (
           <p id="restore-at-error" role="alert" className="m-0 text-[13px] text-destructive">
@@ -205,9 +205,7 @@ function PreviewForm({
         onClose={() => setAsking(false)}
         title={t('restore.form.confirmTitle')}
         subject={t('restore.form.confirmText', {
-          local: shown?.local ?? '',
-          zone,
-          utc: shown?.utc ?? '',
+          moment: moment.kind === 'ok' ? momentWords(moment.instant, zone, t) : '',
         })}
         names={[tenantName]}
         confirm={t('restore.form.show')}

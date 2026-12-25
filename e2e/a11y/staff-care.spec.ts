@@ -22,12 +22,14 @@ import {
 import {
   dayAgo,
   removeAlert,
+  removeCatalogue,
   removeChangeSets,
   removeHealth,
   removeIsolationCheck,
   removeRestores,
   removeRollouts,
   seedAlert,
+  seedCatalogue,
   seedHealth,
   seedRestores,
   seedRunningRestore,
@@ -41,6 +43,8 @@ test('staff look after customers', async ({ page }) => {
   test.setTimeout(120_000);
   /** What the journey wrote, taken away in the end whether it passed or not. */
   const undo: (() => Promise<void>)[] = [];
+  // One "today" for what is written and what is looked for: the run may cross midnight (UTC).
+  const now = Date.now();
   try {
     const alert = await seedAlert(await tenantIdOf('acme'));
     undo.push(() => removeAlert(alert));
@@ -231,7 +235,7 @@ test('staff look after customers', async ({ page }) => {
 
     await test.step('customers: from a figure to the customer', async () => {
       undo.push(() => removeHealth(own.tenantId));
-      await seedHealth(own.tenantId);
+      await seedHealth(own.tenantId, now);
       await page.getByRole('link', { name: 'Tenants', exact: true }).click();
       const figure = page.locator('[data-figure="bad"]').getByRole('link');
       await expect(figure).toContainText('Customers in trouble');
@@ -252,8 +256,8 @@ test('staff look after customers', async ({ page }) => {
       await page.getByRole('tab', { name: 'Health' }).click();
       await expect(page.locator('[data-reason="errors_high"]')).toContainText('412');
       // Two months ago: outside the 30 days that stand first.
-      const older = page.locator(`rect[data-day="${dayAgo(60)}"]`);
-      await expect(page.locator(`rect[data-day="${dayAgo(3)}"]`)).toHaveCount(3);
+      const older = page.locator(`rect[data-day="${dayAgo(60, now)}"]`);
+      await expect(page.locator(`rect[data-day="${dayAgo(3, now)}"]`)).toHaveCount(3);
       await expect(older).toHaveCount(0);
       await page.getByRole('button', { name: 'Last 90 days' }).click();
       await expect(older).toHaveCount(3);
@@ -280,13 +284,13 @@ test('staff look after customers', async ({ page }) => {
       await expect(said).toHaveText(`Restoring is now allowed for ${own.customer}.`);
       await expect(stop).toBeVisible();
 
-      const moment = typedAs(new Date(`${dayAgo(3)}T10:30:00Z`));
+      const moment = typedAs(new Date(`${dayAgo(3, now)}T10:30:00Z`));
       await page.getByLabel('Date', { exact: true }).fill(moment.date);
       await page.getByLabel('Time', { exact: true }).fill(moment.time);
       await page.getByLabel('Reason').fill('A wrong import');
       await page.getByRole('button', { name: 'Show what would change' }).click();
       const ask = page.getByRole('dialog', { name: 'Show what would change?' });
-      await expect(ask).toContainText(`${dayAgo(3)} 10:30 UTC`);
+      await expect(ask).toContainText(`${dayAgo(3, now)} 10:30 UTC`);
       await ask.getByRole('button', { name: 'Show what would change' }).click();
       // The stack has no source for copies: the server's own refusal, at the moment.
       await expect(page.locator('#restore-at-error')).toHaveText(
@@ -381,6 +385,39 @@ test('staff look after customers', async ({ page }) => {
       await ask.getByRole('button', { name: 'Stop allowing' }).click();
       await expect(said).toHaveText(`Restoring is now switched off for ${own.customer}.`);
       await expect(page.getByText('Restoring is switched off', { exact: true })).toBeVisible();
+    });
+
+    await test.step('catalogue: a release, a change and a removed business', async () => {
+      const made = await seedCatalogue(STAFF.owner.email);
+      undo.push(() => removeCatalogue(made));
+      await page.getByRole('link', { name: 'Business catalogue' }).click();
+      // Nothing is put into use here: it would hold for every customer of the stack.
+      const release = page.locator(`[data-release="${made.release}"]`);
+      await expect(release).toContainText('5,745,900');
+      await expect(release.locator('[data-country="NL"]')).toContainText('Not counted');
+      await expect(
+        release.getByRole('button', { name: `Put into use: ${made.release}` }),
+      ).toBeVisible();
+      const gone = page.locator(`[data-release="${made.gone}"]`);
+      await expect(gone).toContainText('Its files are gone.');
+      await expect(gone.getByRole('button')).toHaveCount(0);
+      await scanned(page, 'catalogue');
+      await picture(page, 'catalogue');
+
+      await page.getByRole('link', { name: 'Changes', exact: true }).click();
+      const change = page.locator(`[data-change="${made.changeId}"]`);
+      await expect(change).toContainText(made.gone);
+      await expect(change).toContainText('By you');
+      await expect(page.locator(`[data-change="${made.removalChangeId}"]`)).toContainText(
+        `Place id ${made.placeId}`,
+      );
+
+      await page.getByRole('link', { name: 'Removed businesses' }).click();
+      const removal = page.locator(`[data-removal="${made.removalId}"]`);
+      await expect(removal).toContainText(made.placeId);
+      await expect(
+        removal.getByRole('button', { name: `Put back: ${made.placeId}` }),
+      ).toBeVisible();
     });
   } finally {
     // Each by itself: one that fails is said, keeps none of the others and hides no earlier error.

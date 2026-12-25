@@ -84,7 +84,9 @@ export function PastView({ list, stale, zone, opened, hrefOf, onOpen, more }: Pa
                     </Link>
                   </span>
                   <span className="text-muted-foreground">
-                    {t('restoreRun.past.zones', { zone, utc: moment.utc })}
+                    {moment.utc === undefined
+                      ? zone
+                      : t('restoreRun.past.zones', { zone, utc: moment.utc })}
                   </span>
                   <span data-slot="past-state">{t(`restore.run.state.${run.state}`)}</span>
                   <span className="text-muted-foreground">

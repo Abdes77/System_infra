@@ -3276,6 +3276,7 @@
       "loading": "Reading whether restoring is allowed…",
       "failed": "Whether restoring is allowed could not be read.",
       "utc": "{{time}} UTC",
+      "both": "{{local}} ({{zone}}), {{utc}} UTC",
       "openRun": "Open the restore",
       "who": "Only staff with the permission to restore customers (the owner) can ask for a preview.",
       "switch": {
@@ -3328,7 +3329,7 @@
         "reason": "Reason",
         "show": "Show what would change",
         "confirmTitle": "Show what would change?",
-        "confirmText": "Preview for {{local}} ({{zone}}), {{utc}} UTC. A preview changes nothing at the customer.",
+        "confirmText": "Preview for {{moment}}. A preview changes nothing at the customer.",
         "skipped": "This time does not exist: the clocks went forward.",
         "asked": "The preview was asked for. It appears below."
       },
@@ -3348,7 +3349,7 @@
         "otherCustomer": "This restore belongs to another customer.",
         "preview": "Preview",
         "real": "Restore",
-        "moment": "Moment: {{local}} ({{zone}}), {{utc}} UTC",
+        "moment": "Moment: {{moment}}",
         "reason": "Reason: {{reason}}",
         "code": "The restore stopped with the code {{code}}.",
         "state": {
@@ -3495,7 +3496,7 @@
         "expired": "This preview is older than 24 hours. To restore the customer, ask for a new one.",
         "who": "Only staff with the permission to restore customers (the owner) can start it.",
         "title": "Restore this customer?",
-        "text": "The customer's data goes back to {{local}} ({{zone}}), {{utc}} UTC. What was made or changed after that moment goes, and everybody signs in again.",
+        "text": "The customer's data goes back to {{moment}}. What was made or changed after that moment goes, and everybody signs in again.",
         "subdomain": "Type the subdomain {{subdomain}} to confirm",
         "removed": "Give removed people their access back",
         "removedHelp": "People who were removed, or whose role was lowered, since that moment get back what they had then. An erased person or a deleted account never comes back.",
@@ -3520,7 +3521,7 @@
       },
       "undo": {
         "title": "Undo this restore",
-        "moment": "Just before the data was exchanged: {{local}} ({{zone}}), {{utc}} UTC",
+        "moment": "Just before the data was exchanged: {{moment}}",
         "text": "A new restore to this moment brings back what was there before this one. It begins with a preview, like every restore.",
         "fill": "Restore to this moment to undo it",
         "filled": "The moment is filled into the form. Nothing was sent yet."
@@ -3551,6 +3552,245 @@
         "unknown": "The server did not confirm this. Look at the past restores before you try again.",
         "forbidden": "Nothing was changed: your role may not do this.",
         "not_found": "Nothing was changed: this no longer exists."
+      }
+    },
+    "catalogue": {
+      "nav": "Business catalogue",
+      "title": "Business catalogue",
+      "intro": "The places in which customers look for new leads. Whatever is changed here holds for every customer at once. Times are in UTC.",
+      "needs": "This page takes the permission “{{permission}}”.",
+      "readOnly": "You can read this page. Changing the catalogue takes the permission “{{permission}}”.",
+      "everyCustomer": "This holds for every customer at once.",
+      "stale": "The newest state could not be read. This is the answer of {{time}}.",
+      "notCounted": "Not counted",
+      "byAt": "By {{who}}, {{time}}",
+      "more": "Load more",
+      "moreFailed": "The next entries could not be loaded.",
+      "refused": "The server refused this ({{code}}). Nothing was changed.",
+      "parts": {
+        "label": "Parts of the business catalogue",
+        "releases": "Releases",
+        "changes": "Changes",
+        "removals": "Removed businesses"
+      },
+      "reason": {
+        "label": "Reason",
+        "kept": "The reason is kept: write no name, address or number of a business or a person into it.",
+        "required": "Give a reason.",
+        "too_short": "This reason is too short.",
+        "too_long": "This reason is too long."
+      },
+      "value": {
+        "place": "Place id {{id}}",
+        "record": "Record {{id}} of {{source}}",
+        "none": {
+          "catalogue": "No release in use",
+          "removal": "Not on the list",
+          "other": "Nothing"
+        }
+      },
+      "releases": {
+        "loading": "Loading the releases...",
+        "failed": "The releases could not be loaded.",
+        "empty": "No release has been imported yet",
+        "emptyText": "The import of the open data puts its releases here. One can then be put into use.",
+        "listLabel": "Releases, the newest first",
+        "cut": "These are the newest {{max}} releases. Older ones are not shown.",
+        "inUse": {
+          "one": "In use for every customer: {{release}}",
+          "none": "No release is in use.",
+          "unknown": "None of the {{max}} releases shown is in use."
+        },
+        "state": {
+          "importing": "Being imported",
+          "ready": "Ready",
+          "active": "In use",
+          "old": "In use before"
+        },
+        "from": {
+          "overture": "Overture Maps"
+        },
+        "why": {
+          "active": "It is in use now.",
+          "importing": "It is being imported. It can be put into use once it is ready.",
+          "filesRemoved": "Its files are gone. It can only be put into use after it was imported again."
+        },
+        "use": "Put into use",
+        "useNamed": "Put into use: {{release}}",
+        "places": "Places",
+        "source": "Source",
+        "imported": "Imported",
+        "notImported": {
+          "importing": "Not finished",
+          "other": "Not known"
+        },
+        "lastUsed": "Last put into use",
+        "notUsed": {
+          "sinceImport": "Not since this import",
+          "unknown": "Not known"
+        },
+        "noCountry": "No country is complete.",
+        "countries": "Complete countries: {{number}}",
+        "countriesOf": "Countries of the release {{release}}",
+        "column": {
+          "places": "Places",
+          "withSite": "With a website",
+          "withPhone": "With a phone number",
+          "packedBytes": "Size of its files"
+        }
+      },
+      "use": {
+        "title": "Put the release {{release}} into use?",
+        "text": "This holds for EVERY customer at once. From then on they find what this release holds.",
+        "now": "In use now",
+        "then": "In use afterwards",
+        "release": "{{release}} (places: {{places}})",
+        "none": "No release",
+        "unknown": "Not among the newest releases that are shown",
+        "confirm": "Put into use for every customer",
+        "done": "{{release}} is in use now, for every customer. Before it was {{previous}}.",
+        "doneFirst": "{{release}} is in use now, for every customer. Before it no release was in use.",
+        "already": "It was in use already. Nothing changed.",
+        "noAnswer": "No clear answer came, so it is not known whether {{release}} was put into use. Look at the list below, which is read again.",
+        "refused": {
+          "changed_since": "Nothing was changed: this release was imported again since you looked at it, or somebody else put another one into use. The list is read again. Look at it before you try once more.",
+          "files_changed": "Nothing was changed: the files of this release are not the ones that were imported, or cannot be read. The release in use stays. The list is read again.",
+          "not_ready": "Nothing was changed: this release is being imported, or its files are gone. The list is read again.",
+          "invalid_release": "Nothing was changed: the server does not take the name of this release.",
+          "not_found": "Nothing was changed: this release no longer exists. The list is read again.",
+          "forbidden": "Nothing was changed: your role may not put a release into use."
+        }
+      },
+      "changes": {
+        "loading": "Loading the changes...",
+        "failed": "The changes could not be loaded.",
+        "filter": "Kind of change",
+        "allKinds": "Every kind",
+        "kind": {
+          "catalogue": "Release in use",
+          "removal": "Removed business"
+        },
+        "empty": "Nothing has been changed yet",
+        "emptyText": "Every change that holds for all customers stands here, with its reason, and can be undone from here.",
+        "emptyKind": "No change of this kind",
+        "emptyKindText": "Choose another kind of change.",
+        "showAll": "Show every kind",
+        "listLabel": "Changes, the newest first",
+        "isUndo": "Undoes an earlier change",
+        "undone": "Was undone",
+        "before": "Before",
+        "after": "After",
+        "made": "Changed",
+        "undo": "Undo",
+        "undoNamed": "Undo: {{what}}, {{time}}"
+      },
+      "undo": {
+        "title": "Undo this change?",
+        "confirm": "Undo for every customer",
+        "afterwards": "What is true afterwards:",
+        "after": {
+          "release": "The release {{release}} is in use again, for every customer.",
+          "noRelease": "No release is in use, for any customer.",
+          "offList": "The business is off the list. Customers can get it again when the release in use has it. A release that was imported while the business was on the list does not have it.",
+          "onList": "The business is on the list again: {{place}}.",
+          "names": "The entry stays on the list and names: {{place}}.",
+          "withPlace": "No customer gets the place with this id.",
+          "stillThere": "Without a place id nothing is hidden in the release in use: the business stays visible until a release that is imported later is put into use.",
+          "value": "This value holds again: {{value}}"
+        },
+        "done": "The change was undone, for every customer. The undo stands in the list as a change of its own.",
+        "noAnswer": "No clear answer came, so it is not known whether the change was undone. Look at the list below, which is read again.",
+        "refused": {
+          "already_undone": "Nothing was changed: this change was undone already. The list is read again.",
+          "changed_since": "Nothing was changed: the value is another one by now, so this change can no longer be undone as it was. The list is read again.",
+          "not_undoable": "Nothing was changed: this change cannot be undone. The value before it can no longer be put back. The list is read again.",
+          "forbidden": "Nothing was changed: your role may not undo this change. The list is read again.",
+          "not_found": "Nothing was changed: this change no longer exists. The list is read again."
+        }
+      },
+      "removals": {
+        "loading": "Loading the removed businesses...",
+        "failed": "The removed businesses could not be loaded.",
+        "empty": "No business is taken out",
+        "emptyText": "A business that must not be shown to customers, for example because its owner asked for it, is taken out here.",
+        "listLabel": "Removed businesses, the newest first",
+        "record": "Source and record id",
+        "noPlaceId": "None",
+        "noRecord": "None",
+        "takenOut": "Taken out",
+        "putBack": "Put back",
+        "putBackNamed": "Put back: {{id}}",
+        "askTitle": "Put this business back?",
+        "completed": "Was a second id added to this entry later? Then only that is undone: the entry stays on the list and keeps what it named before.",
+        "putBackDone": "The change was undone, for every customer. An entry that had been completed later is still in the list, with what it named before."
+      },
+      "add": {
+        "title": "Take a business out",
+        "withPlace": "With the place id it is hidden for every customer at once.",
+        "recordAlone": "With the source and the record id alone it stays visible to every customer until a release that is imported after today is put into use.",
+        "placeIdHelp": "Its id in the open data: a UUID in small letters.",
+        "position": "Where the place lies",
+        "positionHelp": "Exactly as the catalogue has it. Only with the position can the server say whether anything was hidden. It is not stored.",
+        "sourceHelp": "The dataset as the open data names it. The place id may be another one in a later release, so give all three when you know them.",
+        "field": {
+          "placeId": "Place id",
+          "country": "Country",
+          "latitude": "Latitude",
+          "longitude": "Longitude",
+          "source": "Source",
+          "recordId": "Record id"
+        },
+        "askTitle": "Take this business out for every customer?",
+        "askPosition": "Position: {{country}}, {{latitude}}, {{longitude}}",
+        "askNoPosition": "You gave no position, so nobody will look whether anything was hidden.",
+        "askReason": "Reason: {{reason}}",
+        "confirm": "Take it out for every customer",
+        "done": {
+          "hidden": "The business is hidden now, no customer gets it any more.",
+          "notHidden": "On the list, but NOTHING was hidden: the release in use has no place of this id at this position. Look at the id and the position again.",
+          "noPosition": "On the list. Nobody looked whether it was hidden, because no position was given.",
+          "noPlaceId": "On the list. Nobody looked whether it was hidden, because no place id was given.",
+          "notRead": "On the list. Nobody looked whether it was hidden, because the catalogue could not be read.",
+          "nextImport": "It stays visible to every customer until a release that is imported after today is put into use."
+        },
+        "noAnswer": "No clear answer came, so it is not known whether the business is on the list. Close this form and look at the list, which is read again.",
+        "refused": {
+          "already_removed": "Nothing was saved: all of this is on the list already.",
+          "cannot_join": "Nothing was saved: a part of this is on the list already, with another place id or another record. Give only what is missing there. When the place id and the record stand in two entries, nothing is missing.",
+          "forbidden": "Nothing was saved: your role may not take a business out."
+        },
+        "issue": {
+          "required": "This is required.",
+          "too_long": "This is too long.",
+          "invalid_id": "This is no id: it may hold no space and no invisible character.",
+          "half_position": "Give the country, the latitude and the longitude, or none of the three.",
+          "not_a_country": "Type the country as two capitals, for example DE.",
+          "not_degrees": "Type degrees with a point, for example 52.5163.",
+          "placeId": {
+            "required": "Give the place id, or the source and the record id.",
+            "invalid_id": "A place id is a UUID in small letters, for example 0b9e3c5a-1f2d-4c3b-8a7e-5d6f7a8b9c0d."
+          },
+          "source": {
+            "required": "Give the source that belongs to the record id.",
+            "invalid_id": "This holds an invisible character."
+          },
+          "recordId": {
+            "required": "Give the record id that belongs to the source."
+          },
+          "latitude": {
+            "out_of_range": "The latitude is from -90 to 90."
+          },
+          "longitude": {
+            "out_of_range": "The longitude is from -180 to 180."
+          },
+          "position": {
+            "invalid_position": "The server does not take this position: two capitals for the country, latitude from -90 to 90, longitude from -180 to 180."
+          },
+          "reason": {
+            "too_short": "Type at least {{min}} characters.",
+            "too_long": "Type at most {{max}} characters."
+          }
+        }
       }
     }
   },

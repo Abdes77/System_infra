@@ -10,4 +10,5 @@ export interface CareNavEntry {
 
 export const careNav: readonly CareNavEntry[] = [
   { to: '/alerts', labelKey: 'alerts.nav', permission: 'fleet.read' },
+  { to: '/catalogue', labelKey: 'catalogue.nav', permission: 'advertising.read' },
 ];

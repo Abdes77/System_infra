@@ -10,7 +10,7 @@ import { useFormat } from '../../../../routes/operations/format';
 import { ChoiceRow, Field } from '../../../page-parts';
 import { ConfirmCare } from '../../confirm';
 import { Link } from '../link';
-import { bothZones } from '../moment';
+import { momentWords } from '../moment';
 import { RestoreReport, type RestoreReportProps } from '../report-view';
 
 /** How long the server starts a restore from a finished preview. */
@@ -82,7 +82,6 @@ export function StartView(props: StartViewProps) {
   }
   const until = run.finishedAt === null ? Number.NaN : Date.parse(run.finishedAt) + VALID_MS;
   const valid = until > Date.now();
-  const moment = bothZones(run.at, zone);
   return (
     <div data-slot="restore-start" className="flex min-w-0 flex-col items-start gap-2">
       <p className="m-0 text-sm">
@@ -99,7 +98,7 @@ export function StartView(props: StartViewProps) {
         open={open}
         onClose={props.onClose}
         title={t('restoreRun.start.title')}
-        subject={t('restoreRun.start.text', { local: moment.local, zone, utc: moment.utc })}
+        subject={t('restoreRun.start.text', { moment: momentWords(run.at, zone, t) })}
         names={[tenantName]}
         confirm={t('restoreRun.start.confirm')}
         cancel={t('restoreRun.start.keep')}

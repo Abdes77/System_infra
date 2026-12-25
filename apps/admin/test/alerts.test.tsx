@@ -1,6 +1,7 @@
 // `/alerts` (track TUI19, QU19.1): the page by its address, against the faked staff API: the list
 // with its filters, the alert of a mail's link, who acknowledged, the isolation check, the states
 // of QU19.13 and what each permission allows.
+import { readFileSync } from 'node:fs';
 import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -796,6 +797,31 @@ describe('the states of the page', () => {
     expect(host.querySelector('[data-slot="read-only"]')?.textContent).toBe(
       tx('alerts.readOnly', { permission: tx('permissions.alerts.manage.label') }),
     );
+  });
+});
+
+describe('an alert of the rule finder_canary_missing', () => {
+  it('shows the title and text of the server, and no link: no page settles it', async () => {
+    // As `packages/server-admin/src/fleet/finder-canary.ts` raises it and `alertText` words it.
+    const words = JSON.parse(
+      readFileSync('packages/server-admin/src/fleet/locales/en.json', 'utf8'),
+    ).alerts.finder_canary_missing as { title: string; body: string };
+    await open('/alerts?id=c1', [
+      alertOf('c1', {
+        key: 'finder_canary_missing',
+        rule: 'finder_canary_missing',
+        code: 'finder_canary_missing',
+        params: {},
+        ...words,
+      }),
+    ]);
+    expect(isOpen('c1')).toBe(true);
+    expect(toggle('c1').textContent).toContain(words.title);
+    expect(row('c1').textContent).toContain(words.body);
+    expect(row('c1').textContent).toContain(tx('alerts.about.platform'));
+    expect(hrefs(row('c1'))).toEqual([]);
+    // It is acknowledged as every other alert.
+    expect(buttonsIn(row('c1'), tx('alerts.acknowledge'))).toHaveLength(1);
   });
 });
 
