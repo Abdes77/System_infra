@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADSS01",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "d9897720bc66ade6abfdefede430b82c8ca1a30f",
-    "issued": true,
-    "issued_at": "2026-12-25T02:57:23Z"
+    "issued": false,
+    "issued_at": "2026-12-25T02:57:23Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADSS07a": {
