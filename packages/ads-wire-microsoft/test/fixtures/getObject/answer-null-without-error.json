@@ -1,0 +1,27 @@
+{
+  "operation": "getObject",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Our reading: nothing there and nothing refused is \"not found\". The page does not name the code that comes with an unknown id.",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [null],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": null
+  }
+}

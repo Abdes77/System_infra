@@ -2308,6 +2308,208 @@
           "0190f200-0000-7000-8000-000000002003"
         ]
       }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000003040",
+      "kind": "page",
+      "key": "inbox",
+      "rev": 1,
+      "body": {
+        "title": {
+          "en": "Inbox"
+        },
+        "feature": "inbox.core",
+        "params": [],
+        "vars": [],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000504001",
+          "type": "inboxLeads",
+          "v": 1,
+          "settings": {},
+          "on": {
+            "open": {
+              "do": "openPage",
+              "pageId": "0190f200-0000-7000-8000-000000003041",
+              "params": {
+                "item": {
+                  "field": "id"
+                }
+              }
+            }
+          }
+        },
+        "roles": [
+          "0190f200-0000-7000-8000-000000002001",
+          "0190f200-0000-7000-8000-000000002002",
+          "0190f200-0000-7000-8000-000000002003"
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000003041",
+      "kind": "page",
+      "key": "conversation",
+      "rev": 1,
+      "body": {
+        "title": {
+          "en": "Conversation"
+        },
+        "feature": "inbox.core",
+        "params": [
+          {
+            "name": "item",
+            "type": "id",
+            "required": true
+          }
+        ],
+        "vars": [
+          {
+            "name": "conversation",
+            "type": "id"
+          }
+        ],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000504101",
+          "type": "inboxConversation",
+          "v": 1,
+          "settings": {
+            "leadId": {
+              "var": "page.item"
+            }
+          },
+          "on": {
+            "conversation": {
+              "do": "setVariable",
+              "name": "conversation",
+              "value": {
+                "field": "id"
+              }
+            }
+          }
+        },
+        "roles": [
+          "0190f200-0000-7000-8000-000000002001",
+          "0190f200-0000-7000-8000-000000002002",
+          "0190f200-0000-7000-8000-000000002003"
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000003042",
+      "kind": "page",
+      "key": "meetings",
+      "rev": 1,
+      "body": {
+        "title": {
+          "en": "Meetings"
+        },
+        "feature": "schedule.core",
+        "params": [],
+        "vars": [],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000504201",
+          "type": "text",
+          "v": 1,
+          "settings": {
+            "text": {
+              "en": ""
+            }
+          },
+          "children": [
+            {
+              "id": "0190f200-0000-7000-8000-000000504202",
+              "type": "meetings",
+              "v": 1,
+              "settings": {}
+            },
+            {
+              "id": "0190f200-0000-7000-8000-000000504203",
+              "type": "calendar",
+              "v": 1,
+              "settings": {
+                "sources": [
+                  {
+                    "typeId": "0190f200-0000-7000-8000-000000037201",
+                    "startFieldId": "0190f200-0000-7000-8000-000000372102",
+                    "endFieldId": "0190f200-0000-7000-8000-000000372103",
+                    "titleFieldId": "0190f200-0000-7000-8000-000000372101",
+                    "colorFieldId": "0190f200-0000-7000-8000-000000372104",
+                    "filter": {
+                      "v": 1,
+                      "root": {
+                        "op": "ne",
+                        "left": {
+                          "field": "0190f200-0000-7000-8000-000000372104"
+                        },
+                        "right": {
+                          "value": "cancelled"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "view": "month",
+                "weekStart": "locale",
+                "allowMove": false,
+                "label": {
+                  "en": "Calendar"
+                }
+              },
+              "on": {
+                "open": {
+                  "do": "openDrawer",
+                  "pageId": "0190f200-0000-7000-8000-000000003043",
+                  "params": {
+                    "item": {
+                      "field": "id"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "roles": [
+          "0190f200-0000-7000-8000-000000002001",
+          "0190f200-0000-7000-8000-000000002002",
+          "0190f200-0000-7000-8000-000000002003"
+        ]
+      }
+    },
+    {
+      "id": "0190f200-0000-7000-8000-000000003043",
+      "kind": "page",
+      "key": "meeting",
+      "rev": 1,
+      "body": {
+        "title": {
+          "en": "Meeting"
+        },
+        "feature": "schedule.core",
+        "params": [
+          {
+            "name": "item",
+            "type": "id",
+            "required": true
+          }
+        ],
+        "vars": [],
+        "root": {
+          "id": "0190f200-0000-7000-8000-000000504301",
+          "type": "meetings",
+          "v": 1,
+          "settings": {
+            "bookingId": {
+              "var": "page.item"
+            }
+          }
+        },
+        "roles": [
+          "0190f200-0000-7000-8000-000000002001",
+          "0190f200-0000-7000-8000-000000002002",
+          "0190f200-0000-7000-8000-000000002003"
+        ]
+      }
     }
   ]
 }
