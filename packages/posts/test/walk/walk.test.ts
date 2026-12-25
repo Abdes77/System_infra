@@ -218,6 +218,10 @@ describe.each(cases)('$name', ({ wire, plan, told, calls }) => {
     ['a 408', bare(408)],
     ['a 302', bare(302, { location: 'https://elsewhere.example/' })],
     ['a 400 with a page', bare(400, {}, '<html>Bad request</html>')],
+    ...[401, 404, 429].flatMap((status): [string, WireResponse][] => [
+      [`a ${status} without a body`, bare(status, { 'retry-after': '60' })],
+      [`a ${status} with a page`, bare(status, {}, '<html>Sorry</html>')],
+    ]),
     ['a 200 without a body', bare(200)],
     ['a 200 with a page', bare(200, {}, '<html>Hello</html>')],
     ['a 200 with nothing in it', json(200, {})],

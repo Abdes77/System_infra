@@ -11,10 +11,12 @@ const answerOf = (options: Options, key: string): string | null =>
   Object.hasOwn(options, key) ? (options[key] as string) : null;
 
 /** Whether the choice is asked for with these answers. */
-function isAsked({ when }: PostChoice, options: Options): boolean {
-  if (when === null) return true;
-  const answer = answerOf(options, when.key);
-  return answer !== null && when.is.includes(answer);
+function isAsked({ when, unless }: PostChoice, options: Options): boolean {
+  const holds = ({ key, is }: NonNullable<PostChoice['when']>) => {
+    const answer = answerOf(options, key);
+    return answer !== null && is.includes(answer);
+  };
+  return (when === null || holds(when)) && (unless === undefined || !holds(unless));
 }
 
 function fits(choice: PostChoice, answer: string, account: AccountFacts): boolean {
@@ -26,7 +28,16 @@ function fits(choice: PostChoice, answer: string, account: AccountFacts): boolea
   return true;
 }
 
-export function checkChoices({ channel, known, say }: ChannelCase): void {
+/** A link that this answer has no place for would be lost, and so would a button without its link. */
+function checkLinkOf({ link: rule }: PostChoice, answer: string, { channel, say }: ChannelCase) {
+  if (rule === undefined) return;
+  const { link } = channel;
+  if (link !== null && rule.bars.includes(answer)) say('link_not_allowed', { in: 'link' });
+  if (link === null && rule.needs.includes(answer)) say('link_missing', { in: 'link' });
+}
+
+export function checkChoices(c: ChannelCase): void {
+  const { channel, known, say } = c;
   const { options } = channel;
   const { choices } = known.rules;
   const asked = choices.filter((choice) => isAsked(choice, options));
@@ -45,6 +56,7 @@ export function checkChoices({ channel, known, say }: ChannelCase): void {
       say('choice_missing', { in: 'option', key });
       continue;
     }
+    checkLinkOf(choice, answer, c);
     const over = type === 'text' && max !== null ? answer.length - max : 0;
     if (over > 0) say('choice_missing', { in: 'option', key }, { over });
     else if (!fits(choice, answer, known.account)) say('choice_missing', { in: 'option', key });

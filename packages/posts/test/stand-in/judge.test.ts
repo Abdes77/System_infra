@@ -351,6 +351,8 @@ describe('every other rule', () => {
     Object.fromEntries(Object.entries(tiktok).filter(([one]) => one !== key));
   const link = (url: string, title: string | null = null) => ({ link: { url, title } });
   const ours = 'https://ours.example.com/a';
+  const linked = (options: Record<string, string>) =>
+    planOf('google_business', 'text', { options, ...link(ours) });
   const strange = (more: object) => more as Partial<SendMedia>;
 
   /** Name, network, the post that is right, the one that is not, the code. */
@@ -594,9 +596,44 @@ describe('every other rule', () => {
     [
       'an answer that is none',
       'google_business',
-      google({ button: 'book' }),
-      google({ button: 'buy' }),
+      linked({ button: 'book' }),
+      linked({ button: 'buy' }),
       'choice_answer',
+    ],
+    [
+      'the button to call with a link',
+      'google_business',
+      google({ button: 'call' }),
+      linked({ button: 'call' }),
+      'link_not_taken',
+    ],
+    ...['learn_more', 'book'].map((button): [string, Network, SendPlan, SendPlan, string] => [
+      `the button ${button} without a link`,
+      'google_business',
+      linked({ button }),
+      google({ button }),
+      'link_missing',
+    ]),
+    [
+      'a link beside an offer',
+      'google_business',
+      linked({ ...offer, topic: 'event' }),
+      linked(offer),
+      'link_not_taken',
+    ],
+    [
+      'a button on an offer',
+      'google_business',
+      google({ ...offer, topic: 'event', button: 'call' }),
+      google({ ...offer, button: 'call' }),
+      'choice_unknown',
+    ],
+    [
+      'a link without a button',
+      'google_business',
+      linked({}),
+      planOf('google_business', 'text', link('http://ours.example.com')),
+      'link_address',
     ],
     [
       'a day that is none',

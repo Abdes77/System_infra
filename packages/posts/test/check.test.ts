@@ -65,14 +65,15 @@ const TIKTOK = {
   advertising: 'none',
   music_declared: 'yes',
 };
+const EVENT = { topic: 'event', heading: 'Sale', from: '2027-01-01', to: '2027-02-01' };
 const OFFER = { topic: 'offer', heading: 'Sale', from: '2027-01-01', to: '2027-02-01' };
 /** A right post on each network. */
 const GOOD: Readonly<Record<Network, PostChannel>> = {
   facebook: channel({ link: OURS }),
   instagram: channel({ mediaIds: ['p', 'q'] }),
   linkedin: channel({ link: OURS, linkTitle: 'Our page', mediaIds: ['p'] }),
+  // An offer has its address in `redeem_at`: Google ignores its button, and the link in it.
   google_business: channel({
-    link: OURS,
     mediaIds: ['p'],
     options: { ...OFFER, redeem_at: 'https://ours.example.com/b', terms: 'While it lasts' },
   }),
@@ -282,6 +283,43 @@ const CASES: Case[] = [
       issue('google_business', 'not_supported', inOption('terms')),
     ],
     google({ topic: 'offer' }),
+  ],
+  [
+    'not_supported',
+    'a button on an offer, which Google ignores',
+    google({ button: 'call' }),
+    [issue('google_business', 'not_supported', inOption('button'))],
+    on('google_business', { options: { ...EVENT, button: 'call' } }),
+  ],
+  [
+    'link_not_allowed',
+    'a link with the button to call, which carries none',
+    on('google_business', { link: OURS, options: { button: 'call' } }),
+    [issue('google_business', 'link_not_allowed', LINK)],
+    on('google_business', { options: { button: 'call' } }),
+  ],
+  [
+    'link_not_allowed',
+    'a link beside an offer, whose button Google ignores',
+    on('google_business', { link: OURS }),
+    [issue('google_business', 'link_not_allowed', LINK)],
+    on('google_business', { link: OURS, options: EVENT }),
+  ],
+  ...(['learn_more', 'book'] as const).map(
+    (button): Case => [
+      'link_missing',
+      `the button ${button} without a link`,
+      on('google_business', { options: { button } }),
+      [issue('google_business', 'link_missing', LINK)],
+      on('google_business', { link: OURS, options: { button } }),
+    ],
+  ),
+  [
+    'link_missing',
+    'a button without a link on an event',
+    on('google_business', { options: { ...EVENT, button: 'book' } }),
+    [issue('google_business', 'link_missing', LINK)],
+    on('google_business', { options: EVENT }),
   ],
   [
     'not_supported',
@@ -878,9 +916,9 @@ const CASES: Case[] = [
   [
     'choice_missing',
     'an answer that is none of those',
-    google({ button: 'buy' }),
+    on('google_business', { link: OURS, options: { button: 'buy' } }),
     [issue('google_business', 'choice_missing', inOption('button'))],
-    google({ button: 'book' }),
+    on('google_business', { link: OURS, options: { button: 'book' } }),
   ],
   [
     'choice_missing',

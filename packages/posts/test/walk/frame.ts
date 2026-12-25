@@ -57,11 +57,16 @@ export function at(x: unknown, ...path: (string | number)[]): unknown {
 }
 export const word = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null);
 
-/** By status, where the network names its refusals in a member of the body. */
+/**
+ * By status, where the network names its refusals in a member of the body. A 4xx whose body cannot be read
+ * says nothing, 401, 404 and 429 too: it may be of something between us and the network.
+ */
 export function plainError(
   r: WireResponse,
   refusal: (body: unknown) => string | null,
 ): WireError | null {
+  const body = read(r);
+  if (r.status >= 400 && r.status < 500 && body === null) return unclear.error;
   if (r.status === 401) return failed('sign_in', 'signed_out').error;
   if (r.status === 404) return failed('not_found', 'gone').error;
   if (r.status === 429) {
@@ -69,7 +74,7 @@ export function plainError(
     return failed('later', 'rate', wait ? Number(wait[0]) * 1_000 : null).error;
   }
   if (r.status >= 200 && r.status < 300) return null;
-  const code = r.status === 400 || r.status === 403 || r.status === 422 ? refusal(read(r)) : null;
+  const code = r.status === 400 || r.status === 403 || r.status === 422 ? refusal(body) : null;
   return code === null ? unclear.error : failed('refused', code).error;
 }
 
