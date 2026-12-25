@@ -162,8 +162,8 @@ export async function liveRows(
 
 /**
  * Settings made after the restore point stay in their empty form (`EMPTY_FORMS`,
- * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings`, and fails for a row the
- * snapshot does not have that holds anything.
+ * docs/DECISIONS.md KR3-21). Takes them out of `live.module_settings` and `live.tax_entity_settings`,
+ * and fails for a row the snapshot does not have that holds anything. Answers the module settings.
  */
 export async function takeEmptySettings(
   tenantId: string,
@@ -184,6 +184,23 @@ export async function takeEmptySettings(
   );
   expect(empty).toEqual(expect.arrayContaining(more));
   for (const key of more) delete rows[key];
+  // The tax settings made after the point, of no pack; every other column at its default.
+  const tax = live.tax_entity_settings ?? {};
+  const moreTax = Object.keys(tax).filter((key) => snap.tax_entity_settings?.[key] === undefined);
+  const emptyTax = await onTenant(tenantId, async (q) =>
+    (
+      await q(
+        `select json_build_array(tenant_id, legal_entity_id)::text as k
+           from tenant.tax_entity_settings
+          where tenant_id = $1::uuid and pack_id = 'zz' and offered_codes is null
+            and default_sales_code is null and default_purchase_code is null
+            and exemption_options = '{}' and known_codes = '{}' and updated_by is null`,
+        [tenantId],
+      )
+    ).map((r) => String(r.k)),
+  );
+  expect(emptyTax).toEqual(expect.arrayContaining(moreTax));
+  for (const key of moreTax) delete tax[key];
   return more;
 }
 
