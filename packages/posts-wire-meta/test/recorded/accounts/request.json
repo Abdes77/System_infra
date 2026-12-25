@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "request": {
+    "method": "GET",
+    "path": "/me/accounts",
+    "query": {
+      "fields": "id,name,username,tasks,instagram_business_account{id,username,name}",
+      "limit": 100
+    },
+    "headers": {}
+  }
+}

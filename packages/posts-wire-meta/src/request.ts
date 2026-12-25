@@ -89,11 +89,28 @@ function checkBody(value: unknown): void {
   }
 }
 
+/**
+ * The engine's own refusals (a body that holds itself, one nested too deep) name members of the body or
+ * are no TypeError, so ours stands in their place.
+ */
+function ownRefusal<T>(run: () => T): T {
+  try {
+    return run();
+  } catch {
+    throw new TypeError('a body cannot be written as JSON');
+  }
+}
+
 function bodyText(body: object): string {
-  const text: string | undefined = JSON.stringify(body);
+  const text: string | undefined = ownRefusal(() => JSON.stringify(body));
   if (!text?.startsWith('{')) throw new TypeError('a body must be an object');
-  // What is sent is looked at, not what was handed in.
-  checkBody(JSON.parse(text));
+  // What is sent is looked at, not what was handed in. Its depth can exceed what a walk can follow.
+  try {
+    checkBody(JSON.parse(text));
+  } catch (error) {
+    if (error instanceof TypeError) throw error;
+    throw new TypeError('a body cannot be written as JSON');
+  }
   if (new TextEncoder().encode(text).length > MAX_BODY) {
     throw new TypeError(`a body must fit ${MAX_BODY} bytes`);
   }

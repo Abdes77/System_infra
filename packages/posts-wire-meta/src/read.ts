@@ -3,6 +3,7 @@ import { hasHalfCharacter, wellFormed } from './json.ts';
 
 const ID = /^[1-9]\d{0,19}$/;
 const OBJECT_ID = /^[1-9]\d{0,19}(?:_[1-9]\d{0,19})?$/;
+const MOST_CURSOR = 4096;
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null;
 
@@ -21,11 +22,11 @@ export const textOf = (x: unknown): string | null =>
   typeof x === 'string' && x !== '' ? wellFormed(x).replaceAll('\0', '\uFFFD') : null;
 
 /**
- * An id of 1 to 20 digits, sent as text or as a number, as text. `readJson` makes text of the long
+ * An id of 1 to 20 digits, sent as text or as a number, as text. `readJson` makes a bigint of the long
  * numbers, so a number that is not safe here (`1.5e19`) has lost digits and is no id.
  */
 export function idOf(x: unknown): string | null {
-  const id = Number.isSafeInteger(x) ? String(x) : x;
+  const id = Number.isSafeInteger(x) || typeof x === 'bigint' ? String(x) : x;
   return typeof id === 'string' && ID.test(id) ? id : null;
 }
 
@@ -41,8 +42,9 @@ export function wholeOf(x: unknown): number | null {
 
 /**
  * The entries of a list and the cursor of its next page, which counts only beside `paging.next`.
- * `asked` is the cursor of this page: the same one again would be read for ever. Null when the list, or
- * whether it goes on, cannot be read: half a list must not pass for the whole.
+ * `asked` is the cursor of this page: the same one again would be read for ever. Only that immediate
+ * repeat is noticed (not A, B, A, B), so a caller reads at most 100 pages of one list. Null when the list,
+ * or whether it goes on, cannot be read: half a list must not pass for the whole.
  */
 export function pageOf(
   json: unknown,
@@ -55,6 +57,7 @@ export function pageOf(
   if ((at(paging, 'next') ?? null) === null) return { items, after: null };
   const after = at(paging, 'cursors', 'after');
   if (typeof after !== 'string' || after === '' || after === asked) return null;
+  if (after.length > MOST_CURSOR || /\p{Cc}/u.test(after)) return null;
   // `request.ts` would refuse to ask with such a cursor.
   if (hasHalfCharacter(after) || after.includes('{{')) return null;
   return { items, after };

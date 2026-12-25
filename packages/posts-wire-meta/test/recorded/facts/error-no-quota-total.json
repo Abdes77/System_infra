@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "A member that the page shows is left out.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "quota_usage": 2,
+          "config": {
+            "quota_duration": 86400
+          }
+        }
+      ]
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "unknown",
+    "retryAfterMs": null
+  }
+}

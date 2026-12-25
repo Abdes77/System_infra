@@ -8,15 +8,26 @@ const parse = JSON.parse as (
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+/** Whether a number as written (`13.0`, `1.5e3`) is whole: no digit but 0 stands behind the point. */
+function isWhole(source: string): boolean {
+  const [, int = '', part = '', power = '0'] =
+    /^-?(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(source) ?? [];
+  const digits = int + part;
+  const behind = part.length - Number(power);
+  return behind <= 0 || !/[1-9]/.test(digits.slice(Math.max(0, digits.length - behind)));
+}
+
 /**
  * The JSON of a body; undefined for what is no JSON or no UTF-8. Whole numbers beyond
- * `Number.MAX_SAFE_INTEGER` become text with every digit. Never throws.
+ * `Number.MAX_SAFE_INTEGER` become a bigint with every digit, so that no reader takes one for a text. A
+ * number that rounding made whole (`3001.00000000000000001`) is null. Never throws.
  */
 export function readJson(body: Uint8Array): unknown {
   try {
     return parse(utf8.decode(body), (_key, value, { source }) => {
-      if (typeof value !== 'number' || Number.isSafeInteger(value)) return value;
-      return source !== undefined && /^-?\d+$/.test(source) ? source : value;
+      if (typeof value !== 'number' || source === undefined) return value;
+      if (Number.isInteger(value) && !isWhole(source)) return null;
+      return !Number.isSafeInteger(value) && /^-?\d+$/.test(source) ? BigInt(source) : value;
     });
   } catch {
     // Also a nesting too deep for the engine.

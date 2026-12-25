@@ -225,6 +225,28 @@ describe('a body that is refused', () => {
     expect(refusal(send(body))).toMatch(text);
   });
 
+  it('a body that holds itself, or is nested 100,000 deep, names no member', () => {
+    const own: Record<string, unknown> = { message: 'x' };
+    own.secretMember = own;
+    let list: unknown = 'x';
+    let object: unknown = 'x';
+    for (let i = 0; i < 100_000; i += 1) {
+      list = [list];
+      object = { secretMember: object };
+    }
+    // Deep enough to be written, too deep to be walked through on some engines.
+    let less: unknown = 'x';
+    for (let i = 0; i < 4_000; i += 1) less = [less];
+    for (const body of [own, { list }, { object }]) {
+      expect(refusal(send(body))).toBe('a body cannot be written as JSON');
+    }
+    try {
+      send({ less })();
+    } catch (error) {
+      expect(error).toStrictEqual(new TypeError('a body cannot be written as JSON'));
+    }
+  });
+
   it('more than 262,144 bytes, counted as they are sent', () => {
     const frame = '{"message":""}'.length;
     const most = 'a'.repeat(262_144 - frame);

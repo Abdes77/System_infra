@@ -1,0 +1,46 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "3002",
+          "name": "Example Roofing",
+          "tasks": ["ADVERTISE", "ANALYZE"]
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "3002",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Roofing",
+        "detail": null,
+        "blocked": "role_missing"
+      }
+    ],
+    "next": null
+  }
+}

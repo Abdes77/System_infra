@@ -139,9 +139,18 @@ describe('is_transient', () => {
 });
 
 describe('the status comes first', () => {
-  it('429 is later, whatever the body says', () => {
-    for (const r of [meta(190, undefined, {}, 429), answer(429, '<html>'), answer(429, {})]) {
+  it('429 with a body of JSON is later, whatever it says', () => {
+    for (const r of [meta(190, undefined, {}, 429), meta(424242, undefined, {}, 429)]) {
       expect(errorOf(r)).toStrictEqual(is('later', 'rate'));
+    }
+    expect(errorOf(answer(429, {}))).toStrictEqual(is('later', 'rate'));
+    expect(errorOf(answer(429, { error: 'x' }))).toStrictEqual(is('later', 'rate'));
+  });
+
+  it.each([401, 404, 429])('a %i whose body cannot be read is unclear', (status) => {
+    for (const body of ['', '<html><body>Sorry</body></html>', '{"error":{"code":190,"mess']) {
+      expect(errorOf(answer(status, body))).toStrictEqual(UNKNOWN);
+      expect(errorOf(answer(status, body), REMOVAL)).toStrictEqual(UNKNOWN);
     }
   });
 
@@ -264,6 +273,11 @@ describe('the wait', () => {
     for (const headers of unread) expect(waited(headers)).toBeNull();
   });
 
+  it('counts a number too long for JavaScript in the usage header', () => {
+    const header = '{"1":[{"estimated_time_to_regain_access":12345678901234567890}]}';
+    expect(waited({ 'x-business-use-case-usage': header })).toBe(86_400_000);
+  });
+
   it('is at most a day', () => {
     expect(waited({ 'retry-after': '9'.repeat(400) })).toBe(86_400_000);
     expect(waited({ 'x-business-use-case-usage': usage(100_000) })).toBe(86_400_000);
@@ -271,7 +285,8 @@ describe('the wait', () => {
 
   it('stands also beside a 429, a 503 and a 200 that is no success', () => {
     const headers = { 'retry-after': '2' };
-    expect(errorOf(answer(429, '', headers))).toStrictEqual(is('later', 'rate', 2000));
+    expect(errorOf(answer(429, {}, headers))).toStrictEqual(is('later', 'rate', 2000));
+    expect(errorOf(answer(429, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
     expect(errorOf(answer(503, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
     expect(errorOf(answer(200, '', headers))).toStrictEqual(is('unclear', 'unknown', 2000));
   });

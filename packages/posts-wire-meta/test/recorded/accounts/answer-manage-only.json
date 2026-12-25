@@ -1,0 +1,66 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "3006",
+          "name": "Example Heating",
+          "tasks": ["MANAGE"],
+          "instagram_business_account": {
+            "id": "17841400000000006",
+            "name": "Example Heating"
+          }
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "3006",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Heating",
+        "detail": null,
+        "blocked": "role_missing"
+      },
+      {
+        "externalId": "17841400000000006",
+        "parentExternalId": "3006",
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "instagram",
+        "name": "Example Heating",
+        "detail": null,
+        "blocked": null
+      }
+    ],
+    "next": null
+  }
+}

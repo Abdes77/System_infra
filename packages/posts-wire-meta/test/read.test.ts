@@ -16,13 +16,44 @@ describe('readJson', () => {
 
   it('keeps every digit of a whole number beyond the safe ones', () => {
     expect(read('{"id":17841400000000001,"n":[12345678901234567890,-9007199254740993]}')).toEqual({
-      id: '17841400000000001',
-      n: ['12345678901234567890', '-9007199254740993'],
+      id: 17841400000000001n,
+      n: [12345678901234567890n, -9007199254740993n],
     });
     expect(read('[9007199254740991,9007199254740992]')).toEqual([
       9007199254740991,
-      '9007199254740992',
+      9007199254740992n,
     ]);
+  });
+
+  it.each([
+    '9007199254740990.9999',
+    '3001.00000000000000001',
+    '17841400000000001.5',
+    '-3001.00000000000000001',
+    '1e-400',
+    '30010000000000000000001e-19',
+  ])('is null for %s, which only rounding made whole', (text) => {
+    expect(read(`[${text}]`)).toStrictEqual([null]);
+    expect(idOf(at(read(`{"id":${text}}`), 'id'))).toBeNull();
+  });
+
+  it.each([
+    ['13.0', 13],
+    ['1.3e1', 13],
+    ['130e-1', 13],
+    ['0.0', 0],
+    ['1.5', 1.5],
+  ])('%s stays a number', (text, number) => {
+    expect(read(text)).toBe(number);
+  });
+
+  it('a long whole number is no text, and an id keeps all its digits', () => {
+    for (const written of ['123', '12345678901234567890']) {
+      const json = read(`{"message":${written}}`);
+      expect(textOf(at(json, 'message'))).toBeNull();
+      expect(idOf(at(json, 'message'))).toBe(written);
+      expect(wholeOf(at(json, 'message'))).toBe(written === '123' ? 123 : null);
+    }
   });
 
   it.each([
@@ -268,7 +299,15 @@ describe('pageOf', () => {
     ['the same cursor again', page({ next, cursors: { after: 'A' } })],
     ['a cursor with half a character', page({ next, cursors: { after: '\ud83d' } })],
     ['a cursor with a placeholder', page({ next, cursors: { after: '{{secret:clientId}}' } })],
+    ['a cursor with U+0000', page({ next, cursors: { after: 'B\u0000' } })],
+    ['a cursor with a line break', page({ next, cursors: { after: 'B\n' } })],
+    ['a cursor of 4,097 characters', page({ next, cursors: { after: 'B'.repeat(4097) } })],
   ])('null for %s', (_name, json) => {
     expect(pageOf(json, 'A')).toBeNull();
+  });
+
+  it('takes a cursor of 4,096 characters', () => {
+    const after = 'B'.repeat(4096);
+    expect(pageOf(page({ next, cursors: { after } }), null)?.after).toBe(after);
   });
 });

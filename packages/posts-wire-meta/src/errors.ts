@@ -89,7 +89,9 @@ const MOST_WAIT = 24 * 60 * 60 * 1000;
 
 /** A number of 0 or more in a header or in its JSON, sent as a number or in digits. */
 function amountOf(x: unknown): number | null {
-  const n = typeof x === 'string' && /^\d+(?:\.\d+)?$/.test(x.trim()) ? Number(x) : x;
+  const isText = typeof x === 'string' && /^\d+(?:\.\d+)?$/.test(x.trim());
+  // `readJson` makes a bigint of a long whole number.
+  const n = isText || typeof x === 'bigint' ? Number(x) : x;
   return typeof n === 'number' && n >= 0 ? n : null;
 }
 
@@ -182,7 +184,13 @@ function rejected(r: WireResponse, sent: WireRequest | undefined): WireError {
 export function errorOf(r: WireResponse, sent?: WireRequest): WireError | null {
   try {
     const { status } = r;
-    if (status === 429) return error('later', 'rate', waitOf(r, null));
+    // A 429 whose body cannot be read says nothing about what was done, as any other 4xx.
+    if (status === 429) {
+      const readable = readJson(r.body) !== undefined;
+      return readable
+        ? error('later', 'rate', waitOf(r, null))
+        : error('unclear', 'unknown', waitOf(r, null));
+    }
     if (status >= 200 && status < 300) return accepted(r, sent);
     if (status >= 400 && status < 500 && status !== 408) return rejected(r, sent);
     return error('unclear', 'unknown', waitOf(r, null));

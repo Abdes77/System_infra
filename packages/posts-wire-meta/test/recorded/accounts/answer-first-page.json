@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/user/accounts",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows the field list with the expansion, limit, after, username or the joined Instagram account; data[] with name, id and tasks is shown.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "id": "3001",
+          "name": "Example Plumbing",
+          "tasks": ["CREATE_CONTENT"]
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/1/accounts?after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "3001",
+        "parentExternalId": null,
+        "facts": {
+          "textMax": null,
+          "paying": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "facebook",
+        "name": "Example Plumbing",
+        "detail": null,
+        "blocked": null
+      }
+    ],
+    "next": "Qg"
+  }
+}
