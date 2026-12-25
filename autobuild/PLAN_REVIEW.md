@@ -198,6 +198,14 @@ were read again right after the merge (the commit "T20D: K5, K6 and K7 after the
 compares with those. `t20d-checks.mjs k3` compares with the merge base with `main`, which holds no code of this track. No target
 and no allowed difference was changed.
 
+## Corrections after T20DS03a (25 December 2026)
+
+- T20DS03b and T20DS07: `AWAITING_SECTION_10` of `packages/api-contract/test/contract.test.ts` gains `list` and `revoke`, then is
+  emptied when ARCHITECTURE section 10 gets its row. T20DS07 may change that one test file; every other path of `packages` stays
+  protected by name.
+- T20DS05: an independent reading (opus, high) of the hand-merged portal tests found two checks of "T20C attack 23" in
+  `signin.test.ts` that `main`'s version no longer makes. The step puts them back; nothing else was lost.
+
 ## Hand-over (kept current by the track session)
 
 - The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
@@ -207,7 +215,7 @@ and no allowed difference was changed.
 - T20C landed on 25 December 2026 (pull request 138, b0f3c081f) and is merged here in `main`'s form. It has no `portal:rate`
   entry in `tools/accept/suites.json`, so nothing is left for the closing merge to take; the keeper adds it when there is room
   (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands").
-- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. main b0f3c081f (with T20C) is merged. T20DS03a is next.
+- 25 December 2026, 07:55 UTC: T20DS01, T20DS02a and T20DS02b are done and reviewed on Fable. main b0f3c081f (with T20C) is merged. T20DS03a is done; T20DS03b is next.
   Continue: `node autobuild/ab.mjs start`, start the agent it prints.
 - T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in
   `packages/permissions/src/portal.ts`, design 4.5). A builder of T20DS02b follows the code there where a brief says "the branch goes".

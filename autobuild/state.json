@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T00:30:39Z",
   "runner": "016RdqYhQ6b85sDCrLhPSQX7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20DS03b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e093537a93555095af62c23d6645189f2799ea2a",
+    "issued": true,
+    "issued_at": "2026-12-25T10:32:12Z"
+  },
   "steps": {
     "T20DS01": {
       "status": "done",
@@ -40,7 +47,7 @@
     },
     "T20DS03b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T20DS04a": {
       "status": "todo",
@@ -63,6 +70,10 @@
       "attempts": 0
     },
     "T20DS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20DS04d": {
       "status": "todo",
       "attempts": 0
     }

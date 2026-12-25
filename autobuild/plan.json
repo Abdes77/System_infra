@@ -1631,6 +1631,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/request-path.test.ts packages/server/test/domains/hosting.test.ts packages/jobs/test/builds.test.ts packages/api-contract/test/contract.test.ts packages/ads-wire-tiktok/test/harden/notes.test.ts tools/finder/test/key-limits.test.ts tools/finder/test/workflow.test.ts tools/checks/test/findings/findings.test.ts tools/uptime/monitors.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "! grep -n \"AWAITING_SECTION_10.*portalLinks\" packages/api-contract/test/contract.test.ts",
+          "timeout_s": 60
         }
       ],
       "review": {
@@ -1692,8 +1696,46 @@
         "autobuild/UI_DEFERRED.md",
         "autobuild/FABLE_OWED.md",
         "autobuild/steps/t20d-checks.mjs",
-        "packages",
-        "tools"
+        "tools",
+        "packages/ads",
+        "packages/ads-signals",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-microsoft",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/automations",
+        "packages/blocks-staff",
+        "packages/country-packs",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/experiment-rules",
+        "packages/experiments",
+        "packages/formula",
+        "packages/inbox-widget-client",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/intake-files",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/print",
+        "packages/purchasing",
+        "packages/regions",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server",
+        "packages/settings-registry",
+        "packages/site",
+        "packages/stock",
+        "packages/tax",
+        "packages/workflow",
+        "packages/api-contract/src"
       ],
       "skip_verify": true
     }

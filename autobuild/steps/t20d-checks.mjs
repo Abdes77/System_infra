@@ -44,7 +44,7 @@ const ALLOWED = {
   T20DS04d: [PORTAL, 'packages/config/src/link-config.ts', 'packages/config/src/resolve.ts', 'packages/config/src/server/portal-link.ts', 'packages/config/test/', 'packages/blocks/test/', 'packages/api-contract/test/', 'packages/server/test/', 'docs/contracts/permissions.md', 'tools/contract-frozen.json', 'docs/design/part-20.md'],
   T20DS05: [PORTAL, 'packages/server/src/limits/rate.ts', 'packages/server/src/auth/left-roles.ts', 'packages/server/src/sso/membership.ts', 'packages/permissions/src/portal.ts', 'packages/permissions/test/', 'packages/config/src/server/', 'packages/config/src/link-config.ts', 'packages/config/test/', 'packages/blocks/test/link-config.test.ts', 'packages/api-contract/test/link-config.test.ts', 'packages/server/src/procedures/portal-links.ts', 'packages/server/test/', 'packages/db/test/', 'docs/design/part-20.md', 'docs/THREAT_MODEL.md', 'docs/BUILD_REPORT.md', 'docs/security/', ...ISOLATION],
   T20DS06: ['docs/acceptance/'],
-  T20DS07: ['docs/ARCHITECTURE.md', 'docs/THREAT_MODEL.md', 'docs/HUMAN_TODO.md', 'docs/RUNBOOK.md', 'docs/BUILD_REPORT.md', 'autobuild/FINDINGS.md'],
+  T20DS07: ['docs/ARCHITECTURE.md', 'docs/THREAT_MODEL.md', 'docs/HUMAN_TODO.md', 'docs/RUNBOOK.md', 'docs/BUILD_REPORT.md', 'autobuild/FINDINGS.md', 'packages/api-contract/test/contract.test.ts'],
 };
 const ALWAYS = ['docs/DECISIONS.md', 'docs/KPI_LOG.md', 'autobuild/reports/', 'autobuild/state.json', 'autobuild/kpi.json', 'autobuild/failed/'];
 /** The step, or the one a rescue step (T20DS01a) replaces. */
