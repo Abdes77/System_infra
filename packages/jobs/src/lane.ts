@@ -22,7 +22,8 @@
 //
 // The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
 // the drain pass reads it: one job cursor of the platform per kind, `jobs.serves:<kind>` (the client
-// worker's one per region, `servesCursor`), which names the databases the worker serves, so the drain pass leaves them alone without asking them.
+// worker's one per region, `servesCursor`), which names the databases the worker serves, so the
+// drain pass leaves them alone without asking them.
 import { type DbRole, regionCursor, touchDatabase, withoutTouch } from '@erp/db';
 import {
   JobFailure,

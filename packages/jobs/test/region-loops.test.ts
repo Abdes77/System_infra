@@ -20,6 +20,7 @@ import {
   rebuildPointers,
   runSchedules,
   syncSchedules,
+  wakingSchedules,
 } from '../src/index.ts';
 
 const PLAN = 'region-loops';
@@ -123,6 +124,8 @@ describe('schedules', () => {
           ),
         );
         const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
+        // Nor would a sleeping database wake for a schedule of another region's tenants.
+        expect(await wakingSchedules(own.databaseId, options)).toEqual(here.length ? [name] : []);
         expect(await runSchedules(own, options)).toEqual({
           claimed: 1,
           sent: here.length,
