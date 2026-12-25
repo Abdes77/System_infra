@@ -48,12 +48,12 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 ## The pull request's Deploy line (the numbered steps: docs/RUNBOOK.md, "The whole release of track TUI08 in its order")
 Before: the check 9.TUI08-1 (10) in Stripe's test mode (needs a key). Then: migrations 5980 to 5989 first (without 5989 nobody gets from the list of
 workspaces into one); add `invoice.voided` to the events of the Stripe endpoint; new code everywhere; no price change at Stripe until one day
-AFTER the old servers are stopped; no deletion and no reopening of a workspace until then; stop every old server; `pnpm db:repair-5984
---target ...`; the two read-only queries, again the next day; failed deliveries at Stripe up to the stop; from that day every working day the
+AFTER the old servers are stopped; no deletion and no reopening of a workspace until then; stop every old server; `pnpm db:repair-5984`
+(address by the two MIGRATOR_ variables as for the migrations; `--target` is for local databases only); the two read-only queries, again the next day; failed deliveries at Stripe up to the stop; from that day every working day the
 query for open payment alerts. **Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed
 accounts were looked through: within the hour every account closed 23 days ago or longer gets its notice.**
 **No real customer may pay through signup or subscribe before these repairs are in main.** No bank debit at Stripe (1.TUI08-2).
-Owner's work: `docs/HUMAN_TODO.md` 1.TUI08-1 to -8, 9.TUI08-1. Owner's questions: C59-1 to C59-3 and C6-1 (`docs/OPEN_QUESTIONS.md`).
+Owner's work: `docs/HUMAN_TODO.md` 1.TUI08-1 to -8, 9.TUI08-1. Owner's questions: C59-1 to C59-3 (`docs/OPEN_QUESTIONS.md`), and C6-1, which comes with chain F's pull request 214.
 
 ## Traps
 - `ab.mjs`: `pause` BEFORE the closing gate, else the next step is issued at once and `replan` refuses. Plan, briefs and `protect` paths

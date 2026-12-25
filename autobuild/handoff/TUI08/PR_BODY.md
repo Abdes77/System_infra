@@ -21,7 +21,7 @@ Branch `claude/final-build-tui08`. Verify and K1: **VERIFY_LINE**
    - Beside old servers that do not know `platform.tenant_operations`: delete no workspace and open no closed one until step 4 is done.
    - **Do not set OPS_S3_BUCKET on any hosted app before chain F's lifecycle repairs are in main and the closed accounts were looked through: within the hour every account closed 23 days ago or longer gets its notice.**
 4. Stop every server of the old version. Do not go back to the old code.
-5. `pnpm db:repair-5984 --target ...`
+5. `pnpm db:repair-5984`, with `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` set to the hosted database as for the migrations; without an address it refuses (`--target` is for local databases only).
 6. The two read-only queries ("Look yourself"); the next day step 5 and these again, and the queries for "one day after the release". Failed deliveries at Stripe up to the stop: "Events an old server lost".
 7. From that day, every working day: the query for open payment alerts ("Every working day"). Nobody is told of them otherwise until TUI19.
 8. When both queries of step 6 give no row: ask Claude Code for the migration that keeps it so.
@@ -30,7 +30,7 @@ Branch `claude/final-build-tui08`. Verify and K1: **VERIFY_LINE**
 **No real customer pays before this is in main.** No bank debit at Stripe (1.TUI08-2); no yearly plan beside a monthly one before check 9.TUI08-1 (1.TUI08-5); refunds are made by hand.
 
 ## For the owner
-docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again), C6-1 (access after a subscription ended).
+docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59-1 (a plan that is not public), C59-2 (a customer who owes money and buys again), C59-3 (opening a closed workspace again). Also C6-1 (access after a subscription ended), which stands in chain F's pull request 214.
 
 ## Not verified
 - The whole browser suite and `test:a11y` did not run on this tree: GitHub's `e2e` on this pull request is that run. New journeys: `e2e/admin/plans-billing.spec.ts`, `plans-offers.spec.ts`, `e2e/plan-and-settings.spec.ts`; alone, on a busy machine, they took 22 to 36 s against their 30 s.
