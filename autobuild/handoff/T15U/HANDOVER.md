@@ -17,7 +17,5 @@
 - The draft is now also on the branch itself, in the commit "T15US05 draft, NOT reviewed": do not apply the patch again. The step's
   diff for the gate and the reviewer starts at `ad7087a1c`. The branch is red on `tools/seed/template-intake.test.ts` until the chain F
   session has decided about that protected test (asked at 21:57 UTC); attempt 2 is not started.
-- **For the coordinator (track session) only, not for a builder:** chain F's session decided at 21:57 UTC that T15US05's protected files leave out exactly that one
-  test. `replan` is refused while attempt 2 is open, and the gate undoes a plan changed in the middle of a step. So `T15US05-replan.patch`
-  (plan, brief with chain F's conditions, DECISIONS line) is applied only when attempt 2 has ended BLOCKED or failed into the rescue phase:
-  `git apply` it, `node autobuild/ab.mjs validate`, commit, `node autobuild/ab.mjs replan`, `next`. Until then nothing is exempted.
+- 22:09 UTC: attempt 2 ended BLOCKED on the contradiction; the plan was then changed by `replan` as chain F's session decided. T15US05 is
+  issued again with that one test exempted; its brief says how. After it: gate, independent review from `ad7087a1c`, one line to chain F.

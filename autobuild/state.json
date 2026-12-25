@@ -6,12 +6,13 @@
   "lean": false,
   "current": {
     "id": "T15US05",
-    "phase": "build",
+    "phase": "rescue",
     "attempt": 2,
     "base": "ad7087a1c53e6224ca6b351518bb4590a4317935",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T21:56:17Z",
-    "idle": 0
+    "idle": 0,
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "T15US01": {
@@ -48,7 +49,8 @@
     },
     "T15US05": {
       "status": "todo",
-      "attempts": 2
+      "attempts": 2,
+      "rescued": true
     },
     "T15US06": {
       "status": "todo",
@@ -146,9 +148,9 @@
   "last_failure": {
     "id": "T15US05",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: tools/seed/template-intake.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 5d9a81e3b3c73bb1917ec617cc65428c64873b1f (git show 5d9a81e3b3c73bb1917ec617cc65428c64873b1f:<file>). Do the work without editing them.",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15US05.md) says:\nEverything the step asks for is built, but the full verify cannot pass: one protected test contradicts the brief.\nAttempt 2 changed no code, test or document; this report is its only change.\n\n## What is wrong with the protected file\n\n`tools/seed/template-intake.test.ts`, list `ENGLISH.company`, holds `['City', 'text', null]`: an import must find **no** field\nof `company` for the header \"City\". The brief requires a field `city` on `company.json`.\n\n- `matchHeaders` (`packages/intake/src/headers.ts`) matches a header that equals the key or a label of a field.\n  The key `city` alone is enough, so no label avoids it.\n- The test was right while `company` had no such field. Its own rule is \"the field a person would choose\", and that is `city` now.\n- Not done, because each only bends the product to the old expectation: another key (the brief names it, later steps use it),\n  an exception for \"City\" in `@erp/intake` (an import would lose the city), a second field that makes the match ambiguous.\n\n**Needed:** the test leaves this step's protected files, and one line changes:\n`['City', 'text', null]` becomes `['City', 'text', 'city']`. Commit `5d9a81e3b3` holds exactly that file. The same heade",
     "log": null,
-    "at": "2026-12-25T21:56:17Z"
+    "at": "2026-12-25T22:08:20Z"
   }
 }
