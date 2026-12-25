@@ -12220,3 +12220,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TADMS26a (review): a task about the money at one account (`deposit_unclear`, `deposit_loss`, `deposit_small`, `deposit_stuck`, `portfolio`) shows an account only when its params name it, because the request may be of a later account.
 - TADMS26a (review): the schema refuses an invoice line that "fits" without known figures, and figures of another currency than the line's; in that case they are null.
 - TADMS26a (review): `waitsForText`, `madeHowText`, `forText`, `stateText` of a task, and `mayFrom` of `settle` and `writeOff` were added before anything used the shapes.
+- TADMS16c: an answer asked at most 1 hour before the proof that stands arrived late and may move the start of the chain and of the hold back; an older one changes neither. A list without the Page or an answer of staff that lies inside the chain cuts it to the last sign-in proof.
+- TADMS16c: the 30 days without proof run from the last proof or the last change, whichever is later, so a sign-in that is new has all of them; the 14 days run from the later of the opening of `page_check` and day 30.
+- TADMS16c: `afterChange` never dates a change before a proof that stands (a clock that goes back); a sign-in list or an answer of staff asked for at or before the last change writes nothing; exactly 48 hours and exactly 180 days still count.
+- TADMS16c: for a Page only staff can prove, `page_check` is due whenever no answer of staff counts at the moment, and from day 150 of one that does.

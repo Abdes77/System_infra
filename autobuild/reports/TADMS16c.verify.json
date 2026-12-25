@@ -1,0 +1,15 @@
+{
+ "step": "TADMS16c",
+ "at": "2026-12-25T14:22:02.745Z",
+ "exit": 0,
+ "seconds": 3136,
+ "files": 2557,
+ "tests": 112704,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "4d9f601d62d8234a6f5ad12bc240dc603e4b3484c74ccf64daae806b753a63bf",
+ "code": {
+  "packages/server/src/advertising/managed/page-proof-rules.ts": "8117a34d323b5f44ee27895999d50b174942a0af393a15cd035b30173e05601f",
+  "packages/server/test/advertising/managed/page-proof-rules.test.ts": "d19d548da8e72f6ddee2e0462b928663108ff796246f8e94cbcea933188b452c"
+ }
+}
