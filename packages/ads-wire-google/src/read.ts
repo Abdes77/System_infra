@@ -56,6 +56,33 @@ export function listAt(o: JsonObject, key: string): unknown[] {
   return value;
 }
 
+/**
+ * Every resource name of a row must be one of the account that was asked. A row of another account
+ * would count its spending here. Names of Google's own things (`geoTargetConstants/…`) name none.
+ */
+function checkNames(account: string, row: unknown): void {
+  if (!isObject(row)) return;
+  const name = member(row, 'resourceName');
+  if (typeof name === 'string' && name.startsWith('customers/')) {
+    const own = `customers/${account}`;
+    if (name !== own && !name.startsWith(`${own}/`)) {
+      throw new Unreadable('resourceName names something of another account');
+    }
+  }
+  for (const key in row) checkNames(account, row[key]);
+}
+
+/**
+ * The rows of a search on this account. Google writes `fieldMask` also when there are none, so an
+ * answer without it is not one to our question, and must not read as "nothing is there".
+ */
+export function rowsOf(account: string, json: JsonObject): JsonObject[] {
+  if (!optText(json, 'fieldMask')) throw new Unreadable('fieldMask is missing');
+  const rows = listAt(json, 'results') as JsonObject[];
+  for (const row of rows) checkNames(account, row);
+  return rows;
+}
+
 /** The entry of the answer to a single operation. With a second one nobody knows which is ours. */
 export function onlyAt(o: JsonObject, key: string): JsonObject {
   const [only, ...more] = listAt(o, key);

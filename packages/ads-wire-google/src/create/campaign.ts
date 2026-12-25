@@ -1,10 +1,10 @@
 // A new campaign (Q41.613): its budget, the campaign and whom it reaches in one request, all or
 // nothing. It is always paused and always has an end.
 import { type CampaignLetter, campaignId, checkNamed, letterOfKind, resource } from '../ids.ts';
-import { toMicros } from '../money.ts';
+import { digitsFor, limitMicros } from '../money.ts';
 import { operation } from '../operation.ts';
 import { type JsonObject, listAt, objectAt } from '../read.ts';
-import { type Refusal, refusal } from '../refuse.ts';
+import { amountRefusal, type Refusal, refusal } from '../refuse.ts';
 import { mutate } from '../request.ts';
 import { dayEnd, dayStart, daysBetween } from '../time.ts';
 import type { CreateCampaignInput, WireContext, WireOperations } from '../wire.ts';
@@ -16,24 +16,34 @@ import {
   negativeKeywordsRefusal,
   targetingRefusal,
 } from './criteria.ts';
-import { failureIn, madeIn } from './links.ts';
+import { checkBelow, failureIn, madeIn } from './links.ts';
 import { IN_THE_PLACES, kindFields, NOT_POLITICAL } from './settings.ts';
 
 // Numbers for objects that do not exist yet; the rest of the request names them by these.
 const NEW_BUDGET = '-1';
 const NEW_CAMPAIGN = '-2';
 
-/** The day's amount in millionths. */
-export function dailyMicros(ctx: WireContext, dailyMinor: number | null): string {
+export function checkDaily(ctx: WireContext, dailyMinor: number | null): number {
   if (dailyMinor === null || !Number.isSafeInteger(dailyMinor) || dailyMinor < 1) {
     throw new TypeError('dailyMinor is not a whole amount above 0');
   }
-  return toMicros(dailyMinor, ctx.currencyDigits);
+  digitsFor(ctx);
+  return dailyMinor;
+}
+
+export const dailyRefusal = (ctx: WireContext, dailyMinor: number | null): Refusal | null =>
+  limitMicros(ctx, checkDaily(ctx, dailyMinor)) === null ? amountRefusal('dailyMinor') : null;
+
+/** The day's amount in millionths. */
+export function dailyMicros(ctx: WireContext, dailyMinor: number | null): string {
+  const micros = limitMicros(ctx, checkDaily(ctx, dailyMinor));
+  if (micros === null) throw new TypeError('a refused amount cannot be sent');
+  return micros;
 }
 
 function check(ctx: WireContext, input: CreateCampaignInput): void {
   checkNamed(input.name, input.marker);
-  dailyMicros(ctx, input.dailyMinor);
+  checkDaily(ctx, input.dailyMinor);
   if (daysBetween(input.startDay, input.endDay) < 0) {
     throw new TypeError('startDay is after endDay');
   }
@@ -63,7 +73,9 @@ function refuse(ctx: WireContext, input: CreateCampaignInput): Refusal | null {
   }
   const targeting = targetingRefusal(letter, input.targeting);
   if (targeting !== null) return targeting;
-  const bid = bidOf(letter, input.bid, ctx.currencyDigits);
+  const daily = dailyRefusal(ctx, input.dailyMinor);
+  if (daily !== null) return daily;
+  const bid = bidOf(letter, input.bid, ctx);
   if ('code' in bid) return bid;
   return negativeKeywordsRefusal(letter, input.negativeKeywords);
 }
@@ -95,7 +107,7 @@ function campaignOf(
     endDateTime: dayEnd(input.endDay),
     containsEuPoliticalAdvertising: NOT_POLITICAL,
     geoTargetTypeSetting: IN_THE_PLACES,
-    ...accepted(bidOf(letter, input.bid, ctx.currencyDigits)).fields,
+    ...accepted(bidOf(letter, input.bid, ctx)).fields,
     ...kindFields(letter),
   };
 }
@@ -120,14 +132,19 @@ export const createCampaign: WireOperations['createCampaign'] = operation({
   build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
   read(ctx, input, json) {
     // A campaign whose places are not in the answer may run without them.
-    const error = failureIn(ctx, operationsOf(ctx, input), json);
+    const operations = operationsOf(ctx, input);
+    const error = failureIn(ctx, operations, json);
     if (error !== null) return { ok: false, error };
     // One answer for each operation, in the same order.
-    const [budget, campaign] = listAt(json, 'mutateOperationResponses') as JsonObject[];
+    const responses = listAt(json, 'mutateOperationResponses') as JsonObject[];
+    // An empty one more at the end is no answer to anything.
+    const [budget, campaign, ...criteria] = responses.slice(0, operations.length);
     const madeOf = (response: JsonObject | undefined, result: string, collection: string): string =>
       madeIn(ctx, objectAt(response ?? {}, result), collection);
+    const number = madeOf(campaign, 'campaignResult', 'campaigns');
+    checkBelow(ctx, criteria, 'campaignCriterionResult', 'campaignCriteria', number);
     const id = campaignId({
-      campaign: madeOf(campaign, 'campaignResult', 'campaigns'),
+      campaign: number,
       budget: madeOf(budget, 'campaignBudgetResult', 'campaignBudgets'),
       letter: letterOfKind(input.kind) as CampaignLetter,
     });

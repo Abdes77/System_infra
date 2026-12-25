@@ -17,6 +17,13 @@ export const CONTEXT: WireContext = {
   now: '2026-12-21T15:00:00.000Z',
 };
 
+/** A currency of the account with so many digits after the point: any other pair is a TypeError. */
+export function currencyWith(digits: number): Pick<WireContext, 'currency' | 'currencyDigits'> {
+  const currency = { 0: 'JPY', 2: 'USD', 3: 'KWD', 4: 'UYW' }[digits];
+  if (currency === undefined) throw new Error(`no currency has ${digits} digits`);
+  return { currency, currencyDigits: digits };
+}
+
 export interface Fixture {
   /** `<operation>/<kind>[-<case>].json` */
   file: string;

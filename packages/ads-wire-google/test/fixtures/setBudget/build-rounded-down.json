@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The dinars of Jordan have three decimals, but Google bills steps of 10,000 micros: 12.345 dinars are sent as 12.340, rounded down, because more than was meant is never sent (C21).",
+  "context": {
+    "currency": "JOD",
+    "currencyDigits": 3,
+    "timeZone": "Asia/Amman"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "dailyMinor": 12345
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "campaignBudgetOperation": {
+            "update": {
+              "resourceName": "customers/1234567890/campaignBudgets/777",
+              "amountMicros": "12340000"
+            },
+            "updateMask": "amountMicros"
+          }
+        },
+        {
+          "campaignOperation": {
+            "update": {
+              "resourceName": "customers/1234567890/campaigns/111",
+              "campaignBudget": "customers/1234567890/campaignBudgets/777"
+            },
+            "updateMask": "campaignBudget"
+          }
+        }
+      ]
+    }
+  }
+}

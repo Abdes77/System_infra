@@ -2,7 +2,7 @@
   "page": "https://support.google.com/google-ads/answer/16726130",
   "read": "2026-12-22",
   "confirmed": false,
-  "note": "Nobody has accepted Google's terms for lead forms in this account; that is done once, by hand. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "note": "Nobody has accepted Google's terms for lead forms in this account; that is done once, by hand. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7). The form has a key, so the text of Google is not given on.",
   "context": {},
   "input": {
     "name": "Example Roofing [abcdefgh2345]",
@@ -59,7 +59,7 @@
     "error": {
       "class": "permission",
       "code": "assetError.LEAD_FORM_MISSING_AGREEMENT",
-      "message": "Lead forms require that the Terms of Service have been agreed to before mutates can be executed.",
+      "message": "Google refused the lead form. Its message is left out: it can repeat the key of the form.",
       "retryAfterMs": null,
       "field": "operations[0].create",
       "outcome": "not_applied"

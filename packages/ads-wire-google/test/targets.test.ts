@@ -133,14 +133,22 @@ describe('findTargets, the answer', () => {
       .filter((n) => n % 3 !== 0)
       .slice(0, 25)
       .map((n) => ({ id: String(2_000 + n), label: `Home ${n}` }));
-    expect(parse(INTEREST, { results })).toEqual({ ok: true, value: wanted });
+    expect(parse(INTEREST, { fieldMask: 'customer.id', results })).toEqual({
+      ok: true,
+      value: wanted,
+    });
   });
 
   it('looks at every availability of an interest', () => {
     const { availabilities } = channel('DISPLAY');
     const both = { availabilities: [...availabilities, ...channel('DEMAND_GEN').availabilities] };
     const none = { availabilities: [...availabilities, {}] };
-    expect(parse(INTEREST, { results: [interest(1, both), interest(2, none)] })).toEqual({
+    expect(
+      parse(INTEREST, {
+        fieldMask: 'customer.id',
+        results: [interest(1, both), interest(2, none)],
+      }),
+    ).toEqual({
       ok: true,
       value: [{ id: '2001', label: 'Home 1' }],
     });
@@ -158,6 +166,6 @@ describe('findTargets, the answer', () => {
       ': name is not a text',
     ],
   ])('is unknown when it cannot be read, %#', (input, body, why) => {
-    expect(parse(input, body)).toEqual(unreadable(why));
+    expect(parse(input, { fieldMask: 'customer.id', ...body })).toEqual(unreadable(why));
   });
 });

@@ -344,11 +344,12 @@ describe('bidOf', () => {
       const { id, bid } = f.input as { id: keyof typeof letters; bid: WireBid };
       const letter = letters[id];
       if (letter === undefined) continue;
-      const result = bidOf(letter, bid, f.context.currencyDigits);
+      const result = bidOf(letter, bid, f.context);
       const [change] = (f.request as { body: { mutateOperations?: JsonObject[] } }).body
         .mutateOperations ?? [undefined];
       if (change === undefined) {
-        expect(result).toMatchObject({ code: 'bid_not_supported' });
+        const code = f.file.includes('amount_too_small') ? 'amount_too_small' : 'bid_not_supported';
+        expect(result).toMatchObject({ code });
       } else {
         const { update, updateMask } = change.campaignOperation as {
           update: JsonObject;
@@ -375,7 +376,7 @@ describe('bidOf', () => {
     ['S', { targetMinor: 100 }, 'bid.targetMinor'],
     ['D', { strategy: 'max_clicks', targetMinor: 100 }, 'bid.targetMinor'],
   ])('refuses on %s %j', (letter, bid, field) => {
-    expect(bidOf(letter, { ...INPUT.bid, ...bid }, 2)).toEqual(
+    expect(bidOf(letter, { ...INPUT.bid, ...bid }, CONTEXT)).toEqual(
       expect.objectContaining({ code: 'bid_not_supported', field }),
     );
   });
@@ -386,9 +387,11 @@ describe('ages and gender', () => {
   const only = (...at: number[]) => at.map((i) => `AGE_RANGE_${G[i]}`);
   it.each([
     [null, null, []],
-    [18, null, []],
-    [18, 64, only(5)],
-    [null, 24, only(1, 2, 3, 4, 5)],
+    // Any limit leaves out the people of unknown age too.
+    [18, null, only(6)],
+    [18, 64, only(5, 6)],
+    [null, 34, only(2, 3, 4, 5, 6)],
+    [null, 24, only(1, 2, 3, 4, 5, 6)],
     [25, null, only(0, 6)],
     [35, 44, only(0, 1, 3, 4, 5, 6)],
     [65, null, only(0, 1, 2, 3, 4, 6)],
@@ -694,7 +697,7 @@ describe('createCampaign, 500 generated inputs', () => {
       expect(ofForm('location', true)).toHaveLength(distinct(excludedPlaces));
       expect(ofForm('language', false)).toHaveLength(input.kind === 'search' ? 0 : distinct(tags));
       const here = input.kind !== 'demand_gen';
-      const aged = (ageMin !== null && ageMin > 18) || ageMax !== null;
+      const aged = ageMin !== null || ageMax !== null;
       expect(ofForm('ageRange', true).length > 0).toBe(here && aged);
       expect(ofForm('gender', true)).toHaveLength(here && gender !== 'all' ? 2 : 0);
       expect(ofForm('keyword', true)).toHaveLength(distinct(input.negativeKeywords));

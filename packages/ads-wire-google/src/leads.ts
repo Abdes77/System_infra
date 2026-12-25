@@ -16,6 +16,7 @@ import {
   onlyAt,
   optObject,
   optText,
+  rowsOf,
   textAt,
   Unreadable,
 } from './read.ts';
@@ -25,9 +26,9 @@ import { localText, utcReader } from './time.ts';
 import type {
   CreateLeadFormInput,
   WireContext,
+  WireError,
   WireLead,
   WireOperations,
-  WireResponse,
 } from './wire.ts';
 
 // ---------- the forms ----------
@@ -53,9 +54,9 @@ export const listLeadForms: NonNullable<WireOperations['listLeadForms']> = opera
     });
     return search(ctx, query);
   },
-  read(_ctx, { cursor }, json) {
+  read(ctx, { cursor }, json) {
     let last = lastIdOf(cursor, FORM_STAGE);
-    const items = (listAt(json, 'results') as JsonObject[]).map((row) => {
+    const items = rowsOf(ctx.accountId, json).map((row) => {
       const asset = objectAt(row, 'asset');
       last = risen(digitsAt(asset, 'id'), last);
       // An asset has no status and cannot be removed.
@@ -98,26 +99,45 @@ function checkHttps(address: string, what: string): void {
   if (!isHttps || !URL.canParse(address)) throw new TypeError(`${what} is not an https address`);
 }
 
-/**
- * An error of Google can say again what was sent. The key of the form is cut out before the texts
- * are read: afterwards it could be cut in half. In JSON written anew there is one way to write it.
- */
-function withoutKey(response: WireResponse, key: string): WireResponse {
-  let text = '';
-  try {
-    text = JSON.stringify(JSON.parse(new TextDecoder().decode(response.body)));
-    const written = JSON.stringify(key).slice(1, -1);
-    // Also as Google writes it when it puts the value itself in quotes.
-    for (const form of [JSON.stringify(written).slice(1, -1), written]) {
-      text = text.replaceAll(form, ' ');
-    }
-  } catch {
-    // Not JSON: then no text is read from it.
-  }
-  return { ...response, body: new TextEncoder().encode(text) };
+/** Letters and digits only, in one spelling: how an echo is encoded or cut then does not matter. */
+const bare = (text: string): string =>
+  text
+    .normalize('NFKD')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '');
+/** So many signs of the key in a row are a part of it. */
+const PART = 6;
+
+function holdsPartOf(key: string, text: string): boolean {
+  const [whole, found] = [bare(key), bare(text)];
+  if (whole.length <= PART) return whole !== '' && found.includes(whole);
+  return Array.from({ length: whole.length - PART + 1 }, (_, i) => whole.slice(i, i + PART)).some(
+    (part) => found.includes(part),
+  );
 }
 
-const creating: NonNullable<WireOperations['createLeadForm']> = operation({
+/** `assetError.LEAD_FORM_MISSING_AGREEMENT`, or the word of a status. */
+const CODE = /^(?:[a-z][A-Za-z]*\.)?[A-Z][A-Z0-9_]*$/;
+/** `operations[0].create.lead_form_asset.headline` */
+const NAMES = /^[a-z][A-Za-z_]*(?:\[\d+\])?(?:\.[a-z][A-Za-z_]*(?:\[\d+\])?)*$/;
+
+/**
+ * An error of Google can say again what was sent, in any spelling, and that holds the key of the
+ * form. So nothing of its message is given, and code and field only when they are what they should be.
+ */
+function withoutKey(error: WireError, key: string): WireError {
+  const { code, field } = error;
+  return {
+    ...error,
+    code:
+      /^http_\d+$/.test(code) || (CODE.test(code) && !holdsPartOf(key, code)) ? code : 'not_shown',
+    message:
+      'Google refused the lead form. Its message is left out: it can repeat the key of the form.',
+    field: field !== null && NAMES.test(field) && !holdsPartOf(key, field) ? field : null,
+  };
+}
+
+export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = operation({
   effect: 'change',
   check(_ctx, { name, marker, privacyUrl, thankYouUrl, fields, notify }) {
     checkNamed(name, marker);
@@ -161,22 +181,10 @@ const creating: NonNullable<WireOperations['createLeadForm']> = operation({
     const made = onlyAt(json, 'results');
     return { ok: true, value: { id: digits(madeIn(ctx, made, 'assets'), 'asset') } };
   },
-});
-
-export const createLeadForm: NonNullable<WireOperations['createLeadForm']> = {
-  ...creating,
-  parse(ctx, input, response) {
-    let clean = response;
-    try {
-      const key = input.notify?.key;
-      const isRefused = response.status < 200 || response.status >= 300;
-      if (isRefused && typeof key === 'string' && key !== '') clean = withoutKey(response, key);
-    } catch {
-      // An input or answer that breaks the contract: below it becomes an error, never a throw.
-    }
-    return creating.parse(ctx, input, clean);
+  onError(_ctx, { notify }, error) {
+    return notify === null ? null : { ok: false, error: withoutKey(error, notify.key) };
   },
-};
+});
 
 // ---------- the leads ----------
 
@@ -302,7 +310,7 @@ export const listLeads: NonNullable<WireOperations['listLeads']> = operation({
   read(ctx, { cursor }, json) {
     const sent = leadPage(cursor);
     const utcOf = utcReader(ctx.timeZone);
-    const items = (listAt(json, 'results') as JsonObject[]).map((row) => leadOf(ctx, utcOf, row));
+    const items = rowsOf(ctx.accountId, json).map((row) => leadOf(ctx, utcOf, row));
     const token = nextPageToken(json, sent);
     return {
       ok: true,
