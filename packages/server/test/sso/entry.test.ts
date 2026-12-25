@@ -453,12 +453,14 @@ describe("from outside the workspace's networks", () => {
     expect(made.headers.getSetCookie()).toEqual([]);
   });
 
-  it('a workspace without the feature is not asked, whatever list it kept', async () => {
+  it('a workspace without the feature signin.network is asked for the list it kept (J-3)', async () => {
     const plan = await seedPlan(['core', 'signin.sso']);
     const b = await crmWorkspace(plan);
     await setNetworkPolicy(b.tenantId, [net.range]);
-    const res = await getFrom(app, b.host, `/api/sso/oidc/callback/${oidc.id}`, from(net.outside));
-    expect(location(res)).toBe('/login?error=sso_state_invalid');
+    const callback = (address: string) =>
+      getFrom(app, b.host, `/api/sso/oidc/callback/${oidc.id}`, from(address));
+    expect(await errorOf(await callback(net.outside))).toEqual(REFUSED);
+    expect(location(await callback(net.inside))).toBe('/login?error=sso_state_invalid');
   });
 });
 

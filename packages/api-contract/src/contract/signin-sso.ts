@@ -7,7 +7,10 @@
 // `manageMembers` and a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`).
 // Verified domains serve both company sign-on and SCIM, so the tenant needs the feature
 // `signin.sso` or `signin.scim`: a procedure's `meta.feature` names one key only, so the meta
-// names `core` and the handler answers `NOT_FOUND` for a tenant holding neither.
+// names `core` and the handler answers `NOT_FOUND` for a tenant holding neither. A saved sign-in rule
+// may go on relying on what is saved here (J-3), so `domainCheck`, `domainRemove`, `ssoList` and
+// `ssoRemove` also answer a tenant without the keys that still has a connection or a domain;
+// `domainAdd` and `ssoSave` do not.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -124,10 +127,12 @@ export const signinCompany = {
   /**
    * The connections (oldest first), the verified and unverified domains with the record that proves
    * each, the hosts of the workspace (its own and its active custom domains) and the base
-   * addresses of the directory feed (SCIM).
+   * addresses of the directory feed (SCIM). `editable`: the tenant holds `signin.sso`, so
+   * `ssoSave` answers. `NOT_FOUND` without the key and with nothing saved.
    */
-  ssoList: procedure({ ...sso, effect: 'read' }).output(
+  ssoList: procedure({ ...change, effect: 'read' }).output(
     z.object({
+      editable: z.boolean(),
       connections: z.array(ssoConnectionSchema),
       domains: z.array(
         z.object({
@@ -183,7 +188,7 @@ export const signinCompany = {
    * workspace's sessions made through single sign-on. `NOT_FOUND` for an unknown `id`,
    * `SIGNIN_REQUIRED` as for `ssoSave`.
    */
-  ssoRemove: procedure({ ...sso, effect: 'change' })
+  ssoRemove: procedure(change)
     .input(z.object({ id: z.string() }))
     .output(z.object({ id: z.string() })),
   /** The tokens of the directory feed (SCIM), the revoked ones included, oldest first. */

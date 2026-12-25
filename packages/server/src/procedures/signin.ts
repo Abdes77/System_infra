@@ -40,9 +40,11 @@ import {
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
   findMember,
+  forgetSigninPolicy,
   isMember,
   NULL_METHODS,
   type PolicyFacts,
+  reliesOnSso,
   SIGNIN_FRESH_SECONDS,
   type SigninDeps,
   type SigninPolicy,
@@ -61,6 +63,7 @@ import {
 } from '../middleware/context.ts';
 import { SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
+import { FEATURE_SSO } from '../sso/features.ts';
 import { impl } from './base.ts';
 import {
   assertFreshAdmin,
@@ -160,22 +163,24 @@ interface Situation {
 
 /**
  * The tenant's features (the instance's `tenantFeatures` when it has one, else the request's),
- * the deployed methods, and what may be chosen: the emailed code plus, with `signin.methods`,
- * the deployed first factors, and `sso` with `signin.sso` and an active connection; a second factor
- * when `totp` is deployed or a passkey can be chosen; company sign-on can be required with an active
- * connection and a verified domain (the domains are read only with the first).
+ * the deployed methods, and what may be chosen: the emailed code plus the deployed first factors with
+ * `signin.methods`, or those the saved row `row` names already, and `sso` with an active connection
+ * and `signin.sso` or a row that relies on it; a second factor while `totp` is deployed; company
+ * sign-on can be required with an active connection, a verified domain (the domains are read only with
+ * the first) and `signin.sso` or a row that requires it already.
  */
-async function situationOf(t: TenantContext): Promise<Situation> {
+async function situationOf(t: TenantContext, row: SigninPolicyRow | null): Promise<Situation> {
   const deps = signinDeps(t.auth);
   const features = deps.tenantFeatures ? await deps.tenantFeatures(t.tenant.id) : t.features;
   const deployed = deployedMethods(process.env, deps.builtMethods);
   const withMethods = features.includes(FEATURE_SIGNIN_METHODS);
-  const active = await ssoActive(t.tenant.id, features);
+  const active = await ssoActive(t.tenant.id, features, row);
   const ssoDomains = active ? await verifiedDomains(t.db) : [];
   const facts: PolicyFacts = { ssoActive: active, ssoDomains };
   const methods = SIGNIN_FIRST_FACTORS.filter((m) => {
     if (m === 'sso') return facts.ssoActive;
-    return m === 'email-code' || (withMethods && deployed.includes(m));
+    const open = withMethods || row?.methods.includes(m) === true;
+    return m === 'email-code' || (open && deployed.includes(m));
   });
   return {
     deps,
@@ -184,8 +189,11 @@ async function situationOf(t: TenantContext): Promise<Situation> {
     facts,
     available: {
       methods,
-      secondFactor: deployed.includes('totp') || methods.includes('passkey'),
-      ssoRequired: active && ssoDomains.length > 0,
+      secondFactor: deployed.includes('totp'),
+      ssoRequired:
+        active &&
+        ssoDomains.length > 0 &&
+        (features.includes(FEATURE_SSO) || row?.sso_required === true),
     },
   };
 }
@@ -210,8 +218,8 @@ const whole = (value: number, [min, max]: readonly [number, number]): boolean =>
  * The issues of a policy (design 4.6): `no_method`, `method_unavailable` (not a first factor, not
  * deployed, the tenant lacks `signin.methods`, or `sso` without an active connection),
  * `needs_second_factor` (`required` with Google or Microsoft, which could never work: rules R-A
- * and R-B), `second_factor_unavailable` (`required` while nobody could give a second factor: no
- * `totp` deployed and no passkey accepted), `limits` (outside the ranges of design 3.4, an idle limit longer than the total),
+ * and R-B), `second_factor_unavailable` (`required` while no `totp` is deployed, also beside passkeys:
+ * whoever has none yet could not get in, and a saved `required` is never read as less), `limits` (outside the ranges of design 3.4, an idle limit longer than the total),
  * `sso_unavailable` (company sign-on required without `signin.sso`, an active connection or a
  * verified domain). `no_method` also for a break-glass member while `sso` is the only method: the
  * exemption would leave them no way in when the company's identity provider is down.
@@ -234,7 +242,7 @@ export function policyIssues(
     if (methods.some((m) => m === 'google' || m === 'microsoft')) {
       issues.push({ path: 'policy.secondFactor', code: 'needs_second_factor' });
     }
-    if (!deployed.includes('totp') && !methods.includes('passkey')) {
+    if (!deployed.includes('totp')) {
       issues.push({ path: 'policy.secondFactor', code: 'second_factor_unavailable' });
     }
   }
@@ -392,7 +400,7 @@ export const signin = {
     const editable = t.features.includes(FEATURE_SIGNIN_POLICY);
     const row = await storedRow(t);
     if (!editable && !row) throw errors.NOT_FOUND();
-    const situation = await situationOf(t);
+    const situation = await situationOf(t, row);
     const policy = row
       ? fromRow(row)
       : fromEffective(
@@ -411,9 +419,10 @@ export const signin = {
     mapped(errors, async () => {
       const t = tenantContext(context);
       assertFreshAdmin(t);
-      const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
+      const row = await storedRow(t);
       const current = row?.version ?? 0;
       if (input.version !== current) throw new StaleVersion();
+      const situation = await situationOf(t, row);
 
       // A caller from before company sign-on names neither field: nobody is required, nobody exempt.
       const wanted: PolicyInput = {
@@ -423,6 +432,16 @@ export const signin = {
         breakGlassUserId: input.policy.breakGlassUserId ?? null,
       };
       const issues = policyIssues(wanted, situation.available, situation.deployed);
+      // Without `signin.sso` a connection serves only a rule that relies on it: as one method of
+      // several it would be saved and not accepted.
+      if (
+        wanted.methods.includes(SSO_METHOD) &&
+        !situation.features.includes(FEATURE_SSO) &&
+        !reliesOnSso(toRow(wanted)) &&
+        !issues.some((i) => i.code === 'method_unavailable')
+      ) {
+        issues.push({ path: 'policy.methods', code: 'method_unavailable' });
+      }
       const exempt = wanted.breakGlassUserId;
       if (
         exempt !== null &&
@@ -504,6 +523,7 @@ export const signin = {
         ],
       });
 
+      forgetSigninPolicy(t.tenant.id);
       // Applied now, the caller's session kept. Should this fail, the outbox handler of
       // `signin.policy_changed` applies the stored policy: the answer says it is not applied yet.
       try {
@@ -573,6 +593,7 @@ export const signin = {
           { topic: 'signin.policy_loosened', payload: { version: result.version } },
         ],
       });
+      forgetSigninPolicy(t.tenant.id);
       return { version: written.version };
     }),
   ),

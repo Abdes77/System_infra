@@ -305,7 +305,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.all('/api/auth/*', (c) => {
     // Work kept back until the answer has left (`afterAnswer`) waits for this response.
     bindAnswer(c.req.raw, c.env);
-    return authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw);
+    return authRouter(auth, networkGate({ auth }, c.get('host'))).fetch(c.req.raw);
   });
 
   // 5 to 7. session, membership, tenant state, feature: one set of checks

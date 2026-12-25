@@ -307,6 +307,7 @@ describe('saving and listing', () => {
       metadataUrls: hosts.map((h) => `https://${h}/api/sso/saml/metadata/${s.id}`),
     });
     expect(await list(a)).toEqual({
+      editable: true,
       connections: [c, s],
       domains: [
         {

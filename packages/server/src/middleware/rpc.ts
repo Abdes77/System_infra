@@ -54,7 +54,7 @@ async function switchedOff(
 ): Promise<boolean> {
   if (!host.tenant) return signinSwitchedOff(session, null, auth);
   if (runtime?.status !== 'active') return false;
-  return signinSwitchedOff(session, runtime.features, auth);
+  return signinSwitchedOff(session, runtime.features, auth, runtime.held);
 }
 
 export const RPC_PREFIX = '/api/rpc';
@@ -215,9 +215,8 @@ async function authorizeInState(
   // the front door's answer, any `over.*` count and any bucket charge. On a workspace host only
   // while the tenant is active: an inactive one answers "not found" after the session below.
   let outcome: SessionOutcome | null = null;
-  const features = runtime?.features ?? [];
   if (meta && (meta.scope === 'app') === (host.scope === 'app') && meta.scope !== 'public') {
-    outcome = await authenticate(c.req.raw, host, requestId, deps.auth, features);
+    outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
     // Also for a session refused for its network: switched off, it is absent from everywhere.
     const session = outcome.ok || outcome.status === 'NETWORK_NOT_ALLOWED' ? outcome.session : null;
     if (session && (await switchedOff(session, host, runtime, deps.auth))) {
@@ -267,7 +266,7 @@ async function authorizeInState(
 
   if (meta.scope !== 'public') {
     // Looked up above, before the limits.
-    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth, features));
+    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth));
     if (!found.ok) {
       return refuse(found.status, 'data' in found ? found.data : undefined);
     }

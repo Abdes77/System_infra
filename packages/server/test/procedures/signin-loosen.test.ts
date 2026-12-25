@@ -184,12 +184,14 @@ describe('signin.policyLoosen', () => {
   });
 
   it('refuses a stale version, a member without the grant, an old sign-in and an unknown part', async () => {
+    // Signed in before the policy is stored, which accepts no emailed code.
+    await rows(w, 'delete from tenant.signin_policy where tenant_id = $1::uuid');
+    const old = await signInAs(w.members.viewer.email, w.host);
     await store();
     expect(await loosen(['methods'], 2)).toMatchObject({ status: 409, data: { code: 'CONFLICT' } });
     expect((await loosen(['methods'], 3, w.members.sales.session)).status).toBe(403);
     expect((await loosen([])).status).toBe(400);
     expect((await loosen(['breakGlass'])).status).toBe(400);
-    const old = await signInAs(w.members.viewer.email, w.host);
     await sql(
       `update auth.session set user_id = $2::uuid, authenticated_at = now() - interval '16 minutes'
         where user_id = $1::uuid

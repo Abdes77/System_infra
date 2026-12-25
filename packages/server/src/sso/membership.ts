@@ -23,7 +23,7 @@ import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import { openConnection, type SsoConnection } from './connections.ts';
-import { FEATURE_SCIM } from './features.ts';
+import { FEATURE_SCIM, FEATURE_SSO } from './features.ts';
 import { SsoRefused } from './refusal.ts';
 
 /**
@@ -173,7 +173,10 @@ export async function ensureMembership(
   if (await isMember(tenantId, userId, auth)) return { added: false };
   const db = getTenantDb(tenantId);
   const state = await runtimeReader().get(tenantId);
-  if (!state || !connection.jit || (await scimTokensActive(db, state.features))) {
+  // Without `signin.sso` the connection serves for a saved rule alone (J-3). The directory's tokens
+  // then count whether or not `signin.scim` is held: losing keys never lets more people join.
+  const keys = state?.features.includes(FEATURE_SSO) ? state.features : [FEATURE_SCIM];
+  if (!state || !connection.jit || (await scimTokensActive(db, keys))) {
     throw new SsoRefused('sso_not_member');
   }
   const invited = () => invitedHere(tenantId, userId, auth);
