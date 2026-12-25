@@ -59,3 +59,10 @@ Deploy lines so far:
 - Red now and then, cause open (TPO12): packages/server-admin/test/restore/swap.test.ts "sets aside the mail written after the point"; packages/runtime/test/offline-app/wipe.test.ts "not told by a feed".
 - 13:20 UTC. TIP2 (next free place, `--early`): takes TIP9 at a25623c11ffbe230e5c357b99a966dc38cbdc8f4 (all building steps reviewed; package @erp/units, suite `unitsSuite`; autobuild/steps/TIP9S08.md, "What the neighbours take from TIP9") and TIP8 when its steps are pushed; it also needs T15D.
 - 13:20 UTC. The required review of the payment events (R14c) asks for corrections of the clock rules: claude/chain-f-repairs-24. The join of bundle 2 with pull request 250 (55b4bd86f9) is made in /home/user/bundle2, branch chain-f-b2-plus-e1; the join with the sign-in repairs and the full verify in the session Repairs 3. 249 (TIMPVN) is landed by the chain session: autobuild/handoff/TIMPVN.md on its branch.
+
+## 25 December 2026, 15:55 UTC
+- In main: 245 (495fd18879). Lane: 259 (chain F, half of the CPUs and eight shards, head 2fe171eb60) and 256 of chain E (holds 250, repairs 13 and 259's commits): whichever is green first lands. Then bundle 2, 252, 253, 255 (TIP14), 249 (TIMPVN), 258 (TIMPVD); the last three are landed by the chain session, their sessions are archived.
+- Bundle 2: `claude/chain-f-bundle-2` at 9fc410574c (repairs 1 to 22, without sign-in). Open: payment clock `claude/chain-f-repairs-24` at 875030b012 (local in /home/user/repair24, third reading runs; brings platform migration 0648); sign-in 377e20d9dc on `claude/chain-f-repairs-3`; join with E1 in /home/user/bundle2 (`chain-f-b2-plus-e1`). Then all in one head, main merged, last full verify in the sign-in session, pull request.
+- Repairs 23 in /home/user/repair23 (own review and pull request after bundle 2).
+- Chain F is keeper of main since 15:05 (orders 916, 920: list of findings and flaky cases).
+- New sessions: T15I session_016RdqYhXR8TouPNe3pRWQwa, TIMPU2 session_016RdqYk7t7NTR2h1juE6eRR, TUP5 session_016RdqYiYTuMBQvD7vyTe5LA. T15D lands after bundle 2 with S4; S5a and S5b follow as their own pull request.
