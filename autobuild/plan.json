@@ -234,7 +234,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test/templates packages/runtime/test/render packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/crm-panels-upgrade.test.ts packages/builder/test/puck packages/blocks/test/module-panels.test.tsx packages/blocks/test/shown.test.tsx packages/blocks/test/layout",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; test -f packages/config/test/templates/crm-panels.test.ts && test -f packages/runtime/test/render/module-panels.test.tsx && test -f packages/server-admin/test/crm-panels-upgrade.test.ts && pnpm test packages/config/test/templates packages/runtime/test/render packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/crm-panels-upgrade.test.ts packages/builder/test/puck packages/blocks/test/module-panels.test.tsx packages/blocks/test/shown.test.tsx packages/blocks/test/layout",
           "timeout_s": 900
         },
         {
