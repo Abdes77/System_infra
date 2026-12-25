@@ -544,6 +544,8 @@ describe.each(STORAGES)('two group keys from stored totals, %s storage', (storag
   it('thenby-refusals: every refusal of the live path is the same and comes before stored totals are looked at, a hidden second key that is a dimension included', async () => {
     const hidden = readers({ allow: true }, [f('text')]);
     const choice = { ...COUNT, groupBy: by('choice') };
+    const measured: Query = { measures: SUM, groupBy: by('choice'), thenBy: by('text') };
+    const noNumber = readers({ allow: true }, [f('number')]);
     const cases: [string, unknown, string, string, Deps?][] = [
       ['alone', { ...COUNT, thenBy: by('text') }, 'thenBy', 'needs_groupBy'],
       ['alone, unknown', { ...COUNT, thenBy: { field: 'nope' } }, 'thenBy', 'needs_groupBy'],
@@ -585,10 +587,12 @@ describe.each(STORAGES)('two group keys from stored totals, %s storage', (storag
         'unknown_field',
       ],
       ['no measure', { measures: [], thenBy: by('text') }, 'measures', 'invalid_measures'],
+      // The first rollup measures the field and holds both keys.
+      ['a hidden measure', measured, 'measures', 'unknown_field', noNumber],
     ];
-    const run = async (q: unknown, deps: Deps) => {
+    const run = async (q: unknown, deps: Deps, of = type) => {
       const sent: string[] = [];
-      const store = storeOf(recordingDb(db, sent), type, deps);
+      const store = storeOf(recordingDb(db, sent), of, deps);
       const refusal = await refusalOf(() =>
         store.totals({ typeId: type.id, ...(q as Query) } as TotalsQuery),
       );
@@ -607,6 +611,34 @@ describe.each(STORAGES)('two group keys from stored totals, %s storage', (storag
       await run({ ...choice, thenBy: { field: newId() } }, option),
     );
     await served(db, type, seen);
+    await served(db, type, measured);
+
+    // A stored computed second key that is still being calculated, though a rollup holds the field
+    // from the time it was a plain one.
+    const twice = newId();
+    const withTwice = (more: Partial<FieldDef>): RecordTypeDef => ({
+      ...type,
+      fields: [...type.fields, { id: twice, key: 'twice', type: 'number', ...more }],
+    });
+    const plain = withTwice({});
+    const rich = withTwice({ computed: { formula: 'number * 2' } });
+    await inChange(db, (tx) =>
+      tx.query(
+        `insert into tenant.computed_fields (tenant_id, field_id, type_id, formula_hash, state)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'filling')`,
+        [tx.tenantId, twice, rich.id, formulaHash(plansOf({ types: [rich] }), twice)],
+      ),
+    );
+    await live(db, plain, definition(plain, { dims: [f('choice'), twice] }));
+    const byTwice = { ...choice, thenBy: { field: twice } };
+    await served(db, plain, byTwice);
+    const waiting = await run(byTwice, { rollups: true, explainTotals: true }, rich);
+    expect(waiting).toEqual(await run(byTwice, {}, rich));
+    expect(waiting.refusal).toMatchObject({
+      issues: [{ path: 'thenBy', code: 'field_not_ready' }],
+    });
+    // The state of the computed fields is read first, as without the option; nothing else is.
+    expect(waiting.sent.filter((s) => !s.includes('tenant.computed_fields'))).toEqual([]);
   });
 
   it('thenby-policy: the own records of two people, and a condition on a hidden field that is a dimension: each gets their own live pairs', async () => {
