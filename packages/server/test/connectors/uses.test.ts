@@ -587,6 +587,26 @@ describe('the other kinds', () => {
     expect(await usesOf(db, conn)).toEqual([{ kind: 'inbox', count: 2 }]);
   });
 
+  it('U-31 counts every posting channel, a paused one too, but no removed one', async () => {
+    const conn = newId();
+    const db = await workspace();
+    const add = (connectionId: string, status: string) =>
+      plant(db, (tx) =>
+        tx.query(
+          `insert into tenant.post_channels
+             (tenant_id, id, network, external_id, name, connection_id, status)
+           values ($1::uuid, $2::uuid, 'facebook', $3, 'Planted page', $4::uuid, $5)`,
+          [tx.tenantId, newId(), unique('page-'), connectionId, status],
+        ),
+      );
+    for (const status of ['active', 'paused', 'removed']) await add(conn, status);
+    await add(newId(), 'active');
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'post_channel', count: 2 }]);
+    const gone = newId();
+    await add(gone, 'removed');
+    expect(await usesOf(db, gone)).toEqual([]);
+  });
+
   it('U-12 answers nothing for a connection nothing uses, without a configuration too', async () => {
     const db = await workspace([using(newId())]);
     await addChannel(db, newId());

@@ -406,6 +406,8 @@ export const integrationOauth = tenantSchema.table(
     refreshFailedCode: text('refresh_failed_code'),
     refreshLeaseId: uuid('refresh_lease_id'),
     refreshLeaseUntil: at('refresh_lease_until'),
+    // The end of the refresh token, null where the vendor gives none (5803_oauth_refresh_end).
+    refreshEndsAt: at('refresh_ends_at'),
     version: integer('version').notNull().default(1),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
@@ -3193,5 +3195,66 @@ export const totalsRollupMembers = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.rollupId, t.recordId] }),
     index('totals_rollup_members_key_idx').on(t.tenantId, t.rollupId, t.bucket, t.kh),
+  ],
+);
+
+/**
+ * The channels a company posts on (track TPO1, 5802_post_channels): one row per account at a network.
+ * `connectionId` is null once the connection is gone; `checkDueAt` null means due now.
+ */
+export const postChannels = tenantSchema.table(
+  'post_channels',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    network: text('network').notNull(),
+    externalId: text('external_id').notNull(),
+    parentExternalId: text('parent_external_id'),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id'),
+    status: text('status').notNull().default('active'),
+    signInEndsAt: at('sign_in_ends_at'),
+    warnedAt: at('warned_at'),
+    checkedAt: at('checked_at'),
+    checkDueAt: at('check_due_at'),
+    automatic: boolean('automatic').notNull().default(false),
+    consentBy: uuid('consent_by'),
+    consentAt: at('consent_at'),
+    consentTextRev: integer('consent_text_rev'),
+    comments: boolean('comments').notNull().default(false),
+    commentsWanted: boolean('comments_wanted').notNull().default(false),
+    inboxChannelId: uuid('inbox_channel_id'),
+    // Empty: everybody.
+    orgUnitIds: uuid('org_unit_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    facts: jsonb('facts').notNull().default({}),
+    errorCode: text('error_code'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('post_channels_network_check', sql`${t.network} ~ '^[a-z][a-z0-9_]{0,39}$'`),
+    check('post_channels_external_id_len', sql`char_length(${t.externalId}) between 1 and 300`),
+    check(
+      'post_channels_parent_external_id_len',
+      sql`char_length(${t.parentExternalId}) between 1 and 300`,
+    ),
+    check('post_channels_name_len', sql`char_length(${t.name}) <= 200`),
+    check(
+      'post_channels_status_check',
+      sql`${t.status} in ('active', 'paused', 'sign_in_again', 'removed')`,
+    ),
+    check(
+      'post_channels_connection_check',
+      sql`${t.status} <> 'active' or ${t.connectionId} is not null`,
+    ),
+    check('post_channels_facts_object', sql`jsonb_typeof(${t.facts}) = 'object'`),
+    check('post_channels_facts_size', sql`octet_length(${t.facts}::text) <= 16384`),
+    check('post_channels_error_code_check', sql`${t.errorCode} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('post_channels_version_min', sql`${t.version} >= 1`),
+    uniqueIndex('post_channels_external_idx').on(t.tenantId, t.network, t.externalId),
+    index('post_channels_connection_idx').on(t.tenantId, t.connectionId),
   ],
 );

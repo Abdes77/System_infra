@@ -463,6 +463,42 @@ export const FEATURES = [
     key: 'finance.tax',
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
+  {
+    key: 'posts.core',
+    description:
+      "Posting on a workspace's own channels: connect them, write, publish; works only with connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'posts.facebook',
+    description:
+      'Posting on a Facebook Page, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.instagram',
+    description:
+      'Posting on an Instagram account, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.linkedin',
+    description: 'Posting on LinkedIn, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.google_business',
+    description:
+      'Posting on a Google Business Profile, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.tiktok',
+    description: 'Posting on TikTok, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.x',
+    description: 'Posting on X, with its sign-in; needs posts.core; off unless granted',
+  },
+  {
+    key: 'posts.youtube',
+    description: 'Posting on YouTube, with its sign-in; needs posts.core; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

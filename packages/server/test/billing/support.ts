@@ -43,6 +43,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // `assistant.screens` (screens the assistant makes) is granted by override too.
     // `totals.rollups` (stored totals, part 32) is granted by override.
     // `advertising.text` (ad texts, part 41) is granted by override.
+    // The `posts.*` keys of part 58 are granted by override.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -106,7 +107,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'totals.rollups' &&
         !k.startsWith('intake.') &&
         !k.startsWith('advertising.') &&
-        k !== 'finance.tax',
+        k !== 'finance.tax' &&
+        !k.startsWith('posts.'),
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

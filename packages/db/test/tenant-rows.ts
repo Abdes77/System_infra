@@ -1038,4 +1038,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // A channel a company posts on (TPO1, migration 5802), with a connection as `active` needs one.
+  post_channels: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        network: 'facebook',
+        external_id: `page-${id}`,
+        name: 'Test page',
+        connection_id: newId(),
+      },
+    };
+  },
 };

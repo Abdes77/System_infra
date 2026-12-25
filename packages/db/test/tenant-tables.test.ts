@@ -126,16 +126,17 @@ describe('the kinds of design part 38, 2.4', () => {
   // guard, one transient.
   // TS9BS01: the definitions of stored totals are `keep` (a staff decision is not rewound); their
   // rows and members are `transient` (derived, rebuilt from the restored records).
+  // TPO1S03 adds the channels a company posts on, `post_channels`, as `keep`.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 65 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K)', () => {
+  it('keeps the change log and the feed epoch, 66 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TPO1)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(65);
+    expect(of('keep')).toHaveLength(66);
   });
 
-  it('has 58 restore, 63 keep, two counters, five transient and three guard', () => {
+  it('has 58 restore, 64 keep, two counters, five transient and three guard', () => {
     expect(of('restore')).toHaveLength(58);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(63);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(64);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

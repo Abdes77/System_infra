@@ -235,6 +235,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // The app roles may read them, unlike the two tables above.
   totals_rollup_rows: { restore: 'transient' },
   totals_rollup_members: { restore: 'transient' },
+  // TPO1: a link to a live account at a network, with a person's consent: a restore never rewinds it.
+  post_channels: { restore: 'keep' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

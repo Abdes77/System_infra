@@ -31,7 +31,7 @@ export interface ConnectionUse {
   kind: string;
   /** How many things of this kind use the connection; its id is a UUID in lower case. */
   count(ctx: ConnectionUseContext, connectionId: string): Promise<number>;
-  /** The tenant table whose `connection_id` this kind counts (`tableUse`). */
+  /** The tenant table whose `connection_id` this kind counts; without it the table is not registered. */
   table?: string;
 }
 
@@ -424,3 +424,17 @@ defineConnectionUse(tableUse('import_schedule', 'import_schedules'));
 defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
 defineConnectionUse(tableUse('schedule_calendar', 'schedule_calendars'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+// A removed channel is no use, so `tableUse`, which counts every row, does not fit.
+defineConnectionUse({
+  kind: 'post_channel',
+  table: 'post_channels',
+  count: (ctx, connectionId) =>
+    ctx.db.read(async (tx) => {
+      const [row] = await tx.query<{ n: number }>(
+        `select count(*)::int as n from tenant.post_channels
+          where tenant_id = $1::uuid and connection_id = $2::uuid and status <> 'removed'`,
+        [tx.tenantId, connectionId],
+      );
+      return row?.n ?? 0;
+    }),
+});

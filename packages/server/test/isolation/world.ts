@@ -1026,6 +1026,7 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  const postChannelId = await seedPostChannel(seeded.tenantId, sentinel, oauthConnection.id);
   // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
   // and a spare connection of another number of the same business account.
   await useWorldGraph();
@@ -1782,6 +1783,7 @@ async function buildTenant(
       ids.inboxFailedMessageId,
       ids.knowledgeSourceId,
       ids.knowledgeItemId,
+      postChannelId,
       draftType.id,
       ids.orgUnitId,
       ids.groupId,
@@ -1987,6 +1989,29 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/**
+ * A channel the tenant posts on (TPO1S03), on its own connection and named after it. Plain SQL as
+ * the migrator (no audit row, no event, no job); no procedure reaches it yet.
+ */
+async function seedPostChannel(
+  tenantId: string,
+  sentinel: string,
+  connectionId: string,
+): Promise<string> {
+  const id = newId();
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `insert into tenant.post_channels (tenant_id, id, network, external_id, name, connection_id)
+       values ($1::uuid, $2::uuid, 'facebook', $3, $4, $5::uuid)`,
+      [tenantId, id, `${sentinel}-page`, `${sentinel} page`, connectionId],
+    );
+    await c.query('commit');
+  });
+  return id;
 }
 
 /**
