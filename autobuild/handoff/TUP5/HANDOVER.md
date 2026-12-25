@@ -9,7 +9,9 @@ Written: 25 December 2026, 20:45 UTC, chain F, session `session_016RdqYiYTuMBQvD
 - For the pull request, word for word: "when TUI19 is in main, the entry moves to views/care/nav.ts right after Alerts, and the switch uses ConfirmCare (views/care/confirm.tsx)".
 - Open question that S09 decides: whether a company's export keeps the audit rows `personal.changed` and the events `personal.*`.
 
-**Stand at 22:12 UTC (account at 95 percent; no new agent until Thursday 31 December 13:00 UTC):** S09's builder (fable) has finished review and repairs; its full verify was still running. Its work is in `S09-wip.patch` (against 759063b619 or later, outside autobuild/) and its report draft at the end of `S09-findings.md`, both beside this file, marked WIP, not reviewed; when the lines below name a gate that passed, the commit "TUP5S09: ..." replaces both. After the reset: is there such a commit, start S09's review (opus, high); is there none, apply the patch, run the full verify, finish the report, gate, then the review. S09's builder is not run again on fable.
+**Stand at 23:20 UTC, 25 December (account at its weekly limit; no agent until Thursday 31 December 13:00 UTC). The run is paused.** S09 is BUILT and committed (a8d42e4558, gate passed; fable, full verify exit 0 in 5,935 s with main 67c333883b and 44bf6a0d12 in it). NOT yet reviewed: its review (opus, high) is the next action. `fable` is already out of plan.json; the lines above about taking it out are done. The rescue copies are deleted, the commit replaces them.
+To go on: `node autobuild/ab.mjs resume`, `next` (S09's review), gate. Look before S09a whether `main` moved much: merge it there (small), then S09a, S09b, closing.
+S09's five open findings (its report, `For the chain session:`) go into the pull request: TUP1 (TUP5-F6), TUP2, T12I, one uncovered line of the staff page, one accepted race.
 
 What follows is the older hand-over of chain E; its places, rulings and traps still hold where the lines above do not speak.
 

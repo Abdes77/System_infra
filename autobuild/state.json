@@ -12,7 +12,8 @@
     "issued": false,
     "issued_at": "2026-12-25T20:37:23Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "a8d42e4558f764790f6f97572fcbf6375c28881d"
   },
   "steps": {
     "TUP5S01": {

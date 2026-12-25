@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiYTuMBQvD7vyTe5LA",
   "requirements": {
@@ -1337,9 +1336,9 @@
       "title": "The independent review of the whole track, and hardening",
       "milestone": "M4",
       "kind": "harden",
-      "model": "fable",
+      "model": "opus",
       "effort": "high",
-      "why": "The review of the whole wall by an agent that did not see the work, on fable at high as section 13, point 1, of autobuild/COORDINATION.md requires for permissions and each user's own fields and pages, so nothing is owed; its repairs are reviewed on opus; apart from the readings, because a repair would make every one of them stale.",
+      "why": "Built on fable at high on 25 December 2026 (autobuild/state.json has it), the review section 13, point 1, of autobuild/COORDINATION.md requires, so nothing is owed; the entry says opus since, so that no later try or step runs on fable; its repairs are reviewed on opus.",
       "depends_on": [
         "TUP5S08",
         "TUP5S08a",
