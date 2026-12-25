@@ -28,6 +28,7 @@ import type {
   HandoffProof,
   HandoffStaff,
   HandoffTicket,
+  IntakeProfileOffer,
   Json,
   JsonObject,
   ListedDomain,
@@ -95,6 +96,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_RANGE',
   'ADS_PACE_INPUT',
   'ADS_MANAGER_INPUT',
+  'TOO_MANY_OFFERS',
+  'INVALID_OFFER',
+  'SHELF_BUSY',
 ]);
 
 /**
@@ -191,20 +195,37 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
+
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
- * database cannot fill the pool with waiting pings.
- *
- * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
- * to the pool only when the server has served the cancel request and the cancelled query has
- * settled: the cancel travels on a connection of its own and may reach the server after the
- * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ * database cannot fill the pool with waiting pings (`answerWithin`).
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
   limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  await answerWithin(role, env, limitMs, 'select 1');
+}
+
+/**
+ * One statement on a pooled platform connection of `role` that is given up and cancelled when it
+ * has no answer within `limitMs`, the wait for its connection included.
+ *
+ * It holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * to the pool only when the server has served the cancel request and the cancelled query has
+ * settled: the cancel travels on a connection of its own and may reach the server after the
+ * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ */
+async function answerWithin(
+  role: DbRole,
+  env: Env | undefined,
+  limitMs: number,
+  text: string,
+  params: readonly unknown[] = [],
 ): Promise<void> {
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
@@ -212,13 +233,13 @@ export async function pingDb(
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
   const answer = (async (): Promise<unknown> => {
     const reserved = await lease;
-    // The limit passed while the ping waited for its connection: nothing was sent on it.
+    // The limit passed while it waited for its connection: nothing was sent on it.
     if (timedOut) return reserved.release();
     conn = reserved;
-    query = reserved.unsafe('select 1');
+    query = reserved.unsafe(text, params as never[]);
     return await query;
   })();
-  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  // Whatever happens to the statement after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -874,6 +895,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async database_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async job_cursor_get(name) {
       const r = await first('select platform_api.job_cursor_get($1::text) as cursor', [name]);
       return ((r as Row).cursor as string | null) ?? null;
@@ -1149,6 +1177,21 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
     },
+    async database_touch(databaseId) {
+      await answerWithin(
+        role ?? currentDbRole(),
+        env,
+        TOUCH_LIMIT_MS,
+        'select platform_api.database_touch($1::text)',
+        [databaseId],
+      );
+    },
+    async dispatch_endpoint(databaseId) {
+      const r = await first('select platform_api.dispatch_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
     async experiments_open() {
       return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);
     },
@@ -1417,6 +1460,47 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async finder_removed(ids) {
       const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
       return (r as Row).removed as string[];
+    },
+    async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
+      await rows(
+        `select platform_api.intake_profile_offer($1::uuid, $2::uuid, $3::uuid, ${textArray(4)},
+                                                  $5::text::jsonb, ${textArray(6)})`,
+        [tenantId, offerId, offeredBy, jsonText(signatures), jsonText(body), jsonText(unfamiliar)],
+      );
+    },
+    async intake_profile_offers_of(tenantId) {
+      const result = await rows('select * from platform_api.intake_profile_offers_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        id: r.id as string,
+        state: r.state as IntakeProfileOffer['state'],
+        offeredBy: r.offered_by as string,
+        offeredAt: r.offered_at as Date,
+        reviewedAt: r.reviewed_at as Date | null,
+        reason: r.reason as IntakeProfileOffer['reason'],
+        profileName: r.profile_name as string | null,
+        body: r.body as Json | null,
+      }));
+    },
+    async intake_profile_withdraw(tenantId, offerId) {
+      await rows('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
+        tenantId,
+        offerId,
+      ]);
+    },
+    async intake_profiles_by_signature(signatures) {
+      const result = await rows(
+        `select * from platform_api.intake_profiles_by_signature(${textArray(1)})`,
+        [jsonText(signatures)],
+      );
+      return result.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        version: r.version as number,
+        signatures: r.signatures as string[],
+        body: r.body as Json,
+      }));
     },
   };
 }

@@ -7,6 +7,7 @@
 import { DbEnvError } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
+import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
 import { pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
@@ -101,7 +102,10 @@ async function drained(options: Partial<DrainOptions> = {}) {
   return { ran, opened: [...opened].sort() };
 }
 const problems = () =>
-  lines.filter((l) => !/^(worker\.(started|stopping|stopped)|drain\.run) /.test(l));
+  lines.filter(
+    (l) =>
+      !/^(worker\.(started|stopping|stopped|database_opened|database_closed)|drain\.run) /.test(l),
+  );
 
 describe('the worker', () => {
   it('as the client role opens only the databases of its region', async () => {
@@ -138,9 +142,10 @@ describe('the worker', () => {
         queues: ['bulk'],
         dispatch: false,
         stopGraceMs: 1000,
-        relistMs: 20,
+        reopenMs: 20,
       });
-    const failures = () => lines.filter((l) => l.startsWith('regions.list_failed ')).length;
+    const failures = () =>
+      lines.filter((l) => l.startsWith('worker.error {"step":"databases"')).length;
     for (const [region, first, all] of [
       ['eu', ['main'], ['main']],
       ['na', [], ['ca1', 'na1']],
@@ -172,8 +177,52 @@ describe('the worker', () => {
 
   it('without a database yet starts and waits', async () => {
     deployWithoutQueue('na');
+    resetRegistryCaches();
     expect(await lanes()).toEqual([]);
-    expect(problems()).toEqual([]);
+    // The databases of its region are registered, and neither has a credential of the dispatcher.
+    expect(problems()).toEqual(
+      ['ca1', 'na1'].map(
+        (id) =>
+          `db.credential_unusable ${JSON.stringify({ id, role: 'dispatch', code: 'NO_CREDENTIAL' })}`,
+      ),
+    );
+  });
+
+  it('opens a database only the registry holds a dispatch credential of in its own region alone', async () => {
+    const vars = db.stubWithHelpers('na');
+    const url = Object.entries(vars).find(([k]) => /^DISPATCH_.*_NA1$/.test(k))?.[1] as string;
+    const ring = loadSecretKeys(db.env('na'));
+    await db.sql(
+      'platform',
+      `insert into platform.database_credentials (database_id, role, sealed, key_id)
+       values ('na1', 'dispatch', $1, $2)`,
+      [sealSecret(url, credentialAad('na1', 'dispatch'), ring), ring[0]?.kid],
+    );
+    try {
+      for (const [region, role, all] of [
+        ['na', 'client', ['na1']],
+        ['eu', 'client', ['main']],
+        ['eu', 'admin', ['main', 'na1']],
+      ] as const) {
+        deployWithoutQueue(region);
+        // The control plane's own; nothing of the environment names `na1`.
+        if (region === 'eu') {
+          const own = Object.entries(db.stubWithHelpers('eu')).filter(([k]) =>
+            /^DISPATCH_.*_URL$/.test(k),
+          );
+          for (const [name, value] of own) vi.stubEnv(name, value);
+        }
+        resetRegistryCaches();
+        const staff = { role, kind: 'staff', queues: ['staff'] } as const;
+        expect(await lanes(role === 'admin' ? staff : {}), `${region} ${role}`).toEqual(all);
+      }
+    } finally {
+      await db.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'na1' and role = 'dispatch'`,
+      );
+      resetRegistryCaches();
+    }
   });
 });
 

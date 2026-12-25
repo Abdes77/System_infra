@@ -708,3 +708,127 @@ describe('reseal', () => {
     expect(removed.code).toBe(1);
   });
 });
+
+describe('sleep', () => {
+  const ids = ['s1', 's2', 's3', 's4', 's5', 's6'].map(id);
+  const [D1, D2] = ids as [string, string];
+  const setCursor = (name: string, value: unknown) =>
+    sql().unsafe('select platform_api.job_cursor_set($1, $2)', [name, JSON.stringify(value)]);
+  /** The switch as the processes read it (`readSleepSwitch`). */
+  const word = async () => {
+    const [r] = await sql().unsafe(`select platform_api.job_cursor_get('jobs.sleep') as c`);
+    return r?.c ? JSON.parse(String(r.c)) : null;
+  };
+  /** The column `sleep` of a database in the list. */
+  const column = async (databaseId: string) =>
+    (await cmd(['list'])).out
+      .find((l) => l.startsWith(`${databaseId} `))
+      ?.match(/ sleep=(.*)$/)?.[1];
+
+  beforeAll(async () => {
+    for (const one of ids) {
+      await cmd(['add', '--id', one, '--kind', 'dedicated', '--region', 'eu', '--host', 'local']);
+    }
+  });
+
+  it('sleep-command: takes on or off and an id, nothing else', async () => {
+    expect(parseDatabasesArgs(['sleep', 'on'])).toEqual({
+      command: 'sleep',
+      target: undefined,
+      word: 'on',
+    });
+    expect(parseDatabasesArgs(['sleep', 'off', '--id', 'b', '--target', 'multi'])).toEqual({
+      command: 'sleep',
+      target: 'multi',
+      word: 'off',
+      id: 'b',
+    });
+    for (const argv of [['sleep'], ['sleep', 'maybe'], ['sleep', '--id', 'b']]) {
+      expect(refusal(argv)).toBe('sleep needs on or off');
+    }
+    expect(refusal(['sleep', 'on', 'off'])).toMatch(/^unexpected extra argument/);
+    expect(refusal(['sleep', 'on', '--state', 'active'])).toBe('sleep does not take --state');
+  });
+
+  it('sleep-command: off for everybody until switched on; one id more or less, twice the same, and an unknown id', async () => {
+    expect(await word()).toBeNull();
+    expect([await column(D1), await column('main')]).toEqual(['off', undefined]);
+
+    const on = await cmd(['sleep', 'on']);
+    expect(on.code).toBe(0);
+    expect(on.out[0]).toBe('sleeping is on for all dedicated databases');
+    expect(on.out).toHaveLength(2);
+    expect(on.out[1]).toMatch(/^reminder: the alert rules must know sleep.*TS6CS10/);
+    expect(await word()).toEqual({ all: 'on', off: [] });
+    expect(await column(D1)).toBe('on');
+
+    for (let twice = 0; twice < 2; twice++) {
+      expect((await cmd(['sleep', 'off', '--id', D1])).out).toEqual([
+        `sleeping is off for database ${D1}`,
+      ]);
+      expect(await word()).toEqual({ all: 'on', off: [D1] });
+    }
+    expect([await column(D1), await column(D2)]).toEqual(['off', 'on']);
+
+    // The word for all leaves the one that is kept awake alone, also off and on again.
+    expect((await cmd(['sleep', 'off'])).out).toEqual(['sleeping is off for all databases']);
+    expect(await word()).toEqual({ all: 'off', off: [D1] });
+    expect(await column(D2)).toBe('off');
+    expect((await cmd(['sleep', 'on', '--id', D2])).out).toEqual([
+      `sleeping is on for database ${D2}, but still off for all`,
+    ]);
+    expect((await cmd(['sleep', 'on'])).out[0]).toBe(
+      `sleeping is on for all dedicated databases; kept awake: ${D1}`,
+    );
+    expect(await word()).toEqual({ all: 'on', off: [D1] });
+
+    for (let twice = 0; twice < 2; twice++) {
+      expect((await cmd(['sleep', 'on', '--id', D1])).out).toEqual([
+        `sleeping is on for database ${D1}`,
+      ]);
+      expect(await word()).toEqual({ all: 'on', off: [] });
+    }
+    const unknown = await cmd(['sleep', 'off', '--id', id('nope')]);
+    expect([unknown.code, unknown.out]).toEqual([1, []]);
+    expect(unknown.err).toEqual([`db:databases: no database ${id('nope')} in the registry`]);
+    expect(await word()).toEqual({ all: 'on', off: [] });
+  });
+
+  it('sleep-command: operators at the same time lose nothing', async () => {
+    await cmd(['sleep', 'on']);
+    const ran = await Promise.all(ids.map((one) => cmd(['sleep', 'off', '--id', one])));
+    expect(ran.map((r) => r.code)).toEqual(ids.map(() => 0));
+    expect((await word()).off.sort()).toEqual([...ids].sort());
+    await Promise.all(ids.map((one) => cmd(['sleep', 'on', '--id', one])));
+    expect(await word()).toEqual({ all: 'on', off: [] });
+  });
+
+  it('sleep-command: the list says until when a database is asleep, by the note of the client worker', async () => {
+    await cmd(['sleep', 'on']);
+    const now = Date.now();
+    const touched = await sql().unsafe(
+      `update platform.databases set touched_at = now() where id = $1 returning touched_at`,
+      [D1],
+    );
+    const note = {
+      worker: 'w',
+      since: now - 60_000,
+      until: now + 600_000,
+      touchedAt: new Date(touched[0]?.touched_at).getTime(),
+      reason: 'due',
+      idleSince: now - 660_000,
+      openFailures: 0,
+    };
+    await setCursor(`jobs.sleep:staff:${D1}`, note);
+    expect(await column(D1)).toBe('on');
+    await setCursor(`jobs.sleep:worker:${D1}`, note);
+    expect(await column(D1)).toBe(`asleep until ${new Date(note.until).toISOString()}`);
+    expect(await column(D2)).toBe('on');
+    // Over, or switched off: the note says nothing any more.
+    await setCursor(`jobs.sleep:worker:${D1}`, { ...note, until: now - 1 });
+    expect(await column(D1)).toBe('on');
+    await setCursor(`jobs.sleep:worker:${D1}`, note);
+    await cmd(['sleep', 'off', '--id', D1]);
+    expect(await column(D1)).toBe('off');
+  });
+});

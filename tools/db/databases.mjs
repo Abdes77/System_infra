@@ -4,14 +4,15 @@
 //                       [--max-bytes <n>] [--host <host>] [--provider-ref <json object>]
 // pnpm db:databases set-credential --id <id> --role <role>      (the URL is read from standard input)
 // pnpm db:databases reseal
+// pnpm db:databases sleep on|off [--id <id>]                    (docs/design/part-30.md 2.15, TS6CS09b)
 // The operator's view of the registry of tenant databases (docs/design/part-30.md 2.11, TS6AS08), as
 // the migrator on the environment's platform database (or `--target <t>`, as `pnpm db:storage`).
 // No command prints a URL, a password, a sealed value or a key: every error message here is fixed
 // text (it names ids, roles and key ids only), and any other error is scrubbed before it is shown.
 // `set` warns on standard error, and still succeeds, when it leaves an open region without a
 // database that takes new tenants (Q31.42).
-// The command line only: the writes and the gate are packages/db/src/registry-write.ts, whose
-// names are exported here again. Exits 0 on success, 1 with one line on any refusal or error.
+// The command line and the switch of sleeping: the writes of the registry and the gate are
+// packages/db/src/registry-write.ts, whose names are exported here again. Exits 0 on success, 1 with one line on any refusal or error.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
@@ -29,6 +30,14 @@ import {
 } from '../../packages/db/src/registry-write.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
 import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
+import {
+  parseSleepNote,
+  parseSleepSwitch,
+  SLEEP_SWITCH_CURSOR,
+  sleepAllowed,
+  sleepCursor,
+  sleepsNow,
+} from '../../packages/jobs/src/sleep.ts';
 
 export {
   addDatabase,
@@ -51,7 +60,7 @@ const MAX_INT = 2147483647n;
 const MAX_BIGINT = 9223372036854775807n;
 const MAX_STDIN_BYTES = 8192;
 const USAGE =
-  'usage: pnpm db:databases list | add --id <id> --kind <kind> --region <region> --host <host> [--note <text>] | set --id <id> [--accepts-new true|false] [--state <state>] [--max-tenants <n>] [--max-bytes <n>] [--host <host>] [--provider-ref <json>] | set-credential --id <id> --role <role> (URL on standard input) | reseal [--target <t>]';
+  'usage: pnpm db:databases list | add --id <id> --kind <kind> --region <region> --host <host> [--note <text>] | set --id <id> [--accepts-new true|false] [--state <state>] [--max-tenants <n>] [--max-bytes <n>] [--host <host>] [--provider-ref <json>] | set-credential --id <id> --role <role> (URL on standard input) | reseal | sleep on|off [--id <id>] [--target <t>]';
 
 const OPTIONS = {
   target: { type: 'string' },
@@ -68,7 +77,8 @@ const OPTIONS = {
   role: { type: 'string' },
 };
 
-// Per command: the options it requires and the further ones it accepts (besides --target).
+// Per command: the options it requires and the further ones it accepts (besides --target), and the
+// words of which it takes one.
 const COMMANDS = {
   list: { required: [], optional: [] },
   add: { required: ['id', 'kind', 'region', 'host'], optional: ['note'] },
@@ -78,6 +88,7 @@ const COMMANDS = {
   },
   'set-credential': { required: ['id', 'role'], optional: [] },
   reseal: { required: [], optional: [] },
+  sleep: { required: [], optional: ['id'], words: ['on', 'off'] },
 };
 
 /** A positive whole number up to `max`, as a decimal string, else a refusal naming `flag`. */
@@ -91,7 +102,7 @@ function wholeNumber(flag, text, max) {
 /**
  * Reads the command line. Returns `{ command, target, ...options }` (`id`, `kind`, `region`,
  * `host`, `note`, `role`, `state`, `acceptsNew` (boolean), `maxTenants` and `maxBytes` (decimal
- * strings), `providerRef` (an object)). Throws `DatabasesError` with a fixed sentence on an
+ * strings), `providerRef` (an object), `word` (`on` or `off` of `sleep`)). Throws `DatabasesError` with a fixed sentence on an
  * unknown command or option, a missing or malformed value, or a database URL given as an
  * argument (the URL of `set-credential` is read from standard input only); no sentence repeats
  * what was typed.
@@ -114,6 +125,10 @@ export function parseDatabasesArgs(argv) {
   if (command === undefined) throw new DatabasesError(USAGE);
   const shape = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
   if (!shape) throw new DatabasesError(`unknown command; ${USAGE}`);
+  const word = shape.words ? rest.shift() : undefined;
+  if (shape.words && !shape.words.includes(word)) {
+    throw new DatabasesError(`${command} needs ${shape.words.join(' or ')}`);
+  }
   if (rest.length > 0) throw new DatabasesError(`unexpected extra argument; ${USAGE}`);
   const allowed = new Set(['target', ...shape.required, ...shape.optional]);
   for (const name of Object.keys(values)) {
@@ -124,7 +139,7 @@ export function parseDatabasesArgs(argv) {
       throw new DatabasesError(`${command} needs --${name}`);
     }
   }
-  const out = { command, target };
+  const out = { command, target, ...(word && { word }) };
   if (values.id !== undefined) {
     if (!DATABASE_ID.test(values.id)) {
       throw new DatabasesError(
@@ -197,7 +212,43 @@ export function parseDatabasesArgs(argv) {
   return out;
 }
 
-/** One line per row: id, kind, host, region, state, accepting, limits, credential role names. */
+/** The cursor `name` of the platform, or null. */
+async function readCursor(sql, name) {
+  const [row] = await sql.unsafe('select platform_api.job_cursor_get($1) as cursor', [name]);
+  return row?.cursor ?? null;
+}
+
+/**
+ * What `list` says about the sleep of a row: `off`, `on`, or `asleep until <time>` by the note of
+ * the client worker; undefined for a database that is not dedicated, which never sleeps.
+ */
+function sleepOf(row, allowed, now) {
+  if (row.kind !== 'dedicated') return undefined;
+  const database = { id: String(row.id), kind: row.kind, touchedAt: row.touched_at };
+  if (!sleepAllowed(database, allowed)) return 'off';
+  const note = parseSleepNote(row.note);
+  if (!sleepsNow(database, allowed, note, now)) return 'on';
+  return `asleep until ${new Date(note.until).toISOString()}`;
+}
+
+/** The rows of `listDatabaseRows`, each with what `list` says about its sleep. */
+async function listWithSleep(sql) {
+  const allowed = parseSleepSwitch(await readCursor(sql, SLEEP_SWITCH_CURSOR));
+  const now = Date.now();
+  const read = await sql.unsafe(
+    `select d.id, d.kind, d.touched_at,
+            (select j.cursor from platform.job_cursors j where j.name = $1 || d.id) as note
+       from platform.databases d`,
+    [sleepCursor('worker', '')],
+  );
+  const sleeps = new Map(read.map((r) => [String(r.id), sleepOf(r, allowed, now)]));
+  return (await listDatabaseRows(sql)).map((row) => ({ ...row, sleep: sleeps.get(row.id) }));
+}
+
+/**
+ * One line per row: id, kind, host, region, state, accepting, limits, credential role names, and
+ * for a dedicated database its sleep.
+ */
 export function formatDatabaseList(rows) {
   return rows.map((r) => {
     const parts = [
@@ -210,6 +261,7 @@ export function formatDatabaseList(rows) {
       `max_tenants=${r.maxTenants}`,
       `max_bytes=${r.maxBytes}`,
       `credentials=${r.roles.length > 0 ? r.roles.join(',') : '-'}`,
+      ...(r.sleep === undefined ? [] : [`sleep=${r.sleep}`]),
     ];
     return r.state === 'retired' ? `${parts.join(' ')} (retired)` : parts.join(' ');
   });
@@ -288,6 +340,47 @@ function noDatabaseWarning(region) {
     : `${left}; close it with pnpm regions:set --id ${region} --open false`;
 }
 
+/**
+ * Lets idle dedicated databases sleep (`word` is `on`) or not (`off`): all of them, or with `id`
+ * that one, which is taken from or added to the ids kept awake. The processes read the word within
+ * 10 seconds. The platform's function overwrites, so the word is read and written under one lock.
+ * Returns the switch as it stands afterwards. One that was unreadable counted as off for all.
+ */
+export async function setSleep(sql, { word, id }) {
+  return await sql.begin(async (tx) => {
+    await tx.unsafe('select pg_advisory_xact_lock(hashtextextended($1, 0))', [SLEEP_SWITCH_CURSOR]);
+    if (id !== undefined) {
+      const [row] = await tx.unsafe(`select id from platform.databases where id = $1`, [id]);
+      if (!row) throw new DatabasesError(`no database ${id} in the registry`);
+    }
+    const before = parseSleepSwitch(await readCursor(tx, SLEEP_SWITCH_CURSOR));
+    const others = before.off.filter((other) => other !== id);
+    const next =
+      id === undefined
+        ? { all: word, off: before.off }
+        : { all: before.all, off: word === 'off' ? [...others, id] : others };
+    await tx.unsafe('select platform_api.job_cursor_set($1, $2)', [
+      SLEEP_SWITCH_CURSOR,
+      JSON.stringify(next),
+    ]);
+    return next;
+  });
+}
+
+/** The lines `sleep` prints. */
+export function formatSleep({ word, id }, now) {
+  const kept = now.off.length > 0 ? `; kept awake: ${now.off.join(', ')}` : '';
+  if (id === undefined) {
+    if (word === 'off') return ['sleeping is off for all databases'];
+    return [
+      `sleeping is on for all dedicated databases${kept}`,
+      'reminder: the alert rules must know sleep, or a sleeping database raises worker_down: the staff app and the staff worker must run TS6CS10',
+    ];
+  }
+  const line = `sleeping is ${word} for database ${id}`;
+  return [word === 'on' && now.all === 'off' ? `${line}, but still off for all` : line];
+}
+
 const writeTo = (stream, text) => {
   stream.write(`${text}\n`);
 };
@@ -325,7 +418,7 @@ export async function main(argv, io = {}, env = process.env) {
     secrets.push(...passwordsOf(platformUrl));
     sql = connect(platformUrl);
     if (args.command === 'list') {
-      for (const line of formatDatabaseList(await listDatabaseRows(sql))) writeTo(stdout, line);
+      for (const line of formatDatabaseList(await listWithSleep(sql))) writeTo(stdout, line);
     } else if (args.command === 'add') {
       await addDatabase(sql, args);
       writeTo(
@@ -342,6 +435,8 @@ export async function main(argv, io = {}, env = process.env) {
     } else if (args.command === 'set-credential') {
       const kid = await setCredential(sql, args, url, keys);
       writeTo(stdout, `credential of ${args.id} for role ${args.role} sealed with key ${kid}`);
+    } else if (args.command === 'sleep') {
+      for (const line of formatSleep(args, await setSleep(sql, args))) writeTo(stdout, line);
     } else {
       for (const line of formatReseal(await resealCredentials(sql, keys))) writeTo(stdout, line);
     }

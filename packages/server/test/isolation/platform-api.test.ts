@@ -151,6 +151,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_advance',
       'billing_notices_claim',
       'billing_notices_claim_region',
+      'intake_profiles_by_signature',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -389,6 +390,50 @@ describe('the platform functions, as erp_client', () => {
       const again = await c.query(claim, ['eu', BIG]);
       expect(again.filter((r) => r.tenant_id === w.a.ids.tenantId)).toEqual([]);
     });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `intake_profiles_by_signature` (migration 4030) takes no id. With the offers of
+  // A and of B behind one published profile it answers the five members staff published and no id,
+  // name or count of either tenant; it writes nothing. The profile and what stands behind it are
+  // planted in a transaction of the migrator that is rolled back; as erp_client, afterwards, the
+  // same call succeeds and finds nothing.
+  it('platform function intake_profiles_by_signature: answers what staff published, no id, name or count of the tenants behind it', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('intake_profiles_by_signature');
+    expect(platformInputs.intake_profiles_by_signature?.args.some((a) => a.swap?.length)).toBe(
+      false,
+    );
+    const id = newId();
+    const signature = `${newId()}${newId()}`.replaceAll('-', '');
+    const profile = { name: 'K1 known system', body: { version: 1, from: ['k1 header'] } };
+    await rolledBack('migrator', async (c) => {
+      await c.query(
+        `insert into platform.intake_profiles (id, name, state, signatures, body)
+         values ($1::uuid, $2, 'published', array[$3::text], $4::text::jsonb)`,
+        [id, profile.name, signature, JSON.stringify(profile.body)],
+      );
+      const behind = await c.query(
+        `update platform.intake_profile_offers set state = 'published', profile_id = $1::uuid
+          where id = any($2::uuid[]) returning id`,
+        [id, [w.a.ids.intakeOfferId, w.b.ids.intakeOfferId]],
+      );
+      expect(behind).toHaveLength(2);
+      const was = await writesOf(c);
+      const rows = await c.query(
+        'select * from platform_api.intake_profiles_by_signature($1::text[])',
+        [[signature]],
+      );
+      expect(rows).toEqual([{ id, ...profile, version: 1, signatures: [signature] }]);
+      expect(leaksOf(rows, w.b, [])).toEqual([]);
+      expect(leaksOf(rows, w.a, [])).toEqual([]);
+      expect(written(was, await writesOf(c))).toEqual([]);
+    });
+    const answer = await callAsClient(
+      'intake_profiles_by_signature',
+      platformInputs.intake_profiles_by_signature?.args ?? [],
+      [`{${signature}}`],
+    );
+    expect(answer).toEqual({ rows: [], code: null });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 

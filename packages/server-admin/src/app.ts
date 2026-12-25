@@ -7,7 +7,8 @@
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
-//      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
+//      lifecycle/parts-tick.ts) and measures the tenant databases once per hour
+//      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
 //      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
 //      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
 //      lifecycle/tick.ts) with what is left of the cron budget
@@ -58,6 +59,7 @@ import {
   type StaffAuth,
   staffAuthRouter,
 } from './auth/index.ts';
+import { type CapacityOptions, databaseCapacityTick } from './databases/capacity.ts';
 import {
   ROLLOUT_CRON_BUDGET_MS,
   type RolloutTickSummary,
@@ -118,6 +120,17 @@ export interface AdminDeps {
    */
   cronPartsSeams?: CronPartsSeams;
   /**
+   * The hourly capacity look the cron route runs after the look at the parts, within the same
+   * deadline; default `databaseCapacityTick`. `false` runs none, and so does the default of an
+   * app that was given a list of databases (`cronDrainSeams.databaseIds` or
+   * `cronPartsSeams.databaseIds`).
+   */
+  capacityTick?:
+    | false
+    | ((
+        options: Pick<CapacityOptions, 'deadline' | 'now' | 'report' | 'requestId'>,
+      ) => Promise<unknown>);
+  /**
    * The fleet tick the cron route runs after its drain, with its budget in milliseconds; default
    * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
    */
@@ -134,6 +147,9 @@ export interface AdminDeps {
    */
   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
 }
+
+/** What the drain leaves of its time for the looks at the parts and at the capacity. */
+export const TICKS_RESERVE_MS = 3_000;
 
 /**
  * The fleet tick's budget in the cron route: what is left of the cron budget since the request
@@ -248,6 +264,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.rolloutTick === undefined
       ? (budgetMs: number) => runRolloutTick({ budgetMs })
       : deps.rolloutTick;
+  const listGiven =
+    deps.cronDrainSeams?.databaseIds !== undefined ||
+    deps.cronPartsSeams?.databaseIds !== undefined;
+  const capacityTick = deps.capacityTick ?? (listGiven ? false : databaseCapacityTick);
   const lifecycleTick =
     deps.lifecycleTick === undefined
       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
@@ -391,7 +411,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         registerStaffJobs();
         const r = await drainOnce({
           ...deps.cronDrainSeams,
-          budgetMs: DRAIN_BUDGET_MS,
+          budgetMs: DRAIN_BUDGET_MS - TICKS_RESERVE_MS,
           role: 'admin',
           kind: 'staff',
           queues: ['staff'],
@@ -410,6 +430,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     }
     // After the drain, within what is left of the drain's time; it never throws.
     await partsTick({ seams: partsSeams, deadline, report, requestId });
+    if (capacityTick) await capacityTick({ deadline, now: clock, report, requestId });
     // The fleet tick runs after the drain, also without the dispatch URL.
     let fleet: FleetTickSummary | null = null;
     if (fleetTick) {

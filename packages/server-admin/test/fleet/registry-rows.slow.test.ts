@@ -151,7 +151,7 @@ beforeEach(() => {
 });
 
 describe('the rules and the hourly parts beside rows that serve nobody', () => {
-  it('worker_down opens for main; no queue of a preparing or retired row is asked for, and an active one without a dispatch URL is left out with one log line', async () => {
+  it('worker_down opens for main and for an active row without a dispatch URL, which no worker serves; its queue and that of a preparing or retired row are never asked for', async () => {
     const queue = await openQueue({ databaseId: 'main' });
     queues.push(queue);
     await queue.beat(
@@ -159,15 +159,16 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
       { at: new Date(NOW.getTime() - 600_000) },
     );
     await allRules();
-    expect(await openAlerts('worker_down')).toEqual(['worker_down:main:worker']);
+    expect(await openAlerts('worker_down')).toEqual([
+      'worker_down:main:worker',
+      'worker_down:nourl:worker',
+    ]);
     expect(failedRules()).toEqual([]);
     expect([...new Set(asked)]).toEqual(['main']);
     await allRules();
-    expect(logged.filter((l) => l.includes('worker_down.no_dispatch_url'))).toEqual([
-      'fleet: worker_down.no_dispatch_url {"database":"nourl"}',
-    ]);
-    expect(logged.filter((l) => l.includes('jobs_failing.no_dispatch_url'))).toEqual([
-      'fleet: jobs_failing.no_dispatch_url {"database":"nourl"}',
+    // Said once, however often the rules ask.
+    expect(logged.filter((l) => l.includes('"nourl","role":"dispatch"'))).toEqual([
+      'db.credential_unusable {"id":"nourl","role":"dispatch","code":"NO_CREDENTIAL"}',
     ]);
     expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
   });
