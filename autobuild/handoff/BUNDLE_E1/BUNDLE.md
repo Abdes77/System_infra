@@ -134,12 +134,18 @@ behaviour (`must`); they follow both sides now, no case was dropped: `revenue/de
 deletion needs its key, a payer and a notice), `portal/quota.test.ts` and `isolation/portal.test.ts`. One low
 finding is recorded, E1-F5.
 
-@@RUNS@@
+| Check | Tree | Result |
+|---|---|---|
+| All tests of the packages and apps both sides touch, `packages/runtime` and `tools` | 6d93e2130 | 39,747 passed, 66 skipped, 1 failed in 4,078 s; the one is `portal/quota.test.ts` above |
+| K1 `--gate` | 6cf4e637d | 0 leaks, 4,101 cases, 137 of 137 tables, 322 of 322 procedures, 70 of 70 jobs; 292 s |
+| The three repaired test files, and the tests pull request 251 touches | with 251 | @@THREE@@ |
+
+Pull request 251 (test tools and records) went to main first and is joined too, without a conflict.
 
 ## Not verified here
 
 - K2 to K7, `kpi:meter`, `rehearse:tenant-restore` and everything against a live vendor were not run on the joined tree.
-- K1 has 0 leaks but took 254 s; the acceptance runner stops it at 240 s: not met on time. No limit was raised.
+- K1 has 0 leaks but took 254 s, and 292 s on the last merge; the acceptance runner stops it at 240 s: not met on time. No limit was raised.
 - The browser suite took 2,326 s; its limit in the acceptance runner is 2,400 s, so the margin is thin.
 - Of the four callers repaired in b16596432, the test of the ad text was not cleanly seen red before the repair.
-- After b16596432, only the code of two tests changed (7f0bb9b15); after a6b6c073c, only records and the floor above.
+- The whole `pnpm verify` and the browser run were made before the last merge; they were not repeated on it here.
