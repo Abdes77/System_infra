@@ -27,6 +27,8 @@
 //   may have been passed over.
 // No number shows:
 // - a row that joins and one that goes between the same two pages: they hide each other;
+// - more rows that join before our place, between the same two pages, than the next page holds: our
+//   last row then stands behind that page, not on it. After `too_large` a page can be one row;
 // - rows of one time, if they come in another order on the next page;
 // - a user whose state changes between the two lists of users: it can stand in neither, or in both.
 // A row that changes during the read may move and be passed over. It comes with the next read of
