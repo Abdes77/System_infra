@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-25T00:30:39Z",
+  "runner": "016RdqYhQ6b85sDCrLhPSQX7",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T20DS01",
+    "T20DS02a",
+    "T20DS02b",
+    "T20DS03a",
+    "T20DS03b",
+    "T20DS04a",
+    "T20DS04b",
+    "T20DS04c",
+    "T20DS05",
+    "T20DS06",
+    "T20DS07"
+  ],
+  "watchdog": null
+}
