@@ -316,6 +316,13 @@ describe('the judge', () => {
     expect((await run('nan', ['--only', 'KIP1', '--gate'])).code).toBe(1);
     expect(readKpi(root)['TIP1-KIP1']).toMatchObject({ value: null, pass: false });
   });
+  it('judge: a file that moves its target or track in measure is judged by the checked ones', async () => {
+    const ran = await run('moves', ['--only', 'KIP1', '--gate']);
+    expect(ran.code).toBe(1);
+    expect(readKpi(root)).toEqual({
+      'TIP1-KIP1': { value: 50, target: 'count at most 0', pass: false, detail: 'count 50' },
+    });
+  });
   it('judge: a plain miss exits 0 without --gate', async () => {
     give({ values: { accepted: 2 } });
     expect((await run('one', ['--only', 'KIP1'])).code).toBe(0);

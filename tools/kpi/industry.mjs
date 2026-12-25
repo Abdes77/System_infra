@@ -27,6 +27,7 @@
 // target. Everything else is a miss: a value that is missing, `null`, `NaN` or a text; a key in
 // `values` that no figure declares; an answer that is no object; `notMeasured`; a throw or a
 // rejected promise; a file that ends the process. A miss is written down too, never as a pass.
+// `track` and `figures` count as they stand after the import: a change in `measure` moves no target.
 //
 // Options: `--only KIP1` or `--only KIP1,KIP2` (in that order, one after the other); `--gate`;
 // `--no-write` (the full measurement, judged as ever, nothing written; allowed with `--gate`);
@@ -143,6 +144,15 @@ export function checkExports(exported, name) {
   }
   return faults;
 }
+
+/** The checked exports as they are now: a file that changes them in `measure` moves no target. */
+const copyOf = ({ id, track, title, figures, measure }) => ({
+  id,
+  track,
+  title,
+  figures: figures.map((figure) => ({ ...figure })),
+  measure,
+});
 
 /** A text fit for one cell of the log. */
 const plain = (text) => String(text).replace(/\s+/g, ' ').replaceAll('|', '/').trim();
@@ -311,7 +321,7 @@ export async function main(
       const exported = await load(folder, name);
       const found = checkExports(exported, name);
       if (found.length > 0) wrong.push(`${name}.mjs: ${found.join('; ')}`);
-      else files.push(exported);
+      else files.push(copyOf(exported));
     } catch (error) {
       wrong.push(`${name}.mjs cannot be imported: ${messageOf(error)}`);
     }
