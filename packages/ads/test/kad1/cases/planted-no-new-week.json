@@ -1,0 +1,279 @@
+{
+  "name": "planted fault no_new_week: a changed budget at Meta gets no new week",
+  "wrong": "The rule of 22 December 2026 is missing: `since` stays as it was before the change, at Meta. Without the fault all seven properties hold.",
+  "plant": "no_new_week",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2027-11-26T06:00:00.000Z",
+    "endAt": "2028-03-01T06:00:00.000Z",
+    "hasWatchdog": false,
+    "widerDays": 0,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "KWD",
+      "limitMinor": 916677
+    },
+    "funds": {
+      "currency": "USD",
+      "receivedMinor": 292600
+    },
+    "rates": {
+      "USD": {
+        "2027-11": "0.30769231",
+        "2027-12": "0.30769231",
+        "2028-01": "0.30769231",
+        "2028-02": "0.30769231",
+        "2028-03": "0.30769231",
+        "2028-04": "0.30769231"
+      }
+    },
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2028-01-03T15:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 25,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a2",
+        "platform": "tiktok",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "mode": "automatic",
+        "limitMinor": null,
+        "joinsAt": "2027-11-26T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a3",
+        "platform": "meta",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "Europe/Amsterdam",
+        "mode": "automatic",
+        "limitMinor": 26600,
+        "joinsAt": "2027-11-26T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 6,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 1,
+        "kind": "dropped",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "lost",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 1,
+        "kind": "refused",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2027-11-26T06:00:00.000Z",
+        "kind": "end_day",
+        "accountId": "a1",
+        "campaign": 0,
+        "days": 0
+      },
+      {
+        "at": "2027-11-26T06:00:00.000Z",
+        "kind": "end_day",
+        "accountId": "a1",
+        "campaign": 0,
+        "days": 0
+      },
+      {
+        "at": "2027-11-26T06:00:00.000Z",
+        "kind": "end_day",
+        "accountId": "a1",
+        "campaign": 0,
+        "days": 0
+      },
+      {
+        "at": "2027-11-26T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 1000
+            },
+            "startDay": "2027-11-26",
+            "startAt": "2027-11-26T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-11-26T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-11-26",
+            "startAt": "2027-11-26T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a3",
+            "budget": {
+              "of": "largest",
+              "perMille": 1009
+            },
+            "startDay": "2027-11-26",
+            "startAt": "2027-11-26T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-11-30T23:00:00.000Z",
+        "kind": "budget",
+        "by": "staff",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1010
+      },
+      {
+        "at": "2027-12-31T23:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a3",
+        "campaign": 0,
+        "perMille": null
+      },
+      {
+        "at": "2028-01-03T15:30:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-11-26",
+            "startAt": "2027-11-26T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a3",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-11-26",
+            "startAt": "2027-11-26T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 850
+            },
+            "startDay": "2028-01-31",
+            "startAt": "2028-01-31T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2028-01-19T00:14:24.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a3",
+        "campaign": 0,
+        "perMille": 685
+      },
+      {
+        "at": "2028-01-19T00:14:24.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a3",
+        "campaign": 0,
+        "perMille": 685
+      }
+    ]
+  }
+}

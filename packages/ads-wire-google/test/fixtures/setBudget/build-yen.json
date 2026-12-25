@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/campaigns/budgets/assign-budgets",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Without decimals: 6,000 yen are 6,000,000,000 micros. No page says what Google answers when the campaign has this budget already (OP3); nothing says that it refuses, so both operations are sent, all or nothing. If the live check shows a refusal, only the first is sent.",
+  "context": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "dailyMinor": 6000
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "mutateOperations": [
+        {
+          "campaignBudgetOperation": {
+            "update": {
+              "resourceName": "customers/1234567890/campaignBudgets/777",
+              "amountMicros": "6000000000"
+            },
+            "updateMask": "amountMicros"
+          }
+        },
+        {
+          "campaignOperation": {
+            "update": {
+              "resourceName": "customers/1234567890/campaigns/111",
+              "campaignBudget": "customers/1234567890/campaignBudgets/777"
+            },
+            "updateMask": "campaignBudget"
+          }
+        }
+      ]
+    }
+  }
+}
