@@ -955,6 +955,18 @@ describe('the call’s abort signal', () => {
     expect(usage).toHaveLength(1);
     expect(metricsOf(usage[0] ?? [])).toEqual({ ai_requests: 1 });
   });
+
+  it('counts a call the job cut off with an error of its own as unmetered', async () => {
+    const controller = new AbortController();
+    behaviour = async () => {
+      controller.abort(new Error('run limit'));
+      throw controller.signal.reason;
+    };
+    await expect(runnerOf('ai')?.(contextOf(controller.signal, false))).rejects.toThrow(
+      'run limit',
+    );
+    expect(metricsOf(usage[0] ?? [])).toEqual({ ai_requests: 1, ai_turns_unmetered: 1 });
+  });
 });
 
 describe('the runner’s constants and codes', () => {

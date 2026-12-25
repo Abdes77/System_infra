@@ -307,6 +307,33 @@ describe('the AI tokens of the month', () => {
     await expect(turn(spender)).rejects.toMatchObject({ period: 'day', limit: 2 });
   });
 
+  it('writes the finished step of a turn its job cut off, and one ai_turns_unmetered', async () => {
+    limits = {};
+    const controller = new AbortController();
+    const steps = new MockLanguageModelV4({
+      doGenerate: async () => {
+        if (steps.doGenerateCalls.length === 1) return toolStep('handoff_to_human', HANDOFF);
+        // The job runner aborts with an error of its own.
+        controller.abort(new Error('run limit'));
+        throw controller.signal.reason;
+      },
+    });
+    modelHooks.languageModel = steps;
+    await expect(
+      inboxModelTurn({
+        ...{ tenantId: newId(), task: 'inbox.reply', system: 'You answer.', messages },
+        ...{ tools: turnTools([]), signal: controller.signal },
+      }),
+    ).rejects.toThrow('run limit');
+    expect(written.map((batch) => batch.map((item) => [item.metric, item.value]))).toEqual([
+      [
+        ['ai_requests', 1],
+        ['ai_turns_unmetered', 1],
+        ['ai_tokens', STEP_TOKENS],
+      ],
+    ]);
+  });
+
   it("a turn's tokens stop the next one at once; another tenant's never do", async () => {
     limits = { 'ai.tokens_month': STEP_TOKENS, 'limits.enforce': 1 };
     const tenantId = newId();

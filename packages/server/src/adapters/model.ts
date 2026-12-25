@@ -213,6 +213,40 @@ export class ModelUnavailableError extends Error {
   }
 }
 
+/** What a turn had spent when it failed with an error that has no `usage` of its own. */
+const spentBefore = new WeakMap<object, ModelUsage>();
+
+/**
+ * The tokens known to be spent on a turn that failed: of a declined first ask whose fallback ask
+ * then failed, whatever the failure was. Undefined when nothing is known; never an estimate.
+ */
+export function usageBefore(error: unknown): ModelUsage | undefined {
+  if (error instanceof ModelUnavailableError) return error.tokens > 0 ? error.usage : undefined;
+  return typeof error === 'object' && error !== null ? spentBefore.get(error) : undefined;
+}
+
+/**
+ * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
+ * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
+ * and stays an error that staff see.
+ */
+const TOO_LARGE =
+  /\b(prompt is too long|input is too long|exceeds? (the )?context (limit|window|length))\b/i;
+
+/**
+ * Why the provider refused a request for what it is, so that the same request would fail again:
+ * `too_large`, or `refused` for any other 4xx except a timeout, a conflict or a rate limit. Null for
+ * every other error (an overloaded provider is `ModelUnavailableError`).
+ */
+export function requestRefusal(error: unknown): 'too_large' | 'refused' | null {
+  if (!APICallError.isInstance(error)) return null;
+  const status = error.statusCode;
+  if (status === undefined || status < 400 || status > 499) return null;
+  if (status === 408 || status === 409 || status === 429) return null;
+  if (status === 413 || (status === 400 && TOO_LARGE.test(error.message))) return 'too_large';
+  return 'refused';
+}
+
 /** One turn as the adapter runs it: `askModel`'s input, or `askText`'s as one user message. */
 interface TurnRequest extends AskModelInput {
   /** `askText`: one text answer, no tools. */
@@ -493,6 +527,8 @@ const NETWORK_FAILURE = /^(fetch failed|failed to fetch|network ?error)/i;
  */
 function providerFailure(error: unknown): unknown {
   if (RetryError.isInstance(error)) {
+    // Busy at first, then refused for its size: the refusal is what counts.
+    if (requestRefusal(error.lastError) === 'too_large') return error.lastError;
     const status = APICallError.isInstance(error.lastError)
       ? error.lastError.statusCode
       : undefined;
@@ -782,6 +818,8 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
         error.status,
       );
     }
+    // An error of another kind (the turn's end time, a refused request) is not changed.
+    if (typeof error === 'object' && error !== null) spentBefore.set(error, first.usage);
     throw error;
   }
 }

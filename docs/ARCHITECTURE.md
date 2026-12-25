@@ -8555,13 +8555,24 @@ that names no task runs with fixed settings (`AI_MODEL`, effort `high`, 1,024 ou
 
 **Errors.** `AI_DECLINED` (the model declined, also after the fallback) and `AI_UNAVAILABLE`
 (with `data.reason`, for example `route` or `provider`) are the two errors of `ai.ask`. The chat
-block shows one text for each (`error.declined`, `error.unavailable`).
+block shows one text for each (`error.declined`, `error.unavailable`). A request the provider refuses
+as too large for the model (`requestRefusal`) ends the answer as `stopped: 'step_limit'`, as the end
+of the time does (`CONVERSE_TIME_MS`, for `ai.ask` and `ai.converse`); one it refuses for another
+reason (a wrong key, a malformed request) stays an error of the server: reported and answered 500.
+
+**The size of a tool result.** `packages/server/src/ai/bound.ts` bounds each tool result of the chat
+as a whole: at most 32,000 bytes of JSON (`MAX_RESULT_BYTES`). What does not fit is left out in whole
+parts and a `note` in the result says what and how to ask for it (`nextCursor` and `fieldIds` of
+`list_records`; `typeIds`, `fieldIds` and `skip` of `describe_schema`). A new tool of the loop needs
+its own cut there; without one a larger result becomes the error `result_too_large`.
 
 **Metrics.** `countModelUsage` (`packages/server/src/ai/usage.ts`) counts on the existing usage
 counters: `ai_tokens`, `ai_input_tokens`, `ai_output_tokens`, `ai_cache_read_tokens`,
 `ai_cache_write_tokens`, and per task `ai_tokens.<task>` (today `ai_tokens.chat`). `MODEL_PRICES`
 and `costOf` (`packages/server/src/ai/prices.ts`) turn usage into a cost; the prices are checked
-against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`).
+against the vendor with the first live evaluation (`docs/HUMAN_TODO.md`). `ai_turns_unmetered` counts
+the turns cut off while the model worked (`countFailedAsk`): the provider tells the tokens of a turn
+only at its end, so theirs are in no figure.
 
 **The evaluation set.** `packages/server/test/ai-eval`: `world.ts` (a seeded tenant world),
 `cases/<task>/` (the cases), `checks.ts` (permission, injection, canary and quality checks),
