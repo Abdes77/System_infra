@@ -24,11 +24,16 @@
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
-//             has no entry; without an object store the rows are in and the bytes are not).
+//             has no entry; without an object store the rows are in and the bytes are not). Whatever
+//             the scanner said of a file: the bytes are the tenant's own, so files being scanned and
+//             files nobody can check are in too, though the platform never serves them. The manifest
+//             counts them.
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
-//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
-//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
+//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
+//             notClean }`
+//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind;
+//             `notClean`: the `file_objects` entries the scanner has not found clean, by status).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
@@ -320,6 +325,8 @@ interface ExportCursor {
   counts: Record<string, number>;
   /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
   entries: Record<string, number>;
+  /** Of the `file_objects` entries, those whose file was not `clean`, by status. */
+  notClean: Record<string, number>;
 }
 
 function cursorOf(raw: Record<string, unknown>): ExportCursor {
@@ -339,6 +346,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
     files: c.files ?? { part: 'files', after: null },
     counts: c.counts ?? {},
     entries: c.entries ?? {},
+    notClean: c.notClean ?? {},
   };
 }
 
@@ -605,8 +613,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           const after = c.files.after;
           const ids = await db().read((tx) =>
-            tx.query<{ id: string }>(
-              `select id::text as id from tenant.file_objects
+            tx.query<{ id: string; status: string }>(
+              `select id::text as id, status from tenant.file_objects
                 where deleted_at is null and ($1::uuid is null or id > $1::uuid)
                 order by id limit $2`,
               [after, EXPORT_FILES_PER_UNIT],
@@ -622,13 +630,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           const owner = tenantId.toLowerCase();
           let size = 0;
           let last = after;
-          for (const { id } of ids) {
+          for (const { id, status } of ids) {
             const bytes = await objects.read({ tenantId: owner, fileId: id });
             last = id;
             if (bytes !== null) {
               const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
               await append(tarEntry(`file_objects/${id}`, data, mtime()));
               c.entries.file_objects += 1;
+              if (status !== 'clean') c.notClean[status] = (c.notClean[status] ?? 0) + 1;
               size += data.byteLength;
             }
             if (size >= EXPORT_UNIT_BYTES) break;
@@ -666,6 +675,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             snapshot: c.snapshot,
             counts: sortedKeys(c.counts),
             entries: sortedKeys(c.entries),
+            notClean: sortedKeys(c.notClean),
           };
           await append(
             tarEntry(
