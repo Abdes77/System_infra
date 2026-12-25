@@ -38,9 +38,10 @@ In this order, so that the full verify sees the final tree:
 
 1. **`main` is not merged for this step.** The coordinator merged it before TIP1S05 and merges it once more at the closing of the track (autobuild/CHAIN.md, step 6 b). You never merge, fetch
    or switch a branch, and that `origin/main` has moved is no reason to stop. Write `Merge of main: <the 40 characters of git merge-base origin/main HEAD>` into the report: the last state of
-   `main` this tree holds. Then look: `ls packages/posts` (track TPO9): when it exists, the section `post_kinds` (a key of a section has no capital; the design writes `postKinds`) is now
-   possible and is left to a step of its own: a pack writes the plain key of a kind and the section's file puts `pack.<pack>.` in front before `checkPostKind` is asked. Write it under `For
-   the chain session:`. `node tools/checks/neutral-words.mjs` must pass on this tree; under `For the chain session:` write that **it runs again after the closing merge**, because `main` can
+   `main` this tree holds. Then look: `ls packages/posts` (track TPO9): when it exists, the section `post_kinds` (a key of a section has no capital; the design writes `postKinds`) is left
+   to a step of its own. A pack writes the plain key of a kind and the section's file puts `pack.<pack>.` in front before `checkPostKind` is asked; for that the step first adds the pack's key
+   to `PackRefs` (a section does not know it today) and allows the import of `@erp/posts` (`test/imports.test.ts`, `.dependency-cruiser.cjs`, the grep of the gates). Write it under `For the
+   chain session:`, and a line `- TIP1S14:` in docs/DECISIONS.md that corrects the one of TIP1S03, which leaves this out. `node tools/checks/neutral-words.mjs` must pass on this tree; under `For the chain session:` write that **it runs again after the closing merge**, because `main` can
    bring a word or move a number of places in the allow file.
 2. `INDUSTRY_STEP=TIP1S14 node tools/kpi/industry.mjs --only KIP1,KIP2 --gate`.
 3. **docs/ARCHITECTURE.md**: a row for `packages/industry-packs` in the table of section 1; a line for it in the list of section 2 in the way the list writes a package without workspace
@@ -53,13 +54,16 @@ In this order, so that the full verify sees the final tree:
    (`node tools/kpi/industry.mjs --only KIP1`, `--gate` exits 1 on a miss), what it reads, its target, and the name `TIP1-KIP1` or `TIP1-KIP2` it has in autobuild/kpi.json.
 4. **docs/HOWTO.md**, four sections at the end: `## Add a pack` (file, ids by `newId()`, prefix, facts with sources in docs/research/dealership/pack-facts.md, line in `packs/index.ts`, the
    tests that join by themselves, "retire, never remove", and a paragraph on `neutral-words`: a new industry word goes into the list, an exception needs file, words with their number of
-   places, and reason), `## Add a word` (one file in `src/words/`, one line, never an adjective or pronoun beside a word because Swedish would need its gender, `$t(words:<word>.<form>)`),
+   places, and reason; and: **after any change of a pack run `node tools/kpi/industry.mjs --only KIP1 --gate`**, because its 160 changes stand at fixed places of the three packs and `pnpm
+   verify` does not run it), `## Add a word` (one file in `src/words/`, its import and entry in `src/words/index.ts`, a row in `TABLE` of `test/words.test.ts`; a pack that gives the word also changes its content test in
+   `test/packs/`; never an adjective or pronoun beside a word because Swedish would need its gender, `$t(words:<word>.<form>)`),
    `## Add a section to the pack` (one file, one line, a key of small letters, digits and underscores, the helpers, what `schemaRules` refuses, the neutral value), `## Add a figure of the
    industry parts` (one file `tools/kpi/industry/KIP<n>.mjs`, its exports, how it is judged and stored).
 5. **docs/HUMAN_TODO.md**, in the section "Parts 48 to 57", under a heading of its own, `### Part 48: the format of an industry pack`, before `### Part 50: …`, one item in the form of its
    neighbours there: `- **TIP1-1** (a Swedish speaker): read the Swedish words of the three packs and of the neutral list once` with the files; design 48 calls it 12.TIP-3; nothing waits for
-   it. And, when docs/research/dealership/pack-facts.md has a row with `confirmed: false` or the reports of S09 and S10 name a part under `Not confirmed:`, one item `**TIP1-2**` (Claude, or
-   a person who can open the source) that names **each unconfirmed fact by its id**, with what it says and where the pack uses it; the gate compares the ids. **docs/BUILD_REPORT.md**: `##
+   it. And always, because S09 and S10 name parts under `Not confirmed:`, one item `**TIP1-2**` (Claude, or
+   a person who can open the source) that names **each unconfirmed fact by its id**, with what it says and where the pack uses it; a part without a row of its own is named with the id
+   of the fact it was left out of (`VEH-1`, `VEH-2`, `VEH-3`, `VEH-5`, `BT-1`, `BT-2`); the gate compares the ids of the rows with `confirmed: false`. **docs/BUILD_REPORT.md**: `##
    Final build, track TIP1` at the end, 20 to 40 lines: what was built, the figures, what is not confirmed, what is left to other tracks. **docs/DECISIONS.md**: a line for every deviation
    the reports name that has none yet (`grep -n '^- TIP1S' docs/DECISIONS.md`).
 6. Look at every statement of 3 and 4 once more against the code; run each command a HOWTO section names.

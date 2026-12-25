@@ -2,7 +2,8 @@
 
 ## Outcome
 
-A new version of a pack may retire and add, never take away or change what companies already use. (Q48.104, second part)
+A new version of a pack may retire and add, never take away or change what companies already use. (Q48.104, second part) The list of modules has the three that parts 52 and 56 brought, and no
+pack can switch on the one that needs a person's consent.
 
 ## Read
 
@@ -21,28 +22,49 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Owns
 
-- packages/industry-packs/src/check/versions.ts, test/versions.test.ts; in test/check.test.ts only the list that names the codes of versions as this step's; DECISIONS lines
+- packages/industry-packs/src/check/versions.ts, test/versions.test.ts; in test/check.test.ts only the list that names the codes of versions as this step's (its name or comment now
+  says that versions.test.ts covers them; that file has a case that fails when one of the seven has no case there); DECISIONS lines
+- for the modules: src/lists.ts (`MODULE_RANKS`, `MODULES_BY_CONSENT`, `PACK_ISSUE_CODES`), its export in src/index.ts, src/check/shape.ts only where a module's key is judged, with
+  test/lists.test.ts and the cases in test/check.test.ts that name `market` as a module nobody defined (they take another unknown key)
+- for texts that show nothing: `shownText` in src/sections/helpers.ts, with cases in test/check.test.ts
 
 ## Do not change
 
-- The rest of `src/check/`, unless a test here proves a fault there (say so in the report).
+- The rest of `src/check/`, `src/sections/` and of `src/lists.ts`, unless a test here proves a fault there (say so in the report).
 
 ## Interfaces
+
+**A text that shows nothing.** `shownText` accepts a name, description or label made only of signs nobody sees (U+200B alone, found by an independent reading of TIP1S05). It asks for at
+least one character that is neither white space nor `\p{Default_Ignorable_Code_Point}`; without one the text is `format`, as an empty one is. A sign such as `%` stays good. Tests with
+titles starting `shown:`: U+200B alone and U+3164 alone as the name of the pack and of a class; `%` and a name that only holds such a sign beside letters stay accepted.
+
+**Modules** (needs A48-52-1 and A56-48-1 of docs/design/part-52.md 5.4 and part-56.md 12, D40; those two files come with the next merge of `main` and are not in this tree). `MODULE_RANKS`
+gets `agreements` 48, `campaigns` 85 and `market` 87, so 17 keys. `MODULES_BY_CONSENT` (frozen, `['market']`, exported like the other lists; test/lists.test.ts then counts 19) names what only
+a person's own consent installs. A pack that names such a module, in `modules` or in a role of a role set (`market.<role>`, by `roleParts`), gets `module_needs_consent` at that value and
+no other code there (new in `PACK_ISSUE_CODES`,
+right after `unknown_module`); every other module of `MODULE_KEYS` stays without an issue. Say it in the comment of the list and under `For TIP8:` in the report: signup links and the staff's
+installing refuse the same list. Tests with titles starting `consent:`: in `modules`, in a role set, and the other sixteen keys accepted.
+
 
 `versionIssues(pack, before): PackIssue[]` is called by `checkPack(input, before)` after the pack's own rules. `before` has passed the guarded copy of the first stage, but not the rules:
 read **both** with guards: neither a broken `before` nor a broken new pack ever makes it throw. **A `before` that cannot be compared is one issue, `format` at `@before`**, and nothing else
 is compared: it is no object (`null` included), its `key` or `prefix` is no text, `fields` is no list, `unit` is neither null nor an object with the lists `classes`, `identifiers`,
 `equipment`, an entry has no readable `id` or `key` (a text; `id` only for fields), or a field's `options` are there and no list of entries with such an `id`. A part of the **new** pack that
-has not its form (`key` or `prefix` no text, `unit` neither null nor an object, a list that is no list) is not compared: its own issue is already said. Paths point into the **new** pack
+has not its form (`key` or `prefix` no text, `unit` neither null nor an object, a list that is no list) is not compared: its own issue is already said. **The same holds for a single value**: a
+`key`, `type` or `on` of a field that is no text, a `measure` or `measureUnit` that is neither a text nor null, a missing one too. Two texts that differ are compared even when the new one
+has a fault of its own: `type: 'reference'` is `field_type` and `type_changed`, both at `fields[0].type`. **An entry of the new pack** that is no object, or whose `id` (field, option) or `key`
+(class, identifier, equipment) is no text, counts as not there: what it held before is said as gone, beside its own issue; only a field whose `id` is no text but whose old key still stands
+there is `key_changed` at that `id`. Paths point into the **new** pack
 where the thing stands; for something that is gone, the path of the list followed by the old key: `fields.veh_fuel` (`unit.classes.veh_van`, also when `unit` became null), written by
-`memberPath` of `src/path.ts` (it cuts long names). Two faults of the pack itself are said by the rules of TIP1S05 ("Where an issue stands", "One value, one judgement" in
+`pathOf` of
+`src/sections/issues.ts` (it cuts long names; `memberPath` alone does not). Faults of the pack itself are said by the rules of TIP1S05 ("Where an issue stands", "One value, one judgement" in
 autobuild/steps/TIP1S05.md): a field that is gone and still listed by a class is also `not_defined` there. `checkPack` ends at `PACK_LIMITS.issues` issues in all.
 
 | Code | When |
 | --- | --- |
 | `key_changed` | the pack's `key` or `prefix` differs (at `key`, `prefix`); a field with the same `id` has another `key` (at `fields[i].key`) |
 | `type_changed` | a field with the same `id` has another `type` or another `on`; **a class has another `measure` or `measureUnit`** (its readings would change their meaning) (at that member) |
-| `removed_field` | a field of `before` whose `id` is gone. When its key stands there under a new id, only `key_changed` at that field's `id` is said |
+| `removed_field` | a field of `before` whose `id` is gone. When its key stands there at a field whose `id` no field of `before` has, only `key_changed` at that field's `id` is said and nothing else of the two is compared; when the key now stands at another field of `before`, `removed_field` is said (and `key_changed` at that other field's `key`) |
 | `removed_class`, `removed_identifier`, `removed_equipment` | a key of `before` is gone. `unit` that became `null` says it for each |
 | `removed_option` | an option id of a choice is gone (records hold it), at `fields[i].options.<id>`; not said for a field whose `type_changed` in `type` is said, nor for a field that is gone |
 
@@ -51,6 +73,8 @@ autobuild/steps/TIP1S05.md): a field that is gone and still listed by a class is
 - Never an issue, each with a test of its own: another `main` of a class, another `pattern` or `check` of an identifier (they judge new values, stored ones stay).
 - Never an issue: added things, new names, words, icons, order, group, `indexed`, a class that lists other fields, a word, module, role set, section or state word that is gone (a module of a
   company is not taken away by its pack; D14 speaks of fields and classes).
+- Never an issue: every member this table does not name, `unitOf` of a field and `identifiers`, `required`, `publicFields`, `storable` of a class among them (`unitOf` is a text people read;
+  nobody can judge here whether another text means another unit).
 - When the pack's `key` differs, `key_changed` at `key` is the only answer of this function: it is another pack.
 - A class that lists fewer fields than before is no issue here: the values stay in the record.
 
@@ -58,7 +82,7 @@ Nothing generic is built; no search.
 
 **Tests** (`versions.test.ts`, from `samplePack()` with one change each and the whole answer compared): every code; every "never an issue"; a retired and an un-retired thing; `unit: null`
 before and after; two changes at once; both checks together (an own fault and a removed field in one sorted answer); random: from the sample, any set of removals of fields, classes,
-identifiers, equipment and options gives exactly one issue for each and nothing else from this function; a `before` made of random plain data never makes `checkPack` throw and, when it has
+identifiers, equipment and options gives exactly one issue for each and nothing else from this function (an option taken out of a field that is itself taken out is not counted); a `before` from `fc.jsonValue()`, without values that hold an own member `__proto__` at any depth (TIP1S05 answers those with `unknown_member` at `@before`), never makes `checkPack` throw and, when it has
 not the form above, gives `format` at `@before`; each way of not having it, with the whole answer (`null`, `{}`, `fields: "x"` among them); the sample as `before` of a new pack without
 `fields`, with `unit: 3` and with a list that is a text: no throw, its own issues only; a choice that becomes `text` is `type_changed` alone.
 

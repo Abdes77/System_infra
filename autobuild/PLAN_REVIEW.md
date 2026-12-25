@@ -181,3 +181,24 @@ The briefs and gates of the ten open steps were compared with the built code (S0
 ## Order
 
 - 25 December 2026, 04:15 UTC: TIP1S04 stands before TIP1S03. It needs only TIP1S01 and is small, and the account was about to stop. No need, brief or check changed.
+
+## Seventh round
+
+TIP1S06, TIP1S07, TIP1S12, TIP1S08, TIP1S09, TIP1S10 and TIP1S11 were built once on trial from their briefs alone; what had to be guessed is now said.
+
+| Change | Where |
+| --- | --- |
+| broken single values and broken entries of the new pack; a key that moved to another old field; members the table does not name; the two random tests, which were false as described | S06 |
+| three modules more (`agreements`, `campaigns`, `market`), and `module_needs_consent` for the one only a person's consent installs: needs of parts 52 and 56, in `main` since 25 December 2026 | S06, S08, `autobuild/SPEC.md` |
+| `pathOf` writes the paths, because `memberPath` does not cut long names; a name that shows nothing is refused: an independent reading of TIP1S05 with 488 cases, 485 as the brief says, the other three no wrong answer of today's `checkPack` | S06, S08 |
+| which ten indexed fields; what a module's `class` must be; the platform's 100 formulas for one type, tested and handed to TIP8; the code `invalid_formula` that TIP8 sees | S07 |
+| camelCase in strings and keys is cut too; å, ä, ö in identifiers; which of two entries is said; three exemptions that are not needed; `\uXXXX` | S12 |
+| what "answers" means for a word; a loop that a broken pack cannot take down; the name of a pack in the message; a proxy that cannot be copied; order; `detail` | S08 |
+| the tests ask for the content itself (an almost empty pack passed all of them); `description` and `ai`; `forbidden` empty by D20; which words `services` gives; the open parts of `boats` | S09, S10 |
+| who imports the JSON and the sample (the import test refused the old layout); `kind` in the file; copies of the values; the list read with a schema | S11 |
+
+| which check each broken pack goes through (`checkPack` itself could stay unmeasured); a gate that tries two false checks, because an empty KIP1 passed; a fourth pack does not stop the figure; how KIP2 reads the output | S13 and its gate |
+| three statements the code contradicts (`post_kinds`, "Add a word", "Add a pack"); a gate on the content of the documents, because empty sections passed; item TIP1-2 always; a commit in `autobuild/` alone does not ask for another full verify | S14 and its gates |
+
+- **Run**: trial code of the nine steps; 46 attempts of all 13 kinds against the check as it stood at 09:46 UTC, every whole answer as the rules say; S12's gives the numbers of the table on all 15 files; S06 and S07 with the platform's parser, `stackIssues`, `tsc` and the browser bundle.
+- **Not run**: `checkPack` as a whole, which TIP1S05 was building at the time.

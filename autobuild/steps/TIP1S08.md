@@ -23,7 +23,7 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 ## Owns
 
 - packages/industry-packs/src/registry.ts, src/packs.ts, packs/index.ts, test/registry-run.ts, test/registry.test.ts, test/registry.node.test.ts, test/shipped.test.ts; one export line in
-  src/index.ts; in test/lists.test.ts only what counts or names the exported lists (18 after TIP1S05, 19 with `PACKS`); DECISIONS lines
+  src/index.ts; in test/lists.test.ts only what counts or names the exported lists (19 after TIP1S06, 20 with `PACKS`); DECISIONS lines
 
 ## Do not change
 
@@ -35,28 +35,35 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 export const PACKS: readonly unknown[]                           // src/packs.ts: the files as they were imported, in the order of the list
 createPackRegistry(packs: readonly unknown[]): PackRegistry      // throws PackRegistryError with every issue
 interface PackRegistry { keys(): readonly string[]; get(key: string): IndustryPack | null; all(): readonly IndustryPack[] }
-class PackRegistryError extends Error { readonly issues: readonly { pack: string; path: string; code: PackIssueCode }[] }
+class PackRegistryError extends Error { readonly issues: readonly (PackIssue & { pack: string })[] }
 shippedPacks(): PackRegistry                                     // made at the first call, then kept
 ```
 
 **Three stages as in the country packs.** (1) Every pack through `checkPack` alone. (2) Across the packs that passed: a `key` used twice is `duplicate` at `key`, a `prefix` used twice
-`duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (`fields[2].id`, written by `memberPath` of `src/path.ts`) (it is an object id of the
-platform); each at the later pack. (3) A deep copy of each, frozen to the bottom; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order
-of the packs, and `pack` is the pack's key when it can be read (guarded: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first
+`duplicate` at `prefix`, **a field id used twice** in two packs `duplicate` at that field's `id` (`fields[2].id`, written by `pathOf` of `src/sections/issues.ts`) (it is an object id of the
+platform); each at the later pack. (3) A deep copy of each, frozen to the bottom; a pack that cannot be copied
+(a proxy that lets everything through passes `checkPack`, `structuredClone` throws) is `not_plain_data` at `''`, the copy is checked once more, and only the copy is used in stages 2 and 3; answers are the same frozen objects at every call. Issues of stages 1 and 2 are given together, in the order
+of the packs, and `pack` is the pack's key when it is a text of the form `^[a-z][a-z0-9_]{0,29}$` (read with a guard: a proxy never makes it throw another error), else `#<index>`. The message names the number of issues and the first
 five, never a whole pack. `get` answers null for an unknown key, also for `__proto__` and `constructor`. The given array and packs are never changed or kept.
+`keys()` and `all()` keep the order of the given list, the same frozen list at every call. Something other than an array is a `TypeError`, as in the country packs; a hole is judged like
+`undefined`.
 
 **`packs/index.ts`** imports the JSON files (`import first from './<key>.json' with { type: 'json' }`) and exports the list `FILES`, one import and one entry each; it has no entry yet, and
 steps TIP1S09 and TIP1S10 add theirs. **No test asserts that `FILES`, `PACKS` or `shippedPacks()` is empty or has a fixed length**: the next steps add packs and may not change the tests of
-this one. It stands beside the files and not in `src/`, because the names of the packs are an industry's words. `src/packs.ts` freezes that list and each file in it as `PACKS`
+this one. It stands beside the files and not in `src/`, because the names of the packs are an industry's words. `src/packs.ts` freezes each file and then the list as `PACKS`, whatever `FILES` is already
 (test/lists.test.ts asks both of every exported list, and TIP1S09 may not change `src/`). The value of a JSON import is widened by TypeScript (`type: string`) and nobody has checked it, so
-`PACKS` is `readonly unknown[]` and **`shippedPacks()` is where a checked, typed and frozen `IndustryPack` comes from**: no cast of unchecked data, no work when `src/index.ts` is loaded, and
+`PACKS` is `readonly unknown[]` and **`shippedPacks()` is where a checked, typed and frozen `IndustryPack` comes from**: no cast of unchecked data, nothing is checked or copied when `src/index.ts` is loaded, and
 `"sideEffects": false` stays true.
 
-**`shipped.test.ts`** is the test every later pack joins by itself, a loop over the shipped packs: `checkPack` gives `[]`; the file is named `<key>.json` (its form is the formatter's
-business, `pnpm lint` holds it); every word of `WORD_KEYS` answers in `en` and `sv`; every icon is known. One case stands whatever the list holds (`shipped: the list`): it compares the list
+**`shipped.test.ts`** is the test every later pack joins by itself, a loop over `FILES` as they stand, one `it` for each, titled by its place in the list (`shippedPacks()` is called only inside an `it`, or one broken
+pack takes the whole file down): `checkPack` gives `[]`; the file is named `<key>.json` (its form is the formatter's
+business, `pnpm lint` holds it); `wordsFor(pack, 'en')` and `wordsFor(pack, 'sv')` give all forms, none empty, for every word of `WORD_KEYS` (a pack may leave a word out, as
+`services` does: the test never asks that `pack.words` holds it); every icon is known. One case stands whatever the list holds (`shipped: the list`): it compares the list
 of `.json` files in `packs/` with the list of `packs/index.ts` (`// @vitest-environment node`), so a forgotten line fails.
 
-Tests use `samplePack()` and copies of it with another key, prefix and ids. Look at what of country-packs' registry can be written the same way; nothing is imported from it (this package
+Tests use `samplePack()` and copies of it with another key, prefix and ids. The `registry:` cases hold at least: a duplicate key, prefix and field id, each at the later pack; issues of
+stages 1 and 2 together in the order of the packs; frozen answers, the same at every call; the unchanged input; the order of `keys()`; an unknown key, `__proto__` and `constructor`; a key
+of 500,000 characters (a short message); no array, a hole; a proxy that throws and one that lets everything through; the first five issues in the message. Look at what of country-packs' registry can be written the same way; nothing is imported from it (this package
 imports no workspace package).
 
 ## Working on this machine

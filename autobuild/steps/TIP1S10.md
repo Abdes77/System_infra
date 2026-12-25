@@ -30,13 +30,16 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Interfaces
 
-**What the packs of this track hold**: the ten words of this part (`unit, seller, buyer, owner, branch, identifier, intake, usage, price, equipment`; five forms each, `en` and `sv`), modules
+**What the packs of this track hold**: words of the ten of this part (`unit, seller, buyer, owner, branch, identifier, intake, usage, price, equipment`; five forms each, `en` and `sv`;
+`boats` writes all ten, also where the word is the neutral one, `services` only the four named below), modules
 from `MODULE_KEYS`, **no role set** (`"roleSets": []`), **no section but `suppliers`**, with empty lists (no supplier exists yet, TIP7 adds the keys). Parts 49 to 58 add their words,
 sections, role sets and lines later. All of it is written by us: no text, name or list taken from a product, a competitor's page or the projects `docs/SPEC.md` section 4 names. Plain, short
 words a person of the trade would use; Swedish as a native speaker writes it (definite forms are one word: `båten`), with the note that a Swedish speaker reads them once later. No amount,
 rate, tax, address or supplier's name anywhere. No text or key may read as an address for `looksLikeAddress`: a space stands after a full stop and after a colon (`max.vikt`, `reg.skylt` and
-`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`,
+`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`, at least one `choice` with options in a pack with units,
 `order` in tens from 210, option ids in English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
+
+**Also in every pack**: `description` in `en` and `sv`, one sentence; `ai.about` in both, what such companies do, at most 600 characters; `ai.avoid` nought to five terms, no brand.
 
 **`boats`**: a boat yard and dealer. `prefix` `bt`, names "Boats" / "Båtar", `playbook` `boat-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales, storage,
 figures, suppliers`, `sections: { "suppliers": {} }`. `unit` is boat, boats, a boat, the boat, the boats and båt, båtar, en båt, båten, båtarna; "price", "owner" and others neutral where
@@ -44,13 +47,16 @@ that is right. Classes `bt_motor_boat` (icon `boat`), `bt_sailing_boat` (`sailbo
 three, `null` for the trailer; `storable` true for all but the engine. Identifiers `bt_hull` (pattern `^[A-Z0-9]{12,14}$` or wider: twelve characters, or fourteen with the country in front
 (`BT-3`); **`check` null**, see `BT-2`; `scan` true) and `bt_engine_number` (free letters and digits: the grammar has only upper-case letters and digits and counts to 64, such as
 `^[A-Z0-9]{3,20}$`; a pattern is matched against the value without spaces and hyphens); a motor boat has both and they are of equal weight, `main` is the hull number only because one must
-be; the engine has only the engine number; the trailer a serial number of its own, `bt_trailer_number`. Fields such as length, beam, draught, weight (numbers with `unitOf`: `m`, `kg`, `kW`),
+be; the engine has only the engine number; the sailing boat has the two of the motor boat, `main` `bt_hull`; the trailer a serial number of its own, `bt_trailer_number`, `^[A-Z0-9]{3,20}$`.
+`scan` is false for the engine's and the trailer's number; `check` is written as `"check": null` for all three, never left out (`BT-2` points at it). One to three `required` for each class;
+`publicFields` from `PUBLIC_UNIT_COLUMNS` and the pack's own fields, without `usage_amount` for the trailer; `hidden: []` and `forbidden: []` as in vehicles. Fields such as length, beam, draught, weight (numbers with `unitOf`: `m`, `kg`, `kW`),
 fuel, engine make. State words of a yard; 15 to 30 pieces of equipment.
 
 **`services`**: a cleaning or installation company. `prefix` `srv`, names "Services" / "Tjänster", `playbook` `null` (no playbook fits both trades), modules `work, billing, figures`,
-**`unit: null`**, `fields: []`, `sections: {}`. Words: the ten with what such a company says (`seller`: contact person / kontaktperson, kontaktpersoner, en kontaktperson, kontaktpersonen,
-kontaktpersonerna; `buyer`: customer / kund, kunder, en kund, kunden, kunderna; `branch`: office / kontor, kontor, ett kontor, kontoret, kontoren); `unit` and other words that this trade
-never needs stay out and fall back to the neutral ones. The words "visit", "site" and "team" come with part 54, they are not of the ten. The pack proves: nothing about units appears anywhere
+**`unit: null`**, `fields: []`, `sections: {}`. Words, as such a company says them (`seller`: contact person / kontaktperson, kontaktpersoner, en kontaktperson, kontaktpersonen,
+kontaktpersonerna; `buyer`: customer / kund, kunder, en kund, kunden, kunderna; `branch`: office / kontor, kontor, ett kontor, kontoret, kontoren;
+`price`: price / pris, priser, ett pris, priset, priserna); it gives exactly these four, and
+the other six, `unit` among them, stay out and fall back to the neutral ones. The words "visit", "site" and "team" come with part 54, they are not of the ten. The pack proves: nothing about units appears anywhere
 (`packObjects` is `[]`, `publicUnitFields` is `[]`, no class, no identifier).
 
 **Facts have a source that you read yourself, on the day you read it.** `docs/research/dealership/pack-facts.md`: one table per pack, a row per fact with the columns `id`, fact (one
@@ -77,7 +83,10 @@ where). `CHECK_NAMES` keeps both names. **`Not confirmed:`** at least: that a hu
 harmonised standard it does not name there); whether ISO 10087 has a check digit. **Not read by the planner** (no row rests on it): the standard ISO 10087 (paid, not tried).
 
 **Tests**: `boats.test.ts` as `vehicles.test.ts` does it (`theCap` of `unit` in Swedish is `Båten`; five invented hull numbers that fit, five that do not; a trailer has no measure; a class
-with two identifiers; the ids `BT-…` of pack-facts.md as the vehicles' test does it), `services.test.ts` for the proof above, and that every word answers in `en` and `sv`. One case over all
+with two identifiers; the ids `BT-…` of pack-facts.md as the vehicles' test does it, each row whose id begins `BT-`; and **the content, or an empty pack would pass**: all ten words in `pack.words`, exactly the
+four classes and three identifiers above, `measure` and `storable` of each class, `modules` exactly the list, 10 to 20 fields, each listed by a class, 15 to 30 pieces of equipment), `services.test.ts` for the proof above, that every word answers in `en` and `sv`, that
+`Object.keys(pack.words)` is exactly the four, and that `wordsFor(pack, 'sv')` gives `kontaktpersonen`, `kunden`, `kontoret` and `priset` for `the` of them. Both files have
+`// @vitest-environment node` at the top when they read files. One case over all
 three: `createPackRegistry` with the three raw files makes a registry; no key, prefix or id twice.
 
 ## Working on this machine

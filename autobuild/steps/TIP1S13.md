@@ -34,27 +34,35 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Interfaces
 
+`tools/kpi/industry/packs/` may name keys of the packs (`veh_…`, `bt_…`): it is no neutral code, and `neutral-words` does not read `tools/`.
+
 The runner finds a file by its name, reads `id`, `track`, `title`, `figures` and `measure({ root, quick, log })`, judges and writes. Both files have `track = 'TIP1'`, so the readings are
 **`TIP1-KIP1`** and **`TIP1-KIP2`**. Plain Node: `packages/industry-packs/src/index.ts` and `src/testing.ts` load without a build.
 
-- **KIP1**, figures `accepted` (broken packs accepted of 200, `atMost: 0`), `refused` (good packs refused of 3, `atMost: 0`), `wrongReason` (refused, but not with the expected answer,
-  `atMost: 0`). `broken.mjs` gives exactly 200 entries `{ name, pack, before?, refs?, issues }`: the 40 of `attempts()` (through `checkPackWith`), and 160 made from the three real packs,
+- **KIP1**, figures `accepted` (broken packs accepted of 200, `atMost: 0`), `refused` (good packs refused, `atMost: 0`), `wrongReason` (refused, but not with the expected answer,
+  `atMost: 0`). `broken.mjs` exports `brokenPacks()`: exactly 200 entries `{ name, from, pack, before?, refs?, issues }`, `from` being `attempts`, `vehicles`, `boats` or `services`. `KIP1.mjs` exports
+  `checks = { checkPack, checkPackWith }` (the second with `{ words: WORDS, sections: { ...SECTIONS, demo } }` filled in) and `judgePacks(checks, entries, packs)`, which answers
+  `{ values, misses }`. The 40 of `attempts()` go through `checkPackWith`; **all others and the good packs go through the public `checkPack`**. The other 160 are made from the three real packs,
   each by **one change** of a good pack. **`issues` is the whole expected answer, `[{ path, code }]`, the same shape as in TIP1S11: any difference counts as a wrong reason**, a right code at
   a wrong path and one issue too many included (compared are the pairs of path and code in their order; an optional detail is not). **The answers are written from the rules of TIP1S05**
   ("Where an issue stands", "One value, one judgement" and its table, in autobuild/steps/TIP1S05.md) **and of TIP1S06, never copied from what the check printed**; what reads as an address is
   asked of `looksLikeAddress`, which is the rule (docs/DECISIONS.md, TIP1S03); paths as `src/path.ts` writes them (`fields.veh_fuel` for a field that is gone, `name["sv-FI"]`). A field taken
   out is `not_defined` at each place in the `fields` of a class and nowhere else (not in `required` or `publicFields`), and with `before` also `removed_field`; a throwing proxy inside the
-  pack stands at its own path. The changes are a table in code, `code → base pack, place, value`, with fixed places, so the set is the same at every run and everybody sees which pack is used
-  for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two entries are alike. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200**
+  pack stands at its own path. The changes are a table in code, `code → base pack, place, value (or the sign for "taken out")`, with fixed places, so the set is the same at every run and everybody sees which pack is used
+  for what: at least 60 from `vehicles`, 50 from `boats`, 20 from `services`; no two entries are alike: the name is made of `from`, the place and the kind of change, and all
+  names are different. **Every code of `PACK_ISSUE_CODES` stands in at least three of all 200**
   (`address_not_allowed` from the attempts too): those of versions with the good pack as `before`, the three of `refs` with invented `ModuleRef`s, `not_plain_data` with a cycle, an accessor
   and a throwing proxy. A **broken** pack counts as accepted when the check gives `[]` **or throws**; a **good** one counts as refused when any of its three ways gives an issue **or throws**
-  (`createPackRegistry` included; one pack counts once). The good ones: the packs of `PACKS`, each alone, against itself as `before`, and all through `createPackRegistry`. When there are not
-  exactly 200 or not exactly 3, `measure` throws. **`--quick` uses all 200 too**; it takes no time. The detail names the count of each kind and the first five misses.
-- **KIP2**, figure `words` (`atMost: 0`): runs `node tools/checks/neutral-words.mjs` as a child process and counts the places it prints: the lines of the form `<file>:<line>: "<word>" (…)`,
+  (`createPackRegistry` included; one pack counts once). The registry judges all in one call: a `PackRegistryError` counts for each pack its `issues` name in `pack`, any other error for all; it is
+  always the real one, the false checks of the test concern the first two ways only. The good ones: the packs of `PACKS`, each alone, against itself as `before`, and all through `createPackRegistry`. When there are not
+  exactly 200, or `PACKS` lacks `vehicles`, `boats` or `services`, `measure` throws; a further pack in `PACKS` counts as a good one, and the detail names their number. **`--quick` uses all 200 too**; it takes no time. The detail names the count of entries for each `from` and the first five misses.
+- **KIP2**, figure `words` (`atMost: 0`): runs `node tools/checks/neutral-words.mjs` as a child process and counts the places it prints, on stdout and stderr
+  together (`finish` of tools/checks/lib.mjs writes them to stderr, each indented by two spaces, under a heading): the lines of the form `<file>:<line>: "<word>" (…)`,
   line 0 included (a hit in a path); a line `exception for …` is no place. Exit 0 with its line of success is 0; exit 1 with at least one place is their number; anything else (a crash, a
   signal, output that cannot be read, exit 1 without a place) throws. So does a success over **fewer than 2,000 files** (about 2,660 with `main` merged), and so does a check that no longer
-  bites: `measure` first runs it on `tools/checks/fixtures/neutral-words/identifier` and throws when that passes. The detail has the numbers of files and exceptions.
-- The judging of KIP1 is a function that takes the check as an argument, so that the test proves that it can miss: with a check that accepts everything (200), one that refuses everything
+  bites: `measure` first runs it on `tools/checks/fixtures/neutral-words/identifier` and throws unless that exits 1 with at least one place. On success the detail has the numbers of files and
+  exceptions (printed only then), on a miss the first five places. `says`: places with an industry word that no exception names.
+- `judgePacks` takes the checks as an argument, so that the test proves that it can miss (the false ones replace both, and the gate tries two of them itself): with a check that accepts everything (200), one that refuses everything
   with `format` (3 good ones refused, and wrong reasons), one that throws (200 accepted, 3 refused), one that gives **the right code at a wrong path**, one that adds **one issue** to each
   right answer (200 wrong reasons each), one that adds only a `detail` (none). The reading of KIP2's output is a function of text and exit code.
 

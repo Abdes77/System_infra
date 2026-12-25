@@ -39,15 +39,21 @@ caravan, camper, trailer, tractor, excavator, tyre, tire, wheelset, chassis, vin
 workshop, dealership, dealer; showroom floor, number plate, license plate, licence plate, registration plate, test drive, trade-in car, fleet car, engine hours; Swedish bil, bilar, fordon,
 båt, båtar, däck, verkstad, bilhandlare, registreringsnummer, provkörning. **Whole words, each also with `s` and `es`**, in any case: `tyres` is found; `carrier`, `card`, `scar`, `template`,
 `boilerplate`, `bilägare` and `småbil` pass: the edge of a word is anything but `\p{L}` and `\p{N}` (flag `u`), never `\b`. An escape in a string or a JSON text (`\n`, `\t`) counts as a
-space, so `"\nbil"` is found. A phrase is found over neighbouring words, in a text and in an identifier (`numberPlate`, `test_drive`). Two entries that hit the same place are said once.
+space and `\uXXXX` as the character it stands for, so `"\nbil"` and `"b\u00e5t"` are found. A phrase is found over neighbouring words, in a text and in an identifier (`numberPlate`, `test_drive`). Two entries that hit the same place are said once: the
+longest that fits (`number plate`, not also `plate`), and an entry that is another one with `s` or `es` is said and counted as the shorter (`cars` as `car`), here and in the allow file.
+
+**What is cut before the search**: identifiers, strings, JSON keys and texts, SQL names and the file's own path, all in the same way: between a small and a capital letter, before the last
+capital of a run (`VINNumber`), at underscores; identifiers also at digits. So `'carPicker'` in a string and the key `"numberPlate"` in a catalog are found. **`tokens` knows only ASCII
+identifiers**: the check joins an identifier with the letters and digits (`\p{L}\p{N}_$`) that touch it in the source before it looks it up, so `båt` and `däck` as an identifier or in
+JSX text are found and `bilägare` and `småbil` pass there too.
 
 **Where it looks**, seven areas in one constant: `packages/*/src/**`, `apps/*/src/**`, `packages/*/locales/**` (the app's catalog is `packages/i18n/locales/en.json`, not under `src`),
-`packages/*/dictionaries/**`, `templates/**`, `packages/db/migrations/**`, `packages/db/online/**`. In them files `.ts .tsx .js .jsx .mjs .cjs .mts .cts` (through `tokens`: identifiers cut
-at capitals, digits and underscores; strings; no comments), `.json` (keys and texts), `.sql` (names and texts without comments; `online` holds `.ts` files), and each file's own path. So
+`packages/*/dictionaries/**`, `templates/**`, `packages/db/migrations/**`, `packages/db/online/**`. In them files `.ts .tsx .js .jsx .mjs .cjs .mts .cts` (through `tokens`: identifiers
+and strings, no comments), `.json` (keys and texts), `.sql` (names and texts without comments; `online` holds `.ts` files), and each file's own path. So
 feature keys, block types, tables, columns and constraints are covered without rules of their own. **Not read**: tests (`isTestPath`), `*.md`, `*.csv`, `docs/`, `autobuild/`;
 `packages/industry-packs/packs/` and `fixtures/`; `packages/industry-packs/src/icons.ts`; `packages/site/src/examples/` (invented companies); `packages/country-packs/packs/`; and, **a
 deviation from the spec with its reason in docs/DECISIONS.md**, `templates/crm/intake/fixtures/` (invented files of customers, the import's test data). Every exemption is one line in one
-constant with its reason. `@erp/ui` has no file of icon names yet: exempt nothing for it, TIP12 adds the line with the file. **An area that gives no file fails the check** (`no files in
+constant with its reason; `industry-packs/packs/`, its `fixtures/` and `country-packs/packs/` lie outside the seven areas and need no line, the test only holds that they are not read. `@erp/ui` has no file of icon names yet: exempt nothing for it, TIP12 adds the line with the file. **An area that gives no file fails the check** (`no files in
 <area>`), for the repository and for any root that has a `pnpm-workspace.yaml`; a fixture has none and carries only what it needs. With `main` merged about 2,660 files are read.
 
 **The allow file**: a list of `{ "file", "words": { "<word of the list>": <number of places> }, "reason" }`. A word covers its `s` and `es` forms; a place is one word on one line. **The
@@ -82,7 +88,8 @@ migration), `file-name`, `phrase` (`numberPlate`), `swedish`, `plural` (`tyres`)
 entry excuses one file, the word stands in another), `exception-count` (two places, the entry says one). **The list** always comes from beside the check itself; **the allow file** comes from
 the root it is given, and a root without one has no exceptions: so a fixture carries only what it needs. **`neutral-words.test.ts`** builds small trees in a temporary folder and runs the
 check on them: carrier, card, scar, template, boilerplate, bilägare, småbil, a comment, a test file, each exempt place, a word in an allowed file pass; the `es` forms and `"\nbil"` (in a
-string of code and in a JSON text) are found; a hit in a path has line 0; an exception with a number too low prints every place; a root with a `pnpm-workspace.yaml` and one area without
+string of code and in a JSON text), `'carPicker'` in a string, the key `"numberPlate"` in a catalog, `"b\u00e5t"`, `const båt = { däck: 1 }` and `båt` in JSX text are found, while
+`const bilägare = 1` and `const småbil = 1` pass; a hit in a path has line 0; an exception with a number too low prints every place; a root with a `pnpm-workspace.yaml` and one area without
 files fails; every word and phrase of the list is found alone.
 
 ## Working on this machine

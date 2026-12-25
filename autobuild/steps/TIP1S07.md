@@ -41,7 +41,8 @@ publicUnitFields(pack: IndustryPack, classKey: string): string[]
   company without that module has no such type.
 - `type`, `name` (a copy of the language map), `order`: as given.
 - `options`: only for `choice` and `multiChoice`, `{ id, label }` each, retired ones too (records hold them); `retired` is not written.
-- `indexed: true`: where the pack says so, for at most the first 10 fields of a type (`PACK_LIMITS.indexedPerType`) by `order`, then id; else the member is absent.
+- `indexed: true`: where the pack says so, for at most 10 fields of a type (`PACK_LIMITS.indexedPerType`): of the fields with the same `on` that say `indexed: true`, retired ones included, the first 10 by
+  `order`, then id; else the member is absent.
 - `showWhen: { formula: classCondition(<class field>, <class keys>) }`: only when `extensible` names a field for the class **and** at least one class lists the field; the keys of all classes
   that list it, retired ones included (a unit of a retired class still shows its values), in the order of the pack. A field no class lists has none and is shown with every unit.
 - **Never** `required` (the unit's own check judges it at the move to `ready` and `for_sale`, so that an import with gaps is possible), `column`, `unique`, `computed`, `defaultValue`,
@@ -58,12 +59,14 @@ with its schema.
 
 `publicUnitFields`: the class's `publicFields` as they stand, without the pack's fields that are retired; `[]` for an unknown class and for `unit: null`. Retired classes answer too.
 
-Both are pure and total for a pack that `checkPack` accepts; they change nothing given to them. Nothing generic is built; no search.
+Both are pure, and total for a pack that `checkPack` accepts and modules whose `class` is null or a key (`^[a-z][a-z0-9_]{0,39}$`); another `class` is a fault in our own manifest, and the
+`TypeError` of `classCondition` stays. **The platform takes at most 100 formulas on one record type** (`too_many_formulas` of `stackIssues`; `FORMULA_COUNT_LIMITS` in
+packages/records/src/formula/plans.ts), the type's own included: `packObjects` does not count them and leaves none out. They change nothing given to them. Nothing generic is built; no search.
 
 **Tests** (`objects.test.ts`): `samplePack()` with `sampleModules()` compared literally with a written-out answer; without the module `work` its field is gone; without `extensible`; a field
-of two classes, of one, of none; a type without a class field; 12 indexed fields give 10; retired field, class and option; the same input gives deeply equal output and an unchanged input;
+of two classes, of one, of none; a type without a class field; 12 indexed fields give 10; one indexed field that stands 11th by `order` keeps it; retired field, class and option; the same input gives deeply equal output and an unchanged input;
 the other order of modules. **Opens with `parseConfigDoc`**: `{ schemaVersion: CONFIG_SCHEMA_VERSION, objects }` together with the smallest record types that the document rules ask for is
-accepted, and the types and formulas also pass whatever `@erp/config` checks of a stack of layers (`stackIssues`, if it can be called with two small layers). `showWhen` of 1, 2 and 100
+accepted, and the types and formulas also pass whatever `@erp/config` checks of a stack of layers (`stackIssues`, with two small layers); 100 fields listed by a class pass `stackIssues`, 101 give `too_many_formulas`. `showWhen` of 1, 2 and 100
 classes parses with `parseFormula` of `../../formula/src/parse/index.ts` and names only the class field. **A typed line proves that it fits**: `const objects: ConfigObject[] =
 packObjects(pack, modules)` with the type from `../../config/src/index.ts`, without a cast; `pnpm typecheck` reads the test. Random packs (fast-check: any subset of the sample's fields,
 classes and lists between them): every object parses, no member outside the list above.
@@ -93,7 +96,8 @@ classes and lists between them): every object parses, no member outside the list
 - `objects.test.ts` passes, nothing skipped, titles starting `objects:` (12), `opens:` (3), `public:` (5), `random objects:` (1)
 - `src/index.ts` exports both functions; the browser bundle builds and holds nothing of `@erp/config`
 - the report has the line `For TIP8:`: `rev` must rise at publishing; which fields are left out; `extensible` in the object form with the field's **key**; the options of the field `class`
-  must hold **the retired classes too**, or a `showWhen` that names one fails with `unknown_option` (packages/formula/src/check/resolve.ts); and `For TIP12:`: in the layer a retired field or
+  must hold **the retired classes too**, or a `showWhen` that names one is refused: `invalid_formula` from `stackIssues` (inside, `unknown_option` of packages/formula/src/check/resolve.ts);
+  publishing must run `stackIssues`, because more than 100 fields with `showWhen` on one type are refused there only; and `For TIP12:`: in the layer a retired field or
   option looks like a live one, who shows a unit has to ask the pack
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
 

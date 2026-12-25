@@ -24,7 +24,8 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Owns
 
-- packages/industry-packs/fixtures/attempts.json, src/attempts.ts (used only by src/testing.ts), test/attempts.test.ts; one export line in src/testing.ts; DECISIONS lines
+- packages/industry-packs/fixtures/attempts.json, src/attempts.ts (used only by src/testing.ts), test/attempts.test.ts; in src/testing.ts the import of the JSON, the import of
+  `src/attempts.ts` and the exports `attempts` and `demo`; DECISIONS lines
 
 ## Do not change
 
@@ -33,11 +34,12 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 
 ## Interfaces
 
-**attempts.json** is a list of `{ "name", "tries", "change": [{ "at": [<keys and indexes>], "value": <JSON>, "prepares"?: true }], "section": <name of an invented section or null>, "issues":
-[{ "path", "code" }] }`: each change writes one value into a fresh `samplePack()` (with `Object.defineProperty`, so that the key `__proto__` becomes an own member and no prototype); `issues`
+**attempts.json** is a list of `{ "kind": <1 to 13>, "name", "tries", "change": [{ "at": [<keys and indexes>], "value": <JSON>, "prepares"?: true }], "section": <name of an invented section or null>, "issues":
+[{ "path", "code" }] }`: each change writes a copy of its value (`structuredClone`, or a later change would write into the list itself) into a fresh `samplePack()` (with `Object.defineProperty`, so that the key `__proto__` becomes an own member and no prototype); `issues`
 is **the whole answer** in its order. `tries` says in one sentence what the author wanted. `prepares` marks a change that is no attempt itself and only makes room for one (for example
-filling `demo` well); every attempt has at least one change without it. Only `src/testing.ts` may import JSON of `fixtures/` (`imports.test.ts` holds it): it imports the file and hands it to
-`src/attempts.ts`, which gives `attempts(): { name: string; pack: unknown; issues: PackIssue[]; prepared: unknown }[]` (`prepared`: the sample with only the changes marked `prepares`, null
+filling `demo` well); every attempt has at least one change without it. Only `src/testing.ts` may import JSON of `fixtures/` (`imports.test.ts` holds it): `src/attempts.ts` imports
+neither the JSON nor `testing.ts` (the same test refuses both). It exports `demo` and `attemptsFrom(list: unknown, sample: () => IndustryPack)`, which reads the list with a zod schema
+(`code: z.enum(PACK_ISSUE_CODES)`), no cast; `src/testing.ts` exports `demo` and `attempts = () => attemptsFrom(list, samplePack)`, which gives `attempts(): { name: string; pack: unknown; issues: PackIssue[]; prepared: unknown }[]` (`prepared`: the sample with only the changes marked `prepares`, null
 when the attempt has none) and the invented section some of them need (`demo`, module `work`, with an `outsideLink`, a `startingAmount`, a `startingPercent`, a text, a **record of texts**, a
 list of class keys), known only through `checkPackWith`, which gets `{ words: WORDS, sections: { ...SECTIONS, demo } }` because the sample holds `suppliers`. `demo` is made with
 `defineSection`, every member may be missing, its neutral value is `{}`, and `schemaRules` of it is `[]` (a `list:` case). Both are exported from `./testing` only.
@@ -75,7 +77,8 @@ Where those rules leave another code than the author of the attempt would expect
 than the rules, that is a fault of an earlier step (`Got through:`).
 
 **Tests** (`attempts.test.ts`): one `it` per attempt, titled `attempt: <name>`, that compares the whole answer, every path and code; the list has exactly 40 entries with 40 names, every kind
-1 to 13 is there; `checkPack(samplePack())` is `[]`, and the sample with the section `demo` filled well is accepted, so no refusal comes from the sample or the section itself; for an attempt
+1 to 13 is there (the test reads `kind`, `change`, `prepares` and `section` from the JSON file itself, `attempts()` does not return them; `section` is `demo` exactly when a change begins at
+`sections.demo`, else null); `checkPack(samplePack())` is `[]`, and the sample with the section `demo` filled well is accepted, so no refusal comes from the sample or the section itself; for an attempt
 of several changes, each change that only prepares the attempt is marked `"prepares": true` in the file, and the sample with only those changes (`prepared`) is accepted by `checkPackWith`;
 every attempt has a change that is not marked. Nothing generic is built; no search.
 

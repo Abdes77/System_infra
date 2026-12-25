@@ -22,7 +22,7 @@ margin. No text, name or list is copied from a product. Money is in minor units 
 ## Owns
 
 - packages/industry-packs/packs/vehicles.json, its import and entry in packs/index.ts, test/packs/vehicles.test.ts; docs/research/dealership/pack-facts.md (new: a head that explains the
-  columns, and the table of this pack); DECISIONS lines
+  columns in prose or a list, never as a table row, and the table of this pack); DECISIONS lines
 
 ## Do not change
 
@@ -36,8 +36,10 @@ from `MODULE_KEYS`, **no role set** (`"roleSets": []`), **no section but `suppli
 sections, role sets and lines later. All of it is written by us: no text, name or list taken from a product, a competitor's page or the projects `docs/SPEC.md` section 4 names. Plain, short
 words a person of the trade would use; Swedish as a native speaker writes it (definite forms are one word: `båten`), with the note that a Swedish speaker reads them once later. No amount,
 rate, tax, address or supplier's name anywhere. No text or key may read as an address for `looksLikeAddress`: a space stands after a full stop and after a colon (`max.vikt`, `reg.skylt` and
-`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`,
+`Org.nr:556677` read as addresses; `max. vikt`, `Org.nr 556677`, `t.ex.` and `bl.a.` do not). Fields: what a buyer asks about first, ten to twenty in all, types only of `PACK_FIELD_TYPES`, at least one `choice` with options in a pack with units,
 `order` in tens from 210, option ids in English, at most 10 `indexed`. Ids are made once with `node -e "import('./packages/db/src/id.ts').then(m=>console.log(m.newId()))"` and never by hand.
+
+**Also in every pack**: `description` in `en` and `sv`, one sentence; `ai.about` in both, what such companies do, at most 600 characters; `ai.avoid` nought to five terms, no brand.
 
 **This pack**: `key` `vehicles`, `prefix` `veh`, names "Vehicles" / "Fordon", `playbook` `car-dealer`, modules `unit, buying, preparation, pictures, listings, work, billing, sales,
 sale_money, showroom, figures, suppliers`, `sections: { "suppliers": { "register": [], "risk": [] } }`. Words: `unit` is car, cars, a car, the car, the cars and bil, bilar, en bil, bilen,
@@ -49,7 +51,8 @@ check, which only warns (the sample of the spec has 17 characters without I, O, 
 `^[A-ZÅÄÖÜÆØ0-9]{2,10}$` (the grammar takes any upper-case letter as a literal, written as one sign (`Å`, not `A` and a ring), but only `A-Z` and `0-9` as a range; `VEH-4`: a Swedish
 personal plate has Å, Ä, Ö), `scan` true, no check. Its letters beyond `VEH-4` and its length of 10 are our choice, a line of docs/DECISIONS.md; **what it leaves out stands under `Format
 gaps:`** (other scripts and accents, a number of one character or of more than ten, and that the grammar has no "any letter"). States: words where the trade has its own ("In the workshop" /
-"I verkstaden" for `in_preparation`), nothing hidden that a dealer needs, `forbidden` only where a step can never be right. Equipment: 20 to 40 pieces in four to six groups, neutral common
+"I verkstaden" for `in_preparation`), `hidden: []` and `forbidden: []` (the pair `received`, `for_sale` in the sample of the spec is left out: by D20 of
+docs/design/part-48.md a unit may be advertised while it is prepared or on its way; a line of docs/DECISIONS.md). Equipment: 20 to 40 pieces in four to six groups, neutral common
 names, no brand.
 
 **Facts have a source that you read yourself, on the day you read it.** `docs/research/dealership/pack-facts.md`: one table per pack, a row per fact with the columns `id`, fact (one
@@ -85,7 +88,10 @@ a personal plate Transportstyrelsen treats O and 0, and I and 1, as the same cha
 
 **Tests** (`test/packs/vehicles.test.ts`): `checkPack` gives `[]`, also with a fitting set of `ModuleRef`s; `wordsFor(pack, 'sv').unit.theCap` is `Bilen`; patterns against five invented
 numbers that fit and five that do not (no real vehicle's number); `packObjects` gives one object per field, each shown only for its classes; `publicUnitFields` of each class; the list of the
-five ids above is in the test and equals the ids `VEH-…` of pack-facts.md; each row has a day, `confirmed:`, and a path that exists in the pack.
+five ids above is in the test and equals the ids `VEH-…` of pack-facts.md; each row whose id begins `VEH-` has a day, `confirmed:`, and a path that exists in the pack.
+**The content itself is asked, or an empty pack would pass**: all ten words in `en` and `sv` in `pack.words`; the class keys are exactly the four above, the identifiers the two, `modules`
+exactly the list above; 10 to 20 fields, each listed by a class; 20 to 40 pieces of equipment in four to six groups; two to four `required` in each class. `// @vitest-environment node` at
+the top, because the test reads files.
 
 ## Working on this machine
 
