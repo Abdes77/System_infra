@@ -12,6 +12,7 @@ import { registerShellEntries, type ShellEntry, shellEntries } from '../../src/s
 import { usePersonalSwitch } from '../../src/testing.ts';
 import { type GrantWorkspace, grantWorkspace, overrideFeatures } from '../permissions/support.ts';
 import { ALL_ON, PARTS } from '../personal/support.ts';
+import { countStatements } from '../support/statements.ts';
 import { contextOf, entry, freshApp, keysOf, type Me, meOf, type Shell } from './support.ts';
 
 /** Entries of the test beside those of the product. */
@@ -241,6 +242,33 @@ describe('the entry under the stop of the personal layer', () => {
       menu: left(whole.shell.menu),
     });
     expect(features).toEqual(whole.features.filter((key) => !key.startsWith('personal.')));
+  });
+
+  it('personal entry: the lock and the navigation share one reading of the settings, with the stop and without', async () => {
+    await has(PARTS, { 'calendar.view': false });
+    const plan = { key: 'personal-entry-plan', sort: 1, features: ['core', 'calendar.view'] };
+    setPublicPlansForTests(async () => [plan as unknown as PublicPlan]);
+    const app = freshApp();
+    const lacking = entry('lacking', {
+      feature: 'calendar.view',
+      soldApart: { aboutKey: 'test:module.about' },
+    });
+    /** The statements of one `me.get`; `locks` says whether it had to ask for the lock's setting. */
+    const cost = (locks: boolean) =>
+      countStatements(async () => {
+        const { shell } = (await meOf(admin(), g.ws.host, app)) as Told;
+        expect(shell.menu.some(({ locked }) => locked === 'plan')).toBe(locks);
+      });
+    await cost(false);
+    for (const works of [ALL_ON, ALL_OFF]) {
+      usePersonalSwitch(works);
+      extra.entries = [];
+      const without = await cost(false);
+      expect(without).toBeGreaterThan(0);
+      // The settings are kept by the request's context: a copy of it would read them again.
+      extra.entries = [lacking];
+      expect(await cost(true)).toBe(without);
+    }
   });
 });
 

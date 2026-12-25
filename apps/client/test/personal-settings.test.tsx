@@ -552,6 +552,21 @@ describe('the company’s page of the personal layer', () => {
 
   it.each([
     ['an entry without a part', { ...meOf({ features: ['core'] }), shell: meOf().shell }],
+    [
+      'an entry without settings.module',
+      { ...meOf({ features: without('settings.module') }), shell: meOf().shell },
+    ],
+    [
+      'an entry without customize',
+      { ...meOf({ grants: { manageMembers: true } }), shell: meOf().shell },
+    ],
+    [
+      'an entry with personal.share alone',
+      {
+        ...meOf({ features: ['core', 'settings.module', 'personal.share'] }),
+        shell: meOf().shell,
+      },
+    ],
     ['a `me` that says nothing of the shell', { ...meOf(), shell: undefined }],
   ])('personal settings page: %s does not open it, and nothing is read', async (_name, me) => {
     server.me = me;
