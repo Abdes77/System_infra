@@ -563,7 +563,7 @@
       "id": "regions-messages",
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
-      "timeout": 20
+      "timeout": 16
     },
     {
       "id": "kpi:logs",
@@ -656,7 +656,7 @@
       "id": "blocks:chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "T13DS07",
-      "timeout": 30
+      "timeout": 18
     },
     {
       "id": "test:replica",
