@@ -1,0 +1,1 @@
+packages/server/src/personal/load.ts:5: a statement on personal_users without ownRows or ownColumns
