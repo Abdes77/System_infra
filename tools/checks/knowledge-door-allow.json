@@ -50,7 +50,7 @@
     },
     {
       "file": "packages/server/src/knowledge/restore.ts",
-      "reason": "After a tenant restore, keeps the stricter audience of a fact; selects no fact for a caller."
+      "reason": "Around a tenant restore, keeps the stricter audience of a fact; of the internal facts it reads the ids only, and no caller gets a text."
     }
   ]
 }

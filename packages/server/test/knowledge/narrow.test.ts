@@ -19,7 +19,7 @@ import {
 } from '../../src/knowledge/extract.ts';
 import { archiveItem, createItem, lockActiveItems, updateItem } from '../../src/knowledge/items.ts';
 import { narrowFileFacts } from '../../src/knowledge/narrow.ts';
-import { keepStricterAfterRestore } from '../../src/knowledge/restore.ts';
+import { keepStricterAfterRestore, readKnowledgeInForce } from '../../src/knowledge/restore.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
@@ -961,6 +961,16 @@ describe('the last attempt', () => {
     ]);
   });
 
+  it('that the allowance refuses leaves the limit on the page of a file, not the failure', async () => {
+    const t = await knowledgeTenant('kf');
+    const page = await pageOf(t, { fileId: newId() });
+    useModel(fact(0));
+    useRuntime({ aiRequests: 0 });
+    await extract(t, page, { lastAttempt: true });
+    expect(await pageRows(t)).toEqual([{ content_hash: null, error_code: 'knowledge_ai_limit' }]);
+    expect(await publicTitles(t)).toEqual([]);
+  });
+
   it.each(['website', 'public'] as const)(
     'a page of origin %s still takes an empty hash for its own',
     async (origin) => {
@@ -984,9 +994,13 @@ describe('the last attempt', () => {
 });
 
 describe('a tenant restore to a point before the file became internal', () => {
-  /** Puts the facts back as the snapshot holds them and runs the repair of the restore, twice. */
-  async function restore(t: KnowledgeTenant, snapshot: Fact[], point: Date): Promise<void> {
+  /**
+   * Reads what is in force, puts the facts back as the snapshot holds them and runs the repair of
+   * the restore, twice.
+   */
+  async function restore(t: KnowledgeTenant, snapshot: Fact[]): Promise<void> {
     await inChange(t.db, async (tx) => {
+      const inForce = await readKnowledgeInForce(tx);
       for (const f of snapshot) {
         await tx.query(
           `update tenant.knowledge_items set audience = $3, version = $4
@@ -994,8 +1008,8 @@ describe('a tenant restore to a point before the file became internal', () => {
           [tx.tenantId, f.id, f.audience, f.version],
         );
       }
-      await keepStricterAfterRestore(tx, point);
-      await keepStricterAfterRestore(tx, point);
+      await keepStricterAfterRestore(tx, inForce);
+      await keepStricterAfterRestore(tx, inForce);
     });
   }
 
@@ -1004,9 +1018,9 @@ describe('a tenant restore to a point before the file became internal', () => {
     const page = await threeVersions(t, newId());
     useModel(fact(3));
     await extract(t, await pageOf(t, { fileId: newId() }));
-    const [snapshot, point] = [await factsOf(t), new Date()];
+    const snapshot = await factsOf(t);
     await extract(t, { ...page, audience: 'internal' });
-    await restore(t, snapshot, point);
+    await restore(t, snapshot);
     expect(await audiencesOf(t)).toEqual({
       'Cover one': 'internal',
       'Cover two': 'internal',
@@ -1023,7 +1037,7 @@ describe('a tenant restore to a point before the file became internal', () => {
     const first = await pageOf(t, { fileId: newId() });
     useModel(fact(0));
     await extract(t, first);
-    const [snapshot, point] = [await factsOf(t), new Date()];
+    const snapshot = await factsOf(t);
     const fileId = newId();
     await extract(t, { ...first, fileId, audience: 'internal' });
     const taken = await factNamed(t, 'Cover one');
@@ -1033,7 +1047,7 @@ describe('a tenant restore to a point before the file became internal', () => {
     // Read once more, it is internal already and gets no second row.
     await extract(t, { ...first, fileId, audience: 'internal', page: 2 });
     await expectNarrowed(t, taken.id, fileId);
-    await restore(t, snapshot, point);
+    await restore(t, snapshot);
     expect((await factNamed(t, 'Cover one')).audience).toBe('internal');
   });
 });

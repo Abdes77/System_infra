@@ -380,8 +380,11 @@ export async function removeSource(
       );
       return { id, archivedItems: archived.length };
     },
+    // `validate` locked the row at this version. A tenant restore that brings the source back
+    // reads it here (`REMOVALS` of the restore, docs/DECISIONS.md KR3-18).
     audit: (result) => ({
       archivedItems: result.archivedItems,
+      version: input.expectedVersion,
       ...(hidden > 0 ? { hiddenPictures: hidden } : {}),
     }),
     events: () => [

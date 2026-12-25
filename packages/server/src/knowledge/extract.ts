@@ -1,19 +1,22 @@
 // The job `knowledge.extract` (autobuild/SPEC.md Q37.6; docs/design/part-37.md M4): each page the
 // crawl reports with new content (`knowledge.page.changed`) becomes short facts with their quotes,
 // kept only when code has checked them (`verifyFacts` of `@erp/knowledge`), stored by the source's
-// ranking rules (`storeWebsiteFacts`), and paid for from the tenant's daily AI allowance.
+// ranking rules (`storeWebsiteFacts`), and paid for from the tenant's AI allowance.
 //
 // One run, in this order:
 //   1. The payload, then the source and the page row in `ctx.db` (the run's tenant only). A
 //      missing source or page, or a page whose `content_hash` is no longer the payload's (a newer
 //      crawl superseded it), ends the run with no model call and no write.
 //   2. The billing stage `restricted` or `shut` (the runtime reader, as `workflows.step` refuses
-//      writing steps) marks the page `knowledge_spend_paused`; the daily allowance
-//      (`limits.aiRequests` or `DEFAULT_DAILY_REQUESTS`, counted with `countDaily`, the counter of
-//      `ai.ask`) marks it `knowledge_ai_limit`. A mark clears the page's `content_hash`, so the
-//      next crawl reads it again; the source's `last_error_code` is the crawl's and is never set.
-//   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the call,
-//      so a run cut off during the call still leaves the page marked; a success overwrites it.
+//      writing steps) marks the page `knowledge_spend_paused`. The tenant's AI allowance
+//      (`refuseAiCall`, the one question of every job that asks a model) marks it
+//      `knowledge_ai_month_limit` when the tokens of the month (the quota `ai.tokens_month`) are
+//      used up and `knowledge_ai_limit` when the requests of the day are (`limits.aiRequests`, the
+//      counter of `ai.ask`). A mark clears the page's `content_hash`, so the next crawl reads it
+//      again; the source's `last_error_code` is the crawl's and is never set.
+//   3. On the last attempt the page is first marked `knowledge_extract_failed`, before the allowance
+//      is asked, so a run that fails there or is cut off during the call still leaves the page
+//      marked; a limit's mark or a success overwrites it.
 //   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
@@ -54,10 +57,10 @@ import {
 } from '@erp/knowledge';
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
 import { askModel } from '../adapters/model.ts';
+import { refuseAiCall, writeAiUsage } from '../ai/allowance.ts';
 import { routeOf } from '../ai/route.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
-import { countDaily, DEFAULT_DAILY_REQUESTS } from '../procedures/ai.ts';
-import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../usage.ts';
+import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
 import {
   activeItemCount,
@@ -88,6 +91,7 @@ export const WEBSITE_KEY_PREFIX = 'website:';
 /** The page codes of the extraction (`knowledge_crawl_pages.error_code`). */
 export const EXTRACT_FAILED = 'knowledge_extract_failed';
 export const EXTRACT_AI_LIMIT = 'knowledge_ai_limit';
+export const EXTRACT_AI_MONTH_LIMIT = 'knowledge_ai_month_limit';
 export const EXTRACT_SPEND_PAUSED = 'knowledge_spend_paused';
 /** An internal page while `ai.sends` is not `all`: `AI_OFF` of extract-gate.ts, which imports this file. */
 export const EXTRACT_AI_OFF = 'ai_off';
@@ -643,16 +647,20 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       return;
     }
     const known = await knownFacts(ctx.db);
-    const limit = state.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
-    if (!(await countDaily(ctx.tenantId, limit))) {
-      await commit(markPage(ctx, page, EXTRACT_AI_LIMIT, row.seen));
-      return;
-    }
+    // `markPage` answers the page row as it left it: the next change holds that one.
     const seen = ctx.lastAttempt
       ? await commit(markPage(ctx, page, EXTRACT_FAILED, row.seen))
       : row.seen;
-
+    const at = new Date();
     const counters = new UsageCounters();
+    const { tenantId } = ctx;
+    const spent = await refuseAiCall({ tenantId, limits: state.limits, at, counters });
+    if (spent) {
+      const code = spent.period === 'month' ? EXTRACT_AI_MONTH_LIMIT : EXTRACT_AI_LIMIT;
+      await commit(markPage(ctx, page, code, seen));
+      return;
+    }
+
     counters.add('ai_requests', 1);
     let answer: FactsAnswer;
     try {
@@ -673,7 +681,7 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       );
       if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
     } finally {
-      await writeUsage(extractHooks.usage ?? defaultUsageWriter, ctx.tenantId, counters);
+      await writeAiUsage(extractHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
     }
 
     // What concerns a person and not the business goes, whatever the model was told (Q45.1110).

@@ -315,7 +315,8 @@ async function restore(name: keyof typeof world): Promise<JsonObject> {
   const [detail, ...more] = (await appliedEntries(tenant.tenantId, runId)) as JsonObject[];
   expect(more).toEqual([]);
   if (!detail) throw new Error('the swap left no entry');
-  expect((detail.replays as string[]).slice(0, 3)).toEqual([
+  expect((detail.replays as string[]).slice(0, 4)).toEqual([
+    'records.versions.raise',
     'config.republish',
     'records.imports.stop',
     TOTALS_REBUILD,
@@ -631,11 +632,13 @@ describe('a restore of the tenant', () => {
         return String(row?.id);
       });
       const upkeep = heldChange(w.db, (tx) => lockTotals(tx));
-      const restored = restore('planned');
+      let restored: ReturnType<typeof restore> | undefined;
       let planned: Promise<void> | undefined;
+      let late: Promise<unknown> | undefined;
       try {
-        await Promise.race([waitedFor(await upkeep.pid), restored]);
-        // The runner of the jobs locks the event of a run before the run's change does anything.
+        await upkeep.pid;
+        // The job begins before the swap: one that begins later waits for the swap before it holds
+        // anything (the swap has the tenant's records lock, docs/DECISIONS.md KR3-6). The runner of the jobs locks the event of a run before the run's change does anything.
         let ready = (_pid: number) => {};
         const pid = new Promise<number>((resolve) => {
           ready = resolve;
@@ -647,12 +650,19 @@ describe('a restore of the tenant', () => {
         }).then(() => {});
         planned.catch(() => {});
         await Promise.race([pid.then(waits), planned]);
+        restored = restore('planned');
+        restored.catch(() => {});
+        // The swap waits for the job too, and one begun now for the swap.
+        await Promise.race([pid.then(waitedFor), restored]);
+        late = inChange(w.db, (tx) => lockTotals(tx));
+        late.catch(() => {});
       } finally {
         upkeep.release();
       }
       await upkeep.done;
-      const [plan, swap] = await Promise.allSettled([planned, restored]);
+      const [plan, swap, after] = await Promise.allSettled([planned, restored, late]);
       expect(plan).toMatchObject({ status: 'fulfilled' });
+      expect(after).toMatchObject({ status: 'fulfilled' });
       expect(swap).toMatchObject({ status: 'fulfilled', value: { totals: { marked: 1 } } });
       expect(await rollupOf(w.db, id)).toMatchObject({ state: 'disabled', reason: 'restore' });
       expect(await active(w)).toHaveLength(1);

@@ -6,64 +6,78 @@
 //   snapshot stays internal too, also when it was made public since;
 // - the setting `ai.sends` never comes back looser than it was (`off`, then `public`, then `all`).
 //
-// What was in force before is read from the audit log, which a restore never rewinds: the last
-// entry after the restore point. No text of a fact is read. The replay hook `knowledge.audience`
-// of `@erp/server-admin` calls this inside the swap's transaction, after the rows were replaced.
-import { AUDIT_LOG_SOURCE, type TenantWriteTx } from '@erp/db';
+// What was in force before is read from the live rows before they are replaced
+// (`readKnowledgeInForce`, the hook's step `before`), under the lock of the swap: they are the
+// outcome of the changes in the order they committed. The times and ids of the audit rows do not
+// say that order, nor whether a change that began before the point is in the snapshot
+// (docs/DECISIONS.md KR3-9, KR3-11). Of a fact only the id is read. The replay hook
+// `knowledge.audience` of `@erp/server-admin` runs both steps inside the swap's transaction.
+import type { TenantWriteTx } from '@erp/db';
 import { aiSendsOf } from './may-leave.ts';
-import { AI_SENDS, AI_SENDS_DEFAULT, type AiSends, KNOWLEDGE_MODULE } from './settings.ts';
+import { AI_SENDS, type AiSends, KNOWLEDGE_MODULE } from './settings.ts';
 
 /** How much leaves at each value: the smaller number is the stricter one. */
 const LEAVES: Readonly<Record<AiSends, number>> = { off: 0, public: 1, all: 2 };
 
-/** Facts restored as public whose last named audience after `at` is internal become internal. */
-async function keepInternalFacts(tx: TenantWriteTx, at: string): Promise<void> {
+/** What was in force before the rows were replaced. */
+export interface KnowledgeInForce {
+  /** The ids of the facts that were internal. */
+  internal: readonly string[];
+  sends: AiSends;
+  /** The version and the last writer of the setting's row; 0 and null without one. */
+  version: number;
+  actor: string | null;
+}
+
+/** The setting as its row says it; without a row, or after a reset, the default. */
+async function settingRow(tx: TenantWriteTx) {
+  const [row] = await tx.query<{
+    value: unknown;
+    version: number;
+    cleared: boolean;
+    actor: string | null;
+  }>(
+    `select value, version, cleared_at is not null as cleared, updated_by::text as actor
+       from tenant.module_settings
+      where tenant_id = $1::uuid and module = $2 and key = $3`,
+    [tx.tenantId, KNOWLEDGE_MODULE, AI_SENDS],
+  );
+  const set = row === undefined || row.cleared ? null : { value: row.value };
+  return {
+    sends: aiSendsOf(tx.tenantId, set),
+    version: Number(row?.version ?? 0),
+    actor: row?.actor ?? null,
+  };
+}
+
+/** Reads what is in force now, before a restore replaces the rows; writes nothing. */
+export async function readKnowledgeInForce(tx: TenantWriteTx): Promise<KnowledgeInForce> {
+  const facts = await tx.query<{ id: string }>(
+    `select id::text as id from tenant.knowledge_items
+      where tenant_id = $1::uuid and audience = 'internal'`,
+    [tx.tenantId],
+  );
+  return { internal: facts.map((f) => f.id), ...(await settingRow(tx)) };
+}
+
+/** Facts restored as public that were internal become internal. */
+async function keepInternalFacts(tx: TenantWriteTx, internal: readonly string[]): Promise<void> {
+  if (internal.length === 0) return;
   await tx.query(
     `update tenant.knowledge_items i
         set audience = 'internal', version = i.version + 1, updated_at = now()
-       from (select distinct on (a.object_id) a.object_id, a.detail ->> 'audience' as audience
-               from ${AUDIT_LOG_SOURCE} a
-              where a.tenant_id = $1::uuid and a.at > $2::timestamptz
-                and a.object_kind = 'knowledge_item' and a.detail ? 'audience'
-              order by a.object_id, a.at desc, a.id desc) last
-      where i.tenant_id = $1::uuid and i.id::text = last.object_id
-        and i.audience = 'public' and last.audience = 'internal'`,
-    [tx.tenantId, at],
+      where i.tenant_id = $1::uuid and i.id = any($2::uuid[]) and i.audience = 'public'`,
+    [tx.tenantId, [...internal]],
   );
 }
 
 /** Writes the value of `ai.sends` in force before the restore when the restored one is looser. */
-async function keepStricterSends(tx: TenantWriteTx, at: string): Promise<void> {
-  const [last] = await tx.query<{
-    reset: boolean;
-    value: unknown;
-    version: number;
-    actor: string | null;
-  }>(
-    `select a.action = 'settings.module.reset' as reset, a.detail -> 'after' as value,
-            coalesce((a.detail ->> 'version')::int, 0) as version, a.actor_user_id::text as actor
-       from ${AUDIT_LOG_SOURCE} a
-      where a.tenant_id = $1::uuid and a.at > $2::timestamptz
-        and a.object_kind = 'module_setting' and a.object_id = $3
-        and a.action in ('settings.module.set', 'settings.module.reset')
-      order by a.at desc, a.id desc limit 1`,
-    [tx.tenantId, at, `${KNOWLEDGE_MODULE}.${AI_SENDS}`],
-  );
-  // Not changed since the point: the restored value was in force.
-  if (last === undefined) return;
-  const before = last.reset ? AI_SENDS_DEFAULT : aiSendsOf(tx.tenantId, { value: last.value });
-
-  const [row] = await tx.query<{ value: unknown; version: number; cleared: boolean }>(
-    `select value, version, cleared_at is not null as cleared from tenant.module_settings
-      where tenant_id = $1::uuid and module = $2 and key = $3
-      for update`,
-    [tx.tenantId, KNOWLEDGE_MODULE, AI_SENDS],
-  );
-  const live = row === undefined || row.cleared ? null : { value: row.value };
-  if (LEAVES[before] >= LEAVES[aiSendsOf(tx.tenantId, live)]) return;
+async function keepStricterSends(tx: TenantWriteTx, before: KnowledgeInForce): Promise<void> {
+  const restored = await settingRow(tx);
+  if (LEAVES[before.sends] >= LEAVES[restored.sends]) return;
 
   // A version above both, so an expected version read before the restore cannot write after it.
-  const version = Math.max(Number(last.version), Number(row?.version ?? 0)) + 1;
+  const version = Math.max(before.version, restored.version) + 1;
   await tx.query(
     `insert into tenant.module_settings
        (tenant_id, module, key, value, cleared_at, version, updated_by, updated_at)
@@ -71,16 +85,19 @@ async function keepStricterSends(tx: TenantWriteTx, at: string): Promise<void> {
      on conflict (tenant_id, module, key) do update
        set value = excluded.value, cleared_at = null, version = excluded.version,
            updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-    [tx.tenantId, KNOWLEDGE_MODULE, AI_SENDS, JSON.stringify(before), version, last.actor],
+    [tx.tenantId, KNOWLEDGE_MODULE, AI_SENDS, JSON.stringify(before.sends), version, before.actor],
   );
 }
 
 /**
  * Repairs the tenant's restored facts and its setting `ai.sends` in the transaction that replaced
- * them; `at` is the restore point. Run again in the same transaction it changes nothing.
+ * them; `before` is the answer of `readKnowledgeInForce` in the same transaction. Run again it
+ * changes nothing.
  */
-export async function keepStricterAfterRestore(tx: TenantWriteTx, at: Date): Promise<void> {
-  const since = at.toISOString();
-  await keepInternalFacts(tx, since);
-  await keepStricterSends(tx, since);
+export async function keepStricterAfterRestore(
+  tx: TenantWriteTx,
+  before: KnowledgeInForce,
+): Promise<void> {
+  await keepInternalFacts(tx, before.internal);
+  await keepStricterSends(tx, before);
 }

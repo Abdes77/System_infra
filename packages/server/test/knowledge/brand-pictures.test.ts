@@ -1279,6 +1279,8 @@ describe('removing the website', () => {
     expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true, false, true]);
     expect((await auditOf(t, 'knowledge.source.remove')).at(-1)?.detail).toEqual({
       archivedItems: 0,
+      // The restore reads it (docs/DECISIONS.md KR3-18).
+      version: 1,
       hiddenPictures: 2,
     });
     expect(
