@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T15:56:23.871Z",
+   "beat": "2026-12-25T16:16:01.620Z",
    "slots": 26,
-   "read": 937
+   "read": 940
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -129,11 +129,6 @@
   "default": "a"
  },
  "claims": {
-  "T06D": {
-   "chain": "e",
-   "at": "2026-12-22T14:35:41.914Z",
-   "session": "session_01LiNex1d3hdsTT4DvCsjuhS"
-  },
   "TVSP2": {
    "chain": "a",
    "at": "2026-12-23T10:11:58.866Z",
@@ -247,12 +242,6 @@
    "session": "session_01LiNex1CiUY77xrV3cUjoH1",
    "branch": "claude/final-build-tadt2"
   },
-  "TADL2": {
-   "chain": "e",
-   "at": "2026-12-23T00:48:35.408Z",
-   "session": "session_01LiNex18MJ3X4Rco3E1UZYv",
-   "branch": "claude/final-build-tadl2"
-  },
   "TAS8": {
    "chain": "f",
    "at": "2026-12-24T23:10:21.210Z",
@@ -307,35 +296,17 @@
    "at": "2026-12-23T02:19:58.255Z",
    "session": "session_01Mqro98d2EH9iyXKNyumGS3"
   },
-  "TAS3": {
-   "chain": "e",
-   "at": "2026-12-24T21:35:12.343Z",
-   "session": "session_01LiNex1x3CZtFyqE5GYmP5Q",
-   "branch": "claude/final-build-tas3-e"
-  },
   "TWS18": {
    "chain": "e",
    "at": "2026-12-24T21:35:09.475Z",
    "session": "session_01LiNex3BzcP5vB2KJ1Livz8",
    "branch": "claude/final-build-tws18-e"
   },
-  "TWS5": {
-   "chain": "e",
-   "at": "2026-12-24T21:14:55.376Z",
-   "session": "session_01LiNex1zbVfagKvPPxZ6o85",
-   "branch": "claude/final-build-tws5-e"
-  },
   "TWS9": {
    "chain": "e",
    "at": "2026-12-24T21:35:06.236Z",
    "session": "session_01LiNex29E9YYkSwm26X4Rtu",
    "branch": "claude/final-build-tws9-e"
-  },
-  "TAB2": {
-   "chain": "e",
-   "at": "2026-12-24T21:14:46.447Z",
-   "session": "session_01LiNewyvz9P7YM3da4md37Z",
-   "branch": "claude/final-build-tab2-e"
   },
   "TAB3": {
    "chain": "e",
@@ -430,12 +401,6 @@
    "session": "session_01LiNex2ayxPVVA9yfkirmJY",
    "branch": "claude/final-build-tsi1-a-e"
   },
-  "TPO9": {
-   "chain": "e",
-   "at": "2026-12-24T21:35:15.273Z",
-   "session": "session_01LiNewyZLQ2whiQ3T9KxtBe",
-   "branch": "claude/final-build-tpo9-e"
-  },
   "TUI16": {
    "chain": "e",
    "at": "2026-12-24T21:50:11.421Z",
@@ -447,12 +412,6 @@
    "at": "2026-12-24T23:10:52.982Z",
    "session": "session_016RdqYkb3F4VSHaVFsZbpDj",
    "branch": "claude/final-build-tpo10-f"
-  },
-  "TLFK": {
-   "chain": "e",
-   "at": "2026-12-24T21:12:37.254Z",
-   "session": "session_01LiNex31TrEjJXLEUSyx3tP",
-   "branch": "claude/final-build-tlfk"
   },
   "TIP1": {
    "chain": "f",
@@ -662,14 +621,6 @@
    "at": "2026-12-25T05:27:02.656Z"
   },
   {
-   "pr": 250,
-   "what": "BUNDLE E1 of chain E: nine tracks (212, 228, 231, 235, 236, 239, 240, 241, 242); verify 127,724, e2e 213, K1 0 leaks on main 9d38f8b31",
-   "branch": "claude/chain-e-bundle-1",
-   "chain": "e",
-   "deploy": "tenant migrations 4311, 4540 to 4543, 4620; platform 0670, 4310, 4312, 4313 (index built concurrently), 4314; all additive; workers before the web apps",
-   "at": "2026-12-25T10:43:15.699Z"
-  },
-  {
    "pr": 252,
    "track": "TWS18",
    "branch": "claude/final-build-tws18-e",
@@ -692,14 +643,6 @@
    "chain": "f",
    "deploy": "nothing to migrate; one optional variable INTAKE_NOTION_TOKEN (live test only)",
    "at": "2026-12-25T12:33:38.618Z"
-  },
-  {
-   "pr": 256,
-   "what": "TUI01 part A: the shared shell (menu, Today, Settings, phone); part B of TUI01 stays open",
-   "branch": "claude/final-build-tui01-c-e",
-   "chain": "e",
-   "deploy": "nothing to set; pnpm seed:templates publishes a new version of the template crm; staff upgrade existing workspaces; no migration",
-   "at": "2026-12-25T13:34:29.818Z"
   },
   {
    "pr": 232,
@@ -8247,6 +8190,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 64 percent at 16:09 UTC (6 an hour), Fable 47 percent. 27 of 27 places busy (T15N started, TIP9 and TIP14 done). LANE of chain F: BUNDLE 3 joins 255 (TIP14), 257 (TIP9), 258 (TIMPVD), 249 (TIMPVN) on 256's head and lands after 256 while bundle 2 runs its last full verify; then bundle 2; 252 and 253 of chain E go between as soon as they are green."
+  },
+  {
+   "n": 940,
+   "at": "2026-12-25T16:16:01.620Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E, 16:16 UTC: 256 IS IN MAIN: d6a2ca7469, main's content is a094a6d5c3's exactly; GitHub all green the first time with 8 shards. IT BRINGS 250 (nine tracks: T06D, TADG, TADB, TPO9, TAS3, TAB2, TWS5, TADL2 part 1, TLFK), TUI01 part A (the shared shell) and repairs 13. DEPLOY, in this order: platform migrations 0670, 4310, 4312, 4313 (builds an index concurrently, outside a transaction), 4314 and tenant migrations 4311, 4540 to 4543, 4620, all additive; workers before the web apps; pnpm seed:templates (new version of the template crm); staff upgrade existing workspaces; no variable required. Before a rollback behind it: knowledge.core and knowledge.crawl off for workspaces with an internal fact or ai.sends other than public. CHANGES OTHERS MEET: SCREENS TRACKS: the menu, the user menu and Settings are one list the server answers: add yours with registerShellEntries (docs/HOWTO.md, Add a screen to the shell), a settings screen is a file screens/settings.<name>.tsx; / opens Today; sizes of buttons, fields and icons of @erp/ui changed in both apps; one style build. Tests that wait for ONE blocked process read pg_locks without virtualxid. First load is 344.13 of 350 kB: new screens load late. AI: every use of a model follows the stage and the overage rule. FREE NOW: what waited for TAB2, TAS3, TPO9, TWS5, TLFK or TUI01 (TAB6, TPO12). CHAIN F: account-of.ts as in 908. NEXT: 252 (870df257c4, runs, holds this main), 253 (b6bb87f07d, runs behind it); your bundle 3 or 2 after them or between, as 939 says: a branch that lands between costs 252 and 253 nothing only if it holds no file of theirs with a conflict, so please name its head here first."
   }
  ],
  "parts": {
