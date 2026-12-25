@@ -93,6 +93,43 @@ describe('version history', () => {
     );
   });
 
+  it('what was typed is gone when the form is closed, also for the next version', async () => {
+    const source = withVersions(memorySource(), list);
+    const opened = await openSection('Versions', source);
+    view = opened.view;
+    const { host } = opened;
+    const press = (label: string) =>
+      click([...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(label)));
+    const open = (version: number) =>
+      click(host.querySelector(`[aria-label="Roll back to version ${version}"]`));
+    const typed = () => host.querySelector('textarea')?.value;
+
+    await open(2);
+    await setValue(host.querySelector('textarea'), 'Undo the role');
+    // Cancelled, closed by its own button, and passed over for another version.
+    await press('Cancel');
+    await open(2);
+    expect(typed()).toBe('');
+    await setValue(host.querySelector('textarea'), 'Undo the role');
+    await open(2);
+    await open(2);
+    expect(typed()).toBe('');
+    await setValue(host.querySelector('textarea'), 'Undo the role');
+    await open(1);
+    expect(typed()).toBe('');
+
+    // A refused rollback keeps the form open, and what was typed in it.
+    await setValue(host.querySelector('textarea'), 'Back to the start');
+    source.rollback.mockRejectedValueOnce(new Error('conflict'));
+    await press('Confirm');
+    await settle();
+    expect(typed()).toBe('Back to the start');
+    await open(2);
+    await press('Confirm');
+    await settle();
+    expect(source.rollback).toHaveBeenLastCalledWith(2, undefined);
+  });
+
   it('says so when the document has no versions', async () => {
     const opened = await openSection('Versions');
     view = opened.view;

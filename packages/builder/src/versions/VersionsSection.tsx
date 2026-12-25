@@ -65,6 +65,12 @@ export function VersionsSection() {
       timeZone: 'UTC',
     }).format(new Date(iso));
 
+  /** Opens the question for a version, or closes it (null). What was typed goes with the form. */
+  function choose(version: number | null) {
+    setChoice(version);
+    setNote('');
+  }
+
   async function rollback(toVersion: number) {
     if (!source.rollback) return;
     setWorking(true);
@@ -73,8 +79,7 @@ export function VersionsSection() {
       await source.rollback(toVersion, note.trim() === '' ? undefined : note.trim());
       setError(null);
       setDone(toVersion);
-      setChoice(null);
-      setNote('');
+      choose(null);
       await store.reload();
       await load();
     } catch (e) {
@@ -141,7 +146,7 @@ export function VersionsSection() {
                       aria-expanded={choice === v.version}
                       disabled={working}
                       onClick={() => {
-                        setChoice(choice === v.version ? null : v.version);
+                        choose(choice === v.version ? null : v.version);
                         setDone(null);
                       }}
                     >
@@ -186,7 +191,7 @@ export function VersionsSection() {
               size="sm"
               variant="outline"
               disabled={working}
-              onClick={() => setChoice(null)}
+              onClick={() => choose(null)}
             >
               {t('versions.cancel')}
             </Button>
