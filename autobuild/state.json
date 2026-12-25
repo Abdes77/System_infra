@@ -1,10 +1,20 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNewzsregN9UaHT8MzNgx",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADSS02d",
+    "phase": "review",
+    "attempt": 2,
+    "base": "60dc25996538c7be8141e0bd5cf936d20ab410ba",
+    "issued": false,
+    "issued_at": "2026-12-25T11:09:01Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -363,7 +373,9 @@
     },
     "TADSS02d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TADSS02c": {
       "status": "todo",
@@ -386,6 +398,10 @@
       "attempts": 0
     },
     "TADSS22d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS13c": {
       "status": "todo",
       "attempts": 0
     }
@@ -472,5 +488,12 @@
   "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
   "runner_started_at": "2026-12-22T22:24:17Z",
   "taken_over_at": "2026-12-25T08:30:04Z",
-  "reason": "plan edits between two steps"
+  "last_failure": {
+    "id": "TADSS02d",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADSS02d.md) says:\n# TADSS02d: What a change does to spending: one answer, exported by the kernel\n\nThe step is built whole and the full run is green. One \"Done when\" command does not exit 0: `tads-checks.mjs scope`. The check script is wrong, and this step may not edit it.\n\n## What blocks (one line in a file of the orchestrator)\n\n`node autobuild/steps/tads-checks.mjs scope` exits 1:\n\n```\ntads-checks scope: FAILED\n- packages/ads/test/hostile.test.ts is not a file of this track\n```\n\nThe brief gives `test/hostile.test.ts` to this step (\"Owns\") and `ONLY.TADSS02d` allows it, but the kernel line of `ALLOWED` in `autobuild/steps/tads-checks.mjs` lacks `hostile`. The file has to change: without `spendEffect` in its list of functions `pnpm test packages/ads` is red.\n\nRepair: in that `ALLOWED` line write `test\\/(capabilities|plan-rules|spend-effect|exports|hostile)\\.test`. No code of the step changes, so `TADSS02d.verify.json` and the KAD1 record stay valid (documents and `autobuild/` are not in their hashes). Recorded as TADS-F10 in `autobuild/FINDINGS.md`. Then `scope` is the only command left to run.\n\n## Done when\n\n- **Table over every action kind, six platforms, all item states.** `packages/ads/test/spend",
+    "log": null,
+    "at": "2026-12-25T11:08:54Z"
+  }
 }
