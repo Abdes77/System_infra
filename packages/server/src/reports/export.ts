@@ -29,7 +29,8 @@
 //
 // One export has 15 seconds from its start (design 2.25): the loader stops at the deadline
 // (`PrintDeadlineError`), the renderer gets the time left, and a build or a workbook that ends
-// past it, or a document or workbook over the limits of `@erp/print`, is `report_too_large`.
+// past it (also when a time limit of the database ended its read), or a document or workbook over
+// the limits of `@erp/print`, is `report_too_large`.
 // The tenant must still have `reports.pages` (`report_feature_off`); the job's own feature
 // `reports.export` is checked by `@erp/jobs` before the run.
 import {
@@ -39,6 +40,7 @@ import {
   reportingState,
   TenantBusyError,
   type TenantDb,
+  TransactionTimeoutError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type BuiltDocument, PrintLimitError } from '@erp/print';
@@ -221,12 +223,23 @@ function failureOf(end: Ended | null, reads: Noticed): { error: unknown } | null
   return end?.built === null && end.error instanceof TenantBusyError ? { error: end.error } : null;
 }
 
-/** The document of a build that ended, or its error thrown; a failure of a read comes first. */
-function resultOf(end: Ended, reads: Noticed): BuiltPrint {
-  const failure = failureOf(end, reads);
-  if (failure) throw failure.error;
-  if (end.built === null) throw end.error;
-  return end.built;
+/** Whether a time limit of the database ended a read: that of its statement or its transaction. */
+const ranOutOfTime = (error: unknown): boolean =>
+  error instanceof TransactionTimeoutError ||
+  (error as { code?: unknown } | null)?.code === '57014';
+
+/**
+ * The document of a build that ended, or its error thrown; a failure of a read comes first. One of
+ * a read that a time limit of the database ended is the passed deadline when the build ended after
+ * `deadline`: the next try would take as long.
+ */
+function resultOf(end: Ended, reads: Noticed, deadline: number): BuiltPrint {
+  const failure = failureOf(end, reads) ?? (end.built === null ? { error: end.error } : null);
+  if (failure) {
+    if (end.at > deadline && ranOutOfTime(failure.error)) throw tooLarge();
+    throw failure.error;
+  }
+  return end.built as BuiltPrint;
 }
 
 /** Per tenant, the exports of this process with a read of the copy given up and not yet ended. */
@@ -298,7 +311,9 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     await Promise.race([first.ended, until(builds.partEnds)]);
     if (!first.end() && (await withoutCopy(copy, builds.databaseId))) await first.ended;
     const alone = first.end();
-    if (alone && (failureOf(alone, onCopy) || !onCopy.refused())) return resultOf(alone, onCopy);
+    if (alone && (failureOf(alone, onCopy) || !onCopy.refused())) {
+      return resultOf(alone, onCopy, deadline);
+    }
 
     const second = begin(builds.buildOnDatabase);
     const ofCopy = (): BuiltPrint | null => {
@@ -315,7 +330,7 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     if (!first.end()) await Promise.race([first.ended, until(deadline)]);
     const late = ofCopy();
     if (late) return late;
-    return resultOf(last, onDatabase);
+    return resultOf(last, onDatabase, deadline);
   } finally {
     for (const timer of timers) clearTimeout(timer);
     onCopy.stop();
@@ -403,7 +418,7 @@ export async function exportReport(
     const reads = noticing(exporting.store, () => false);
     const only = begin(() => build(reads.store));
     await only.ended;
-    return resultOf(only.end() as Ended, reads);
+    return resultOf(only.end() as Ended, reads, deadline);
   };
   const built: BuiltPrint = await inLimits(() =>
     readsGivenUp.has(tenantId) ? buildWithoutCopy() : buildWithCopy(),

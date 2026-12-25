@@ -19,7 +19,8 @@
 // places (`copy-cap-other:`), and both builds of one export cover one moment (`one-now:`).
 //
 // TS9CS09: an error of the second build's own is the error of the export, also when the work limit
-// refused the one of the copy (`copy-cap-last-word:`).
+// refused the one of the copy (`copy-cap-last-word:`); a time limit of the database that ends a read
+// after the deadline is the deadline's error (`late-time-limit:`).
 import { inflateSync } from 'node:zlib';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
@@ -30,6 +31,7 @@ import {
   TenantBusyError,
   type TenantDb,
   type TenantReadTx,
+  TransactionTimeoutError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -1737,6 +1739,54 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
       seam.refuse = null;
       expect(textOf(await exported(admin(), listOnly, EXPORT_MS))).toContain(`${MARK} Alpha`);
     },
+  );
+
+  const statementTimeout = () =>
+    Object.assign(new Error('canceling statement due to statement timeout'), { code: '57014' });
+  it.each([
+    ['without a copy, a list', false, LIST_ONLY_PAGE, statementTimeout],
+    ['without a copy, a total', false, STORED_PAGE, () => new TransactionTimeoutError(30_000)],
+    [
+      'in the second build beside a copy that hangs, a list',
+      true,
+      LIST_ONLY_PAGE,
+      statementTimeout,
+    ],
+  ] as const)(
+    'late-time-limit: %s that a time limit of the database ends after the deadline of the export: report_too_large, as any export past its deadline, not an error that is tried again',
+    async (_where, hangs, pageId, failure) => {
+      if (hangs) withCopy();
+      const specs: HoldSpec[] = [{ on: 'copy', at: 'inside', nth: 1 }];
+      if (hangs) specs.push({ on: 'own', at: 'inside', nth: 1 });
+      await holding(specs, async (...holds) => {
+        const last = holds.at(-1) as Hold;
+        void last.arrived
+          .then(() => untilExportAt(EXPORT_MS + 100))
+          .then(() => last.letGo(failure()));
+        await expect(
+          exported(admin(), { format: 'xlsx', pageId }, EXPORT_MS),
+        ).rejects.toMatchObject({ name: 'ReportExportError', code: 'report_too_large' });
+        expect(last.taken).toBe(true);
+        expect(seam.nows).toHaveLength(hangs ? 2 : 1);
+      });
+    },
+    CASE_MS,
+  );
+
+  it.each([
+    ['a time limit of the database before the deadline', 0, statementTimeout, '57014'],
+    ['a lost connection after the deadline', EXPORT_MS + 100, lostConnection, 'ECONNRESET'],
+  ] as const)(
+    'late-time-limit: a list that ends with %s: that error, which is tried again',
+    async (_what, at, failure, code) => {
+      const listOnly: Asked = { format: 'xlsx', pageId: LIST_ONLY_PAGE };
+      await holding([{ on: 'copy', at: 'inside', nth: 1 }], async (read) => {
+        void read.arrived.then(() => untilExportAt(at)).then(() => read.letGo(failure()));
+        await expect(exported(admin(), listOnly, EXPORT_MS)).rejects.toMatchObject({ code });
+        expect(read.taken).toBe(true);
+      });
+    },
+    CASE_MS,
   );
 
   it.each([
