@@ -110,7 +110,15 @@ Decisions: the `- T20C merge (24 December 2026):` lines at the end of `docs/DECI
 - Known and not repaired here (T20C-F10): five sign-in starts by a stranger leave a portal user without a mailed code for the hour, as on main; with T20C, disabling and enabling the user no longer frees the person. The repair is a step of its own right after this pull request.
 - K3 is not met: grouped total 1,170 ms against 1,000 ms on the build machine, where the start of the track missed it too; not measured again on the merged tree.
 
-## Acceptance time budget, final (track session, 25 December 2026)
+## The form that lands: no entry (track session, 25 December 2026)
+
+Order 730: the acceptance core is full. `portal:rate` is **not in the acceptance run yet**, `tools/accept/suites.json`
+is main's in every entry, `minPassed` untouched. T20C ran the two files itself on this tree (04:40 UTC, 4 CPUs,
+nothing else running): exit 0, 35 of 35 tests, 38.0 s right after a container start, then 18.9 and 20.1 s. The
+section below is the other form, which would have paid for an entry; it is kept for its readings only. With the
+38.0 s its 41 s would have been too tight.
+
+## Acceptance time budget, the form not taken (track session, 25 December 2026)
 
 It replaces the limits named above. The slowest recorded run counts (keeper, orders 645 and 651). Readings of 25
 December: 02:10 to 02:15 UTC, on the tree with main fccd63fb6 merged, 4 CPUs, nothing else running.

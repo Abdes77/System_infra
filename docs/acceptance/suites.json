@@ -750,15 +750,6 @@
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
   },
   {
-    "id": "portal:rate",
-    "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 26.8,
-    "at": "2026-12-23T01:58:00.298Z",
-    "tail": "> vitest run packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.6 s (closed 0, deleted 7 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  32 passed (32)\n   Start at  01:57:34\n   Duration  15.52s (tests 59%, import 28%, transform 13%)"
-  },
-  {
     "id": "test:rollups",
     "command": "pnpm test:rollups",
     "result": "pass",

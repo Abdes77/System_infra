@@ -8349,8 +8349,8 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   `over.portal.users` and lets the invitation through. `portal.links` is only a key here; T20D's
   `portalLinks.create` is to call the same function. `limits.status` lists both; `portal.links` has
   `used: null` until T20D.
-- **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (suite
-  `portal:rate`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
+- **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (not in
+  the acceptance run yet; part of `pnpm verify`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
   `test/portal/signin.test.ts`; KL3's portal part is `portal.me` in `tools/kpi/limits.mjs`
   (`pnpm kpi:limits --only KL3`), with and without the limiter.
 

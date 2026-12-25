@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 25
+      "timeout": 40
     },
     {
       "id": "connectors:leak",
@@ -563,7 +563,7 @@
       "id": "regions-messages",
       "command": "pnpm test packages/regions",
       "step": "TS7DS01",
-      "timeout": 15
+      "timeout": 20
     },
     {
       "id": "kpi:logs",
@@ -601,12 +601,6 @@
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
       "timeout": 25
-    },
-    {
-      "id": "portal:rate",
-      "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
-      "step": "T20CS01",
-      "timeout": 41
     },
     {
       "id": "portal:matrix",
@@ -656,7 +650,7 @@
       "id": "blocks:chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "T13DS07",
-      "timeout": 15
+      "timeout": 30
     },
     {
       "id": "test:replica",
