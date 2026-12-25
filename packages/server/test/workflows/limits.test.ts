@@ -54,13 +54,14 @@ describe('workflowLimitsOf', () => {
     });
   });
 
-  it('falls back to the default for a value that is not a positive integer', () => {
-    for (const bad of [0, -5, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '30', null]) {
+  it('falls back to the default for a value that is not a whole number of 0 or more', () => {
+    for (const bad of [-5, 1.5, Number.NaN, Number.POSITIVE_INFINITY, '30', null]) {
       const limits = Object.fromEntries(
         Object.values(WORKFLOW_LIMIT_KEYS).map((key) => [key, bad]),
       ) as unknown as Record<string, number>;
       expect(workflowLimitsOf(limits), String(bad)).toEqual(DEFAULT_WORKFLOW_LIMITS);
     }
+    expect(workflowLimitsOf({ 'workflows.active': 0 }).active).toBe(0);
     // An inherited member is not a key of the map.
     const inherited = Object.create({ 'workflows.runsPerMonth': 9 }) as Record<string, number>;
     expect(workflowLimitsOf(inherited).runsPerMonth).toBe(2000);

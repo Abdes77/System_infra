@@ -62,6 +62,8 @@ describe('front door: the cap', () => {
     expect(frontDoorMax({ max: 4, enforce: true }, true)).toBe(Math.max(1, 4 / FRONT_DOOR_SHARE));
     expect(frontDoorMax({ max: 8, enforce: true }, true)).toBe(2);
     expect(frontDoorMax({ max: 1, enforce: true }, true)).toBe(1);
+    // 0 is no place, with or without a neighbour (J-2 of chain F).
+    expect(frontDoorMax({ max: 0, enforce: true }, true)).toBe(0);
   });
 
   it('alone, a tenant runs up to its db.concurrent at once; the next waits for a place', async () => {

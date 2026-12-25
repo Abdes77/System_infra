@@ -51,17 +51,16 @@ import {
   type SchemaView,
 } from '@erp/records/model';
 import { workflowBodySchema, workflowRefs } from '@erp/workflow';
-import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS } from './limits.ts';
+import { DEFAULT_WORKFLOW_LIMITS, WORKFLOW_LIMIT_KEYS, workflowLimitsOf } from './limits.ts';
 
 /** The plan limit (or override) of the enabled workflows of a tenant. */
 export const WORKFLOWS_ACTIVE_KEY = WORKFLOW_LIMIT_KEYS.active;
 /** The limit when the plan and the override name none (`limits.ts`). */
 export const WORKFLOWS_ACTIVE_DEFAULT = DEFAULT_WORKFLOW_LIMITS.active;
 
-/** `workflows.active` of the request's limits (`ctx.limits`) when a positive integer, else 50. */
+/** `workflows.active` of the request's limits (`ctx.limits`) when a whole number of 0 or more, else 50. */
 export function workflowsActiveOf(limits: Readonly<Record<string, number>>): number {
-  const v = Object.hasOwn(limits, WORKFLOWS_ACTIVE_KEY) ? limits[WORKFLOWS_ACTIVE_KEY] : undefined;
-  return typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : WORKFLOWS_ACTIVE_DEFAULT;
+  return workflowLimitsOf(limits).active;
 }
 
 /** The acting user's rights in the published configuration. */

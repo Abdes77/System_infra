@@ -4574,7 +4574,7 @@ The nine tables (migrations `0820` to `0824`, all with `tenant_id` first and pro
 
 `POST /api/hooks/:hookId` (`src/routes/hooks.ts`, `receiveHook`) starts a webhook workflow. The tenant comes from the host and no session is read. The header is `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` with a 300-second window. Answers: `202 { runId }`, `413` for a body over 64 kB, `429` past 120 calls a minute of the endpoint, and one identical `404` for every other refusal (unknown or other tenant's hook, a workflow not published or enabled, keys `workflows.core` or `workflows.incoming` off, a bad or old signature, a replayed signature, a body that is not a JSON object).
 
-The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a positive integer, else the default:
+The limits are keys of the plan's limits map, raised per tenant with the staff override `overrides.setLimit`; `workflowLimitsOf` takes a key when it is a whole number of 0 or more (0 allows none), else the default:
 
 | Key | Default | Over it |
 | --- | --- | --- |
@@ -9310,7 +9310,7 @@ expired conversation. A conversation takes at most 40 messages (`MAX_CONVERSATIO
 
 **Retention limit.** `ai.conversationDays` (member `aiConversationDays` of `FAIR_USE`, default 90),
 read by `conversationDaysOf` (`packages/server/src/ai/history.ts`): at most 3,650, and a value that
-is not a positive whole number counts as 90. Every stored answer sets `expires_at` to now plus that
+is not a whole number of 0 or more counts as 90. Every stored answer sets `expires_at` to now plus that
 many days.
 
 **Procedures** (`packages/api-contract/src/contract/ai.ts`, `packages/server/src/procedures/ai.ts`).

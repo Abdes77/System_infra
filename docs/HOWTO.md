@@ -1784,7 +1784,7 @@ see "Add a limit key" above.
 
 1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
    matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
-   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `fairUseOf` with `orDefault` (`isLimitValue`: a whole number of 0 or more, 0 allows none, else the default). A quota key has
    `default: null` (see "Add a quota").
 2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
 3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).

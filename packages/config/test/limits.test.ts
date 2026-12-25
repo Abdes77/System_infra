@@ -130,16 +130,17 @@ describe('configLimitsOf', () => {
     expect(configLimitsOf({})).toEqual(DEFAULT_CONFIG_LIMITS);
   });
 
-  it('takes a key from the map when it is a positive integer, else its default', () => {
+  it('takes a key from the map when it is a whole number of 0 or more, else its default', () => {
     expect(
       configLimitsOf({
         'config.objects': 9000,
-        'config.rolesPerItem': 0,
+        'config.rolesPerItem': 0.5,
         'config.pageNodes': 1.5,
         'config.navDepth': -2,
         'other.key': 3,
       }),
     ).toEqual({ ...DEFAULT_CONFIG_LIMITS, objects: 9000 });
+    expect(configLimitsOf({ 'config.rolesPerItem': 0 }).rolesPerItem).toBe(0);
     expect(configLimitsOf({ 'config.navDepth': 12, 'config.pageNodes': 7 })).toEqual({
       ...DEFAULT_CONFIG_LIMITS,
       navDepth: 12,

@@ -134,10 +134,13 @@ export const USER_ROLES_MAX = 20;
 export const ROLES_PER_USER_KEY = 'roles.perUser';
 /** The default of `roles.perUser`. */
 export const ROLES_PER_USER_DEFAULT = 200;
-/** The tenant's `roles.perUser` when it is a positive integer, else the default. Browser-safe. */
+/**
+ * The tenant's `roles.perUser` when it is a whole number of 0 or more (0: no role at all), else the
+ * default. Browser-safe.
+ */
 export function rolesPerUserLimit(limits: Readonly<Record<string, number>> | undefined): number {
   const value = limits?.[ROLES_PER_USER_KEY];
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
     ? value
     : ROLES_PER_USER_DEFAULT;
 }

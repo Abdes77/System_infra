@@ -1,6 +1,15 @@
 // The fair-use limits of a configuration (docs/contracts/configuration.md §6.7). Pure and
 // browser-safe. They are checked where a tenant writes (`applyOps`), never when a document is read.
 
+/**
+ * Whether a stored value of a limit counts. The one rule of every limit of a plan, an offer or an
+ * override: a whole number of 0 or more is the limit, and 0 allows none. "No limit of its own" (the
+ * default, or no quota for a key without one) is said by the key not being there: staff take it out
+ * with `value: null`. Readers in packages that may not import this one say the same in their words.
+ */
+export const isLimitValue = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
 /** The four fair-use limits of one tenant. */
 export interface ConfigLimits {
   /** Entries of the tenant document. */
@@ -29,15 +38,13 @@ export const CONFIG_LIMIT_KEYS = {
   navDepth: 'config.navDepth',
 } as const satisfies Record<keyof ConfigLimits, string>;
 
-/** The limits of a tenant: each key from the map when it is a positive integer, else its default. */
+/** The limits of a tenant: each key from the map when it counts (`isLimitValue`), else its default. */
 export function configLimitsOf(limits: Readonly<Record<string, number>>): ConfigLimits {
   const pick = (member: keyof ConfigLimits): number => {
     const v = Object.hasOwn(limits, CONFIG_LIMIT_KEYS[member])
       ? limits[CONFIG_LIMIT_KEYS[member]]
       : undefined;
-    return typeof v === 'number' && Number.isInteger(v) && v > 0
-      ? v
-      : DEFAULT_CONFIG_LIMITS[member];
+    return isLimitValue(v) ? v : DEFAULT_CONFIG_LIMITS[member];
   };
   return {
     objects: pick('objects'),

@@ -1527,10 +1527,10 @@ workflows). The tenant's plan sets them; staff raise one for one tenant with the
 
 1. Admin app, Tenants, the tenant, Plan: the four limits are shown with the tenant's usage. (The
    screen is not built yet, `autobuild/UI_DEFERRED.md`; the procedure is.)
-2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number above
-   zero. The change shows within the tenant's runtime cache time.
+2. `overrides.setLimit` with the tenant, the key (one of the four above) and a whole number;
+   0 allows none. The change shows within the tenant's runtime cache time.
 3. Take the override off with the same procedure to go back to the plan's value.
-   Pass `value: null` to take it off (a value of 0 also counts as unset: the plan's value applies).
+   Pass `value: null` to take it off (a value of 0 is no way to do that: it allows none).
 
 ## Restore one tenant to a past moment
 
@@ -2193,8 +2193,9 @@ procedures below are.
 
 1. `overrides.setLimit { tenantId, key, value }` (permission `plans.write`) with one of the keys
    `rate.tenant`, `rate.user`, `rate.key`, `rate.portal`, `db.concurrent`, `records.count`,
-   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number above zero (a `storage.bytes`
-   value above 2 GiB is accepted).
+   `storage.bytes`, `ai.tokens_month`, `import.rows` and a whole number (a `storage.bytes` value above 2 GiB
+   is accepted). 0 allows none: `db.concurrent` or `rate.tenant` 0 shuts the workspace out where
+   limits are enforced. "No limit of its own" is `value: null`, never 0.
 2. The change reaches the request path within the tenant-state cache time (30 s) and the job runner
    at the tenant's next run.
 3. `value: null` takes the override off; the plan's value (or the default) applies again.
@@ -2955,7 +2956,7 @@ says how many were queued and how many expired. An `expired` or `failed` deliver
 the record as it is now.
 
 **Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
-`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a whole number, 0 allows none;
 a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
 override. A plan can set the same keys.
 

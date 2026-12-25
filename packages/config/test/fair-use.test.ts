@@ -78,8 +78,8 @@ describe('fairUseOf', () => {
     });
   });
 
-  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
-    'a value of %s is not a positive whole number: the default, and no quota',
+  it.each([-3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
+    'a value of %s is not a whole number of 0 or more: the default, and no quota',
     (bad) => {
       const f = fairUseOf({
         'rate.tenant': bad,
