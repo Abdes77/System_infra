@@ -11,7 +11,12 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
-import { createRecordStore, type ValuesPatch } from '@erp/records';
+import {
+  createRecordStore,
+  GET_MANY_IDS_MAX,
+  indexPlanCounts,
+  type ValuesPatch,
+} from '@erp/records';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { documentWrite, must, OK, postOutcome } from '../../../db/test/documents/support.ts';
@@ -27,6 +32,7 @@ import {
   requireInvoicingTypes,
 } from '../../src/invoicing/context.ts';
 import { loadInvoiceContext } from '../../src/invoicing/load.ts';
+import { fillTenantIndexOnce } from '../../src/jobs/records-index-fill.ts';
 import type { EntityInput } from '../../src/money/entities.ts';
 import { applyPack, usePackRegistryForTests } from '../../src/packs/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
@@ -403,6 +409,26 @@ describe('the lines of a draft', () => {
     expect(await calculated(euro.id)).toMatchObject({ currency: 'EUR', total: 125, issues: [] });
   });
 
+  it('of a currency without decimals are rounded to whole units, half away from zero', async () => {
+    const yen = (amount: number) => ({ amount, currency: 'JPY' });
+    const { id } = await draft({ currency: 'JPY' }, [
+      { quantity: 1.5, unit_price: yen(333) },
+      { quantity: -0.5, unit_price: yen(1) },
+      { quantity: 3, unit_price: yen(101), discount_percent: 50 },
+    ]);
+    const answer = await calculated(id);
+    // 499.5, -0.5 and 151.5; the tax once, on the row: a quarter of 651 is 162.75.
+    expect(answer.lines.map((line) => line.net)).toEqual([500, -1, 152]);
+    expect(answer).toMatchObject({
+      currency: 'JPY',
+      breakdown: [{ taxable: 651, tax: 163 }],
+      netTotal: 651,
+      taxTotal: 163,
+      total: 814,
+      issues: [],
+    });
+  });
+
   it('without a code take the default of the company; one no longer offered still counts', async () => {
     const own = await sweden();
     await setSettings(w.ctx, {
@@ -513,6 +539,43 @@ describe('the lines of a draft', () => {
   });
 });
 
+describe('more products than one read of the store takes', () => {
+  it('are all read, each once', async () => {
+    const { id, lines } = await draft({}, [{ product: await product({ tax_code: 'S12' }) }]);
+    const header = await admin.store.get(TYPES.invoice, id);
+    const line = await admin.store.get(TYPES.line, lines[0] as string);
+    const thing = await admin.store.get(
+      TYPES.product,
+      line?.values[fieldId('line', 'product')] as string,
+    );
+    if (!header || !line || !thing) throw new Error('the draft is gone');
+    const ids = Array.from({ length: GET_MANY_IDS_MAX + 1 }, () => newId());
+    // Two lines of each product.
+    const many = [...ids, ...ids].map((product) => ({
+      ...line,
+      id: newId(),
+      values: { ...line.values, [fieldId('line', 'product')]: product },
+    }));
+    const asked: string[][] = [];
+    const getMany: InvoicingContext['store']['getMany'] = async (_type, some) => {
+      asked.push(some);
+      return some.map((one) => ({ ...thing, id: one }));
+    };
+    const { input } = await loadInvoiceContext(admin, {
+      header,
+      lines: many,
+      schema: admin.schema,
+      types: requireInvoicingTypes(admin.schema),
+      reader: { store: { getMany }, policy: admin.policy },
+      vat: 'draft',
+    });
+    expect(asked.map((some) => some.length)).toEqual([GET_MANY_IDS_MAX, 1]);
+    expect(asked.flat()).toEqual(ids);
+    expect(input.lines).toHaveLength(many.length);
+    expect(input.lines.every((one) => one.product?.taxCode === 'S12')).toBe(true);
+  });
+});
+
 /** The lines of an invoice, for `store.list`. */
 const ofInvoice = (id: string) => ({
   v: 1 as const,
@@ -614,6 +677,33 @@ describe('an invoice of more lines than one page', () => {
       expect(answer).toMatchObject({ netTotal: count * 100, total: count * 125, issues: [] });
     },
   );
+
+  it('is read the same through the record index once that is filled', async () => {
+    const { id } = await draft({}, []);
+    await plant(id, 401);
+    const before = await calculated(id);
+    try {
+      // Past the minute a new field waits.
+      const now = () => new Date(Date.now() + 120_000);
+      const { fill } = await fillTenantIndexOnce(w.ws.db, { now, runMs: 60_000 });
+      expect(fill.done).toBe(true);
+      const lookups = indexPlanCounts().lookup;
+      const answer = await calculated(id);
+      expect(indexPlanCounts().lookup - lookups).toBe(3);
+      expect(answer).toEqual(before);
+      expect(answer.lines.map((line) => line.id)).toEqual(await byPosition(id));
+    } finally {
+      // The index does not know the lines other tests plant with SQL: without its state it is not used.
+      const forget = 'delete from tenant.record_index_fields where tenant_id = $1::uuid';
+      await inTenant(
+        'client',
+        'tenant',
+        w.ws.tenantId,
+        (c) => c.query(forget, [w.ws.tenantId]),
+        true,
+      );
+    }
+  });
 
   it('is read whole when its times change between two pages', async () => {
     const { id } = await draft({}, []);
@@ -753,22 +843,17 @@ describe('what the caller may not see', () => {
   it('a hidden figure, or a hidden value of the invoice behind one, forbids the answer', async () => {
     const plain = await draft({ buyer_country: 'NO' }, [{ quantity: 3 }]);
     const empty = await draft();
-    const cases: [TypeName, string][] = [
-      ['invoice', 'net_total'],
-      ['invoice', 'tax_total'],
-      ['invoice', 'total'],
-      ['invoice', 'buyer_country'],
-      ['invoice', 'buyer_vat_number'],
-      ['invoice', 'delivery_date'],
-      ['line', 'net_amount'],
-      ['line', 'unit_price'],
-      ['line', 'quantity'],
-      ['line', 'tax_code'],
-      ['line', 'product'],
-      ['line', 'invoice'],
-      ['tax', 'tax'],
-      ['tax', 'taxable'],
-    ];
+    // Every field the answer reads or shows.
+    const invoice =
+      'kind status legal_entity customer issue_date delivery_date currency buyer_vat_number ' +
+      'buyer_country net_total tax_total total';
+    const line =
+      'invoice position product quantity unit_price discount_percent tax_code supply net_amount ' +
+      'tax_category tax_rate posted_tax_code';
+    const tax = 'invoice tax_code category rate taxable tax exemption_code exemption_text';
+    const cases = Object.entries({ invoice, line, tax }).flatMap(([type, keys]) =>
+      keys.split(' ').map((key) => [type as TypeName, key] as const),
+    );
     for (const [type, key] of cases) {
       const ctx = await as(adminWithout({ [type]: [key] }));
       expect(await refused(plain.id, ctx), `${type}.${key}`).toBe('FORBIDDEN');
@@ -784,6 +869,20 @@ describe('what the caller may not see', () => {
     const note = await as(adminWithout({ invoice: ['note', 'buyer_name', 'net_total_base'] }));
     expect((await calculated(plain.id, note)).netTotal).toBe(30_000);
     expect((await calculated(plain.id, await as(templateRole('sales')))).netTotal).toBe(30_000);
+  });
+
+  it('sales and finance get the figures an admin gets, with a customer and a product of their own', async () => {
+    await stored('DE999999999', 'valid');
+    const customer = await company({ country: 'DE', vat_number: '999999999' });
+    const { id } = await draft({ customer }, [
+      { product: await product({ tax_code: 'S12', kind: 'goods' }), supply: 'goods' },
+      { product: await product({ kind: 'service' }), supply: 'services' },
+    ]);
+    const answer = await calculated(id);
+    expect(shown(answer)).toEqual(ok('K K 0 intra_eu_goods', 'AE AE 0 reverse_charge'));
+    for (const role of ['sales', 'finance'] as const) {
+      expect(await calculated(id, await as(templateRole(role))), role).toEqual(answer);
+    }
   });
 
   it('a hidden field of the customer gives one answer, whether it holds a value or not', async () => {
@@ -823,6 +922,22 @@ describe('what the caller may not see', () => {
     }
   });
 
+  it('a deleted customer or product is asked for like a hidden one, until the invoice says it itself', async () => {
+    const buyer = await company({ country: 'DE', vat_number: 'DE888888888' });
+    const thing = await product({ tax_code: 'S12' });
+    const of = async (header: ValuesPatch, line: ValuesPatch) =>
+      (await draft({ customer: buyer, ...header }, [{ product: thing, ...line }])).id;
+    const bare = await of({}, {});
+    const own = await of({ buyer_country: 'SE' }, { tax_code: 'S6' });
+    await admin.store.remove(TYPES.company, buyer, { expectedVersion: 1 });
+    await admin.store.remove(TYPES.product, thing, { expectedVersion: 1 });
+    expect(await decided(bare)).toEqual({
+      lines: ['tax_code_required'],
+      issues: ['buyer_country required', 'line tax_code_required'],
+    });
+    expect(await decided(own)).toEqual(ok('S6 S 6 domestic'));
+  });
+
   it('without a customer nothing is hidden', async () => {
     const person = await draft({ buyer_name: 'Kim Berg' });
     const blind = await as(adminWithout({}, { company: null }));
@@ -846,6 +961,37 @@ describe('what the caller may not see', () => {
     expect(await decided(chosen.id)).toEqual(lineIssue('supply_mismatch'));
     const noKind = await as(adminWithout({ product: ['kind'] }));
     expect(await decided(chosen.id, noKind)).toEqual(ok('S6 S 6 domestic'));
+  });
+
+  it('a value computed from a hidden field is hidden too', async () => {
+    const { id } = await draft({}, [{ product: await product({ name: 'S12' }) }]);
+    // As a tenant may have it: a field of the template is a stored formula over another.
+    const under = async (role: RoleDef, type: TypeName, key: string, formula: string) => {
+      const member = await as(role);
+      const schema = structuredClone(member.schema);
+      const field = schema.types
+        .flatMap((type) => type.fields)
+        .find((f) => f.id === fieldId(type, key));
+      if (!field) throw new Error('no such field');
+      field.computed = { formula, stored: true };
+      const { db, policy, actor } = member;
+      const store = createRecordStore({ db, schema, policy, actor });
+      return { ...member, schema, store };
+    };
+    const code = ['product', 'tax_code', 'name'] as const;
+    // Nothing has computed the code yet, so it is empty for who may read the name.
+    expect(await decided(id, await under(templateRole('admin'), ...code))).toEqual(
+      ok('S25 S 25 domestic'),
+    );
+    expect(await decided(id, await under(adminWithout({ product: ['name'] }), ...code))).toEqual(
+      lineIssue('tax_code_required'),
+    );
+    const country = ['invoice', 'buyer_country', 'buyer_name'] as const;
+    expect(await decided(id, await under(templateRole('admin'), ...country))).toEqual(
+      ok('S25 S 25 domestic'),
+    );
+    const noName = adminWithout({ invoice: ['buyer_name'] });
+    expect(await refused(id, await under(noName, ...country))).toBe('FORBIDDEN');
   });
 
   it('a hidden kind is not read as services where the line leaves its supply to the product', async () => {
@@ -1045,8 +1191,9 @@ describe('a credit note and a posted invoice', () => {
            (tenant_id, id, type_id, invoice_id, tax_code, category, rate, taxable,
             taxable_currency, tax, tax_currency, exemption_text)
          values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, null, 'S', 17.5, 7004, 'SEK', 1226, 'SEK',
-                 'as printed')`,
-        [w.ws.tenantId, newId(), TYPES.tax, id],
+                 'as printed'),
+                ($1::uuid, $5::uuid, $3::uuid, $4::uuid, 'NONE', 'E', 0, 0, 'SEK', 0, 'SEK', null)`,
+        [w.ws.tenantId, newId(), TYPES.tax, id, newId()],
       );
       await must(
         c,
@@ -1075,6 +1222,16 @@ describe('a credit note and a posted invoice', () => {
           tax: 1_226,
           exemptionCode: null,
           exemptionText: 'as printed',
+        },
+        // In the order in which the posting wrote them.
+        {
+          category: 'E',
+          rate: '0',
+          taxCode: 'NONE',
+          taxable: 0,
+          tax: 0,
+          exemptionCode: null,
+          exemptionText: null,
         },
       ],
       netTotal: 7_004,
