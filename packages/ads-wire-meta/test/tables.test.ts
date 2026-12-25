@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DIGITS_NOT_TWO } from '../../money/src/currencies.ts';
+import { CURRENCY_CODES, currencyDigits, DIGITS_NOT_TWO } from '../../money/src/currencies.ts';
 import { currencyUnit, digitsOf, localesOf, zoneOf } from '../src/tables.ts';
 import currencies from '../src/vendor/currencies.json' with { type: 'json' };
 import locales from '../src/vendor/locales.json' with { type: 'json' };
@@ -137,19 +137,24 @@ describe('currencyUnit', () => {
 });
 
 describe('digitsOf', () => {
-  it('tables-digits: the table equals the one of packages/money', () => {
-    expect(currencies.digits).toEqual(DIGITS_NOT_TWO);
-    for (const [code, digits] of Object.entries(DIGITS_NOT_TWO)) {
-      expect(digitsOf(code)).toBe(digits);
-    }
+  it('tables-digits: every code of packages/money and no other, with its digits', () => {
+    expect(Object.keys(currencies.digits)).toEqual(CURRENCY_CODES);
+    for (const code of CURRENCY_CODES) expect(digitsOf(code), code).toBe(currencyDigits(code));
+    expect(Object.keys(DIGITS_NOT_TWO).filter((code) => digitsOf(code) === null)).toEqual(['SLL']);
   });
 
-  it('tables-digits: a listed currency outside the table has 2, an unknown code gives null', () => {
+  it('tables-digits: a currency we do not know gives null, also one that Meta lists', () => {
     expect(digitsOf('USD')).toBe(2);
     expect(digitsOf('TWD')).toBe(2);
     expect(digitsOf('JPY')).toBe(0);
     expect(digitsOf('JOD')).toBe(3);
-    for (const code of ['FBZ', 'XXX', 'usd', 'constructor', '']) expect(digitsOf(code)).toBeNull();
+    for (const code of ['BGN', 'HRK', 'LTL', 'LVL', 'SKK', 'VEF']) {
+      expect(currencyUnit(code), code).toBe('hundredths');
+      expect(digitsOf(code), code).toBeNull();
+    }
+    for (const code of ['SLL', 'FBZ', 'XXX', 'usd', 'constructor', '']) {
+      expect(digitsOf(code), code).toBeNull();
+    }
   });
 });
 

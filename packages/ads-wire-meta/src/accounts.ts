@@ -35,10 +35,10 @@ function mayAdvertise(json: unknown): boolean {
 function readCap(json: unknown, currency: string): WireAccount['cap'] {
   const cap = part(json, 'spend_cap');
   if (cap === undefined || wholeNumber(cap) === 0) return null;
-  // In a currency Meta does not list no amount can be written either, so the account is of no use to
-  // us; an error would make a whole list unreadable for it.
-  if (currencyUnit(currency) === null) return null;
-  const digits = digitsOf(currency) ?? 2;
+  // In a currency Meta does not list, or one we do not know, no amount can be written either, so the
+  // account is of no use to us; an error would make a whole list unreadable for it.
+  const digits = digitsOf(currency);
+  if (currencyUnit(currency) === null || digits === null) return null;
   const amountMinor = roundedDown((rounding) => fromMeta(cap, currency, digits, rounding));
   if (amountMinor === null) throw new Error('spend_cap is no amount');
   const spentMinor = fromMeta(member(json, 'amount_spent'), currency, digits, 'up');

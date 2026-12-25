@@ -88,9 +88,18 @@ describe('cap and paying', () => {
   });
 
   it('accounts-cap: a currency Meta does not list spoils no list', () => {
-    const odd = account({ account_id: '1002', currency: 'KWD', spend_cap: '100' });
-    const answer = listAccounts.parse(ctx, { cursor: null }, respond({ data: [odd, account()] }));
-    expect(goodOf(answer).items.map(({ cap }) => cap)).toEqual([null, null]);
+    // KWD: Meta does not list it. BGN: Meta does, we do not know it. QQQ: nobody does.
+    const odd = ['KWD', 'BGN', 'QQQ'].map((currency, index) =>
+      account({ account_id: `100${index + 2}`, currency, spend_cap: '100' }),
+    );
+    const answer = listAccounts.parse(
+      ctx,
+      { cursor: null },
+      respond({ data: [...odd, account()] }),
+    );
+    const { items } = goodOf(answer);
+    expect(items.map(({ cap }) => cap)).toEqual([null, null, null, null]);
+    expect(items.map(({ currency }) => currency)).toEqual(['KWD', 'BGN', 'QQQ', 'USD']);
   });
 
   it.each([

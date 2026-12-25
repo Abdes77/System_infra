@@ -1,0 +1,47 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adspixels",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The same list with a next page. The page of the edge shows paging without next; next stands on the Graph API page on paginated results (docs/graph-api/results, read 2026-12-25). The cursors are invented.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "7700001",
+          "name": "Example website"
+        },
+        {
+          "id": "7700002",
+          "name": "Example shop"
+        }
+      ],
+      "paging": {
+        "cursors": {
+          "before": "QQ",
+          "after": "Qg"
+        },
+        "next": "https://graph.facebook.com/v27.0/act_1001/adspixels?fields=id%2Cname&limit=100&after=Qg"
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7700001",
+        "name": "Example website"
+      },
+      {
+        "id": "7700002",
+        "name": "Example shop"
+      }
+    ],
+    "nextCursor": "Qg"
+  }
+}

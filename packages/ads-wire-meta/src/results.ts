@@ -105,7 +105,8 @@ function userData(result: WireResult): Record<string, unknown> {
 /** The value of a customer won, in whole units of its own currency; null without one. */
 function moneyOf({ kind, valueMinor, currency }: WireResult) {
   if (kind !== 'won' || !valueMinor || currency === null) return null;
-  return { value: toPlainDecimal(valueMinor, digitsOf(currency) ?? 2), currency };
+  const digits = digitsOf(currency);
+  return digits === null ? null : { value: toPlainDecimal(valueMinor, digits), currency };
 }
 
 function eventName({ kind, platformLeadId }: WireResult, hasValue: boolean): string {

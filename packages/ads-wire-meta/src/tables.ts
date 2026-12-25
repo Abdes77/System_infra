@@ -20,10 +20,9 @@ export function currencyUnit(code: string): 'whole' | 'hundredths' | null {
   return currencies.hundredths.includes(code) ? 'hundredths' : null;
 }
 
-/** The minor digits of a currency; null when neither table knows the code. */
+/** The minor digits of a currency we know; null for any other code, also one that Meta lists. */
 export function digitsOf(code: string): number | null {
-  if (Object.hasOwn(digits, code)) return digits[code] ?? null;
-  return currencyUnit(code) ? 2 : null;
+  return Object.hasOwn(digits, code) ? (digits[code] ?? null) : null;
 }
 
 /** Meta's numbers of a BCP 47 language tag; a tag without its own falls back to the shorter one. */

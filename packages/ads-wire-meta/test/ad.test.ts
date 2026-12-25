@@ -100,6 +100,13 @@ describe('createAd', () => {
     expect(() => build(more)).toThrow(TypeError);
   });
 
+  it('ad: a scheme in capitals passes and the link goes out as written', () => {
+    const link = 'HTTPS://EXAMPLE.com/l';
+    expect(story({ finalUrl: link })).toMatchObject({
+      link_data: { link, call_to_action: { value: { link } } },
+    });
+  });
+
   it('ad: every text, link and picture once and unchanged, and nothing else', () => {
     const text = '  „Äpfel“ & <b>20 %</b>\n\n+1 \\ "x" 🍏 ';
     const link = `${LINK}?utm=a%20b&x=ä#top`;

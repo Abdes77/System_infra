@@ -439,9 +439,12 @@ const inCurrency = (currency: string, currencyDigits: number): WireContext => ({
   currencyDigits,
 });
 const ownDigits: Record<string, number> = currencies.digits;
-const LISTED = [...currencies.whole, ...currencies.hundredths].map(
-  (code) => [code, ownDigits[code] ?? 2, currencies.whole.includes(code) ? 0 : 2] as const,
+const META = [...currencies.whole, ...currencies.hundredths];
+const LISTED = META.filter((code) => Object.hasOwn(ownDigits, code)).map(
+  (code) => [code, ownDigits[code] as number, currencies.whole.includes(code) ? 0 : 2] as const,
 );
+const WITHDRAWN = META.filter((code) => !Object.hasOwn(ownDigits, code));
+const badCurrency = { class: 'invalid', code: 'bad_currency', outcome: 'not_applied' };
 
 describe('amounts', () => {
   const AMOUNTS: [string, (amount: unknown) => WireRequest][] = [
@@ -502,9 +505,67 @@ describe('amounts', () => {
         expect(() => op('setAccountCap').build(ctx, cap), code).toThrow(TypeError);
         for (const [name, good] of [...FIGURES, ...CAMPAIGNS]) {
           const answer = op(name).parse(ctx, good.input, respond(good.response.body));
-          expect(errorOf(answer), `${name} ${code}`).toMatchObject(unreadable);
+          expect(errorOf(answer), `${name} ${code}`).toMatchObject(badCurrency);
         }
       }
+    }
+  });
+
+  /** Every operation that sends or reads an amount, with an input that holds or asks for one. */
+  const WITH_AMOUNT: [string, unknown, string | null][] = [
+    [
+      'readFigures',
+      { level: 'account', from: '2026-12-01', to: '2026-12-07', cursor: null },
+      'readFigures/answer-usd.json',
+    ],
+    [
+      'listObjects',
+      { kind: 'campaign', parentId: null, cursor: null },
+      'listObjects/answer-campaign.json',
+    ],
+    ['setBudget', { kind: 'campaign', id: '1', dailyMinor: 1_000 }, null],
+    [
+      'setBid',
+      {
+        kind: 'ad_group',
+        id: '1',
+        bid: { ...bid({ strategy: 'target_cost' }), targetMinor: 1_000 },
+      },
+      null,
+    ],
+    ['createCampaign', { ...campaignInput(), dailyMinor: 1_000 }, null],
+    ['createAdGroup', adGroupInput({ bid: { ...bid(), maxClickMinor: 1_000 } as never }), null],
+    ['setAccountCap', { moreMinor: 1_000, spentMinor: 0 }, null],
+  ];
+  const refusesAll = (ctx: WireContext) => {
+    for (const [name, input, file] of WITH_AMOUNT) {
+      expect(() => op(name).build(ctx, input), `${name} ${ctx.currency}`).toThrow(TypeError);
+      if (file === null) continue;
+      const [[, good] = []] = answersOf(file);
+      const answer = op(name).parse(ctx, input, respond(good?.response.body));
+      expect(errorOf(answer), `${name} ${ctx.currency}`).toMatchObject(badCurrency);
+    }
+  };
+
+  it('harden: an unknown currency and a wrong pair are never an amount, sent or read', () => {
+    for (const [name, input] of WITH_AMOUNT) {
+      expect(() => op(name).build(defaultContext, input), name).not.toThrow();
+    }
+    for (const digitCount of [0, 2, 3]) refusesAll(inCurrency('QQQ', digitCount));
+    refusesAll(inCurrency('BGN', 2));
+    refusesAll(inCurrency('USD', 0));
+    refusesAll(inCurrency('JPY', 2));
+  });
+
+  it('harden: in the six withdrawn codes every amount is an error and a cap reads null', () => {
+    expect(WITHDRAWN.sort()).toEqual(['BGN', 'HRK', 'LTL', 'LVL', 'SKK', 'VEF']);
+    const { response } =
+      answers.find(({ file }) => file === 'getAccount/answer-cap-set.json') ?? {};
+    for (const code of WITHDRAWN) {
+      for (const digitCount of [0, 1, 2, 3, 4]) refusesAll(inCurrency(code, digitCount));
+      const body = { ...(response?.body as Input), currency: code };
+      const account = goodOf(op('getAccount').parse(defaultContext, {}, respond(body)));
+      expect(account, code).toMatchObject({ currency: code, cap: null });
     }
   });
 

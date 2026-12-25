@@ -68,6 +68,7 @@ describe('createAccount', () => {
     ['no zone', { timeZone: '' }],
     ['an unknown currency', { currency: 'XXX' }],
     ['a currency Meta does not list', { currency: 'GEL' }],
+    ['a currency Meta lists and we do not know', { currency: 'BGN' }],
     ['a currency in small letters', { currency: 'usd' }],
     ['a name without the marker', { name: 'Example Plumbing' }],
     ['a name with the marker inside', { name: `Example [${MARKER}] Plumbing` }],

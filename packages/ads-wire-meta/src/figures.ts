@@ -2,7 +2,7 @@
 // rest on this: a row whose spending, day or id cannot be read makes the whole answer an error.
 import { pageQuery, part, readId, readPage, roundedDown, wholeNumber } from './answers.ts';
 import { member, readAnswer } from './errors.ts';
-import { checkDigits, fromDecimalText } from './money.ts';
+import { checkDigits, fromDecimalText, unlessWrongCurrency } from './money.ts';
 import { statesOf } from './objects.ts';
 import { actPath, getRequest } from './request.ts';
 import { checkDay } from './time.ts';
@@ -112,9 +112,12 @@ export const readFigures: NonNullable<WireOperations['readFigures']> = {
     );
   },
   parse: (ctx, { level, cursor }, response) =>
-    readAnswer(response, (json) => {
-      checkDigits(ctx);
-      const { items, nextCursor } = readPage(json, cursor);
-      return { items: items.map((row) => readRow(ctx, level, row)), nextCursor };
-    }),
+    unlessWrongCurrency(
+      ctx,
+      readAnswer(response, (json) => {
+        checkDigits(ctx);
+        const { items, nextCursor } = readPage(json, cursor);
+        return { items: items.map((row) => readRow(ctx, level, row)), nextCursor };
+      }),
+    ),
 };

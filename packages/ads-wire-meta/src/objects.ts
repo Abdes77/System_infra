@@ -10,7 +10,7 @@ import {
   readText,
 } from './answers.ts';
 import { member, readAnswer } from './errors.ts';
-import { checkDigits, fromMeta } from './money.ts';
+import { checkDigits, fromMeta, unlessWrongCurrency } from './money.ts';
 import { actPath, digits, getRequest } from './request.ts';
 import { localDay, readInstant } from './time.ts';
 import type {
@@ -167,6 +167,13 @@ function readObject(ctx: WireContext, kind: WireObjectKind, json: unknown): Wire
   };
 }
 
+/** The members to ask for. Those of a campaign and an ad set hold amounts, so the currency counts. */
+function fieldsOf(ctx: WireContext, kind: WireObjectKind): string {
+  const { fields } = shapeOf(kind);
+  if (kind !== 'ad') checkDigits(ctx);
+  return fields;
+}
+
 /** The address of a list: on the parent, else on the account. */
 function listPath(ctx: WireContext, kind: WireObjectKind, parentId: string | null): string {
   const { edge, parent } = shapeOf(kind);
@@ -179,20 +186,27 @@ export const listObjects: WireOperations['listObjects'] = {
   effect: 'read',
   build: (ctx, input) =>
     getRequest(listPath(ctx, input.kind, input.parentId), {
-      fields: shapeOf(input.kind).fields,
+      fields: fieldsOf(ctx, input.kind),
       ...pageQuery(input),
     }),
   parse: (ctx, { kind, cursor }, response) =>
-    readAnswer(response, (json) => {
-      const { items, nextCursor } = readPage(json, cursor);
-      return { items: items.map((item) => readObject(ctx, kind, item)), nextCursor };
-    }),
+    unlessWrongCurrency(
+      ctx,
+      readAnswer(response, (json) => {
+        const { items, nextCursor } = readPage(json, cursor);
+        return { items: items.map((item) => readObject(ctx, kind, item)), nextCursor };
+      }),
+    ),
 };
 
 export const getObject: WireOperations['getObject'] = {
   effect: 'read',
-  build: (_ctx, { kind, id }) => getRequest(`/${digits(id)}`, { fields: shapeOf(kind).fields }),
-  parse: (ctx, { kind }, response) => readOrAbsent(response, (json) => readObject(ctx, kind, json)),
+  build: (ctx, { kind, id }) => getRequest(`/${digits(id)}`, { fields: fieldsOf(ctx, kind) }),
+  parse: (ctx, { kind }, response) =>
+    unlessWrongCurrency(
+      ctx,
+      readOrAbsent(response, (json) => readObject(ctx, kind, json)),
+    ),
 };
 
 /** An empty marker would stand in every name. */
@@ -208,18 +222,21 @@ export const findByMarker: WireOperations['findByMarker'] = {
   build: (ctx, input) => {
     checkMarker(input.marker);
     return getRequest(listPath(ctx, input.kind, input.parentId), {
-      fields: shapeOf(input.kind).fields,
+      fields: fieldsOf(ctx, input.kind),
       effective_status: ALL_STATES,
       ...pageQuery(input),
     });
   },
   parse: (ctx, { kind, marker, cursor }, response) =>
-    readAnswer(response, (json) => {
-      checkMarker(marker);
-      const { items, nextCursor } = readPage(json, cursor);
-      const found = items
-        .map((item) => readObject(ctx, kind, item))
-        .filter(({ name, finalUrl }) => name.includes(marker) || finalUrl?.includes(marker));
-      return { items: found, nextCursor };
-    }),
+    unlessWrongCurrency(
+      ctx,
+      readAnswer(response, (json) => {
+        checkMarker(marker);
+        const { items, nextCursor } = readPage(json, cursor);
+        const found = items
+          .map((item) => readObject(ctx, kind, item))
+          .filter(({ name, finalUrl }) => name.includes(marker) || finalUrl?.includes(marker));
+        return { items: found, nextCursor };
+      }),
+    ),
 };

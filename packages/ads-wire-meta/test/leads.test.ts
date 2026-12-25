@@ -56,6 +56,14 @@ describe('createLeadForm', () => {
     });
   });
 
+  it('form-label: both addresses pass with the scheme in capitals, as written', () => {
+    const privacyUrl = 'HTTPS://EXAMPLE.com/privacy';
+    const thankYouUrl = 'Https://example.com/thanks';
+    const body = bodyOf(build({ privacyUrl, thankYouUrl }));
+    expect(body.privacy_policy).toMatchObject({ url: privacyUrl });
+    expect(body.thank_you_page).toMatchObject({ website_url: thankYouUrl });
+  });
+
   it.each([
     ['notify', { notify: { url: 'https://example.com/hook', key: 'k' } }],
     ['no question', { fields: [] }],
@@ -75,6 +83,7 @@ describe('createLeadForm', () => {
     '',
     'example.com',
     'http://example.com/',
+    'HTTP://EXAMPLE.com/',
     'javascript:alert(1)',
     'data:text/html,x',
     '//example.com',

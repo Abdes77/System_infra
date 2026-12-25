@@ -25,7 +25,7 @@ export function imageHash(hash: unknown): string {
 
 /** A link as it will be sent: a name before the host (`@`) or a `\` makes it look like another one. */
 export function webLink(link: string): string {
-  const plain = /^https?:\/\/[^\s\p{Cc}\\@/?#]+(?:[/?#][^\s\p{Cc}\\]*)?$/u;
+  const plain = /^https?:\/\/[^\s\p{Cc}\\@/?#]+(?:[/?#][^\s\p{Cc}\\]*)?$/iu;
   if (typeof link !== 'string' || !plain.test(link) || !URL.canParse(link)) {
     throw new TypeError('a link must be a plain web address');
   }

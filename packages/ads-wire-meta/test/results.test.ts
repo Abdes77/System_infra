@@ -127,6 +127,10 @@ describe('the value of a result', () => {
     [1250, 'HUF', '1250'],
     [1250, 'JOD', '1.250'],
     [Number.MAX_SAFE_INTEGER, 'EUR', '90071992547409.91'],
+    // Known to us, and Meta lists them for no ad account.
+    [1250, 'GEL', '12.50'],
+    [1250, 'KZT', '12.50'],
+    [1250, 'MAD', '12.50'],
   ])('results-value: %i in %s is %s, whatever the account has', (valueMinor, currency, value) => {
     for (const [own, currencyDigits] of [
       ['USD', 2],
@@ -179,6 +183,7 @@ describe('a result that is refused', () => {
   const BAD: [string, Partial<WireResult>, string][] = [
     ['an unknown currency', { valueMinor: 100, currency: 'EURO' }, 'bad_currency'],
     ['a currency in small letters', { valueMinor: 100, currency: 'usd' }, 'bad_currency'],
+    ['a currency we do not know', { valueMinor: 100, currency: 'BGN' }, 'bad_currency'],
     ['a prototype name as currency', { valueMinor: 1, currency: 'constructor' }, 'bad_currency'],
     ['a value without a currency', { valueMinor: 100, currency: null }, 'bad_currency'],
     ['a bad currency without a value', { currency: '' }, 'bad_currency'],

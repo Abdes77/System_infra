@@ -56,7 +56,7 @@ function questionsOf(fields: readonly Field[]): object[] {
 
 /** An address people open from the form, right beside their own data. */
 function safeAddress(address: string): string {
-  if (!webLink(address).startsWith('https:')) {
+  if (!/^https:/i.test(webLink(address))) {
     throw new TypeError('an address in a lead form must be https');
   }
   return address;

@@ -6,7 +6,7 @@ import { checkName } from './create.ts';
 import { AnswerError, member, readAnswer } from './errors.ts';
 import { checkMarker } from './objects.ts';
 import { digits, getRequest, postRequest } from './request.ts';
-import { currencyUnit, zoneOf } from './tables.ts';
+import { currencyUnit, digitsOf, zoneOf } from './tables.ts';
 import type { CreateAccountInput, WireManager } from './wire.ts';
 
 /**
@@ -27,6 +27,8 @@ function knownCurrency(currency: string): string {
   if (currencyUnit(currency) === null) {
     throw new TypeError(`Meta does not list the currency ${currency}`);
   }
+  // A currency cannot be corrected later, and no amount of one we do not know is ever written.
+  if (digitsOf(currency) === null) throw new TypeError(`${currency} is no currency we know`);
   return currency;
 }
 

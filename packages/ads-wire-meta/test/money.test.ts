@@ -5,7 +5,10 @@ import currencies from '../src/vendor/currencies.json' with { type: 'json' };
 import { seeded } from './broken.ts';
 
 const MAX = Number.MAX_SAFE_INTEGER;
-const LISTED = [...currencies.whole, ...currencies.hundredths];
+/** Meta's currencies that we know too. */
+const LISTED = [...currencies.whole, ...currencies.hundredths].filter(
+  (code) => digitsOf(code) !== null,
+);
 
 /** Our digits; TWD has two with us and none at Meta, JOD three with us and two at Meta. */
 const DIGITS = { USD: 2, JPY: 0, HUF: 0, TWD: 2, JOD: 3 } as const;
@@ -83,7 +86,7 @@ describe('writing an amount for Meta', () => {
     expect(() => toPlainDecimal(minor, 2)).toThrow(TypeError);
   });
 
-  it.each(['KWD', 'FBZ', 'XXX', 'usd', '', 'toString'])(
+  it.each(['KWD', 'BGN', 'FBZ', 'XXX', 'usd', '', 'toString'])(
     'money-write: the currency "%s" is not in the table and throws',
     (code) => {
       expect(() => toMeta(2000, code, 2)).toThrow(TypeError);
@@ -166,6 +169,20 @@ describe('reading an amount of Meta', () => {
     expect(fromMeta('2000', 'FBZ', 2)).toBeNull();
     expect(fromMeta('2000', 'USD', Number.NaN)).toBeNull();
     expect(fromDecimalText('20', -1, 'exact')).toBeNull();
+  });
+
+  it.each([
+    ['BGN', 2],
+    ['QQQ', 0],
+    ['QQQ', 2],
+    ['USD', 0],
+    ['USD', 3],
+    ['JPY', 2],
+  ])('money-read: %s with %i digits is never an amount', (code, digits) => {
+    expect(fromMeta('2000', code, digits)).toBeNull();
+    expect(fromMeta('2000', code, digits, 'up')).toBeNull();
+    expect(() => toMeta(2000, code, digits)).toThrow(TypeError);
+    expect(() => toDecimalText(2000, code, digits)).toThrow(TypeError);
   });
 
   it('money-read: PKR is read whole; a rest is null for a budget and rounds up for spending', () => {

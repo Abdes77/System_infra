@@ -126,6 +126,13 @@ describe('uploadVideo', () => {
     });
   });
 
+  it('media: a scheme in capitals passes and the link goes out as written', () => {
+    const url = 'HTTPS://EXAMPLE.com/v.mp4';
+    expect(bodyOf(uploadVideo.build(ctx, { name: 'Spring', url }))).toMatchObject({
+      file_url: url,
+    });
+  });
+
   it('media: a video whose link is no web address throws', () => {
     for (const url of ['', 'spring.mp4', 'ftp://example.com/v.mp4', 'https://a b', undefined]) {
       expect(() => uploadVideo.build(ctx, { name: 'Spring', url: url as string })).toThrow(

@@ -1,8 +1,9 @@
 // Amounts between our minor units and Meta's (Q41.710). Meta takes budgets and bids in its own
 // smallest unit, whole or a hundredth by currency, and the cap as decimal text; ours have the
 // currency's own digits. Whole numbers only (`BigInt`), and nothing that is sent is rounded up.
+import { refused } from './errors.ts';
 import { currencyUnit, digitsOf } from './tables.ts';
-import type { WireContext } from './wire.ts';
+import type { WireAnswer, WireContext } from './wire.ts';
 
 /** No currency has more; a larger number is no count of digits. */
 const MAX_DIGITS = 4;
@@ -17,16 +18,36 @@ const isDigits = (digits: number): boolean =>
   Number.isInteger(digits) && digits >= 0 && digits <= MAX_DIGITS;
 
 /**
- * Throws when the digits are not those of the currency: every amount would be wrong by a hundred, and
- * what `getAccount` reads by the table would not fit what `setAccountCap` writes. A currency that no
- * table knows passes.
+ * Throws for a currency we do not know and for digits that are not those of the currency: every amount
+ * would be wrong by a power of ten, and what `getAccount` reads by the table would not fit what
+ * `setAccountCap` writes.
  */
 export function checkDigits({
   currency,
   currencyDigits,
 }: Pick<WireContext, 'currency' | 'currencyDigits'>): void {
-  if ((digitsOf(currency) ?? currencyDigits) !== currencyDigits) {
+  const own = digitsOf(currency);
+  if (own === null) throw new TypeError(`${currency} is no currency we know`);
+  if (own !== currencyDigits) {
     throw new TypeError(`${currency} does not have ${currencyDigits} digits`);
+  }
+}
+
+/**
+ * The answer of a `parse` that reads amounts. Where nothing could be read and the currency or its
+ * digits are wrong, that is the reason: `invalid`, because asking again changes nothing. Meta's own
+ * errors stay as they are.
+ */
+export function unlessWrongCurrency<T>(
+  ctx: Pick<WireContext, 'currency' | 'currencyDigits'>,
+  answer: WireAnswer<T>,
+): WireAnswer<T> {
+  if (answer.ok || answer.error.code !== 'unreadable') return answer;
+  try {
+    checkDigits(ctx);
+    return answer;
+  } catch (cause) {
+    return { ok: false, error: refused('bad_currency', (cause as Error).message) };
   }
 }
 
@@ -72,7 +93,8 @@ export function toMeta(minor: number, currency: string, digits: number): number 
 
 /**
  * An amount in Meta's unit (`"2000"`, or a whole number) as ours. Null when it cannot be read, also
- * when we cannot hold it exactly (`digits` 0 and a rest in hundredths, as in PKR); only an amount
+ * when we cannot hold it exactly (`digits` 0 and a rest in hundredths, as in PKR), for a currency we
+ * do not know and for digits that are not its own; only an amount
  * that was spent may be read with `up`. 0 is 0: that it means "no budget" is the caller's.
  */
 export function fromMeta(
@@ -83,7 +105,8 @@ export function fromMeta(
 ): number | null {
   const text = typeof amount === 'number' && Number.isSafeInteger(amount) ? `${amount}` : amount;
   const theirs = metaDigits(currency);
-  if (theirs === null || typeof text !== 'string' || !/^\d+$/.test(text)) return null;
+  if (theirs === null || digits !== digitsOf(currency)) return null;
+  if (typeof text !== 'string' || !/^\d+$/.test(text)) return null;
   return fromDecimalText(decimal(BigInt(text), theirs), digits, rounding);
 }
 
@@ -95,7 +118,10 @@ export function toDecimalText(minor: number, currency: string, digits: number): 
   return decimal(...inMetaUnit(minor, currency, digits));
 }
 
-/** The exact amount in whole units of the currency (`"12.50"`), for the value of a result. */
+/**
+ * The exact amount in whole units of the currency (`"12.50"`), for the value of a result. It knows no
+ * currency: the caller has checked that the digits are those of one.
+ */
 export function toPlainDecimal(minor: number, digits: number): string {
   return decimal(amountOf(minor, digits), digits);
 }
@@ -103,7 +129,8 @@ export function toPlainDecimal(minor: number, digits: number): string {
 /**
  * Decimal text in whole units of the currency (`"5339.5"`) as our amount. A rest below our smallest
  * unit counts as one more with `up`, for spending; with `exact` it gives null, as does every text
- * that is no plain amount.
+ * that is no plain amount. It knows no currency: the caller has checked that the digits are those of
+ * one.
  */
 export function fromDecimalText(
   text: unknown,

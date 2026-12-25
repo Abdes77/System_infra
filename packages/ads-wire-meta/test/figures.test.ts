@@ -239,3 +239,17 @@ it('sturdy: 5,000 broken answers never make parse throw', () => {
   const body = { data: [full, row()], paging: { cursors: { after: 'Qg' }, next: 'x' } };
   expectSturdy(readFigures, input({ level: 'ad' }), [body]);
 });
+
+describe('currencies', () => {
+  it.each([2, 0])(
+    'figures-currency: an unknown currency with %i digits is never an amount, neither asked for nor read',
+    (currencyDigits) => {
+      const odd = { ...ctx, currency: 'QQQ', currencyDigits };
+      expect(() => readFigures.build(odd, input())).toThrow(TypeError);
+      expect(errorOf(parse([row()], {}, odd))).toMatchObject({
+        class: 'invalid',
+        code: 'bad_currency',
+      });
+    },
+  );
+});
