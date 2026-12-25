@@ -1,0 +1,668 @@
+// What becomes of a meeting when the turn that booked or cancelled it does not reach the customer
+// (TINB4S08e), through `runReply` with a scripted model and the real booking tools: another was
+// faster (a member's answer or takeover, an opt-out, another turn), the run was cut off, or it ended
+// without a word. A meeting the turn booked is taken back: record, hold and calendar event. One from
+// before stays. One the customer cancelled stays cancelled, and staff are told. A take-back that fails
+// is told to staff. No meeting is left that nobody was told of.
+//
+// The cases run at the same time, each with a customer and a time of its own: one model answers all
+// their turns, by the mark in the customer's messages.
+import { commitChange, type Json } from '@erp/db';
+import { newId } from '@erp/db/id';
+import type { JobContext } from '@erp/jobs';
+import { MockLanguageModelV4 } from 'ai/test';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { modelHooks } from '../../../src/adapters/model.ts';
+import { publishedSchema } from '../../../src/binding/by-keys.ts';
+import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
+import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+import { commitTurn } from '../../../src/inbox/ai/reply/commit.ts';
+import { plainDecision } from '../../../src/inbox/ai/reply/generate.ts';
+import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
+import { bindInbox } from '../../../src/inbox/binding.ts';
+import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
+import { inboxRecords } from '../../../src/inbox/records.ts';
+import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import { bindSchedule } from '../../../src/schedule/binding.ts';
+import {
+  SCHEDULE_CALENDARS_SYNC_JOB,
+  syncCalendars,
+} from '../../../src/schedule/calendars/sync.ts';
+import { scheduleRecords } from '../../../src/schedule/records.ts';
+import { type ScheduleSlot, scheduleSlots } from '../../../src/schedule/slots.ts';
+import { testApp } from '../../../src/testing.ts';
+import { answer, crmWorkspace, type Member, type Workspace } from '../../procedures/support.ts';
+import {
+  addGoogleConnection,
+  CALENDAR_FEATURES,
+  type CalendarFake,
+  startCalendarFake,
+} from '../../schedule/calendar-fake.ts';
+import { asMigrator, holdsOf, setRules, testRules } from '../../schedule/support.ts';
+import {
+  addChannel,
+  grantFeatures,
+  type InboxTenant,
+  inChange,
+  jobContext,
+  messageRow,
+  rows,
+  testMessage,
+} from '../support.ts';
+import { callTools, type GenerateResult, say } from './conversations.ts';
+import { TEST_BUSINESS } from './fixtures.ts';
+
+// The real code; the next cancel of a booking in `cancels`, and the next notification about a
+// conversation in `notices`, loses the connection first.
+const lost = vi.hoisted(() => ({ cancels: new Set<string>(), notices: new Set<string>() }));
+vi.mock('../../../src/schedule/book.ts', async (original) => {
+  const real = await original<typeof import('../../../src/schedule/book.ts')>();
+  const cancelBooking: typeof real.cancelBooking = async (input) => {
+    if (lost.cancels.delete(input.bookingId)) throw new Error('connection lost');
+    return real.cancelBooking(input);
+  };
+  return { ...real, cancelBooking };
+});
+vi.mock('../../../src/notifications/notify.ts', async (original) => {
+  const real = await original<typeof import('../../../src/notifications/notify.ts')>();
+  const notify: typeof real.notify = async (tx, input, options) => {
+    if (lost.notices.delete(input.recordId ?? '')) throw new Error('connection lost');
+    return real.notify(tx, input, options);
+  };
+  return { ...real, notify };
+});
+
+type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
+type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
+
+const CALENDAR = 'owner@acme-calendar.test';
+const actor = { userId: null, staffId: null, requestId: 'lost-turn-test' };
+const app = testApp();
+let ws: Workspace;
+let t: InboxTenant;
+let channel: StageChannel;
+let fake: CalendarFake;
+/** Free times, in order; each booking takes the next one. */
+let free: ScheduleSlot[];
+/** The steps of the turns under way, by the customer's mark; the last one is asked. */
+const scripts = new Map<string, Step[][]>();
+
+beforeAll(async () => {
+  fake = await startCalendarFake();
+  fake.google.calendars.set(CALENDAR, { summary: 'A', accessRole: 'owner', events: [] });
+  ws = await crmWorkspace();
+  const { tenantId, db } = ws;
+  await grantFeatures(tenantId, [
+    'schedule.core',
+    'inbox.core',
+    'inbox.ai.reply',
+    'notifications.inbox',
+    ...CALENDAR_FEATURES,
+  ]);
+  const schema = await publishedSchema(tenantId);
+  t = { tenantId, db, schema, bindings: await bindInbox(db, actor, schema) };
+  const bindings = await bindSchedule(db, actor, schema);
+  const settings = await setRules(
+    { tenantId, db, schema, bindings },
+    testRules({ timeZone: 'UTC', maxDaysAhead: 8 }, { open: '08:00', close: '13:00' }),
+  );
+  const { store } = await scheduleRecords(tenantId);
+  const now = new Date(Date.now() + 86_400_000);
+  free = await scheduleSlots({ store, bindings, settings, now, calendarBusy: [] });
+  await asMigrator(
+    tenantId,
+    `insert into tenant.schedule_calendars (tenant_id, connection_id, provider, calendar_id)
+     values ($1::uuid, $2::uuid, 'google_calendar', $3)`,
+    [tenantId, await addGoogleConnection(db, actor), CALENDAR],
+  );
+  channel = await addChannel(t, 'test');
+  const ai = { enabled: true, hours: { afterHoursMode: 'normal' }, business: TEST_BUSINESS };
+  await inChange(db, async (tx) => {
+    await tx.query(
+      `insert into tenant.inbox_settings (tenant_id, ai) values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update set ai = excluded.ai`,
+      [tx.tenantId, JSON.stringify(ai)],
+    );
+    await tx.query(
+      `update tenant.inbox_channels set ai_mode = 'auto' where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, channel.id],
+    );
+  });
+  inboxModelHooks.writeUsage = async () => {};
+  inboxModelHooks.runtime = { get: async () => ({ limits: {} }) as unknown as TenantState };
+  // Past the debounce.
+  replyHooks.now = () => new Date(Date.now() + 6_000);
+  modelHooks.languageModel = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const prompt = JSON.stringify(options.prompt);
+      const mark = [...scripts.keys()].find((from) => prompt.includes(from));
+      const step = scripts
+        .get(mark ?? '')
+        ?.at(-1)
+        ?.shift();
+      if (step === undefined) throw new Error('no step left');
+      return typeof step === 'function' ? step(options) : step;
+    },
+  });
+}, 60_000);
+afterAll(async () => {
+  modelHooks.languageModel = null;
+  replyHooks.now = () => new Date();
+  await fake.close();
+  expect(lost).toEqual({ cancels: new Set(), notices: new Set() });
+}, 30_000);
+
+// ---------- a customer, the reply job, and who may be faster ----------
+
+interface Customer {
+  /** Their id on the channel, and the mark in what they write. */
+  from: string;
+  conversationId: string;
+  leadId: string;
+}
+async function writes(from: string, text = 'Can someone come?', email?: string): Promise<string> {
+  const written = text === 'STOP' ? text : `${text} (${from})`;
+  const { messageId } = await stageInbound(
+    ws.db,
+    channel,
+    testMessage({ from, text: written, ...(email ? { email } : {}) }),
+  );
+  await ingestStaged(jobContext(t, messageId));
+  return (await messageRow(t, messageId))?.conversation_id as string;
+}
+async function customer(email?: string): Promise<Customer> {
+  const from = `v-${newId()}`;
+  const conversationId = await writes(from, undefined, email);
+  const [row] = await rows<{ id: string }>(
+    t,
+    `select i.lead_id as id from tenant.inbox_threads th
+       join tenant.inbox_identities i on i.tenant_id = th.tenant_id and i.id = th.identity_id
+      where th.tenant_id = $1::uuid and th.conversation_id = $2::uuid`,
+    [conversationId],
+  );
+  return { from, conversationId, leadId: row?.id as string };
+}
+
+/** One attempt of `inbox.reply`: each model call answers the next step, and all are taken. */
+async function reply(
+  c: Customer,
+  steps: Step[],
+  { lastAttempt = false, signal = new AbortController().signal, attempt = 1 } = {},
+) {
+  const left = [...steps];
+  scripts.set(c.from, [...(scripts.get(c.from) ?? []), left]);
+  const id = newId();
+  const context: JobContext = {
+    job: INBOX_REPLY_JOB,
+    tenantId: t.tenantId,
+    attempt,
+    lastAttempt,
+    signal,
+    db: ws.db,
+    actor: { userId: null, staffId: null, requestId: `job:${id}` },
+    event: {
+      id,
+      topic: INBOX_MESSAGE_STORED,
+      payload: {
+        conversationId: c.conversationId,
+        messageId: newId(),
+        direction: 'in',
+        author: 'customer',
+      } as Json,
+      createdAt: new Date(),
+    },
+    idempotencyKey: `${INBOX_REPLY_JOB}:${id}`,
+    commit: (change) => commitChange(ws.db, change),
+  };
+  try {
+    return await runReply(context);
+  } finally {
+    scripts.get(c.from)?.pop();
+    expect(left, 'steps not asked for').toEqual([]);
+  }
+}
+
+const api = async (path: string, input: unknown, as: Member = ws.members.admin) => {
+  const res = await answer<Record<string, unknown>>(app.as(as.session, ws.host).call(path, input));
+  expect(res.status, `${path}: ${JSON.stringify(res.data)}`).toBe(200);
+  return res.data;
+};
+const lease = (c: Customer, sql: string) =>
+  inChange(ws.db, (tx) =>
+    tx.query(
+      `update tenant.inbox_threads set reply_lease_until = ${sql}
+        where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+      [tx.tenantId, c.conversationId],
+    ),
+  );
+
+const memberAnswers = (c: Customer) =>
+  api('inbox.messages.send', {
+    leadId: c.leadId,
+    conversationId: c.conversationId,
+    text: 'I will look into it.',
+    commandId: newId(),
+  });
+const memberPauses = (c: Customer) => api('inbox.conversations.takeOver', { id: c.conversationId });
+const optsOut = (c: Customer) => writes(c.from, 'STOP');
+/** Another turn, after the lease of this one ran out. */
+const anotherTurn =
+  (...steps: Step[]) =>
+  async (c: Customer) => {
+    await lease(c, 'null');
+    await reply(c, steps);
+  };
+
+const resultsOf = (options: CallOptions, name: string): string[] =>
+  options.prompt.flatMap((message) =>
+    message.role === 'tool'
+      ? message.content.flatMap((part) =>
+          part.type === 'tool-result' && part.toolName === name
+            ? [String((part.output as { value?: unknown }).value)]
+            : [],
+        )
+      : [],
+  );
+const offer = (preference: string | null = null) =>
+  callTools({ name: 'offer_times', input: { preference, count: 1 } });
+const cancel = () => callTools({ name: 'cancel_meeting', input: { reason: 'Changed plans.' } });
+const cut = () => {
+  throw new Error('cut off');
+};
+const DONE = say('Thanks, that is noted.');
+const SILENT = say('<no_reply/>');
+
+const DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+const TIME = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'UTC' });
+/** Offers a time and books it; `when.label` is the time as the tool said it. */
+function booking(when: { label: string }, last: Step = DONE): Step[] {
+  const slot = free.shift();
+  if (!slot) throw new Error('no free time left');
+  const at = new Date(slot.startsAt);
+  return [
+    offer(`${DAY.format(at)} from ${TIME.format(at)}`),
+    callTools({ name: 'book_meeting', input: { slot_id: slot.id } }),
+    async (options) => {
+      const said = resultsOf(options, 'book_meeting').at(-1) ?? '';
+      when.label = /^Booked: (.*)\.$/m.exec(said)?.[1] ?? '';
+      expect(when.label, said).not.toBe('');
+      return typeof last === 'function' ? last(options) : last;
+    },
+  ];
+}
+/** A customer whose meeting an earlier turn booked and told them of; then they wrote again. */
+async function withMeeting() {
+  const c = await customer();
+  const when = { label: '' };
+  await reply(c, booking(when));
+  await writes(c.from, 'One more thing.');
+  return { c, label: when.label };
+}
+
+// ---------- what is there after a run ----------
+
+const live = async (c: Customer) =>
+  (await holdsOf(t.tenantId)).filter((h) => h.caller_key === c.leadId && h.state !== 'cancelled');
+/** Each booking of the customer as its record says, oldest first. */
+async function bookings(c: Customer) {
+  const { store, bindings } = await scheduleRecords(t.tenantId);
+  const { typeId, fields } = bindings.schedule_booking;
+  const ids = (await holdsOf(t.tenantId))
+    .filter((h) => h.caller_key === c.leadId)
+    .map((h) => h.booking_id)
+    .sort();
+  const records = await store.getMany(typeId, ids);
+  return ids.map((id) => records.find((r) => r.id === id)?.values[fields.status]);
+}
+/** What `as` reads of the AI's notices about the conversation. */
+async function told(c: Customer, as?: Member): Promise<string[]> {
+  const { items } = (await api('notifications.list', {}, as)) as unknown as {
+    items: { kind: string; recordId: string | null; body: string | null }[];
+  };
+  return items
+    .filter((n) => n.recordId === c.conversationId && n.kind !== 'inbox.message.received')
+    .map((n) => n.body ?? '');
+}
+const turns = async (c: Customer) =>
+  (
+    await rows<{ outcome: string }>(
+      t,
+      `select outcome from tenant.inbox_ai_turns
+        where tenant_id = $1::uuid and conversation_id = $2::uuid order by created_at`,
+      [c.conversationId],
+    )
+  ).map((row) => row.outcome);
+
+const sync = (topic: string) =>
+  syncCalendars({
+    job: SCHEDULE_CALENDARS_SYNC_JOB,
+    tenantId: t.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db: ws.db,
+    actor,
+    event: { id: newId(), topic, payload: {}, createdAt: new Date() },
+    idempotencyKey: 'lost-turn-test',
+    commit: (change) => commitChange(ws.db, change),
+  });
+/** The calendar's events of the customer's bookings. */
+async function events(c: Customer) {
+  const own = (await holdsOf(t.tenantId)).filter((h) => h.caller_key === c.leadId);
+  return (fake.google.calendars.get(CALENDAR)?.events ?? []).filter(
+    (e) =>
+      e.status !== 'cancelled' &&
+      own.some((h) => h.booking_id === e.extendedProperties?.private?.hsrbBookingId),
+  );
+}
+
+// ---------- the turn is lost between the booking and its commit ----------
+
+it('with a connected calendar the event of the meeting goes too', async () => {
+  const c = await customer();
+  await reply(
+    c,
+    booking({ label: '' }, async () => {
+      await sync('schedule.confirm');
+      expect(await events(c)).toHaveLength(1);
+      await memberAnswers(c);
+      return DONE;
+    }),
+  );
+  await sync('schedule.cancel');
+  expect(await events(c)).toEqual([]);
+});
+
+it('cut off, and the AI is turned off for the workspace: the next attempt takes the meeting back', async () => {
+  const c = await customer();
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  const turn = (enabled: boolean) =>
+    inChange(ws.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_settings set ai = jsonb_set(ai, '{enabled}', $2::jsonb)
+          where tenant_id = $1::uuid`,
+        [tx.tenantId, JSON.stringify(enabled)],
+      ),
+    );
+  await turn(false);
+  try {
+    await reply(c, [], { attempt: 2 });
+  } finally {
+    await turn(true);
+  }
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+const hello = say('Hello, how can we help?');
+it.concurrent.each([
+  ['a member answers', memberAnswers, []],
+  ['a member pauses the AI', memberPauses, []],
+  ['the customer opts out', optsOut, []],
+  ['another turn answers', anotherTurn(hello), ['replied']],
+] as const)('%s: the meeting the turn booked is taken back', async (_name, faster, left) => {
+  const c = await customer();
+  const when = { label: '' };
+  const steps = booking(when, async () => {
+    expect(await live(c)).toHaveLength(1);
+
+    await faster(c);
+    return DONE;
+  });
+  await reply(c, steps);
+  expect(await live(c)).toEqual([]);
+  expect(await bookings(c)).toEqual(['cancelled']);
+
+  // Nothing of the turn is left, and there is nothing to tell.
+  expect(await turns(c)).toEqual(left);
+  expect(await told(c)).toEqual([]);
+});
+
+it.concurrent('another turn that knew nothing of the booking was written after it: it is taken back', async () => {
+  const c = await customer();
+  const steps = booking({ label: '' }, async () => {
+    await commitTurn(
+      { db: ws.db, actor },
+      await inboxRecords(t.tenantId),
+      {
+        conversationId: c.conversationId,
+        seq: 1,
+        lease: new Date(0).toISOString(),
+        aiMode: 'auto',
+      },
+      plainDecision('replied', { text: 'Hello, how can we help?' }),
+    );
+    return DONE;
+  });
+  await reply(c, steps);
+  expect(await turns(c)).toEqual(['replied']);
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+it.concurrent('the turn that was faster told the customer of the meeting: it stands', async () => {
+  const c = await customer();
+  const when = { label: '' };
+  const tells = anotherTurn(offer(), (options) => {
+    expect(resultsOf(options, 'offer_times').at(-1)).toContain(`has a meeting on ${when.label}`);
+    return say(`You have a meeting on ${when.label}.`);
+  });
+  await reply(
+    c,
+    booking(when, async () => {
+      await tells(c);
+      return DONE;
+    }),
+  );
+  expect(await turns(c)).toEqual(['replied']);
+  expect(await live(c)).toHaveLength(1);
+});
+
+it.concurrent('a meeting that stood before the lost turn stays, also when the turn booked it "again"', async () => {
+  const { c } = await withMeeting();
+  const [hold] = await live(c);
+  const slot = `${hold?.starts_at.toISOString().slice(0, 16)}Z`;
+  await reply(c, [
+    offer(),
+    callTools({ name: 'book_meeting', input: { slot_id: slot } }),
+    async (options) => {
+      expect(resultsOf(options, 'book_meeting').at(-1)).toContain('Already booked');
+      await memberAnswers(c);
+      return DONE;
+    },
+  ]);
+  expect(await turns(c)).toEqual(['replied']);
+  expect((await live(c)).map((h) => h.booking_id)).toEqual([hold?.booking_id]);
+  expect(await told(c)).toEqual([]);
+});
+
+it.concurrent('a meeting the lost turn cancelled stays cancelled, and staff are told that it is off, once', async () => {
+  const { c, label } = await withMeeting();
+  const conversation = await api('inbox.conversations.get', { id: c.conversationId });
+  await api('inbox.conversations.assign', {
+    id: c.conversationId,
+    expectedVersion: (conversation.row as { version: number }).version,
+    userId: ws.members.sales.userId,
+  });
+  await reply(c, [
+    cancel(),
+    async () => {
+      await memberAnswers(c);
+      return DONE;
+    },
+  ]);
+  expect(await live(c)).toEqual([]);
+  const off = [expect.stringMatching(new RegExp(`cancelled.*${label}`))];
+  // The assignee, and the member who answered meanwhile: they may have written that it stands.
+  expect(await told(c, ws.members.sales)).toEqual(off);
+  expect(await told(c)).toEqual(off);
+  await reply(c, []);
+  expect(await told(c)).toEqual(off);
+});
+
+it.concurrent('a lost turn that moved a meeting: the new one is taken back, staff hear that the old one is off', async () => {
+  const { c, label } = await withMeeting();
+  const when = { label: '' };
+  await reply(c, [
+    cancel(),
+    ...booking(when, async () => {
+      await memberPauses(c);
+      return DONE;
+    }),
+  ]);
+  expect(await bookings(c)).toEqual(['cancelled', 'cancelled']);
+  expect(await told(c)).toEqual([expect.stringMatching(new RegExp(`cancelled.*${label}`))]);
+});
+
+it.concurrent('a take-back that fails: staff are told of the meeting, once', async () => {
+  const c = await customer();
+  const when = { label: '' };
+  await reply(
+    c,
+    booking(when, async () => {
+      await memberAnswers(c);
+      lost.cancels.add((await live(c))[0]?.booking_id ?? '');
+      return DONE;
+    }),
+  );
+  expect(await live(c)).toHaveLength(1);
+  const stands = [expect.stringContaining(`it stands: ${when.label}`)];
+  expect(await told(c)).toEqual(stands);
+  await reply(c, []);
+  expect(await told(c)).toEqual(stands);
+  expect(await live(c)).toHaveLength(1);
+});
+
+it.concurrent('neither the take-back nor the notice works: the run fails, and repeated it takes the meeting back', async () => {
+  const c = await customer();
+  await expect(
+    reply(
+      c,
+      booking({ label: '' }, async () => {
+        await memberAnswers(c);
+        lost.cancels.add((await live(c))[0]?.booking_id ?? '');
+        lost.notices.add(c.conversationId);
+        return DONE;
+      }),
+    ),
+  ).rejects.toThrow('connection lost');
+  expect(await live(c)).toHaveLength(1);
+  await reply(c, []);
+  expect(await bookings(c)).toEqual(['cancelled']);
+  expect(await told(c)).toEqual([]);
+});
+
+// ---------- a run that is cut off and repeated ----------
+
+it.concurrent('cut off after the booking, then a member paused the AI: the repeated run takes it back', async () => {
+  const c = await customer();
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  expect(await live(c)).toHaveLength(1);
+  await memberPauses(c);
+  // The run that died never gave its lease back: it may still be writing until the lease ends.
+  await lease(c, `now() + interval '40 seconds'`);
+  expect(await reply(c, [])).toEqual({ again: { afterSeconds: expect.any(Number) } });
+  expect(await live(c)).toHaveLength(1);
+  await lease(c, 'null');
+  await reply(c, []);
+  expect(await bookings(c)).toEqual(['cancelled']);
+  expect(await told(c).then((all) => all.filter((body) => body.includes('meeting')))).toEqual([]);
+});
+
+it.concurrent('a run in another conversation of the lead leaves the meeting to the conversation it was booked in', async () => {
+  const email = `${newId()}@example.test`;
+  const c = await customer(email);
+  const other = await customer(email);
+  expect(other.leadId).toBe(c.leadId);
+  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
+  await memberPauses(c);
+  await reply(other, []);
+  expect(await live(c)).toHaveLength(1);
+  await reply(c, []);
+  expect(await live(c)).toEqual([]);
+});
+
+it.concurrent('cut off after the cancel, before staff were told: the repeated run tells them', async () => {
+  const { c, label } = await withMeeting();
+  await expect(
+    reply(c, [
+      cancel(),
+      async () => {
+        await memberAnswers(c);
+        lost.notices.add(c.conversationId);
+        return cut();
+      },
+    ]),
+  ).rejects.toThrow();
+  expect(await told(c)).toEqual([]);
+  await reply(c, []);
+  const off = [expect.stringMatching(new RegExp(`cancelled.*${label}`))];
+  expect(await told(c)).toEqual(off);
+  await reply(c, []);
+  expect(await told(c)).toEqual(off);
+});
+
+it.concurrent('a member’s own cancel is not told as the AI’s', async () => {
+  const { c } = await withMeeting();
+  const [hold] = await live(c);
+  await api('schedule.cancel', { bookingId: hold?.booking_id });
+  await memberAnswers(c);
+  await reply(c, []);
+  expect(await told(c)).toEqual([]);
+});
+
+// ---------- the other ways a run ends after a booking ----------
+
+it.concurrent('a turn that says nothing: its meeting is taken back, and staff hear of the one it cancelled', async () => {
+  const { c, label } = await withMeeting();
+  await reply(c, [cancel(), ...booking({ label: '' }, SILENT)]);
+  expect(await turns(c)).toEqual(['replied', 'silent']);
+  expect(await bookings(c)).toEqual(['cancelled', 'cancelled']);
+  expect(await told(c)).toEqual([expect.stringMatching(new RegExp(`cancelled.*${label}`))]);
+});
+
+it.concurrent.each([
+  ['tells the customer', 1],
+  ['does not name it, so it is taken back', 0],
+] as const)(
+  'the time of the run is over: it stands for the next attempt, which %s',
+  async (_n, left) => {
+    const c = await customer();
+    const when = { label: '' };
+    const time = new AbortController();
+    const over = () => {
+      time.abort();
+      throw time.signal.reason;
+    };
+    await expect(reply(c, booking(when, over), { signal: time.signal })).rejects.toThrow();
+    expect(await live(c)).toHaveLength(1);
+    const named: Step = (options) => {
+      expect(resultsOf(options, 'offer_times').at(-1)).toContain(when.label);
+      return DONE;
+    };
+    await reply(c, left === 1 ? [offer(), named] : [DONE]);
+    expect(await live(c)).toHaveLength(left);
+  },
+);
+
+it.concurrent('the last attempt failed and staff heard of the conversation within the hour: it is taken back', async () => {
+  const c = await customer();
+  await expect(reply(c, [cut], { lastAttempt: true })).rejects.toThrow('cut off');
+  expect(await told(c)).toHaveLength(1);
+  await api('inbox.conversations.release', { id: c.conversationId });
+  await expect(reply(c, booking({ label: '' }, cut), { lastAttempt: true })).rejects.toThrow(
+    'cut off',
+  );
+  expect(await told(c)).toHaveLength(1);
+  expect(await bookings(c)).toEqual(['cancelled']);
+});
+
+it.concurrent('the last attempt failed after a member had answered: it is taken back', async () => {
+  const c = await customer();
+  const steps = booking({ label: '' }, async () => {
+    await memberAnswers(c);
+    return cut();
+  });
+  await expect(reply(c, steps, { lastAttempt: true })).rejects.toThrow('cut off');
+  expect(await bookings(c)).toEqual(['cancelled']);
+  expect(await told(c)).toEqual([]);
+});

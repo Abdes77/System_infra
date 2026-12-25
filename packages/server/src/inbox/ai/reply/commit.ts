@@ -49,12 +49,15 @@ import { markedOnly, type ReplyClaim } from './claim.ts';
 import { plainDecision, type TurnDecision } from './generate.ts';
 import {
   type HandoffNotice,
+  type MeetingNews,
   notifyHandoff,
+  notifyMeeting,
   notifyUnanswered,
   notToldYet,
   staffTold,
   type UnansweredCause,
 } from './handoff.ts';
+import { MEETING_NAMED } from './meeting.ts';
 
 /** The reply job (`job.ts`); queued by name here, by the sweeper and by a release. */
 export { INBOX_REPLY_JOB, mirrorAiState };
@@ -64,6 +67,8 @@ export const INBOX_AI_TURN = 'inbox.ai.turn';
 export const INBOX_AI_HANDED_OVER = 'inbox.ai.handed_over';
 /** The event of staff told of an unanswered message outside a turn: `{ conversationId, cause }`. */
 export const INBOX_AI_UNANSWERED = 'inbox.ai.unanswered';
+/** The event of staff told what became of a meeting: `{ conversationId, bookingId, state }`. */
+export const INBOX_AI_MEETING = 'inbox.ai.meeting';
 /** The event of a turn the sweeper found without its message: `{ conversationId, turnId }`. */
 export const INBOX_AI_TURN_REPAIRED = 'inbox.ai.turn.repaired';
 
@@ -264,7 +269,11 @@ export async function commitTurn(
         decision.tokens,
         decision.model,
         decision.promptVersion,
-        decision.safetyNotice ? [...decision.codes, SAFETY_NOTICE] : decision.codes,
+        [
+          ...decision.codes,
+          ...(decision.safetyNotice ? [SAFETY_NOTICE] : []),
+          ...(decision.namedMeetings?.length ? [MEETING_NAMED] : []),
+        ],
         messageId,
       ],
     );
@@ -552,6 +561,35 @@ export async function tellEmergency(
       const others = await left(tx);
       if (others) await notifyHandoff(tx, others, conversationId, seq);
     },
+  });
+}
+
+/**
+ * Staff are told, in a change of its own, what became of a meeting whose turn did not reach the
+ * customer (`notifyMeeting`), also while a member holds the lead: they are who has to know. False when
+ * nobody could be told.
+ */
+export async function tellMeeting(
+  ctx: { db: JobContext['db']; actor: Actor },
+  conversationId: string,
+  news: MeetingNews,
+  notice: HandoffNotice,
+): Promise<boolean> {
+  return commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: 'inbox.reply.meeting',
+    object: { kind: 'inbox_conversation', id: conversationId },
+    authorize: async () => {},
+    validate: async (tx) => {
+      await tx.query(
+        `select 1 from tenant.inbox_threads
+          where tenant_id = $1::uuid and conversation_id = $2::uuid for update`,
+        [tx.tenantId, conversationId],
+      );
+    },
+    apply: (tx) => notifyMeeting(tx, notice, conversationId, news),
+    audit: (told) => ({ conversationId, ...news, told }),
+    events: () => [{ topic: INBOX_AI_MEETING, payload: { conversationId, ...news } }],
   });
 }
 

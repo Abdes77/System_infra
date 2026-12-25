@@ -56,6 +56,7 @@ import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
 import { type ProvidedTurn, providedForTurn, type TurnLeadRecord } from '../tools/providers.ts';
 import type { CannotAnswerCause } from './cannot-answer.ts';
 import { replyHooks } from './claim.ts';
+import { type RunMeetings, runMeetings } from './meeting.ts';
 
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
@@ -351,6 +352,11 @@ export interface TurnDecision {
   cannotAnswer: CannotAnswerCause | null;
   /** Whether `text` holds the fixed safety sentence (`withNotice`). */
   safetyNotice: boolean;
+  /**
+   * Set when `text` is the model's own answer: the live bookings the tools had told it of, which that
+   * text tells the customer of. Absent for every other text, and for none: nobody hears of a booking.
+   */
+  namedMeetings?: readonly string[];
 }
 
 /** A decision without a model call. */
@@ -451,6 +457,8 @@ export interface TurnRun {
   asked?: boolean;
   /** Called when the model names an emergency, whatever comes of its call after that. */
   onEmergency?: () => void;
+  /** Filled with what the booking tools did, whatever comes of the turn after that. */
+  meetings?: RunMeetings;
 }
 
 /**
@@ -491,6 +499,7 @@ export async function decideTurn(
 
   const actions: TurnAction[] = [];
   const noted = { value: false };
+  const meetings = run.meetings ?? runMeetings();
   // Knowledge on (core facts in the input): the read-only `look_up_facts` of this tenant joins the
   // tools, and what it returns is admitted by the guard. The tools of the providers come beside it.
   const knowledge = input.coreFacts !== undefined && input.coreFacts !== null;
@@ -505,6 +514,7 @@ export async function decideTurn(
     now: new Date(input.now),
     onReplyRefused: [],
     failures: [],
+    meetings,
   };
   const provided = fixed ? { tools: {}, parts: [] } : await providedForTurn(turn);
   const tools = turnTools(actions, {
@@ -610,8 +620,10 @@ export async function decideTurn(
   if (turn.failures.length > 0) throw turn.failures[0];
   let text: string | null = null;
   let outcome: TurnOutcome;
+  let own = false;
   if (guard.reply.kind === 'messages') {
     text = replyText(guard.reply.messages, guard.reply.quickReplies) || null;
+    own = text !== null;
   } else if (guard.reply.kind === 'after_hours_message' && !emergency) {
     text = situation.afterHoursMessage;
   }
@@ -627,5 +639,6 @@ export async function decideTurn(
     text,
     codes: guardCodesOnly(guard.codes),
     handOver: handoff || marked !== undefined || stop,
+    ...(own ? { namedMeetings: [...meetings.named] } : {}),
   });
 }

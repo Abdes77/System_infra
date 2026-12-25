@@ -15,20 +15,25 @@
 import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationError } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
 import {
+  type AccessPolicy,
   type Expr,
+  ExprError,
   type ExprNode,
   type ListQuery,
+  mayWrite,
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  type SchemaView,
 } from '@erp/records';
+import { evaluate } from '@erp/records/expr';
 import { type InboxBindings, readBinding } from './binding.ts';
 import type { ChannelKind } from './channels/contract.ts';
 import { leadPeople } from './lead-scope.ts';
 import { mergedStatusOf } from './leads/binding.ts';
 import { UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
-import { INBOX_SEND_JOB } from './outbound.ts';
-import { InboxBindingError } from './records.ts';
+import { assertMaySend, INBOX_SEND_JOB, SENT_AGAIN_SQL, takeSendPlace } from './outbound.ts';
+import { InboxBindingError, inboxRecords } from './records.ts';
 import { inboxText } from './text.ts';
 
 /** The largest page of the lead list (design 13 L4) and its default. */
@@ -498,37 +503,147 @@ const noChannel = (path: string) =>
     { path, code: 'inbox_no_channel', message: inboxText('error.inbox_no_channel') },
   ]);
 
+/** The parts of a member's request the functions that write use (a `TenantContext` is one). */
+export interface InboxCaller {
+  db: TenantDb;
+  actor: Actor;
+  /** The caller's own record store (`ctx.store`). */
+  store: RecordStore;
+  /** The schema and the policy that store was built with. */
+  schema: SchemaView;
+  policy: AccessPolicy;
+}
+
+/** Whether the caller's policy lets them update the record `id` of `typeId` as it is stored now. */
+export function mayUpdate(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
+  return mayWrite(
+    { db: caller.db, schema: caller.schema, policy: caller.policy, actor: caller.actor },
+    typeId,
+    id,
+    'update',
+  );
+}
+
 /**
- * Queues a `failed` outbound message again, in one `commitChange` with the send job's event.
- * `NotFoundError` unless the caller may read the message; `ValidationError` `inbox_not_failed`
- * when it is no failed outbound message.
+ * The conversation `id` when the caller may read it (`NotFoundError` otherwise) and update it
+ * (`ForbiddenError` otherwise).
+ */
+export async function updatableConversation(
+  caller: InboxCaller,
+  b: InboxBindings,
+  id: string,
+): Promise<RecordRow> {
+  const row = await readableConversation(caller.store, b, id);
+  if (!(await mayUpdate(caller, b.inbox_conversation.typeId, row.id))) throw new ForbiddenError();
+  return row;
+}
+
+/** Whether the store lets the caller's create rule on messages hold on the message as it is stored. */
+function mayHaveCreated(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
+  const { db, schema, policy, actor } = caller;
+  const rule = policy.types[typeId] ?? policy.all;
+  if (!rule) return Promise.resolve(false);
+  // The store decides a rule on a stored row for an update: here it is given the create rule.
+  const asked = {
+    ...policy,
+    types: { ...policy.types, [typeId]: { ...rule, update: rule.create } },
+  };
+  return mayWrite({ db, schema, policy: asked, actor }, typeId, id, 'update');
+}
+
+/**
+ * Refuses (`ForbiddenError`) a caller who could not send the message `row` (as the system store gives
+ * it) with `values` as a message of theirs: `assertMaySend`, and a condition of their create rule must
+ * hold on that message, theirs and written by them, as the store asks of a new one. Link rules follow
+ * links that are the same whoever writes, so the store decides them on the message as it is stored.
+ */
+export async function assertMaySendAs(
+  caller: InboxCaller,
+  b: InboxBindings,
+  row: RecordRow,
+  values: Record<string, unknown> = {},
+): Promise<void> {
+  const { schema, policy, actor } = caller;
+  const { typeId, fields } = b.inbox_message;
+  assertMaySend(policy, b);
+  const { when, via } = (policy.types[typeId] ?? policy.all)?.create ?? {};
+  if (when === undefined && via === undefined) return;
+  if (via !== undefined) {
+    if (!(await mayHaveCreated(caller, typeId, row.id))) throw new ForbiddenError();
+    return;
+  }
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type || !when) throw new ForbiddenError();
+  const theirs = {
+    ...row,
+    ownerId: actor.userId,
+    createdBy: actor.userId,
+    values: {
+      ...row.values,
+      [fields.author]: 'member',
+      [fields.author_user]: actor.userId,
+      ...values,
+    } as RecordRow['values'],
+  };
+  let holds = false;
+  try {
+    const scope = { user: { id: actor.userId }, now: new Date().toISOString() };
+    holds = evaluate(when, { type, row: theirs }, scope);
+  } catch (error) {
+    // A condition that does not compile never allows (docs/contracts/permissions.md 1.6).
+    if (!(error instanceof ExprError)) throw error;
+  }
+  if (!holds) throw new ForbiddenError();
+}
+
+/**
+ * Queues a `failed` outbound message again, in one `commitChange` with the send job's event. It makes a
+ * message leave, so it asks what `inbox.messages.send` asks (TINB4S08e), before anything is written:
+ * `NotFoundError` unless the caller may read the message, its conversation and the lead of that;
+ * `ForbiddenError` without the update right on the conversation or the right to send it as their own
+ * (`assertMaySendAs`), and when the create right has a condition that does not hold on the message as it
+ * is, somebody else's; `ValidationError` `member_required` for a
+ * session without a user, `inbox_not_failed` when it is no failed outbound message of the conversation,
+ * and `inbox_send_limit` when the channel sent all it may today: each retry counts in its day.
  */
 export async function retryMessage(
-  db: TenantDb,
-  actor: Actor,
-  store: RecordStore,
+  caller: InboxCaller,
   b: InboxBindings,
   messageId: string,
 ): Promise<{ state: string }> {
-  const row = await readable(store, b.inbox_message.typeId, messageId);
-  if (!row) throw new NotFoundError();
+  const { db, actor, store } = caller;
+  const m = b.inbox_message;
+  const row = await readable(store, m.typeId, messageId);
+  const conversationId = row?.values[m.fields.conversation];
+  if (!row || typeof conversationId !== 'string') throw new NotFoundError();
+  const conversation = await updatableConversation(caller, b, conversationId);
+  const leadId = conversation.values[b.inbox_conversation.fields.lead];
+  if (typeof leadId !== 'string' || !(await readable(store, b.lead.typeId, leadId))) {
+    throw new NotFoundError();
+  }
+  const { store: system } = await inboxRecords(db.tenantId, { requestId: actor.requestId });
+  const whole = await system.get(m.typeId, row.id);
+  if (!whole) throw new NotFoundError();
+  await assertMaySendAs(caller, b, whole);
+  if (!(await mayHaveCreated(caller, m.typeId, row.id))) throw new ForbiddenError();
+
+  if (!actor.userId) {
+    throw new ValidationError([{ path: 'messageId', code: 'member_required' }]);
+  }
   return commitChange(db, {
     actor,
     action: 'inbox.message.retry',
     object: { kind: 'inbox_message', id: row.id },
     authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const updated = await tx.query(
-        `update tenant.inbox_messages
-            set state = 'queued', error_code = null, failed_at = null, queued_at = now(),
-                updated_at = now()
+    validate: async (tx) => {
+      const [failed] = await tx.query<{ channel_id: string }>(
+        `select channel_id from tenant.inbox_messages
           where tenant_id = $1::uuid and message_id = $2::uuid and type_id = $3::uuid
-            and direction = 'out' and state = 'failed'
-          returning message_id`,
-        [tx.tenantId, row.id, b.inbox_message.typeId],
+            and conversation_id = $4::uuid and direction = 'out' and state = 'failed'
+          for update`,
+        [tx.tenantId, row.id, m.typeId, conversation.id],
       );
-      if (updated.length === 0) {
+      if (!failed) {
         throw new ValidationError([
           {
             path: 'messageId',
@@ -537,6 +652,16 @@ export async function retryMessage(
           },
         ]);
       }
+      await takeSendPlace(tx, failed.channel_id, 'messageId');
+    },
+    apply: async (tx) => {
+      await tx.query(
+        `update tenant.inbox_messages
+            set state = 'queued', error_code = null, failed_at = null,
+                sent_again = ${SENT_AGAIN_SQL}, queued_at = now(), updated_at = now()
+          where tenant_id = $1::uuid and message_id = $2::uuid`,
+        [tx.tenantId, row.id],
+      );
       return { state: 'queued' };
     },
     audit: () => ({}),

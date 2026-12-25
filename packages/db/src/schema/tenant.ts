@@ -1557,6 +1557,8 @@ export const inboxMessages = tenantSchema.table(
     senderProven: boolean('sender_proven'),
     automated: text('automated'),
     seq: integer('seq'),
+    // How many more times it was queued on the day of `queued_at` (3636), for the channel's limit.
+    sentAgain: integer('sent_again').notNull().default(0),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),

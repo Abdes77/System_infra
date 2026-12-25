@@ -104,6 +104,70 @@ export async function handoffRecipients(
 }
 
 /**
+ * Who is told what became of a customer's meeting: the recipients of a handover, and the member who
+ * holds the lead when they may read the conversation, because they may have written of the meeting.
+ */
+export async function meetingRecipients(
+  db: TenantDb,
+  records: InboxRecords,
+  conversationId: string,
+  requestId: string,
+): Promise<HandoffNotice> {
+  const notice = await handoffRecipients(db, records, conversationId, requestId);
+  const [thread] = await db.read((tx) =>
+    tx.query<{ by: string | null }>(
+      `select ai_paused_by::text as by from tenant.inbox_threads
+        where tenant_id = $1::uuid and conversation_id = $2::uuid
+          and ai_paused_reason = 'member' and ai_paused_until > now()`,
+      [tx.tenantId, conversationId],
+    ),
+  );
+  const by = userOf(thread?.by);
+  if (!by || notice.userIds.includes(by)) return notice;
+  const holder = await recipientAccess(db, db.tenantId, by, requestId);
+  if (!holder || !(await reads(holder, notice.typeId, conversationId))) return notice;
+  return { ...notice, userIds: [by, ...notice.userIds].slice(0, MAX_RECIPIENTS) };
+}
+
+/** A booking the customer was not told the truth of: it `stands`, or the AI `cancelled` it. */
+export interface MeetingNews {
+  bookingId: string;
+  state: 'stands' | 'cancelled';
+}
+/** The subject of its notice; a booking that is off is no live one, so it has a key of its own. */
+const newsOf = ({ bookingId, state }: MeetingNews): Record<string, string> =>
+  state === 'stands' ? { bookingId } : { cancelledBookingId: bookingId };
+
+/**
+ * `inbox.handoff` that says what became of a meeting, inside the caller's change, which holds the
+ * thread's row lock: once per booking and state. False when nobody was, or had been, told.
+ */
+export async function notifyMeeting(
+  tx: TenantWriteTx,
+  notice: HandoffNotice,
+  conversationId: string,
+  news: MeetingNews,
+): Promise<boolean> {
+  const subject = { conversationId, meeting: news.state, ...newsOf(news) };
+  const told = await tx.query(
+    `select 1 from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid and subject @> $4::jsonb
+      limit 1`,
+    [tx.tenantId, INBOX_HANDOFF.key, conversationId, JSON.stringify(subject)],
+  );
+  if (told.length > 0) return true;
+  if (notice.userIds.length === 0) return false;
+  const { created } = await notify(tx, {
+    kind: INBOX_HANDOFF.key,
+    userIds: notice.userIds,
+    typeId: notice.typeId,
+    recordId: conversationId,
+    subject,
+  });
+  return created > 0;
+}
+
+/**
  * `inbox.handoff` for `notice`'s members, inside the caller's change; ids only. `emergencySeq`: told
  * at once, before the handover, of an emergency in the messages through that number.
  */

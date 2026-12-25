@@ -10,32 +10,17 @@
 // (`mayWrite` of `@erp/records`: the read rule and the update rule on the stored row; else
 // `ForbiddenError`). A draft procedure also needs the message record from the caller's store (else
 // `NotFoundError`) and an outbound `draft` row of that conversation (else `ValidationError`
-// `inbox_not_draft`). Only then are records written through the inbox's system store
-// (`inboxRecords`): a member's store may not set the author fields of a message.
+// `inbox_not_draft`). A draft approved with another text is a message of the caller's: they must be
+// able to send it (TINB4S08e, `assertMaySendAs`, else `ForbiddenError`). Only then are records written
+// through the inbox's system store (`inboxRecords`): a member's store may not set the author fields of a
+// message.
 //
 // What is answered of the operational rows (a hold's end, the AI's state) is the named
 // conversation's, whose record the caller's store returned in the same call; `aiState` is lead-wide
 // (`leadPaused`), so a hold on a thread the caller cannot reach answers `paused` without naming it.
-import {
-  type Actor,
-  commitChange,
-  ForbiddenError,
-  type TenantDb,
-  type TenantReadTx,
-  type TenantWriteTx,
-  ValidationError,
-} from '@erp/db';
+import { commitChange, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
 import { jobEvent } from '@erp/jobs';
-import {
-  type AccessPolicy,
-  ConflictError,
-  mayWrite,
-  NotFoundError,
-  type RecordRow,
-  type RecordStore,
-  type SchemaView,
-  type ValuesPatch,
-} from '@erp/records';
+import { ConflictError, NotFoundError, type RecordRow, type ValuesPatch } from '@erp/records';
 import type { InboxBindings } from '../binding.ts';
 import {
   LEAD_THREADS_SQL,
@@ -44,13 +29,29 @@ import {
   pauseLead,
   releaseLead,
 } from '../handoff/locks.ts';
-import { readable, readableConversation } from '../leads.ts';
-import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../limits.ts';
-import { INBOX_SEND_JOB, mirrorHold, OUTBOUND_TEXT_MAX, outboundPreview } from '../outbound.ts';
+import {
+  assertMaySendAs,
+  type InboxCaller,
+  mayUpdate,
+  readable,
+  updatableConversation,
+} from '../leads.ts';
+import {
+  atSendLimit,
+  INBOX_SEND_JOB,
+  isLocked,
+  mirrorHold,
+  OUTBOUND_TEXT_MAX,
+  outboundPreview,
+  sendLimitReached,
+  takeSendPlace,
+} from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
 import { inboxText } from '../text.ts';
 import { isUnansweredText } from './reply/cannot-answer.ts';
 import { readAiSettings } from './settings.ts';
+
+export { type InboxCaller, mayUpdate, updatableConversation };
 
 /** The event of a takeover: `{ conversationId }`. */
 export const INBOX_CONVERSATION_TAKEN_OVER = 'inbox.conversation.takenOver';
@@ -76,41 +77,6 @@ export class InboxAiConflictError extends Error {
 
 /** The AI's state of a conversation as the procedures answer it (the bound `ai_state` options). */
 export type AiState = 'on' | 'paused' | 'off';
-
-/** The parts of a member's request the procedures here use (a `TenantContext` is one). */
-export interface InboxCaller {
-  db: TenantDb;
-  actor: Actor;
-  /** The caller's own record store (`ctx.store`). */
-  store: RecordStore;
-  /** The schema and the policy that store was built with. */
-  schema: SchemaView;
-  policy: AccessPolicy;
-}
-
-/** Whether the caller's policy lets them update the record `id` of `typeId` as it is stored now. */
-export function mayUpdate(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
-  return mayWrite(
-    { db: caller.db, schema: caller.schema, policy: caller.policy, actor: caller.actor },
-    typeId,
-    id,
-    'update',
-  );
-}
-
-/**
- * The conversation `id` when the caller may read it (`NotFoundError` otherwise) and update it
- * (`ForbiddenError` otherwise).
- */
-export async function updatableConversation(
-  caller: InboxCaller,
-  b: InboxBindings,
-  id: string,
-): Promise<RecordRow> {
-  const row = await readableConversation(caller.store, b, id);
-  if (!(await mayUpdate(caller, b.inbox_conversation.typeId, row.id))) throw new ForbiddenError();
-  return row;
-}
 
 /**
  * The AI's state of the conversation: `paused` while a thread of its lead holds a live hold,
@@ -299,27 +265,6 @@ async function draftOf(caller: InboxCaller, b: InboxBindings, messageId: string)
   return { message, conversationId: conversation.id, channelId: row.channel_id };
 }
 
-/** Today's outbound messages of the channel (drafts not counted) are at the limit. */
-async function atSendLimit(tx: TenantReadTx | TenantWriteTx, channelId: string): Promise<boolean> {
-  const [row] = await tx.query<{ n: number }>(
-    `select count(*)::int as n from tenant.inbox_messages
-      where tenant_id = $1::uuid and channel_id = $2::uuid and direction = 'out'
-        and state <> 'draft'
-        and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`,
-    [tx.tenantId, channelId],
-  );
-  return Number(row?.n ?? 0) >= MAX_OUTBOUND_PER_CHANNEL_PER_DAY;
-}
-
-const sendLimit = () =>
-  new ValidationError([
-    {
-      path: 'messageId',
-      code: 'inbox_send_limit',
-      message: inboxText('error.inbox_send_limit', { max: MAX_OUTBOUND_PER_CHANNEL_PER_DAY }),
-    },
-  ]);
-
 /** The edited text checked and trimmed; undefined when none is given. */
 function editedText(text: string | undefined): string | undefined {
   if (text === undefined) return undefined;
@@ -336,6 +281,9 @@ function editedText(text: string | undefined): string | undefined {
  * differs from the draft's body) replaces the record's body and preview and makes the caller its
  * author (`author` `member`, `author_user` the caller); an unedited draft keeps `author` `ai` and
  * gets the caller as `author_user`, which the send-time withhold reads as approved by a member.
+ * An edited text asks what `inbox.messages.send` asks of its writer, before anything is written: the
+ * create right on messages, its condition included, and the fields a message needs (`ForbiddenError`);
+ * a `preview` the caller may not write is left empty. The same text as the draft's is no edit.
  * The record is written through the system store after the caller's checks; then one change sets
  * the row `queued` (`payload` null, `queued_at`), adds the send job's event and marks the
  * conversation answered through its `message_seq`; not for an unedited draft that stands for an
@@ -352,22 +300,28 @@ export async function approveDraft(
   const userId = actor.userId;
   // A member approves; a session without a user (staff) has nobody to name.
   if (!userId) throw new ValidationError([{ path: 'messageId', code: 'member_required' }]);
-  if (await db.read((tx) => atSendLimit(tx, draft.channelId))) throw sendLimit();
+  if (await db.read((tx) => atSendLimit(tx, draft.channelId))) throw sendLimitReached('messageId');
 
   const m = b.inbox_message;
   const { store } = await inboxRecords(db.tenantId, { requestId: actor.requestId });
   const current = await store.get(m.typeId, draft.message.id);
   if (!current) throw notDraft();
-  const edited = text !== undefined && text !== current.values[m.fields.body];
+  // Compared as the caller sees the draft too: who may not see its text cannot say that it is the same.
+  const { body } = m.fields;
+  const edited =
+    text !== undefined && !(text === current.values[body] && text === draft.message.values[body]);
   const answers = edited || !(await isUnansweredText(db, draft.message.id));
   const values: Record<string, unknown> = edited
     ? {
-        [m.fields.body]: text,
-        [m.fields.preview]: outboundPreview(text as string),
+        [body]: text,
+        [m.fields.preview]: isLocked(caller.policy, m.typeId, m.fields.preview)
+          ? null
+          : outboundPreview(text as string),
         [m.fields.author]: 'member',
         [m.fields.author_user]: userId,
       }
     : { [m.fields.author_user]: userId };
+  if (edited) await assertMaySendAs(caller, b, current, values);
   // At the version read above: a second approval of the same draft (both set `author_user`) is
   // refused here, before its change.
   try {
@@ -386,13 +340,7 @@ export async function approveDraft(
     action: 'inbox.message.approve',
     object: { kind: 'inbox_message', id: draft.message.id },
     authorize: async () => {},
-    validate: async (tx) => {
-      // One writer per channel at a time, as `queueOutbound` counts the day's messages.
-      await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [
-        `inbox.outbound:${tx.tenantId}:${draft.channelId}`,
-      ]);
-      if (await atSendLimit(tx, draft.channelId)) throw sendLimit();
-    },
+    validate: (tx) => takeSendPlace(tx, draft.channelId, 'messageId'),
     apply: async (tx) => {
       const queued = await tx.query(
         `update tenant.inbox_messages

@@ -185,6 +185,15 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
   bodyKey: 'inbox.message.received.body',
 });
 
+const MEETING_STATES = ['stands', 'cancelled'];
+/** The text's variant for `subject.meeting` (`notifyMeeting`), or undefined. */
+const meetingText = (key: string, subject: unknown): string | undefined => {
+  const meeting = (subject as { meeting?: unknown } | null)?.meeting;
+  return typeof meeting === 'string' && MEETING_STATES.includes(meeting)
+    ? `${key}.meeting_${meeting}`
+    : undefined;
+};
+
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
@@ -195,6 +204,8 @@ export const INBOX_MESSAGE_RECEIVED = defineNotificationKind({
  * (TSCH2S06b): the body names that meeting as the reader's own store gives it. Raised too for a
  * conversation the AI leaves alone because a forged message waits in it (bundle 4; `subject.cause`
  * `marked`), which has a cap of its own, of the size of the one of `inbox.unanswered` below.
+ * Raised too, once per booking, when a turn that did not reach the customer left a meeting of theirs in
+ * a state they do not know of (TINB4S08e; `subject.meeting`, with the booking's id).
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -202,6 +213,8 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
+  titleKeyOf: (subject) => meetingText('inbox.handoff.title', subject),
+  bodyKeyOf: (subject) => meetingText('inbox.handoff.body', subject),
   bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 

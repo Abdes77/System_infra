@@ -528,17 +528,21 @@ export const inbox = {
       )
       .output(inboxMessageItemSchema),
     /**
-     * Queues a `failed` outbound message again. `NOT_FOUND` when the caller cannot read it;
-     * `VALIDATION` code `inbox_not_failed` when it is no failed outbound message.
+     * Queues a `failed` outbound message again, with the rights of `send` (TINB4S08e). `NOT_FOUND`
+     * when the caller cannot read it, its conversation or its lead; `FORBIDDEN` without the update
+     * right on the conversation or the right to send such a message; `VALIDATION` codes (path
+     * `messageId`) `inbox_not_failed` when it is no failed outbound message, `inbox_send_limit` when
+     * the channel sent all it may today (each retry counts), `member_required`.
      */
     retry: procedure({ ...member, effect: 'change' })
       .input(z.object({ messageId: z.string() }))
       .output(z.object({ state: z.string() })),
     /**
      * Queues an AI draft for its channel (TINB3S08). An edited `text` replaces the draft and makes
-     * the caller its author; an unedited draft stays the AI's, approved by the caller. Does not
-     * pause the AI. `NOT_FOUND` (message or conversation not readable), `FORBIDDEN` (no update
-     * right on the conversation), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
+     * the caller its author; an unedited draft stays the AI's, approved by the caller; the same
+     * `text` is no edit. Does not pause the AI. `NOT_FOUND` (message or conversation not readable),
+     * `FORBIDDEN` (no update right on the conversation; with an edited `text`, no right to send it as
+     * a message of the caller's, TINB4S08e), `CONFLICT` (the draft changed meanwhile), `VALIDATION` codes
      * `inbox_not_draft`, `inbox_send_limit` (path `messageId`), `required`, `too_long` (path
      * `text`).
      */

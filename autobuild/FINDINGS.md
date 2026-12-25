@@ -346,5 +346,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-review-1): `pnpm kpi:k1 --gate` took 226 s of the 240 s of its suite (as F-TINB4-mergeMain-3); the next isolation cases of any track may pass it.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-1): `packages/server/test/schedule/calendars-flow.test.ts`, the two cases "after hours", red on weekdays from 15:00 to 24:00 UTC. They are this track's own (merge f5f1912d7), not in main; repaired by TINB4S08h.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-2): `packages/db/test/snapshot.test.ts`, the whole file, red in 1 of 2 full runs: `pg_dump` met a `pgboss_t_...` schema that was dropped meanwhile. Passes alone.
-- 2026-12-25 (track TINB4, finding F-TINB4-S08d-3): `packages/server/src/workflows/steps/email.ts`: a workflow a company builds itself can send email to a lead's address that nobody confirmed. Outside the brief of TINB4S08d; open.
-- 2026-12-25 (track TINB4, finding F-TINB4-S08d-4): by reading only: a run cut off at one moment can leave a form's name on a lead, marked as not confirmed, until the person's next proven email with a name. Low; open.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08d-3): workflows, email step; medium; open, owner to be named by the chain session (details went by message).
+- 2026-12-25 (track TINB4, finding F-TINB4-S08d-4): inbox, name of a lead after a run that was cut off; low; open, track TINB4.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08e-1): inbox, send job; medium; open, repaired by this track (a later step).
+- 2026-12-25 (track TINB4, finding F-TINB4-S08e-2): inbox, reply job; low; open, track TINB4.

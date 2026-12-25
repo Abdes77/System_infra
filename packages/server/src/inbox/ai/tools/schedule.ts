@@ -9,7 +9,8 @@
 //   `../../lead-scope.ts`).
 // - A draft turn gets `offer_times` only: nobody has approved the reply yet, so it changes nothing.
 // - A booking made by a turn whose reply the guard then refuses is cancelled again, also when a merge
-//   gave it to another lead meanwhile.
+//   gave it to another lead meanwhile (`takeBack` of `../reply/meeting.ts`). What the tools did and
+//   named is kept in `turn.meetings`, so the job does the same for a turn that is lost (TINB4S08e).
 // - A customer with several meetings (two leads were merged) cancels none here: the tool cannot say
 //   which one is meant, and a cancel is also the first half of a move. The model hands over.
 // - No answer has a booking's or a lead's id, and none names a time the module did not give.
@@ -35,8 +36,9 @@ import {
   offerTimes,
   type Refused,
 } from '../../../schedule/booking-callers.ts';
-import { leadMergedAway, leadOfWriter } from '../../leads/merged.ts';
+import { leadMergedAway } from '../../leads/merged.ts';
 import { inboxText } from '../../text.ts';
+import { runMeetings, takeBack } from '../reply/meeting.ts';
 import type { ProvidedTurn, TurnLeadRecord, TurnToolProvider } from './providers.ts';
 
 const text = z.string().trim().min(1);
@@ -147,6 +149,7 @@ const cutName = (name: string) =>
 /** The booking tools of `turn`, which must have a bound schedule. */
 function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
   const { db, features, conversationId, mode, now } = turn;
+  const { made, cancelled, named } = turn.meetings ?? runMeetings();
   const caller: BookingCaller = {
     kind: 'inbox_lead',
     db,
@@ -178,6 +181,13 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
     before = answer.catch(() => {});
     return answer;
   };
+  /** The refusal in words, with the live bookings it names kept as told to the model. */
+  const refuse = (answer: Refused) => {
+    for (const booking of [answer.booking, ...(answer.others ?? [])]) {
+      if (booking) named.add(booking.bookingId);
+    }
+    return refusalText(answer, mode);
+  };
 
   const offer: ToolSet = {
     offer_times: tool({
@@ -190,7 +200,7 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
             { count, ...(preference ? { preference: preference.slice(0, PREFERENCE_MAX) } : {}) },
             now,
           );
-          if (answer.status === 'refused') return refusalText(answer, mode);
+          if (answer.status === 'refused') return refuse(answer);
           const { slots, timeZone, matchedPreference } = answer;
           return resultText(
             'applied',
@@ -215,22 +225,17 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
   };
   if (mode !== 'auto') return offer;
 
-  /** The booking this turn made itself; a repeated one is an earlier turn's. */
-  let made: string | null = null;
+  // The booking this turn made itself; a repeated one is an earlier turn's.
   turn.onReplyRefused.push(async () => {
-    if (made === null) return null;
-    const own = { bookingId: made };
-    let answer = await cancelBookings(caller, own, now);
-    if (answer.status === 'refused') {
-      // A merge gave the booking to another lead since: it is still the one this turn made.
-      const leadId = await db.read((tx) => leadOfWriter(tx, conversationId));
-      if (leadId !== null && leadId !== lead.id) {
-        answer = await cancelBookings({ ...caller, leadId }, own, now);
-      }
-    }
-    // Refused: it is not live any more (cancelled in this turn, or by a member).
-    if (answer.status === 'refused') return null;
-    const when = answer.bookings[0]?.label ?? null;
+    const [own] = made;
+    if (own === undefined) return null;
+    const answer = await takeBack({ db, features, conversationId, now }, own, lead.id);
+    if (answer === 'unavailable') return null;
+    made.delete(own);
+    named.delete(own);
+    // Not live any more: a member cancelled it.
+    if (answer === 'gone') return null;
+    const when = answer.label;
     return when === null
       ? inboxText('ai.handoff.meetingCancelled')
       : inboxText('ai.handoff.meetingCancelledAt', { when });
@@ -256,9 +261,10 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
             },
             now,
           );
-          if (answer.status === 'refused') return refusalText(answer, mode);
+          if (answer.status === 'refused') return refuse(answer);
           const { repeated, booking } = answer;
-          if (!repeated) made = booking.bookingId;
+          if (!repeated) made.add(booking.bookingId);
+          named.add(booking.bookingId);
           const done = repeated ? 'Already booked' : 'Booked';
           return booking.label === null
             ? resultText('applied', `${done}. Its time is not known here: state no time.`)
@@ -271,7 +277,11 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
       execute: (_input, { abortSignal }) =>
         inOrder(abortSignal, async () => {
           const answer = await cancelBookings(caller, {}, now);
-          if (answer.status === 'refused') return refusalText(answer, mode);
+          if (answer.status === 'refused') return refuse(answer);
+          for (const { bookingId } of answer.bookings) {
+            named.delete(bookingId);
+            if (!made.delete(bookingId)) cancelled.add(bookingId);
+          }
           const when = answer.bookings.flatMap(({ label }) => (label === null ? [] : [label]));
           return resultText(
             'applied',

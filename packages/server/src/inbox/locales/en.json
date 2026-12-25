@@ -179,7 +179,8 @@
       "meetingLiveAt": "You have a meeting with us on {when}.",
       "meetingLive": "You have a meeting with us: our team will confirm its time with you.",
       "memberMeetingAt": "The AI booked a meeting for this customer, and it stands: {when}.",
-      "memberMeeting": "The AI booked a meeting for this customer, and it stands. Its time is not known here."
+      "memberMeeting": "The AI booked a meeting for this customer, and it stands. Its time is not known here.",
+      "memberMeetingCancelledAt": "The cancelled meeting was on {when}."
     },
     "booking": {
       "title": "Meeting"

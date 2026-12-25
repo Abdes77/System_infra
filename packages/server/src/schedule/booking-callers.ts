@@ -633,13 +633,15 @@ export async function liveBooking(caller: BookingCaller, now: Date): Promise<Liv
 
 /**
  * The booking `bookingId` as `store`, a member's own, gives it now: null when they may not read it
- * or its status, when it is cancelled or over, or without a bound schedule.
+ * or its status, when it is cancelled (with `cancelled`: when it is not) or over, or without a bound
+ * schedule.
  */
 export async function bookingSeenBy(
   db: TenantDb,
   store: RecordStore,
   bookingId: string,
   now: Date,
+  cancelled = false,
 ): Promise<CallerBooking | null> {
   if (!UUID.test(bookingId)) return null;
   const { bindings } = await readScheduleBinding(db);
@@ -647,7 +649,8 @@ export async function bookingSeenBy(
   const { typeId, fields } = bindings.schedule_booking;
   const [record] = await store.getMany(typeId, [bookingId]);
   const status = record?.values[fields.status];
-  if (!record || !(BUSY_STATUSES as readonly unknown[]).includes(status)) return null;
+  const wanted: readonly unknown[] = cancelled ? ['cancelled'] : BUSY_STATUSES;
+  if (!record || !wanted.includes(status)) return null;
   const booking = bookingOf({ bindings, settings: await readScheduleSettings(db) }, record);
   return isOver(booking, now) ? null : booking;
 }
