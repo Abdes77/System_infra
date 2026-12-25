@@ -3045,3 +3045,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVN | K6 | navigation p95 56.8 ms; shell 323.51 kB gzip | target met; visited p95 56.8 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TPO12S08 | TPO12-K1 | 11 of 11 (100 %) | target met; packages/posts-wire-google/test/recorded.test.ts; Google was not called, 11 of 11 forms confirmed by a page |
 | 2026-12-25 | TUI18S22 (second run) | K6 | navigation p95 57.7 ms; shell 325.28 kB gzip | target met; visited p95 57.7 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts; the first run recorded nothing: e2e/perf/warm-start.spec.ts red once (docs/DECISIONS.md) |
+| 2026-12-25 | S081 | K6 | navigation p95 58.7 ms; shell 346.1 kB gzip | target met; visited p95 58.7 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |

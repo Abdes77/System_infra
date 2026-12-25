@@ -6337,6 +6337,7 @@
       "intro": "What the AI knows about your company, by category.",
       "always": "With AI replies on, the AI always has the pinned facts and the facts about {{basics}}, at most {{max}} of them, pinned ones first. Every other fact it looks up when a customer’s question matches it. Pinning a fact means the AI always has it.",
       "overAlways": "{{total}} facts are pinned or in a basic category. The AI always has only {{max}} of them; the rest are only looked up.",
+      "notGiven": "The AI that answers customers never gets a fact marked “Only for your team”. It gets no fact at all while the workspace lets nothing go to the AI.",
       "basic": "The AI always has these.",
       "lookedUp": "The AI looks these up when a question matches. A pinned one it always has.",
       "add": "Add a fact",
@@ -6361,10 +6362,14 @@
       "origin": {
         "manual": "Written by hand",
         "website": "From your website",
-        "import": "Imported"
+        "import": "Imported",
+        "file": "From a file",
+        "public": "From public sources",
+        "answer": "From your answers"
       },
       "edited": "Edited by a person",
       "pinned": "Pinned",
+      "internal": "Only for your team",
       "up": "Up",
       "down": "Down",
       "edit": "Edit",
@@ -6405,6 +6410,7 @@
         "addTitle": "Add a fact",
         "editTitle": "Edit the fact",
         "help": "The AI may tell customers what you write here.",
+        "internalHelp": "Only your team may know this fact: the AI that answers customers does not get it.",
         "websiteHelp": "Saving marks this fact as edited by a person, so the next reading of the website leaves it alone.",
         "category": "Category",
         "title": "Title",
@@ -6434,6 +6440,7 @@
       "pages_one": "{{count}} page read",
       "pages_other": "{{count}} pages read",
       "noPages": "No page was read. The site may refuse to be read, or it has no pages with text.",
+      "aiOff": "The website was read, but no facts were made from it: the workspace lets nothing go to the AI.",
       "failure": {
         "knowledge_crawl_failed": "The reading broke off before it was done. Try reading the site again.",
         "robots_unavailable": "The site did not give its rules for automated readers (robots.txt), so it was not read. Try again later.",

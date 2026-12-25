@@ -111,6 +111,8 @@ const fact = (id: string, position: number, over: object = {}): Row => ({
   pinned: false,
   archived: false,
   edited: false,
+  audience: 'public',
+  takenAt: null,
   position,
   version: 1,
   createdAt: WHEN,

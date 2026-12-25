@@ -81,7 +81,9 @@ const valuesOf = (fact: Fact | undefined): Values => ({
 
 const KEYS = ['category', 'title', 'content'] as const;
 
-const listed = (): Fact[] => queryClient.getQueryData<{ items: Fact[] }>(FACTS_KEY)?.items ?? [];
+/** The facts as last read. */
+export const listed = (): Fact[] =>
+  queryClient.getQueryData<{ items: Fact[] }>(FACTS_KEY)?.items ?? [];
 
 /** Reads the list again and rejects when it could not be read, also for want of a connection. */
 async function readFacts(): Promise<void> {
@@ -192,7 +194,11 @@ export function FactForm({
     <FormDrawer
       title={t(fact === undefined ? 'knowledge.form.addTitle' : 'knowledge.form.editTitle')}
       description={t(
-        fact?.origin === 'website' ? 'knowledge.form.websiteHelp' : 'knowledge.form.help',
+        fact?.origin === 'website'
+          ? 'knowledge.form.websiteHelp'
+          : fact?.audience === 'internal'
+            ? 'knowledge.form.internalHelp'
+            : 'knowledge.form.help',
       )}
       submitLabel={t(fact === undefined ? 'knowledge.form.add' : 'knowledge.form.save')}
       working={save.working}

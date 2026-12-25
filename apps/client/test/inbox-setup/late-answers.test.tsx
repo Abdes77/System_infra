@@ -68,6 +68,8 @@ const fact = (id: string, position: number) => ({
   pinned: false,
   archived: false,
   edited: false,
+  audience: 'public',
+  takenAt: null,
   position,
   version: 1,
   createdAt: WHEN,

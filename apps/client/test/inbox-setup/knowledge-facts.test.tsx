@@ -3,7 +3,10 @@
 // who may open it. The API is faked at the client's link; everything above it is real.
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { knowledge } from '../../../../packages/api-contract/src/contract/knowledge.ts';
+import {
+  knowledge,
+  knowledgeOriginSchema,
+} from '../../../../packages/api-contract/src/contract/knowledge.ts';
 import {
   CORE_CATEGORIES,
   KNOWLEDGE_CATEGORIES,
@@ -62,6 +65,8 @@ const fact = (over: Partial<Fact> = {}): Fact => {
     pinned: false,
     archived: false,
     edited: false,
+    audience: 'public',
+    takenAt: null,
     position: n,
     version: 1,
     createdAt: '2026-12-01T10:00:00.000Z',
@@ -222,7 +227,44 @@ describe('the categories and what the AI always has', () => {
   });
 });
 
+describe('a fact only the team may know', () => {
+  const secret = (over: Partial<Fact> = {}) => fact({ audience: 'internal', ...over });
+
+  it('is marked in the list, and its form does not say that customers may hear it', async () => {
+    const [known, hidden] = [fact(), secret()];
+    facts = [known, hidden];
+    await open();
+    expect(one('[data-slot="not-given"]').textContent).toBe(own.notGiven);
+    expect(card(hidden).querySelector('[data-slot="internal"]')?.textContent).toBe(own.internal);
+    expect(card(known).querySelector('[data-slot="internal"]')).toBeNull();
+    await press(card(hidden).querySelector('[data-action="edit"]') as HTMLElement);
+    const drawer = one('[role="dialog"]').textContent;
+    expect(drawer).toContain(own.form.internalHelp);
+    expect(drawer).not.toContain(own.form.help);
+  });
+
+  it('takes no place among the facts the AI always has', async () => {
+    facts = [
+      ...Array.from({ length: 60 }, () => fact({ category: 'hours' })),
+      secret({ category: 'hours' }),
+      secret({ pinned: true }),
+    ];
+    await open();
+    expect(document.querySelector('[data-slot="over-limit"]')).toBeNull();
+  });
+});
+
 describe('a fact', () => {
+  it('has a word for every origin the server knows', async () => {
+    expect(Object.keys(own.origin).sort()).toEqual([...knowledgeOriginSchema.options].sort());
+    const answered = fact({ origin: 'answer' });
+    facts = [answered];
+    await open();
+    expect(card(answered).querySelector('[data-slot="origin"]')?.textContent).toBe(
+      own.origin.answer,
+    );
+  });
+
   it('shows the three origins, "Edited by a person", and a website fact’s quote and page', async () => {
     const manual = fact();
     const imported = fact({ origin: 'import', edited: true });

@@ -272,6 +272,11 @@ function SourceArea({
               {t('website_source.noPages')}
             </p>
           ) : null}
+          {source.status === 'ready' && source.lastErrorCode === 'ai_off' ? (
+            <p data-slot="source-ai-off" className="m-0 text-sm">
+              {t('website_source.aiOff')}
+            </p>
+          ) : null}
           {source.status === 'failed' && source.lastErrorCode !== null ? (
             <p data-slot="source-failure" className="m-0 text-sm text-destructive">
               {FAILURES.has(source.lastErrorCode)

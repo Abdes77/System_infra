@@ -262,6 +262,18 @@ describe('the website source', () => {
     expect(slot('source-failure')).toBeNull();
   });
 
+  it('says that no facts were made because nothing may go to the AI, as no error', async () => {
+    server = source({ lastErrorCode: 'ai_off' });
+    await open();
+    expect(text('source-ai-off')).toBe(site.aiOff);
+    expect(slot('source-failure')).toBeNull();
+    await unmount();
+    queryClient.clear();
+    server = source();
+    await open();
+    expect(slot('source-ai-off')).toBeNull();
+  });
+
   const codes = [
     'knowledge_crawl_failed',
     'robots_unavailable',
@@ -1025,6 +1037,24 @@ describe('try a question', () => {
     expect(text('try-question')).toContain(ask.factsTitle);
     expect(text('question-always')).toBe(ask.always.replace('{{max}}', '60'));
     expect(text('try-question')).toContain(words.knowledge.category.pricing);
+  });
+
+  it('marks a fact the AI for customers does not get', async () => {
+    fake.answers['knowledge.items.list'] = () => ({
+      items: [
+        { ...fact('a', 'Prices'), audience: 'internal' },
+        { ...fact('b', 'Second'), audience: 'public' },
+      ],
+    });
+    fake.answers['knowledge.search'] = () => ({
+      facts: [fact('a', 'Prices'), fact('b', 'Second')],
+    });
+    await open();
+    await type(input(), 'cost');
+    await enter();
+    const mark = (id: string) =>
+      document.querySelector(`[data-found="${id}"] [data-slot="internal"]`)?.textContent;
+    expect([mark('a'), mark('b')]).toEqual([words.knowledge.internal, undefined]);
   });
 
   it('words "nothing found" so that pinned and basic facts are still given', async () => {

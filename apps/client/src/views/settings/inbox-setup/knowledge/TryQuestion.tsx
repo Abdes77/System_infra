@@ -8,7 +8,7 @@ import { api } from '../../../../api';
 import { ActionButton } from '../parts/action-button';
 import { FailedCall } from '../parts/failed-call';
 import { useFocusAfter } from '../parts/use-focus-after';
-import { CATEGORY_WORDS, MAX_ALWAYS } from './FactForm';
+import { CATEGORY_WORDS, listed, MAX_ALWAYS } from './FactForm';
 
 /** The server's `KNOWLEDGE_SEARCH_QUERY_MAX`. */
 export const QUESTION_MAX = 500;
@@ -146,9 +146,18 @@ export function TryQuestion() {
                 <h4 dir="auto" className="m-0 text-base font-bold break-words">
                   {fact.title}
                 </h4>
-                <Badge variant="outline" className="font-semibold">
-                  {t(CATEGORY_WORDS[fact.category])}
-                </Badge>
+                <div className="flex flex-wrap gap-2">
+                  <Badge variant="outline" className="font-semibold">
+                    {t(CATEGORY_WORDS[fact.category])}
+                  </Badge>
+                  {/* The search answers a member, so it finds what the AI for customers does not
+                      get; its answer does not say so, the list of the page does. */}
+                  {listed().find((f) => f.id === fact.id)?.audience === 'internal' ? (
+                    <Badge variant="outline" data-slot="internal" className="font-semibold">
+                      {t('knowledge.internal')}
+                    </Badge>
+                  ) : null}
+                </div>
                 <p dir="auto" className="m-0 text-sm break-words whitespace-pre-wrap">
                   {fact.content}
                 </p>

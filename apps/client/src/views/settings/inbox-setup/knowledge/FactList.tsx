@@ -107,7 +107,10 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
         a.position - b.position ||
         (a.id < b.id ? -1 : 1),
     );
-  const always = active.filter((f) => f.pinned || BASIC.includes(f.category)).length;
+  // An internal fact is never given to the AI that answers customers (`replyReader`).
+  const always = active.filter(
+    (f) => f.audience === 'public' && (f.pinned || BASIC.includes(f.category)),
+  ).length;
   const basics = new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(
     BASIC.map((category) => t(CATEGORY_WORDS[category]).toLocaleLowerCase(i18n.language)),
   );
@@ -331,6 +334,11 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
           <Badge variant="secondary" data-slot="origin" className="font-semibold">
             {t(`knowledge.origin.${fact.origin}`)}
           </Badge>
+          {fact.audience === 'internal' ? (
+            <Badge variant="outline" data-slot="internal" className="font-semibold">
+              {t('knowledge.internal')}
+            </Badge>
+          ) : null}
           {fact.edited ? (
             <Badge variant="outline" data-slot="edited" className="font-semibold">
               {t('knowledge.edited')}
@@ -399,6 +407,9 @@ export function FactList({ me, facts }: { me: PageMe; facts: Fact[] }) {
           </Alert>
         ) : null}
       </div>
+      <p data-slot="not-given" className="m-0 text-sm">
+        {t('knowledge.notGiven')}
+      </p>
       {readOnlyId ? <ReadOnlyNote id={readOnlyId} /> : null}
       <ActionButton
         className="self-start"
