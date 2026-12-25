@@ -173,7 +173,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   sso_connections:
-    'tenant_id id protocol name status oidc_issuer oidc_client_id saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
+    'tenant_id id protocol name status oidc_issuer oidc_client_id oidc_company_only saml_entity_id saml_sso_url saml_certificates claim_map jit default_role_ids version created_at updated_at',
   sso_domains: 'tenant_id domain token verified_at last_checked_at created_at',
   sso_identities: 'tenant_id connection_id subject user_id email linked_at last_sign_in_at',
   sso_link_codes: 'tenant_id id connection_id subject user_id attempts expires_at',
