@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:54:46Z",
   "runner": "016RdqYiekRyqCdXyACGjXB7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO11S12b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "3d46d438e896d83ac810efbe5f9c686a2355492c",
+    "issued": true,
+    "issued_at": "2026-12-25T19:49:34Z"
+  },
   "steps": {
     "TPO11S01a": {
       "status": "done",
@@ -100,7 +107,7 @@
     },
     "TPO11S12b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO11S11": {
       "status": "todo",
@@ -154,6 +161,5 @@
     "TPO11S13"
   ],
   "watchdog": "trig_012a5FLAVjoJsxBMN12ko5vA",
-  "runner_started_at": "2026-12-24T23:54:49Z",
-  "reason": "boundary after TPO11S12a: a hint in the brief of S12b"
+  "runner_started_at": "2026-12-24T23:54:49Z"
 }
