@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T05:39:00.259Z",
+   "beat": "2026-12-25T05:39:03.732Z",
    "slots": 26,
    "read": 796
   },
@@ -781,6 +781,14 @@
    "chain": "e",
    "deploy": "Tenant migrations 4540 to 4543, additive; no variable; no start-up check; workers before the web apps. Features knowledge.core and knowledge.crawl start off.",
    "at": "2026-12-25T05:39:00.259Z"
+  },
+  {
+   "pr": 241,
+   "what": "TADL follow-up, part 1: LinkedIn first half of the binding (switched off) and seven repairs of main",
+   "branch": "claude/final-build-tadl2",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-25T05:39:03.732Z"
   }
  ],
  "laneHeadSince": "2026-12-25T05:03:06.737Z",
