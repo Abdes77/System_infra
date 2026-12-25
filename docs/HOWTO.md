@@ -3141,7 +3141,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 

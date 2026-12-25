@@ -663,6 +663,25 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The planted rows hold a refund that is `asked`: the deletion waits until it is settled.
+    const { operationId } = res.data as { operationId: string };
+    expect(await runOperationInline(operationId, 20_000)).toBe('queued');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      const settled = await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked' returning id`,
+        [a.tenantId],
+      );
+      await c.query('commit');
+      expect(settled.length).toBeGreaterThan(0);
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_operations set not_before = now() where id = $1::uuid', [
+        operationId,
+      ]),
+    );
     deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.
