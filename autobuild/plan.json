@@ -1108,7 +1108,7 @@
         "for w in preparePayment payments.look payments.daily payments.refund.send payments.tell acceptPayment seams.ts SITES_SIGNING_KEY STRIPE_CONNECT_SECRET_KEY; do awk '$0==\"## Tenant payments (track TWS9)\"{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -- \"$w\" || { echo \"docs/ARCHITECTURE.md: the section lacks $w\"; exit 1; }; done",
         "grep -q 'KWS20' docs/BUILD_REPORT.md && grep -q '(from TWS9)' docs/HUMAN_TODO.md && ! grep -q 'in the project `client` only, never in `site`' docs/HUMAN_TODO.md && grep -q 'api/hooks/payments' docs/HUMAN_TODO.md",
         "test -z \"$(node tools/checks/report.mjs --extras 2>&1 | grep '^  ' | grep -v 'no row for suite kpi:ai')\" || { node tools/checks/report.mjs --extras; exit 1; }",
-        "git diff --numstat HEAD -- docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "git diff --numstat f6e378fd40e35617e32e90e787c0f5cd0291a20e -- docs/HOWTO.md docs/RUNBOOK.md docs/HUMAN_TODO.md docs/DECISIONS.md autobuild/UI_DEFERRED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --report",
         "for w in 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TWS9S10b.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
         {
