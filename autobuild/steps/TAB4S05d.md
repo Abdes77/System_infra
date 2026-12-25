@@ -24,9 +24,10 @@ A loop of the staff worker tidies up, goes on with what was answered, chooses on
   4. When nothing of the platform was asked, for whatever reason: the tenants (TAB4S05b), through one named function that does nothing today.
 - **One bad row stops nothing.** Each row and each of the four parts is caught by itself and reported by a code: a `written` row that throws gets `enter_after` a day later (`home.move` without a state) and the next one follows; when a part throws, the next part still runs; a `due` row of a kind nobody registered is dropped and the next one is taken.
 - **Tried before**: when the hash of the answer is in `versionsTried`, it is saved as `refused`, code `tried_before`, `sha256` null. So a repeat never reaches the unique index inside `finish`, where it would undo the settling too. Two processes with the same answer at once: `finish` itself saves the later one so (TAB4S02b).
-- **Each of the four failures ends the row** as `refused` with its code: `unavailable`, `timed_out`, `stopped`, `failed`. With `spent.requests` 0 the code is `not_asked` instead: nothing went out, so `mayAsk` and `lastAsked` do not count it. `stop()` aborts the question and answers only when the row is saved. `begin` answers `amount_used` or `off`: nothing was asked, the row stays `due` until it is a day old.
+- **Each of the four failures ends the row** as `refused` with its code: `unavailable`, `timed_out`, `stopped`, `failed`. With `spent.requests` 0 a failure's code is `not_asked` instead (`too_long` of TAB4S03a keeps its own code and counts as a question, else the subject would come again every day): nothing went out, so `mayAsk` and `lastAsked` do not count it. `stop()` aborts the question and answers only when the row is saved. `begin` answers `amount_used` or `off`: nothing was asked, the row stays `due` until it is a day old.
 - `now` comes from `options.clock`: once at the start of a pass, again before `begin` and before `finish`.
 - `earlier`, `limits` and `forecast` of the question are empty until TAB4S03c and TAB4S04b fill them, each through one function named in `For later steps:`.
+- `afterWritten` and the tenants' function can be replaced through options that only tests use; the report names them.
 - A log line holds codes and counts only.
 
 ## Done when

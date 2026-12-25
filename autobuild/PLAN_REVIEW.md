@@ -161,3 +161,18 @@ Two adversarial readings, 22 findings, corrected on the copy while TAB4S02a was 
 - TAB6's point on TAB4S03d (25 December 2026): the age of past figures counts from the end of the goal's window. The brief had it so; it now says it, with a case for a goal of 30 days.
 - TAB4S02a's full verify was ended by our own limit of 2,700 s against a hang (exit 124). Full runs now take 2,200 to 3,350 s here: the limit of tab4-checks.mjs `verify-run` is 5,400 s, and it ends the whole family of processes, also those in a group of their own.
 - Independent reading of TAB4S02a (25 December 2026, no MUST): two checks changed by 4332 and 4333 (an answered proposal has its version; the codes are bounded by size, not by 40), and the store of TAB4S02b lets no database error out.
+
+## Round 5: the briefs of the open steps read once more against the code (25 December 2026)
+
+Five independent readings of 15 briefs, TAB2 at 15774e4fd, TAB3 at 91a288c44. All 33 points were accepted and are in the briefs. The heavy ones:
+
+- **Money** (S03a, common page): the prompt had no upper bound, so the reserved dollar was none (now 32,000 characters, else `too_long`); a 200 that broke off would have been booked as free (refused means 400 or above); a fallback run could send a third request (the tool factory refuses it).
+- **Never asked, or for ever the same** (S05a): a subject whose `facts` fail left no row and came first again every day; the turn of the kinds had no beginning.
+- **A tenant that loses the feature in its turn** (S05b, S05c): `tenant_runtime` is read again before `begin`, before `finish`, before the draft and before the start.
+- **Staff** (S04a, S07b, S07c): `whatToConfirm` threw for every kind without `amounts`, so most `too_few` proposals could not be started; a version that is no longer in use was confirmed in a circle; the page sent `confirm` beside `tenantId`, which is refused; the first call on a `too_few` one is told as what it is, not as a preview.
+- **Out of step** (S04b): a proposal with a live draft became `too_few`; the facts of step 6 were read on a second connection inside a transaction.
+- **What one company paid** (S03c): leads of an amount need 50 payers in each version.
+- **First tests** (S03d): 5,000 rows in less than 7 days counted as too few.
+- **Settings** (S07a): three existing suites would have set the month's amount to a millionth of a dollar; it is whole cents now.
+- **Measures that could be blind** (S08a, S08b): answers that end another way than expected fail the run; questions count per home and subject; `--fault all` finds seven faults and stands in the gate of S08b.
+- **Texts** (S06a): `why.undecided` and `why.same` were untrue for a waiting test and after a dropped version.

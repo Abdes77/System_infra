@@ -1803,6 +1803,10 @@
      "timeout_s": 300
     },
     {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/experiment-proposals.mjs --fault all",
+     "timeout_s": 900
+    },
+    {
      "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,5t,6t,9t,11t' --count '2:packages/server-admin/test/experiments/propose/marks.test.ts' packages/server-admin/test/experiments/propose packages/server/test/experiments/propose packages/db/test/experiment-proposals-tables.test.ts",
      "timeout_s": 1200
     },
