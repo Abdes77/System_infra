@@ -10,13 +10,7 @@
 // provider's own app holds the lead; an AI message queued before a member's hold is withheld at
 // send, the AI's own handover message is not; `inbox.handoff` reaches the right members; and
 // KINB7, races between a member's reply and an AI turn cut at a seeded point.
-import {
-  commitChange,
-  type Json,
-  type OutboxEvent,
-  platformApi,
-  type UsageItem,
-} from '@erp/db';
+import { commitChange, type Json, type OutboxEvent, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -766,7 +760,8 @@ describe('takeover: the inbox.handoff notification', () => {
       ]);
       limits = { 'ai.tokens_month': 500, 'limits.enforce': 1 };
       const model = scripted([textStep(REPLY)]);
-      const conversationId = await inbound(w, testMessage({ text: 'Hello?' }));
+      const from = unique('visitor-');
+      const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
       // Answers nothing (`again` or a throw would run it again).
       expect(await run(w.t, conversationId)).toBeUndefined();
       expect(model.doGenerateCalls).toHaveLength(0);
@@ -783,7 +778,7 @@ describe('takeover: the inbox.handoff notification', () => {
       expect(told.map((n) => n.record_id)).toEqual([conversationId]);
       // The plan is raised: the customer's next message is answered.
       limits = { 'ai.tokens_month': 100_000, 'limits.enforce': 1 };
-      await inbound(w, testMessage({ text: 'Anyone there?' }));
+      await inbound(w, testMessage({ from, text: 'Anyone there?' }));
       await run(w.t, conversationId);
       expect(model.doGenerateCalls.length).toBeGreaterThan(0);
       expect(await outOf(w.t, conversationId)).toHaveLength(1);

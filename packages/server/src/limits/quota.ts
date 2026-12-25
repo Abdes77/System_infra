@@ -158,20 +158,34 @@ export function quotaUsageCache(
   const read = options.read ?? ((tenantId) => platformApi().usage_now(tenantId));
   const now = options.now ?? Date.now;
   const entries = ttlCache<Entry>(options.ttlMs ?? QUOTA_USAGE_TTL_MS, now);
+  // One reading at a time per tenant and month, shared by all who ask meanwhile (jobs in parallel):
+  // a slower second one would put an older figure over what this process wrote since.
+  const readings = new Map<string, Promise<Entry>>();
+  const readEntry = (tenantId: string): Promise<Entry> => {
+    const month = monthOf(now());
+    const key = `${tenantId}|${month}`;
+    const running = readings.get(key);
+    if (running) return running;
+    const reading = (async () => {
+      const rows = await read(tenantId);
+      const entry: Entry = {
+        month,
+        stored: new Map(rows.map((r) => [r.metric, r])),
+        local: new Map(),
+      };
+      entries.set(tenantId, entry);
+      return entry;
+    })().finally(() => readings.delete(key));
+    readings.set(key, reading);
+    return reading;
+  };
   const current = (tenantId: string): Entry | undefined => {
     const entry = entries.get(tenantId);
     return entry && entry.month === monthOf(now()) ? entry : undefined;
   };
   return {
     async usageNow(tenantId) {
-      let entry = current(tenantId);
-      if (!entry) {
-        const month = monthOf(now());
-        const rows = await read(tenantId);
-        entry = { month, stored: new Map(rows.map((r) => [r.metric, r])), local: new Map() };
-        entries.set(tenantId, entry);
-      }
-      return measured(entry);
+      return measured(current(tenantId) ?? (await readEntry(tenantId)));
     },
     note(tenantId, items) {
       const entry = current(tenantId);

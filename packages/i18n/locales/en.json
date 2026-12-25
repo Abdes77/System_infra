@@ -3172,6 +3172,7 @@
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
       "ai_unavailable_route": "No AI model is available to the workspace for this step.",
       "ai_daily_limit": "The workspace used all the AI requests its plan allows today.",
+      "ai_monthly_limit": "The workspace used all the AI its plan allows this month.",
       "ai_request_refused": "The AI provider refused the request this step made."
     },
     "callErrors": {
@@ -3343,7 +3344,8 @@
       "knowledge_crawl_limit": "The website was read too often today. Try again tomorrow.",
       "knowledge_crawl_failed": "The website could not be read.",
       "knowledge_item_limit": "The knowledge base holds its most active facts (500). Archive some first.",
-      "knowledge_ai_limit": "The workspace has used this month's AI requests.",
+      "knowledge_ai_limit": "The workspace has used today's AI requests.",
+      "knowledge_ai_month_limit": "The workspace has used this month's AI allowance.",
       "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
       "knowledge_extract_failed": "The facts of this page could not be read.",
       "knowledge_not_found": "This fact or source no longer exists.",

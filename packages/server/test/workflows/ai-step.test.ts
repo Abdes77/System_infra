@@ -816,7 +816,9 @@ describe('the AI step runs', () => {
         Array(N).fill('ai_monthly_limit'),
       );
       expect(asked).toHaveLength(N);
-      expect(usage.flat().filter((u) => u.metric === 'ai_requests')).toHaveLength(N);
+      // Written together (one write at a time per tenant), and summed: each call once.
+      const requests = usage.flat().filter((u) => u.metric === 'ai_requests');
+      expect(requests.reduce((sum, u) => sum + u.value, 0)).toBe(N);
     }, 30_000);
   });
 
