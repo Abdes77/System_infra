@@ -3,6 +3,7 @@ import type { ResolvedRecordType } from '@erp/config';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { offerAhead } from '../../src/data/ahead.ts';
 import { PageView, RuntimeShell } from '../../src/index.ts';
 import { FakeApiError, fakeApi, row } from '../data/helpers.tsx';
 import { config, h1, type MountedApp, mountApp, nav, node, page, settle } from './helpers.tsx';
@@ -26,8 +27,12 @@ const rowsBlock: BlockDefinition<z.infer<typeof settings>> = {
     { source: 'records', kind: 'list', typeId: 'task', sort: [], limit: 10 },
     { source: 'records', kind: 'record', typeId: 'task', id: 'a' },
   ],
+  ahead: () => ['test.rows'],
   component,
 };
+
+const ahead = vi.fn(async () => {});
+offerAhead('test.rows', ahead);
 
 const pages = [
   page('home', 'Home', node('rows')),
@@ -117,6 +122,25 @@ describe('prefetch of a page from its navigation item', () => {
       clock.mockRestore();
     }
     expect(api.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts what is read beside records where a pointer can hover, not for a finger on the menu', async () => {
+    const api = await mount();
+    ahead.mockClear();
+    const over = () =>
+      act(async () => {
+        link('/p/home')?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+      });
+    // A finger that scrolls the menu crosses its links as well.
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(hover: none)' }));
+    await over();
+    await settle();
+    vi.unstubAllGlobals();
+    expect(api.list).toHaveBeenCalledTimes(1);
+    expect(ahead).not.toHaveBeenCalled();
+    await over();
+    await settle();
+    expect(ahead).toHaveBeenCalledTimes(1);
   });
 
   it('also runs on focus', async () => {

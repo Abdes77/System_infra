@@ -1061,6 +1061,30 @@ describe('K1, the lifecycle tick (T11F)', () => {
 });
 
 describe('K1, the lifecycle procedures (T11F)', () => {
+  let stopped: Awaited<ReturnType<typeof createOperation>>;
+  beforeAll(async () => {
+    // An export that stopped inside a table whose key is an address of the tenant.
+    // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own
+    // microseconds it would not be due yet when it is claimed within the same millisecond.
+    stopped = await createOperation(halted.id, 'export', { notBefore: new Date() });
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await runOperationInline(stopped.id, 60_000, {
+      seams: {
+        runners: {
+          export: createExportRunner({
+            pageRows: 1,
+            entryRows: 1,
+            afterAppend: async (_phase, _unit, id) => {
+              const { after } = ((await operationRow(id))?.cursor ?? {}) as { after?: unknown };
+              if (JSON.stringify(after ?? null).includes(halted.marker)) throw new Error('stopped');
+            },
+          }),
+        },
+      },
+    });
+    quiet.mockRestore();
+  });
+
   /** What each case below asks; each case proves that it asked its own list, no more and no less. */
   const ASKED = {
     halted: ['lifecycle.cancel', 'lifecycle.operations'],
@@ -1118,26 +1142,6 @@ describe('K1, the lifecycle procedures (T11F)', () => {
   it('lifecycle: no lifecycle procedure answers a record value while an export stands on one, nor after its cancel', async () => {
     const t = halted;
     const { call, done } = askingAbout(t);
-    // An export that stopped inside a table whose key is an address of the tenant.
-    // Due from a time in whole milliseconds, as the runner's clock reads it: by the database's own
-    // microseconds it would not be due yet when it is claimed within the same millisecond.
-    const stopped = await createOperation(t.id, 'export', { notBefore: new Date() });
-    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await runOperationInline(stopped.id, 60_000, {
-      seams: {
-        runners: {
-          export: createExportRunner({
-            pageRows: 1,
-            entryRows: 1,
-            afterAppend: async (_phase, _unit, id) => {
-              const { after } = ((await operationRow(id))?.cursor ?? {}) as { after?: unknown };
-              if (JSON.stringify(after ?? null).includes(t.marker)) throw new Error('stopped');
-            },
-          }),
-        },
-      },
-    });
-    quiet.mockRestore();
     const standing = await operationRow(stopped.id);
     expect(standing?.state).toBe('running');
     expect(JSON.stringify(standing?.cursor.after)).toContain(t.marker);

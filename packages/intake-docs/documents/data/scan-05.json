@@ -1,0 +1,133 @@
+{
+  "id": "scan-05",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": ["a table over two pages", "the second page went in upside down"],
+  "style": {
+    "look": "striped",
+    "size": "9.5pt",
+    "pageNumbers": "Page {n} of {m}"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 1.6
+      },
+      {
+        "turn": -2.1
+      }
+    ],
+    "upsideDown": [2],
+    "ground": {
+      "colour": [240, 240, 240],
+      "grain": 0
+    },
+    "ink": 34,
+    "paper": 240,
+    "noise": 6,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 60
+  },
+  "content": [
+    {
+      "title": "Water cooler customers"
+    },
+    {
+      "text": "Clearbrook Water, list of the depot in Overmarsh. Bottles are those delivered each month."
+    },
+    {
+      "table": {
+        "name": "Water cooler customers",
+        "columns": [
+          {
+            "name": "Customer",
+            "width": "25%"
+          },
+          {
+            "name": "Contact",
+            "width": "17%"
+          },
+          {
+            "name": "Telephone",
+            "width": "18%"
+          },
+          {
+            "name": "E-mail",
+            "width": "31%"
+          },
+          {
+            "name": "Bottles",
+            "width": "9%",
+            "align": "end"
+          }
+        ],
+        "pages": [1, 2],
+        "rows": [
+          [
+            "Ashdown & Birch",
+            "Harriet Vale",
+            "020 7946 0501",
+            "harriet@ashdownbirch.example",
+            "14"
+          ],
+          ["Bellweather Hotels", "Omar Sadiq", "020 7946 0502", "omar.s@bellweather.example", "60"],
+          ["Cinder Row Studios", "Freya Lund", "020 7946 0503", "freya@cinderrow.example", "8"],
+          ["Dunmore Primary School", "Colin Tate", "020 7946 0504", "office@dunmore.example", "32"],
+          ["Eastgate Surgery", "Dr Nia Pryce", "020 7946 0505", "nia.pryce@eastgate.example", "21"],
+          ["Fallow & Sons", "Edwin Fallow", "020 7946 0506", "edwin@fallowsons.example", "6"],
+          [
+            "Gannet Point Marina",
+            "Rosa Quintero",
+            "020 7946 0507",
+            "rosa@gannetpoint.example",
+            "18"
+          ],
+          [
+            "Harbour Lights Theatre",
+            "Miles Okafor",
+            "020 7946 0508",
+            "miles@harbourlights.example",
+            "45"
+          ],
+          [
+            "Ivy House Care Home",
+            "Shirley Bannon",
+            "020 7946 0509",
+            "shirley@ivyhouse.example",
+            "27"
+          ],
+          [
+            "Juniper Print Works",
+            "Pavel Novak",
+            "020 7946 0510",
+            "pavel@juniperprint.example",
+            "11"
+          ],
+          ["Kestrel Logistics", "Dana Whitcombe", "020 7946 0511", "dana@kestrel.example", "52"],
+          [
+            "Larkfield Parish Council",
+            "Hugh Emmett",
+            "020 7946 0512",
+            "clerk@larkfield.example",
+            "4"
+          ],
+          ["Moss & Marble", "Yuki Arata", "020 7946 0513", "yuki@mossmarble.example", "9"],
+          ["Northway Garage", "Sean Tully", "020 7946 0514", "sean@northway.example", "7"],
+          ["Oakhanger Vets", "Priya Nair", "020 7946 0515", "priya@oakhanger.example", "16"],
+          ["Pennant Sails", "Gareth Bowen", "020 7946 0516", "gareth@pennant.example", "12"],
+          ["Quillfeather Books", "Mona Lister", "020 7946 0517", "mona@quillfeather.example", "5"],
+          ["Redwing Cycles", "Theo Marsh", "020 7946 0518", "theo@redwing.example", "10"],
+          ["Saltmarsh Brewery", "Ada Kemble", "020 7946 0519", "ada@saltmarsh.example", "38"],
+          ["Thistle & Twine", "Bronwen Hale", "020 7946 0520", "bronwen@thistletwine.example", "3"],
+          ["Underhill Nursery", "Carys Penn", "020 7946 0521", "carys@underhill.example", "19"],
+          ["Vantage Scaffolding", "Leon Drury", "020 7946 0522", "leon@vantage.example", "24"],
+          ["Westerly Cafe", "Aisha Rahman", "020 7946 0523", "aisha@westerly.example", "13"],
+          ["Yarrow Dental Lab", "Ivo Petrov", "020 7946 0524", "ivo@yarrowlab.example", "17"]
+        ],
+        "breakAfterRow": 14
+      }
+    }
+  ]
+}
