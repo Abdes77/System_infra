@@ -1,6 +1,6 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 21:16 UTC. Sixteenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 21:19 UTC. Seventeenth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
@@ -185,6 +185,19 @@ differ, the patch is right: `git checkout HEAD -- apps packages tools docs && gi
    tools/checks/fixtures/personal-tables/access-folder (portal/session.ts; a fixture holds one file, the test compares the file of
    every line). The two cases of tools/checks/test/personal-tables.test.ts that walk the list ("every listed place of access code
    fails on an import of personal code", "in the workspace a listed place that is gone fails") name the nine too: 30 passed.
+
+12. **The staff's page and the second-factor page, attacked by planted faults (21:16 to 21:18; the tree equals the patch after):**
+   apps/admin/src/routes/personal-switch/page.tsx, `if (!isMine()) throw` taken out before `set`: "personal switch page: another
+   staff member of this browser neither sees nor sends the question of the first" red; the first `if (!isMine()) return` of
+   `onSuccess` taken out: "… the answer to a save of the first does not stop what the second is reading" red;
+   apps/admin/src/staff-session.ts `sessions += 1` taken out at a change: two cases red; apps/client/src/views/login-second-factor.tsx
+   `forgetSession()` of `goOn` taken out: "the right code forgets the session before and goes on; nothing is kept" red (1 of 1232
+   of apps/client/test). **One line no case holds:** the second `if (!isMine()) return` of `onSuccess` (after `await
+   queryClient.cancelQueries`): taken out, all 25 cases stay green. What it guards: a change of the staff member in the microtasks
+   of that one `await`; what would show then is the state of the stop (the same for every staff member with `jobs.manage`) and the
+   notice of the first one's change. State: only read, low, not repaired (a case would have to order two microtasks of the query
+   library); for the chain session. Known and not of this track: a tab that has not read `me` since another staff member signed
+   in in another tab sends with the cookie of the second; the server's audit row names who the session is.
 
 ## Drafts of report lines (found by `grep -rlE` over apps, packages, tools without tests; 21:07)
 
