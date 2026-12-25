@@ -1471,13 +1471,13 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPU2S08B",
+      "id": "TIMPU2S08Ba",
       "title": "The table types in one place (two agreed edits in finished packages)",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "RUNS ONLY after TIMPU1 is \"ready\" and its final head is merged here: the orchestrator holds the run before it. Edits across three packages, two of them finished, so opus at high and an independent review at high. S09 does not wait for it.",
+      "why": "Corrected brief of TIMPU2S08B: the line of package.json goes under devDependencies, so that the reading process may read what it read before. RUNS ONLY after TIMPU1 is \"ready\" and its final head is merged here: the orchestrator holds the run before it. Edits across three packages, two of them finished, so opus at high and an independent review at high. S09 does not wait for it.",
       "depends_on": [
         "TIMPU2S08"
       ],
@@ -1485,10 +1485,10 @@
         "Q40.430"
       ],
       "checks": [
-        "node -e \"const p=require('./packages/intake-docs/package.json');if(!p.exports['./process']){console.error('track TIMPU1 is not merged to its end');process.exit(1)}if(p.dependencies['@erp/intake']!=='workspace:*'){console.error('intake-docs does not depend on @erp/intake');process.exit(1)}\"",
+        "node -e \"const p=require('./packages/intake-docs/package.json');if(!p.exports['./process']){console.error('track TIMPU1 is not merged to its end');process.exit(1)}if(p.devDependencies['@erp/intake']!=='workspace:*'||p.dependencies['@erp/intake']){console.error('@erp/intake must stand under devDependencies of intake-docs, and only there');process.exit(1)}\"",
         "grep -qE \"kind: .*'document'\" packages/intake/src/table.ts && grep -qE \"^export type \\{ Cell, SourceTable \\} from '@erp/intake';\" packages/intake-docs/src/table.ts && ! grep -qE 'interface SourceTable|type Cell =' packages/intake-docs/src/table.ts || { echo 'the two edits are not as agreed'; exit 1; }",
         "! grep -rn DocumentBundle packages apps tools --include='*.ts' --include='*.tsx' --include='*.mjs' --exclude-dir=node_modules || { echo 'DocumentBundle is still named'; exit 1; }",
-        "b=$(git log -1 --format=%H --grep='^TIMPU2S08B: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --name-only $base -- packages/intake packages/intake-docs | grep -vE '^packages/(intake/src/table\\.ts|intake/test/[^/]+\\.test\\.ts|intake-docs/(src/table\\.ts|package\\.json|test/imports\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the agreement: $bad\"; exit 1; }; git diff --numstat $base -- packages/intake | awk '$1 > 1 || $2 > 1 {print \"more than one line: \" $3; bad=1} END {exit bad || NR > 2}'",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08Ba: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --name-only $base -- packages/intake packages/intake-docs | grep -vE '^packages/(intake/src/table\\.ts|intake/test/[^/]+\\.test\\.ts|intake-docs/(src/table\\.ts|package\\.json|test/imports\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the agreement: $bad\"; exit 1; }; git diff --numstat $base -- packages/intake | awk '$1 > 1 || $2 > 1 {print \"more than one line: \" $3; bad=1} END {exit bad || NR > 2}'",
         "grep -qF \"export * from '@erp/records';\" packages/intake-docs/test/imports.test.ts || { echo 'imports.test.ts: the refused example is not another workspace package'; exit 1; }",
         {
           "cmd": "pnpm test packages/intake/",
@@ -1502,10 +1502,10 @@
           "cmd": "pnpm test packages/server/test/intake/ packages/server/test/ai-eval",
           "timeout_s": 900
         },
-        "for w in packages/intake/src/table.ts packages/intake-docs/src/table.ts 'depends on the eight packages' 'refuses a workspace package' 'Q40.430'; do grep '^- TIMPU2S08B:' docs/DECISIONS.md | grep -qF \"$w\" || { echo \"docs/DECISIONS.md: no line of TIMPU2S08B names $w\"; exit 1; }; done",
-        "f=autobuild/reports/TIMPU2S08B.review.md; ! test -f $f || grep -qF 'Loosened: no other case' $f || { echo \"$f does not confirm that no other case was loosened\"; exit 1; }",
+        "for w in packages/intake/src/table.ts packages/intake-docs/src/table.ts 'depends on the eight packages' 'refuses a workspace package' 'Q40.430'; do grep '^- TIMPU2S08Ba:' docs/DECISIONS.md | grep -qF \"$w\" || { echo \"docs/DECISIONS.md: no line of TIMPU2S08Ba names $w\"; exit 1; }; done",
+        "f=autobuild/reports/TIMPU2S08Ba.review.md; ! test -f $f || grep -qF 'Loosened: no other case' $f || { echo \"$f does not confirm that no other case was loosened\"; exit 1; }",
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
-        "for l in 'Edit 1:' 'Edit 2:' 'Test corrected:' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08B.md || { echo \"autobuild/reports/TIMPU2S08B.md lacks $l\"; exit 1; }; done",
+        "for l in 'Edit 1:' 'Edit 2:' 'Test corrected:' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08Ba.md || { echo \"autobuild/reports/TIMPU2S08Ba.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1518,9 +1518,9 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S08B:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08B'; exit 1; }",
-        "f=.tmp/timpu2s08b-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08B: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08B.md || { echo 'autobuild/reports/TIMPU2S08B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+        "grep -q '^- TIMPU2S08Ba:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08Ba'; exit 1; }",
+        "f=.tmp/timpu2s08ba-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08Ba: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08Ba.md || { echo 'autobuild/reports/TIMPU2S08Ba.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",

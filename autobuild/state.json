@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01Mqro95M3DWyr8BuQuc3c5j",
   "lean": true,
@@ -85,7 +85,8 @@
     },
     "TIMPU2S08B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIMPU2S09": {
       "status": "todo",
@@ -100,6 +101,11 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "TIMPU2S08Ba": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -113,10 +119,17 @@
     "TIMPU2S06B",
     "TIMPU2S07",
     "TIMPU2S08",
-    "TIMPU2S08B",
+    "TIMPU2S08Ba",
     "TIMPU2S09"
   ],
   "watchdog": "trig_01WqzZNzRJmDqectPnxU7iex",
   "runner_started_at": "2026-12-23T13:20:47Z",
-  "reason": "waits for TIMPU1's final head before S08B"
+  "last_failure": {
+    "id": "TIMPU2S08B",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU2S08B.md) says:\nThe step cannot be finished as the brief and its checks have it. Both edits are made and in the working tree, but the line `\"@erp/intake\": \"workspace:*\"` under `dependencies` of `packages/intake-docs/package.json` breaks one test of that package, and the file that would have to change (`packages/intake-docs/src/process/host.ts`) is under \"Do not change\". The full `pnpm verify` was not run: it cannot exit 0 while that test fails.\n\n## What is wrong\n\n`readablePaths()` in `host.ts` walks the `dependencies` of `package.json` and lets the reading process read the folder around each package (`found.slice(0, -name.length - 1)`). It takes every package to lie in a `node_modules` folder. A workspace package is a link to `packages/intake`, so:\n\n- the folder is cut off wrongly: `/home/user/System_infra/pac`;\n- the dependencies of `@erp/intake` are followed, and seven more folders become readable to the process: `@date-fns/tz`, `@date-fns/utc`, `@noble/hashes`, `date-fns`, `leven`, `libphonenumber-js`, `zod` (26 paths before, 34 now, counted with a copy of the function).\n\n`packages/intake-docs/test/host.test.ts`, \"gives a process the same command line, folder and empty environment for any docum",
+    "log": null,
+    "at": "2026-12-25T07:06:09Z"
+  }
 }
