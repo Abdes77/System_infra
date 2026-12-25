@@ -17,9 +17,11 @@
 // Nothing of one build reaches the file of the other, and both are builds of one instant. Reads of a
 // copy that were given up may still hold a connection and a place of the tenant's cap: until they
 // have ended, the tenant's next export in this process asks no copy.
-// A build that met a refusal of that cap (`TenantBusyError`) gives no document, whoever holds the
-// places and with or without a copy: the loader would show the refused list as an empty table. When
-// no other build gives one, the export fails with that error, which the job tries again.
+// A build that met a refusal of that cap (`TenantBusyError`), or any other failure of a read that is
+// no refusal of its query, gives no document, whoever holds the places and with or without a copy:
+// the loader would show the failed list as an empty table and say nothing of it. The export then
+// fails with that error, which the job tries again, unless a second build ran: that one's document is
+// the file, or its own error the export's.
 // For a tenant with `totals.rollups` both stores may answer totals from stored totals
 // (permissions.md §5.2), and a block that got one says "Figures as of".
 // Everything else (the output row, the access, images) is read, and everything is written, on
@@ -47,7 +49,7 @@ import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion, TOTALS_ROLLUPS_FEATURE } from '../context.ts';
 import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
-import { PrintDeadlineError, PrintRenderError } from '../print/load.ts';
+import { PrintDeadlineError, PrintRenderError, whyEmpty } from '../print/load.ts';
 import {
   type OutputFormat,
   PDF_CONTENT_TYPE,
@@ -139,34 +141,34 @@ interface Noticed {
   store: RecordStore;
   /** The copy said "still being prepared". */
   refused: () => boolean;
-  /** The first refusal of the tenant's cap on database work. */
-  busy: () => TenantBusyError | null;
+  /** The first failure that is no refusal of its query: a `TenantBusyError`, a lost connection. */
+  failed: () => { error: unknown } | null;
   /** Refuses every later read: the build was given up. */
   stop: () => void;
 }
 
 /**
- * `store` as a store of the same reads that remembers what the loader takes for an empty block
- * (`whyEmpty` of `print/load.ts`): a refusal "still being prepared", when `preparing()` says it is
- * the copy's, and every `TenantBusyError`. The document is not used then, and the later reads are
- * refused at once, which leaves the time and the places to others. An export writes nothing
- * through a store.
+ * `store` as a store of the same reads that remembers what the loader takes for an empty block and
+ * should not: a refusal "still being prepared", when `preparing()` says it is the copy's, and every
+ * error that is no refusal (`whyEmpty` of `print/load.ts`), of which the document would say
+ * nothing. The document is not used then, and the later reads are refused at once, which leaves the
+ * time and the places to others. An export writes nothing through a store.
  */
 function noticing(store: RecordStore, preparing: () => boolean): Noticed {
   let refusal: { error: unknown } | null = null;
-  let busy: TenantBusyError | null = null;
+  let failure: { error: unknown } | null = null;
   let stopped = false;
   const noticed =
     <A extends unknown[], R>(read: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {
       if (stopped) throw new Error('the build was given up');
       if (refusal && preparing()) throw refusal.error;
-      if (busy) throw busy;
+      if (failure) throw failure.error;
       try {
         return await read(...args);
       } catch (error) {
         if (stillPreparing(error)) refusal ??= { error };
-        if (error instanceof TenantBusyError) busy ??= error;
+        if (whyEmpty(error) === null) failure ??= { error };
         throw error;
       }
     };
@@ -181,7 +183,7 @@ function noticing(store: RecordStore, preparing: () => boolean): Noticed {
       computed: noticed(store.computed),
     },
     refused: () => refusal !== null && preparing(),
-    busy: () => busy,
+    failed: () => failure,
     stop: () => {
       stopped = true;
     },
@@ -210,19 +212,19 @@ function begin(build: () => Promise<BuiltPrint>): Building {
 }
 
 /**
- * The refusal of the tenant's cap that a build met: through its store, or as the error it ended
- * with (the names of companies are read without the store).
+ * The failure that leaves a build without a document whatever else it says: one its store met, or a
+ * refusal of the tenant's cap it ended with (the names of companies are read without the store).
  */
-function busyOf(end: Ended | null, reads: Noticed): TenantBusyError | null {
-  const busy = reads.busy();
-  if (busy) return busy;
-  return end?.built === null && end.error instanceof TenantBusyError ? end.error : null;
+function failureOf(end: Ended | null, reads: Noticed): { error: unknown } | null {
+  const failure = reads.failed();
+  if (failure) return failure;
+  return end?.built === null && end.error instanceof TenantBusyError ? { error: end.error } : null;
 }
 
-/** The document of a build that ended, or its error thrown; a refusal of the cap comes first. */
+/** The document of a build that ended, or its error thrown; a failure of a read comes first. */
 function resultOf(end: Ended, reads: Noticed): BuiltPrint {
-  const busy = busyOf(end, reads);
-  if (busy) throw busy;
+  const failure = failureOf(end, reads);
+  if (failure) throw failure.error;
   if (end.built === null) throw end.error;
   return end.built;
 }
@@ -279,9 +281,10 @@ interface TwoBuilds {
  * ends; an error of its own before that is the export's, and so is a refusal of the tenant's cap:
  * a second build would ask for the same places. When the copy refused, or the build has not ended by
  * then, the second build runs on the database itself, and the first of the two that gives a whole
- * document wins. When neither does, a refusal of the cap that either met is the export's error, for
- * the export to be tried again; else the second has the last word. What is still under way at the
- * end is given up.
+ * document wins. When neither does, the second has the last word: its error is the export's, a
+ * refusal of the cap only when that build met it itself. One that only the copy's build met says
+ * nothing of the export: the job tries it again without using an attempt, so an export that is
+ * really too large would run again and again. What is still under way at the end is given up.
  */
 async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
   const { copy, onCopy, onDatabase, deadline } = builds;
@@ -295,12 +298,12 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     await Promise.race([first.ended, until(builds.partEnds)]);
     if (!first.end() && (await withoutCopy(copy, builds.databaseId))) await first.ended;
     const alone = first.end();
-    if (alone && (busyOf(alone, onCopy) || !onCopy.refused())) return resultOf(alone, onCopy);
+    if (alone && (failureOf(alone, onCopy) || !onCopy.refused())) return resultOf(alone, onCopy);
 
     const second = begin(builds.buildOnDatabase);
     const ofCopy = (): BuiltPrint | null => {
       const end = first.end();
-      return end && end.at <= deadline && !onCopy.refused() && !onCopy.busy() ? end.built : null;
+      return end && end.at <= deadline && !onCopy.refused() && !onCopy.failed() ? end.built : null;
     };
     await Promise.race([first.ended, second.ended]);
     const sooner = ofCopy();
@@ -308,12 +311,10 @@ async function firstWhole(builds: TwoBuilds): Promise<BuiltPrint> {
     // Either the second has ended, or the first has, without a document.
     await second.ended;
     const last = second.end() as Ended;
-    if (last.built && !onDatabase.busy()) return last.built;
+    if (last.built && !onDatabase.failed()) return last.built;
     if (!first.end()) await Promise.race([first.ended, until(deadline)]);
     const late = ofCopy();
     if (late) return late;
-    const busy = busyOf(first.end(), onCopy);
-    if (busy) throw busy;
     return resultOf(last, onDatabase);
   } finally {
     for (const timer of timers) clearTimeout(timer);

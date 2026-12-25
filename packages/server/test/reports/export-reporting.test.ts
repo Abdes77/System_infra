@@ -17,6 +17,9 @@
 //
 // TS9CS05e: a refusal by the tenant's work limit gives no file with an empty table, whoever holds the
 // places (`copy-cap-other:`), and both builds of one export cover one moment (`one-now:`).
+//
+// TS9CS09: an error of the second build's own is the error of the export, also when the work limit
+// refused the one of the copy (`copy-cap-last-word:`).
 import { inflateSync } from 'node:zlib';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
@@ -38,6 +41,7 @@ import {
 } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
+import { PrintLimitError } from '@erp/print';
 import { formatDateTime } from '@erp/print/format';
 import { buildXlsx } from '@erp/print/xlsx';
 import type * as RecordsModule from '@erp/records';
@@ -133,6 +137,10 @@ const seam = vi.hoisted(() => ({
   asked: { handle: 0, copy: 0, own: 0 },
   /** The instant each build was given, in the order they began; undefined when it took its own. */
   nows: [] as (Date | undefined)[],
+  /** The policy each build was given, in that order: what its loader reads beside the store. */
+  policies: [] as unknown[],
+  /** The build (from 1) whose document, once everything is read, is over a limit of paper. */
+  overLimit: 0,
   /** The names of companies, which a build reads without a store, are refused by the work limit. */
   namesBusy: false,
   /** The statements that a reporting handle was given, wherever they ran. */
@@ -288,9 +296,12 @@ vi.mock('@erp/records', async (importOriginal) => {
 
 vi.mock('../../src/print/build.ts', async (importOriginal) => {
   const real = await importOriginal<typeof BuildModule>();
-  const buildPrint: typeof real.buildPrint = (input) => {
-    seam.nows.push(input.now);
-    return real.buildPrint(input);
+  const buildPrint: typeof real.buildPrint = async (input) => {
+    const nth = seam.nows.push(input.now);
+    seam.policies.push(input.access.policy);
+    const built = await real.buildPrint(input);
+    if (nth === seam.overLimit) throw new PrintLimitError('nodes', 1);
+    return built;
   };
   return { ...real, buildPrint };
 });
@@ -516,6 +527,7 @@ async function exported(
   seam.writes = [];
   seam.asked = { handle: 0, copy: 0, own: 0 };
   seam.nows = [];
+  seam.policies = [];
   seam.statements = 0;
   seam.startedAt = Date.now();
   const result = await exportReport(ws.db, { outputId: row.id, now: now ?? undefined, deadlineMs });
@@ -770,6 +782,7 @@ beforeEach(() => {
   withoutCopy();
   seam.refuse = null;
   seam.namesBusy = false;
+  seam.overLimit = 0;
   seam.conflicts = 0;
 });
 afterEach(async () => {
@@ -1045,6 +1058,11 @@ describe.each(FORMATS)('a report export on the reporting copy: %s', (format) => 
         withCopy();
         seam.refuse = refuse;
         const file = await exported(userId, asked);
+        // Every build and its loader go by the export policy, not by what the person may read.
+        const actor = { userId, staffId: null, requestId: 'report-export-policy' };
+        const { policy } = exportAccess(ws.db, reader.access, actor);
+        expect(policy).not.toEqual(reader.access.policy);
+        expect(seam.policies).toEqual(refuse ? [policy, policy] : [policy]);
         const text = textOf(file);
         expect(text).toContain(`${MARK} Beta`);
         expect(text).not.toContain(`${MARK} Alpha`);
@@ -1564,10 +1582,14 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     CASE_MS,
   );
 
-  it(
-    'copy-cap: the list of the copy is refused and the second build ends at the deadline without a document: the export fails with TenantBusyError, which is tried again',
-    async () => {
+  it.each([
+    ['is over a limit of paper', 2, EXPORT_MS / 2],
+    ['ends at the deadline without a document', 0, EXPORT_MS + 100],
+  ] as const)(
+    'copy-cap-last-word: the list of the copy is refused by the work limit and the second build %s: the export fails with its error, report_too_large, which no other try would change',
+    async (_what, overLimit, secondGoesOnAt) => {
       withCopy();
+      seam.overLimit = overLimit;
       await withOnePlace(() =>
         holding(
           [
@@ -1575,15 +1597,22 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
             { on: 'own', at: 'inside', nth: 1 },
           ],
           async (read, second) => {
-            void second.arrived
-              .then(() => read.letGo())
-              .then(() => untilExportAt(EXPORT_MS + 100))
-              .then(() => second.letGo());
-            await expect(exported(admin(), asked, EXPORT_MS)).rejects.toBeInstanceOf(
-              TenantBusyError,
-            );
+            void second.arrived.then(async () => {
+              read.letGo();
+              // Refused after its wait: the build of the copy has then ended.
+              await read.settled;
+              await untilExportAt(secondGoesOnAt);
+              second.letGo();
+            });
+            await expect(exported(admin(), asked, EXPORT_MS)).rejects.toMatchObject({
+              name: 'ReportExportError',
+              code: 'report_too_large',
+            });
+            // The copy gave nothing, refused at its first read; the second build was not refused.
             expect(second.taken).toBe(true);
+            expect(seam.asked.copy).toBe(1);
             expect(seam.runs).toEqual([]);
+            expect(seam.nows).toHaveLength(2);
           },
         ),
       );
@@ -1690,6 +1719,25 @@ describe('a report export and a copy that is slow, hung or late: xlsx', () => {
     expect(seam.runs.some((r) => r.source === 'reporting')).toBe(true);
     expect(seam.own).toEqual([]);
   });
+
+  it.each([
+    ['on the copy', withCopy, 'copy', 'reporting'],
+    ['without a copy', withoutCopy, 'both', 'main'],
+  ] as const)(
+    'copy-list-error: %s: an unexpected error of a list is the error of the export, never a file with an empty table that says nothing of it',
+    async (_where, copy, by, source) => {
+      const listOnly: Asked = { format: 'xlsx', pageId: LIST_ONLY_PAGE };
+      copy();
+      seam.refuse = { by, reads: ['list'], how: 'unexpected' };
+      await expect(exported(admin(), listOnly, EXPORT_MS)).rejects.toThrow('an unexpected error');
+      expect(new Set(seam.runs.map((r) => r.source))).toEqual(new Set([source]));
+      expect(seam.nows).toHaveLength(1);
+      expect(seam.own).toEqual([]);
+      // The next try gives the whole file.
+      seam.refuse = null;
+      expect(textOf(await exported(admin(), listOnly, EXPORT_MS))).toContain(`${MARK} Alpha`);
+    },
+  );
 
   it.each([
     ['its first read before its transaction', 'before', 1],

@@ -460,7 +460,7 @@ async function readList(
  * Why a store call failed, for `empty`: the guard (`tooSlow`), a refusal (`refused`), or `null`
  * for any other error. A passed deadline is never a reason: it is thrown again.
  */
-function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
+export function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
   if (error instanceof PrintDeadlineError) throw error;
   if (error instanceof QueryLimitError) return 'tooSlow';
   if (
