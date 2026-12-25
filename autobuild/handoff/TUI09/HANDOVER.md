@@ -1,5 +1,11 @@
 # TUI09: hand-over
 
+**THE WAKE RULE** (chain session, 25 December 2026). At the first wake after a stop of more than two hours, before any work:
+
+1. `git fetch origin`; `node autobuild/coord.mjs board`; `node autobuild/coord.mjs orders --chain d`.
+2. The track is claimed by another chain, or this branch or a copy of it (a name ending in -b, -e or -f) holds commits that are not this session's: change nothing, push nothing; send the chain session two lines (what you saw) and wait.
+3. Only if the track is still chain D's and the branch is as it was left: go on from here, first merging main (8bd90d915 or later) between two steps.
+
 Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people). Branch `claude/final-build-tui09`, from main 507155d4. Written again at every closed step. Read first: `autobuild/specs/TUI09/ORDERS.md` (the full orders and every later ruling), then `autobuild/CHAIN.md` "A track session, step by step".
 
 ## Where it stands (25 December 2026)
