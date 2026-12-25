@@ -1013,6 +1013,7 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       state: 'working',
       text: 'Which deals close this week?',
       access_digest: 'a'.repeat(64),
+      created_at: '2029-12-31T00:00:00Z',
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),

@@ -11,8 +11,9 @@
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
  * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
- * - `transient`: not copied and not exported (the run's own working rows, and rows derived from
- *   the records that are built again after the run).
+ * - `transient`: not copied and not exported, the live rows stay (the run's own working rows, rows
+ *   derived from the records that are built again after the run, and working rows of a day that
+ *   hold what a user typed).
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -140,9 +141,6 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
   // says what happened.
   ai_proposals: { restore: 'keep' },
-  // TAS1: a turn of the assistant, kept for one day. It says what was asked and saved, and may hold
-  // a user's text: a restore must not bring back one that ended or was swept.
-  assistant_turns: { restore: 'keep' },
   // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
   // codes, replay protection, feed tokens and the directory's own copy are security settings and
   // personal data: a restore must neither weaken nor rewind them.
@@ -224,7 +222,7 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   record_type_placements: { restore: 'guard' },
   record_type_columns: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
-  // tenant content.
+  // tenant content or must not leave the database.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
@@ -233,6 +231,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // The app roles may read them, unlike the two tables above.
   totals_rollup_rows: { restore: 'transient' },
   totals_rollup_members: { restore: 'transient' },
+  // TAS1: a turn of the assistant, kept for one day; it holds what a user typed. Never in an
+  // archive, never rewound; the conversation keeps the question and the answer.
+  assistant_turns: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

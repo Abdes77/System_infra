@@ -65,6 +65,8 @@ const STAGE = ['restore_stage'];
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** The assistant's turns of the last day hold what a user typed (TAS1): left out. */
+const TURNS = ['assistant_turns'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -472,7 +474,7 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, ...TURNS, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
@@ -588,6 +590,37 @@ describe('tenant export and deletion', () => {
     expect(notLive.length).toBeGreaterThan(0);
     const bText = [...of.values()].map((e) => e.toString('latin1')).join('\n');
     for (const id of notLive) expect(bText, id).not.toContain(id);
+  });
+
+  it('holds neither the table of the assistant’s turns nor a word of what was typed in one', async () => {
+    const d = await makeTenant('xd', [`${unique('d')}@example.test`]);
+    const typed = unique('typed-in-a-turn-');
+    const noted = unique('noted-in-a-proposal-');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [d.tenantId]);
+      const turns = await c.query(
+        `update tenant.assistant_turns
+            set text = $2::text, calls = jsonb_build_array(jsonb_build_object('input', $2::text))
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, typed],
+      );
+      expect(turns).toHaveLength(1);
+      // Control: a word in a table the archive does hold is found by the same search.
+      const kept = await c.query(
+        `update tenant.ai_proposals set "values" = jsonb_build_object('t', $2::text)
+          where tenant_id = $1::uuid returning id`,
+        [d.tenantId, noted],
+      );
+      expect(kept).toHaveLength(1);
+      await c.query('commit');
+    });
+    const { entries } = await archiveOf(d.tenantId, d.subdomain, 'legacy');
+    expect([...entries.keys()].filter((k) => k.includes('assistant_turns'))).toEqual([]);
+    const text = [...entries.values()].map((e) => e.toString('utf8')).join('\n');
+    expect(text).toContain(noted);
+    expect(text).not.toContain(typed);
+    expect(text).not.toContain('assistant_turns');
   });
 
   it('exports the rows of stored files without their bytes when there is no object store', async () => {

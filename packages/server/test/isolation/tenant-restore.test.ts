@@ -498,9 +498,11 @@ describe('the tenant restore, attacked from tenant A', () => {
               counts = String((error as { code?: unknown }).code ?? error);
             }
             if (typeof counts === 'string') {
-              // Refused outright: the admin role holds no privilege on the stage table, and no
-              // `SELECT` on the copy bookkeeping of the split layout (tenancy §1.4).
-              if (counts !== DENIED || !['restore_stage', 'records_copy_dirty'].includes(t.name)) {
+              // Refused outright: the admin role holds no privilege on the stage table and on the
+              // assistant's turns, and no `SELECT` on the copy bookkeeping of the split layout
+              // (tenancy §1.4).
+              const closed = ['restore_stage', 'assistant_turns', 'records_copy_dirty'];
+              if (counts !== DENIED || !closed.includes(t.name)) {
                 found.push(`${p.id} ${t.name}: the read answered ${counts}`);
               }
               continue;

@@ -1219,6 +1219,15 @@ export const aiProposals = tenantSchema.table(
       'ai_proposals_action_check',
       sql`(${t.kind} = 'action') = (${t.procedure} is not null) and (${t.kind} = 'action') = (${t.input} is not null)`,
     ),
+    check(
+      'ai_proposals_action_only',
+      sql`${t.kind} <> 'action' or num_nonnulls(${t.typeId}, ${t.recordId}, ${t.expectedVersion}, ${t.values}, ${t.workflowId}, ${t.workflowRecordId}) = 0`,
+    ),
+    check('ai_proposals_procedure_len', sql`char_length(${t.procedure}) <= 200`),
+    check('ai_proposals_input_size', sql`octet_length(${t.input}::text) <= 262144`),
+    check('ai_proposals_depends_on_max', sql`cardinality(${t.dependsOn}) <= 20`),
+    check('ai_proposals_turn_key_check', sql`${t.turnKey} ~ '^[0-9a-f]{64}$'`),
+    check('ai_proposals_turn_key_turn', sql`${t.turnKey} is null or ${t.turnId} is not null`),
     index('ai_proposals_conversation_idx').on(t.tenantId, t.conversationId),
     uniqueIndex('ai_proposals_turn_key')
       .on(t.tenantId, t.turnId, t.turnKey)
@@ -2753,7 +2762,8 @@ export const experimentEvents = tenantSchema.table(
 /**
  * One turn of the assistant (migration 4610, docs/design/part-46.md section 3): a message of
  * `userId` and what was done about it, worked on by the call that holds the lease, kept for one
- * day. `calls` never holds a result; `parts` and `grounds` hold ids.
+ * day. `calls` never holds a result; `parts` holds no text of the answer and `grounds` ids only.
+ * `erp_admin` has no right on it and no archive holds it.
  */
 export const assistantTurns = tenantSchema.table(
   'assistant_turns',
@@ -2803,11 +2813,27 @@ export const assistantTurns = tenantSchema.table(
     check('assistant_turns_text_len', sql`char_length(${t.text}) <= 8000`),
     check('assistant_turns_files_max', sql`cardinality(${t.files}) <= 5`),
     check('assistant_turns_typed_check', sql`jsonb_typeof(${t.typed}) = 'array'`),
+    check(
+      'assistant_turns_typed_max',
+      sql`jsonb_array_length(jsonb_path_query_array(${t.typed}, '$[*]')) <= 200`,
+    ),
+    check('assistant_turns_typed_size', sql`octet_length(${t.typed}::text) <= 16384`),
     check('assistant_turns_place_check', sql`jsonb_typeof(${t.place}) = 'object'`),
+    check('assistant_turns_place_size', sql`octet_length(${t.place}::text) <= 1024`),
     check('assistant_turns_calls_check', sql`jsonb_typeof(${t.calls}) = 'array'`),
     check('assistant_turns_calls_size', sql`octet_length(${t.calls}::text) <= 262144`),
     check('assistant_turns_parts_check', sql`jsonb_typeof(${t.parts}) = 'array'`),
+    check('assistant_turns_parts_size', sql`octet_length(${t.parts}::text) <= 262144`),
+    check(
+      'assistant_turns_parts_text',
+      sql`not jsonb_path_exists(${t.parts}, '$[*] ? (@.kind == "text")')`,
+    ),
     check('assistant_turns_permit_check', sql`jsonb_typeof(${t.permit}) = 'object'`),
+    check('assistant_turns_permit_size', sql`octet_length(${t.permit}::text) <= 32768`),
+    check(
+      'assistant_turns_yes_pair',
+      sql`(${t.yesStatementHash} is null) = (${t.yesProposalId} is null)`,
+    ),
     check(
       'assistant_turns_yes_statement_hash_check',
       sql`${t.yesStatementHash} ~ '^[0-9a-f]{64}$'`,
@@ -2819,10 +2845,16 @@ export const assistantTurns = tenantSchema.table(
       sql`jsonb_array_length(jsonb_path_query_array(${t.grounds}, '$.*[*]')) <= 200`,
     ),
     check(
+      'assistant_turns_grounds_values',
+      sql`not jsonb_path_exists(${t.grounds}, 'strict $.* ? (@.type() != "array")')`,
+    ),
+    check('assistant_turns_access_digest_check', sql`${t.accessDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
       'assistant_turns_counts_check',
       sql`least(${t.steps}, ${t.toolCalls}, ${t.saves}, ${t.tokens}, ${t.costMicroUsd}, ${t.attempts}, ${t.cutSteps}) >= 0`,
     ),
     check('assistant_turns_lease_check', sql`(${t.leaseId} is null) = (${t.leaseUntil} is null)`),
+    check('assistant_turns_expires_max', sql`${t.expiresAt} - ${t.createdAt} <= interval '2 days'`),
     index('assistant_turns_user_idx').on(t.tenantId, t.userId, t.createdAt.desc()),
     index('assistant_turns_expires_idx').on(t.tenantId, t.expiresAt),
   ],

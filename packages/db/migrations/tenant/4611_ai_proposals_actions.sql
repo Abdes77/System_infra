@@ -5,11 +5,13 @@
 -- exists, so `conversation_id` and `message_seq` may be null until the turn ends. `depends_on` are
 -- the proposals to confirm before this one; `decided_by` says what confirmed it: a press, the
 -- user's words or the switch. `turn_key` is a hash of what is proposed, unique in its turn (4612);
--- a failed row gives its key up (null), so the same change can be proposed again.
--- The columns get constant defaults or none, so no row is rewritten, and every old row is valid.
--- As in 3612 and 3723 the checks are added `not valid` and then validated. All is one transaction,
--- which keeps the table locked from its first statement to its end, the reading of the rows by
--- `validate` included.
+-- a failed row gives its key up (null), so the same change can be proposed again. An `action` has a
+-- procedure and an input and none of the columns of the other kinds.
+-- Every statement here takes `ACCESS EXCLUSIVE`, kept to the end of the file's one transaction. So
+-- none reads the rows: the columns get constant defaults or none, which rewrites nothing, and the
+-- checks are added `not valid`: they hold for every row written from now on. That the rows of
+-- before are valid too is checked by 4613, in a transaction of its own with a lock that lets reads
+-- and writes go on.
 alter table tenant.ai_proposals
   add column procedure text,
   add column input jsonb,
@@ -37,11 +39,14 @@ alter table tenant.ai_proposals
     check (conversation_id is not null or turn_id is not null) not valid,
   add constraint ai_proposals_action_check
     check ((kind = 'action') = (procedure is not null) and (kind = 'action') = (input is not null))
-    not valid;
-alter table tenant.ai_proposals
-  validate constraint ai_proposals_kind_check,
-  validate constraint ai_proposals_state_check,
-  validate constraint ai_proposals_decided_by_check,
-  validate constraint ai_proposals_message_check,
-  validate constraint ai_proposals_origin_check,
-  validate constraint ai_proposals_action_check;
+    not valid,
+  add constraint ai_proposals_action_only
+    check (kind <> 'action' or num_nonnulls(
+      type_id, record_id, expected_version, "values", workflow_id, workflow_record_id) = 0)
+    not valid,
+  add constraint ai_proposals_procedure_len check (char_length(procedure) <= 200) not valid,
+  add constraint ai_proposals_input_size check (octet_length(input::text) <= 262144) not valid,
+  add constraint ai_proposals_depends_on_max check (cardinality(depends_on) <= 20) not valid,
+  add constraint ai_proposals_turn_key_check check (turn_key ~ '^[0-9a-f]{64}$') not valid,
+  add constraint ai_proposals_turn_key_turn
+    check (turn_key is null or turn_id is not null) not valid;

@@ -57,8 +57,7 @@ describe('the database role erp_admin in a tenant database', () => {
   // own choice: staff only read it (docs/design/part-13.md §3, migration 1300); so are the three
   // tables of offline use (docs/design/part-21.md §3.1, migration 2100), its design pack (QDSN.3,
   // migration 0060) its sign-in policy (docs/design/part-05.md §3.4, tenant migration 0500) and its network
-  // allow-list (docs/design/part-12.md §3.2, tenant migration 1215). A turn of the assistant is its
-  // user's (tenant migration 4610): staff read it for the export only.
+  // allow-list (docs/design/part-12.md §3.2, tenant migration 1215).
   const ADMIN_READ_ONLY = [
     'record_index',
     'record_index_v2',
@@ -69,15 +68,18 @@ describe('the database role erp_admin in a tenant database', () => {
     'ai_conversations',
     'ai_messages',
     'ai_proposals',
-    'assistant_turns',
     'design_settings',
     'offline_settings',
     'offline_working_sets',
     'offline_devices',
   ];
-  const readOnlyForAdmin = (privilege: string) =>
-    ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
-    !privilege.startsWith('SELECT ');
+  // A turn of the assistant is its user's (tenant migration 4610): staff have no right on it.
+  const ADMIN_NOTHING = ['assistant_turns'];
+  const on = (tables: string[], privilege: string) =>
+    tables.some((t) => privilege.endsWith(` on tenant.${t}`));
+  const notForAdmin = (privilege: string) =>
+    on(ADMIN_NOTHING, privilege) ||
+    (on(ADMIN_READ_ONLY, privilege) && !privilege.startsWith('SELECT '));
 
   it('holds on tenant tables what erp_client holds, minus writes to the record index (§1.7)', async () => {
     for (const db of tenantDatabases()) {
@@ -89,19 +91,16 @@ describe('the database role erp_admin in a tenant database', () => {
       expect(client, db.id).toContain('SELECT on tenant.audit_log');
       expect(client, db.id).toContain('SELECT on tenant.audit_log_v2');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
-      expect(of('erp_admin').sort(), db.id).toEqual(
-        client.filter((p) => !readOnlyForAdmin(p)).sort(),
-      );
+      expect(of('erp_admin').sort(), db.id).toEqual(client.filter((p) => !notForAdmin(p)).sort());
       expect(
         of('erp_admin')
-          .filter((p) => ADMIN_READ_ONLY.some((t) => p.endsWith(` on tenant.${t}`)))
+          .filter((p) => on([...ADMIN_READ_ONLY, ...ADMIN_NOTHING], p))
           .sort(),
         db.id,
       ).toEqual([
         'SELECT on tenant.ai_conversations',
         'SELECT on tenant.ai_messages',
         'SELECT on tenant.ai_proposals',
-        'SELECT on tenant.assistant_turns',
         'SELECT on tenant.design_settings',
         'SELECT on tenant.device_settings',
         'SELECT on tenant.network_policy',

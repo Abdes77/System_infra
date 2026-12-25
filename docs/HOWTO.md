@@ -1199,6 +1199,7 @@ it (design part 38, 2.4). Do all of this in the same change:
      That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
      rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
      `totals_rollup_members` (track TS9B), which are built again from the restored records.
+     And `assistant_turns` (track TAS1): kept for one day, holds what a user typed, so never in an archive.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
