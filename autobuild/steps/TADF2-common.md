@@ -83,6 +83,6 @@ phases. No full `pnpm verify`, unless you changed a code file outside `P`, `PT` 
 `autobuild/reports/<step id>.md`. Line 1 `STATUS: DONE` or `STATUS: BLOCKED`; each "Done when" item with command and
 result; then these labels, each at the start of a line with its answer ("none" when there is none):
 `Verify: exit 0`; `Rule 14:`; `Not confirmed:` (what no page of Meta shows, with the page looked at); `Provides:` (exported
-names with signatures); `Deviations:`; and what the brief asks for besides.
+names with signatures); `For the screens:` (what a screen could show or ask because of this step, and by which procedure or code; mostly "none"; no row in `autobuild/UI_DEFERRED.md`); `Deviations:`; and what the brief asks for besides.
 
 **Before you hand it in**, write it to `.tmp/report-<step id>.md` and run `node autobuild/steps/tadf2-checks.mjs paper <step id> .tmp/report-<step id>.md`: it asks for exactly the lines and the log the gate asks for. When it says `ok`, copy the file to `autobuild/reports/`.

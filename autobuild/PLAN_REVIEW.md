@@ -74,7 +74,7 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 
 ## Warnings of `validate`
 
-- "milestone M1 has 14 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
+- "milestone M1 has 15 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.
 
 ## Replan of 25 December 2026
 
@@ -107,3 +107,19 @@ Each finding was checked against the code first; all eight held.
 - From S04e's report and review: `invalid` `bad_currency` for a wrong pair, an empty list too (S05a point 13, S08). From S04f's report: the form of a row with `country` is invented (S16). S04f's review was not finished when this was written.
 - TADR's plan (draft, 6a79b0478) takes all our points "For TADR", some in another form: `kit.ts`, `SpeakerLook`, `changed` in the place of `HEARD_AS` (S05a point 7, S05b).
 - **Order 616** (the rule of the United States once, in TADR's shared ground): `P/us-only.ts` and `raisesSpending` are out of S04c before they were built; S04g, S05a, S05b, S08, S09a, S09b, S12, S13, S17 to S21 follow the shared rule. The cases of `order.json` stay as the proof. The tables above name the older form.
+
+### Replan of 25 December 2026, evening: the bell for leads, the names of TADS and TADR
+
+- New step TADF2S04h (found by TPO9). Meta's page on `subscribed_apps` was read again: DELETE has no parameter, dissociates the whole app and wants the app's own token, so it is never used; no page says whether POST replaces. The door of `main` (fccd63fb6) lets GET, POST and even DELETE through when the Page is owned; run in a scratch copy.
+- The contract's `subscribeLeads` is not closed but asks for the reading at run time: so the 31 operations of the contract and their fixtures stay complete, and a caller who knows only the contract sends nothing.
+- Names of TADS (6dc33890a) and TADR (fd3f60859) in S05a, S05b, S07 to S10; the wire's `splitByCountry` leaves in S05b. TADS plans most of S07: S05a, point 9 says what is left of it.
+- Every report has `For the screens:`; needs a customer must act on have a name and a link (S06).
+- S04b was being built and is not changed: S04h adds to its files.
+
+### The core reckons the limit (TADS cd34e15db, 25 December 2026)
+
+- **Gone from us:** the share in the request, `atMost`, the second `cap_before` after 60 seconds, the unit off in PKR and `leastShareMinor`, the pause `system_share_used` with `share-used.ts`, the cancelling after 24 hours, the daily comparison.
+- **Ours:** the count also without a limit (`readAccountCounter`, S04h: `getAccount` drops it), the text Meta takes and its rounding, the looks over 15 minutes, the second request, the check before a start, the refusal below one whole unit.
+- S04d stays free: it takes plain numbers and no type of TADS, and it judges what holds under any answer to asks 25 to 29. The cases of `cap.json` change there, those of `order.json` in the new TADF2S09c, after TADS is merged. S07 shrinks to the wait for the first limit.
+- **Found while working it in:** our own second request asked for the new count plus the rest (102.00 with 2.00 counted anew); that is the mistake TADS names. `limitAgain` asks for what is left of the change.
+- The lock for each Page is TADI's (notes, 24).

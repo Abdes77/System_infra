@@ -19,7 +19,8 @@
     "Every step sets skip_verify: a full pnpm verify takes longer here than the gate's 1,000 s, and that limit is never raised. The builder runs it to its end; the gate asks for the line \"Verify: exit 0\" and reads the end of the builder's log. The acceptance step's gate reads the record of that run (fullrun).",
     "Steps run side by side only in separate checkouts: two builders in one working tree break each other's scope check, log and full verify.",
     "Until the core holds a table of rates for Meta's location fee, accounts we pay for name places in the United States only. The rule is held once, in TADR's platforms/managed-places.ts, which wraps every binding (board order 616); this track writes no copy and gives it isUsPlace (P/countries.ts, TADF2S04c). Only the chain session lifts it.",
-    "A builder runs node autobuild/steps/tadf2-checks.mjs paper <step> <copy of the report> before handing in: it asks for exactly what the gate asks of the report and the log."
+    "A builder runs node autobuild/steps/tadf2-checks.mjs paper <step> <copy of the report> before handing in: it asks for exactly what the gate asks of the report and the log.",
+    "No step writes a row into autobuild/UI_DEFERRED.md. A step with something a screen can show says so under 'For the screens:'; TADU1 and TADU2 build the screens."
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3DME8oTmo8Gae2jZf",
   "requirements": {
@@ -61,7 +62,7 @@
     {
       "id": "KAD14",
       "name": "Fixtures of the wire's operations, extras included",
-      "target": "100 % (31 of 31 and 6 of 6)",
+      "target": "100 % (31 of 31 and 9 of 9)",
       "how": "pnpm test packages/ads-wire-meta",
       "step": "TADF2S21"
     },
@@ -752,6 +753,64 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S04h",
+      "title": "[free] Wire: leads switched on without cutting off other notices, and the account's counter",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A wrong write silently cuts off a customer's messages and comments, and the rule must reach the wire, the speaker, the frozen lists and the attacks at once: opus at high. The review looks for a field that gets lost.",
+      "depends_on": [
+        "TADF2S04b"
+      ],
+      "covers": [
+        "Q41.1548",
+        "Q41.1551",
+        "Q41.1556"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs free",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S04h",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04h 'For the screens:' 'Rule 14:' 'Tests changed:' 'Not confirmed:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S04h",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/ads-wire-meta/test/page-fields.test.ts packages/ads-wire-meta/test/account-counter.test.ts packages/ads-wire-meta/test/leads.test.ts packages/ads-wire-meta/test/entry.test.ts packages/server/test/advertising/platforms/meta/pages.test.ts packages/server/test/advertising/platforms/meta/speaker.test.ts packages/server/test/advertising/platforms/meta/speaker-faults.test.ts packages/server/test/advertising/platforms/meta/cases/attacks.test.ts",
+        "pnpm test packages/ads-wire-meta",
+        "pnpm test packages/server/test/advertising/platforms/meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases/order.json",
+        "packages/server/test/advertising/platforms/meta/cases/cap.json",
+        "packages/server/test/advertising/platforms/meta/cases/countries.json",
+        "packages/server/test/advertising/platforms/meta/cases/names.json",
+        "packages/server/test/advertising/platforms/meta/cases/errors.json",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/src/registry.ts",
+        "packages/ads-wire-meta/src/account-of.ts",
+        "packages/ads-wire-meta/src/errors.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S04c",
       "title": "[free] Pure pieces: European places, the two names, codes for a person, a place by its id",
       "milestone": "M1",
@@ -763,7 +822,8 @@
         "TADF2S01a",
         "TADF2S01b",
         "TADF2S01c",
-        "TADF2S02b"
+        "TADF2S02b",
+        "TADF2S04h"
       ],
       "covers": [
         "Q41.1547",
@@ -773,7 +833,7 @@
         "node autobuild/steps/tadf2-checks.mjs free",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S04c",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S04c 'Rule 14:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04c 'For the screens:' 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04c",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/countries.test.ts packages/server/test/advertising/platforms/meta/names.test.ts packages/server/test/advertising/platforms/meta/person.test.ts packages/server/test/advertising/platforms/meta/cases/order.test.ts",
@@ -820,12 +880,10 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Pulled forward from S10: what is asked, looks over 15 minutes and a count that may start anew, stricter than the spec; a wrong comparison lets an account spend more than was paid, so it stays apart from TADF2S04c and on opus at high although the cases are frozen.",
+      "why": "Pulled forward from S10: which limit leaves, looks over 15 minutes and a count that may start anew; a wrong comparison lets an account spend more than was paid, and the frozen cases are rewritten with it: opus at high.",
       "depends_on": [
-        "TADF2S01a",
         "TADF2S01c",
-        "TADF2S02b",
-        "TADF2S04e"
+        "TADF2S04h"
       ],
       "covers": [
         "Q41.1548"
@@ -834,7 +892,7 @@
         "node autobuild/steps/tadf2-checks.mjs free",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S04d",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S04d 'Rule 14:' 'Provides:' 'Cases corrected:' 'Free half:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04d 'For the screens:' 'Rule 14:' 'Provides:' 'Cases corrected:' 'Free half:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04d",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts",
@@ -868,9 +926,9 @@
         "packages/server/test/advertising/platforms/meta/cases/attacks.json",
         "packages/server/test/advertising/platforms/meta/cases/attacks.ts",
         "packages/server/test/advertising/platforms/meta/cases/raising.json",
-        "packages/server/test/advertising/platforms/meta/cases/judgments.ts",
         "packages/server/test/advertising/platforms/meta/fields.json",
-        "packages/ads-wire-meta"
+        "packages/ads-wire-meta",
+        "packages/server/test/advertising/platforms/meta/cases/order.test.ts"
       ],
       "skip_verify": true
     },
@@ -885,7 +943,8 @@
       "depends_on": [
         "TADF2S04b",
         "TADF2S04c",
-        "TADF2S04d"
+        "TADF2S04d",
+        "TADF2S04h"
       ],
       "covers": [
         "Q41.1550",
@@ -895,7 +954,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs TADH TADK",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S04g",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S04g 'Rule 14:' 'Provides:' 'The door refuses:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S04g 'For the screens:' 'Rule 14:' 'Provides:' 'The door refuses:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S04g",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/texts.test.ts",
@@ -946,7 +1005,8 @@
         "TADF2S04b",
         "TADF2S04c",
         "TADF2S04d",
-        "TADF2S04g"
+        "TADF2S04g",
+        "TADF2S04h"
       ],
       "covers": [
         "Q41.1519",
@@ -992,11 +1052,12 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S05b",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S05b 'Rule 14:' 'Provides:' 'Stays local:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S05b 'For the screens:' 'Rule 14:' 'Provides:' 'Stays local:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S05b",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/merged.test.ts packages/server/test/advertising/platforms/meta/speaker.test.ts",
         "pnpm test packages/server/test/advertising/platforms/meta",
+        "pnpm test packages/ads-wire-meta",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1019,7 +1080,16 @@
         "autobuild/specs",
         "packages/server/test/advertising/platforms/meta/cases",
         "packages/server/test/advertising/platforms/meta/fields.json",
-        "packages/ads-wire-meta",
+        "packages/ads-wire-meta/src/wire.ts",
+        "packages/ads-wire-meta/src/registry.ts",
+        "packages/ads-wire-meta/src/account-of.ts",
+        "packages/ads-wire-meta/src/leads.ts",
+        "packages/ads-wire-meta/src/page-fields.ts",
+        "packages/ads-wire-meta/src/figures.ts",
+        "packages/ads-wire-meta/src/money.ts",
+        "packages/ads-wire-meta/src/accounts.ts",
+        "packages/ads-wire-meta/src/change.ts",
+        "packages/ads-wire-meta/test/fixtures",
         "packages/server/src/advertising/platforms/meta/cap.ts",
         "packages/server/src/advertising/platforms/meta/countries.ts",
         "packages/server/src/advertising/platforms/meta/names.ts",
@@ -1051,7 +1121,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S06",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S06 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S06 'For the screens:' 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S06",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/facts-advertiser.test.ts packages/server/test/advertising/sync/figures.test.ts packages/server/test/advertising/needs-meta.test.ts",
@@ -1084,15 +1154,14 @@
     },
     {
       "id": "TADF2S07",
-      "title": "[after TADR] The limit of an account in the core",
+      "title": "[after TADR] No start at Meta before the account's first limit works",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Money path in the claim with two workers and locks: opus at high; TADS's own proofs KAD2 and KAD3 run in full.",
+      "why": "A small change in the claim, with two workers and locks, on the money path: opus at high; TADS's own proofs KAD2 and KAD3 run in full.",
       "depends_on": [
-        "TADF2S06",
-        "TADF2S04d"
+        "TADF2S06"
       ],
       "covers": [
         "Q41.1548"
@@ -1101,10 +1170,10 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S07",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S07 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S07 'For the screens:' 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S07",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/changes/order-cap.test.ts packages/server/test/advertising/changes/claim-cap.test.ts packages/server/test/advertising/plans/cap.test.ts packages/server/test/advertising/plans/share-used.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/changes/order-cap.test.ts packages/server/test/advertising/changes/claim-cap.test.ts",
         "pnpm test packages/server/test/advertising",
         {
           "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
@@ -1166,10 +1235,10 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S08",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S08 'Rule 14:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S08 'For the screens:' 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S08",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/index.test.ts packages/server/test/advertising/platforms/meta/raising.test.ts packages/server/test/advertising/platforms/meta/errors.test.ts packages/server/test/advertising/platforms/meta/live.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/index.test.ts packages/server/test/advertising/platforms/meta/raising.test.ts packages/server/test/advertising/platforms/meta/errors.test.ts packages/server/test/advertising/platforms/meta/live.test.ts packages/server/test/advertising/platforms/meta/lead-subscription.test.ts",
         "pnpm test packages/server/test/advertising/platforms/meta",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1229,7 +1298,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S09a",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S09a 'Rule 14:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S09a 'For the screens:' 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S09a",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/order.test.ts packages/server/test/advertising/platforms/meta/media.test.ts packages/server/test/advertising/platforms/meta/end-days.test.ts",
@@ -1291,7 +1360,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S09b",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S09b 'Rule 14:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S09b 'For the screens:' 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S09b",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/order.test.ts packages/server/test/advertising/platforms/meta/europe.test.ts packages/server/test/advertising/platforms/meta/bids.test.ts packages/server/test/advertising/platforms/meta/states.test.ts",
@@ -1330,15 +1399,75 @@
       "skip_verify": true
     },
     {
+      "id": "TADF2S09c",
+      "title": "[after TADR] Cases: the account's limit, as the core reckons it",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Thirty-six frozen cases about money are rewritten under a rule another track merged; whoever builds the steps must not write them: opus at high.",
+      "depends_on": [
+        "TADF2S09b",
+        "TADF2S04d"
+      ],
+      "covers": [
+        "Q41.1548"
+      ],
+      "checks": [
+        "node autobuild/steps/tadf2-checks.mjs needs",
+        "node autobuild/steps/tadf2-checks.mjs untouched",
+        "node autobuild/steps/tadf2-checks.mjs scope TADF2S09c",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S09c 'For the screens:' 'Rule 14:' 'Cases corrected:'",
+        "node autobuild/steps/tadf2-checks.mjs verified TADF2S09c",
+        "node autobuild/steps/tadf2-checks.mjs types",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cases/order.test.ts",
+        "pnpm test packages/server/test/advertising/platforms/meta",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tadf2-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases/cap.json",
+        "packages/server/test/advertising/platforms/meta/cases/countries.json",
+        "packages/server/test/advertising/platforms/meta/cases/names.json",
+        "packages/server/test/advertising/platforms/meta/cases/errors.json",
+        "packages/server/test/advertising/platforms/meta/cases/errors.ts",
+        "packages/server/test/advertising/platforms/meta/cases/attacks.json",
+        "packages/server/test/advertising/platforms/meta/cases/attacks.ts",
+        "packages/server/test/advertising/platforms/meta/cases/raising.json",
+        "packages/server/test/advertising/platforms/meta/cases/judgments.ts",
+        "packages/server/test/advertising/platforms/meta/fields.json",
+        "packages/ads-wire-meta",
+        "packages/server/src/advertising/platforms/meta"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADF2S10",
       "title": "[after TADR] The account's limit, and the checks before a start",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Not sonnet, although P/cap.ts holds the judgments: five requests over up to 30 minutes, lost answers, a share that changes between two runs and a count that starts anew have to be fitted into what the core records, and a mistake spends money no test foresaw.",
+      "why": "Not sonnet, although P/cap.ts holds the judgments: requests over up to 30 minutes, lost answers and a count that starts anew have to be fitted into what the core records and lets out, and a mistake spends money no test foresaw.",
       "depends_on": [
         "TADF2S09b",
+        "TADF2S09c",
         "TADF2S07",
         "TADF2S04d"
       ],
@@ -1351,7 +1480,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S10",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S10 'Rule 14:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S10 'For the screens:' 'Rule 14:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S10",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/order.test.ts packages/server/test/advertising/platforms/meta/cap-steps.test.ts packages/server/test/advertising/platforms/meta/before-start.test.ts",
@@ -1410,7 +1539,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S11",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S11 'Rule 14:' 'Left out:' 'Provides:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S11 'For the screens:' 'Rule 14:' 'Left out:' 'Provides:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S11",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/connect.test.ts packages/server/test/advertising/platforms/meta/pages-run.test.ts packages/server/test/advertising/platforms/meta/managed.test.ts",
@@ -1462,7 +1591,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S12",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S12 'Rule 14:' 'KAD26:' 'KAD28:' 'Left out:' 'Repairs:' 'Plan changes needed:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S12 'For the screens:' 'Rule 14:' 'KAD26:' 'KAD28:' 'Left out:' 'Repairs:' 'Plan changes needed:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S12",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/faults.test.ts packages/server/test/advertising/platforms/meta/conformance.test.ts packages/server/test/advertising/platforms/meta/figures.test.ts",
@@ -1528,7 +1657,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S13",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S13 'Rule 14:' 'KAD27:' 'Repairs:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S13 'For the screens:' 'Rule 14:' 'KAD27:' 'Repairs:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S13",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/attacks-run.test.ts packages/server/test/advertising/platforms/meta/ids.test.ts",
@@ -1587,7 +1716,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S14",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S14 'Rule 14:' 'Waits for:' 'Repairs:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S14 'For the screens:' 'Rule 14:' 'Waits for:' 'Repairs:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S14",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/leads.test.ts packages/server/test/advertising/platforms/meta/results.test.ts packages/server/test/advertising/platforms/meta/inbox.test.ts",
@@ -1643,7 +1772,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S15",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S15 'Rule 14:' 'KAD29:' 'KAD30:' 'KAD31:' 'KAD43:' 'Repairs:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S15 'For the screens:' 'Rule 14:' 'KAD29:' 'KAD30:' 'KAD31:' 'KAD43:' 'Repairs:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S15",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/errors-run.test.ts packages/server/test/advertising/platforms/meta/object-rate.test.ts packages/server/test/advertising/platforms/meta/switch-off.test.ts packages/server/test/advertising/platforms/meta/size.test.ts",
@@ -1711,7 +1840,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S16",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S16 'Rule 14:' 'Provides:' 'Points:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S16 'For the screens:' 'Rule 14:' 'Provides:' 'Points:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S16",
         "node autobuild/steps/tadf2-checks.mjs tests tools/test/ads-live-meta.test.ts",
         {
@@ -1763,7 +1892,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S17",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S17 'Rule 14:' 'Findings:' 'For other tracks:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S17 'For the screens:' 'Rule 14:' 'Findings:' 'For other tracks:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S17",
         "node autobuild/steps/tadf2-checks.mjs types",
         "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/break.test.ts tools/test/ads-live-meta.test.ts packages/ads-wire-meta/test/dsa.test.ts packages/ads-wire-meta/test/instagram.test.ts",
@@ -1880,7 +2009,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S20",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S20 'Findings:' 'Cases changed:' 'For other tracks:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S20 'For the screens:' 'Findings:' 'Cases changed:' 'For other tracks:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S20",
         "node autobuild/steps/tadf2-checks.mjs types",
         "pnpm test packages/server/test/advertising/platforms/meta",
@@ -1947,7 +2076,7 @@
         "node autobuild/steps/tadf2-checks.mjs needs",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S21",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S21 'KPIs:' 'K6:' 'Not confirmed:' 'Waits for:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S21 'For the screens:' 'KPIs:' 'K6:' 'Not confirmed:' 'Waits for:' 'Deploy:' 'Deleted files:' 'For the chain session:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S21",
         "node autobuild/steps/tadf2-checks.mjs types",
         "pnpm test packages/ads-wire-meta",

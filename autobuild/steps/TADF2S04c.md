@@ -34,7 +34,8 @@ export const EUROPE: ReadonlySet<string>;       // 34
 export const NEAR_EUROPE: ReadonlySet<string>;  // as countries.json has them
 /** The kernel's PlanPlace fits this shape. A radius place is one whose radiusKm is a number. */
 export function needsEuropeanNames(places: readonly { country: string; radiusKm: number | null }[]): boolean;
-/** Our word for the shared rule: whether a place by id lies in the United States by Meta's own place data. */
+/** Our word for the shared rule: whether a place by id lies in the United States by Meta's own place data.
+ *  `label` is Meta's stored answer about that id, '' when there is none, never a text of the plan; the id alone decides. */
 export function isUsPlace(place: { id: string; label: string }): boolean;
 
 // P/names.ts
@@ -100,7 +101,7 @@ export function personFor(code: string, at: { operation: string; origin: 'manage
 
 ## Done when
 
-- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04c.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04c <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04c.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04c <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `For the screens:`, `Rule 14:`, `Provides:`
 - `countries.test.ts`: both sets equal `countries.json`; every country alone, as a country and as a radius; mixed lists; `EUROPE` equals the 34 codes in the wire's note of `createAdGroup` (`WIRE_NOTES`)
 - `names.test.ts`: every case of `names.json`; `isFresh` at 59,999 and 60,000 ms, for a reading from the future (not fresh) and an instant nobody can read (throws); spaces around a name; no input makes `judgeNames` return one name without the other (300 generated)
 - `person.test.ts`: every row of `errors.json` gives its `person`; every code of the wire's fixtures that has no row in the table of Q41.1553, 4 gives null

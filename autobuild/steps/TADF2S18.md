@@ -11,7 +11,7 @@ A written answer to one question: can one tenant reach another tenant's account,
 
 - `autobuild/steps/TADF2-common.md`
 - `node autobuild/steps/tadf2-checks.mjs req Q41.1509 Q41.1519.1 Q41.1519.10 Q41.1551.1 Q41.1552`
-- `packages/server/src/advertising/platforms/meta/{steps,europe,pages,index,before-start,cap-steps,end-days,media}.ts`; `packages/ads-wire-meta/src/{dsa,instagram,by-country}.ts`; the sources of `advertiser` in `packages/server/src/advertising/core/facts.ts`
+- `packages/server/src/advertising/platforms/meta/{steps,europe,pages,index,before-start,cap-steps,end-days,media}.ts`; `packages/ads-wire-meta/src/{dsa,instagram,by-country,page-fields}.ts`, `packages/server/src/advertising/platforms/meta/lead-subscription.ts`; the sources of `advertiser` in `packages/server/src/advertising/core/facts.ts`
 - `packages/server/test/advertising/platforms/meta/fields.json`, `cases/attacks.json`, `attacks-run.test.ts`; `packages/server/src/advertising/transport/reach.ts` against the requests of the wire
 - **Not** the reports of the builders
 

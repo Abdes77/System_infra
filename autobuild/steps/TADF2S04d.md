@@ -2,79 +2,89 @@
 
 ## Outcome
 
-One pure file says how much to ask for when Meta's own limit of an account is set, whether what Meta then shows is right, wrong or not visible yet, and whether a campaign may start under it. A mistake here lets an account spend more than the customer paid, so it stands alone, with frozen cases, before the code that sends the requests.
+One small pure file says which limit leaves for an account at Meta, whether what Meta then shows is right, wrong or not visible yet, what a second request asks for when Meta began to count anew, and whether a campaign may start under it. A mistake here lets an account spend more than the customer paid.
+
+**Smaller than first planned (25 December 2026).** How much may be spent is reckoned by the core alone: TADS plans one rule for all platforms (section 12 of its contract), in which a limit is **Meta's count at the last complete reading plus `moreMinor`, never a live count plus the rest**. That is safer than what stood here: with 950.00 spent at the reading, a share of 200.00 and 150.00 spent since, the live count gave 1,300.00 as long as the figures had not seen the 150.00; now it is
+1,150.00. So the share, `atMost`, the 60 seconds of a reading and the unit taken off in PKR leave this file. Nothing of TADS is imported or assumed: the functions take plain numbers.
 
 ## Read
 
-- `autobuild/steps/TADF2-common.md`; `node autobuild/steps/tadf2-checks.mjs req Q41.1548`
-- `packages/ads-wire-meta/src/change.ts` from `capText` on, `src/accounts.ts` `readCap`, the notes `getAccount` and `setAccountCap` in `src/notes.ts`
-- `packages/server/test/advertising/platforms/meta/cases/`: `judgments.ts`, `cap.json`; in `order.json` the cases `set_account_cap.*`
+- `autobuild/steps/TADF2-common.md`; `node autobuild/steps/tadf2-checks.mjs req Q41.1548` (where this brief differs, it wins)
+- `packages/ads-wire-meta/src/change.ts` from `capText` on, `src/account-counter.ts`, the notes `setAccountCap` and `readAccountCounter`
+- `packages/server/test/advertising/platforms/meta/cases/`: `judgments.ts`, `judgments.test.ts` from "the limit" on, `cap.json`
 
 ## Owns
 
 - `P/cap.ts`
 - `PT/cap.test.ts`
-- `PT/cases/cap.json`, `PT/cases/judgments.test.ts` (only what "The hidden rest" below says)
+- `PT/cases/cap.json`, `PT/cases/judgments.ts`, `PT/cases/judgments.test.ts` (only the parts of the limit, as "The cases" below says)
 
 ## Do not change
 
-- All else in `PT/cases/`, and in the two files above every case "The hidden rest" does not name: written before this code, they are its specification. From the next step on both are frozen again.
+- All else in `PT/cases/`, `order.json` too: its cases of `set_account_cap` are corrected in TADF2S09c, when TADS's rule is in `main`. From the next step on the three files above are frozen again.
 
 ## Interfaces
 
 ```ts
-import type { WireAccount, WireContext } from '@erp/ads-wire-meta';
-type Cap = WireAccount['cap'];
+import type { WireContext } from '@erp/ads-wire-meta';
+/** As readAccountCounter gives it. */
+export interface Seen { counterMinor: number; limitMinor: number | null }
+type Limit = { limitMinor: number; spentMinor: number; moreMinor: number };   // the last two are the input of setAccountCap
+type No = { refuse: 'counter_unknown' | 'counter_fell' | 'share_used_up' };
 
-/** What the wire will write for these two amounts, read back as our minor units, rounded down. */
-export function askedMinor(ctx: WireContext, amounts: { spentMinor: number; moreMinor: number }): number;
-/** The input of `setAccountCap`. `atMost`: the amount asked for before, for the second request; else null. */
-export function capRequest(ctx: WireContext, at: {
-  before: Cap; ownSpentMinor: number | null; moreMinor: number; shareLeftMinor: number | null; atMost: number | null;
-}): { spentMinor: number; moreMinor: number } | { refuse: 'share_unknown' | 'share_used_up' | 'spent_unknown' };
-/** The least share of the funds with which a limit can be asked for: one whole unit, in PKR two rupees. */
-export function leastShareMinor(ctx: WireContext): number;
-/** What a look at the account says, `sinceSetMs` after the limit was set. */
-export function judgeCap(at: {
-  asked: number; usedSpentMinor: number; wholeUnitMinor: number; after: Cap; second: boolean; first: boolean; ownSpentMinor: number | null; sinceSetMs: number;
-}): 'done' | { lookAgainMs: number } | { again: { spentMinor: number } } | { refuse: 'not_confirmed' | 'cap_unclear' };
-/** A cap, a share of one whole unit or more, and the cap leaves less than 5 % above it. */
-export function mayStartUnder(cap: Cap, shareLeftMinor: number | null, wholeUnitMinor: number): boolean;
+/** The limit of a change: the count of the reading it was worked out from, plus what the change names. `live`: Meta's count just now. */
+export function limitFor(ctx: WireContext, at: { counterMinor: number | null; moreMinor: number; liveMinor: number }): Limit | No;
+/** After Meta began to count anew: `lastMinor` is the highest count seen before that, `setMinor` the limit that stands. */
+export function limitAgain(ctx: WireContext, at: { counterMinor: number; lastMinor: number; moreMinor: number; shareLeftMinor: number | null; setMinor: number }): Limit | No;
+/** What a look at the account says, `sinceSetMs` after the limit was set. `highestMinor`: the highest count seen so far in this change. */
+export function judgeCap(at: { limitMinor: number; highestMinor: number; wholeUnitMinor: number; after: Seen; second: boolean; first: boolean; sinceSetMs: number }):
+  'done' | { lookAgainMs: number } | 'again' | { refuse: 'not_confirmed' | 'cap_unclear' };
+/** A limit, a share of one whole unit or more, and the limit leaves less than 5 % above it. */
+export function mayStartUnder(seen: Seen, shareLeftMinor: number | null, wholeUnitMinor: number): boolean;
 ```
 
-**Settled** (the rules stand in `cap.json` and in S01c's brief; where they are stricter than the spec, they win)
+**Settled**
 
-- `capRequest`: what was spent plus the smaller of `moreMinor` and `shareLeftMinor`, both unknown values refused; less than one whole unit of the currency left, 0 included: `share_used_up`, whatever limit stands there (the core pauses the campaigns, S07); never above `atMost`. **Never more than spent plus what is left, not by a cent.** **`moreMinor` alone is never enough**: it was fixed when the change was written.
-- **The hidden rest** (decided by the chain session on the strict line: never more than the share, not by a cent). Where Meta's unit is **finer** than ours, `getAccount` rounds what was spent up. PKR: Meta counts 10,040 hundredths, we read 101 rupees; with a share of 20, "121.00" would leave 20.60. The rest is always less than one of our units, so `capRequest` takes **one of our minor units off** the smaller of `moreMinor` and the share: 101 and 19, written "120.00",
-  leaves 19.60. It does so for every request in such a currency, also when 0 was read: one rule, and it costs one rupee.
-  - Which currency it is, the wire tells, no table: `spend_cap` for one whole unit has more decimals than `currencyDigits`. Today that is PKR alone; a test over all currencies of the wire says so.
-  - **When that leaves less than one whole unit** (a share or a `moreMinor` of 1 rupee): `share_used_up`, as for every share below the least. `leastShareMinor` says the least, and the core pauses by the same number (S07): with "one whole unit" it would propose a limit at 1 rupee that is refused again and again. S10 hands the same number to `mayStartUnder` in the place of the whole unit.
-  - **The first limit has the rest too, and a larger one:** our own figures are a sum of days, each rounded up, so 30 days can hide almost 30 rupees. The one unit off does not cover that. `judgeCap` does: Meta then shows less spent than was used, which is `again`, and the second request reckons from Meta's own count with a rest below one rupee. No start goes out before `done`. The same holds in every currency when our figures are too high.
-  - `mayStartUnder` keeps the 5 % of the spec; the rest of below one rupee stands inside it for shares of 20 rupees or more. Named for TADF2S19.
-  - **Cases corrected** in `cap.json`: `pkr_share_1` is `share_used_up`. New: `pkr_share_2` (1500 and 1), `pkr_hidden_rest` (before 101 spent, share 20: 101 and 19), `pkr_change_1` (`share_used_up`), `pkr_first` (no limit, 1500 of our own, share 100: 1500 and 99), `pkr_second` (`atMost` does not take a second unit off when it already cuts lower), and under `judge` `pkr_days_rounded_up` (first, 1530 used, Meta shows 1501: `again`). In `judgments.test.ts` the test's own rule of the request
-    learns the unit off, its currencies written out there. `order.json` has no case in PKR and does not change.
-- `judgeCap`: not visible is asked again every 60 seconds for 15 minutes; a first limit with spending before it is looked at once more at 15 minutes; a lower count gives `again` once.
-- `askedMinor` holds **no table of currencies**: it calls the wire's own `setAccountCap.build`, reads `spend_cap` from the finished body and turns that decimal text into minor units with whole numbers (`BigInt`). So the binding expects exactly what leaves. What `build` throws goes through: a currency Meta does not list or we do not know can have no cap (TADF2S04e).
-- `getAccount` gives `cap: null` for "no cap" **and** for a currency Meta does not list or we do not know. No start is allowed either way.
-- What Meta counts is counted **in its own unit**: the generated accounts draw the spending and the limit in whole units or hundredths as Meta has them and read them through the wire (review of TADF2S01c: 1.50 TWD spent plus 1.00 is written as `"2"`). `ownSpentMinor: null` is never read as 0, also when it becomes null between the request and the look.
-- A number that is no safe whole number of 0 or more throws. 5 % is reckoned in whole numbers (`left * 100 < share * 105`), and `left <= share` is allowed, both only with one whole unit of the share or more.
-- **Later wiring.** S10 calls these from `nextStep`, from the `waitWhen` of the looks and the `expect` of `readBack`, and from `checksBeforeStart`. The file does not change then.
+- `limitFor`: `counterMinor + moreMinor`, whatever `liveMinor` says; `liveMinor` never raises it. `limitMinor` is what the wire writes for it, read back (rounded down in TWD, CRC, BHD, JOD), so the core compares what really leaves. A count nobody read: `counter_unknown`, never 0. **`liveMinor` below `counterMinor`: `counter_fell`**, no limit: Meta began to count anew since the reading, and with 120.00 at the reading, 100.00 more and 0 now, 220.00 would let 120.00 too much out.
+- **Less than one whole unit of the currency** in `moreMinor`, 0 included, or a limit that is not at least one whole unit above `liveMinor`: `share_used_up`, nothing is sent. The first by the decision of the chain session (whether Meta takes `"0.40"` stands on no page, and `"0"` is "no limit"); the second spares a request Meta refuses, of which it takes ten a day. The core pauses the campaigns.
+- `judgeCap`: right is a limit not above `limitMinor` and at most one whole unit below. Not visible or not right: again every 60 seconds for 15 minutes, then `not_confirmed` (after a second request `cap_unclear`). A count below `highestMinor`: `again` once, then `cap_unclear`. The first limit of an account whose count was not 0 is looked at once more at 15 minutes, because the count may start anew late.
+- `limitAgain`: when the count starts anew it starts at 0, so the limit is **the smaller of `moreMinor` and the share of now, less what was spent between the reading and the last count before** (`lastMinor - counterMinor`), and never the new count plus the rest: with 50.00 at the reading, 100.00 more, 53.00 seen last and 2.00 now it is 97.00, not 102.00. Always lower than `setMinor`, else `counter_unknown`; below one whole unit `share_used_up`; an unknown share `counter_unknown`.
+- The text Meta takes is the wire's alone: `limitMinor` is found by calling the wire's own `setAccountCap.build` and reading `spend_cap` from the body with whole numbers (`BigInt`). No table of currencies here; what `build` throws goes through.
+- `mayStartUnder`: 5 % in whole numbers (`left * 100 < share * 105`), `left <= share` allowed, no start without a limit, with an unknown share or with less than one whole unit of it. A number that is no safe whole number of 0 or more throws.
+- **Later wiring.** TADF2S10 calls these from `nextStep`, the `waitWhen` of the looks and `checksBeforeStart`. The file does not change then.
+
+## The cases
+
+`cap.json`: `ask` (23 rows, the wire's text) and `start` (26) stay as they are. `request` (34 rows) is replaced by `request` for `limitFor` and `again` for `limitAgain`; `judge` (50 rows) keeps its ids and ends, with `usedSpentMinor` as `highestMinor`, `after` as `Seen`, without `ownSpentMinor`; a row that differed only by it goes. `judgments.ts` follows with its types, `judgments.test.ts` with its own rule, written from this brief. At least these rows, in cents unless a currency stands there:
+
+| List | Row | Counter, more, live (or last, share, set) | Then |
+| --- | --- | --- | --- |
+| request | `grown_since` | 95000, 20000, 110000 | 115000 |
+| request | `nothing_since`, `first`, `new_account` | 12000, 10000, 12000; 5000, 10000, 5000; 0, 10000, 0 | 22000; 15000; 10000 |
+| request | `one_unit`, `below_unit`, `nothing` | 48000, 100, 48000; 48000, 99, 48000; 0, 0, 0 | 48100; `share_used_up`; `share_used_up` |
+| request | `eaten_up`, `almost_eaten_up` | 12000, 500, 12401; 12000, 500, 12400 | `share_used_up`; 12500 |
+| request | `unknown`; `fell`, `fell_by_one` | null, 10000, 0; 12000, 10000, 0; 12000, 10000, 11999 | `counter_unknown`; `counter_fell` twice |
+| request | `twd_rest`, `bhd_rest`, `jpy` | TWD 100000, 35050, 100000; BHD 1000, 1009, 1000; JPY 5000, 3000, 5000 | 135000; 2000; 8000 |
+| request | `pkr_hidden_rest`, `pkr_one` | PKR 100 (Meta: 10,040 hundredths), 20, 100; 100, 1, 100 | 120 (19.60 are left, not 20.60); 101 |
+| again | `at_once`, `spent_between`, `share_fell` | 5000, 10000, 5000, 10000, 15000; 5000, 10000, 5300, 10000, 15000; 12000, 10000, 12000, 7000, 22000 | 10000; 9700; 7000 |
+| again | `below_unit`, `share_unknown` | 12000, 10000, 12000, 40, 22000; 12000, 10000, 12000, null, 22000 | `share_used_up`; `counter_unknown` |
+
+(The numbers of `again` are counter, more, last, share, set.) `Cases corrected:` names every id that went, came or changed.
 
 ## Done when
 
-- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04d.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04d <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Rule 14:`, `Provides:`, `Cases corrected:` (each id, before and after), `Free half:` (what stands, for the pause: files, open points, what S05a must look at first)
-- `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus the smaller of the two; **and what Meta then lets the account spend, reckoned in Meta's own unit from its own count, is never more than the share, in no currency and without an exception** (Meta's count drawn in hundredths, PKR with every rest from 0 to 99); with less than `leastShareMinor` nothing is asked; never above `atMost`; and what the wire's `getAccount` reads from Meta's answer to it is judged right
-- a generated account whose count starts anew at the first limit, at once or up to 14 minutes later, or once more at the second, is never left with more than was meant when the judgment says `done`; one that starts anew only after a `done` cannot be seen here, and `mayStartUnder` then refuses the next start: a case shows it
-- a first limit in PKR over 30 days, each rounded up: `again`, then `done` with no more left than the share
-- `cap: null` never becomes 0 anywhere: a test for each function
-- `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts` and `T` pass
-- `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S04d.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S04d <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `For the screens:`, `Rule 14:`, `Provides:`, `Cases corrected:` (each id, before and after), `Free half:` (what stands, for the pause: files, open points, what S05a must look at first)
+- `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR; the truth in Meta's own unit, spending between the reading, the live count and the request): **what Meta then lets out, counted from the reading, is never more than `moreMinor`, in no currency and without an exception**; with less than one whole unit nothing is asked
+- the same accounts with a count that starts anew at the first limit, at once or up to 14 minutes later, or once more at the second: after `done` no more is left than was meant, but for what was spent between two looks, and the test says how much that can be
+- **the planted fault "live count plus `moreMinor`"** is found by `grown_since` and by the generated accounts
+- a count or limit that is null never becomes 0: a test for each function
+- `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts packages/server/test/advertising/platforms/meta/cases/judgments.test.ts` and `T` pass; `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
 
 ## Out of scope
 
-- Any request, key or state of a change (S10); who proposes a limit and when (S07).
+- How much may be spent, when a limit is written, cancelled or replaced by a pause (TADS). Any request, key or state of a change (TADF2S10).
 
 ## Review
 
-By an agent that did not see the work. Find numbers with which an account could spend more than its share after a `done`; start with the count that starts anew, with money spent while the change waited, and with rounding.
+By an agent that did not see the work. Find numbers with which an account can spend more than `moreMinor` after the reading, before or after a `done`; start with the count that starts anew, with money spent between two looks, and with rounding.

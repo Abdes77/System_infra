@@ -13,9 +13,9 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 
 ## Owns
 
-- `P/**`, `PT/**`, `packages/ads-wire-meta/src/{dsa,instagram,by-country,money,tables,accounts,objects,figures,results,manager}.ts`, `packages/ads-wire-meta/test/**`
-- `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/plans/launch.ts`, `packages/server/src/advertising/plans/end-days.ts`, `packages/server/src/advertising/plans/share-used.ts`,
-  `packages/server/src/advertising/changes/verdict.ts`, `packages/server/src/advertising/watch/resume.ts`,
+- `P/**`, `PT/**`, `packages/ads-wire-meta/src/{dsa,instagram,by-country,page-fields,leads,money,tables,accounts,objects,figures,results,manager}.ts`, `packages/ads-wire-meta/test/**`
+- `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/limits/protection.ts`,
+  `packages/server/src/advertising/changes/verdict.ts`,
   `packages/server/src/advertising/core/facts.ts` (only lines this track added), `packages/server/test/advertising/**`
 - `tools/ads/live-meta.mjs`, `tools/ads/live/meta/*.mjs`, `tools/test/ads-live-meta.test.ts`
 - `autobuild/kpi.json`, `docs/KPI_LOG.md`, `autobuild/FABLE_OWED.md`
@@ -27,7 +27,7 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 
 ## Done when
 
-- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S20.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S20 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `Findings:`, `Cases changed:`, `For other tracks:`
+- **Paper, asked for by the gate word for word.** The full verify is made with the command of `TADF2-common.md`, section 3, and no other: its log is `.tmp/tadf2-verify-TADF2S20.log` and ends `TADF2-EXIT 0`. Before you hand in, `node autobuild/steps/tadf2-checks.mjs paper TADF2S20 <a copy of the report>` says `ok`. Each of these stands at the start of a line of the report, with an answer or "none": `Verify: exit 0` (alone on its line), `For the screens:`, `Findings:`, `Cases changed:`, `For other tracks:`
 - each finding by its number: repaired (the test and that it failed before) or answered
 - `node tools/kpi/ads-bindings.mjs --platform meta` with `--only KAD26 --gate`, `--only KAD27 --gate`, `--only KAD28 --gate`, `--only KAD29 --gate` pass; `T` and `pnpm test packages/ads-wire-meta` pass
 - when a file of the core changed (anything of `advertising/` outside `P`): `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` in full, once, by the builder, with rows of this step in `docs/KPI_LOG.md` (the gate compares them: `node autobuild/steps/tadf2-checks.mjs kpis TADF2S20 --if-core KAD2 KAD3`)
