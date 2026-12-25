@@ -113,3 +113,9 @@ S15c also judges the merge of main, which the track session makes between S15b a
 Main moved while S15c was reviewed, and with it the cache of one user at a time. It was merged (`88e5643c4`) before S16, so that the acceptance measures the
 tree that is reported as ready. Its rule meets the track's running imports, a question of one user's data under another's name: that join gets its own step and
 its own independent review. S16 runs the full verify on it.
+
+## S16's first attempt
+
+Cut by a restart of the machine, with two reds of main's own tests before it (one a race proven in the database's log, one at its time limit under load). The step is
+the same; its brief now says what to do after a restart and with these two. No check changed. Main `f4948a84c` is merged first: it repairs a test that left the shared id
+clock in the year 2103 for every later test file of a worker, and the paging of lists sorted by a time (orders 448 and 450).
