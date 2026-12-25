@@ -547,6 +547,7 @@ beforeAll(async () => {
     builder: true,
     'builder.role_preview': true,
     'access.explain': true,
+    'access.tags': true,
     'records.csv': true,
   });
   await toRows(ws.db);

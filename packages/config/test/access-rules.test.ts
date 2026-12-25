@@ -4,7 +4,8 @@
 // live target, and `orgUnit` fields with `orgUnitDefault: 'creator'`; a broken one is refused as a
 // broken condition is. `resolveConfig` never tells the browser a user's attributes nor a link
 // rule's condition: such an action is opaque. Templates and upgrades carry the new members
-// unchanged, the roles of `accessRuleUnits` are what `access.rules` governs, and every fixture and
+// unchanged, the roles of `accessRuleUnits` are what `access.rules` governs, `accessTagUnits` is what
+// `access.tags` governs (TUI02S05), and every fixture and
 // the CRM template resolve exactly as before.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -16,6 +17,7 @@ import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { conditionFields } from '../src/format/refs.ts';
 import {
   accessRuleUnits,
+  accessTagUnits,
   applyPatch,
   type ConfigDoc,
   ConfigFormatError,
@@ -441,6 +443,69 @@ describe('what access.rules governs (accessRuleUnits, design 4.1)', () => {
     // Without the personal part the body needs no key; with it, the unit is what a gate compares.
     const plain = { ...body, rules: { [DEAL]: { actions: { export: { allow: false } } } } };
     expect(accessRuleUnits('role', plain)).toEqual({ rules: [] });
+  });
+});
+
+// TUI02S05 (design part 12, 2.12, 4.1)
+describe('what access.tags governs (accessTagUnits, design 4.1)', () => {
+  const read = { allow: true };
+  const roleBody = (more: Obj) => ({ name: { en: 'r' }, grants: {}, rules: {}, ...more });
+
+  it('gives the tags of a field, their order without meaning', () => {
+    const text = { typeId: DEAL, type: 'text', name: { en: 'f' }, order: 1 };
+    expect(accessTagUnits('field', text)).toEqual({});
+    const tags = ['secret', 'financial'];
+    expect(accessTagUnits('field', { ...text, tags })).toEqual({ tags: ['financial', 'secret'] });
+    expect(accessTagUnits('field', { ...text, tags: ['financial', 'secret'] })).toEqual(
+      accessTagUnits('field', { ...text, tags }),
+    );
+    // The body itself is left as it is.
+    expect(tags).toEqual(['secret', 'financial']);
+  });
+
+  it('gives the tag rules of a role and of its type rules, the types sorted, and nothing else', () => {
+    const body = roleBody({
+      rules: {
+        [ACCOUNT]: { read, tags: { secret: 'readonly' } },
+        [GONE]: { read, fields: { [NAME]: 'hidden' } },
+        [DEAL]: { read, tags: { financial: 'hidden' } },
+      },
+      tagRules: { personal: 'hidden' },
+    });
+    expect(accessTagUnits('role', body)).toEqual({
+      tagRules: { personal: 'hidden' },
+      types: [
+        [DEAL, { financial: 'hidden' }],
+        [ACCOUNT, { secret: 'readonly' }],
+      ],
+    });
+    expect(accessTagUnits('role', roleBody({ rules: { [DEAL]: { read } } }))).toEqual({
+      types: [],
+    });
+  });
+
+  it('takes an empty list or map as none, and gives a value of another shape as it is', () => {
+    expect(accessTagUnits('field', { tags: [] })).toEqual({});
+    expect(
+      accessTagUnits('role', roleBody({ tagRules: {}, rules: { [DEAL]: { read, tags: {} } } })),
+    ).toEqual({ types: [] });
+    expect(accessTagUnits('field', { tags: 'secret' })).toEqual({ tags: 'secret' });
+    expect(accessTagUnits('role', roleBody({ tagRules: ['secret'] }))).toEqual({
+      tagRules: ['secret'],
+      types: [],
+    });
+  });
+
+  it('is empty for no body and for every other kind', () => {
+    expect(accessTagUnits('field', undefined)).toEqual({});
+    expect(accessTagUnits('role', undefined)).toEqual({ types: [] });
+    expect(accessTagUnits('role', { rules: [], tagRules: null })).toEqual({
+      tagRules: null,
+      types: [],
+    });
+    expect(accessTagUnits('page', { tags: ['secret'], tagRules: { secret: 'hidden' } })).toEqual(
+      {},
+    );
   });
 });
 

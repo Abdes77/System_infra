@@ -89,6 +89,7 @@ const add = (object: unknown) => ({ op: 'add', object });
 const features = {
   builder: true,
   'access.explain': true,
+  'access.tags': true,
   'records.formulas': true,
   'records.history': true,
   'records.csv': true,

@@ -144,7 +144,12 @@ describe.each([1, 2] as const)('tags in a preview over configuration storage %s'
 
   beforeAll(async () => {
     g = await grantWorkspace({
-      features: { 'builder.role_preview': true, 'records.csv': true, 'access.explain': true },
+      features: {
+        'builder.role_preview': true,
+        'records.csv': true,
+        'access.explain': true,
+        'access.tags': true,
+      },
     });
     await g.discard();
     if (storage === 2) await toRows(g.ws.db, actor);

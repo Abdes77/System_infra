@@ -114,6 +114,11 @@ export const FEATURES = [
       'Scopes by org unit and group, link rules and the org unit field type in the builder; what is published applies whatever the key; off unless granted',
   },
   {
+    key: 'access.tags',
+    description:
+      'Tags on fields and the tag rules of roles in the builder; what is published applies whatever the key; off unless granted',
+  },
+  {
     key: 'workflows.core',
     description:
       'Workflows in the builder: record and button triggers, every step but approvals and connectors, run history; off unless granted',

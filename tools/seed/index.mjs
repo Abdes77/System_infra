@@ -59,6 +59,7 @@ const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
 export const NORDIC_FEATURES = [
   'org.units',
   'access.rules',
+  'access.tags',
   'access.explain',
   'signin.network',
   'audit.log',

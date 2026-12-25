@@ -8,6 +8,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
+  accessTagUnits,
   applyPatch,
   CONFIG_SCHEMA_VERSION,
   type DraftOp,
@@ -131,6 +132,8 @@ export const FORMULAS_FEATURE = 'records.formulas';
  * part 12, 4.1).
  */
 export const ACCESS_RULES_FEATURE = 'access.rules';
+/** The feature a tenant needs to write tags on fields and tag rules in roles (part 12, 2.12, 4.1). */
+export const ACCESS_TAGS_FEATURE = 'access.tags';
 /** The feature of the tenant's portal: its roles may use role variables and links (part 20, 2.11). */
 export const PORTAL_FEATURE = 'portal';
 
@@ -224,7 +227,7 @@ function patchedBody(
 
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
+ * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Eight rules, each operation judged by
  * all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
@@ -278,6 +281,12 @@ function patchedBody(
  * `restore` pass. With `portal` on, a role whose new body has the audience `portal` may use them
  * without this key (design part 20, 2.11). An operation that turns a portal role into a member role
  * is compared with nothing: what the portal role was allowed does not carry over.
+ *
+ * Without `access.tags` (design part 12, 2.12, 4.1) an operation may not give its object other
+ * `accessTagUnits` than the object had before the call: a field's `tags`, a role's `tagRules` and
+ * the `tags` of its type rules. They are compared as those of `access.rules` are, so the copy of a
+ * role with tag rules (an `add`) is refused; `remove` and `restore` pass. The audience of a role
+ * changes nothing here: `portal` does not stand in for this key.
  */
 export function featureIssue(
   target: DraftOpsTarget,
@@ -286,6 +295,7 @@ export function featureIssue(
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
   const accessRules = features.includes(ACCESS_RULES_FEATURE);
+  const accessTags = features.includes(ACCESS_TAGS_FEATURE);
   const portal = features.includes(PORTAL_FEATURE);
   const themes = features.includes(THEME_FEATURE);
   const on = (key: string): boolean => features.includes(key);
@@ -348,7 +358,8 @@ export function featureIssue(
   /** Whether the units the features off govern differ between two bodies of a kind. */
   const changes = (kind: string, from: unknown, to: unknown): boolean =>
     (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
-    accessRulesOff(kind, from, to);
+    accessRulesOff(kind, from, to) ||
+    (!accessTags && !isDeepStrictEqual(accessTagUnits(kind, from), accessTagUnits(kind, to)));
   const formulas = on(FORMULAS_FEATURE);
   // The formula rule reads the objects as the store lays them, patch entries applied.
   const liveBefore = formulas

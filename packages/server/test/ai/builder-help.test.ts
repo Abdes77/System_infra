@@ -446,6 +446,8 @@ describe('proposeDraftOps', () => {
     };
     for (const o of objects) if (o.id === FIELD) o.body = body;
     const { tags: _tags, ...untagged } = body;
+    // The tags are judged here, not the key that lets a tenant change them.
+    const features = [...FEATURES, 'access.tags'];
     const update = (more: object) => ({
       op: 'update',
       id: FIELD,
@@ -466,13 +468,13 @@ describe('proposeDraftOps', () => {
       },
     ]);
     // Every tag kept, in another order: no issue, no round spent.
-    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged] }));
+    const kept = await proposeDraftOps(input('tags-kept', { layers: [tagged], features }));
     expect(kept.issues).toEqual([]);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.prompt.system).toContain('keeps every tag the field has');
 
     seen = [];
-    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged] }));
+    const repaired = await proposeDraftOps(input('tags-repair', { layers: [tagged], features }));
     const answer = toolResults(seen[1]?.prompt as StepPrompt).find((r) => r.name === 'propose_ops');
     expect(answerOf(answer)).toMatchObject({
       accepted: false,
@@ -481,7 +483,7 @@ describe('proposeDraftOps', () => {
     expect(repaired.issues).toEqual([]);
     expect(repaired.ops).toEqual([update({ tags: body.tags })]);
 
-    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged] }));
+    const dropped = await proposeDraftOps(input('tags-dropped', { layers: [tagged], features }));
     expect(dropped.issues).toEqual([
       { path: 'ops.1', code: 'tags_removed', message: expect.stringContaining('financial') },
     ]);
