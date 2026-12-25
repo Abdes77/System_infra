@@ -4,18 +4,18 @@ Independent review of `claude/chain-f-repairs-2` at `9ba12ae6d` against `origin/
 (`git diff origin/main...HEAD`, 29 files). The reviewer did not see the work being made and judged
 from the code, not from the commit messages. Sign-in is touched, so this is the review
 `docs/REQUIREMENTS.md` section 12 asks for. The checkout `/home/user/rev2` was changed only to plant
-faults and was restored after each finished run; nothing was committed or pushed. **The checkout
-was removed by somebody else while the review's third fault run waited for the shared lock** (the
-worktree is gone from `git worktree list`); the reviewer did not make a new one, so five planned
-faults were not run (section 5 lists them).
+faults and was restored after each finished run; nothing was committed or pushed. The checkout
+was removed by the coordinator, too early, while the third fault run waited for the shared lock; it
+was put back at the same head and the five faults lost then were run in a second part (faults 9 to
+13 of section 5). At the end `git status` of the checkout is clean.
 Test runs went through the shared lock, single files, against the shared test database (the branch
 has no migration). Throw-away scripts are in `/tmp/claude-0/s/418002599696/scratchpad/r/`.
 
 ## Verdict: APPROVED
 
 Nothing in the diff must change before it ships. The four repairs do what they say, each is held by
-at least one test that turned red when the repair was taken out (eight faults planted, seven red,
-five more not run), no test was removed or loosened, no limit was
+at least one test that turned red when the repair was taken out (thirteen faults planted, twelve red;
+one more red only in a test this review adds), no test was removed or loosened, no limit was
 raised and no frozen file was touched. Six findings follow, none of them introduced by the branch
 and none of them lets one tenant reach another: two medium (R2-1, R2-2) that should get tracks of
 their own, four low.
@@ -27,7 +27,7 @@ their own, four low.
 | R2-3 | low, answer to the open question | `packages/script-sdk/runtime/worker.mjs`, `tools/script-sandbox/cloudflare/dispatch.mjs` | A later run in a reused isolate is seen by state an earlier run left; it is always the same script version, so the same tenant. Nothing outside the database ties a deployment to its tenant. |
 | R2-4 | low | `packages/blocks/src/fields/format.ts:41` | `2,500` is now refused where a comma is the decimal sign by habit (Tunisian dinar); `2.500` typed with a point between thousands is still read as 2.5. |
 | R2-5 | low | `packages/server/src/sso/membership.ts:95`, `auth/seats.ts:80` | "Holds an open invitation" is read before the lock; an invitation revoked in between lets open invitations plus members pass the limit by one. Members never pass it. |
-| R2-6 | low | tests | Two gaps: no test writes a log line after the script replaced `JSON.stringify` (planted fault 2 stayed green); the directory (SCIM) has no test of its own at one moment. |
+| R2-6 | low | tests | Two gaps: no test writes a log line after the script replaced `JSON.stringify` (planted fault 2 stayed green); the directory (SCIM) has no test of its own at one moment (fault 9 stayed green there; the test is written, section 5). |
 
 ## 1. Seats
 
@@ -45,9 +45,11 @@ scope throws instead of writing unchecked, and a rule of another tenant throws.
 - Invite: `used + 1 > seats` and the 50 a day, under the lock. Red without it (fault 8).
 - Accept: `members >= limit` under the lock in the library's transaction. Red without it (fault 8).
 - First single sign-on and the directory (create and reactivate both end in `provisionUser`):
-  `members >= limit`, then members plus open invitations against the limit `requireSeat` read. Read
-  in the code; `sso/session.test.ts` has a test at one moment for it, whose fault run was lost with
-  the checkout; the directory uses the same `addMembership` and has no such test (R2-6).
+  `members >= limit`, then members plus open invitations against the limit `requireSeat` read. Red
+  without the open invitations for single sign-on (fault 9) and without the rule (fault 13). The
+  directory takes the same step and the step is right, but no test of the branch sees it: with
+  fault 9 `scim/harden.test.ts` and `scim/deprovision.test.ts` stayed green. The test that was
+  missing is written (R2-6, section 5): green on the branch, red with fault 9.
 - Role change: takes no seat; `auth_member_count` counts every member row whatever the roles.
 - Un-suspend: the product has no suspended member; a person the directory deactivated loses the
   row and comes back through `provisionUser`.
@@ -212,11 +214,25 @@ files of faults 1 to 6); the three server files were not run unchanged by the re
 That first unchanged run went without the shared lock, by mistake: the reviewer took the five files
 for database-free, and the global setup of vitest does touch the database (it applied no migration).
 
-Planned and not run, because the checkout was gone: the open invitations dropped from the rule of
-a first sign-on (`seats.ts`, against `sso/session.test.ts`); the advisory lock removed with the
-count kept; the day's number dropped from the rule of `inviteMember`; `limitMembers` removed from
-`membershipLimit`; `restore` put back to the old first-character rule. The fault scripts are kept
-(`B1b.py`, `B2.py`, `B3.py`, `C1.py`, `C2.py` in the scratch folder).
+Second part, after the checkout was put back (three runs under the lock; 9 with 10, 11 alone, 12
+with 13):
+
+| # | Fault | Test that turned red |
+| --- | --- | --- |
+| 9 | `seats.ts`: the open invitations dropped from the rule of a membership (`asked` ignored) | red: `sso/session.test.ts`, "sign-ons at one moment take the one free seat once, open invitations counted" (4 added where 1 was allowed). **Green for the directory**: all of `scim/harden.test.ts` and `scim/deprovision.test.ts` passed |
+| 10 | `csv-import.ts`: `restore` put back to the old rule (first character only) | red: `csv-formulas.test.ts`, 9 tests, among them "keeps an apostrophe a person wrote" and "is read back as it was" |
+| 11 | `seats.ts`: the advisory lock removed, the counts kept | red: `members-seats-race.test.ts`, 2 of 3 (4 members where 3 were allowed; 3 invitations where 2 were left of the day). "gives out the free seats and no more" passed in this run: without the lock the outcome is a matter of timing |
+| 12 | `members.ts`: the day's number dropped from the rule of `inviteMember` | red: `members-seats-race.test.ts`, "keeps the number of invitations a day" (8 of 8) |
+| 13 | `instance.ts`: `limitMembers` removed from `membershipLimit` | red: `members-seats-race.test.ts`, "takes as many members as the limit allows" (9 members where 3 were allowed), and the single sign-on test of fault 9 |
+
+**The missing test, written.** `/tmp/claude-0/s/418002599696/scratchpad/r/scim-seats-race.test.ts`
+(meant for `packages/server/test/scim/`): one open invitation, the seat limit one above the seats
+in use, four `POST /Users` of different people at once; it expects one 201 and three 403. Run in
+the checkout under a throw-away name and removed again: green on the branch, red with fault 9
+(`[201, 201, 403, 403]`). The branch should take it in; the product code needs no change for it.
+
+Faults 3 and 4 were not run singly. The fault scripts are kept in the scratch folder (`E1.py`,
+`E2.py`, `E3.py`, `B1b.py`).
 
 **Removed or loosened.** `git diff origin/main...HEAD` over all test files has no removed line; no
 file was deleted; no vitest, Playwright or check configuration changed; no limit constant was
@@ -224,13 +240,10 @@ raised (the branch adds refusals only). No file under `packages/*/test/contract`
 `docs/contracts`, and neither manifest, is in the diff. `node tools/checks/frozen.mjs` exits 0
 ("54 frozen files match the manifest").
 
-**`node tools/checks/frozen.mjs --reviewed` exits 1 here**, with 32 lines "no merge commit holds
-…" for records at `docs/DECISIONS.md` lines 1280 to 6923, none of them of this branch. The same 32
-lines come for a checkout of `origin/main` (`node tools/checks/frozen.mjs /home/user/repair6
---reviewed`). The cause is the repository on this machine: it is a shallow clone
-(`git rev-parse --is-shallow-repository` is true, 75 cut points), so the old merges the check looks
-for are not there. The branch neither causes nor can cure it; with full history the check has
-nothing of this branch to object to.
+**`node tools/checks/frozen.mjs --reviewed` exits 0** ("54 frozen files match the manifest and are
+reviewed"). In the first part it exited 1 with 32 lines "no merge commit holds …", for main and the
+branch alike, because the repository on this machine was a shallow clone then; with the full
+history it has nothing to object to.
 
 ## 6. Not looked at
 
