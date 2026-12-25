@@ -2106,7 +2106,8 @@ The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). I
    value that restricts (`text.refused`, `automatic`, `planAhead`, `phoneInText`, an `aiMark` that is not `file`,
    `unless` and `link` of a choice). `rev` starts at 1.
 4. **Golden test.** Add the values, pages and values built below the page's to `test/rules.test.ts` (`GOLDEN`,
-   `PAGES`, `SOURCES`, `BUILT_LESS`), and the network's entry in `test/check.test.ts` (`GOOD`),
+   `PAGES`, `SOURCES`, `BUILT_LESS`; the day a page was read stands beside `PAGES`, in `READ_LATER` and its
+   like), and the network's entry in `test/check.test.ts` (`GOOD`),
    `test/stand-in/judge.test.ts` (`NUMBERS`) and `test/stand-in/sample.ts` (`FORMS`, `OPTIONS`). `test/walk/`
    is frozen.
 5. **Pretended network.** Nothing to write unless the network has a way of its own: what publishes and what is
@@ -2127,4 +2128,5 @@ The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). I
    documents in `kpo3-documents.mjs`. Then `pnpm test packages/posts` and `pnpm verify`.
 
 **Change a number of a network:** the value in the rule file, `read` and `confirmed` (and `note`) of its source,
-`rev` plus one, the golden test, then KPO3 and `pnpm test packages/posts`.
+`rev` plus one, the golden test (value, day read, `(f)` for not confirmed) and the same number in `NUMBERS` of
+`test/stand-in/judge.test.ts`, then KPO3 and `pnpm test packages/posts`.

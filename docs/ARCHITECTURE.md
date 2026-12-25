@@ -9383,8 +9383,8 @@ procedure, job, feature key or screen. How to add a network: `docs/HOWTO.md`, "A
   X's weights), `normalText(text)`, `formOf(media)` (`text`, `picture`, `pictures`, `video`, or null for a mix no
   network takes), `fitText(text, rules, parts)` (puts link, hashtags and the line for AI pictures in; never cuts
   a text; `over` says by how much it is too long), `shapesFor(media, rules, wishes)` (one `Shape` for each file:
-  as it is, cut by at most 15 %, or set on a ground; or why it cannot go), `partsOf(bytes, parts)` (the parts of
-  an upload, or null).
+  as it is, cut by at most 15 % (more only where a wish says `crop`), or set on a ground; or why it cannot go),
+  `partsOf(bytes, parts)` (the parts of an upload, or null).
 - **The check** (`check.ts`, `check/`): `checkPost(doc, ctx)` answers every issue at once, with channel, code
   (`POST_ISSUE_CODES`), severity and place, for any input, and never throws. An `error` stops the sending. `ctx`
   brings what only the caller knows: the judged claims, unit and offer now, earlier texts on the channel, own
@@ -9412,7 +9412,8 @@ A wire is pure: it builds a `WireRequest` and reads a `WireResponse`, opens no c
 The caller (the sender, TPO1 and TPO2) does the rest, in this order:
 
 1. Send a request only when it is in order: its host is one of `hosts` and `accountOf(request)` is the
-   channel's account. A request with `uploadOf` is sent only when its address is, sign for sign, the one in
+   channel's account (null, which is refused everywhere else, for `accounts` and `granted`: they are for the
+   sign-in). A request with `uploadOf` is sent only when its address is, sign for sign, the one in
    `Prepared.addresses[uploadOf]` and its host is one of `uploadHosts`. The server adds the credentials for the
    `secrets` at the gate and reads the bytes named by `bodyOf`.
 2. **Prepare until null.** Start from `NOTHING_PREPARED`. While `prepare(plan, done)` answers a request, send it
@@ -9423,8 +9424,10 @@ The caller (the sender, TPO1 and TPO2) does the rest, in this order:
    `readPublish`. `published` names the post. `accepted` means taken and not yet public: the target goes to
    `unsure`, its id (if any) into `SendPlan.externalId`.
 4. **Look by steps** when the answer was lost or unclear: `look(plan, done, null)`, `readLook`, then the step
-   named by `more` or the `next` of `candidates`, until the answer is one of the others. Nothing is sent again on
-   a network where a look is the only way (`ChannelRules.once`).
+   named by `more` or the `next` of `candidates`, until the answer is one of the others. `ChannelRules.once` says
+   what may be repeated then: `two_step`: after `not_public`, `publish` on the same `Prepared`; `keyed`:
+   `publish` with the same `key` within 24 hours; `look`: the machine sends nothing again. After `draft_gone`
+   nothing is public and all is made anew (the table below).
 
 `accounts` and `readAccounts` list in pages; `edit`, `remove`, `comments.hide` and `comments.fields.write` have
 no reader and are answered by `errorOf(response, request)`, which needs the request handed in: there a 2xx that
@@ -9473,7 +9476,7 @@ What an answer means for a target (the sender of TPO2 does this):
 
 | Answer | `preparing` | `sending` | `unsure`, a look | `removing` |
 | --- | --- | --- | --- | --- |
-| success | goes on | `published`; *accepted*: `lost` | `published`, or one fitting candidate that is `public`, or the end of the list after `isPublic`: `found` | `removed` |
+| success | goes on | `published`; *accepted*: `lost` | `published`, or one fitting candidate that is `public`, or the end of the list after `isPublic` (then without an id): `found` | `removed` |
 | `refused` | `refused` | `refused` | state `refused`: `refused` | `not_removed` |
 | `later`, or never left us | `not_sent` | `not_sent` | no move | no move, tried again |
 | `sign_in` | `hold` | `not_sent`, then `hold` | no move | no move, tried again |
@@ -9497,8 +9500,8 @@ documents, hostile ones too; code in common would make them agree about a fault.
 call; `errorOf` and every reader believe none of the strange answers, a 401, 404 or 429 that cannot be read
 is `unclear`; no code holds a token or a word of an answer; the link and its title, the files (by `mediaId`, in
 order) and at Google the answers of an offer arrive as sent; every list is followed to its second page (the
-names of authors excepted, which a network may give at once). **What it does not compare:** titles, alternative
-texts, the mark for AI, a button and the choices of other networks. Not caught either: the code in
+names of authors excepted, which a network may give at once). **What it does not compare:** the title of a
+post, alternative texts, the mark for AI, a button and the choices of other networks. Not caught either: the code in
 `FoundAccount.blocked` is watched by no case, `LookPost.link` is not compared with what was sent, the pages of
 the answers under one comment are not followed, and a wire written as a class with `#private` members would
 fail there (the wires so far are plain objects).
