@@ -3,7 +3,7 @@
 #   bash autobuild/steps/tab4-verify.sh start <step>   starts it and returns at once; refused while one is running
 #   bash autobuild/steps/tab4-verify.sh wait <step>    waits up to 9 minutes; call it again until it prints
 #                                                      `VERIFY-END exit <code> in <n> s`
-# A run past 2,700 s is ended with everything it started and recorded as exit 124.
+# A run past 5,400 s is ended with everything it started and recorded as exit 124.
 # It runs alone: no other test, check or KPI beside it. The run is recorded in
 # autobuild/reports/<step>.verify.json, which the gate reads (tab4-checks.mjs verified).
 set -u

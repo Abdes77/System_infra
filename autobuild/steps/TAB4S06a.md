@@ -14,7 +14,7 @@ One pure function makes the sentences staff read about a test: what was tested, 
 ## Owns
 
 - packages/server-admin/src/experiments/{result-text.ts,locales/en.json}; packages/server-admin/test/experiments/{result-text.test.ts,result-cases.json}; the line of the catalog in the check of literal texts, if it asks for one
-- packages/server/src/experiments/digits.ts: `minorDigits(currency: string): number` from `@erp/money`, exported by `@erp/server/experiments`, and nothing else there
+- packages/server/src/experiments/digits.ts: `minorDigits(currency: string): number` from `@erp/money`, exported by `@erp/server/experiments` (index.ts and the exact list in packages/server/test/experiments/kinds.test.ts), and nothing else there
 
 ## Interfaces
 
@@ -29,7 +29,7 @@ One pure function makes the sentences staff read about a test: what was tested, 
 
 - result-text.test.ts tells the 16 cases, each a test of its own (copy the file beside the test: autobuild/steps/ is emptied with the track), each text equal to `expected` to the letter; a non-breaking space counts as a space
 - **every key of the catalogue has a case.** The 16 reach 71 keys; TAB4-result-texts.md, section 6, lists those they do not. Write one small case for each, and for the two new keys, with its exact text; a test walks the catalogue and fails for a key that no case has reached
-- for the cases of measure `amount` and `share`, `report` and `decided` of the file equal what `reportFrom` answers for their figures, so that a case can never describe a report that does not exist
+- for the cases of measure `amount` and `share`, `report` and `decided` of the file equal what `reportFrom` answers for their figures, so that a case can never describe a report that does not exist (worked out so for all 16 at TAB2's head 15774e4fd: equal). The test adds what a case leaves out of `ReadingInput`: `now` is `input.now`; `totals` are `figures`; `counts` is empty, for case 11 one entry of stage 1 with 200 units, `a` 140 and `b` 60; `own` is `{ waiting: 0, oldestWaiting: null, newest }`, `newest` a time on the day in `settledUntil`, null without one. For `decided`: the test as TAB4S06b says it, `now` = `watchFrom`, and only the stages **and totals** of stages begun before `watchFrom`
 - no sentence says more than its report. Tests show: no winner named by a verdict that names none; no "95 % sure" or other chance that a version is better; `uncutLead` below zero gives `money.hidden`; both caps equal gives `money.same`; "before you decide" only in `waits`; a `broken` test shows no figure; an amount that is not 0 never reads 0; HUF, JPY and KWD with their own decimals
 - the report prints all texts, one below the other, for the reviewer to read
 - docs/DECISIONS.md: that neither docs/REQUIREMENTS.md section 17 nor an OWNER line fixes this wording, so four parts of the spec's two sentences were changed: "companies" (the unit is often a person), "counted in full" (it is a second, higher limit, sometimes the same one), "so nothing was changed" (staff may have put it into use: "so only staff can put version B into use"), "before you decide" (only while staff can decide); that both leads are shown wherever both exist; that "at this pace it would take 14 months" became "At the start the forecast was about 14 months to show a difference of 20%"

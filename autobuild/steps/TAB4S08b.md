@@ -15,15 +15,15 @@
 
 ## Interfaces
 
-- `node tools/kpi/experiments.mjs --only KTB11 --part kills --gate`: 200 histories, 140 of the platform, 60 of tenants. In each a child is killed with SIGKILL at a point drawn from: before the question, during it, after the answer, after the save, after `prepare`, after the draft, during the start, after the start; for tenants also between the two databases. Then two other processes go on at once, with the clock past the lease, until nothing moves.
-- Counted from the rows and from the stand-ins for the model and for `prepare`, which write to a table of their own and so outlive the kill: questions per proposal above 1; versions made per proposal above 1; tests per proposal above 1; a proposal without an end; a dollar not counted; a start twice.
+- `node tools/kpi/experiments.mjs --only KTB11 --part kills --gate`: 200 histories, 140 of the platform, 60 of tenants. In each a child is killed with SIGKILL at a point drawn from: before the question, during it, after the answer, after the save, after `prepare`, after the draft, during the start, after the start, during the first call of staff for a `too_few` proposal, after a refused start before the proposal is `waits`; for tenants also between the two databases, and after the draft before its `test_id` (half of these are declined before anybody goes on). In one history of four the clock goes on by a day once. Then two other processes go on at once, with the clock past the lease, until nothing moves.
+- Counted from the rows and from the stand-ins for the model and for `prepare`, which write to a table of their own and so outlive the kill: questions per proposal above 1; versions made per proposal above 1; tests per proposal above 1; a proposal without an end; a dollar not counted; a start twice; a running test of a declined proposal.
 - One database, histories side by side in 3 processes, each history with its own subject; aim about 60 seconds for all 200. A kill ends only the child it is meant for.
-- Faults on purpose: `asked-before-row` (the row says `asking` only after the question) and `no-key` (`prepare` without the id). Both are found.
+- Faults on purpose: `asked-before-row` (the row says `asking` only after the question), `no-key` (`prepare` without the id), `no-test-key` (the draft made without the proposal's id as its `key`, so the next process makes a second one) and `start-again` (whoever goes on after a start whose answer was lost makes and starts the test anew instead of reading the proposal). All four are found.
 - marks.test.ts, the KPI "planted marks": two tenants with marks in names of companies, records, people and messages; all kinds of the platform that a test can register, each with earlier results; every recorded request is searched. The number is 0; a kind made to leak is found.
 
 ## Done when
 
-- `node tools/kpi/experiments.mjs --only KTB11 --part kills --gate` exits 0 with 0 of 200, every point reached at least 15 times, both faults found
+- `node tools/kpi/experiments.mjs --only KTB11 --part kills --gate` exits 0 with 0 of 200, every point reached at least 15 times (drawn so that it is), all four faults found
 - all 20 attacks of the common page, and the forms for a tenant of 5, 6, 9 and 11, pass in one run together with marks.test.ts, which has at least two tests: the kinds that are clean and one made to leak
 - `Changed after the required review: <files, or none>` is in the report
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0

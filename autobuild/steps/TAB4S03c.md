@@ -7,7 +7,7 @@ The question to the model holds what earlier tests of the subject showed and how
 ## Read
 
 - autobuild/steps/TAB4-common.md; packages/server/src/experiments/propose/{ask,prompt}.ts; packages/server-admin/src/experiments/propose/{runner,home}.ts
-- packages/server/src/experiments/{baseline,start-forecast,tenant-baseline,tenant-report,reading}.ts; packages/server-admin/src/experiments/{baseline,report}.ts
+- packages/server/src/experiments/{baseline,start-forecast,tenant-baseline,tenant-report,reading}.ts; packages/server-admin/src/experiments/{baseline,report,walk}.ts
 
 ## Owns
 
@@ -16,9 +16,10 @@ The question to the model holds what earlier tests of the subject showed and how
 ## Interfaces
 
 - Used from track TAB2: `baselineOf(kindKey, subject, { now, fallback?, goal? }): Promise<BaselineFigures>`, `reportOf(testId, { now?, db? }): Promise<TestReport>` (packages/server-admin/src/experiments); `tenantBaselineOf(db, kindKey, subject, opts)`, `tenantReportOf(db, testId, now)`, `draftForecast(test: { kind, goals, stages }, now, figuresOf): Promise<StoredForecast>` with `{ daysFor20, daysFor50, codes, at }` (`@erp/server/experiments`). `draftForecast` throws what fails; `startForecast` answers null, so it is not the one to use here.
-- `worthStarting(home, kind, subject, share, now): Promise<{ go: true; forecast } | { go: false; codes: ('too_few' | 'no_forecast')[]; forecast: StoredForecast | null }>`: `go` only when `daysFor50` is a number and at most `kind.maxDays`. A null `daysFor50`, a throw, or no answer in 5 seconds is `go: false`.
+- `worthStarting(home, kind, subject, share, now): Promise<{ go: true; forecast } | { go: false; codes: ('too_few' | 'no_forecast')[]; forecast: StoredForecast | null }>`: `go` only when `daysFor50` is a number and at most `kind.maxDays`. A null `daysFor50`, a throw, or no answer in 5 seconds is `go: false` with `no_forecast`; the 5 seconds are `answerOf(…)` of ../walk.ts, which is there for exactly this.
+- **What a kind without a history gets here.** Baselines are asked for without a `fallback`, as the start itself does. Revenue of a platform kind that measures is read from the signups of the last 180 days. Every other goal, and every goal of a tenant, is read only from tests **of the same kind with the same goal** that ended in the last 180 days: without one there is no forecast and the proposal is `too_few` with `no_forecast`. That is not the end of it: TAB4S03d lets a kind give its own past figures, so that the AI starts first tests too. Keep the reading of the usual figures in one function of worth.ts, where that step adds them.
 - After an answer that fits, `afterWritten` of the runner asks it and moves the proposal to `too_few` or leaves it `written`; TAB4S04b then puts it into its own order. Shares are `a` = 10,000 − share, `b` = share; until TAB4S04b gives the share it is 2,000.
-- `earlierOf(home, kind, subject, now): Promise<EarlierTest[]>`: the last ten ended tests of the subject, from the report only (summed over sources): content of each version, outcome, units and leads. A test with fewer than 50 units in a version shows its outcome and no figure. Never a name, a test id, a source, a staff id or a date. Of a test whose winner came into use the report covers only the watch; use the figures that decided (`resultReading` of TAB4S06b).
+- `earlierOf(home, kind, subject, now): Promise<EarlierTest[]>`: the last ten ended tests of the subject, from the report only (summed over sources): content of each version, outcome, units and leads. A test with fewer than 50 units in a version shows its outcome and no figure. Never a name, a test id, a source, a staff id or a date. Of a test whose winner came into use the report covers only the watch; use the figures that decided: `decided` of what `platformResultInput` and `tenantResultInput` answer (TAB4S06b), null when no winner came into use.
 - The forecast is shown to the model before it writes, as days, not as units of companies.
 
 ## Done when
@@ -28,12 +29,13 @@ The question to the model holds what earlier tests of the subject showed and how
 - a tenant's question holds its own earlier results and none of another tenant with a test of the same kind and subject
 - the exact border: `daysFor50` equal to `maxDays` goes, one more does not
 - `pnpm test packages/server-admin/test/experiments packages/server/test/experiments` pass
-- docs/DECISIONS.md: at least 50 units for a figure shown to the model; no forecast counts as `too_few`
+- a kind with a share goal and no ended test: `no_forecast`; with one ended test of the kind, on another subject too: a forecast; a revenue goal, no ended test, one paying company among signups older than the goal's time: a forecast; without a paying company: `no_forecast`
+- docs/DECISIONS.md: "at least 50 units in each version" for a figure shown to the model; "no forecast counts as too_few" (the gate's words, both)
 - the three phases and one full `pnpm verify` exit 0
 
 ## Out of scope
 
-- Limits, making and starting a test; the texts for staff.
+- Limits, making and starting a test; the texts for staff; past figures of a kind (TAB4S03d).
 
 ## The gate
 
@@ -41,7 +43,7 @@ These commands and no others, from the repository root, in this order:
 
 - `node autobuild/steps/tab4-checks.mjs needs TAB2`
 - `node autobuild/steps/tab4-checks.mjs tests --attacks '10,16' packages/server-admin/test/experiments packages/server/test/experiments`
-- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'at least 50 units in each version' 'no forecast counts as too_few'`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`

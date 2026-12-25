@@ -4,7 +4,15 @@
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016RdqYhVbz9akyiTBSGAWhq",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB4S02a",
+    "phase": "rescue",
+    "attempt": 1,
+    "base": "ad437cd6cdd23e34de09e4694ab1b09bcab320e4",
+    "issued": false,
+    "issued_at": "2026-12-25T00:43:19Z",
+    "rescue_reason": "blocked_report"
+  },
   "steps": {
     "TAB4S01": {
       "status": "done",
@@ -16,7 +24,8 @@
     },
     "TAB4S02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TAB4S02b": {
       "status": "todo",
@@ -130,5 +139,13 @@
   ],
   "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
   "runner_started_at": "2026-12-25T00:06:40Z",
-  "reason": "round 2 of the plan review goes in before TAB4S02a"
+  "reason": "account limit near; blocked on the verify limit",
+  "last_failure": {
+    "id": "TAB4S02a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TAB4S02a.md) says:\nReason: the full verify was ended by the 2,700 s limit of tab4-checks.mjs (exit 124); all else is done. No full `pnpm verify` has passed on this code. The next one has to see the final code: one test file changed after the cut run (`packages/server/test/isolation/experiments.test.ts`).\n\n## Done when\n\n- **`pnpm db:migrate`, then `--target test` and `--target split`; a second run changes nothing: holds.** The first run applied 4330 and 4331. The later runs: exit 0, `migrate: ok, 0 file(s) applied` for each of the three targets.\n- **The new test proves every check and unique rule, and two written at once: holds.** `packages/db/test/experiment-proposals-tables.test.ts`, green in the gate's test command below. It reads the checks from the catalog, so a check without a case fails; each bad value breaks only its own check, and each rule also has values that are taken. Of two rows written at once the second is seen waiting for the first, then refused by `experiment_proposals_unanswered_idx`. Everything is rolled back but the winner of the pair; the platform's winner is removed by its id and never read.\n- **`TAB4 attack 3: …`: holds.** Five cases: one per platform table (eight statements ea",
+    "log": null,
+    "at": "2026-12-25T02:15:56Z"
+  }
 }

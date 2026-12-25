@@ -18,22 +18,23 @@ What TAB4S04a and TAB4S04b do for the platform holds for a tenant's own things, 
 ## Interfaces
 
 - The order of TAB4S04b with `tenantReportOf`, `tenantBaselineOf`, `tenantOff(kind, tenantId, …)`, `lockSubject(tx, subject, tenantId)`, `createTenantTest(db, SYSTEM, input, { by: 'ai' })` (one test per `key`), `startTenantTest(db, SYSTEM, testId, { by: 'ai', rev, now })`. A tenant's kind never confirms (`defineTestKind` refuses it), so no tenant's proposal gets to `waits`.
-- What the platform does in one transaction with two rows is one `commitChange` here. Where the store owns its change, the proposal is written inside it, by the same two calls as in the platform: `proposalForStart` after the gate's yes and before the write, `proposalStarted` in the write (`where tenant_id = … and test_id = …`), not by `home.move`, which takes no transaction in a tenant. `settled.ts` lives in `@erp/server`, because `startTenantTest` runs in the workspace process too, and it touches the tenant's table only.
-- **`startTenantTest` makes its own forecast.** When it is null, `by` is the AI and the test has a proposal, the start is refused with `no_forecast`, after the gate's answer, and the row stays `written`.
+- What the platform does in one transaction with two rows is one `commitChange` here. Where the store owns its change, the proposal is written inside it, by the same two calls as in the platform, with the same checks (`plan_not_by_staff` among them, although no tenant's kind of that family exists today): `proposalForStart` after the gate's yes and before the write, `proposalStarted` in the write (`where tenant_id = … and id = …`, the row that was found by `test_id`, else by id = the test's `key`; it notes `test_id` when it is empty), not by `home.move`, which takes no transaction in a tenant. `settled.ts` lives in `@erp/server`, because `startTenantTest` runs in the workspace process too, and it touches the tenant's table only.
+- **`startTenantTest` makes its own forecast.** When it is null, `by` is the AI and the test has a proposal, the start is refused with `no_forecast`, after the gate's answer, and the row stays `written`. Without a history it is not null but has no days: then the start goes on, because `worthStarting` has decided (TAB4S03d), and no line of the store changes for it.
 - **The AI's `on`** is in the platform's database, which the tenant's store never reads: `enterProposal` asks it before the draft and again right before `startTenantTest`. `ai_off` leaves the row `written`.
-- Creating the draft and noting `test_id` may be two changes: the draft is found again by its `key`, the proposal's id.
+- Creating the draft and noting `test_id` with `test_rev` 1 are two changes. The draft is found again by its `key`, the proposal's id, and checked as in step 6 of TAB4S04b. Declined in between: `home.move` answers null, `enterProposal` ends; the draft stays, and no start gets past `proposalForStart`. `declineProposal` finds a test by its `key` too.
 - The rest, the 30 days, the tries a day later and the decline are the same functions, never copies. The tenant's turn runs them first (TAB4S05b), before it asks whether anything new may be asked.
 - Alerts name no tenant's proposal: `experiment_proposal_waits` is for the platform's. A tenant's `too_few` is seen in the list.
 
 ## Done when
 
-- the 18 stories of a tenant pass, unchanged, each through `runProposalTick` (tenant-stories.test.ts); PS22 is the 30 days of a tenant
+- the 18 stories of a tenant pass, unchanged, each through `runProposalTick` (tenant-stories.test.ts, `raw` handed in as in TAB4S04b; the ended test a forecast needs is planted by tenant-home.ts); PS22 is the 30 days of a tenant
 - the attacks 1, 2, 14 and 20 over the whole path to a started test, with marks in the version in use, the facts, the answer, the reason and the ref; 14 with the environment and `fetch` stubbed, as in TAB4S05b
-- `TAB4 attack 5 (tenant): …`, `TAB4 attack 6 (tenant): …`, `TAB4 attack 9 (tenant): …` with the AI switched off among its forms, `TAB4 attack 11 (tenant): …`, each as in the brief of TAB4S04a and TAB4S04b
+- `TAB4 attack 5 (tenant): …` with the decline between the draft and its `test_id`, then `experiments.start` of staff and a pass, `TAB4 attack 6 (tenant): …`, `TAB4 attack 9 (tenant): …` with the AI switched off among its forms, `TAB4 attack 11 (tenant): …`, each as in the brief of TAB4S04a and TAB4S04b
+- `the first test of a tenant's kind starts by itself`, with `past` by `withPast` (TAB4S03d) and no ended test; without `past`: `too_few`; the past figures of a second tenant change nothing; the sentence about the forecast in `experiments.results` tells the proposal's days
 - a start whose forecast cannot be made leaves the row `written`; the same start by staff goes through
 - a second tenant with the same kind, the same subject and a test of the same `key` feels nothing: no lock, no row, no report of it
 - `pnpm test:split` for the tenant's suites and `pnpm test packages/server-admin/test/experiments packages/server/test/experiments packages/server/test/isolation/experiments.test.ts` pass; `pnpm kpi:k1 --gate` exits 0
-- docs/DECISIONS.md: that a tenant's proposals never wait for a confirmation; that no alert names them
+- docs/DECISIONS.md: "proposals of a tenant never wait for a confirmation" (the gate's words); that no alert names them
 - the three phases and one full `pnpm verify` exit 0
 
 ## For the reviewer
@@ -52,7 +53,7 @@ These commands and no others, from the repository root, in this order:
 - `node autobuild/steps/tab4-checks.mjs tests --told 'platform,tenant' --attacks '1,2,14,20,5t,6t,9t,11t' packages/server-admin/test/experiments packages/server/test/experiments packages/server/test/isolation/experiments.test.ts`
 - `pnpm test:split packages/server-admin/test/experiments/propose/tenant-store.test.ts packages/server-admin/test/experiments/propose/tenant-stories.test.ts`
 - `pnpm kpi:k1 --gate`
-- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'proposals of a tenant never wait for a confirmation'`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`

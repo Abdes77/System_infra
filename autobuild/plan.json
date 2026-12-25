@@ -28,7 +28,8 @@
     "TAB4M2",
     "TAB4S06a",
     "TAB4S06b",
-    "TAB4S03c"
+    "TAB4S03c",
+    "TAB4S03d"
    ],
    "c_needs_TAB3": [
     "TAB4M3",
@@ -44,7 +45,7 @@
    ]
   },
   "session": "autobuild/steps/TAB4-session.md: what the track session does before and after which gate. ab.mjs reads none of these notes.",
-  "before_TAB4M2": "Merge point (TAB4-session.md, list 3). On 24 December 2026 the head of TAB2, 3ac63eb89, holds the repair f16dd8a2f that the review of c043bd9f1 asked for, but no review names that commit and chain E named no head yet.",
+  "before_TAB4M2": "Merge point (TAB4-session.md, list 3). Chain E named the head 15774e4fd27cc80d09b4c234fff5a31d1a4a87b2 (order 542): main b069e2035, TAB1 and TAB7 are in it, its repairs (f16dd8a2f among them) passed an independent review, and `condition TAB2` accepts it. The briefs of the steps on TAB2 were compared with it. A later named head: compare what changed since.",
   "before_TAB4M3": "Merge point. On 24 December 2026 the head of TAB3, eb3fc7780, has 15 of its steps done; TAB3S10a on are open.",
   "review_f": {
    "step": "TAB4S07b",
@@ -64,7 +65,8 @@
   },
   "fable": "Fable is not among the models, so no attempt, retry or third review reaches it. The one required review (COORDINATION.md section 13) is that of TAB4S07b; tab4-checks.mjs fable on|skip|off sets its model.",
   "gates": "CHAIN_C.md difference 8: a step's own checks, three phases of tools/verify.mjs and the record of one full pnpm verify by its builder (tab4-verify.sh, ended after 2,700 s). No full run for TAB4S01 and TAB4S03b (only tests; the next building step's run covers them) and TAB4S09b (only documents). TAB4S09a's gate reads what its builder measured on exactly that code instead of measuring twice.",
-  "acceptance_suite": "none is added (order 461)."
+  "acceptance_suite": "none is added (order 461).",
+  "before_TAB4S03d": "No waiting: chain E agreed to order 564 on three conditions (order 569), which are in the brief."
  },
  "requirements": {
   "Q43.401": "A kind says how the AI may propose for it: about, subjects, facts, shape, prepare; for a tenant kind only that tenant's own things, for a platform kind only numbers and contents of versions",
@@ -284,7 +286,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'tenant kinds together use at most half of the month'",
      "timeout_s": 60
     },
     {
@@ -500,7 +502,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '30 days of rest after a proposal that was too few'",
      "timeout_s": 60
     },
     {
@@ -572,7 +574,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the AI is asked in a loop of its own'",
      "timeout_s": 60
     },
     {
@@ -648,7 +650,7 @@
      "timeout_s": 600
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'no job of a tenant asks the model'",
      "timeout_s": 60
     },
     {
@@ -724,7 +726,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'two more alert codes than the spec names'",
      "timeout_s": 60
     },
     {
@@ -959,7 +961,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'only a test that waits is closed after 30 days'",
      "timeout_s": 60
     },
     {
@@ -1036,7 +1038,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'at least 50 units in each version' 'no forecast counts as too_few'",
      "timeout_s": 60
     },
     {
@@ -1088,6 +1090,82 @@
    "skip_verify": true
   },
   {
+   "id": "TAB4S03d",
+   "title": "A kind's own past figures, so that the AI can start the first test",
+   "milestone": "B",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It decides when the AI starts a test by itself and reads a tenant's own figures through a member other tracks fill in, over three packages, so opus at high; an independent review here, and read again in Review F.",
+   "depends_on": [
+    "TAB4S03c"
+   ],
+   "covers": [
+    "Q43.401",
+    "Q43.403"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs needs TAB2",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab4-checks.mjs tests --attacks '10,16' packages/server-admin/test/experiments packages/server/test/experiments packages/api-contract-admin",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'section 17 of the requirements wins over design 5.4' 'past figures of a kind count for the forecast only'",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs verified TAB4S03d",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tab4-checks.mjs report TAB4S03d 'Rule 14:' 'Settled details:' 'For later steps:' 'Findings:'",
+     "timeout_s": 60
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "protect": [
+    "autobuild/steps/tab4-checks.mjs",
+    "autobuild/steps/tab4-verify.sh",
+    "autobuild/steps/TAB4-common.md",
+    "autobuild/steps/TAB4-result-texts.md",
+    "autobuild/steps/TAB4-result-catalog.json",
+    "autobuild/steps/TAB4-result-cases.json",
+    "autobuild/steps/TAB4-session.md",
+    "docs/contracts",
+    "packages/db/test/contract",
+    "packages/server/test/contract",
+    "packages/records/test/contract",
+    "tools/contract-baseline.json",
+    "packages/server-admin/test/experiments/propose/stories",
+    "packages/server-admin/test/experiments/propose/answers.ts",
+    "packages/server-admin/test/experiments/propose/answers.test.ts",
+    "packages/server-admin/test/experiments/propose/memory-home.ts",
+    "packages/server-admin/test/experiments/propose/stories.test.ts",
+    "packages/db/migrations/platform/4330_experiment_proposals.sql",
+    "packages/db/migrations/tenant/4331_tenant_experiment_proposals.sql"
+   ],
+   "skip_verify": true
+  },
+  {
    "id": "TAB4M3",
    "title": "On the merged code of TAB3: compare, repair our side, prove",
    "milestone": "C",
@@ -1096,7 +1174,7 @@
    "effort": "high",
    "why": "What a merge over permissions, tenant tables and frozen contracts left, so opus at high; the review also checks that the head stood the condition. The merge itself is made by the track session.",
    "depends_on": [
-    "TAB4S03c"
+    "TAB4S03d"
    ],
    "covers": [
     "Q43.403",
@@ -1191,7 +1269,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the proposal is asked before the first write of a start'",
      "timeout_s": 60
     },
     {
@@ -1252,7 +1330,7 @@
    "why": "Kills, tries a day later and a start that would charge companies when it is wrong, so opus at high with a review; read again in Review F at TAB4S07b.",
    "depends_on": [
     "TAB4S04a",
-    "TAB4S03c"
+    "TAB4S03d"
    ],
    "covers": [
     "Q43.403",
@@ -1268,7 +1346,7 @@
      "timeout_s": 1200
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'without a value the AI gives the new version 20 %'",
      "timeout_s": 60
     },
     {
@@ -1354,7 +1432,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'proposals of a tenant never wait for a confirmation'",
      "timeout_s": 60
     },
     {
@@ -1436,7 +1514,7 @@
      "timeout_s": 900
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the confirmation carries the amounts'",
      "timeout_s": 60
     },
     {
@@ -1524,7 +1602,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'the two pages of track TAB4 are built with their feature'",
      "timeout_s": 60
     },
     {
@@ -1854,7 +1932,7 @@
      "timeout_s": 60
     },
     {
-     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'",
+     "cmd": "node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'tenant kinds together use at most half of the month' '30 days of rest after a proposal that was too few' 'the AI is asked in a loop of its own' 'no job of a tenant asks the model' 'two more alert codes than the spec names' 'only a test that waits is closed after 30 days' 'at least 50 units in each version' 'no forecast counts as too_few' 'the proposal is asked before the first write of a start' 'without a value the AI gives the new version 20 %' 'proposals of a tenant never wait for a confirmation' 'the confirmation carries the amounts' 'the two pages of track TAB4 are built with their feature' 'so only staff can put version B into use' 'madeByStaff' 'section 17 of the requirements wins over design 5.4' 'past figures of a kind count for the forecast only'",
      "timeout_s": 60
     },
     {

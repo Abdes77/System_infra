@@ -45,7 +45,16 @@ NOT_IN['memory tenant'] = NOT_IN.tenant;
 const OURS =
   /\/experiments\/propose\/|\/experiment-proposals|\/experiments-propose|\/experiments\/(result-text|results)\.test/;
 const FABLE_CEILING = 70;
-const VERIFY_LIMIT_S = 2700;
+// Against a run that hangs, not a target: full runs on these containers took 2,200 to 3,350 s on 25 December 2026.
+const VERIFY_LIMIT_S = 5400;
+/** The process and everything it started, also what sits in a process group of its own (pnpm test does). */
+const familyOf = (root) => {
+  const rows = (spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '')
+    .split('\n').map((line) => line.trim().split(/\s+/).map(Number));
+  const family = [root];
+  for (const parent of family) for (const [pid, ppid] of rows) if (ppid === parent) family.push(pid);
+  return family;
+};
 const kpiRun = (...args) => ['node', 'tools/kpi/experiments.mjs', '--only', 'KTB11', ...args, '--gate'];
 const MEASURES = {
   KTB11: kpiRun(),
@@ -349,15 +358,16 @@ if (command === 'condition') {
   }
   const tree = codeTree();
   const started = new Date();
-  // Its own process group, so that a run past the limit ends with everything it started.
-  const child = spawn('sh', ['-c', `pnpm verify > ${log} 2>&1`], { detached: true, stdio: 'ignore' });
+    const child = spawn('sh', ['-c', `pnpm verify > ${log} 2>&1`], { detached: true, stdio: 'ignore' });
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    try {
-      process.kill(-child.pid, 'SIGKILL');
-    } catch {
-      // It ended in this moment.
+    for (const pid of familyOf(child.pid)) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // It ended in this moment.
+      }
     }
   }, VERIFY_LIMIT_S * 1000);
   const code = await new Promise((done) => {

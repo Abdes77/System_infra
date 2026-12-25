@@ -93,3 +93,70 @@ Second and last round: 13 numbered findings. Corrected on a copy, while TAB4S01 
 | 13 | right | Attack 14 leaves `modelHooks.languageModel` unset and stubs environment and `fetch`, also in S05c. |
 
 Found while re-reading: noting new amounts on a waiting proposal raises its `rev`, so staff's next yes would have been refused every time. The detail of `decide` now has `proposalRev` (S07b), and the page sends it (S07c).
+
+## Round 3, 25 December 2026
+
+The briefs of the steps on TAB2 against its head 15774e4fd (order 542): 12 numbered findings. Corrected on a copy, while TAB4S02a was being built; TAB4S01, TAB4S02a and their plan entries are unchanged.
+
+| n | Checked | What was done |
+| --- | --- | --- |
+| 1 M | right | Ours are four files; autobuild/kpi.json is theirs (TAB4-session.md, list 3, point 6). Round 1, row 2 is superseded in this. |
+| 2 | right | 66 and 64, at the merge of TAB3 67 and 65; the lockfile only in conflict; the expected conflicts and the lists of both sides under point 7. |
+| 3 | right | K1 in TAB4M2: red for our table is repaired there, red for a table of TAB2 is BLOCKED. `notes.before_TAB4M2` names the head. |
+| 4 M | right | Case 10: `decided.units` 400 and 400. TAB4S06a says what the test adds to a case. Worked out with a private copy of TAB2's `reportFrom`: all 16 `report` and both `decided` equal. |
+| 5 M | right | `decided` drops the totals of the watch's stages too; equal in all members but `settledUntil`, also with 80 missing results of the watch. |
+| 6 M | right | The reading functions answer four members; results.ts adds `unit` and `apply`. The export line and the exact list in kinds.test.ts: a rule in TAB4-common.md, and in S02b, S03a, S05b, S06a, S06b, S04a (there also the list in gates.test.ts). S05c adds no export. |
+| 7 | right | Planted rows in S06b, one case through the real moves in TAB4M3. |
+| 8 | right | The DECISIONS gate was true from the start in 13 steps (S02b, S05a, S05d, S05b, S07a, S06b, S03c, S04a, S04b, S05c, S07b, S07c, S09b). Each asks for words of its own now, which its brief quotes and which stand in no DECISIONS.md of this branch, TAB2 or TAB3 today; S09b asks for all of them. |
+| 9 M | need right, way not taken | `answerOf` of packages/server-admin/src/experiments/walk.ts is that wait of 5 seconds, in the same package, and S05b uses it too. No export of `within` is needed. |
+| 10 | right | `decided` of `platformResultInput` and `tenantResultInput`. |
+| 11 | right, and more than a default | See below. |
+| 12 | right | Both sentences are in the gate of S03c. |
+
+**The first test of a kind.** Design 5.4 lets the AI start a test only when a difference of 50 % can be found within `maxDays`; otherwise the proposal is `too_few` and staff may start it. Design, spec, requirements and open questions name no way past a missing history. Revenue of a platform kind that measures is read from signups, so there the AI can start a first test once a company has paid. Every other goal, and every kind of a tenant, is read only from tests of the kind with the same goal that ended in the last 180 days: there the AI can never start the first test by itself, nor the next one after 180 days without an ended test. docs/REQUIREMENTS.md section 17 says staff do not have to launch tests. **Decided by the chain session the same night (order 564): the requirements win, and there is no question to the owner.** New step TAB4S03d after TAB4S03c:
+
+- A kind may give `past(read, subject, goal, window)` in its `Proposer`: sums of what it measured before any test. It is asked only when TAB2's answer has `n` 0, and never for revenue that the platform measures.
+- It counts for the forecast only. Absent, stale, zero, too few, malformed, failing or slow figures leave the design's way, `too_few` with `no_forecast`, and staff may start it.
+- The longer of two forecasts counts (the goal's baseline and the measured mean), because the baseline of a first goal is often a guess. The mean stands in a copy of the goal inside one function and never in the stored goal: the verdict's band is made of that baseline.
+- No line of TAB2's files changes. `startPlatformTest` takes the forecast it is given; `startTenantTest` stores one without days, which does not stop a start, so results.ts tells the proposal's.
+- The first start by itself is shown in TAB4S04b (platform) and TAB4S05c (tenant); half of the kinds of KTB 11 have past figures only.
+- Chain E agreed (order 569) on three conditions: not for measured revenue; true `n` and `littleHistory`, both refused by our gate when there is none or too little; fixed at the start. All three are met in our own files. The kind gives sums instead of the whole `BaselineFigures`, so that TAB2's own function makes `n` and `littleHistory`.
+- Known limit: an ended test with few units or without any result also ends the use of past figures, for 180 days.
+
+## Round 4, 25 December 2026
+
+Two adversarial readings, 22 findings, corrected on the copy while TAB4S02a was being built. TAB3 was read at 7c2bc94f3cf9.
+
+**The steps that start prices and offers (S04a to S08b)**
+
+| n | Checked | What was done |
+| --- | --- | --- |
+| 1 M | right (gates.ts: `codes.length === 0 \|\| !kind.confirmsMissing`) | `proposalForStart` asks the plan's question again for every start not by staff; case in attack 8. |
+| 2 M | right | Proposal and test find each other by `test_id`, else by the test's `key`; `proposalStarted` notes `test_id`; a null of `move` ends `enterProposal`. |
+| 3 M | right (`createPlatformTest` answers a known key unchanged) | The draft is checked after step 6, `test_rev` 1 is stored, step 7 hands on the stored one. |
+| 4 M | right | `facts` and `amounts` read the thing behind a true ref. No type changes; TAB5, TAB6 and TWS6 must hear it. |
+| 5 M | right | Codes and amounts are compared in every case. |
+| 6 M | right | With TAB3S09d its comparison is called; TAB4M3 writes down what it finds. |
+| 7 M | right | The two faults blind what the child hands in. |
+| 8 S | right | Seven groups beside the 200; three more moments for a kill and a day on the clock; two more faults. The time is not known before it is measured; no group shrinks for it. |
+| 9 S | right | `gateRun` and `useRefusal` exported; `lookInto` with its fourth argument, our older calls repaired in TAB4M3. |
+| 10 S | right | State before `rev`; `testId` in the detail; the repeated first call answers the detail. |
+
+**The steps that ask (S02b to S07a)**
+
+| n | Checked | What was done |
+| --- | --- | --- |
+| 1 M | right | `Saved.inUse`, required with `content`. |
+| 2 M | right (`usageOf` turns a missing usage into zeros; the fallback adds two models) | When `usage` is null and when it is zeros; zeros cost 0 for any model. |
+| 3 M | right, and one more reason | The adapter forbids tools in the last step, so with `maxSteps` 2 a second submission was impossible. Added: `maxRetries` 0, because a retry inside the SDK is a request nobody counts. A busy provider therefore ends a question sooner, and its subject rests a day. |
+| 4 M | right | `unstorableText`, which is there. |
+| 5 M | right | `current` and `facts` before `begin`, 5 seconds each. |
+| 6 M | right | Each row and each part is caught by itself. |
+| 7 M | right | All four failures end the row; `not_asked` with 0 requests. |
+| 8 S | right | `options.clock`. |
+| 9 M | right | Day 7. |
+| 10 M | one part changed | A null of `move` undoes step 6. **Not** every `origin` `ai` without a proposal is refused: TAB3's start-gate.test.ts and guard/start.ts start such tests, in both homes. Refused is one whose `key` is an id, which only a proposal gives. |
+| 11 S | right | `monthIsUsed` is `roomFor('platform')` = `amount_used`. |
+| 12 S | right | The tests of S02b use kinds, ids and a time of their own; the file of TAB4S02a takes no lock and is not changed. |
+- TAB6's point on TAB4S03d (25 December 2026): the age of past figures counts from the end of the goal's window. The brief had it so; it now says it, with a case for a goal of 30 days.
+- TAB4S02a's full verify was ended by our own limit of 2,700 s against a hang (exit 124). Full runs now take 2,200 to 3,350 s here: the limit of tab4-checks.mjs `verify-run` is 5,400 s, and it ends the whole family of processes, also those in a group of their own.

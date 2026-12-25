@@ -33,7 +33,7 @@ Staff list what the AI proposed, of the platform or of one tenant they name; rea
 - `ai.set` and `decide` in `platform.staff_audit` hold no content and no reason; list and get stand in `READ_ONLY_PROCEDURES`, as `experiments.list` does; a decline of a proposal without a test has its row in the same transaction: when the audit row fails, nothing is declined
 - alerts.test.ts: opens, stays one, resolves; the texts exist in the catalog
 - `pnpm test packages/api-contract-admin packages/server-admin/test/{coverage.test.ts,gate,fleet,staff-roles,tenant-access,experiments/propose} packages/server-admin/test/overrides/no-record-data.test.ts apps/admin/test` and `pnpm kpi:k2 --gate` pass
-- docs/DECISIONS.md: two more alert codes than the spec names; paging by id; the pages come in TAB4S07c
+- docs/DECISIONS.md: "two more alert codes than the spec names" (the gate's words); paging by id; the pages come in TAB4S07c
 - the three phases and one full `pnpm verify` exit 0
 
 ## For the reviewer
@@ -50,7 +50,7 @@ These commands and no others, from the repository root, in this order:
 
 - `node autobuild/steps/tab4-checks.mjs tests --attacks '17' packages/api-contract-admin packages/server-admin/test/fleet packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/tenant-access packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/experiments/propose apps/admin/test`
 - `pnpm kpi:k2 --gate`
-- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md '## Final build, track TAB4'`
+- `node autobuild/steps/tab4-checks.mjs names docs/DECISIONS.md 'two more alert codes than the spec names'`
 - `node tools/verify.mjs --only typecheck`
 - `node tools/verify.mjs --only lint`
 - `node tools/verify.mjs --only check`

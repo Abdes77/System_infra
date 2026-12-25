@@ -14,11 +14,12 @@ Everything this track built so far works on the code of track TAB3 (modes, hard 
 
 Look at each on the merged code. A name that differs goes into `Plan changes needed:` with the step it concerns. Nothing: `Plan changes needed: none`.
 
-- packages/server/src/experiments/gates.ts: `startGate(test, run)`, `useRefusal(kind, { ref, content }, limits, missing, read)`, `isInUse`, `withConfirmation`, `Confirm { codes, rev, amounts? }`; the detail of `limits_missing`: `{ codes, rev, amounts }` with amounts by version. `startGate` compares `confirm` only while a code is missing; TAB4S04a adds what a proposal of the AI needs beyond that
+- packages/server/src/experiments/gates.ts: `startGate(test, run)`, `useRefusal(kind, { ref, content }, limits, missing, read)`, `isInUse`, `withConfirmation`, `Confirm { codes, rev, amounts? }`; the detail of `limits_missing`: `{ codes, rev, amounts }` with amounts by version. `startGate` compares `confirm` only while a code is missing; TAB4S04a adds what a proposal of the AI needs beyond that. TAB3 was told of this gap (order 530) and closes it in its step TAB3S09d. **Is S09d in the merged code**, write its function, its code and its detail under `Plan changes needed:` for TAB4S04a, S07b and S08a, which then call it instead of writing it, and show by a case that a start by the AI with `{ codes: [], rev }` and a complete list still passes. Is it not: say so, and the three briefs stand as they are
 - packages/server/src/experiments/policy.ts: `policyOf(kind, { fresh? })` → `{ mode, limits, off, readAt }`, `limitsOf(kind)`, `tenantOff(kind, tenantId, opts)`; locks.ts: `lockSubject(tx, { kind, subject }, tenantId?)`
 - packages/experiment-rules: `heldTo`, `checkFacts`, `missingCodes`, `withEngineValues` (`test_share_most` 2,000, `tests_at_once_most` 3)
 - packages/server-admin/src/experiments/store.ts: `createPlatformTest(tx, input, by)` (one test per `key`), `forecastAhead(testId, confirm, now)` (null when it cannot be read), `startPlatformTest(tx, testId, by, confirm?, now?, forecast?)`, whose comment says that a caller's transaction can go on after a refusal; policy.ts: `policyIn(tx, kind, 'share' | 'update')`, `readerOn(conn)`; alerts.ts
 - packages/server/src/experiments/tenant-store.ts: `createTenantTest(db, actor, input, { by })`, `startTenantTest(db, actor, testId, { by, rev, now })`, which makes its own forecast
+- packages/server-admin/src/procedures/experiments.ts: `lookInto(errors, context, tenantId, access)` has a fourth argument since TAB3S10a and answers the tenant's database: our calls (TAB4S07a, S06b) are repaired here. `gateRun` (store.ts) is private and `useRefusal` is not exported by `@erp/server/experiments`: TAB4S04a and S04b change that
 - `experiments.start` with `confirm { codes, rev, amounts }`, all three required; tables `experiment_applies` of both homes (`by`, `undone_at`)
 
 ## Owns
@@ -32,6 +33,7 @@ Look at each on the merged code. A name that differs goes into `Plan changes nee
 - no line of either side was lost (compare each merged file with both parents); `node tools/checks/frozen.mjs --reviewed` exits 0
 - `pnpm test packages/server/test/experiments packages/server-admin/test/{experiments,fleet} packages/db/test packages/experiment-rules packages/api-contract-admin` passes, our own suites among them
 - `pnpm kpi:k1 --gate` exits 0
+- one case of packages/server-admin/test/experiments/results.test.ts whose rows were planted (`waits`, put into use, watched to its end; TAB4S06b) is told once more through TAB3's real moves, with the same lines
 - the three phases and one full `pnpm verify` exit 0
 
 ## For the reviewer

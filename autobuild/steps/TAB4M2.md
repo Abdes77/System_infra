@@ -12,6 +12,8 @@ Everything this track built so far works on the code of track TAB2 (what is norm
 
 ## Compare first
 
+The briefs were checked against TAB2's head 15774e4fd before the merge (autobuild/PLAN_REVIEW.md, round 3). This step looks for what changed since, and for what our own code makes of it.
+
 Against what the briefs of this plan quote:
 
 - packages/server-admin/src/experiments/report.ts: `reportOf(testId, { now?, db? }): Promise<TestReport>`, `reportAndFigures(testId, { now?, db? }): Promise<ToldFigures>`; baseline.ts: `baselineOf(kindKey, subject, { now, fallback?, goal? }): Promise<BaselineFigures>`; totals.ts: `putPlatformTotals(tx, input: PutTotals): Promise<void>`
@@ -31,7 +33,7 @@ A name, parameter or member that differs goes into `Plan changes needed:` with t
 - no line of either side was lost: for each file of `Merged files:` compare it with both parents (`git diff <merge>^1 <merge> -- <file>`, `<merge>^2`)
 - `node tools/checks/frozen.mjs --reviewed` exits 0: the merge lines and every review a record line names are here
 - `pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/db/test packages/experiment-rules` passes, our own suites among them
-- `pnpm kpi:k1 --gate` exits 0: red there means that the repair of `revenue_entries` is not in this head (`STATUS: BLOCKED`, never an entry of your own)
+- `pnpm kpi:k1 --gate` exits 0: the repair of `revenue_entries` (f16dd8a2f) is in the head 15774e4fd and in every later one. Red for a table of ours (`experiment_proposals`, `experiment_ai_use`, `experiment_ai_settings`): repair it here. Red for a table of TAB2: `STATUS: BLOCKED`, never an entry of your own
 - the three phases and one full `pnpm verify` exit 0
 
 ## For the reviewer
