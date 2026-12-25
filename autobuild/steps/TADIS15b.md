@@ -75,6 +75,14 @@ person's name, address or answer.
   heading once), appended in one command. About 770 lines without tests are the aim; much more with a clean cut: report the cut,
   never drop a rule.
 
+## Asked by the staff screens (TADU5, chain session, 25 December 2026)
+
+- **What staff may choose from for a binding**: a read `leads.bindingChoices` beside `leads.setBinding`, right `advertising.manage`:
+  the customer's record types, fields, options and roles, ids and labels only, bounded, no record and no value. Without it a member
+  of staff would need `config.edit`, the right to change the whole configuration.
+- **Names of staff** where a form says who confirmed it: the name beside the id, null when that person is gone.
+- `leads.list` and `leads.forms` answer what the pages of TADU5 (Q41.2803, Q41.2804, pull request 224) show; compare field by field.
+
 ## Done when
 
 - `leads.test.ts`: each procedure, each refusal, a form, receipt, type and role of another tenant than the one named; the matrix

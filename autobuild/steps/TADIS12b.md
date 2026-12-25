@@ -125,7 +125,7 @@ too.
 - `packages/server/src/origins/jobs.ts`
 - `packages/db/migrations/tenant/4150_ads_leads.sql`
 - `packages/db/migrations/tenant/4151_record_origins.sql`
-- `packages/db/migrations/tenant/4153_ads_settings_writer.sql`
+- `packages/db/migrations/tenant/4152_ads_settings_writer.sql`
 - `packages/db/src/tenant-tables.ts`
 
 This step is on the Fable list of autobuild/PLAN_NOTES.md. The review report has the line `Reviewed on: <fable or opus>`, the

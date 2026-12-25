@@ -13,6 +13,7 @@ as the script prints it, also at a second or third try of that review:
 
 | Step | The question |
 | --- | --- |
+| TADIS21 | what crosses tenants through the lock per Page, and can a write happen without it |
 | TADIS08 | can another kind of change be sent twice, skipped, or without its check (code that moves money); only the diff in TADS's files and the form's own files |
 | TADIS10c | which tenant, by what proof |
 | TADIS12b | written as which role, into which record; and the six tables |
@@ -185,3 +186,24 @@ The full verify of TADIS01's successor covers the one test file TADIS06b's revie
 because one function must write a Page's webhook fields for all its routes (TADIS09b, 11c). (2) The rule against new screens ends
 when pull request 159 is in `main`: from then on a step builds its screen with the feature and adds no row to
 `autobuild/UI_DEFERRED.md`; the shell, navigation and tokens belong to TUI01. TADI has added no row so far.
+
+## Taken over by chain E (25 December 2026)
+
+The run goes on on `claude/final-build-tadi-e`; `main` f4948a84c is merged (TADG and TADT are in it). 41 steps now. From the chain session:
+
+1. **TADIS21, one lock per Page, comes first** and is free. TADIS09b and 11c stand on it.
+2. **Subscribing at Meta** (09b, 11c) goes under that lock and through the binding: read the Page's fields (`readPageFields`), then
+   `leads.subscription`, which answers nothing to do, or `subscribeLeads { identityId, seen }` sent within 60 seconds of the read, or
+   the need `lead_subscription`. An unclear reading: nothing is sent, the Page is polled every 5 minutes and read again after a day.
+   Test: a Page that has `messages` and `feed` keeps both. `leads.subscription` is added by TADS (07b) and filled for Meta by
+   TADF2 (TADF2S04h): this part waits until **both** are in `main`. The bare call `subscribeLeads` of the older briefs is never made.
+3. Never `URL.canParse`; `new URL` in a `try` (order 679).
+4. The repository is public: the attack steps of a fault not yet repaired in `main` go by message to the chain session, never into a
+   pushed file (order 685).
+5. A job says what it does in an account that does not pay, `defineJob({ account })` (order 684): one that only pauses, pays back,
+   deletes or records is `records`; one that opens or spends never runs in a restricted or shut account. Until the form is in
+   `main` the wanted value per job stands in the step's report. The two jobs of the origins only delete and count: `records`.
+6. Tenant migrations: 4150 and 4151 are used; the settings writer of 04a, once `4153`, is now tenant `4152`; there is no `4153`. The
+   platform migration of 04a keeps its number `4152` (another folder).
+7. No screen: TADU1 to TADU5 build them. TADU3 and TADU5 use the procedures of 15a and 15b (their specs: pull request 224).
+8. Models of the reviews and builders: `autobuild/COORDINATION.md`, section 13.

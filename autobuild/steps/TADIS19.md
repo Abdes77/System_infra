@@ -42,7 +42,7 @@ The track is proven as a whole, with every reading beside its target and beside 
   the track session").
 - The full `pnpm verify` to its end is your last run; it stands for `pnpm accept:run --only verify`, which stops at 1,000 s (the
   decision of CHAIN_C, differences 5 and 8). No limit is raised, no test removed or loosened.
-- `Deploy:` "migrations 4150 to 4153 run; no variable is needed to start; `ADS_META_HOOK_TOKEN` only for Meta's notifications;
+- `Deploy:` "migrations 4150 to 4152 run; no variable is needed to start; `ADS_META_HOOK_TOKEN` only for Meta's notifications;
   nothing runs until `advertising.leads` is on". `Deleted files:` the output of `git diff --name-status --diff-filter=D
   origin/main...HEAD -- . ':!autobuild/archive'`, which is empty.
 - `Not verified:` no platform was called; whether TADIS10d and TADIS14b were built, and if not, that TADM or TADV connects them.

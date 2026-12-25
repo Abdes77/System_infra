@@ -20,7 +20,7 @@ it holds a route; and leads can be switched off for a platform in one row.
 ## Owns
 
 - `packages/db/migrations/platform/4152_ads_leads.sql`
-- `packages/db/migrations/tenant/4153_ads_settings_writer.sql`
+- `packages/db/migrations/tenant/4152_ads_settings_writer.sql`
 - `packages/db/test/ads-*.test.ts`
 - `packages/server/test/advertising/leads/routes-lost.test.ts`
 - `tools/contract-frozen.json`
@@ -56,7 +56,7 @@ it holds a route; and leads can be switched off for a platform in one row.
   closed list this file rewrites is taken from the newest migration in `main` and extended**, and a test names every value of
   every track: TADM's `4122`, TADP's `4132` and TADA's `4142` rewrite some of them too, and on a fresh database this file runs
   after them.
-- `4153` adds `updated_by uuid` to the settings table when TADS did not make it (`bindByKeys` writes it); if it is there, no
+- tenant `4152` adds `updated_by uuid` to the settings table when TADS did not make it (`bindByKeys` writes it); if it is there, no
   file and a DECISIONS line.
 - Time is an argument, from the clock of TADS; no decision uses the database's clock. No new table names a tenant.
 
@@ -71,7 +71,7 @@ it holds a route; and leads can be switched off for a platform in one row.
 - No call to a platform, no real credential, no deploy, no screen, no browser test, no feature switched on. Use what the
   repository has (builder rule 14): this brief names it; the report line `Rule 14:` says what was used or looked for.
 - `pg_ctlcluster 16 main start`; `pnpm db:migrate` and `pnpm db:migrate --target test`. An applied migration refuses a changed
-  file: until this track is merged a mistake in one of **our own** files (4150 to 4153) is corrected in the file, then the local
+  file: until this track is merged a mistake in one of **our own** files (4150 to 4152) is corrected in the file, then the local
   databases are made anew (drop those of `tools/db/lib.mjs`, `pnpm db:setup`, both migrate commands). **No other agent works
   beside this step.**
 - A choice of yours: one line `- TADIS04a: …` at the end of docs/DECISIONS.md under "## Final build, track TADI" (add the

@@ -65,6 +65,13 @@ when it is surely this tenant's.
   heading once), appended in one command. About 770 lines without tests are the aim; much more with a clean cut: report the cut,
   never drop a rule.
 
+## Subscribing a Page (chain session, 25 December 2026; it wins over what stands above)
+
+Never the bare `subscribeLeads`. Under `withPageFieldsLock` (`packages/server/src/page-fields-lock.ts`, TADIS21): read the Page's
+fields with the Page's token, hand them to the binding's `leads.subscription`, `confirm()`, then send what it answers within 60
+seconds of the read, or nothing, or raise the need `lead_subscription`. `busy`: try again at the next run. An unclear reading: nothing
+is sent, polled every 5 minutes, read again after a day. Test: a Page with `messages` and `feed` keeps both. It waits for TADS's 07b and TADF2's S04h, both in `main`.
+
 ## Done when
 
 - `forms.test.ts`: an agency's Page with forms of three clients; a stranger's form with a copied marker; a renamed form; a form

@@ -73,7 +73,7 @@ classified for a tenant restore and covered by the isolation tests.
 - No call to a platform, no real credential, no deploy, no screen, no browser test, no feature switched on. Use what the
   repository has (builder rule 14): this brief names it; the report line `Rule 14:` says what was used or looked for.
 - `pg_ctlcluster 16 main start`; `pnpm db:migrate` and `pnpm db:migrate --target test`. An applied migration refuses a changed
-  file: until this track is merged a mistake in one of **our own** files (4150 to 4153) is corrected in the file, then the local
+  file: until this track is merged a mistake in one of **our own** files (4150 to 4152) is corrected in the file, then the local
   databases are made anew (drop those of `tools/db/lib.mjs`, `pnpm db:setup`, both migrate commands). **No other agent works
   beside this step.**
 - A choice of yours: one line `- TADIS03: …` at the end of docs/DECISIONS.md under "## Final build, track TADI" (add the heading
