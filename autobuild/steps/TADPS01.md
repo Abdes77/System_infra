@@ -58,6 +58,12 @@ can be given the exact places in TADS's code its builder must read.
 
 ## Done when
 
+- the report compares each point with the merged code and with the later briefs: `git show origin/main:autobuild/archive/TADK/reports/TADKS19.md`,
+  "Ready message" (`watchSpend` asked once more with the raise in `inFlight` before a raise is sent; a guard that refuses every cut over
+  a limit, then pause; a verdict older than 60 minutes is judged again; the 10 % margin of exchange rates; `largestMovableDaily` at
+  Google; one malformed account stops every raise of the tenant), and for each says who does it (TADS or a step of this track)
+- it says whether a rule or a preview of this track could propose or keep a place outside the United States for a managed campaign (it
+  must not, until TADS holds the table of surcharges), and that main's check `json-types` holds for the briefs with SQL
 - a table in the report: name, file and line, equal or different, which brief it changes
 - `Plan changes needed:` has an entry for each later brief, "none" included
 - the free half still passes with `main` merged in

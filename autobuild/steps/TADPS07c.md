@@ -48,6 +48,9 @@ tenant or account.
 
 ## Done when
 
+- `readDay` hands an object with an unfinished pause (sent, unknown or waiting to be sent) as `active: false`; else the last ad can be
+  paused a day later (TADP-F3 of autobuild/FINDINGS.md, TADPS08a.review.md); a test over two days with the pause still in flight
+- US cents of a stored rule that are not whole do not stop the day: `usdToMinor` throws `RangeError` for them (TADPS07b.review.md); a test
 - ten of the day cases written as rows give the same `DayInput` as `dayInput` builds, and `decideDay` the same decisions
 - the statements of one account day are counted in a test: at most twelve, each with an index that begins with `tenant_id` (read
   from the plan)

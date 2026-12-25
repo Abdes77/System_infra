@@ -50,6 +50,7 @@ to understand it. The same day always gives the same bytes.
 
 ## Done when
 
+- `results_not_measured` stands at most once in a day, though both waste rules and `move_budget` can give it (TADPS07b.review.md); a test
 - the complete `expect.decisions` of all day cases holds
 - `canonicalJson(decideDay(x))` is equal for every case with rows, campaigns, groups, rules and entries in five other orders, and
   for a frozen input
