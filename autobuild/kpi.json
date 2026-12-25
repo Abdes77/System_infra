@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4143 cases, 0 failed; tenant tables covered 137 of 137; tenant procedures covered 323 of 323; tenant jobs covered 70 of 70"
+    "detail": "4272 cases, 0 failed; tenant tables covered 140 of 140; tenant procedures covered 329 of 329; tenant jobs covered 74 of 74"
   },
   "K2": {
     "value": 100,
@@ -334,7 +334,7 @@
     "value": 0,
     "target": "0 differences in >= 5000 comparisons",
     "pass": true,
-    "detail": "TS9BS17 2026-12-24T03:05:31.536Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
+    "detail": "TS9C-closing 2026-12-25T21:36:49.323Z: 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live)"
   },
   "TS9B-KT4": {
     "value": 416.6,
