@@ -8,6 +8,10 @@ import { newId as sharedNewId } from '../../src/id.ts';
 const OWN = '../../src/id.ts?own';
 const { newId } = (await import(OWN)) as typeof import('../../src/id.ts');
 
+const at = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
+/** Where the shared generator stood before this file; an earlier file may have moved it ahead. */
+const sharedBefore = at(sharedNewId());
+
 const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 afterEach(() => {
@@ -65,11 +69,10 @@ describe('newId', () => {
   });
 
   // After the cases that set the clock: what the files after this one in the worker get.
-  it('leaves the generator the other files share in the present', () => {
+  it('leaves the generator the other files share where it was', () => {
     expect(newId).not.toBe(sharedNewId);
-    const at = (id: string) => Number.parseInt(id.replaceAll('-', '').slice(0, 12), 16);
     expect(at(newId())).toBeGreaterThanOrEqual(Date.parse('2103-01-01T00:00:10.000Z'));
-    expect(Math.abs(at(sharedNewId()) - Date.now())).toBeLessThan(60_000);
+    expect(at(sharedNewId()) - sharedBefore).toBeLessThan(600_000);
   });
 
   it('imports nothing from Node', () => {
