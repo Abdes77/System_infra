@@ -132,3 +132,4 @@ Deploy lines so far:
 - 271 (TS9C, 16 of 16): merges the main of that hour, one reading of the join, one push; join the lane first. 269 (TIMPS1): b24c3e96e5 conflicts with main, GitHub has not run on it.
 - TIMPVA: join at ee54e8d8a (reader until 20:58), pushed about 21:00 as reviewed or as WIP.
 - Parked with a hand-over: TIP1 ef7c485d10 (15 of 16), TINB4 e0054447f (18 closed), TUP5 (12 of 15), T12H, T15I, T15D 403974bbf.
+- Review reports: R16, R19 and R21-shards are committed. The other 23 (R1 to R28) are held outside the repository, which is public, until each is read for faults still open in main; the owner has them as chain-f-reviews-held.tar.gz, and they lie in the chain session's scratchpad under reviews-held.
