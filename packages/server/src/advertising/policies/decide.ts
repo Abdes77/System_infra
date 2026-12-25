@@ -252,15 +252,16 @@ export function decideDay(given: DayInput): DayDecision[] {
     ),
   );
 
-  const others = [
+  const told = [
     ...refreshOf(input, of('refresh_tired_ad'), paused),
     ...noticesOf(of('notify_anomaly')),
-    ...asked.flatMap((answer) => answer.refused),
   ];
-  const rows = once([...pauses, ...fitted, ...terms, ...others]);
-  const all = [...planned, ...budgets, ...words, ...others];
+  const refused = asked.flatMap((answer) => answer.refused);
+  const rows = once([...pauses, ...fitted, ...terms, ...told, ...refused]);
+  // Without `refused`: what one rule could not judge is no answer to a finding of another.
+  const answers = [...planned, ...budgets, ...told];
   const nothing = findings
-    .filter((finding) => !ledTo(finding, all))
+    .filter((finding) => !ledTo(finding, answers))
     .map((finding) => (tooLittle(finding) ? 'too_little_data' : 'no_action'));
   const leftOut = changesIn(planned) + changesIn(budgets) + changesIn(words) - changesIn(rows);
   const outcomes = [...rows.map((row) => row.outcome), ...nothing];

@@ -77,6 +77,16 @@ describe('a day the pace cannot judge', () => {
     const [campaign] = patch.campaigns as CampaignPatch[];
     check(dayInput({ ...patch, campaigns: [{ ...campaign, id: 'c1', dailyMinor: 2e12 }] }));
   });
+
+  it('says it under `move_budget` when `keep_course` is off', () => {
+    const input = dayInput({
+      day: '2026-06-01',
+      rules: { keep_course: { enabled: false } },
+      campaigns: [{ id: 'c1' }, { id: 'c2' }],
+    });
+    const rows = decideDay({ ...input, pace: { ...input.pace, items: [] } });
+    expect(ofOutcome(rows, 'bad_input').map((row) => row.policyKey)).toEqual(['move_budget']);
+  });
 });
 
 describe('results that are not measured', () => {
@@ -171,6 +181,35 @@ describe('the bound of a day', () => {
     expect(changes(rows)).toHaveLength(MAX_CHANGES);
     expect(runs(kinds(rows), 'block_term')).toBe(0);
     expect(dayFigures(rows).left_out).toBe(31);
+
+    // Five pauses leave places, but the budgets take them all.
+    const legal = decideDay(
+      dayInput({ ...crowded(5), day: '2026-06-01', terms: { rows: [word] } }),
+    );
+    expect(changes(legal)).toHaveLength(MAX_CHANGES);
+    expect(runs(kinds(legal), 'pause')).toBe(5);
+    expect(runs(kinds(legal), 'block_term')).toBe(0);
+  });
+
+  it('leaves out the least certain pauses, not the last ids', () => {
+    const patch = crowded(30);
+    const campaigns = (patch.campaigns ?? []).map((campaign) => ({
+      ...campaign,
+      groups: campaign.groups?.map((group) => ({
+        ...group,
+        // The higher the campaign's number, the more its keywords cost without a lead.
+        keywords: group.keywords?.map((word) =>
+          word.figures
+            ? { ...word, figures: spent(15_000 + 100 * Number(campaign.id.slice(1))) }
+            : word,
+        ),
+      })),
+    }));
+    const paused = changes(decideDay(dayInput({ ...patch, campaigns }))).map((r) => r.subjectId);
+    expect(paused).toHaveLength(MAX_CHANGES);
+    // b04 to b09 have 18 keywords; two of b03 are the next.
+    expect(paused.slice(0, 3)).toEqual(['b03-k1', 'b03-k2', 'b04-k1']);
+    expect(paused.at(-1)).toBe('b09-k3');
   });
 });
 
@@ -204,6 +243,54 @@ describe('a fresh text', () => {
     expect(dayFigures(rows)).toMatchObject({ no_writer: 2, no_action: expect.any(Number) });
   });
 
+  it('is asked by the share of the rate that is lost, not by the points', () => {
+    // a1 falls from 0.05 to 0.02; a2 from 0.2 to 0.14: more points, a smaller share.
+    const much = {
+      id: 'a2',
+      figures: [
+        { from: '2026-05-05', to: '2026-05-25', impressions: 500, clicks: 100 },
+        { from: '2026-05-26', to: '2026-06-01', impressions: 500, clicks: 70 },
+      ],
+    };
+    const day = patch(1, { id: 'c1-g1', ads: [ad('a1', 10), much] });
+    const groups = day.campaigns?.[0]?.groups?.slice(0, 1) as GroupPatch[];
+    const both = {
+      ...day,
+      rules: { ...day.rules, refresh_tired_ad: { params: { maxPerDay: 3 } } },
+    };
+    expect(tired(decideDay(dayInput({ ...both, campaigns: [{ id: 'c1', groups }] })))).toEqual([
+      'a1',
+      'a2',
+    ]);
+    expect(tired(decideDay(dayInput({ ...day, campaigns: [{ id: 'c1', groups }] })))).toEqual([
+      'a1',
+    ]);
+  });
+
+  it('is not asked for an ad in a campaign that `keep_course` pauses today', () => {
+    // Room for one of the two at their smallest budgets; the one without a lead goes.
+    const campaign = (id: string, one: GroupPatch): CampaignPatch => ({
+      id,
+      smallestMinor: 900,
+      groups: [one],
+    });
+    const lead = { from: '2026-05-12', to: '2026-05-14', spendMinor: 100, clicks: 5, leads: 1 };
+    const rows = decideDay(
+      dayInput({
+        ...patch(3, { id: 'none' }),
+        account: { fullDailyMinor: 1000 },
+        campaigns: [
+          campaign('c1', { id: 'c1-g1', ads: [ad('a1', 5)] }),
+          campaign('c2', { id: 'c2-g1', ads: [ad('a2', 10)], figures: [lead] }),
+        ],
+      }),
+    );
+    expect(changes(rows).map((row) => row.proposal)).toEqual([
+      { do: 'pause', level: 'campaign', objectId: 'c1' },
+    ]);
+    expect(tired(rows)).toEqual(['a2']);
+  });
+
   it('is not asked for an ad in a group that is paused today', () => {
     const paused: GroupPatch = { ...wastefulGroup('c1-g1'), ads: [ad('a1', 2)] };
     const rows = decideDay(dayInput(patch(3, paused)));
@@ -216,6 +303,14 @@ it('counts an unusual value it has too few days for as too_little_data', () => {
   const rows = decideDay(dayInput({ readFrom: '2026-05-28' }));
   // The four values of the account, and the four ads without a window to compare with.
   expect(dayFigures(rows).too_little_data).toBe(8);
+});
+
+it('counts a pace finding that led to nothing beside a rule that could not judge', () => {
+  const day = dayCases('TADPS08b').find((c) => c.id === 'DH-11') as { input: DayInput };
+  const rows = decideDay(day.input);
+  // On course, and the account's spend, clicks and cost per click as always. The row of the rules that
+  // need leads, `move_budget` among them, answers none of the four.
+  expect(dayFigures(rows)).toMatchObject({ state: 'on_course', no_action: 4 });
 });
 
 it(`${attackCase('A-39').id}: old figures give one row and no change`, () => {

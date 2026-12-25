@@ -359,3 +359,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+| TADP | TADPS08b | changed after its Fable review: packages/server/src/advertising/policies/budget.ts (one new export, `dayTotal`; `planBudgets` and `fitChanges` as they were; review done on Opus at high, as the brief plans it) | git log --oneline --grep '^TADPS08b' |
