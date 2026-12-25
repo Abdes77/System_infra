@@ -46,7 +46,7 @@ const TABLES: Record<string, Expected> = {
       'plan jsonb null',
       `plan_open ${LIST}`,
       `plan_to_ask ${LIST}`,
-      'plan_version integer = 0',
+      'version integer = 0',
       'preview_run_id uuid null',
       `created_at ${NOW}`,
       `touched_at ${NOW}`,

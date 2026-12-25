@@ -2775,3 +2775,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 64.5 ms; shell 321.2 kB gzip | target met; visited p95 64.5 ms, hovered p95 63.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 97.3 ms; shell 321.21 kB gzip | target met; visited p95 97.3 ms, hovered p95 54.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 56.6 ms; shell 325.57 kB gzip | target met; visited p95 56.6 ms, hovered p95 30.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S12 | KS2 | split of 2000000 records in 2.5 min; longest lock 8 ms | target met; 1001 tenants moved |
+| 2026-12-25 | TIMPS1S12 | K3 | list p95 35.2 ms; total 547.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 107 ms, p95 3324 ms; queue empty after 57 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S066 | K5 | signup 7.38 s; provisioning 1.14 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 62.3 ms; shell 326.92 kB gzip | target met; visited p95 62.3 ms, hovered p95 55.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 65.7 ms; shell 326.92 kB gzip | target met; visited p95 65.7 ms, hovered p95 41.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 69.4 ms; shell 326.92 kB gzip | target met; visited p95 69.4 ms, hovered p95 49.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TIMPS1S12 | KIMP17 | 0 runs for 1000 imported records; 1000 with `setsOff` `workflows`; 1000 for 1000 made without the ledger in between | target met; `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts` |

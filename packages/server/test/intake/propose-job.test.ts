@@ -205,7 +205,7 @@ const planOf = async (projectId: string) =>
   (
     await sql<{ plan: IntakePlan | null; open: OpenItem[]; version: number }>(
       ws,
-      `select plan, plan_open as open, plan_version as version from tenant.intake_projects
+      `select plan, plan_open as open, version from tenant.intake_projects
         where tenant_id = $1::uuid and id = $2::uuid`,
       [projectId],
     )
@@ -236,7 +236,7 @@ async function withPlan(who = me()) {
   await sql(
     ws,
     `update tenant.intake_projects
-        set plan = $3::jsonb, plan_open = $4::jsonb, plan_version = 1, plan_to_ask = '["x"]',
+        set plan = $3::jsonb, plan_open = $4::jsonb, version = 1, plan_to_ask = '["x"]',
             plan_checks = '[{"table": "firms", "column": "Name", "code": "signs"}]'
       where tenant_id = $1::uuid and id = $2::uuid`,
     [projectId, JSON.stringify(EARLIER), JSON.stringify(ASKED)],

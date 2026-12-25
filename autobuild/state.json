@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "016RdqYmowABGuZbCPDcfPRR",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TIMPS1S12",
+    "phase": "build",
+    "attempt": 2,
+    "base": "556afb7fa136ce5226f912cbc64c4522594d879e",
+    "issued": true,
+    "issued_at": "2026-12-25T16:55:19Z",
+    "idle": 0
+  },
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -144,7 +152,7 @@
     },
     "TIMPS1S12": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPS1S08a": {
       "status": "done",
@@ -199,8 +207,15 @@
     "TIMPS1S11",
     "TIMPS1S12"
   ],
-  "watchdog": null,
+  "watchdog": "trig_013xx149kPgh6jAFDxLFS949",
   "runner_started_at": "2026-12-22T02:40:34Z",
-  "reason": "After S11b: K1 and the whole verify",
-  "taken_over_at": "2026-12-25T13:50:20Z"
+  "taken_over_at": "2026-12-25T13:50:20Z",
+  "last_failure": {
+    "id": "TIMPS1S12",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TIMPS1S12.md; packages/server/package.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 5f48141cbdc675581d708891db40628cd735474b (git show 5f48141cbdc675581d708891db40628cd735474b:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-25T16:55:19Z"
+  }
 }

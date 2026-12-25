@@ -249,7 +249,7 @@ describe('intake.projects.get and intake.runs.get', () => {
          update tenant.intake_runs set progress = '{"at": "secret-progress"}'
           where tenant_id = $1::uuid and project_id = $2::uuid),
        p as (
-         update tenant.intake_projects set plan = '{"at": "secret-plan"}', plan_version = 4,
+         update tenant.intake_projects set plan = '{"at": "secret-plan"}', version = 4,
                 source_config = '{"source": "x", "params": {}, "objects": [],
                                   "account": {"id": "1", "label": "secret-account"}}'
           where tenant_id = $1::uuid and id = $2::uuid)
@@ -631,7 +631,12 @@ describe('the audit entries and events', () => {
         detail: { projectId, changed: ['name', 'options'] },
       },
       { log: 'audit', name: 'intake.run.cancel', object: `intake_run ${runId}`, detail: state },
-      { log: 'audit', name: 'intake.project.remove', object: project, detail: { projectId } },
+      {
+        log: 'audit',
+        name: 'intake.project.remove',
+        object: project,
+        detail: { projectId, version: 0 },
+      },
       { log: 'event', name: 'intake.run.changed', object: null, detail: state },
       { log: 'event', name: 'job.intake.sweep', object: null, detail: { projectId } },
     ]) {

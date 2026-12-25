@@ -107,7 +107,7 @@ const rowOf = async (projectId: string) =>
   (
     await sql(
       ws,
-      `select plan, plan_open as open, plan_to_ask as "toAsk", plan_version as version,
+      `select plan, plan_open as open, plan_to_ask as "toAsk", version,
               preview_run_id::text as preview from tenant.intake_projects
         where tenant_id = $1::uuid and id = $2::uuid`,
       [projectId],

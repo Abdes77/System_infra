@@ -246,7 +246,7 @@ const rowOf = async (projectId: string) =>
     await sql<{ plan: IntakePlan; open: OpenItem[]; toAsk: Json[]; version: number }>(
       ws,
       `select plan, plan_open as open, plan_to_ask as "toAsk", plan_checks as checks,
-              plan_version as version, touched_at::text as touched
+              version, touched_at::text as touched
          from tenant.intake_projects where tenant_id = $1::uuid and id = $2::uuid`,
       [projectId],
     )
@@ -930,7 +930,7 @@ describe('the plan it saves', () => {
         await sql(
           ws,
           `update tenant.intake_projects set preview_run_id = coalesce(preview_run_id, $3::uuid)
-            where tenant_id = $1::uuid and id = $2::uuid returning plan_version as version`,
+            where tenant_id = $1::uuid and id = $2::uuid returning version`,
           [projectId, preview],
         )
       ).length;

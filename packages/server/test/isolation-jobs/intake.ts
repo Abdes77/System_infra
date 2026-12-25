@@ -257,6 +257,6 @@ export const jobs: JobInputs = {
   'intake.propose': runJob(
     'intake.propose',
     'propose',
-    (run, project) => run?.state === 'done' && project?.plan_version === 1 && project.plan !== null,
+    (run, project) => run?.state === 'done' && project?.version === 1 && project.plan !== null,
   ),
 };

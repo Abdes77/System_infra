@@ -7725,3 +7725,93 @@ Open:
 - **Size of the first load.** What was tried and what the rest is: `autobuild/archive/TUI06/reports/TUI06SIZE.md`.
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
+
+## Final build, track TIMPS1
+
+The core of importing from an old system: a person makes an import project, uploads export files, the server scans
+and reads them into staging, fixed rules (and, where the workspace allows it, one question to a model) propose a plan
+of what goes where, and the person saves it. It writes no record yet: preview, load and undo are the tracks TIMPS and
+TIMPS2. Nine tenant tables (migrations `4000` to `4006`), three jobs, two optional variables, no screen, and the
+feature `intake.core`, off and in no plan. Described in `docs/ARCHITECTURE.md`, "Intake core (track TIMPS1)", and two sections of `docs/HOWTO.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPS1S01 | What exists, the feature key, the limits and the AI setting | done |
+| TIMPS1S02 | The nine tables: migrations 4000 to 4003 | done |
+| TIMPS1S03 | The attack cases first, for the part without packages | done |
+| TIMPS1S04 | Projects and runs | done |
+| TIMPS1S05 | Uploads of source files | done |
+| TIMPS1S06a | The collect job: collectors, scanning, slices, pausing and going on | done |
+| TIMPS1S06b | Wire the two packages in | done |
+| TIMPS1S06c | Writing staging | done |
+| TIMPS1S06d | Collecting files, and looking at a table | done |
+| TIMPS1S06e | Two tables of one name are not one table | done |
+| TIMPS1S07 | Targets, and checking and saving a plan | done |
+| TIMPS1S08a | The rules propose a plan, in a job | done |
+| TIMPS1S08 | The model settles what the rules left open | done |
+| TIMPS1S08b | What a person settled, the model leaves alone | done |
+| TIMPS1S09a | The import mark | done |
+| TIMPS1S09b | What a write became, and one end for every run | done |
+| TIMPS1S10a | The daily clean-up | done |
+| TIMPS1S10b | What a restore does with imports | done |
+| TIMPS1S10c | The whole path, and no value beside staging | done |
+| TIMPS1S11 | The independent review | done, review passed |
+| TIMPS1S11b | What a restore does to the versions an import remembers | done, review passed |
+| TIMPS1S12 | Acceptance and documents, with two repairs | this section |
+
+**Repaired by the reviews at the end.**
+
+- S11: a type a person may update but neither read nor create was offered as a target of an import. The audit log told
+  a reader how many records an import wrote, whatever types they may read. Ten conditions that were right but that no
+  test held have a test now.
+- S11b: the ledger's column is `written_version`, since a restore gives records new versions and must not raise this one;
+  the link of a record nobody changed since its import follows a restore. Its review closed a race: a restore that
+  committed while an import was being settled could be answered with a write it had just taken back.
+- S12, from the independent isolation review ("safe to merge", no must): a page opened before a restore could save its
+  plan over one it never saw; and a restore could loosen `ai.sends`, what an import may send to the AI provider. Both were
+  shown by a failing test first. Three further points of that review are open: TIMPS1-F3, F4 and F5 in `autobuild/FINDINGS.md`.
+
+| Command (TIMPS1S12, 25 December 2026, on main 1d977f9e2 merged) | Result |
+| --- | --- |
+| `pnpm verify`, whole, its own run | exit 0 in 3,105 s: 2,711 test files and 116,559 tests passed, 34 files and 63 tests skipped |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 (3 of 3 suites pass) |
+| `tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+
+| KPI | Target | Reading | At the start of the branch |
+| --- | --- | --- | --- |
+| K1 tenant leaks | 0 | 0 of 4,169 cases, 214 s (its suite may take 240 s) | 0 of 3,992 |
+| K2 permission cases | 100 % | 24,015 of 24,015 | 23,864 of 23,864 |
+| K3 list p95 / grouped total | 300 / 1,000 ms | 35.2 / 547.9 ms | 50.6 / 821.5 ms |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 5,103; 0 of 1,531 jobs, with `4000` to `4006` applied under load | 0 of 5,591; 0 of 1,678 |
+| K5 signup / provisioning | 60 / 5 s | 7.38 / 1.14 s | 7.27 / 1.43 s |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 62.3, 65.7 and 69.4 ms in three runs / 326.92 kB | 56.6 ms / 325.57 kB |
+| K7 | 100 % | 70 of 70 | 70 of 70 |
+| KIMP17 workflow runs set off by 1,000 imported records | 0 | 0; 1,000 with `setsOff` `workflows`, 1,000 made by hand | - |
+| Staging of 250,000 rows of 10 columns | 600 s of job time | 16.5 s (TIMPS1S06d; not measured again) | - |
+
+K6 is at its target, and worse than at the start of the branch: all three readings lie 10 to 23 % above 56.6 ms. The track
+changes no screen, and the log's other readings of the same day run from 56 to 123 ms, so it may be noise; main and the
+branch were not measured side by side. The shell grew by 1.35 kB (0.4 %).
+
+**Memory.** The process that runs the import job needs about 1 GB of memory free for the largest file. That is the worker,
+and the client API too, whose cron runs the job while no worker is alive. On a smaller worker lower
+`INTAKE_FILE_MAX_CELLS` to 500,000 and `INTAKE_FILE_MAX_ROWS` to 100,000, in both. What was measured is the peak of the
+whole test process (936 MB in S06d, 820 MB after the merge of 24 December), not of a worker.
+
+Not verified:
+
+- Nothing was tried on a hosted system, with a real bucket, a real scanner or a real AI provider.
+- A machine with one core, and the memory of a worker as it runs in production.
+- How long the swap of a restore takes for a workspace with very many staged tables.
+- `pnpm test:e2e` was not run in this step: the orchestrating session runs it.
+- Nothing in the server writes the ledger yet, so the mark, settling and the links were tested with rows the tests made.
+
+Known limits, all to be read before the load is built:
+
+- A file larger than the two limits is refused whole; the person splits it.
+- After a restore to a much older point the uploaded files may be gone sooner than 30 days later; they are uploaded again.
+- The staff archive of a workspace holds the bytes of its source files until the sweep removes them.
+- In two cases a column stays left out that the person did not mean to leave out. `plan.save` and `plan.get` name it in
+  `issues` as `column_not_used`; the screen and the start of an import have to show it (`docs/DECISIONS.md`, TIMPS1S12).
+
+What changes for people using the app: nothing yet.

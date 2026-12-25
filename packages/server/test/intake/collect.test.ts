@@ -1120,6 +1120,15 @@ describe('slices', () => {
     expect([held.early?.length, held.late?.length]).toEqual([1, 3]);
   });
 
+  it('reads the files of its own project only, not one a colleague announced first', async () => {
+    const theirs = await project([['theirs.csv', csv(2)]], ws.members.sales);
+    const mine = await project([['mine.csv', csv(1)]]);
+    expect(await collect(mine)).toMatchObject(DONE);
+    expect(await endsOf(theirs)).toEqual([['theirs.csv', 'uploaded']]);
+    expect(await tablesOf(theirs)).toEqual([]);
+    expect((await tablesOf(mine)).map(({ key }) => key)).toEqual(['mine']);
+  });
+
   it('a table marked out of date while it is read is read again from its first row', async () => {
     const n = STAGE_PAGE_ROWS + 1;
     const projectId = await project([['old.csv', csv(1)]]);

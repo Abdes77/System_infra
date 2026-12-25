@@ -584,6 +584,61 @@ describe('what a save settles', () => {
   });
 });
 
+// ---------- columns that only the person can fill again ----------
+
+/** The warning that says a column of the plan is not used. */
+const unused = (plan: IntakePlan, table: string, column: string) => ({
+  path: `objects.${plan.objects.findIndex(({ source }) => source === table)}.columns.${Object.keys(TABLES[table] ?? {}).indexOf(column)}`,
+  code: 'column_not_used',
+  level: 'warning',
+});
+
+describe('a column that stays left out, which the model will not fill again, is named in issues', () => {
+  it('a table taken out and put in again with another type', async () => {
+    const { projectId, plan } = await proposed();
+    const out = changed(plan, ({ objects }) => {
+      objects.splice(1, 1);
+    });
+    await save(projectId, 1, out);
+    const back = changed(plan, (next) => {
+      Object.assign(tableOf(next, 'sales'), {
+        target: { typeKey: 'company' },
+        fields: [text('Name', 'name')],
+      });
+    });
+    const saved = await save(projectId, 2, back);
+    const left = ['Stage', 'Amount', 'Currency'];
+    expect(named(await settledOf(projectId))).toEqual(
+      expect.arrayContaining(left.map((column) => `sales.${column}`)),
+    );
+    const read = await get(projectId);
+    for (const column of left) {
+      expect(saved.issues).toContainEqual(unused(saved.plan, 'sales', column));
+      expect(read.issues).toContainEqual(unused(read.plan, 'sales', column));
+    }
+  });
+
+  it('a reference that had to go because the type it leads to was corrected', async () => {
+    const { projectId, plan } = await proposed();
+    const corrected = changed(plan, (next) => {
+      Object.assign(tableOf(next, 'firms'), {
+        target: { typeKey: 'lead' },
+        fields: [text('Name', 'name')],
+      });
+    });
+    // With the reference left in, the plan is refused: it has to go.
+    const refused = await as('plan.save', { projectId, expectedVersion: 1, plan: corrected });
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.data)).toContain('reference_type_mismatch');
+    drop(corrected, 'people', 'Company');
+    const saved = await save(projectId, 1, corrected);
+    expect(named(await settledOf(projectId))).toContain('people.Company');
+    const read = await get(projectId);
+    expect(saved.issues).toContainEqual(unused(saved.plan, 'people', 'Company'));
+    expect(read.issues).toContainEqual(unused(read.plan, 'people', 'Company'));
+  });
+});
+
 // ---------- how long it holds ----------
 
 describe('it holds', () => {

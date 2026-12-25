@@ -64,35 +64,35 @@
       "name": "Speed at volume",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k3 --gate",
-      "step": "TIMPS1S12"
+      "step": "TIMPS1S12a"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "0 failed of 5,000 requests, 0 jobs lost or run twice",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TIMPS1S12"
+      "step": "TIMPS1S12a"
     },
     {
       "id": "K5",
       "name": "Signup to a usable workspace",
       "target": "signup <= 60 s, provisioning <= 5 s",
       "how": "pnpm kpi:k5 --gate",
-      "step": "TIMPS1S12"
+      "step": "TIMPS1S12a"
     },
     {
       "id": "K6",
       "name": "Client size and navigation",
       "target": "not worse than at the start",
       "how": "pnpm kpi:k6 --gate",
-      "step": "TIMPS1S12"
+      "step": "TIMPS1S12a"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "100 %",
       "how": "pnpm kpi:k7 --gate",
-      "step": "TIMPS1S12"
+      "step": "TIMPS1S12a"
     }
   ],
   "milestones": [
@@ -2738,13 +2738,13 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPS1S12",
-      "title": "Acceptance and documents",
+      "id": "TIMPS1S12a",
+      "title": "Acceptance and documents, with two repairs",
       "milestone": "M7",
       "kind": "accept",
-      "model": "opus",
-      "effort": "high",
-      "why": "NEEDS THE PACKAGES. Repairs two findings of the independent review at the join with the restore (database, permissions), then acceptance and documents; joined so that one whole pnpm verify covers both.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Takes the place of TIMPS1S12 with its finished work: the plan protected packages/server/package.json for a step of documents, and the repairs added on 25 December need two lines of its exports. Confirming evidence is sonnet work; the independent review is opus at high.",
       "depends_on": [
         "TIMPS1S11",
         "TIMPS1S11b"
@@ -2769,6 +2769,10 @@
         "Q40.116"
       ],
       "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-exports.mjs",
+          "timeout_s": 30
+        },
         {
           "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S12",
           "timeout_s": 60
@@ -2897,7 +2901,6 @@
         "pnpm-lock.yaml",
         "package.json",
         "pnpm-workspace.yaml",
-        "packages/server/package.json",
         "packages/api-contract/package.json"
       ],
       "skip_verify": true

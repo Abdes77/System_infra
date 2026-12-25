@@ -6,7 +6,9 @@
 -- `source_config` is `{ source, params, objects, account }` for a connected source, `account`
 -- `{ id, label }` or null. `plan_to_ask` holds the tables with open columns that the model was not
 -- asked about yet. `preview_run_id` is the finished preview that belongs to plan and staging as
--- they are, null when either changed.
+-- they are, null when either changed. `version` is the plan's: a save names the one it read. It has
+-- the name every such column has, by which a tenant restore finds it and raises it (docs/DECISIONS.md
+-- KR3-1): the number alone does not say whether there is a plan.
 create table tenant.intake_projects (
   tenant_id uuid not null,
   id uuid not null,
@@ -20,7 +22,7 @@ create table tenant.intake_projects (
   plan jsonb,
   plan_open jsonb not null default '[]',
   plan_to_ask jsonb not null default '[]',
-  plan_version int not null default 0,
+  version int not null default 0,
   preview_run_id uuid,
   created_at timestamptz not null default now(),
   touched_at timestamptz not null default now(),

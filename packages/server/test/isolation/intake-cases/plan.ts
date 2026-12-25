@@ -230,7 +230,7 @@ export function cases(at: At): void {
   const write = (ws: Workspace, who: Person, plan: object | null) =>
     sqlOf(
       ws.home.tenantId,
-      'update tenant.intake_projects set plan = $2::jsonb, plan_version = 0 where id = $1::uuid',
+      'update tenant.intake_projects set plan = $2::jsonb, version = 0 where id = $1::uuid',
       [who.projectId, plan && JSON.stringify(plan)],
     );
   /** Saves `plan` in the place of none. */

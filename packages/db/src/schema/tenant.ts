@@ -2500,7 +2500,8 @@ export const intakeProjects = tenantSchema.table(
     plan: jsonb('plan'),
     planOpen: jsonb('plan_open').notNull().default(sql`'[]'`),
     planToAsk: jsonb('plan_to_ask').notNull().default(sql`'[]'`),
-    planVersion: integer('plan_version').notNull().default(0),
+    /** The plan's version, which a save names; a tenant restore raises it (KR3-1). */
+    version: integer('version').notNull().default(0),
     previewRunId: uuid('preview_run_id'),
     createdAt: at('created_at').notNull().defaultNow(),
     touchedAt: at('touched_at').notNull().defaultNow(),

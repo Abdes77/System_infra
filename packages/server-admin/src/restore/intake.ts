@@ -14,12 +14,28 @@
 // (`record_versions`, restored with the records), the raise leaves none, neither this one nor that
 // of an earlier restore: so a record without a row above the link's number is as the import left it.
 //
+// What an import may send to the AI provider (the setting `ai.sends`) is never loosened by a restore
+// (KR3-11): `before` reads the tenant's own live value, `run` puts it back when it was the stricter.
+// The version of the row is the one the swap gave; `EMPTY_FORMS` left a row wherever there was one.
+//
+// From `@erp/server` only its two small entries are imported: the restore command loads this file, and
+// the whole server would come with it (Stripe's package among it, which writes to stderr).
+//
 // One statement a table (the links: one a table of records), each naming only the rows it changes, so
 // that the swap takes no longer than an update of those rows, and a finished run or a project
 // without a preview keeps every column. The rows themselves (`intake_rows`, `intake_keys`) are left
 // to the sweep, which deletes those of a `stale` table and of a project that is gone.
-import type { TenantWriteTx } from '@erp/db';
+import { platformApi, type TenantWriteTx } from '@erp/db';
 import { recordTables } from '@erp/records';
+import {
+  AI_SENDS,
+  AI_SENDS_KEY,
+  type AiSends,
+  INTAKE_MODULE,
+  intakeSettings,
+} from '@erp/server/intake/settings';
+import { presetNameOf } from '@erp/server/settings-module/preset';
+import { resolveModule } from '@erp/settings-registry';
 import { type RestoreReplayHook, registerRestoreReplay } from './replay.ts';
 
 /** The name `REPLAY_REQUIRED` asks for. */
@@ -27,7 +43,69 @@ export const INTAKE_STOP = 'intake.stop';
 /** The `error_code` of a run a restore ended. */
 export const RESTORED = 'restored';
 
-async function stopIntake(tx: TenantWriteTx): Promise<void> {
+/** The tenant's own value of `ai.sends`, null when it has none or one that is not in force. */
+interface OwnSends {
+  value: AiSends | null;
+  updatedBy: string | null;
+  updatedAt: Date | string | null;
+}
+
+async function ownSends(tx: TenantWriteTx): Promise<OwnSends> {
+  const [row] = await tx.query<{
+    value: unknown;
+    by: string | null;
+    at: Date | string;
+  }>(
+    `select value, updated_by::text as by, updated_at as at from tenant.module_settings
+      where tenant_id = $1::uuid and module = $2 and key = $3`,
+    [tx.tenantId, INTAKE_MODULE, AI_SENDS_KEY],
+  );
+  const value = AI_SENDS.find((sends) => sends === row?.value) ?? null;
+  return value === null || !row
+    ? { value: null, updatedBy: null, updatedAt: null }
+    : { value, updatedBy: row.by, updatedAt: row.at };
+}
+
+/** What is in force for a tenant without a value of its own: its preset's, else the default. */
+async function inheritedSends(tenantId: string): Promise<AiSends> {
+  const platform = platformApi();
+  const runtime = await platform.tenant_runtime(tenantId);
+  if (!runtime) throw new Error('intake.stop: the tenant has no runtime');
+  const preset = await platform.module_setting_presets_of(
+    await presetNameOf(tenantId, runtime.planKey, platform),
+  );
+  const { settings } = resolveModule(intakeSettings, {
+    preset: preset
+      .filter(({ module }) => module === INTAKE_MODULE)
+      .map(({ key, value }) => ({ key, value, version: null, updatedAt: null })),
+    tenant: [],
+  });
+  return settings[AI_SENDS_KEY]?.value as AiSends;
+}
+
+/** Keeps the stricter of what was in force live and what the restore brought back. */
+async function keepSends(tx: TenantWriteTx, live: OwnSends): Promise<void> {
+  const restored = await ownSends(tx);
+  if (live.value === restored.value) return;
+  // The preset is platform data, which no restore touches: it is the same on both sides.
+  const inherited =
+    live.value === null || restored.value === null ? await inheritedSends(tx.tenantId) : null;
+  const level = ({ value }: OwnSends) => AI_SENDS.indexOf((value ?? inherited) as AiSends);
+  if (level(live) >= level(restored)) return;
+  await tx.query(
+    `update tenant.module_settings
+        set value = $4::jsonb, cleared_at = case when $4::text is null then now() end,
+            updated_by = $5::uuid, updated_at = coalesce($6::timestamptz, now())
+      where tenant_id = $1::uuid and module = $2 and key = $3`,
+    [
+      ...[tx.tenantId, INTAKE_MODULE, AI_SENDS_KEY],
+      live.value && JSON.stringify(live.value),
+      ...[live.updatedBy, live.updatedAt],
+    ],
+  );
+}
+
+async function stopIntake(tx: TenantWriteTx, sends: OwnSends): Promise<void> {
   // The projects first, as every writer of the intake.
   await tx.query(
     `update tenant.intake_projects
@@ -68,9 +146,14 @@ async function stopIntake(tx: TenantWriteTx): Promise<void> {
       [tx.tenantId],
     );
   }
+  await keepSends(tx, sends);
 }
 
-export const intakeStop: RestoreReplayHook = { name: INTAKE_STOP, run: stopIntake };
+export const intakeStop = {
+  name: INTAKE_STOP,
+  before: ownSends,
+  run: (tx, _context, sends) => stopIntake(tx, sends),
+} satisfies RestoreReplayHook<OwnSends>;
 
 /** Takes the hook out again (tests): every restore is then refused `replay_missing:intake.stop`. */
 export const removeIntakeStop = registerRestoreReplay(intakeStop);

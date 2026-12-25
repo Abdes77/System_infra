@@ -646,12 +646,12 @@ describe('intake.collect.start', () => {
     const projectId = await project();
     await setProject(
       projectId,
-      `preview_run_id = id, plan_to_ask = '["people"]', plan = '{"objects":[]}', plan_version = 3`,
+      `preview_run_id = id, plan_to_ask = '["people"]', plan = '{"objects":[]}', version = 3`,
     );
     const runId = await start(projectId);
     const [row] = await sql(
       ws,
-      `select preview_run_id, plan_to_ask, plan, plan_version from tenant.intake_projects
+      `select preview_run_id, plan_to_ask, plan, version from tenant.intake_projects
         where tenant_id = $1::uuid and id = $2::uuid`,
       [projectId],
     );
@@ -659,7 +659,7 @@ describe('intake.collect.start', () => {
       preview_run_id: null,
       plan_to_ask: [],
       plan: { objects: [] },
-      plan_version: 3,
+      version: 3,
     });
     expect((await logOf(ws, runId)).map((l) => [l.log, l.name, l.object, l.detail])).toEqual([
       [

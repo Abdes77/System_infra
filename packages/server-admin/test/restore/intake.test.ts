@@ -9,10 +9,14 @@
 //
 // E and F (TIMPS1S11b), one in each record layout: what the links and the ledger of an import say of
 // its records after a restore, which gives every record a new version, and after a second one.
-import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
+//
+// A, C, E and F also changed what an import may send to the AI provider (`ai.sends`) after the
+// point (TIMPS1S12): a restore never loosens it. D's plan was saved again after the point.
+import { readdirSync, readFileSync } from 'node:fs';
+import { getTenantDb, type JsonObject, platformApi, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { grantTenantFeature } from '@erp/db/testing';
+import { grantTenantFeature, withConn } from '@erp/db/testing';
 import { enqueueJob, jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
@@ -24,8 +28,15 @@ import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { registerIntakeJobs } from '../../../server/src/intake/jobs.ts';
+import { AI_SENDS_KEY, INTAKE_MODULE } from '../../../server/src/intake/settings.ts';
 import { ledgerOf, settleRun } from '../../../server/src/intake/settle.ts';
 import { runAtWork, SWEEP_JOB } from '../../../server/src/intake/store.ts';
+import {
+  createModuleSettingsReader,
+  resetTenantValue,
+  SettingConflictError,
+  setTenantValue,
+} from '../../../server/src/settings-module/index.ts';
 import { bytesOf, useLocalStore } from '../../../server/test/files/support.ts';
 import {
   call,
@@ -92,7 +103,10 @@ type Fields = JsonObject;
 async function add(tenant: RestoreTestTenant, table: Table | 'imports', fields: Fields) {
   const factory = tenantRows[table];
   if (!factory) throw new Error(`no row factory for ${table}`);
-  const { text, params } = insertSql(table, { ...factory(tenant.tenantId).row, ...fields });
+  // A project's plan was saved once, so that a restore has a version to raise.
+  const saved: Fields = table === 'intake_projects' ? { version: 1 } : {};
+  const { row } = factory(tenant.tenantId);
+  const { text, params } = insertSql(table, { ...row, ...saved, ...fields });
   await onTenant(tenant.tenantId, (q) => q(text, params));
 }
 
@@ -340,6 +354,41 @@ const stagedRows = () =>
         and r.project_id = o.project_id and r.object_no = o.object_no
       where o.tenant_id = $1::uuid group by 1, 2 order by 1, 2`,
   );
+
+/** The version D's plan had in a tab that was open when it was restored. */
+let planHeld = 0;
+const PLAN = { version: 1, objects: [] };
+
+// ---- what may leave for the AI provider (TIMPS1S12) ----
+
+type Sends = 'off' | 'names' | 'examples' | 'rows';
+const SENDS = { module: INTAKE_MODULE, key: AI_SENDS_KEY };
+/** The tenant's own row of the setting, or none. */
+const sendsRow = async (tenant: RestoreTestTenant) =>
+  (
+    await sql<{ value: Sends | null; cleared: boolean; version: number; by: string | null }>(
+      tenant,
+      `select value, cleared_at is not null as cleared, version, updated_by::text as by
+         from tenant.module_settings
+        where tenant_id = $1::uuid and module = '${INTAKE_MODULE}' and key = '${AI_SENDS_KEY}'`,
+    )
+  )[0];
+/** Sets the tenant's own value as its administrator does; null: takes it back. */
+async function setSends(tenant: RestoreTestTenant, value: Sends | null): Promise<void> {
+  const db = getTenantDb(tenant.tenantId, 'client');
+  const actor = { userId: tenant.ownerId, staffId: null, requestId: newId() };
+  const expectedVersion = (await sendsRow(tenant))?.version ?? null;
+  if (value !== null) await setTenantValue(db, actor, { ...SENDS, value, expectedVersion });
+  else await resetTenantValue(db, actor, { ...SENDS, expectedVersion: Number(expectedVersion) });
+}
+/** What is in force for the tenant, as a turn of the model asks it. */
+async function sendsNow({ tenantId }: RestoreTestTenant): Promise<Sends> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return createModuleSettingsReader({
+    db: getTenantDb(tenantId, 'client'),
+    planKey: String(runtime?.planKey),
+  }).value<Sends>(SENDS.module, SENDS.key);
+}
 
 const own = { a: ids(), b: ids(), c: ids() };
 /** What A and C had at the restore point, and B when the restores begin. */
@@ -606,6 +655,7 @@ beforeAll(async () => {
     }),
   );
   await remember(b);
+  await Promise.all([setSends(c, 'names'), setSends(e, 'rows'), setSends(f, 'rows')]);
   useLocalStore();
   for (const feature of ['tenant_restore', 'core', 'intake.core'])
     await grantTenantFeature(d.tenantId, feature);
@@ -617,6 +667,9 @@ beforeAll(async () => {
   await send('firms.csv', firms);
   const dealsFile = await send('deals.csv', deals);
   expect((await collected()).state).toBe('done');
+  expect(await ok('plan.save', { expectedVersion: 0, plan: PLAN })).toMatchObject({
+    planVersion: 1,
+  });
 
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
@@ -624,11 +677,17 @@ beforeAll(async () => {
   await Promise.all(all.map(([name, tenant]) => after(tenant, own[name])));
   then.b = await rowsOf(b);
   for (const m of Object.values(remembered)) await edit(m, 'changedLater');
+  // A had no value of its own, C a stricter one, E and F the loosest.
+  await Promise.all([setSends(a, 'off'), setSends(c, 'rows'), setSends(e, 'off')]);
+  await setSends(f, null);
   // D went on: a corrected file in the place of the old one, a file taken out, another name.
   await send('firms new.csv', [...firms, ['Cog', 'info@cog.example']]);
   expect(await collected()).toMatchObject({ state: 'done', replaced: { count: 1 } });
   await ok('files.remove', { sourceId: dealsFile });
   await ok('projects.update', { name: 'Renamed' });
+  // Two tabs: one saves the plan, the other holds the version that save gave.
+  const { planVersion } = await ok('plan.save', { expectedVersion: 1, plan: PLAN });
+  planHeld = Number(planVersion);
   await jobsOfD();
   setRestoreRuntime({ source: kit.source });
   // The admin process's role: the staff job's event is queued from staff code only.
@@ -655,6 +714,12 @@ function stopped(was: Rows, now: Rows, i: Ids): Rows {
       preview_run_id: null,
       plan_to_ask: [],
     });
+  }
+  // The lock of a save: one new number for all, above every one there was.
+  for (const [id, project] of Object.entries(out.intake_projects)) {
+    expect([id, project.version]).toEqual([id, 1]);
+    project.version = 2;
+    expect(now.intake_projects[id]?.version).toBe(2);
   }
   for (const run of [i.collect, i.load, i.queuedRun, i.pausedRun]) {
     const { finished_at } = now.intake_runs[run] as Fields;
@@ -811,7 +876,9 @@ describe('a real import after a restore to a point before its last changes', () 
         expect(rows.map(({ state }) => state)).toEqual(rows.map(() => 'stale'));
         for (const table of ['deals', 'firms', 'people'])
           expect(refusalOf(await tableOf(table)), table).toBe('CONFLICT object_stale');
-        expect(refusalOf(await ask('plan.propose', { expectedVersion: 0 }))).toBe(
+        const { plan, planVersion } = await ok('plan.get');
+        expect(plan).toEqual(PLAN);
+        expect(refusalOf(await ask('plan.propose', { expectedVersion: planVersion }))).toBe(
           'CONFLICT nothing_staged',
         );
       });
@@ -846,6 +913,18 @@ describe('a real import after a restore to a point before its last changes', () 
     CASE_MS,
   );
 
+  it('a tab from before the restore cannot save over a plan it never saw', async () => {
+    await asClient(async () => {
+      const { planVersion } = await ok('plan.get');
+      const theirs = await ok('plan.save', { expectedVersion: planVersion, plan: PLAN });
+      const stale = await ask('plan.save', { expectedVersion: planHeld, plan: PLAN });
+      expect({ held: planHeld, now: theirs.planVersion, answer: refusalOf(stale) }).toMatchObject({
+        answer: 'CONFLICT version',
+      });
+      expect(planVersion).toBeGreaterThan(planHeld);
+    });
+  });
+
   it(
     'the sweep takes what is stale and leaves the tables read again',
     async () => {
@@ -865,6 +944,90 @@ describe('a real import after a restore to a point before its last changes', () 
     },
     CASE_MS,
   );
+});
+
+describe('what may leave for the AI provider after a restore', () => {
+  it('a value made stricter after the point stays, one made looser goes back', async () => {
+    // A: nothing of its own, then `off`. C: `names`, then `rows`.
+    expect({ a: await sendsNow(a), c: await sendsNow(c) }).toEqual({ a: 'off', c: 'names' });
+    // As its administrator set it, at the version the restore gave every setting of the tenant.
+    expect(await sendsRow(a)).toEqual({ value: 'off', cleared: false, version: 2, by: a.ownerId });
+    expect(await sendsRow(c)).toMatchObject({ value: 'names', version: 3 });
+    // A form from before the restore cannot loosen it.
+    const save = setTenantValue(
+      getTenantDb(a.tenantId, 'client'),
+      { userId: a.ownerId, staffId: null, requestId: newId() },
+      { ...SENDS, value: 'rows', expectedVersion: 1 },
+    );
+    await expect(save).rejects.toBeInstanceOf(SettingConflictError);
+  });
+
+  // [at the point, live] as own values (null: none, the preset's `names` is in force) and what stays.
+  const CASES: [Sends | null, Sends | null, Sends | null][] = [
+    ['rows', 'off', 'off'],
+    ['off', 'rows', 'off'],
+    [null, 'off', 'off'],
+    [null, 'rows', null],
+    ['rows', null, null],
+    ['off', null, 'off'],
+    [null, null, null],
+    ['examples', 'examples', 'examples'],
+  ];
+  it('own values and the preset: the stricter of what was in force stays', async () => {
+    const preset = `restore-${newId().slice(-12)}`;
+    const onPlatform = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (conn) => conn.query(text, params));
+    await onPlatform(
+      `insert into platform.module_setting_presets (preset, module, key, value)
+       values ($1, $2, $3, '"names"')`,
+      [preset, SENDS.module, SENDS.key],
+    );
+    try {
+      await onPlatform(
+        `insert into platform.tenant_overrides (tenant_id, setting_preset) values ($1::uuid, $2)
+         on conflict (tenant_id) do update set setting_preset = excluded.setting_preset`,
+        [b.tenantId, preset],
+      );
+      expect(await sendsNow(b)).toBe('names');
+      const context = { runId: newId(), tenantId: b.tenantId, at };
+      const undo = new Error('undo');
+      const kept: unknown[] = [];
+      for (const [then, live] of CASES) {
+        const change = inChange(b, async (tx) => {
+          const put = (value: Sends | null, version: number) =>
+            tx.query(
+              `insert into tenant.module_settings (tenant_id, module, key, value, cleared_at, version)
+               values ($1::uuid, $2, $3, $4::jsonb,
+                       case when $4::text is null then now() end, $5::int)
+               on conflict (tenant_id, module, key) do update
+                 set value = excluded.value, cleared_at = excluded.cleared_at,
+                     version = excluded.version`,
+              [b.tenantId, SENDS.module, SENDS.key, value && JSON.stringify(value), version],
+            );
+          await put(live, 4);
+          const held = await intakeStop.before(tx);
+          await put(then, 9);
+          await intakeStop.run(tx, context, held);
+          const [row] = await tx.query(
+            `select value, version from tenant.module_settings
+              where tenant_id = $1::uuid and module = $2 and key = $3`,
+            [b.tenantId, SENDS.module, SENDS.key],
+          );
+          kept.push([then, live, row?.value]);
+          expect(row?.version).toBe(9);
+          throw undo;
+        });
+        await expect(change).rejects.toBe(undo);
+      }
+      expect(kept).toEqual(CASES);
+    } finally {
+      await onPlatform(
+        'update platform.tenant_overrides set setting_preset = null where tenant_id = $1::uuid',
+        [b.tenantId],
+      );
+      await onPlatform('delete from platform.module_setting_presets where preset = $1', [preset]);
+    }
+  });
 });
 
 describe.each(LAYOUTS)('the versions an import remembers, records in the %s layout', (layout) => {
@@ -894,6 +1057,10 @@ describe.each(LAYOUTS)('the versions an import remembers, records in the %s layo
       expect(await told(m)).toEqual({ ...AT_POINT, changedLater: 1 });
       await restoreTo(m, at);
       expect(await told(m)).toEqual(AT_POINT);
+      // `rows` at the point. E had made it stricter, F had taken its own value back.
+      const left = layout === 'split' ? 'off' : null;
+      expect(await sendsRow(m.tenant)).toMatchObject({ value: left, cleared: left === null });
+      expect(await sendsNow(m.tenant)).toBe(left ?? 'examples');
     },
     CASE_MS,
   );
@@ -979,11 +1146,9 @@ it('the hook moves links of the tenant it is told to, not of whoever the transac
     ]);
     const query: typeof tx.query = (text, params) => tx.query(text, params);
     for (const tenantId of [a.tenantId, b.tenantId]) {
-      await intakeStop.run(
-        { query, tenantId, storage: tx.storage },
-        { runId: newId(), tenantId, at },
-        undefined,
-      );
+      const one = { query, tenantId, storage: tx.storage };
+      const context = { runId: newId(), tenantId, at };
+      await intakeStop.run(one, context, await intakeStop.before(one));
       const [row] = await tx.query<{ version: number }>(
         `select record_version as version from tenant.intake_links
           where tenant_id = $1::uuid and source_key = 'made'`,
@@ -995,4 +1160,15 @@ it('the hook moves links of the tenant it is told to, not of whoever the transac
   });
   await expect(change).rejects.toBe(undo);
   expect(seen).toEqual([1, 9]);
+});
+
+it('the restore loads single entries of the server, never the whole of it', () => {
+  // The restore command would load it all too: slower, and a package of it writes to stderr by itself.
+  const folder = new URL('../../src/restore/', import.meta.url);
+  const loads = (name: string) =>
+    readdirSync(folder).filter((file) =>
+      readFileSync(new URL(file, folder), 'utf8').includes(`'${name}'`),
+    );
+  expect(loads('@erp/server/intake/settings')).toEqual(['intake.ts']);
+  expect(loads('@erp/server')).toEqual([]);
 });

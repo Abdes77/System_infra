@@ -247,7 +247,7 @@ export const RUN_STATE_MAX_BYTES = 1_048_576;
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PROJECT_COLUMNS = `id::text as id, name, owner_user_id::text as owner_user_id, source_kind,
-  connection_id::text as connection_id, source_config, state, options, plan_version,
+  connection_id::text as connection_id, source_config, state, options, version,
   preview_run_id::text as preview_run_id, created_at, touched_at`;
 
 /** Of the cursor only its two numbers: it may be a megabyte, and no procedure answers it. */
@@ -273,7 +273,8 @@ interface ProjectRow extends Row {
   source_config: SourceConfig | Record<string, never>;
   state: ProjectState;
   options: Partial<ProjectOptions>;
-  plan_version: number;
+  /** The plan's. */
+  version: number;
   preview_run_id: string | null;
   created_at: Time;
   touched_at: Time;
@@ -314,7 +315,7 @@ const projectOf = (row: ProjectRow): IntakeProject => ({
   sourceConfig: 'source' in row.source_config ? (row.source_config as SourceConfig) : null,
   state: row.state,
   options: withDefaults(row.options),
-  planVersion: row.plan_version,
+  planVersion: row.version,
   previewRunId: row.preview_run_id,
   createdAt: new Date(row.created_at),
   touchedAt: new Date(row.touched_at),
@@ -1104,8 +1105,11 @@ export async function removeProject(
           where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, project.id],
       );
+      return project;
     },
-    audit: () => ({ projectId: seen.id }),
+    // The plan's last version: no plan is saved from here on, and the sweep deletes the row. A tenant
+    // restore that brings the project back reads it here (`REMOVALS`, docs/DECISIONS.md KR3-18).
+    audit: ({ planVersion }) => ({ projectId: seen.id, version: planVersion }),
     events: () => [projectChanged(seen.id), jobEvent(SWEEP_JOB, { projectId: seen.id })],
   });
 }
@@ -2027,7 +2031,7 @@ export async function savePlan(
         `update tenant.intake_projects
             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,
                 plan_checks = $6::jsonb, plan_settled = $7::jsonb,
-                plan_version = plan_version + 1, preview_run_id = null, touched_at = now()
+                version = version + 1, preview_run_id = null, touched_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
         [
           tx.tenantId,
