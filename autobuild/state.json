@@ -2,7 +2,7 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-23T19:33:18Z",
-  "runner": "01Mqro99A51zuFQhcd8safgw",
+  "runner": "01LiNewz43o7ws1dgsUygVmn",
   "lean": true,
   "current": {
     "id": "TUI01S07",
@@ -102,5 +102,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T19:33:20Z",
-  "taken_over_at": "2026-12-25T06:27:46Z"
+  "taken_over_at": "2026-12-25T08:30:22Z"
 }
