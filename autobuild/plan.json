@@ -865,7 +865,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The behaviour of a hosted app, the worker and the cron route when a role or an address is missing, over two packages: opus at high. Its evidence decides when the revoke may run, and it adds a definer function that names the role: the independent review is of the first kind (fable at high).",
+      "why": "The behaviour of a hosted app, the worker and the cron route when a role or an address is missing, over two packages: opus at high. Its evidence decides when the revoke may run, and it calls the definer function of S01b: the independent review is of the first kind (fable at high).",
       "depends_on": [
         "T12HS04a"
       ],
@@ -878,8 +878,8 @@
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS04a; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify on its commit yet\"; exit 1; }; done",
         "test -f packages/server-admin/test/ops/missing.test.ts && test -f packages/server-admin/test/ops/signal.test.ts && test -f packages/server-admin/test/ops/evidence.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/lifecycle/tick.test.ts apps/admin",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/lifecycle/tick.test.ts apps/admin packages/server-admin/test/gate packages/server-admin/test/tenant-domain packages/server-admin/test/tenant-access/logged.test.ts",
+          "timeout_s": 1500
         },
         "grep -q '^- T12HS04b' docs/DECISIONS.md",
         {
@@ -971,8 +971,8 @@
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify on its commit yet\"; exit 1; }; done",
         "test -f packages/server-admin/test/ops/two-hosts.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/lifecycle packages/server-admin/test/experiments apps/admin",
-          "timeout_s": 1500
+          "cmd": "pnpm test packages/server-admin/test/ops packages/server-admin/test/cron packages/server-admin/test/fleet packages/server-admin/test/lifecycle packages/server-admin/test/experiments apps/admin packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/tenant-access/logged.test.ts",
+          "timeout_s": 2100
         },
         {
           "cmd": "pnpm kpi:fleet && pnpm kpi:lifecycle --only KL3 --gate",
@@ -1078,6 +1078,9 @@
         },
         "node -e \"const i=require('./tools/checks/index.json');if(!i.includes('ops-role'))process.exit(1)\"",
         "test -d tools/checks/fixtures/ops-role",
+        "node -e \"if(require('./package.json').scripts['check:ops-role']!=='node tools/checks/ops-role.mjs')process.exit(1)\"",
+        "test \"$(ls tools/checks/fixtures/migrations | grep -c role)\" -ge 3",
+        "test -f tools/checks/test/ops-role.test.ts && test -f tools/checks/test/migrations-roles.test.ts",
         "grep -q '^- T12HS05' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1156,7 +1159,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A job, an online step over every database and three readers in three packages: opus at high by the table of COORDINATION section 13. Table and function were reviewed in S02a, no reach changes: opus at high reviews.",
+      "why": "A job, an online step over every database, three readers and a new body of a definer function in three packages: opus at high by the table of COORDINATION section 13. The function decides who counts as staff: fable at high reviews.",
       "depends_on": [
         "T12HS04c"
       ],
@@ -1171,7 +1174,8 @@
           "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
           "timeout_s": 900
         },
-        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/platform/1211_tenant_config_report_bounds\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "pnpm check:migrations && test -f packages/db/migrations/platform/1211_tenant_config_report_bounds.sql",
         {
           "cmd": "pnpm db:online && pnpm db:online",
           "timeout_s": 900
@@ -1241,7 +1245,6 @@
         "contracts",
         "docs/contracts",
         "tools/contract-frozen.json",
-        "packages/db/migrations",
         "tools/seed",
         "tools/accept/suites.json",
         "packages/blocks/test/contract",
@@ -1253,7 +1256,7 @@
         "packages/server/test/contract"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       }
     },
@@ -1282,8 +1285,8 @@
         "pnpm check:migrations",
         "test -f packages/server-admin/test/staff-tasks/runner.test.ts && test -f packages/server-admin/test/staff-tasks/request.test.ts && test -f packages/server-admin/test/staff-tasks/forged.test.ts && test -f packages/server-admin/test/staff-tasks/no-worker.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/server-admin/test/restore/outside.test.ts packages/server/test/isolation/whole.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenant-access/logged.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/server-admin/test/restore/outside.test.ts packages/server/test/isolation/whole.test.ts packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/definer-temp-types.test.ts",
+          "timeout_s": 1500
         },
         {
           "cmd": "mkdir -p .tmp/t12h; L=.tmp/t12h/split-T12HS07a.log; if ERP_TEST_ENV=split pnpm test packages/server-admin/test/staff-tasks > $L 2>&1; then exit 0; fi; tail -n 5 $L; node -e \"const fs=require('fs');const t=fs.readFileSync(process.argv[1],'utf8').replace(/\\\\x1b\\\\[[0-9;]*m/g,'');if(!/^\\\\s*Tests\\\\s+\\\\d/m.test(t)||/^\\\\s*Errors\\\\s+\\\\d/m.test(t)){console.error('the split run did not end cleanly');process.exit(1)}const b=new Set(fs.readFileSync('autobuild/SPLIT_BASELINE.md','utf8').split('\\\\n').map((l)=>l.replace(/^- /,'').trim()));const f=[...new Set([...t.matchAll(/^\\\\s*FAIL\\\\s+(?:\\\\|[^|]+\\\\|\\\\s+)?(.+)\\$/gm)].map((m)=>m[1].trim()))];const n=f.filter((x)=>!b.has(x));if(!f.length||n.length){console.error('failing and not in autobuild/SPLIT_BASELINE.md:\\\\n'+(n.join('\\\\n')||'(no test named)'));process.exit(1)}\" $L",
@@ -1477,8 +1480,8 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/staff-tasks/words.test.ts && test -f packages/server-admin/test/staff-tasks/kinds.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/record-storage.test.ts packages/server-admin/test/totals.test.ts packages/server-admin/test/totals-lifecycle.test.ts packages/server-admin/test/experiments packages/server-admin/test/lifecycle/procedures.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/staff.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/record-storage.test.ts packages/server-admin/test/totals.test.ts packages/server-admin/test/totals-lifecycle.test.ts packages/server-admin/test/experiments packages/server-admin/test/lifecycle/procedures.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/staff.test.ts packages/server-admin/test/hosting-refusal.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/export-delete packages/server/test/isolation/part-32.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server/test/api-keys/leak.test.ts",
+          "timeout_s": 1800
         },
         "test -z \"$(grep -lE 'getTenantDb|staffTenantDb' packages/server-admin/src/procedures/record-storage.ts packages/server-admin/src/procedures/totals-rollups.ts packages/server-admin/src/procedures/experiments.ts packages/server-admin/src/procedures/lifecycle.ts)\"",
         "grep -q '^- T12HS08' docs/DECISIONS.md",
@@ -1572,8 +1575,8 @@
         "for s in T12HS01 T12HS01b T12HS01c T12HS02a T12HS02b T12HS03 T12HS04a T12HS04b T12HS04c T12HS05 T12HS06 T12HS07a T12HS07b T12HS08; do grep -qE \"^\\| $s \\| [0-9a-f]{40} \\| ([0-9]+|local) \\| success \\| yes \\| [0-9a-f]{40} \\|$\" autobuild/GITHUB_VERIFY.md || { echo \"$s: no green full verify on its commit yet\"; exit 1; }; done",
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         {
-          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts",
-          "timeout_s": 1500
+          "cmd": "pnpm test packages/server-admin/test/staff-tasks packages/server-admin/test/tenants packages/server-admin/test/export-delete packages/server-admin/test/lifecycle packages/server-admin/test/restore packages/server-admin/test/fleet packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts packages/server/test/isolation/lifecycle.test.ts packages/server-admin/test/logs packages/server-admin/test/intake-profiles/leaving.test.ts packages/server-admin/test/totals-lifecycle.test.ts tools/tenant-restore tools/rehearse/test/tenant-restore.test.ts",
+          "timeout_s": 2100
         },
         {
           "cmd": "pnpm test:e2e e2e/admin/export-delete.spec.ts e2e/admin/tenants.spec.ts",
@@ -1680,8 +1683,8 @@
         "pnpm check:migrations",
         "test -f packages/server-admin/test/rollouts/one-off.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/rollouts packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/tenant-access/logged.test.ts tools/seed",
-          "timeout_s": 1500
+          "cmd": "pnpm test packages/server-admin/test/upgrades packages/server-admin/test/rollouts packages/server-admin/test/crm-upgrade.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/tenant-access/logged.test.ts tools/seed packages/server/test/isolation/rollouts.test.ts packages/server-admin/test/views/views-staff.test.ts packages/server-admin/test/overrides/no-record-data.test.ts",
+          "timeout_s": 2100
         },
         {
           "cmd": "pnpm test:contract packages/server-admin/test/contract",
@@ -1783,8 +1786,8 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/moved.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts",
-          "timeout_s": 1200
+          "cmd": "pnpm test packages/server-admin/test/moved.test.ts packages/api-contract-admin packages/server-admin/test/coverage.test.ts packages/server-admin/test/overrides packages/server-admin/test/audit-usage packages/server-admin/test/gate packages/server-admin/test/views packages/server-admin/test/boundary packages/server-admin/test/staff-roles packages/server-admin/test/tenant-access/logged.test.ts apps/admin packages/i18n packages/server/test/isolation/audit-log.test.ts packages/server-admin/test/templates/ai-propose.test.ts packages/server-admin/test/logs packages/server/test/support",
+          "timeout_s": 1500
         },
         {
           "cmd": "pnpm test:e2e e2e/admin/overrides.spec.ts e2e/admin/upgrades.spec.ts e2e/extras/admin-audit-usage.spec.ts e2e/support.spec.ts",
