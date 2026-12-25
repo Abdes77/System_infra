@@ -82,7 +82,7 @@ the code; all are applied, none was wrong. T20DS01 is untouched. No check was dr
 
 ## Warnings of `ab.mjs validate`
 
-- T20DS04b (18), T20DS04c (13) and T20DS05 (14) have more than 9 "Done when" items: each item is a named case or a residual to
+- T20DS04b (18), T20DS04c (15) and T20DS05 (15) have more than 9 "Done when" items: each item is a named case or a residual to
   write down, not a piece of work. Both T20DS04 steps are one stage each and already the result of splits.
 - The last step is not kind `accept`: the documents write up the readings of the acceptance, as in T20A, T20C and T20E.
 - Milestone M1 has no `integrate` step: T20DS04b and T20DS04c are where table, access, creation and limits meet, tested through
@@ -117,6 +117,22 @@ The base's own `pnpm verify` took 2,802 s on this container (2,368 files, 96,849
 the 2,400 s planned for it in T20DS06. No limit was raised: the gate of T20DS06 runs typecheck, lint, check and the test
 phase in GitHub's three shards, one after another. The unsharded run is part of the closing (`autobuild/CHAIN.md`, step 6 c).
 
+## Third reading, 25 December 2026
+
+One reading of the briefs 02b, 03a and 04c by an agent that had not seen the work, while T20DS02a was being built. The planning
+agent checked each finding in the code; all seven hold and are applied. T20DS01 and T20DS02a are untouched. No check was dropped.
+02b had grown past one step, so the trimming of a link's configuration, with its cases, moved to 04c, where a link first reads one.
+
+| No. | Step | Finding | What changed |
+|---|---|---|---|
+| 1 | 02b, 04c, 05 | Leak: a default such as `TEXT(created_by)` or `TEXT(CURRENT_USER())` stores the creating member's id in an ordinary field | One function judges computed fields and defaults; a call of `CURRENT_USER` counts; "a field whose default gives a member's id is hidden from a link"; 04c proves it on `values`; what no rule can see is in the clause and among the residual risks |
+| 2 | 02b (clause), 04c | Leak: filters and show-when conditions keep a member's id, because system names are never hidden for views and pages | 04c takes them out in `portal-link.ts`, with `trimBlocks` and `pageHead` of `resolve.ts` (only exported; the file joins 04c's paths); "a link's configuration names no member", "a page that names a member at its root is unknown_page, in linkChoices too"; the gate of 04c gains these titles and the contract tests of `packages/config` |
+| 3 | 02b | The list of hidden fields was kept per version, but made with one role's hidden fields | Made with the three names and the `user` and `orgUnit` fields only; "the fields hidden for members are the same whichever role is asked first" |
+| 4 | 03a | "Starts again" needs a version that a refusal does not have, and `ConfigMoved`, which is not exported | No loop of its own: `stillPublished` throws and `withDelegation` runs again, at most 5 times |
+| 5 | 02b | The closing ignored a branch's own false condition | Such a branch goes too; the case of the untied type covers it |
+| 6 | 03a | One case contradicted "in neither list" of 02b | `unusable` holds only portal roles that read the type |
+| 7 | 02b | The kept judgement of the creator could mix tenants | A `WeakMap` on the loaded version; "two tenants with the same role and type ids never share a judgement" |
+
 ## Hand-over (kept current by the track session)
 
 - The state of the run is `autobuild/state.json`; the next command is always `node autobuild/ab.mjs start`, then the loop of
@@ -125,3 +141,10 @@ phase in GitHub's three shards, one after another. The unsharded run is part of 
 - A builder's full verify runs detached (`.tmp/<step id>-verify.log`) and may end after its agent was stopped: read the log first.
 - T20C's `portal:rate` entry is left out of `tools/accept/suites.json`; the closing merge takes it as T20C lands it
   (`docs/DECISIONS.md`, "T20D: merge of T20C before it lands"). T20D lands only after T20C (pull request 138).
+- 25 December 2026, 04:35 UTC: T20DS01 and T20DS02a are done and reviewed on Fable. T20DS02b is next and was not begun, because
+  the account's weekly limit was minutes away. Continue: `node autobuild/ab.mjs start`, start the agent it prints.
+- T20DS02a's review changed one rule: a `via` branch whose own condition is refused denies the whole rule (`linkedRule` in
+  `packages/permissions/src/portal.ts`, design 4.5). A builder of T20DS02b follows the code there where a brief says "the branch goes".
+- Fable: the review of T20DS02a was started at 74 % of the week's Fable usage, over the 70 % ceiling of `COORDINATION.md` section 13
+  (the figure had not been read again). Read `usageScopes` of the newest `rate_limit_event` before every Fable review; at 70 % or
+  more use the path of "Rules for the track session".

@@ -379,7 +379,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'a creator without export covers no link role, also one that refuses export itself' 'fields that name members are in no link' 'a computed field that names owner, created_by or updated_by is hidden from a link' 'a type reached only through an untied type is closed, and as the linked type is role_cannot_read' 'a role that reads the type and not this record is unusable' 'a role whose home page has no parameter is usable with another page'",
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'a creator without export covers no link role, also one that refuses export itself' 'fields that name members are in no link' 'a computed field that names owner, created_by or updated_by is hidden from a link' 'a type reached only through an untied type is closed, and as the linked type is role_cannot_read' 'a role that reads the type and not this record is unusable' 'a role whose home page has no parameter is usable with another page' 'a field whose default gives a member' 'the fields hidden for members are the same whichever role is asked first' 'two tenants with the same role and type ids never share a judgement'",
           "timeout_s": 120
         },
         {
@@ -1005,8 +1005,16 @@
           "timeout_s": 60
         },
         {
+          "cmd": "node autobuild/steps/t20d-checks.mjs titles packages/config/test/server/portal-link.test.ts 'configuration names no member' 'a page that names a member at its root is unknown_page, in linkChoices too'",
+          "timeout_s": 120
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/portal packages/server/test/procedures/portal-links packages/config/test/server packages/api-contract/test",
           "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
