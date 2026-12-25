@@ -17,6 +17,7 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { modelHooks } from '../../src/adapters/model.ts';
+import { EXPERIMENTS_TENANT_TICK_JOB } from '../../src/experiments/tenant-tick.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
@@ -158,6 +159,42 @@ describe('the list of job accounts', () => {
     expect(unnamed).toEqual([]);
     const names = new Set(jobs.map((j) => j.name));
     expect(Object.keys(SERVER_JOB_ACCOUNTS).filter((name) => !names.has(name))).toEqual([]);
+  });
+
+  it('exactly these jobs wait and exactly these are dropped; every other tenant job records', () => {
+    const of = (account: string) =>
+      Object.entries(SERVER_JOB_ACCOUNTS)
+        .filter(([, a]) => a === account)
+        .map(([name]) => name)
+        .sort();
+    // A waiting event stays open in the outbox as long as the account is shut: only these two.
+    expect(of('waits')).toEqual(['auth.invitation.email', 'knowledge.crawl']);
+    expect(of('drops')).toEqual([
+      'comments.notify',
+      'inbox.reply',
+      'inbox.send',
+      'inbox.whatsapp.templates.sync',
+      'notifications.deliver',
+      'notifications.digest',
+      'schedule.calendars.sync',
+    ]);
+    // A job that deletes by date or minimises personal data runs in every stage.
+    for (const name of [
+      'experiments.tenant-tick',
+      'lifecycle.sweep',
+      'files.sweep',
+      'assistant.files.sweep',
+      'ai.conversations.expire',
+      'notifications.cleanup',
+      'print.outputs.cleanup',
+      'records.commands.sweep',
+      'records.import.sweep',
+      'webhooks.cleanup',
+      'workflows.cleanup',
+      'billing.notice',
+    ]) {
+      expect(SERVER_JOB_ACCOUNTS[name], name).toBe('records');
+    }
   });
 });
 
@@ -433,4 +470,26 @@ describe('jobs for an account that does not pay', () => {
       expect(r, kind).toMatchObject({ modelCalls: 0, turns: [], outbound: [], delivered: 0 });
     }
   }, 300_000);
+
+  it('experiments.tenant-tick: the hourly run also goes to a shut tenant, so who-got-what is deleted by date', async () => {
+    const t = await notifyTenant('shut');
+    await grantFeatures(t.tenantId, ['experiments.core']);
+    await setStage(t.tenantId, 'shut');
+    expect((await stateOf(t.tenantId)).stage).toBe('shut');
+    await syncSchedules(queue, { scheduleNames: [EXPERIMENTS_TENANT_TICK_JOB] });
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query(
+        `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
+        [EXPERIMENTS_TENANT_TICK_JOB],
+      ),
+    );
+    const counts = await runSchedules(queue, {
+      tenantIds: [t.tenantId],
+      scheduleNames: [EXPERIMENTS_TENANT_TICK_JOB],
+    });
+    expect(counts).toMatchObject({ claimed: 1, sent: 1 });
+    const [job] = await queue.fetch('automation', { tenantIds: [t.tenantId] });
+    if (!job) throw new Error('the tick was not queued');
+    expect(await runJob(job, { queue, role: 'client' })).toBe('done');
+  }, 120_000);
 });

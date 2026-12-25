@@ -55,6 +55,10 @@ export const SERVER_JOB_ACCOUNTS: Readonly<Record<string, JobAccount>> = {
   'records.import.sweep': 'records',
   'webhooks.cleanup': 'records',
   'workflows.cleanup': 'records',
+  // Deletes who got which variant 30 days after a test ended, and writes index rows again: a
+  // promise about personal data, kept for a shut account too (review R5, MUST 1). A later step
+  // that applies a result must ask `accountOpen` itself (`experiments/tenant-tick.ts`).
+  'experiments.tenant-tick': 'records',
   // Their own handlers ask the stage and wait or refuse there; the runner lets them through.
   'records.import': 'records',
   'workflows.arm': 'records',
@@ -73,17 +77,21 @@ export const SERVER_JOB_ACCOUNTS: Readonly<Record<string, JobAccount>> = {
   'reports.export.xlsx': 'records',
 
   // Wait until the account is open, then go on.
-  'comments.notify': 'waits',
+  // Only these two: a waiting event stays open in the outbox as long as the account is shut,
+  // and an open row keeps its day's part of the outbox for every tenant (review R5, SHOULD 2).
   'auth.invitation.email': 'waits',
   'knowledge.crawl': 'waits',
-  'schedule.calendars.sync': 'waits',
-  'inbox.whatsapp.templates.sync': 'waits',
-  'experiments.tenant-tick': 'waits',
 
   // Worth nothing later: an AI answer to an old message, its sending, an instant e-mail or push.
   // The summary's rows stay pending, so the first summary after the account opens holds them.
   'inbox.reply': 'drops',
+  // Its `dropped` ends the message `failed` (`inbox/send/unsent.ts`): nothing sends it late.
   'inbox.send': 'drops',
+  // A schedule finds the same work again, or it is news of an old comment: nothing waits open
+  // in the outbox (review R5, SHOULD 2).
+  'schedule.calendars.sync': 'drops',
+  'inbox.whatsapp.templates.sync': 'drops',
+  'comments.notify': 'drops',
   'notifications.deliver': 'drops',
   'notifications.digest': 'drops',
 };
