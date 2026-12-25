@@ -2,7 +2,9 @@
 // globex, whose seed has the feature `records.formulas`: one journey with one sign-in and one
 // publish, scanned as it goes (`scanState`). A record type of the test's own, its fields and a page
 // with a list and a board are published through the API; the calculated field, the rule and
-// the list's condition are made in the builder. Afterwards globex is back at the version it had.
+// the list's condition are made in the builder. Then a record is made in a form with a default, a
+// live value, a field that appears and a rule, and its page shows what was saved and its number.
+// Afterwards globex is back at the version it had.
 // The last test opens the builder on acme, which has none of the track's features.
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
@@ -38,6 +40,9 @@ test.describe('formulas on globex', () => {
   const TYPE = randomUUID();
   const typeKey = `x_job_${suffix}`;
   const PAGE = randomUUID();
+  /** The page with the form for a new record, and the page of one record. */
+  const NEW_PAGE = randomUUID();
+  const RECORD_PAGE = randomUUID();
   const field = {
     name: randomUUID(),
     stage: randomUUID(),
@@ -48,6 +53,8 @@ test.describe('formulas on globex', () => {
     age: randomUUID(),
     parentAge: randomUUID(),
     parts: randomUUID(),
+    reason: randomUUID(),
+    number: randomUUID(),
   };
   const eur = (amount: number) => ({ amount, currency: 'EUR' });
 
@@ -155,6 +162,7 @@ test.describe('formulas on globex', () => {
         add(field.name, 'x_name', 'Name', { type: 'text' }),
         add(field.stage, 'x_stage', 'Stage', {
           type: 'choice',
+          defaultValue: { formula: '"open"' },
           options: [
             { id: 'open', label: { en: 'Open' } },
             { id: 'done', label: { en: 'Done' } },
@@ -163,7 +171,7 @@ test.describe('formulas on globex', () => {
           ],
         }),
         add(field.qty, 'x_qty', 'Quantity', { type: 'number' }),
-        add(field.rate, 'x_rate', 'Rate', { type: 'number' }),
+        add(field.rate, 'x_rate', 'Rate', { type: 'number', defaultValue: { formula: '40' } }),
         add(field.price, 'x_price', 'Price', { type: 'money' }),
         add(field.parent, 'x_parent', 'Part of', {
           type: 'reference',
@@ -184,6 +192,14 @@ test.describe('formulas on globex', () => {
           type: 'money',
           computed: { formula: `SUM(${typeKey}.x_price)`, stored: true },
         }),
+        add(field.reason, 'x_reason', 'Why so many', {
+          type: 'text',
+          showWhen: { formula: 'x_qty > 10' },
+        }),
+        add(field.number, 'x_number', 'Job number', {
+          type: 'text',
+          autoNumber: { pattern: 'JOB-{YYYY}-{seq:4}' },
+        }),
         {
           op: 'update',
           id: admin.id,
@@ -203,6 +219,90 @@ test.describe('formulas on globex', () => {
             kind: 'nav_item',
             key: `x_nav_${suffix}`,
             body: { label: { en: `Jobs ${suffix}` }, order: 900, pageId: PAGE },
+          },
+        },
+        {
+          op: 'add',
+          object: {
+            id: randomUUID(),
+            kind: 'nav_item',
+            key: `x_nav_new_${suffix}`,
+            body: { label: { en: `New job ${suffix}` }, order: 901, pageId: NEW_PAGE },
+          },
+        },
+        // "Total" is put on both pages in the builder: it is made there.
+        {
+          op: 'add',
+          object: {
+            id: NEW_PAGE,
+            kind: 'page',
+            key: `x_new_${suffix}`,
+            body: {
+              title: { en: `New job ${suffix}` },
+              params: [],
+              vars: [],
+              root: {
+                id: randomUUID(),
+                type: 'form',
+                v: 1,
+                settings: {
+                  typeId: TYPE,
+                  mode: 'create',
+                  sections: [
+                    {
+                      title: { en: 'Job' },
+                      fields: [
+                        field.name,
+                        field.stage,
+                        field.qty,
+                        field.rate,
+                        field.reason,
+                        field.age,
+                      ],
+                    },
+                  ],
+                },
+                on: {
+                  saved: { do: 'openPage', pageId: RECORD_PAGE, params: { job: { field: 'id' } } },
+                },
+              },
+            },
+          },
+        },
+        {
+          op: 'add',
+          object: {
+            id: RECORD_PAGE,
+            kind: 'page',
+            key: `x_record_${suffix}`,
+            body: {
+              title: { en: `Job ${suffix}` },
+              params: [{ name: 'job', type: 'id' }],
+              vars: [],
+              root: {
+                id: randomUUID(),
+                type: 'detail',
+                v: 1,
+                settings: {
+                  typeId: TYPE,
+                  recordId: { var: 'page.job' },
+                  sections: [
+                    {
+                      title: { en: 'Job' },
+                      fields: [
+                        field.number,
+                        field.name,
+                        field.stage,
+                        field.qty,
+                        field.rate,
+                        field.reason,
+                        field.age,
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
           },
         },
         {
@@ -350,7 +450,8 @@ test.describe('formulas on globex', () => {
 
     // --- The page: a column and a card field for "Total", and the list's condition as a formula.
     await section(page, 'Pages').click();
-    await page.locator(`[data-slot="page-list"] [data-page-key="x_jobs_${suffix}"]`).click();
+    const openPage = (key: string) =>
+      page.locator(`[data-slot="page-list"] [data-page-key="${key}_${suffix}"]`).click();
     const panel = page.locator('[data-slot="block-panel"]');
     const select = (type: string) =>
       page.locator(`[data-block-type="${type}"] [data-slot="block-select"]`).click();
@@ -359,6 +460,18 @@ test.describe('formulas on globex', () => {
         .locator('fieldset')
         .filter({ has: page.locator('legend', { hasText: name }) })
         .first();
+    // "Total" on the form and on the page of one record.
+    for (const [key, type] of [
+      ['x_new', 'form'],
+      ['x_record', 'detail'],
+    ] as const) {
+      await openPage(key);
+      await select(type);
+      const fields = panel.getByRole('group', { name: 'Fields', exact: true });
+      await fields.getByRole('button', { name: 'Add', exact: true }).click();
+      await fields.getByRole('combobox').last().selectOption({ label: 'Total' });
+    }
+    await openPage('x_jobs');
     await select('board');
     await group('Card fields').getByRole('button', { name: 'Add', exact: true }).click();
     await group('Card fields').getByRole('combobox').last().selectOption({ label: 'Total' });
@@ -469,6 +582,75 @@ test.describe('formulas on globex', () => {
       '30.00',
     );
     expect(loads).toBe(0);
+  });
+
+  test('QU05.35, .36 and .38: a form shows its default, a live value, a field that appears and a rule, and the record page shows what was saved and its number', async () => {
+    const sent: { values: Record<string, unknown> }[] = [];
+    page.on('request', (r) => {
+      if (new URL(r.url()).pathname.endsWith('/records/create')) sent.push(r.postDataJSON().json);
+    });
+    await page.getByRole('link', { name: `New job ${suffix}`, exact: true }).click();
+    const form = page.getByRole('main').locator('[data-slot="form-block"]');
+    const at = (id: string) => form.locator(`[data-field="${id}"]`);
+    const input = (id: string) => at(id).locator('input, select');
+    const live = at(total).locator('output');
+
+    // The defaults stand there, a value only the store can know says so, and two fields wait for a
+    // quantity: "Total" and "Why so many".
+    await expect(input(field.rate)).toHaveValue('40');
+    await expect(input(field.stage)).toHaveValue('open');
+    await expect(at(field.age)).toContainText('Calculated after saving');
+    await expect(at(total)).toHaveCount(0);
+    await expect(at(field.reason)).toHaveCount(0);
+    await input(field.name).fill('Shed');
+    await input(field.qty).fill('12');
+    await expect(live).toHaveText('480');
+    await input(field.reason).fill('One for each garden');
+
+    // The rule made in the builder: its message stands at its field, and nothing is sent.
+    await input(field.rate).fill('-5');
+    await expect(live).toHaveText('-60');
+    const save = form.getByRole('button', { name: 'Save' });
+    const message = at(field.qty).locator('[data-slot="field-rule"]');
+    await save.click();
+    await expect(message).toHaveText('The total may not be negative');
+    await expect(input(field.qty)).toBeFocused();
+    await scanState(page, 'form with a rule message');
+    await expect(message).toHaveText('The total may not be negative');
+    expect(sent).toEqual([]);
+
+    // Corrected: the message goes and the value follows.
+    await input(field.rate).fill('30');
+    await expect(message).toHaveCount(0);
+    await expect(live).toHaveText('360');
+    const shown = {
+      [field.name]: await input(field.name).inputValue(),
+      [field.qty]: Number(await input(field.qty).inputValue()),
+      [field.rate]: Number(await input(field.rate).inputValue()),
+      [field.reason]: await input(field.reason).inputValue(),
+      [total]: Number(await live.textContent()),
+    };
+    const stage = await input(field.stage).inputValue();
+    await save.click();
+
+    // Its own page: what the form showed, and the number the store gave.
+    const record = page.getByRole('main').locator('[data-slot="detail-block"]');
+    const value = (id: string) => record.locator(`[data-field="${id}"] dd`);
+    await expect(value(field.number)).toHaveText(/^JOB-\d{4}-\d{4}$/);
+    for (const [id, was] of Object.entries(shown)) await expect(value(id)).toHaveText(String(was));
+    await expect(value(field.stage)).toHaveText('Open');
+    await expect(value(field.age)).toHaveText(/^\d+$/);
+
+    // The same as the store has. The calculated value was not part of what was sent.
+    const { [total]: _calculated, ...typed } = shown;
+    expect(sent.map((s) => s.values)).toEqual([{ ...typed, [field.stage]: stage }]);
+    const id = await record.getAttribute('data-record-id');
+    const stored = await ok('records.get', { typeId: TYPE, id });
+    // The fifth record of its type, after the four of `beforeAll`; a refused one takes no number.
+    const number = `JOB-${stored.createdAt.slice(0, 4)}-0005`;
+    expect(stored.values).toEqual({ ...shown, [field.stage]: stage, [field.number]: number });
+    await expect(value(field.number)).toHaveText(number);
+    await scanState(page, 'record page');
   });
 });
 
