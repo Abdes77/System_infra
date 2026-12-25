@@ -634,6 +634,7 @@ const bodyOf = ({ response }: WireFixture): unknown =>
 interface MetaError {
   code: number;
   error_subcode?: number;
+  message?: string;
 }
 const errorIn = (body: unknown): MetaError | undefined =>
   (body as { error?: MetaError } | null | undefined)?.error;
@@ -786,7 +787,8 @@ export function checkSpeaker(
       const asked = error?.code ?? (sub === undefined ? `${code}` : `${code}/${sub}`);
       const usage = usageIn(fixture.response);
       const retryAfterMs = usage === undefined ? null : (error?.retryAfterMs ?? null);
-      checkSaid(fixture, { ok: false, code: asked, retryAfterMs }, (body, answer, response) => {
+      const failed: Said = { ok: false, code: asked, retryAfterMs, field: error?.field ?? null };
+      checkSaid(fixture, failed, (body, answer, response) => {
         const { status } = fixture.response ?? {};
         if (response.status !== status) {
           say(fixture.file, `is said with status ${response.status}, recorded with ${status}`);
@@ -803,9 +805,13 @@ export function checkSpeaker(
         }
         if (!error) return checkValue(fixture, answer);
         const read = answer.ok ? undefined : answer.error;
-        for (const member of ['class', 'code', 'outcome', 'retryAfterMs'] as const) {
+        for (const member of ['class', 'code', 'outcome', 'retryAfterMs', 'field'] as const) {
           if (read?.[member] === error[member]) continue;
           say(fixture.file, `the wire reads the ${member} ${read?.[member]}, not ${error[member]}`);
+        }
+        // Meta changes its texts, so it is compared with what was said, not with what is recorded.
+        if (said && read?.message !== said.message) {
+          say(fixture.file, `the wire reads the message ${short(read?.message)}`);
         }
       });
     };

@@ -171,7 +171,7 @@ const sentResults: Sayer = (heard, value) => {
       cannotSay('an error for some events of a request only');
     }
     if (failed.code !== 'count_mismatch')
-      return errorAnswer(failed.code, heard, failed.retryAfterMs);
+      return errorAnswer(failed.code, heard, failed.retryAfterMs, failed.field);
     const [, count] = /counted (\d+) of/.exec(failed.message) ?? [];
     counted = Number(count ?? cannotSay(`the count in "${failed.message}"`));
   }

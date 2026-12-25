@@ -6,10 +6,11 @@ import type { WireResponse } from '@erp/ads-wire-meta';
 import { cannotSay, jsonAnswer } from './answer.ts';
 import type { Heard, Json } from './types.ts';
 
-/** What `say` gets. `retryAfterMs`: the wait Meta names, which Q41.1503 has no place for. */
+/** What `say` gets. Q41.1503 has no place for the wait Meta names, nor for the field it blames
+ *  (`targeting_spec.interested_in` is one inside another). */
 export type Said =
   | { ok: true; value: Json }
-  | { ok: false; code: string; retryAfterMs?: number | null };
+  | { ok: false; code: string; retryAfterMs?: number | null; field?: string | null };
 
 interface Fault {
   message: string;
@@ -207,6 +208,7 @@ export function errorAnswer(
   code: string,
   heard: Heard,
   retryAfterMs: number | null = null,
+  field: string | null = null,
 ): WireResponse {
   const { operation, objectIds } = heard;
   const [, gateway] = /^http_([45]\d\d)$/.exec(code) ?? [];
@@ -219,7 +221,10 @@ export function errorAnswer(
   const written = WORDS[code] ?? code;
   const [, main, sub] = /^(-?[1-9]\d*)(?:\/([1-9]\d*))?$/.exec(written) ?? [];
   if (!main) return cannotSay(`the error ${JSON.stringify(code)}`);
-  const { message, type, data, transient } = faultOf(main, sub);
+  const { message, type, data: usual, transient } = faultOf(main, sub);
+  const blamed = field === null ? usual : { blame_field_specs: [field.split('.')] };
+  // As text where Meta's page shows it so.
+  const data = field !== null && typeof usual === 'string' ? JSON.stringify(blamed) : blamed;
   const answer = jsonAnswer(
     {
       error: {

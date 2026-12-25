@@ -35,7 +35,7 @@ const foundAt = (findings: readonly string[]) => [
 
 const recorded = ({ response }: WireFixture): WireResponse => ({
   status: response?.status ?? 200,
-  headers: {},
+  headers: response?.headers ?? {},
   body: new TextEncoder().encode(response?.bodyText ?? JSON.stringify(response?.body)),
 });
 const AMOUNTS = ['daily_budget', 'lifetime_budget', 'spend_cap', 'amount_spent', 'spend'];
@@ -47,7 +47,7 @@ function amountsAsked({ url }: WireRequest): Planted[] {
   }));
 }
 function placesAt(fixture: WireFixture, operation: AnyOperation, fault: MetaFault): Planted[] {
-  const { kind, ctx, input, error } = fixture;
+  const { kind, ctx, input } = fixture;
   if (kind === 'build') {
     const request = operation.build(ctx, input);
     return [
@@ -55,9 +55,8 @@ function placesAt(fixture: WireFixture, operation: AnyOperation, fault: MetaFaul
       ...(fault === 'budget_unit' ? amountsAsked(request) : []),
     ];
   }
-  // A list that goes on without the Page is an error of the wire's own, but a good answer of Meta's.
-  const isAnswer = kind === 'answer' || (error as { code: string })?.code === 'list_truncated';
-  return isAnswer ? placesInAnswer(fault, operation, ctx, input, recorded(fixture)) : [];
+  // Errors too: a wire that lost the text of an error, or the field Meta blames, must show as well.
+  return placesInAnswer(fault, operation, ctx, input, recorded(fixture));
 }
 function placesOf(name: string, operation: AnyOperation, fault: MetaFault): Planted[] {
   const all = wireFixtures

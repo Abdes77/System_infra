@@ -67,7 +67,7 @@ export function refusalOf(heard: Heard, look: Look): string | null {
 }
 
 export interface MetaSpeaker extends Speaker {
-  /** With the wait that Meta names, for which the shared type has no place yet. */
+  /** With the wait and the field that Meta names, for which the shared type has no place yet. */
   say(heard: Heard, result: Said): WireResponse;
 }
 
@@ -89,7 +89,7 @@ export function metaSpeaker(look: Look): MetaSpeaker {
       if (!say) throw new Error(`${heard.operation} is no operation of this speaker`);
       const refused = refusalOf(heard, look);
       if (refused !== null) return errorAnswer(refused, heard);
-      if (!result.ok) return errorAnswer(result.code, heard, result.retryAfterMs);
+      if (!result.ok) return errorAnswer(result.code, heard, result.retryAfterMs, result.field);
       return say(heard, result.value, look);
     },
   };

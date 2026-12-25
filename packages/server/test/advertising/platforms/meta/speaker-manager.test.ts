@@ -117,6 +117,24 @@ describe('every error the wire can answer', () => {
       error: { class: 'rate', code, retryAfterMs: minutes * 60_000 },
     });
   });
+  it.each([
+    ['findTargets', '100', 'country_code', { blame_field_specs: [['country_code']] }],
+    ['setBudget', '1487901', null, { blame_field_specs: [['daily_budget']] }],
+    [
+      'createAdGroup',
+      '100',
+      'targeting_spec.interested_in',
+      { blame_field_specs: [['targeting_spec', 'interested_in']] },
+    ],
+    // Text that holds JSON, as on Meta's page of the ad set.
+    ['createAdGroup', '100/3858081', null, '{"blame_field_specs":[["dsa_beneficiary"]]}'],
+    ['createAdGroup', '100/3858079', 'dsa_payor', '{"blame_field_specs":[["dsa_payor"]]}'],
+  ])('%s: the field that %s blames is said and read', (name, code, field, data) => {
+    const { response, read } = call(name).say({ ok: false, code, field });
+    expect(jsonOf(response).error.error_data).toEqual(data);
+    const blamed = typeof data === 'string' ? JSON.parse(data) : data;
+    expect(read).toMatchObject({ error: { code, field: blamed.blame_field_specs[0].join('.') } });
+  });
   it('a wait that is none cannot be said', () => {
     const { say } = call('listObjects');
     for (const retryAfterMs of [0, -1, Number.NaN]) {
