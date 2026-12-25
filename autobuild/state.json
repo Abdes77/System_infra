@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S12r",
-    "phase": "review",
-    "attempt": 2,
-    "base": "1b784f97cee3ca0357ef712f7313522ba7e25667",
-    "issued": false,
-    "issued_at": "2026-12-25T11:24:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -177,8 +168,12 @@
       "review": "applied"
     },
     "TAS5S12r": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T12:42:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S13r": {
       "status": "todo",
@@ -284,12 +279,5 @@
   "watchdog": "trig_01K5ouqBah5roK3tsKCYxYvF",
   "runner_started_at": "2026-12-23T08:18:41Z",
   "taken_over_at": "2026-12-25T02:39:28Z",
-  "last_failure": {
-    "id": "TAS5S12r",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: packages/server-admin/test/intake-profiles/procedures.test.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit 51f828ae0b06e4436883bcdbe8a52e945b13c494 (git show 51f828ae0b06e4436883bcdbe8a52e945b13c494:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-25T11:24:19Z"
-  }
+  "reason": "TAS5S12r: record a finding between two steps"
 }
