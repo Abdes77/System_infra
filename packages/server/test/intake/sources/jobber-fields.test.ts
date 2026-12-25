@@ -1373,6 +1373,52 @@ describe('two definitions', () => {
     expect(customFieldsOf('clients', 'TEXT', [{ id: `a_${side}`, name }])).toHaveLength(1);
   });
 
+  it('keeps a number field whose id only looks like a side', () => {
+    for (const key of ['length', 'xwidth', 'a_length_b', 'a_WIDTH']) {
+      const fields = saved('clients', ['NUMERIC', [{ id: key, name: 'Dogs' }]]);
+      const row = { customFields: [numeric('Dogs', 2)] };
+      expect(custom(fields, row)).toEqual({ Dogs: '2' });
+      expect(noticesOf('clients', fields, [row])).toEqual([]);
+    }
+  });
+
+  it('places nothing when one of the two was listed again behind the other', () => {
+    const twin = (id: string) => ({ id, name: 'Twin' });
+    const fields = saved('clients', ['TEXT', [twin('a'), twin('b'), twin('b'), twin('a')]]);
+    const row = { customFields: [text('Twin', 'alone')] };
+    expect(Object.values(custom(fields, row))).toEqual([null, null, null, null]);
+    expect(noticesOf('clients', fields, [row])).toEqual([unplaced('clients')]);
+  });
+
+  it('places neither side when the second of two areas was cut between its sides', () => {
+    const areas = [
+      { id: 'a', name: 'Yard' },
+      { id: 'b', name: 'Yard' },
+    ];
+    const fields = saved('clients', ['TEXT', texts(497 - BEFORE)], ['AREA', areas]);
+    expect(fields).toHaveLength(500);
+    expect(fields.slice(-3).map((one) => one.key)).toEqual(['a_length', 'a_width', 'b_length']);
+    const row = { customFields: [area('Yard', 2, 3)] };
+    expect(cellsOf('clients', fields)(row).slice(-3)).toEqual([null, null, null]);
+    expect(noticesOf('clients', fields, [row])).toEqual([unplaced('clients')]);
+  });
+
+  it('takes a custom field for no standard one, whatever its id', () => {
+    const fields = saved('clients', ['TEXT', [{ id: 'tags', name: 'Secret' }]]);
+    const row = { tags: { nodes: [{ label: 'a' }], pageInfo: { hasNextPage: true } } };
+    expect(custom(fields, row)).toEqual({ Secret: null });
+    expect(noticesOf('clients', fields, [row])).toEqual([
+      { code: 'list_cut', object: 'clients', column: 'tags', count: 1 },
+    ]);
+  });
+
+  it('looks at a unit for numbers only', () => {
+    const fields = saved('clients', ['TEXT', [{ id: 't', name: 'Gate', unit: 'm' }]]);
+    expect(fields.at(-1)?.label).toBe('Gate');
+    const row = { customFields: [{ ...text('Gate', 'x'), unit: 'cm' }] };
+    expect(custom(fields, row)).toEqual({ Gate: 'x' });
+  });
+
   it('counts each value of the kind that may have lost a definition at 500 fields', () => {
     const fields = saved(
       'clients',
@@ -1386,6 +1432,12 @@ describe('two definitions', () => {
     // A value that fits nothing is counted as that alone.
     const lost = { customFields: [text('New', 'x')] };
     expect(noticesOf('clients', fields, [lost])).toEqual([unplaced('clients')]);
+    // One without its member is not read, and is as unsure as any other.
+    const lacking = { customFields: [{ __typename: 'CustomFieldText', label: 'Field 0' }] };
+    expect(noticesOf('clients', fields, [lacking])).toEqual([
+      { code: 'custom_value_not_read', object: 'clients', count: 1 },
+      unsure(1),
+    ]);
   });
 
   it('counts none at 499 fields', () => {
@@ -1558,6 +1610,31 @@ describe('wrong shapes', () => {
       const jobs = { nodes: [{ id: 'a' }], pageInfo: { hasNextPage } };
       expect(notices('invoices', { jobs })).toEqual([cut('invoices', 'jobs')]);
     }
+  });
+
+  it('says that a list goes on also when its entries are of another shape', () => {
+    for (const list of [{}, { nodes: 'x' }] as JsonObject[]) {
+      const jobs = { ...list, pageInfo: { hasNextPage: true } };
+      expect(notices('invoices', { jobs })).toEqual([cut('invoices', 'jobs')]);
+    }
+    for (const hasNextPage of [false, null]) {
+      const jobs = { nodes: [{ id: 'a' }], pageInfo: { hasNextPage } };
+      expect(notices('invoices', { jobs })).toEqual([]);
+    }
+  });
+
+  it('counts an area that is no object, whose value stands in both columns', () => {
+    const fields = saved('clients', ['AREA', [{ id: 'a', name: 'Yard' }]]);
+    const yard = (valueArea: Json) => ({
+      customFields: [{ __typename: 'CustomFieldArea', label: 'Yard', valueArea }],
+    });
+    for (const valueArea of [7, '12 x 8', [12, 8]]) {
+      expect(noticesOf('clients', fields, [yard(valueArea)])).toEqual([
+        { code: 'custom_value_not_read', object: 'clients', count: 1 },
+      ]);
+    }
+    expect(noticesOf('clients', fields, [yard(null)])).toEqual([]);
+    expect(noticesOf('clients', fields, [yard({ length: 1, width: null })])).toEqual([]);
   });
 
   it('takes only true as the mark of the main value', () => {

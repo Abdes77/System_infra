@@ -507,7 +507,8 @@ export function customFieldsOf(
     // Without an id there is no field. Its values count as unplaced, unless another definition of
     // that name has a field: they fall to that one.
     if (key === '') return [];
-    // Such a number would be read as a side of an area: one value would stand in two columns.
+    // Such a number would be read as a side of an area: one value would stand in two columns. Its own
+    // values go the way of those without an id.
     if (kind === 'NUMERIC' && /_(length|width)$/.test(key)) return [];
     const name = cellIn(own(definition, 'name')) ?? '';
     const unit = kind === 'NUMERIC' ? own(definition, 'unit') : null;
@@ -617,23 +618,28 @@ function placerOf(fields: readonly SourceField[]): (row: unknown) => Placed {
         placed.notRead += 1;
         continue;
       }
-      const targets: [Part, Target][] = [];
+      let targets: [Part, Target][] = [];
       let lost = false;
+      let two = false;
       for (const part of KINDS.get(kind) ?? []) {
         const unit = kind === 'NUMERIC' ? own(value, 'unit') : null;
         const target = slots.get(part.slot)?.get(labelOf(own(value, 'label'), unit, part.side));
         // Also when only one side of an area was saved (`joinFields` keeps 500 fields).
         if (target === undefined || target.two) lost = true;
-        else {
-          targets.push([part, target]);
-          claims.set(target, (claims.get(target) ?? 0) + 1);
-        }
+        else targets.push([part, target]);
+        two ||= target?.two === true;
       }
+      // Of two areas of one name the second was cut between its sides: whose width it is cannot be
+      // told either, though only one width was saved.
+      if (two) targets = [];
+      for (const [, target] of targets) claims.set(target, (claims.get(target) ?? 0) + 1);
       found.push({ value, kind, targets, lost });
     }
     for (const { value, kind, targets, lost } of found) {
       let unplaced = lost;
-      let missing = false;
+      // What stands in the place of both sides of an area is written in both columns.
+      const sides = own(value, 'valueArea');
+      let missing = kind === 'AREA' && sides !== null && !isObject(sides);
       for (const [part, target] of targets) {
         // Two values for one field: which of them it holds cannot be told.
         if (claims.get(target) !== 1) {
