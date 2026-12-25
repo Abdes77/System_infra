@@ -1,5 +1,5 @@
-// The source `jobber` against the made-up Jobber of fakes/jobber.ts: the eight plain lists, the
-// questions `users` and `fields`, what goes wrong and what is waited for. Columns, texts of requests
+// The source `jobber` against the made-up Jobber of fakes/jobber.ts: the eight plain lists, quote
+// lines and client notes, the questions `users` and `fields`, what goes wrong and what is waited for. Columns, texts of requests
 // and expected cells are written out by hand, here and in the fake.
 import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
@@ -93,6 +93,12 @@ const COLUMNS: Record<string, string[]> = {
   ),
 };
 const NAMES = Object.keys(COLUMNS);
+/** Every object the source names, in the order it reads them. */
+const ALL = [
+  ...words(
+    'clients properties requests quotes quote_lines jobs visits invoices users client_notes',
+  ),
+];
 
 /** How the text of every request for an object begins; users are asked by state. */
 const BEGINS: Record<string, string[]> = {
@@ -255,12 +261,12 @@ describe('plain lists', () => {
     expect(() => defineIntakeSource({ ...jobber, key: 'other' })).toThrow(/of the source/);
   });
 
-  it('names its eight objects without a call, all read in full', async () => {
+  it('names its ten objects without a call, all read in full', async () => {
     const objects = await ask('objects');
     expect(objects).toEqual({
       ok: true,
       value: {
-        items: NAMES.map((key) => ({
+        items: ALL.map((key) => ({
           key,
           label: key,
           idField: 'id',
@@ -274,7 +280,7 @@ describe('plain lists', () => {
     for (const what of ['pipelines', 'files'] as const) {
       expect(await ask(what)).toEqual({ ok: false, code: 'not_found' });
     }
-    expect(await page('quote_lines', {}, [])).toEqual({ ok: false, code: 'not_found' });
+    expect(await page('notes', {}, [])).toEqual({ ok: false, code: 'not_found' });
     expect(await ask('fields', null, 'toString')).toEqual({ ok: false, code: 'not_found' });
     expect(s.handed).toHaveLength(0);
   });
@@ -1243,5 +1249,490 @@ describe('waits', () => {
       expect(old(d.raw.slice(0, 1))).toEqual([{ code: 'version_old', count: 1 }]);
       expect(old(d.raw.slice(1))).toEqual([]);
     }
+  });
+});
+
+// ---------- quote lines and client notes ----------
+
+const quote = (n: number) => gid('Quote', n);
+const client = (n: number) => gid('Client', n);
+const LINES = 'quote_lines';
+const NOTES = 'client_notes';
+const isRest = ({ query }: Sent) => query.startsWith('query ($id: EncodedId!');
+const isIds = ({ query }: Sent) => /\{ (quote|client)_ids: /.test(query);
+/** A fault for the pages of parents only, or for the lists of one parent only. */
+const onRest = (fault: Fault) => when(isRest, fault);
+const overLimit: TestReply = { status: 200, headers: JSON_TYPE, body: ' '.repeat(4_194_305) };
+
+/** A read by single pages, each with its own size; the cursor in front of each is kept. */
+async function walk(object: string, sizeOf: (n: number) => number = () => 50) {
+  const fields = await s.fields(object);
+  const pages: { cursor: JsonObject | null; ids: string[]; notices: SourceNotice[] }[] = [];
+  let cursor: string | null = null;
+  do {
+    const got = await goodPage(object, { cursor, size: sizeOf(pages.length) }, fields);
+    pages.push({
+      cursor: cursor === null ? null : JSON.parse(cursor),
+      ids: got.ids,
+      notices: got.notices ?? [],
+    });
+    cursor = got.cursor;
+    expect(pages.length).toBeLessThan(200);
+  } while (cursor !== null);
+  return pages;
+}
+const idsOfFake = (object: string) => fakeOf(object).rows.map(({ id }) => id);
+const sorted = (ids: Iterable<string>) => [...ids].sort();
+const noticesFor = (object: string) =>
+  sums(jobberFake.notices.filter((notice) => notice.object === object));
+const noDeleted = (d: Drive) => {
+  expect(d.deleted).toEqual([]);
+  for (const one of d.raw) expect(one).not.toHaveProperty('deleted');
+};
+
+/** A cursor of client notes in front of a page whose parents are asked by their ids alone. */
+const bareCursor = JSON.stringify({ list: NOTES, seen: 0, bare: true, since: null });
+
+describe('long lists', () => {
+  it.each([LINES, NOTES])('reads %s whole, also stopped between any two calls', async (object) => {
+    const { rows } = fakeOf(object);
+    const fields = await s.fields(object);
+    expect(fields.map((field) => field.column)).toEqual(fakeOf(object).columns);
+    const whole = await read(object, { fields });
+    // The lines of 0, 20, 21 and 47, of a quote last on a page and of the last quote.
+    expect(sorted(whole.rows.keys())).toEqual(sorted(idsOfFake(object)));
+    for (const { id, changedAt, cells = {} } of rows) {
+      expect(whole.rows.get(id)?.changedAt).toBe(changedAt);
+      for (const [column, value] of Object.entries(cells)) {
+        expect([id, column, cell(whole, id, column)]).toEqual([id, column, value]);
+      }
+    }
+    expect(sums(whole.notices)).toEqual(noticesFor(object));
+    noDeleted(whole);
+    for (const size of [50, 7]) {
+      const cut = await read(object, { fields, cut: true, state: sized(size) });
+      expect(cut.rows).toEqual(whole.rows);
+      expect(sums(cut.notices)).toEqual(noticesFor(object));
+      expect(cut.stops).toBeGreaterThanOrEqual(cut.pages - 1);
+      expect(cut.askedAfterEnd).toBe(0);
+    }
+    expect(s.badRequests()).toEqual([]);
+  });
+
+  it('gives each parent its lines, however many it has', async () => {
+    const d = await read(LINES);
+    const counts = new Map<unknown, number>();
+    for (const { cells } of d.rows.values()) {
+      counts.set(cells.get('quote'), (counts.get(cells.get('quote')) ?? 0) + 1);
+    }
+    expect([...counts]).toEqual(
+      expect.arrayContaining([
+        [quote(4), 20],
+        [quote(5), 21],
+        [quote(20), 47],
+        [quote(40), 22],
+        [quote(45), 21],
+      ]),
+    );
+    expect(counts.has(quote(7))).toBe(false);
+    const notes = await read(NOTES);
+    expect(cell(notes, gid('Note', 1), 'client')).toBe(client(1));
+    const of4 = [...notes.rows.values()].filter(({ cells }) => cells.get('client') === client(4));
+    expect(of4).toHaveLength(25);
+  });
+
+  it.each([
+    [LINES, 'quote', 'quotes', 20, 8],
+    [NOTES, 'client', 'clients', 10, 50],
+  ])('sends the requests that are meant for %s', async (object, one, list, most, parents) => {
+    const pages = await walk(object);
+    const requests = sent().filter(({ query }) => !query.includes('customFieldConfigurations('));
+    expect(requests).toHaveLength(pages.length);
+    let rests = 0;
+    pages.forEach(({ cursor }, i) => {
+      const { query, variables } = requests[i] as Sent;
+      const more = cursor?.more as [string, string][] | undefined;
+      if (more === undefined) {
+        const start = `query ($first: Int!, $after: String) { ${object}: ${list}(first: $first, `;
+        expect(query.startsWith(start)).toBe(true);
+        expect(variables.first).toBe(parents === 8 ? 20 : parents);
+      } else {
+        rests += 1;
+        const start = `query ($id: EncodedId!, $first: Int!, $after: String) { ${one}(id: $id) { id `;
+        expect(query.startsWith(start)).toBe(true);
+        expect(variables).toEqual({ id: more[0]?.[0], first: most, after: more[0]?.[1] });
+      }
+      expect(isIds(requests[i] as Sent)).toBe(false);
+    });
+    expect(rests).toBeGreaterThan(2);
+    // The last quote has more lines: they are read after the last page of parents.
+    const last = pages.at(-1)?.cursor;
+    expect([last?.more !== undefined, last?.next]).toEqual([
+      object === LINES,
+      object === LINES ? undefined : expect.any(String),
+    ]);
+  });
+
+  it('keeps the earlier lines of a parent that is gone in the middle', async () => {
+    // Page 3 is the first further answer of quote 20, which has 40 of its 47 lines then.
+    const d = await read(LINES, {
+      afterPage: after(3, () => world.deleteRow('quotes', quote(20))),
+    });
+    const of20 = [...d.rows.values()].filter(({ cells }) => cells.get('quote') === quote(20));
+    expect(of20).toHaveLength(40);
+    expect(d.rows.size).toBe(143 - 7);
+    expect(sums(d.notices)).toEqual({ ...noticesFor(LINES), parent_gone: 1, rows_fewer: 1 });
+    expect(d.notices.filter(({ code }) => code === 'parent_gone')).toEqual([
+      { code: 'parent_gone', object: LINES, count: 1 },
+    ]);
+    noDeleted(d);
+  });
+
+  it.each([
+    ['with rows', [{ id: 'one' }]],
+    ['without rows', []],
+  ])('ends a list of one parent, %s, whose next place stays the same', async (_what, nodes) => {
+    const fields = await s.fields(NOTES);
+    let rests = 0;
+    s.fault = onRest((req) => {
+      rests += 1;
+      const pageInfo = { hasNextPage: true, endCursor: 'same' };
+      const notes = { nodes, totalCount: 30, pageInfo };
+      return says({ data: { client: { id: sentIn(req).variables.id as string, notes } } });
+    });
+    const d = await s.drive(NOTES, { fields });
+    expect([d.end, rests]).toMatchObject([{ state: 'stopped', code: 'bad_answer' }, 2]);
+  });
+
+  it('hands on the waits of a list of one parent and of parents asked by id', async () => {
+    const fields = await s.fields(NOTES);
+    const first = await goodPage(NOTES, {}, fields);
+    s.fault = left(3_000, 1_000, 500);
+    expect((await goodPage(NOTES, { cursor: first.cursor }, fields)).waitMs).toBe(4_000);
+    const bare = await goodPage(NOTES, { cursor: bareCursor, size: 1 }, fields);
+    expect(bare.waitMs).toBe(4_000);
+    expect(isIds(sent().at(-1) as Sent)).toBe(true);
+  });
+
+  it('hands on again a line that comes again in a later answer', async () => {
+    world.repeatLine(quote(5));
+    const d = await read(LINES);
+    expect(d.rows.size).toBe(143);
+    expect(d.log.filter(({ id }) => id === gid('LineItem', 30))).toHaveLength(2);
+    expect(sums(d.notices)).toEqual(noticesFor(LINES));
+  });
+
+  /** Client 150 has notes that are together more than an answer may be. */
+  const fat = (texts: string[]) => world.setNotes(client(150), texts);
+  const notesOf150 = (d: Drive) =>
+    [...d.rows.values()].filter(({ cells }) => cells.get('client') === client(150));
+
+  it('goes on past a parent too large for a page, at every size down to 1', async () => {
+    fat(Array.from({ length: 10 }, (_, i) => `${i}`.padEnd(450_000, 'x')));
+    const fields = await s.fields(NOTES);
+    for (const cut of [false, true]) {
+      const from = s.requests.length;
+      const d = await read(NOTES, { fields, cut, maxPages: 100 });
+      expect(notesOf150(d)).toHaveLength(10);
+      expect(d.rows.size).toBe(49 + 10);
+      expect(d.state?.size).toBe(1);
+      expect(sums(d.notices)).toEqual({});
+      const requests = sent(from);
+      expect(new Set(requests.filter((r) => !isRest(r)).map((r) => r.variables.first))).toEqual(
+        new Set([50, 25, 12, 6, 3, 1]),
+      );
+      // Asked by id once, for the one parent, which is then read row by row.
+      const ids = requests.findIndex(isIds);
+      expect(requests.filter(isIds)).toHaveLength(1);
+      const rows = requests.slice(ids + 1, ids + 11);
+      expect(rows.map((r) => [isRest(r), r.variables.id, r.variables.first])).toEqual(
+        Array(10).fill([true, client(150), 1]),
+      );
+      expect(rows[0]?.variables.after).toBeUndefined();
+      // The clients after it were asked, one at a time.
+      expect(requests.slice(ids + 11)).toHaveLength(13);
+    }
+  });
+
+  it('leaves out a single note bigger than an answer, and counts the parent cut', async () => {
+    fat(['before', 'x'.repeat(4_200_000), 'after']);
+    world.setNotes(client(160), ['behind']);
+    const fields = await s.fields(NOTES);
+    for (const cut of [false, true]) {
+      const d = await read(NOTES, { fields, cut, maxPages: 100 });
+      expect(notesOf150(d).map(({ cells }) => cells.get('message'))).toEqual(['before']);
+      expect(d.rows.size).toBe(49 + 2);
+      expect(d.notices).toEqual([{ code: 'parent_cut', object: NOTES, count: 1 }]);
+      noDeleted(d);
+    }
+  });
+
+  it('stops with too_large when one parent by its id alone is too large', async () => {
+    const fields = await s.fields(NOTES);
+    s.fault = () => overLimit;
+    const from = s.handed.length;
+    const d = await s.drive(NOTES, { fields, state: sized(1), cut: true });
+    expect(d.end).toMatchObject({ state: 'stopped', code: 'too_large' });
+    expect([d.pages, d.rows.size]).toEqual([1, 0]);
+    expect(s.handed.length - from).toBe(2);
+    expect(JSON.parse(d.state?.cursor as string)).toEqual(JSON.parse(bareCursor));
+  });
+
+  it('asks for fewer lines of one parent while some are waiting', async () => {
+    const pages = await walk(LINES, (n) => (n === 0 ? 50 : 3));
+    expect(new Set(pages.flatMap(({ ids }) => ids))).toEqual(new Set(idsOfFake(LINES)));
+    const rest = sent().filter(isRest);
+    expect(new Set(rest.map((r) => r.variables.first))).toEqual(new Set([3]));
+    expect(rest.length).toBeGreaterThan(9);
+  });
+
+  it('takes lines of one parent at 5 that are too large at 20', async () => {
+    const fields = await s.fields(LINES);
+    s.fault = onRest((req, real) =>
+      (sentIn(req).variables.first as number) > 5 ? overLimit : real(),
+    );
+    const d = await read(LINES, { fields, cut: true });
+    expect(sorted(d.rows.keys())).toEqual(sorted(idsOfFake(LINES)));
+    expect(sums(d.notices)).toEqual(noticesFor(LINES));
+    expect(
+      sent()
+        .filter(isRest)
+        .map((r) => r.variables.first),
+    ).toContain(3);
+  });
+
+  /** A list of notes that goes on behind a cursor of this text. */
+  const goingOn = (endCursor: string) => ({
+    nodes: [],
+    totalCount: 11,
+    pageInfo: { hasNextPage: true, endCursor },
+  });
+  const bodyOf = async (real: () => Promise<TestReply>, change: (data: never) => void) => {
+    const reply = (await real()) as { body: string };
+    const body = JSON.parse(reply.body);
+    change(body.data as never);
+    return { ...reply, body: JSON.stringify(body) } as TestReply;
+  };
+
+  it('asks for fewer parents when those waiting would not fit a cursor', async () => {
+    const fields = await s.fields(NOTES);
+    // Every parent of a page has more.
+    s.fault = (_req, real) =>
+      bodyOf(real, (data: Page['data']) => {
+        for (const row of data.client_notes.nodes) row.notes = goingOn('c'.repeat(2_048));
+      });
+    expect(await page(NOTES, {}, fields)).toEqual({ ok: false, code: 'too_large' });
+    const d = await s.part(NOTES, 1, { fields });
+    expect([d.pages, d.state?.size]).toEqual([1, 25]);
+    expect(d.state?.cursor?.length).toBeLessThan(65_536);
+    // A queue as full as it may be still takes the longest cursor its first parent can get.
+    const { cursor } = await goodPage(NOTES, { size: 29 }, fields);
+    expect(cursor?.length).toBeGreaterThan(60_000);
+    s.fault = onRest((req) => {
+      const id = sentIn(req).variables.id as string;
+      return says({ data: { client: { id, notes: goingOn('"'.repeat(2_048)) } } });
+    });
+    const next = await goodPage(NOTES, { cursor, size: 29 }, fields);
+    expect(next.cursor?.length).toBeGreaterThan(cursor?.length as number);
+    expect(next.cursor?.length).toBeLessThanOrEqual(65_536);
+  });
+
+  it.each([204, 304])('takes an empty %i to a list of one parent as no end', async (status) => {
+    const fields = await s.fields(NOTES);
+    const first = await goodPage(NOTES, {}, fields);
+    const bare = await goodPage(NOTES, { cursor: bareCursor, size: 1 }, fields);
+    expect(JSON.parse(bare.cursor as string).more).toEqual([[client(1), null, null, 0]]);
+    s.fault = faults.empty(status);
+    const code = 'bad_answer';
+    for (const cursor of [first.cursor, bare.cursor, bareCursor]) {
+      expect(await page(NOTES, { cursor, size: 1 }, fields)).toEqual({ ok: false, code });
+    }
+  });
+
+  it('drops a parent passed by id that is gone before its list is read', async () => {
+    const fields = await s.fields(NOTES);
+    const bare = await goodPage(NOTES, { cursor: bareCursor, size: 1 }, fields);
+    world.deleteRow('clients', client(1));
+    const gone = await goodPage(NOTES, { cursor: bare.cursor, size: 1 }, fields);
+    expect([gone.ids, gone.notices]).toEqual([
+      [],
+      [{ code: 'parent_gone', object: NOTES, count: 1 }],
+    ]);
+    expect(JSON.parse(gone.cursor as string)).not.toHaveProperty('more');
+  });
+
+  type Page = { data: { client_notes: { nodes: JsonObject[] } } };
+  const notesIn = (row: JsonObject) => row.notes as { nodes: JsonObject[]; pageInfo: JsonObject };
+  it.each<[string, (rows: JsonObject[]) => void]>([
+    ['a parent without an id', (rows) => delete (rows[0] as JsonObject).id],
+    ['a parent with more and an id with a space', (rows) => ((rows[2] as JsonObject).id = 'a b')],
+    ['a parent with more and a number as id', (rows) => ((rows[2] as JsonObject).id = 7)],
+    ['a line without an id', (rows) => delete notesIn(rows[0] as JsonObject).nodes[0]?.id],
+    [
+      'more lines than asked',
+      (rows) => {
+        const list = notesIn(rows[2] as JsonObject);
+        list.nodes.push({ id: 'one more' });
+      },
+    ],
+  ])('refuses a page of parents with %s', async (_what, spoil) => {
+    const fields = await s.fields(NOTES);
+    s.fault = async (_req, real) => {
+      const reply = (await real()) as { body: string };
+      const body = JSON.parse(reply.body) as Page;
+      spoil(body.data.client_notes.nodes);
+      return { ...reply, body: JSON.stringify(body) } as TestReply;
+    };
+    expect(await page(NOTES, {}, fields)).toEqual({ ok: false, code: 'bad_answer' });
+  });
+
+  it('takes only cursors it wrote, for the same object and time, without a call', async () => {
+    const fields = await s.fields(NOTES);
+    const { cursor } = await goodPage(NOTES, {}, fields);
+    const place = JSON.parse(cursor as string);
+    expect(place).toEqual({
+      list: NOTES,
+      next: expect.any(String),
+      total: 163,
+      seen: 50,
+      last: client(50),
+      more: [
+        [client(3), expect.any(String), 11, 10],
+        [client(4), expect.any(String), 25, 10],
+      ],
+      since: null,
+    });
+    const lines = await s.fields(LINES);
+    const from = s.handed.length;
+    const expired = { ok: false, code: 'cursor_expired' };
+    expect(await page(LINES, { cursor }, lines)).toEqual(expired);
+    const since = { at: '2026-03-02T10:30:00.000Z' };
+    expect(await page(NOTES, { cursor, since }, fields)).toEqual(expired);
+    const { total: _total, ...sumless } = place;
+    const { next: _next, more: _more, ...nowhere } = place;
+    for (const wrong of [
+      sumless,
+      nowhere,
+      { ...place, bare: true },
+      { ...place, more: [] },
+      { ...place, more: [[client(3), null, 11, 0]] },
+      { ...place, more: [[client(3), 'c1', null, 10]] },
+      { ...place, more: [['a b', 'c1', 11, 10]] },
+      { list: NOTES, seen: 0, since: null },
+      { list: NOTES, seen: 0, bare: false, since: null },
+    ]) {
+      expect(await page(NOTES, { cursor: JSON.stringify(wrong) }, fields)).toEqual(expired);
+    }
+    expect(s.handed).toHaveLength(from);
+  });
+});
+
+describe('rows lost', () => {
+  const fewer = (object: string, count = 1) => [['rows_fewer', object, count]];
+  /** As `lost`, without the line the fake gives twice in one answer, which is no row lost. */
+  const missed = (d: Drive) => lost(d).filter(([code]) => code !== 'row_repeated');
+
+  it.each([
+    [LINES, 'quotes', quote(3)],
+    [NOTES, 'clients', client(8)],
+  ])('gives rows_fewer for %s when a parent goes between two pages', async (object, list, id) => {
+    world.shift();
+    const d = await read(object, { afterPage: after(1, () => world.deleteRow(list, id)) });
+    expect(missed(d)).toEqual(fewer(object));
+  });
+
+  it.each([false, true])(
+    'gives rows_fewer when a line goes before its list is read on (offset: %s)',
+    async (shift) => {
+      if (shift) world.shift();
+      const gone = gid('LineItem', 34);
+      const d = await read(LINES, {
+        afterPage: after(1, () => world.deleteRow(LINES, gone)),
+      });
+      // LineItem 34 is one of the 21 lines of quote 5, given on the first page.
+      expect(cell(d, gone, 'quote')).toBe(quote(5));
+      expect(missed(d)).toEqual(fewer(LINES));
+    },
+  );
+
+  it('compares with the sum of the answer before, not with the first', async () => {
+    const d = await read(LINES, {
+      afterPage: (now) => {
+        if (now.pages === 3) world.addLines(quote(20), 20);
+        if (now.pages === 4) {
+          const [row] = [...now.rows].filter(([, { cells }]) => cells.get('quote') === quote(20));
+          world.deleteRow(LINES, row?.[0] as string);
+        }
+      },
+    });
+    expect(missed(d)).toEqual(fewer(LINES));
+  });
+
+  it('says it when a list ends short of its own sum, on the page of parents too', async () => {
+    const short = (name: string) =>
+      async function fault(req: RecordedRequest, real: () => Promise<TestReply>) {
+        const reply = (await real()) as { body: string };
+        const body = JSON.parse(reply.body);
+        if (name === 'page' && !isRest(sentIn(req))) {
+          body.data.client_notes.nodes[1].notes.nodes.pop();
+        } else if (name === 'rest' && isRest(sentIn(req))) {
+          body.data.client.notes.nodes.pop();
+        }
+        return { ...reply, body: JSON.stringify(body) } as TestReply;
+      };
+    s.fault = short('page') as Fault;
+    // Client 2 has 10 notes and no more: every page of parents loses one of its second client.
+    const d = await read(NOTES);
+    expect(lost(d)).toEqual(fewer(NOTES));
+    s.fault = short('rest') as Fault;
+    const rest = await read(NOTES);
+    // The last answer of each of the two long lists is one short.
+    expect(sums(rest.notices)).toEqual({ rows_fewer: 3 });
+  });
+
+  it('gives rows_moved when a quote joins before the first', async () => {
+    world.shift();
+    const d = await read(LINES, {
+      afterPage: after(1, () => world.insertRow('quotes', 'first')),
+    });
+    expect(missed(d)).toEqual([['rows_moved', LINES, 1]]);
+    expect(sorted(d.rows.keys())).toEqual(sorted(idsOfFake(LINES)));
+  });
+
+  it.each([LINES, NOTES])('says nothing of %s when nothing changes', async (object) => {
+    const fields = await s.fields(object);
+    for (const shift of [false, true]) {
+      if (shift) world.shift();
+      for (const size of [1, 7, 50]) {
+        if (object === LINES) world.repeatLine(quote(5));
+        const d = await read(object, { fields, state: sized(size), maxPages: 300 });
+        expect(d.rows.size).toBe(fakeOf(object).rows.length);
+        expect(missed(d)).toEqual([]);
+        expect(sums(d.notices).row_repeated).toBe(noticesFor(object).row_repeated);
+      }
+    }
+  });
+
+  it('counts, over all objects, the notes and lines that are not read', async () => {
+    const counted: Record<string, number[]> = {};
+    for (const object of ALL) {
+      const { notes_not_read = 0, lines_not_read = 0 } = sums((await read(object)).notices);
+      counted[object] = [notes_not_read, lines_not_read];
+    }
+    // By the fake's making: notes of requests 2 and 3, quotes 1 and 4, jobs 2 and 1, visits 1 and
+    // 2, invoices 6; lines of jobs 4 and 3, visits 5, invoices 2 and 9. Those of clients and the
+    // lines of quotes are read.
+    expect(counted).toEqual({
+      clients: [0, 0],
+      properties: [0, 0],
+      requests: [5, 0],
+      quotes: [5, 0],
+      quote_lines: [0, 0],
+      jobs: [3, 7],
+      visits: [3, 5],
+      invoices: [6, 11],
+      users: [0, 0],
+      client_notes: [0, 0],
+    });
   });
 });

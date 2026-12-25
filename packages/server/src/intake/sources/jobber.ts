@@ -1,8 +1,8 @@
 // The source `jobber` (docs/design/part-40-sources.md section 4; autobuild/SPEC.md Q40.236): what a
 // Jobber account holds, as tables of text cells. The connector (connectors/types/jobber.ts) makes the
 // requests, jobber-fields.ts says what a row means; here is the order lists are read in, where a read
-// goes on and what is counted when rows may be missing. One call a page, always. Quote lines and
-// client notes are not read yet, and every object is `full`: a read with `since` reads everything.
+// goes on and what is counted when rows may be missing. One call a page, always. Every object is
+// `full`: a read with `since` reads everything.
 //
 // NOTHING HERE WAS CHECKED AGAINST JOBBER. The numbers F1 to F34 are facts of the report of
 // TIMPVJS01, each with its origin. Not confirmed, and what follows when it is wrong:
@@ -34,6 +34,25 @@
 // A row that changes during the read may move and be passed over. It comes with the next read of
 // changes; a visit, a property or a user, which carry no time of change, with the next full read.
 //
+// Quote lines and client notes are lists inside a quote or a client. A page of parents gives the
+// first 20 lines (10 notes) of each; a parent with more waits in the cursor (`more`) and is read by
+// itself, one call a page, before the next page of parents. `total`, `seen`, `last` and `rows_moved`
+// of the cursor hold for the parents; each waiting parent has its own sum and count, so `rows_fewer`
+// also counts lines passed over in one list. `last` says nothing of lines: one that comes twice is no
+// sign of a move. A quote or client that changes during the read may move, and its lines or notes
+// then come only with the next FULL read, which is every read. A line that comes twice in one answer
+// is one row (`row_repeated`); one that comes again in a later answer is handed on again, since this
+// source holds no memory of ids over pages: the caller stores rows by their id and keeps it once.
+// - `parent_gone`: a waiting parent is answered with `null` and no error. THIS IS NO PROOF THAT IT
+//   WAS DELETED: it may as well be one the app may not read, and the connector cannot tell them apart.
+//   So this source never fills `deleted`, what was handed on before stays, and no caller may delete a
+//   record because of `parent_gone`. The next page of parents may give `rows_fewer` for it too.
+// - A parent page that is too large even for one parent does not end the object: the place is marked
+//   `bare`, the parent is asked by its id alone, and its list is read row by row. `parent_cut`: one
+//   row is bigger than an answer may be; the rest of that parent's list is left out.
+// - The size does not grow again in a read (the runner's rule). At size 1, more than 6,000 parents in
+//   a row without a line or note therefore end the object with `bad_answer` (`EMPTY_PAGES`, run.ts).
+//
 // A custom value carries the NAME of its definition, not its id (F31). A read therefore cannot see
 // that a definition was renamed, or that a second one of its name was added, after `fields` was asked:
 // a value would stand in the wrong column, and no notice can say it. What follows for the caller
@@ -54,6 +73,7 @@ import {
   type Paged,
   type PageQuery,
   type ReadQuery,
+  SOURCE_LIMITS,
   type SourceContext,
   type SourceField,
   type SourceNotice,
@@ -80,10 +100,37 @@ const LISTS: ReadonlyMap<string, readonly string[]> = new Map([
   ['properties', ['properties']],
   ['requests', ['requests']],
   ['quotes', ['quotes']],
+  ['quote_lines', ['quote_lines']],
   ['jobs', ['jobs']],
   ['visits', ['visits']],
   ['invoices', ['invoices']],
   ['users', [ACTIVATED, 'users_deactivated']],
+  ['client_notes', ['client_notes']],
+]);
+
+/** An object whose rows are a list inside each row of another one. */
+interface Nested {
+  /** The member of a row that names its parent. */
+  parent: 'quote' | 'client';
+  /** The list in a parent. */
+  member: 'lineItems' | 'notes';
+  /** Rows of one parent on a page of parents; `import_rest` asks no more either. */
+  most: number;
+  /** Parents asked at a size; at least 1, so that size 1 still moves on. */
+  parents: (size: number) => number;
+}
+const NESTED: ReadonlyMap<string, Nested> = new Map([
+  [
+    'quote_lines',
+    {
+      parent: 'quote',
+      member: 'lineItems',
+      most: 20,
+      // 0.4 of the size; in whole numbers, since 15 * 0.4 is a little more than 6.
+      parents: (size) => Math.ceil((size * 2) / 5),
+    },
+  ],
+  ['client_notes', { parent: 'client', member: 'notes', most: 10, parents: (size) => size }],
 ]);
 
 const PAGE = 50;
@@ -93,6 +140,12 @@ const MOST = 100;
 const DEFINITIONS = 50;
 /** The kinds of custom fields, in the order they are asked. */
 const KINDS = ['TEXT', 'NUMERIC', 'TRUE_FALSE', 'AREA', 'DROPDOWN', 'LINK'] as const;
+/**
+ * How much the cursor of the parent read first can grow while it is read: a cursor of Jobber's of
+ * 2,048 characters that JSON writes twice as long, and its two numbers. A queue of parents is taken
+ * only with this much room left, so that it can never outgrow a cursor later, at size 1 too.
+ */
+const HEAD_GROWTH = 2 * 2_048 + 100;
 /**
  * The most pages of one question. The runner ends a read that goes on for ever, but not a question,
  * and Jobber could give new cursors without end.
@@ -146,6 +199,38 @@ const holds = ({ next, total, seen, last }: ListPlace): boolean =>
 /** `since`: the time the read was begun for. */
 const readPlace = z.strictObject({ ...placeOfList, since: z.string().nullable() }).refine(holds);
 const userPlace = z.strictObject({ ...placeOfList, pages: pagesOf(USER_PAGES) }).refine(holds);
+/** A parent with more lines or notes: its id, the cursor of its list, the list's sum, rows seen. */
+const waiting = z
+  .tuple([z.string().regex(/^[!-z|~]{1,500}$/), NEXT.nullable(), COUNT.nullable(), COUNT])
+  // A list that begins has no sum and has given nothing.
+  .refine(([, next, total, seen]) =>
+    next === null ? total === null && seen === 0 : total !== null,
+  );
+type Waiting = z.infer<typeof waiting>;
+
+/**
+ * Where an object of lines or notes stands: the place in the list of parents, and those whose own
+ * list goes on. `bare`: the page at this place was too large, so its parents are asked by id alone.
+ */
+const parentPlace = z
+  .strictObject({
+    ...placeOfList,
+    more: z.array(waiting).min(1).max(MOST).optional(),
+    bare: z.literal(true).optional(),
+    since: z.string().nullable(),
+  })
+  .refine(({ next, total, seen, last, more, bare }) => {
+    if ((last === undefined) !== (seen === 0) || (bare === true && more !== undefined))
+      return false;
+    // Nothing answered yet: only a first page that was too large leaves such a place.
+    if (total === undefined) {
+      return next === undefined && seen === 0 && more === undefined && bare === true;
+    }
+    // Without a next page the parents have ended, and only those waiting are left.
+    return next !== undefined || (more !== undefined && bare === undefined);
+  });
+type ParentPlace = z.infer<typeof parentPlace>;
+
 const fieldPlace = z.strictObject({
   object: z.string(),
   kind: z.enum(KINDS),
@@ -203,6 +288,8 @@ interface Answer {
   old?: boolean;
   /** An empty 204 or 304. */
   empty?: boolean;
+  /** The parent of a list is `null` without an error. */
+  gone?: boolean;
 }
 
 interface Question {
@@ -263,6 +350,38 @@ function idOf(row: Json): string {
 
 // ---------- a page of a list ----------
 
+/** Adds a notice without a column; nothing to say is no notice. */
+function countIn(notices: SourceNotice[], code: string, object: string, count: number): void {
+  if (count > 0) notices.push({ code, object, count });
+}
+
+/** What the sum and the ids of a page of a list tell, of rows or of parents. */
+function tallyOf(
+  object: string,
+  at: Pick<ListPlace, 'total' | 'seen' | 'last'>,
+  rows: readonly Row[],
+  total: number,
+  ended: boolean,
+): Outcome<{
+  here: Map<string, Row>;
+  seen: number;
+  last: string | undefined;
+  notices: SourceNotice[];
+}> {
+  const here = new Map(rows.map((row) => [idOf(row), row]));
+  if (here.has('')) return failed('bad_answer');
+  const seen = at.seen + rows.length;
+  const end = rows.at(-1);
+  const last = end === undefined ? at.last : idOf(end);
+
+  const notices: SourceNotice[] = [];
+  // At once: a row that joins later would hide the one that is gone from the end's count.
+  countIn(notices, 'rows_fewer', object, (at.total ?? total) - total);
+  if (ended) countIn(notices, 'rows_fewer', object, total - seen);
+  if (at.last !== undefined && here.has(at.last)) countIn(notices, 'rows_moved', object, 1);
+  return good({ here, seen, last, notices });
+}
+
 interface ListPage {
   /** The rows by their ids, in Jobber's order; of two with one id the later. */
   rows: Map<string, Row>;
@@ -292,21 +411,10 @@ async function listPage(
   const total = COUNT.safeParse(answer.value.total).data;
   if (total === undefined) return failed('bad_answer');
 
-  const here = new Map(rows.map((row) => [idOf(row), row]));
-  if (here.has('')) return failed('bad_answer');
-  const seen = at.seen + rows.length;
-  const end = rows.at(-1);
-  const last = end === undefined ? at.last : idOf(end);
-
-  const notices: SourceNotice[] = [];
-  const count = (code: string, by: number) => {
-    if (by > 0) notices.push({ code, object, count: by });
-  };
-  count('row_repeated', rows.length - here.size);
-  // At once: a row that joins later would hide the one that is gone from the end's count.
-  count('rows_fewer', (at.total ?? total) - total);
-  if (next === null) count('rows_fewer', total - seen);
-  if (at.last !== undefined && here.has(at.last)) count('rows_moved', 1);
+  const tally = tallyOf(object, at, rows, total, next === null);
+  if (!tally.ok) return tally;
+  const { here, seen, last, notices } = tally.value;
+  countIn(notices, 'row_repeated', object, rows.length - here.size);
 
   let place: ListPlace | null = null;
   const after = lists[lists.indexOf(list) + 1];
@@ -315,10 +423,41 @@ async function listPage(
   return good({ rows: here, place, notices, old, ...(waitMs !== undefined && { waitMs }) });
 }
 
+/** The page a source answers, of rows by their ids. */
+function sourcePage(
+  { object, fields }: ReadQuery,
+  here: ReadonlyMap<string, Row>,
+  cursor: string | null,
+  waitMs: number | undefined,
+  notices: SourceNotice[],
+  old: boolean,
+): SourcePage {
+  const rows = [...here.values()];
+  return {
+    table: {
+      name: object,
+      // Those saved, whatever Jobber has added since.
+      columns: fields.map((field) => field.column),
+      rows: rows.map(cellsOf(object, fields)),
+    },
+    ids: [...here.keys()],
+    changedAt: rows.map((row) => changedAtOf(object, row)),
+    cursor,
+    ...(waitMs !== undefined && { waitMs }),
+    notices: [
+      ...noticesOf(object, fields, rows),
+      ...notices,
+      ...(old ? [{ code: 'version_old', count: 1 }] : []),
+    ],
+  };
+}
+
 async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePage>> {
-  const { object, fields, cursor, size } = q;
+  const { object, cursor, size } = q;
   const lists = LISTS.get(object);
   if (lists === undefined) return failed('not_found');
+  const nested = NESTED.get(object);
+  if (nested !== undefined) return readNested(ctx, q, nested);
   const since = q.since?.at ?? null;
   const at = listIn(readPlace, lists, cursor, { list: lists[0] as string, seen: 0, since });
   if (!at.ok) return at;
@@ -327,27 +466,192 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   const veryFirst = cursor === null;
   const page = await listPage(ctx, object, lists, at.value, { veryFirst, size });
   if (!page.ok) return page;
-  const { place, notices, old, waitMs } = page.value;
+  const { rows, place, notices, old, waitMs } = page.value;
   const next = cursorOf(readPlace, place && { ...place, since });
   if (!next.ok) return next;
-  const rows = [...page.value.rows.values()];
-  return good({
-    table: {
-      name: object,
-      // Those saved, whatever Jobber has added since.
-      columns: fields.map((field) => field.column),
-      rows: rows.map(cellsOf(object, fields)),
-    },
-    ids: [...page.value.rows.keys()],
-    changedAt: rows.map((row) => changedAtOf(object, row)),
-    cursor: next.value,
-    ...(waitMs !== undefined && { waitMs }),
-    notices: [
-      ...noticesOf(object, fields, rows),
-      ...notices,
-      ...(veryFirst && old ? [{ code: 'version_old', count: 1 }] : []),
-    ],
-  });
+  return good(sourcePage(q, rows, next.value, waitMs, notices, veryFirst && old));
+}
+
+// ---------- lines and notes ----------
+
+/** The cursor of a place of parents; `null` when no parent is left to ask. */
+function cursorOfParents(place: ParentPlace): Outcome<string | null> {
+  const { next, total, more, bare } = place;
+  const goesOn = next !== undefined || more !== undefined || (bare && total === undefined);
+  return cursorOf(parentPlace, goesOn ? place : null);
+}
+
+/**
+ * The rows of one answer by their ids, each with its parent beside it; of two with one id the
+ * later, and the others are counted. `null` when a row has no id.
+ */
+function childrenOf(
+  { parent }: Nested,
+  found: readonly (readonly [string, Json])[],
+  notices: SourceNotice[],
+  object: string,
+): Map<string, Row> | null {
+  const here = new Map<string, Row>();
+  for (const [id, row] of found) {
+    const own = idOf(row);
+    if (own === '' || !isObject(row)) return null;
+    here.set(own, { ...row, [parent]: { id } });
+  }
+  countIn(notices, 'row_repeated', object, found.length - here.size);
+  return here;
+}
+
+/** The list inside a parent of a page, as the connector asks it. */
+const NESTED_LIST = z.object({
+  nodes: z.array(z.custom<Json>()),
+  totalCount: COUNT,
+  pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
+});
+
+/** A page of parents, at the place in their list. None is waiting. */
+async function parentPage(
+  ctx: SourceContext,
+  q: ReadQuery,
+  nested: Nested,
+  at: ParentPlace,
+): Promise<Outcome<SourcePage>> {
+  const { object, size } = q;
+  const { next: used, bare = false, since } = at;
+  const first = Math.min(nested.parents(size), MOST);
+  const input = { list: object, first, ...(bare && { ids_only: true }) };
+  const question = { used, veryFirst: q.cursor === null, most: first };
+  const answer = await ask(ctx, 'import_page', input, question);
+  if (!answer.ok) {
+    // One parent with its first rows is more than an answer may be: the same place without them.
+    if (answer.code !== 'too_large' || size > 1 || bare) return answer;
+    const marked = cursorOfParents({ ...at, bare: true });
+    if (!marked.ok) return marked;
+    return good(sourcePage(q, new Map(), marked.value, undefined, [], false));
+  }
+  const { rows, next, waitMs, old = false, empty = false } = answer.value;
+  if (empty) return good(sourcePage(q, new Map(), null, undefined, [], old));
+  const total = COUNT.safeParse(answer.value.total).data;
+  if (total === undefined) return failed('bad_answer');
+  const tally = tallyOf(object, at, rows, total, next === null);
+  if (!tally.ok) return tally;
+  const { here: parents, seen, last, notices } = tally.value;
+
+  const found: [string, Json][] = [];
+  if (!bare) {
+    // Of every row Jobber gave, so that a line that comes twice is counted.
+    for (const row of rows) {
+      const list = NESTED_LIST.safeParse(own(row, nested.member));
+      if (!list.success || list.data.nodes.length > nested.most) return failed('bad_answer');
+      for (const node of list.data.nodes) found.push([idOf(row), node]);
+    }
+  }
+  const more: Waiting[] = [];
+  for (const row of parents.values()) {
+    const raw = own(row, 'id');
+    if (bare) {
+      // The id goes back to Jobber as it came; the cursor's schema holds it to the pattern.
+      if (typeof raw !== 'string') return failed('bad_answer');
+      more.push([raw, null, null, 0]);
+      continue;
+    }
+    // Looked at above, row by row.
+    const list = NESTED_LIST.parse(own(row, nested.member));
+    const { nodes, totalCount, pageInfo } = list;
+    if (!pageInfo.hasNextPage) {
+      countIn(notices, 'rows_fewer', object, totalCount - nodes.length);
+      continue;
+    }
+    if (typeof raw !== 'string') return failed('bad_answer');
+    more.push([raw, pageInfo.endCursor ?? '', totalCount, nodes.length]);
+  }
+
+  const here = childrenOf(nested, found, notices, object);
+  if (here === null) return failed('bad_answer');
+  const place: ParentPlace = {
+    list: object,
+    ...(next !== null && { next }),
+    total,
+    seen,
+    ...(last !== undefined && { last }),
+    ...(more.length > 0 && { more }),
+    since,
+  };
+  const cursor = cursorOfParents(place);
+  if (!cursor.ok) return cursor;
+  // Fewer parents are asked then. One parent always fits.
+  const room = SOURCE_LIMITS.cursorChars - HEAD_GROWTH;
+  if (more.length > 0 && (cursor.value?.length ?? 0) > room) return failed('too_large');
+  // The first answer of the read says which version answered.
+  const tell = at.total === undefined && old;
+  return good(sourcePage(q, here, cursor.value, waitMs, notices, tell));
+}
+
+/** The next rows of the first parent that is waiting. */
+async function restPage(
+  ctx: SourceContext,
+  q: ReadQuery,
+  nested: Nested,
+  at: ParentPlace,
+  [head, ...others]: [Waiting, ...Waiting[]],
+): Promise<Outcome<SourcePage>> {
+  const { object, size } = q;
+  const [id, used, before, had] = head;
+  // Fewer after `too_large`: with a constant number the runner's smaller size would change nothing.
+  const first = Math.min(size, nested.most);
+  const question = { used: used ?? undefined, veryFirst: false, most: first };
+  const answer = await ask(ctx, 'import_rest', { list: object, id, first }, question);
+  const notices: SourceNotice[] = [];
+  /** The page after this answer: these rows, and the parent still first when its list goes on. */
+  const onwards = (
+    here: Map<string, Row>,
+    goesOn: Waiting | null,
+    waitMs?: number,
+  ): Outcome<SourcePage> => {
+    const more = goesOn === null ? others : [goesOn, ...others];
+    const { more: _, ...place } = at;
+    const cursor = cursorOfParents({ ...place, ...(more.length > 0 && { more }) });
+    return cursor.ok ? good(sourcePage(q, here, cursor.value, waitMs, notices, false)) : cursor;
+  };
+
+  if (!answer.ok) {
+    if (answer.code !== 'too_large' || size > 1) return answer;
+    // One row by itself is more than an answer may be: it and what follows it cannot come.
+    countIn(notices, 'parent_cut', object, 1);
+    return onwards(new Map(), null);
+  }
+  const { rows, next, waitMs, gone = false } = answer.value;
+  if (gone) {
+    countIn(notices, 'parent_gone', object, 1);
+    return onwards(new Map(), null, waitMs);
+  }
+  const total = COUNT.safeParse(answer.value.total).data;
+  if (total === undefined) return failed('bad_answer');
+  const seen = had + rows.length;
+  countIn(notices, 'rows_fewer', object, (before ?? total) - total);
+  if (next === null) countIn(notices, 'rows_fewer', object, total - seen);
+  const found = rows.map((row) => [id, row] as const);
+  const here = childrenOf(nested, found, notices, object);
+  if (here === null) return failed('bad_answer');
+  return onwards(here, next === null ? null : [id, next, total, seen], waitMs);
+}
+
+async function readNested(
+  ctx: SourceContext,
+  q: ReadQuery,
+  nested: Nested,
+): Promise<Outcome<SourcePage>> {
+  const { object, cursor } = q;
+  const since = q.since?.at ?? null;
+  let at: ParentPlace = { list: object, seen: 0, since };
+  if (cursor !== null) {
+    const place = placeIn(parentPlace, cursor);
+    if (!place.ok) return place;
+    if (place.value.list !== object || place.value.since !== since) return failed('cursor_expired');
+    at = place.value;
+  }
+  const [head, ...others] = at.more ?? [];
+  if (head === undefined) return parentPage(ctx, q, nested, at);
+  return restPage(ctx, q, nested, at, [head, ...others]);
 }
 
 // ---------- fields ----------

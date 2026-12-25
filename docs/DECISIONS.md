@@ -11253,3 +11253,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVJS06: `rows_fewer` for a sum that fell and for a list that ended short are two notices when both come on one page; the first speaks of rows gone since the page before, the second of rows that never came.
 - TIMPVJS06: only a refusal by Jobber itself (in a good answer, or 400) becomes `cursor_expired` after a used cursor; `refused` by our own gate, or with another status such as 422, passes on as it is.
 - TIMPVJS06: `version_old` is given by `read` only, as the brief says ("the first page of a read"); the questions `fields` and `users` give none.
+- TIMPVJS07a: the plan has eleven steps, because TIMPVJS07 was split in two (07a lines and notes, 07b reading of changes and the kit) when it had grown too big.
+- TIMPVJS07a: the cursor of `quote_lines` and `client_notes` holds the object's name and `since` beside the members the brief names, as the other cursors do, so one of another object or time is `cursor_expired` without a call.
+- TIMPVJS07a: a queue of waiting parents is taken only with 4,196 characters left below 65,536, the most the cursor of its first parent can grow while it is read, so the queue can never outgrow a cursor later, where fewer parents could not be asked any more.
+- TIMPVJS07a: a parent that comes twice in one page of parents waits once, as the later one; its lines come twice in that answer and are counted `row_repeated`. A parent itself is not counted, since it is no row of the object.
