@@ -1,4 +1,4 @@
-No changes needed.
+One test made stricter in the third step (`apps/client/test/voice-settings.test.tsx`); the first two steps needed no change.
 
 # TUI01: review of the merges b3bbbc56f (17a03fcde) and 03a48e080 (215b525ba, pull request 254)
 
@@ -48,3 +48,37 @@ Typecheck of client, runtime and server: no error. `biome check` of the merged c
 ## Not run
 
 `pnpm verify`, whole suites, every browser test, every test that needs a database (among them `packages/server/test/shell/entries.test.ts`, which proves the three entries over features and grants, and `test/limits/import-job.test.ts`), the bundle size, any KPI, the typecheck of the other packages. No test signs a second person in while the Ask panel or the module page is open: that part of the verdict is by reading.
+
+## Third step (55b4bd86f)
+
+Merge d784b0392, parents 0bb43de06 and 55b4bd86f (pull request 250, bundle E1). Only the joins were judged.
+
+**Verdict on permissions and isolation: approved.**
+
+- **Server.** `procedures/limits.ts`, `knowledge.ts` and `print.ts` are the bundle's, byte for byte. `settings.ts` and `voice.ts` add only the import and their entry, `index.ts` only the procedure `shell`. `refuseStaffOnRecordings` and the refusal of staff and previews in `voice.ts` stand.
+- **The entry `voice`.** Feature `assistant.voice`, no right: the same condition as the user-menu entry of the bundle's `shell.tsx`, the page, the contract (`contract/voice.ts` names no grant) and the text of track TAS3 for this case (`TAS3S06b.md`, "Where it hangs"). The entry has an icon besides, as every entry in Settings must.
+- **Its side effect.** With the feature on, every member has "Settings" with "Voice" in it. This shows nobody more than the user menu did: the list holds only what the member may open. The switch still asks `settings.module` and `customize`; a support session sees the entry but gets neither switch nor recordings, as before.
+- **The page behind the gate.** `screens/settings.voice.tsx` exports the bundle's page, `loadData` and loading text; the page's own check stays behind the gate. Without the feature: "not found" and no call.
+- **Another person signs in.** The page is drawn under the key of tenant and user, and its answers are in the app's client, which is emptied for the next person. E1-F5 (late answers of this page; low, display only) came with the bundle, is on the list and is not made worse by our shell. The recorder is code without a caller: no screen, nor the chat in the Ask panel, uses it yet.
+
+**Dropped lines:** none. In the 28 files both sides changed, what is absent is replaced on purpose: the route and the menu entry of the voice page, the sentence in `docs/ARCHITECTURE.md` on where that entry stands, our earlier K1 reading. Deleted against 55b4bd86f: `data-in-pages.tsx` only (first step). The catalogs hold every key of both sides once. No frozen contract file differs from the bundle's.
+
+**Tests**
+
+| File | Judgement |
+| --- | --- |
+| `apps/client/test/voice-settings.test.tsx` | **Changed (low).** The merge allowed anything inside the head of the not-found page, and a page's buttons can be moved into that head. The test now names the three slots that may be there: the head and its two empty places. So it is again as strict as before for everything of the voice page. |
+| `e2e/a11y/voice.spec.ts` | Goes through Settings in place of the user menu. No other line differs and no assertion is lost. By reading. |
+| `packages/server/test/shell/entries.test.ts`, `apps/client/test/shell-of.ts` | Right: the entry on, off and alone, for all four roles and each grant. "Settings" is expected for a member exactly when the feature is on; without it a member still has none. |
+
+No test was dropped, skipped or given more time by the merge; the floors are the larger of both.
+
+**Findings outside the merge**
+
+| No. | Area | Severity |
+| --- | --- | --- |
+| 1 | The recorder, once a screen inside the Ask panel uses it (track TAS7); nothing wrong today | Low |
+
+**Run:** typecheck of client, runtime and server, no error; `biome check` of the client's source, the procedures and the tests named above, clean; `voice-settings`, `voice-settings-harden`, `shell-entries`, `page-data-chunks`: 4 files, 71 tests passed.
+
+**Not run:** `pnpm verify`, whole suites, browser tests (`e2e/a11y/voice.spec.ts` among them), tests that need a database (`entries.test.ts` among them), any KPI.
