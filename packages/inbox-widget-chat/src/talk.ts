@@ -1,7 +1,8 @@
 // The conversation: the greeting, the messages and the field for the next one. What a person wrote
 // is shown as it is, as text.
 
-import type { WidgetMessage } from '@erp/inbox-widget-client';
+import type { WidgetFile, WidgetMessage } from '@erp/inbox-widget-client';
+import { addName, createAttach } from './attach.ts';
 import { type Add, addButton, addFault, type ChatTexts } from './dom.ts';
 import { composing } from './focus.ts';
 
@@ -10,11 +11,20 @@ const NEAR = 40;
 
 export interface TalkActions {
   send(text: string): void;
+  sendFile(file: WidgetFile, text: string): void;
+  cancel(id: string): void;
   retry(id: string): void;
   discard(id: string): void;
 }
 
-export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkActions) {
+export function createTalk(
+  document: Document,
+  add: Add,
+  parent: HTMLElement,
+  texts: ChatTexts,
+  act: TalkActions,
+  say: (line: string) => void,
+) {
   const element = add(parent, 'div', 'talk');
   const scroller = add(element, 'div', 'scroll');
   // Older messages are read with the arrow keys too.
@@ -29,12 +39,14 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
   });
   newer.hidden = true;
   const composer = add(element, 'form', 'composer');
-  const field = add(composer, 'textarea', 'input');
+  const line = add(composer, 'div', 'write');
+  const field = add(line, 'textarea', 'input');
   field.rows = 2;
   field.dir = 'auto';
   field.placeholder = texts.write;
   field.setAttribute('aria-label', texts.write);
   const fault = addFault(add, composer, field, texts.errors.text);
+  const attach = createAttach(document, add, parent, composer, line, field, texts, say);
   const button = add(composer, 'button', 'main', texts.send);
 
   let ready = false;
@@ -58,9 +70,13 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
 
   const send = (): void => {
     const text = field.value;
-    if (!ready || !text.trim()) return;
+    const file = attach.file();
+    if (!ready || (!file && !text.trim())) return;
     field.value = '';
-    act.send(text);
+    if (file) {
+      attach.put(null);
+      act.sendFile(file, text);
+    } else act.send(text);
     toEnd();
   };
   composer.addEventListener('submit', (event) => {
@@ -75,20 +91,35 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
   });
 
   /** A row never changes: with another state or time the message gets a new one. */
-  const keyOf = ({ id, state, at }: WidgetMessage) => `${id} ${state} ${at}`;
+  // The list can tell of a file before the answer to its message does.
+  const keyOf = ({ id, state, at, file }: WidgetMessage) => `${id} ${state} ${at} ${!file}`;
 
-  const addRow = ({ id, author, body, at, state }: WidgetMessage): HTMLElement => {
+  const addRow = ({ id, author, body, at, state, file }: WidgetMessage): HTMLElement => {
     const row = add(list, 'li', author === 'customer' ? 'message own' : 'message');
     const head = add(row, 'div', 'head');
     add(head, 'span', author === 'ai' ? 'badge' : 'who', texts[author]);
     // With the day: a page can stay open past midnight.
     const time = new Date(at).toLocaleString([], { timeStyle: 'short', dateStyle: 'medium' });
     add(head, 'time', 'time', time).dateTime = at;
-    add(row, 'p', 'text', body);
-    if (state === 'sending') add(row, 'p', 'state', texts.sending);
-    if (state === 'failed') {
-      const foot = add(row, 'p', 'state failed', texts.failed);
-      retries.push(addButton(add, foot, 'link', texts.again, () => act.retry(id)));
+    if (file) addName(add, add(row, 'p', ''), file.name);
+    // The list has no sign of a file: a message without words is one.
+    if (body || !file) {
+      add(row, 'p', 'text', body || (author === 'customer' ? texts.fileSent : texts.teamFile));
+    }
+    if (state === 'sending') {
+      const foot = add(row, 'p', 'state', texts.sending);
+      if (file) {
+        addButton(add, foot, 'link', texts.cancel, () => act.cancel(id));
+        say(`${file.name}: ${texts.sending}`);
+      }
+    }
+    if (state === 'failed' || state === 'unknown') {
+      const what = state === 'unknown' ? texts.unknown : file ? texts.fileFailed : texts.failed;
+      const foot = add(row, 'p', 'state failed', what);
+      // Sent again it might arrive twice.
+      if (state === 'failed') {
+        retries.push(addButton(add, foot, 'link', texts.again, () => act.retry(id)));
+      }
       addButton(add, foot, 'link', texts.discard, () => act.discard(id));
     }
     return row;
@@ -98,6 +129,7 @@ export function createTalk(add: Add, parent: Node, texts: ChatTexts, act: TalkAc
     element,
     field,
     fault,
+    attach,
     toEnd,
     greet(text: string): void {
       greeting.dir = 'auto';

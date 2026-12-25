@@ -31,7 +31,10 @@ export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
     take(messages: readonly WidgetMessage[], open: boolean): boolean {
       const listed = messages.filter(({ id, state }) => state === 'sent' && !seen.has(id));
       for (const { id } of listed) seen.add(id);
-      failed = messages.filter(({ state }) => state === 'failed').map(({ id }) => id);
+      // Of a file it is said once, in the log, when the attempt ends.
+      failed = messages
+        .filter(({ state, file }) => state === 'failed' && !file)
+        .map(({ id }) => id);
       if (history) {
         // Nothing yet, or a full page: more of it may come.
         history = listed.length % PAGE === 0;
@@ -40,10 +43,14 @@ export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
       const theirs = listed.filter(({ author }) => author !== 'customer');
       if (open) {
         for (const { author, body } of theirs) {
-          add(log, 'p', '', `${texts[author]}: ${body}`);
+          add(log, 'p', '', body ? `${texts[author]}: ${body}` : texts.teamFile);
         }
       }
       return theirs.length > 0;
+    },
+    /** What became of a file, while the panel is open. */
+    say(line: string): void {
+      add(log, 'p', '', line);
     },
     /**
      * Says the state when it becomes another one: a countdown (`wait`) only at its start, and before

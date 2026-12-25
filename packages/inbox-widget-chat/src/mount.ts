@@ -13,6 +13,8 @@
 import type {
   WidgetClient,
   WidgetClientError,
+  WidgetFile,
+  WidgetMessage,
   WidgetProfile,
   WidgetStatus,
 } from '@erp/inbox-widget-client';
@@ -73,6 +75,8 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   /** Seconds the server wants us to wait. */
   let left = 0;
   let timer: unknown;
+  /** As the client told them last. */
+  let listed: readonly WidgetMessage[] = [];
 
   // --- What is drawn ---------------------------------------------------------------------------
 
@@ -108,16 +112,66 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   const words = add(notice, 'p', 'words', ' ');
   const again = addButton(add, notice, 'link', texts.again, () => void start());
   const form = createForm(add, panel, texts, (profile) => void start(profile));
-  const talk = createTalk(add, panel, texts, {
-    send: (text) =>
-      void client.send(text).catch((error: WidgetClientError) => {
-        // Without an id nothing stands in the list, so the words belong back into the field.
-        if (error.localId === undefined) talk.field.value = text;
+  const say = (line: string): void => {
+    if (open) announce.say(line);
+  };
+  const stateOf = (id?: string) => listed.find((message) => message.id === id);
+
+  /** One attempt with a file ends: `first` is what came from the composer. */
+  const follow = (
+    name: string,
+    sent: Promise<unknown>,
+    first?: { file: WidgetFile; text: string },
+  ): void =>
+    void sent.then(
+      () => say(`${name}: ${texts.sent}`),
+      (error: WidgetClientError) => {
+        const { code, localId, problem, field } = error;
+        // Gone already where the visitor cancelled it.
+        const state = stateOf(localId)?.state;
+        const full = code === 'too_many_files';
+        // Nothing of it stays in the list: the words go back, and what can still be sent.
+        if (first && (!localId || full)) {
+          client.discard(localId as string);
+          // Before what was typed meanwhile.
+          talk.field.value = `${first.text}\n${talk.field.value}`.trim();
+          if (!full) talk.attach.put(first.file);
+        }
+        const refused = !localId && field === 'file';
+        if (full || refused) talk.attach.fault(full ? 'many' : (problem ?? 'page'));
+        else if (state) say(`${name}: ${state === 'unknown' ? texts.unknown : texts.fileFailed}`);
         tell(error);
-      }),
-    retry: (id) => void client.retry(id).catch(tell),
-    discard: (id) => client.discard(id),
-  });
+      },
+    );
+
+  const talk = createTalk(
+    document,
+    add,
+    panel,
+    texts,
+    {
+      send: (text) =>
+        void client.send(text).catch((error: WidgetClientError) => {
+          // Without an id nothing stands in the list, so the words belong back into the field.
+          if (error.localId === undefined) talk.field.value = text;
+          tell(error);
+        }),
+      sendFile: (file, text) => follow(file.name, client.sendFile(file, text), { file, text }),
+      cancel: (id) => {
+        client.cancelFile(id);
+        // Once its message is under way both do nothing: it cannot be taken back.
+        client.discard(id);
+      },
+      retry: (id) => {
+        const file = stateOf(id)?.file;
+        const sent = client.retry(id);
+        if (file) follow(file.name, sent);
+        else void sent.catch(tell);
+      },
+      discard: (id) => client.discard(id),
+    },
+    say,
+  );
   const announce = createAnnouncer(add, panel, texts);
 
   // --- The keyboard ------------------------------------------------------------------------------
@@ -222,7 +276,8 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   const tell = ({ code, field, retryAfterMs = 0 }: WidgetClientError): void => {
     if (code === 'limited') wait(Math.ceil(retryAfterMs / 1000));
     else if (field === 'text') talk.fault();
-    else if (field && field !== 'file') form.faults[field]();
+    // A fault of a file is said where the file is, and has no field of the form.
+    else form.faults[field as keyof WidgetProfile]?.();
     draw();
   };
 
@@ -292,6 +347,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     // Read before a row that holds the focus is taken away.
     const held = root.activeElement;
     status = now;
+    listed = messages;
     if (now === 'live') begun = true;
     if (now === 'profile') begun = false;
     talk.show(messages, announce.take(messages, open));

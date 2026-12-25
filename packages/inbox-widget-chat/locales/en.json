@@ -11,9 +11,9 @@
   "start": "Start the chat",
   "nameAgain": "Please tell us your name again.",
   "connecting": "Connecting…",
-  "reconnecting": "The connection was lost. Connecting again…",
-  "down": "We cannot connect right now.",
-  "wait": "Too many at once. Please try again in {time}.",
+  "reconnecting": "Connection lost. Connecting…",
+  "down": "Cannot connect right now.",
+  "wait": "Too many. Try again in {time}.",
   "again": "Try again",
   "customer": "You",
   "member": "Team",
@@ -25,10 +25,28 @@
   "sending": "Sending…",
   "failed": "Not sent.",
   "discard": "Discard",
+  "addFile": "Add a file",
+  "remove": "Remove",
+  "cancel": "Cancel",
+  "added": "added",
+  "replaced": "Replaced.",
+  "sent": "sent",
+  "fileFailed": "Could not be sent.",
+  "unknown": "We do not know whether this file was sent.",
+  "fileSent": "File sent",
+  "teamFile": "The team sent a file",
+  "files": {
+    "type": "Only PDF, pictures, text, tables, documents, ZIP.",
+    "size": "Over 25 MB.",
+    "empty": "The file is empty.",
+    "name": "This name is too long.",
+    "page": "Files cannot be sent here.",
+    "many": "No more files can be sent in this conversation"
+  },
   "errors": {
-    "text": "This cannot be sent. A message has at most 2,000 characters.",
-    "name": "Please enter your name, with at most 80 characters.",
-    "email": "Please check the e-mail address.",
-    "phone": "Please check the phone number."
+    "text": "This cannot be sent. At most 2,000 characters.",
+    "name": "Enter your name, at most 80 characters.",
+    "email": "Check the e-mail address.",
+    "phone": "Check the phone number."
   }
 }

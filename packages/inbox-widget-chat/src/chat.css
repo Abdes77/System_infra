@@ -117,10 +117,14 @@ svg {
   overflow-wrap: anywhere;
 }
 
-.header {
+.header,
+.write {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.header {
   padding: 16px 20px;
   border-block-end: 1px solid var(--border);
 }
@@ -304,8 +308,7 @@ button:focus-visible,
 
 .full .panel {
   position: fixed;
-  inset-block-start: 0;
-  inset-inline-start: 0;
+  inset: 0;
   inline-size: 100%;
   max-inline-size: none;
   block-size: 100dvh;
