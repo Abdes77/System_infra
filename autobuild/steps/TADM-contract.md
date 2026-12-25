@@ -33,7 +33,7 @@ code, its report has the line `Changed after the full run:` that names every cha
   these four builds on Fable at high**, whatever the action prints, while the week's Fable usage is under 70 %. Otherwise start them
   on Opus at high and write a line into `autobuild/FABLE_OWED.md` (`autobuild/CHAIN.md`, "When Fable is at its usage limit").
 - **The reviews of the money steps are Fable's too** (chain session, 25 December 2026), at high, under the same limit: start the **review** of these
-  steps on Fable, though the plan writes opus: TADMS20e, 18d, 20d (first of all: they mend rules that were wrong about money), 18e, 25a, 25b, 18c, 19a,
+  steps on Fable, though the plan writes opus: TADMS07c (whose account a request is), 20e, 18d, 20d (these three first of all: they mend rules that were wrong about money), 18e, 25a, 25b, 18c, 19a,
   19b, 19c, 20c, 21 and 27. Their builds stay on Opus. The other reviews are Opus's as the plan says.
 - **The full run of a review step is yours**, because a Fable agent must not spend its time waiting: when its agent has ended, run
   `node autobuild/steps/tadm-checks.mjs save <step id> --report` (it runs the full `pnpm verify`, records it and adds the line

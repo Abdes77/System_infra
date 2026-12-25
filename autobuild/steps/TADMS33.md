@@ -42,7 +42,7 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
   Google and Microsoft it is the daily look alone; that a removal is final; that a customer who wants its Google account gets it
   **before** leaving starts; the hours until staff hear of spending or of a failed reading. For TADO: `ads_closed_accounts()` with
   its columns.
-- What other tracks wrote is not rewritten. `docs/HUMAN_TODO.md` gets the lines `41-TADM-1` on, and nothing that is there already.
+- What other tracks wrote is not rewritten. `docs/HUMAN_TODO.md` gets the lines `41-TADM-1` on, and nothing that is there already. One of them: how long a top-up takes until TikTok's balance shows it (nobody has measured it; until then a change may wait longer than it needs to).
 
 ## Done when
 

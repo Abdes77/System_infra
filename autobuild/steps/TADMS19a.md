@@ -46,6 +46,11 @@ balance of a managed TikTok account is its hard limit, and an account whose bala
   the currency is not the account's; the account is not a managed one of this tenant. A tax TikTok takes lowers the balance, so
   the limit falls with it and is never put back by our own count. While it is not known, TADS's claim starts and raises nothing
   (`limit_unknown`) and lets every pause and every lowering through.
+- **The port's form** (TADS, 25 December 2026, its steps 07d and 15c; planned, the merged code wins): `registerBalance(platform, {
+  read, refresh })`. `read(db, accountId)` answers `{ leftMinor, askedAt }` or null for "not known". TADS takes a balance up to 60
+  minutes after `askedAt`; an older one or null **holds** the change and never refuses it for the day. `refresh(tx, accountId)` is
+  ours: it makes our job `advertising.deposits` due and sends nothing; TADS calls it any number of times, in the transaction
+  that holds a change, never for a pause or a lowered cap.
 
 ## Done when
 
@@ -56,6 +61,8 @@ balance of a managed TikTok account is its hard limit, and an account whose bala
   a start and a raise are refused with `limit_unknown`, a pause and a lowered cap go out); a known balance of 0 starts nothing; a
   fresh reading opens it again on the same day; another tenant's account id gives nothing; no other platform is registered
 - a planted fault (the last good value instead of "not known") turns a test red
+- `an old balance holds a change and does not refuse it`: 59 and 61 minutes; `refresh` called twice in one transaction and in two at
+  once makes one due row; nothing is sent inside the transaction; a rollback leaves no due row
 - KAD2 passes with and without the provider; `T` and TADS's tests of `limits/` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadk`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

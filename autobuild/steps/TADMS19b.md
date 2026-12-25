@@ -56,6 +56,11 @@ locks, and every answer leaves a row that says what may have happened.
 - **A payment portfolio** (contract section 6, point 21): the daily reading runs also while `deposits.on` is false; with a portfolio
   no deposit, the task `portfolio` and `stopIn` for the account with cause `system_portfolio`; a clear reading without one ends
   both; an unclear one ends nothing.
+- **Reading on demand** (ruled by the chain session, 25 December 2026): a run that `refresh` of TADMS19a made due reads the balance
+  once, stores it with the time it was asked for, and makes TADS's upkeep due (the kind of due row its step 07d names), so that a
+  held change is claimed again. **At most one such reading per account in 10 minutes, kept here**, because the time last asked
+  stands in `ads_balances`; a call inside the 10 minutes waits for their end and is not lost. It also runs while `deposits.on`
+  is false. No account is read hourly for its own sake.
 - Money back uses the same claim with an amount below 0 (TADMS21): keep one function with its direction as input.
 
 ## Done when
@@ -63,6 +68,9 @@ locks, and every answer leaves a row that says what may have happened.
 - `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio` with running campaigns, with
   `deposits.on` false, with an unclear reading afterwards, and gone again; the 10-minute age of the reading; `opening`
   false still pays running accounts; two platforms and a refund between reading and claim
+- `a quiet account can be raised at noon`: last reading at 03:00, a raise at noon is held, one reading, the raise goes out within the
+  next run; ten changes at once make one reading; the platform does not answer: the change stays held (`limit_unknown`), pauses
+  leave, and the next reading is not before 10 minutes
 - `beforeMoneyIn` with an instant: no claim, asked again then; money back is not asked
 - `no deposit without a comparison of the bills`: nothing registered: no claim, no request, also for an account that was paid
   before; money back goes on; registered: the same run pays in. With the line taken out the test is red (`Red first:` in the

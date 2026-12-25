@@ -1463,70 +1463,6 @@
    ]
   },
   {
-   "id": "TADMS07c",
-   "title": "[free since 25 December, after 07b] A door for accounts no tenant looks after",
-   "milestone": "M1b",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "Requests under our manager without a tenant behind them, in TADH's own files: what passes here passes for any account. Opus, reviewed as a contract, then on Fable in TADMS10.",
-   "depends_on": [
-    "TADMS07b"
-   ],
-   "covers": [
-    "Q41.1210",
-    "Q41.1261"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/managed/own-door.test.ts packages/ads-wire-tiktok/test",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS07c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "pnpm kpi:k1 --gate",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS07c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS07c 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS07c",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "autobuild/steps/phases.sh",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md"
-   ]
-  },
-  {
    "id": "TADMS05d",
    "title": "[free since 25 December] One correction of our tables, and what the wave needs",
    "milestone": "M1b",
@@ -1600,6 +1536,71 @@
    ]
   },
   {
+   "id": "TADMS20e",
+   "title": "[free since 25 December] The built money rules mended: tax, late figures, what is left",
+   "milestone": "M1b",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two built rules are wrong about money: a write-off on late figures would send it twice, and tax locks what the customer paid. Red tests first; opus builds, Fable reviews.",
+   "depends_on": [
+    "TADMS05d"
+   ],
+   "covers": [
+    "Q41.1240",
+    "Q41.1243",
+    "Q41.1282"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model packages/server/test/advertising/managed/expected packages/server/test/advertising/managed/deposit-amount.test.ts packages/server/test/advertising/managed/deposit-loss.test.ts packages/server/test/advertising/managed/deposit-gap.test.ts packages/server/test/advertising/managed/deposit-match.test.ts packages/server/test/advertising/managed/free-half.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "MANAGED_MODEL_RUNS=5000 node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS20e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS20e 'Rule 14:' 'Provides:' 'Red first:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS20e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "autobuild/steps/phases.sh",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadm-checks.mjs",
+    "autobuild/specs",
+    "autobuild/SPEC.md"
+   ]
+  },
+  {
    "id": "TADMS05e",
    "title": "[free since 25 December] What the merge of main left: export, deletion, documents",
    "milestone": "M1b",
@@ -1665,20 +1666,19 @@
    ]
   },
   {
-   "id": "TADMS20e",
-   "title": "[free since 25 December] The built money rules mended: tax, late figures, what is left",
+   "id": "TADMS07c",
+   "title": "[free since 25 December, after 07b] A door for accounts no tenant looks after",
    "milestone": "M1b",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Two built rules are wrong about money: a write-off on late figures would send it twice, and tax locks what the customer paid. Red tests first; opus builds, Fable reviews.",
+   "why": "Requests under our manager without a tenant behind them, in TADH's own files: what passes here passes for any account. Opus, reviewed as a contract, then on Fable in TADMS10.",
    "depends_on": [
-    "TADMS05d"
+    "TADMS07b"
    ],
    "covers": [
-    "Q41.1240",
-    "Q41.1243",
-    "Q41.1282"
+    "Q41.1210",
+    "Q41.1261"
    ],
    "checks": [
     {
@@ -1686,31 +1686,31 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
-     "timeout_s": 120
-    },
-    {
      "cmd": "node autobuild/steps/tadm-checks.mjs contract",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model packages/server/test/advertising/managed/expected packages/server/test/advertising/managed/deposit-amount.test.ts packages/server/test/advertising/managed/deposit-loss.test.ts packages/server/test/advertising/managed/deposit-gap.test.ts packages/server/test/advertising/managed/deposit-match.test.ts packages/server/test/advertising/managed/free-half.test.ts",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/managed/own-door.test.ts packages/ads-wire-tiktok/test",
      "timeout_s": 1800
     },
     {
-     "cmd": "MANAGED_MODEL_RUNS=5000 node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/model/model.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS20e",
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS07c",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS20e 'Rule 14:' 'Provides:' 'Red first:'",
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS07c",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS20e",
+     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS07c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS07c",
      "timeout_s": 120
     },
     {
