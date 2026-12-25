@@ -27,7 +27,13 @@ describe('the task settings', () => {
       'knowledge.playbook',
       'intake.map',
       'ads.text',
+      'experiments.propose',
     ]);
+    expect(AI_TASK_SETTINGS['experiments.propose']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 4096,
+    });
     expect(AI_TASK_SETTINGS['ads.text']).toEqual({
       model: 'default',
       effort: 'high',

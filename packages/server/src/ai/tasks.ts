@@ -13,6 +13,7 @@ export const AI_TASKS = [
   'knowledge.playbook',
   'intake.map',
   'ads.text',
+  'experiments.propose',
 ] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
@@ -38,6 +39,8 @@ export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   // Intake mapping (TIMPA, Q40.60): up to 12 columns with transforms; thinking counts in the limit.
   'intake.map': { model: 'default', effort: 'high', maxOutputTokens: 8192 },
   'ads.text': { model: 'default', effort: 'high', maxOutputTokens: 8000 },
+  // A version for a test (TAB4S03a): one tool call; at most two requests are made for it.
+  'experiments.propose': { model: 'default', effort: 'high', maxOutputTokens: 4096 },
 };
 
 const overrideRow = z.strictObject({

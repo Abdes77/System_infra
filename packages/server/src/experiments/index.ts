@@ -30,7 +30,14 @@ export {
   stopMove,
 } from './moves.ts';
 export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
+export { type AskAnswer, type AskInput, askProposal } from './propose/ask.ts';
 export { proposalHash } from './propose/hash.ts';
+export {
+  type EarlierTest,
+  proposePrompt,
+  type ShownForecast,
+  type ShownLimit,
+} from './propose/prompt.ts';
 export {
   columnsOf,
   isOpen,

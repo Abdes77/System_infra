@@ -45,6 +45,8 @@ const CALLERS: Record<string, Asked> = {
     in: 'packages/server/src/intake/ai-map.ts',
   },
   'packages/server-admin/src/playbooks/generate.ts': { by: 'platform' },
+  // The AI's own tests (TAB4): the staff worker asks, and the platform's month pays for every home.
+  'packages/server/src/experiments/propose/ask.ts': { by: 'platform' },
   // Evaluations, started by hand; the file only names the function in a text.
   'packages/ai-evals/src/run/runner.ts': { by: 'platform' },
 };

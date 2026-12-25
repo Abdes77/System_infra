@@ -36,12 +36,35 @@ export type Reader =
   | { scope: 'platform'; platform: PlatformApi }
   | { scope: 'tenant'; tenantId: string; db: TenantDb };
 
+/**
+ * How the AI writes versions of a kind (track TAB4). Every member that reads gets the reader, as
+ * `current` does: a kind takes its tenant from `read` alone and never from the state of its module,
+ * because questions of several tenants are asked side by side in one process.
+ */
 export interface Proposer {
+  /** What is tested and what a good version is, in a few plain sentences. The model reads it. */
   about: string;
-  subjects(): Promise<string[]>;
-  facts(subject: string): Promise<Json>;
+  /** The subjects worth a question now, the most promising first. */
+  subjects(read: Reader): Promise<string[]>;
+  /** The figures the model sees of a subject. A platform kind names no tenant and no visitor. */
+  facts(read: Reader, subject: string): Promise<Json>;
+  /**
+   * What a version has to look like. A member it does not know, or one it changes, is a fault: a
+   * version is kept to the letter, so nothing may be dropped or filled in here.
+   */
   shape: ZodType;
-  prepare(content: Json): Promise<{ ref: string; content: Json }>;
+  /**
+   * Makes what the version needs before it can be used (a price at Stripe, a row of the kind's own)
+   * and answers the `ref` it is found behind. `id` is the proposal's: called twice with one `id`,
+   * it makes one thing. It answers no content: the version keeps, to the letter, the content that
+   * was checked, counted as tried and shown to staff.
+   *
+   * Before this call the kind's `facts` and `amounts` are asked with the ref `proposal:<id>`,
+   * afterwards with the true one. How each of them answers is written in the brief TAB4S04b.
+   */
+  prepare(read: Reader, content: Json, id: string): Promise<{ ref: string }>;
+  /** Family `plan`: whether staff made what the content names. Absent means no. */
+  madeByStaff?(read: Reader, content: Json): Promise<boolean>;
 }
 
 export interface TestKind {
