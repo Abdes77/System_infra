@@ -9677,6 +9677,8 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 | `src/chat.css` | the styles, brought in as one constructed sheet. A `var(--name)` it does not set itself is filled by the build with the light value of the design pack `vanyre` |
 | `locales/en.json` | its texts |
 
+**Added by TUI18S16.** The panel: `src/form.ts` (the start form), `src/talk.ts` (greeting, messages, the field), `src/dom.ts` (how elements are made; text enters only as `textContent`). `src/mount.ts` holds the state and decides when the client is asked: nothing without a stored session; with one a `peek` when the page loads, for the unread mark, and one at each opening, whose `alive` leads to `start()` and anything else to the form; no session before the visitor presses start. The client is made with `nameRequired` and counts as visible only while the panel is open and the page can be seen, so a started and closed chat asks every 30 s and the mark comes from the client's memory. Offline, refused and ended have one text, because a page on another site cannot tell them apart. A `429` is counted down without a call.
+
 ## Set-up proposals of an import (track TIMPCB)
 
 From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.

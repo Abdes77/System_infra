@@ -28,7 +28,7 @@ function start(): void {
   if (!(script instanceof HTMLScriptElement)) throw new TypeError('no_tag');
   const { baseUrl, key, title, color } = readTag(script);
   // Throws for a key or an address that is none.
-  const client = createClient({ baseUrl, key });
+  const client = createClient({ baseUrl, key, nameRequired: true });
   const draw = () =>
     guarded(() => {
       // A second copy of the script finds the first one's element.

@@ -4,9 +4,20 @@ import { afterEach, describe, expect, it } from 'vitest';
 import texts from '../locales/en.json' with { type: 'json' };
 import { HOST, type MountOptions, mount } from '../src/mount.ts';
 
-/** Any use of the conversation is an error: this step only draws. */
-const untouched = new Proxy({} as WidgetClient, {
-  get(_target, name) {
+/** What was used of the conversation, in order; anything not named here is an error. */
+let used: string[] = [];
+const quiet: Partial<WidgetClient> = {
+  hasStoredSession: () => false,
+  setVisible: (visible) => void used.push(`setVisible ${visible}`),
+  onMessages(listener) {
+    used.push('onMessages');
+    listener([], 'idle');
+    return () => {};
+  },
+};
+const client = new Proxy(quiet as WidgetClient, {
+  get(target, name) {
+    if (name in target) return Reflect.get(target, name);
     throw new Error(`the client's ${String(name)} was used`);
   },
 });
@@ -15,7 +26,7 @@ function draw(config: MountOptions['config'] = { title: 'Acme' }) {
   mount({
     document,
     window,
-    client: untouched,
+    client,
     css: '.bubble{color:var(--card)}',
     colors: '--card:Canvas;--primary:LinkText',
     texts,
@@ -28,11 +39,12 @@ function draw(config: MountOptions['config'] = { title: 'Acme' }) {
 }
 
 afterEach(() => {
+  used = [];
   document.body.replaceChildren();
 });
 
 describe('mount', () => {
-  it('draws a named button and a closed panel, and uses nothing of the client', () => {
+  it('draws a named button and a closed panel, and tells the client only that nobody looks', () => {
     const { host, bubble, panel } = draw();
     expect(document.body.lastElementChild).toBe(host);
     expect(bubble.type).toBe('button');
@@ -41,6 +53,7 @@ describe('mount', () => {
     expect(bubble.getAttribute('aria-expanded')).toBe('false');
     expect(bubble.textContent).toBe('');
     expect(panel.hidden).toBe(true);
+    expect(used).toEqual(['setVisible false', 'onMessages']);
   });
 
   it('opens and closes the panel with the bubble, again and again', () => {
@@ -52,13 +65,22 @@ describe('mount', () => {
     }
   });
 
+  it('closes with the button in the panel, which has a name', () => {
+    const { root, bubble, panel } = draw();
+    bubble.click();
+    const close = root.querySelector('.close') as HTMLButtonElement;
+    expect(close.getAttribute('aria-label')).toBe(texts.close);
+    close.click();
+    expect(panel.hidden).toBe(true);
+    expect(bubble.getAttribute('aria-expanded')).toBe('false');
+    expect(used.slice(2)).toEqual(['setVisible true', 'setVisible false']);
+  });
+
   it('names the panel by its title, and the bubble says what it opens', () => {
     const { root, bubble, panel } = draw();
     const title = root.getElementById(panel.getAttribute('aria-labelledby') ?? '');
     expect(title?.textContent).toBe('Acme');
     expect(root.getElementById(bubble.getAttribute('aria-controls') ?? '')).toBe(panel);
-    // The panel holds nothing else yet.
-    expect([...panel.children]).toEqual([title]);
   });
 
   it('brings its styles as one constructed sheet: no style element, no style attribute', () => {
@@ -78,7 +100,7 @@ describe('mount', () => {
       get: (target, name) => (name === 'CSSStyleSheet' ? undefined : Reflect.get(target, name)),
     });
     const before = document.documentElement.outerHTML;
-    const options = { document, client: untouched, css: '', colors: '', texts };
+    const options = { document, client, css: '', colors: '', texts };
     expect(() => mount({ ...options, window: old, config: { title: 'Acme' } })).toThrow(TypeError);
     expect(document.documentElement.outerHTML).toBe(before);
   });

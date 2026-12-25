@@ -40,30 +40,41 @@
   pointer-events: auto;
 }
 
-.bubble {
-  display: grid;
-  place-items: center;
-  inline-size: 56px;
-  block-size: 56px;
+/* An attribute counts for more than the one class of the rules below. */
+.chat [hidden] {
+  display: none;
+}
+
+p,
+h2,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+button,
+input,
+textarea {
+  box-sizing: border-box;
+  margin: 0;
+  color: inherit;
+  font: inherit;
+}
+
+button {
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  box-shadow: var(--shadow-lg);
+  background: none;
   cursor: pointer;
 }
 
-.bubble:hover {
-  background: color-mix(in srgb, var(--primary) 90%, var(--card));
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
-.bubble:focus-visible {
-  outline: 3px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.bubble svg {
+svg {
+  display: block;
   inline-size: 24px;
   block-size: 24px;
   fill: none;
@@ -72,7 +83,32 @@
   stroke-linejoin: round;
 }
 
+.bubble {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: var(--shadow-lg);
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 2px solid var(--card);
+  border-radius: 50%;
+  background: var(--signal);
+}
+
 .panel {
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
   inline-size: 360px;
   max-inline-size: calc(100vw - 40px);
@@ -84,17 +120,172 @@
   background: var(--card);
   color: var(--card-foreground);
   box-shadow: var(--shadow-lg);
+  overflow-wrap: anywhere;
 }
 
-.panel[hidden] {
-  display: none;
+.header {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-block-end: 1px solid var(--border);
 }
 
 .title {
-  margin: 0;
-  padding: 16px 20px;
-  border-block-end: 1px solid var(--border);
+  flex: 1;
+  min-inline-size: 0;
   font-size: 15px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+}
+
+.notice {
+  padding: 12px 20px;
+  background: var(--muted);
+}
+
+.form,
+.scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+.form,
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.label,
+.main,
+.who {
+  font-weight: 600;
+}
+
+.hint {
+  margin-block-start: 12px;
+  color: var(--muted-foreground);
+}
+
+.input {
+  flex: none;
+  inline-size: 100%;
+  block-size: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+}
+
+textarea.input {
+  block-size: auto;
+  padding: 8px 12px;
+  resize: none;
+}
+
+.main {
+  flex: none;
+  align-self: flex-end;
+  block-size: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.form .main {
+  margin-block-start: 12px;
+}
+
+.talk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+}
+
+.composer {
+  padding: 12px 20px;
+  border-block-start: 1px solid var(--border);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  list-style: none;
+}
+
+.greeting {
+  margin-block-end: 16px;
+}
+
+.message {
+  max-inline-size: 85%;
+  align-self: flex-start;
+}
+
+.own {
+  align-self: flex-end;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-block-end: 4px;
+  font-size: 12px;
+}
+
+.badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--signal);
+  color: var(--signal-foreground);
+  font-weight: 600;
+}
+
+.time,
+.state {
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+/* What a person wrote, with its line breaks. */
+.text {
+  white-space: pre-wrap;
+}
+
+.message .text {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--muted);
+}
+
+.link {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.state .link {
+  margin-inline-start: 8px;
+}
+
+.error,
+.failed {
+  color: var(--destructive);
+}
+
+.bubble:hover,
+.main:hover:enabled {
+  background: color-mix(in srgb, var(--primary) 90%, var(--card));
+}
+
+button:focus-visible,
+.input:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
 }

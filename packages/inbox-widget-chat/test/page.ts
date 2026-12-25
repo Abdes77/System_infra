@@ -1,6 +1,5 @@
 // A page of a customer's website: a window of happy-dom with a document of its own, that loads the
-// built script by its tag, as a browser does. Every request of the page is noted, and answered only
-// when it is the script's.
+// built script by its tag, as a browser does. Every request of the page is noted.
 import { runInContext } from 'node:vm';
 import { type Document, type HTMLElement, type ShadowRoot, Window } from 'happy-dom';
 // @ts-expect-error: plain Node code, without types.
@@ -47,7 +46,11 @@ export interface Page {
   close(): Promise<void>;
 }
 
-export async function openPage(html = HTML): Promise<Page> {
+/** `api` answers the calls of the chat; without it each is a 404. */
+export async function openPage(
+  html = HTML,
+  api?: (request: Request) => Promise<Response>,
+): Promise<Page> {
   const code = await script();
   const calls: string[] = [];
   const warnings: string[] = [];
@@ -63,7 +66,15 @@ export async function openPage(html = HTML): Promise<Page> {
           beforeAsyncRequest: async ({ request, window: page }) => {
             if (new URL(request.url).pathname !== '/widget/v1/chat.js') {
               calls.push(`${request.method} ${request.url}`);
-              return new page.Response('', { status: 404 });
+              if (!api) return new page.Response('', { status: 404 });
+              const { method, url } = request;
+              const headers = { ...Object.fromEntries(request.headers), origin: SITE };
+              const body = method === 'POST' ? await request.text() : null;
+              const given = await api(new Request(url, { method, headers, body }));
+              return new page.Response(await given.text(), {
+                status: given.status,
+                headers: Object.fromEntries(given.headers),
+              });
             }
             loads++;
             return new page.Response(code, { headers: { 'content-type': 'text/javascript' } });

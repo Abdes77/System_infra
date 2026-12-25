@@ -1,5 +1,32 @@
 {
   "title": "Chat",
   "bubble": "Chat",
-  "notStarted": "The chat was not started: its script tag needs a valid data-key and may stand on the page once."
+  "unread": "Chat, new messages",
+  "close": "Close the chat",
+  "notStarted": "The chat was not started: its script tag needs a valid data-key and may stand on the page once.",
+  "name": "Name",
+  "email": "E-mail (optional)",
+  "phone": "Phone (optional)",
+  "optional": "So that we can answer you if you leave:",
+  "start": "Start the chat",
+  "nameAgain": "Please tell us your name again.",
+  "connecting": "Connecting…",
+  "reconnecting": "The connection was lost. Connecting again…",
+  "down": "We cannot connect right now.",
+  "wait": "Too many at once. Please try again in {time}.",
+  "again": "Try again",
+  "customer": "You",
+  "member": "Team",
+  "ai": "AI assistant",
+  "write": "Write a message",
+  "send": "Send",
+  "sending": "Sending…",
+  "failed": "Not sent.",
+  "discard": "Discard",
+  "errors": {
+    "text": "This cannot be sent. A message has at most 2,000 characters.",
+    "name": "Please enter your name, with at most 80 characters.",
+    "email": "Please check the e-mail address.",
+    "phone": "Please check the phone number."
+  }
 }

@@ -1,7 +1,8 @@
 // @vitest-environment node
 // The built script on a page of a customer's website: what its tag says, when it draws, and that
 // the page is left as it was.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createFakeWidgetServer } from '@erp/inbox-widget-client/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP, KEY, openPage, type Page, SRC, script, sheetOf } from './page.ts';
 
 const NOT_STARTED =
@@ -79,18 +80,15 @@ describe('data-title', () => {
     '&lt;b&gt; {{x}} "\'`',
     '\u202Egnp.exe',
   ])('hostile: %s stays text', async (title) => {
-    const elements = () => [...page.chat().querySelectorAll('*')].map((e) => e.tagName);
+    const elements = (of: Page) => [...of.chat().querySelectorAll('*')].map((e) => e.tagName);
+    const plain = await openPage();
+    await plain.load({ 'data-key': KEY, 'data-title': 'Acme' });
     await page.load({ 'data-key': KEY, 'data-title': title });
     expect(titleOf()).toBe(title);
     expect(page.chat().querySelector('.title')?.childNodes).toHaveLength(1);
-    expect(elements().map((name) => name.toLowerCase())).toEqual([
-      'div',
-      'button',
-      'svg',
-      'path',
-      'section',
-      'h2',
-    ]);
+    expect(elements(page)).toEqual(elements(plain));
+    expect(elements(page).length).toBeGreaterThan(6);
+    await plain.close();
     expect(page.run('typeof hit')).toBe('undefined');
     expect(page.calls).toEqual([]);
   });
@@ -261,11 +259,21 @@ describe('the styles', () => {
     ]);
   });
 
-  it('do not follow the page’s font size, and hide the closed panel', async () => {
+  it('break a word that is longer than its line, everywhere in the panel', async () => {
+    await page.load();
+    const rules = sheetOf(page.chat()).split('\n');
+    const panel = rules.find((rule) => rule.startsWith('.panel {'));
+    expect(panel).toContain('overflow-wrap: anywhere;');
+    expect(rules.filter((rule) => /overflow-wrap|word-break|nowrap/.test(rule))).toEqual([panel]);
+    // Line breaks a person wrote are kept.
+    expect(rules).toContain('.text { white-space: pre-wrap; }');
+  });
+
+  it('do not follow the page’s font size, and hide what is hidden, as the closed panel', async () => {
     await page.load();
     const sheet = sheetOf(page.chat());
     expect(sheet).not.toMatch(/\d(rem|em)\b/);
-    expect(sheet).toMatch(/\.panel\[hidden\] \{ display: none; \}/);
+    expect(sheet).toMatch(/\.chat \[hidden\] \{ display: none; \}/);
   });
 });
 
@@ -347,26 +355,107 @@ describe('the page is left alone', () => {
     ]);
   });
 
-  it('no call is made and nothing is stored: loading, opening and closing', async () => {
-    page.window.localStorage.setItem(`vanyre-widget:${APP}:${KEY}`, '{"v":1,"token":"a.b.c"}');
-    page.run(`
-      made = [];
-      for (const [holder, name] of [[globalThis, 'fetch'], [navigator, 'sendBeacon'],
-        [XMLHttpRequest.prototype, 'open'], [globalThis, 'WebSocket'], [globalThis, 'Image'],
-        [globalThis, 'setTimeout'], [globalThis, 'setInterval'], [Storage.prototype, 'getItem'],
-        [Storage.prototype, 'setItem'], [Storage.prototype, 'removeItem']]) {
-        holder[name] = function () { made.push(name); };
-      }`);
+  /** Notes every way out of the page and every use of its storage. */
+  const NOTE = `
+    made = [];
+    for (const [holder, name] of [[globalThis, 'fetch'], [navigator, 'sendBeacon'],
+      [XMLHttpRequest.prototype, 'open'], [globalThis, 'WebSocket'], [globalThis, 'Image'],
+      [globalThis, 'setInterval'], [Storage.prototype, 'getItem'],
+      [Storage.prototype, 'setItem'], [Storage.prototype, 'removeItem']]) {
+      const real = holder[name];
+      holder[name] = function (...given) { made.push(name); return real.apply(this, given); };
+    }`;
+  const click = (selector: string) =>
+    (page.chat().querySelector(selector) as unknown as { click(): void }).click();
+
+  it('a new visitor: loading, opening and closing call nothing and store nothing', async () => {
+    page.run(NOTE);
     await page.load();
-    const bubble = page.chat().querySelector('.bubble') as unknown as { click(): void };
-    for (let i = 0; i < 3; i++) bubble.click();
+    for (let i = 0; i < 3; i++) click('.bubble');
     await page.window.happyDOM.waitUntilComplete();
     expect(page.calls).toEqual([]);
-    expect(page.run('made.join()')).toBe('');
-    expect(page.window.localStorage).toHaveLength(1);
-    expect(page.window.document.cookie).toBe('');
+    // It is asked for an earlier visit, and nothing else.
+    expect(page.run('[...new Set(made)].join()')).toBe('getItem');
+    expect(page.window.localStorage).toHaveLength(0);
+    expect(page.document.cookie).toBe('');
     // The list would show one.
     page.run('fetch("/x")');
-    expect(page.run('made.join()')).toBe('fetch');
+    expect(page.run('made.at(-1)')).toBe('fetch');
+  });
+
+  it('a visitor of before: one look, and another one when the panel is opened', async () => {
+    const entry = '{"v":1,"token":"a.b.c"}';
+    page.window.localStorage.setItem(`vanyre-widget:${APP}:${KEY}`, entry);
+    page.run(NOTE);
+    await page.load();
+    const LOOK = `GET ${APP}/api/inbox/widget/messages`;
+    expect(page.calls).toEqual([LOOK]);
+    click('.bubble');
+    await page.window.happyDOM.waitUntilComplete();
+    expect(page.calls).toEqual([LOOK, LOOK]);
+    const form = page.chat().querySelector('.form') as unknown as { hidden: boolean };
+    expect(form.hidden).toBe(false);
+    expect(page.run('[...new Set(made)].sort().join()')).toBe('fetch,getItem');
+    expect(page.window.localStorage.getItem(`vanyre-widget:${APP}:${KEY}`)).toBe(entry);
+    expect(page.window.localStorage).toHaveLength(1);
+  });
+});
+
+describe('the built script with a server', () => {
+  const type = (selector: string, value: string) => {
+    const field = page.chat().querySelector(selector) as unknown as { value: string };
+    field.value = value;
+  };
+  const press = (selector: string) =>
+    (page.chat().querySelector(selector) as unknown as { click(): void }).click();
+  const lines = () => [...page.chat().querySelectorAll('.message .text')].map((m) => m.textContent);
+
+  it('from the form to an answered message, and a new session is never one without a name', async () => {
+    const server = createFakeWidgetServer();
+    const key = server.key;
+    await page.close();
+    // The fake knows sites of its own.
+    page = await openPage(undefined, async (request) => {
+      const headers = new Headers(request.headers);
+      headers.set('origin', server.site);
+      return server.handle(new Request(request, { headers }));
+    });
+    await page.load({ 'data-key': key });
+    press('.bubble');
+    type('#name', 'Nia Example');
+    press('.form .main');
+    await vi.waitFor(() =>
+      expect(page.chat().querySelector('.greeting')?.textContent).toBeTruthy(),
+    );
+    type('textarea', 'Hello');
+    press('.composer .main');
+    await vi.waitFor(() => expect(server.messages()).toHaveLength(1));
+    const [{ id } = { id: '' }] = server.messages();
+    await server.store(id);
+    await server.reply(id, 'Good morning', 'ai', 'sent');
+    page.window.dispatchEvent(new page.window.Event('online'));
+    await vi.waitFor(() => expect(lines()).toEqual(['Hello', 'Good morning']));
+    expect(await server.sessions()).toBe(1);
+
+    // The next page view: alive at the look, ended at the start. The new session has no name.
+    const [entry] = Object.entries({ ...page.window.localStorage } as Record<string, string>);
+    await page.close();
+    page = await openPage(undefined, async (request) => {
+      const headers = new Headers(request.headers);
+      headers.set('origin', server.site);
+      if (request.method === 'POST') server.revoke(JSON.parse(entry?.[1] ?? '').token);
+      return server.handle(new Request(request, { headers }));
+    });
+    page.window.localStorage.setItem(entry?.[0] ?? '', entry?.[1] ?? '');
+    await page.load({ 'data-key': key });
+    press('.bubble');
+    await vi.waitFor(() =>
+      expect(page.chat().querySelector('.words')?.textContent).toBe(
+        'Please tell us your name again.',
+      ),
+    );
+    const form = page.chat().querySelector('.form') as unknown as { hidden: boolean };
+    expect(form.hidden).toBe(false);
+    expect(page.errors).toEqual([]);
   });
 });
