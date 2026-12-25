@@ -31,7 +31,7 @@
 // says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
 // is made and nobody is told of a day that cannot be kept, and a paused one stays; 1 and 2 need no
 // store. The same holds, `skipped: 'no_mail'`, when no email can leave this process: nobody would be
-// told, though every send answered "sent". Both are reported (`skippedAloud`) when an account waits for it.
+// told, though every send answered "sent". Both are reported (`skippedAloud`) while an account waits.
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.

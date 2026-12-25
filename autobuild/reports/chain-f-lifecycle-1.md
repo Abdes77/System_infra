@@ -277,3 +277,12 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   (`/home/user/s1-verify`) with a PostgreSQL and a network of its own (`unshare -n -m`): every start of a test
   run closes test tenants older than 5 minutes, so two runs on one database are no proof. Result: `s1-verify.exit`
   and `s1-verify.txt` in the session's scratchpad.
+- 02:54 UTC: pull request 227 shows `verify` and `e2e` red on `385f46a89` and `92a6080f4`: both runs were cancelled
+  (order 675), no part failed, `static` passed on `385f46a89`. Said once in a comment there. Needs a new run at its turn.
+- 03:24 UTC, board order 711: two faults of main go into S2, red tests first. (a) `createOperation` for a deletion
+  takes no tenant lock: it now locks the tenant and looks at `closed` in the transaction of the insert; the
+  takeover in `procedures/delete.ts` too. (b) a staff request is bound to its closing at the request, not only
+  at `check`. TUI08 (`f1a839bb0`) reopens with the tenant's row first and a table lock on `tenant_operations` last;
+  `beginRemoval` takes the tenant, then the operation: read, no ring; a test holds it. TUI08 has no column
+  `removal_started_at` any more; what S2 had for it is taken out. For TUI08 later: its own `removalBegun` is
+  to be replaced by the one of `lifecycle/delete.ts`.

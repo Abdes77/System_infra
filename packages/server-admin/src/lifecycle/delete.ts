@@ -26,9 +26,9 @@
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of
 //            `RETAINED_ON_DELETION` the same way under its own kind.
-//   objects  the line (`beginRemoval`), then the count of the tenant's `tenant.file_objects` rows, then `removeTenant` of the
-//            object store (`t/<tenant>/` only: the ops store's retained files are elsewhere) and
-//            `removeExports` of the ops store.
+//   objects  the line (`beginRemoval`), then the count of the tenant's `tenant.file_objects` rows, then
+//            `removeTenant` of the object store (`t/<tenant>/` only: the ops store's retained files are
+//            elsewhere) and `removeExports` of the ops store.
 //   purge    each table of `purge_order`, `purge_tenant_batch(…, batchSize)` until it answers 0,
 //            each call its own transaction, the rows per table counted in the cursor. The two
 //            audit tables go last; just before them the "retain tail" writes every audit row at or
@@ -388,6 +388,8 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     tables: c.purge?.tables.length ?? 0,
     ...(c.stripeSubscriptionId ? { stripeSubscriptionId: c.stripeSubscriptionId } : {}),
     ...(c.notice ? { notice: c.notice } : {}),
+    // Staff see by it that nothing stops the deletion any more.
+    ...(c.removalStartedAt ? { removalStartedAt: c.removalStartedAt } : {}),
     ...(c.paused ? { paused: c.paused } : {}),
   };
 }
@@ -526,7 +528,7 @@ export async function mayDelete(
   });
   if (row.status !== 'closed') return no(NOT_CLOSED);
   if (closing && closing.at !== null && closing.at !== tenant.closedAt) return no(NOT_CLOSED);
-  if (true) {
+  if (automatic) {
     if (row.closed_since) return no(NOT_CLOSED);
     if (row.switched_off) return no(SWITCHED_OFF, row.not_before);
     // Each comparison refuses a time that is not a number.

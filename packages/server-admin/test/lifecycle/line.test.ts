@@ -773,6 +773,8 @@ describe('past the line', () => {
     expect(await begun()).toBe(false);
     await go(w, stopAfterLine(), { maxRuns: 1 });
     expect(await mark(w)).not.toBeNull();
+    // Staff read it in the progress, too.
+    expect((await operationRow(w.op.id))?.progress.removalStartedAt).toBe(await mark(w));
     expect(await begun()).toBe(true);
     await sql(
       `update platform.tenant_operations
