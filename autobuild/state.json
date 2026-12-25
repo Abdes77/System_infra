@@ -1,17 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016RdqYhVbz9akyiTBSGAWhq",
   "lean": true,
   "current": {
     "id": "TAB4S02a",
-    "phase": "rescue",
-    "attempt": 1,
+    "phase": "build",
+    "attempt": 2,
     "base": "ad437cd6cdd23e34de09e4694ab1b09bcab320e4",
-    "issued": false,
-    "issued_at": "2026-12-25T00:43:19Z",
-    "rescue_reason": "blocked_report"
+    "issued": true,
+    "issued_at": "2026-12-25T02:22:37Z",
+    "top": true
   },
   "steps": {
     "TAB4S01": {
@@ -24,8 +24,9 @@
     },
     "TAB4S02a": {
       "status": "todo",
-      "attempts": 1,
-      "rescued": true
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TAB4S02b": {
       "status": "todo",
@@ -139,7 +140,6 @@
   ],
   "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
   "runner_started_at": "2026-12-25T00:06:40Z",
-  "reason": "account limit near; blocked on the verify limit",
   "last_failure": {
     "id": "TAB4S02a",
     "phase": "build",

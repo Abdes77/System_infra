@@ -72,9 +72,25 @@ function rowOf(home: Home<Table>, table: Table, tenant: string, over: JsonObject
   return home.schema === 'tenant' ? { tenant_id, ...row, ...over } : { ...row, ...over };
 }
 
+/** The hash of a version nobody proposed before. */
+const newHash = () => newId().replaceAll('-', '').repeat(2);
+
 const A: JsonObject = { key: 'a', ref: 'now', content: { text: 'A' } };
 const B: JsonObject = { key: 'b', ref: null, content: { text: 'B' } };
-const many = (n: number) => Array.from({ length: n }, (_, i) => `code_${i}`);
+/** The codes of a floor and a cap for each of 20 currencies, and two more: 42. */
+const LIMITS = [
+  ...Array.from({ length: 20 }, (_, i) => `C${String.fromCharCode(65 + i)}X`).flatMap((c) => [
+    `price_floor:${c}`,
+    `price_cap:${c}`,
+  ]),
+  'by_staff',
+  'rest',
+];
+/** 51 good codes that PostgreSQL writes as a list of `octets` octets (4,053 to 4,132). */
+const codesOf = (octets: number) => [
+  ...Array.from({ length: 50 }, () => 'c'.repeat(80)),
+  'c'.repeat(octets - 4052),
+];
 
 /** Per check, the values that break it and no other check of the table. */
 const BAD: Record<Table, Record<string, [string, JsonObject][]>> = {
@@ -106,6 +122,13 @@ const BAD: Record<Table, Record<string, [string, JsonObject][]>> = {
       ['a version that is a list', { versions: [A, []] }],
       ['a version that is null', { versions: [A, null] }],
     ],
+    experiment_proposals_version_check: STATES.filter(
+      (s) => !['due', 'asking', 'refused'].includes(s),
+    ).flatMap((s): [string, JsonObject][] => [
+      [`a ${s} one without a hash`, { ...inState(s), sha256: null }],
+      [`a ${s} one without its versions`, { ...inState(s), versions: null }],
+      [`a ${s} one without either`, { ...inState(s), sha256: null, versions: null }],
+    ]),
     experiment_proposals_reason_len: [
       ['a reason of 1,001 characters', { reason: 'r'.repeat(1001) }],
     ],
@@ -125,7 +148,7 @@ const BAD: Record<Table, Record<string, [string, JsonObject][]>> = {
       ['a bad code after a good one', { codes: ['shape', 'Lost'] }],
       ['a list of lists', { codes: [['shape'], ['lost']] }],
     ],
-    experiment_proposals_codes_len: [['41 codes', { codes: many(41) }]],
+    experiment_proposals_codes_len: [['a list of 4,097 octets', { codes: codesOf(4097) }]],
     experiment_proposals_use_check: [
       ['-1 requests', { requests: -1 }],
       ['-1 tokens in', { input_tokens: -1 }],
@@ -206,11 +229,19 @@ const GOOD: Record<Table, JsonObject[]> = {
     ...STATES.map(inState),
     { kind: 'k'.repeat(80), subject: 's'.repeat(200), reason: 'r'.repeat(1000) },
     { kind: 'a1_.:', subject: '\u{1f600}'.repeat(200), reason: '\u{1f600}'.repeat(1000) },
-    { sha256: null, versions: null, reason: null, codes: [] },
+    // Without a version that fits: not asked yet, being asked, or refused.
+    ...['due', 'asking', 'refused'].map((s) => ({
+      ...inState(s),
+      sha256: null,
+      versions: null,
+      reason: null,
+      codes: [],
+    })),
     { sha256: '0123456789abcdef'.repeat(4), versions: [A, { ...B, ref: 'new' }] },
     // The code of a limit per currency has capitals (story PS04).
     { codes: ['price_floor:EUR', 'a', 'a1_.:Z', 'c'.repeat(80)] },
-    { codes: many(40) },
+    { codes: LIMITS },
+    { codes: codesOf(4096) },
     { requests: 2, input_tokens: 2_147_483_647, output_tokens: 4096, cost_micro_usd: BIG },
     { model: 'model', forecast: { days: 30 }, amounts: { EUR: 1 }, decided_by: newId() },
     { enter_after: NOW },
@@ -300,18 +331,25 @@ describe.each(homes)('one unanswered proposal per subject in $name', (home) => {
 
   it.each(pairs)('a %s one refuses a second one that is %s', async (first, second) => {
     const tenant = newTenantId();
-    const same = { kind: 'test.kind', subject: newId(), sha256: null };
+    const thing = { kind: 'test.kind', subject: newId() };
+    // A version of its own each, so that only the rule of the unanswered ones can refuse it.
+    const one = (state: string, over: JsonObject = {}) => ({
+      ...thing,
+      sha256: newHash(),
+      ...inState(state),
+      ...over,
+    });
     await inHome(home, appOf(home), tenant, async (c) => {
-      expect(await add(c, tenant, { ...same, ...inState(first) })).toBe(1);
-      expect(await add(c, tenant, { ...same, ...inState(second) })).toBe(busy);
+      expect(await add(c, tenant, one(first))).toBe(1);
+      expect(await add(c, tenant, one(second))).toBe(busy);
       // Another kind or another subject is another thing to test.
-      expect(await add(c, tenant, { ...same, kind: 'test.other', ...inState(second) })).toBe(1);
-      expect(await add(c, tenant, { ...same, subject: newId(), ...inState(second) })).toBe(1);
+      expect(await add(c, tenant, one(second, { kind: 'test.other' }))).toBe(1);
+      expect(await add(c, tenant, one(second, { subject: newId() }))).toBe(1);
       // The answered ones of the subject may be as many as you like, and none comes back beside it.
       for (const state of ['refused', 'too_few', 'started', 'declined', 'refused']) {
-        expect(await add(c, tenant, { ...same, ...inState(state) }), state).toBe(1);
+        expect(await add(c, tenant, one(state)), state).toBe(1);
       }
-      const few = rowOf(home, PROPOSALS, tenant, { ...same, ...inState('too_few') });
+      const few = rowOf(home, PROPOSALS, tenant, one('too_few'));
       expect(await insert(c, home, PROPOSALS, few)).toBe(1);
       expect(await update(c, home, PROPOSALS, few.id, inState('waits'))).toBe(busy);
     });

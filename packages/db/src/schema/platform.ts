@@ -1008,12 +1008,16 @@ export const experimentProposals = platformSchema.table(
       'experiment_proposals_versions_check',
       sql`case jsonb_typeof(${t.versions}) when 'array' then jsonb_array_length(${t.versions}) = 2 and not jsonb_path_exists(${t.versions}, 'strict $[*] ? (@.type() != "object")') else ${t.versions} is null end`,
     ),
+    check(
+      'experiment_proposals_version_check',
+      sql`${t.state} in ('due', 'asking', 'refused') or (${t.sha256} is not null and ${t.versions} is not null)`,
+    ),
     check('experiment_proposals_reason_len', sql`char_length(${t.reason}) <= 1000`),
     check(
       'experiment_proposals_codes_check',
       sql`${t.codes}::text ~ '^\\{([a-z][A-Za-z0-9_.:]{0,79}(,[a-z][A-Za-z0-9_.:]{0,79})*)?\\}$'`,
     ),
-    check('experiment_proposals_codes_len', sql`cardinality(${t.codes}) <= 40`),
+    check('experiment_proposals_codes_len', sql`octet_length(${t.codes}::text) <= 4096`),
     check(
       'experiment_proposals_use_check',
       sql`${t.requests} >= 0 and ${t.inputTokens} >= 0 and ${t.outputTokens} >= 0 and ${t.costMicroUsd} >= 0`,
