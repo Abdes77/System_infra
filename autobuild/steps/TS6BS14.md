@@ -19,7 +19,7 @@ Read in the code, by reading only; none was run. The review's verdict wins over 
 
 - **A row comes into service without the full gate.** **C2** staff open a database the operator's command parked (`disabled`, or `draining` with no check at all, the staff half of **A9**). **C3** a checkout older than the running release opens a database that is behind it, through `createDatabase` and `pnpm db:databases set`; only names are compared, not checksums. **C4** the end of `createDatabase` overwrites a state set meanwhile. **C5** staff's `acceptsNew: true` on an `active` database checks no schema. **A9** `setDatabase` asks its gate only for `active` and `--accepts-new true`.
 - **A row stays in service unseen.** **C16** `set --state preparing` hides a database that serves tenants from `--all` and the gate. **A3** `platform.databases_state_guard` looks at tenants only; SQL typed by hand can take a row marked `removing` out of `retired`.
-- **What the gate looks at.** **A5** it does not ask which database the `client` and `admin` credentials reach, and `set-credential` on an open database logs in with nothing. **C13** the role is read from the URL's text, and a `user` in its query wins at the driver. **C14** attributes and memberships are checked only where the roles are made: read them in the statement that C13's repair makes on the connection; role-check.ts, role-safety.ts and `UnsafeDbRoleReason` (a frozen contract) stay as they are. **C15** the hourly isolation check calls `erp_backup` a defect: it is compared with its own expected line, tested with names that are not `erp_*`; it must not become weaker for any other role, and `erp_owner` gets a line `For HUMAN_TODO:`, no exception.
+- **What the gate looks at.** **A5** it does not ask which database the `client` and `admin` credentials reach, and `set-credential` on an open database logs in with nothing. **C13** the role is read from the URL's text, and a `user` in its query wins at the driver. **C14** attributes and memberships are checked only where the roles are made: read them in the statement that C13's repair makes on the connection; role-check.ts, role-safety.ts and `UnsafeDbRoleReason` (a frozen contract) stay as they are. **C15** the hourly isolation check calls `erp_backup` a defect: it is compared with its own expected line, tested with names that are not `erp_*`; it must not become weaker for any other role, and `erp_owner` gets a line `For HUMAN_TODO:`, no exception: **before the first hosted `pnpm db:create`** the attributes of that role are read on a trial project, because one of them that the strict rule refuses would raise a standing alert on the first Neon database and hide its real defects.
 
 ## One cause: one check, or several small ones
 
@@ -47,7 +47,7 @@ The small checks, when one does not hold: C16 `preparing` in the guard's list, a
 
 ## Owns
 
-- the files of the first column and their tests; platform migrations 3011 to 3015 (new, additive; 3115 is TS6BS13b's; a function that is replaced starts from its newest body, `git grep -n "function platform.databases_state_guard" -- packages/db/migrations`); docs/DECISIONS.md (new lines at the end)
+- the files of the first column and their tests; platform migrations 3011 to 3015 (new, additive; 3115 is TS6BS13b's; a function that is replaced starts from its newest body, `git grep -n "function platform.databases_state_guard" -- packages/db/migrations`); packages/db/src/schema/platform.ts, when `platform.databases` gets a column or a check (packages/db/test/registry/functions.test.ts compares the two); docs/DECISIONS.md (new lines at the end)
 
 ## Do not change
 
@@ -73,7 +73,7 @@ The small checks, when one does not hold: C16 `preparing` in the guard's list, a
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs findings TS6BS14` prints ok
-- `pnpm verify` exits 0: one full run to its end (about 30 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s` (or `Verify: not needed, no code changed`, which the gate accepts only when that is so). A reviewer who changed anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
+- `pnpm verify` exits 0: one full run to its end (about 50 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s` (or `Verify: not needed, no code changed`, which the gate accepts only when that is so). A reviewer who changed anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - every slow and ordinary test file of the repaired code passes; the gate runs those of the roles, the registry, creation, the versions, the regions, the credential search, the isolation check, the staff procedures and the staff's access to tenants
 - `pnpm kpi:k1 --gate` exits 0 (when it needs longer than the limit of its suite: "missed on time, complete run passed" in the report, orders 327 and 402); `node autobuild/steps/ts6b-checks.mjs frozen` prints ok
 

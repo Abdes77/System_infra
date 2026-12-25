@@ -501,10 +501,10 @@ function stackProblems(own) {
   const runs = ['before', 'after'].map((when) => {
     const line = new RegExp(`^[-*]?\\s*stack\\.slow ${when}: (\\d{4}-\\d\\d-(\\d\\d)) \\| (\\d+) passed, (\\d+) failed \\| (.+)$`, 'm').exec(own);
     if (!line) {
-      bad.push(`autobuild/reports/TS6BS14a.md has no line "stack.slow ${when}: <UTC date> | <n> passed, <n> failed | <titles, or none>"`);
+      bad.push(`autobuild/reports/TS6BS14a.md has no line "stack.slow ${when}: <UTC date> | <n> passed, <n> failed | <titles with ' || ' between them, or none>"`);
       return null;
     }
-    const red = line[5].trim() === 'none' ? [] : line[5].split(';').map((t) => t.trim().replace(/^[`"]|[`"]$/g, ''));
+    const red = line[5].trim() === 'none' ? [] : line[5].split(' || ').map((t) => t.trim().replace(/^[`"]|[`"]$/g, ''));
     if (red.length !== Number(line[4])) bad.push(`stack.slow ${when}: ${line[4]} failed, but ${red.length} case(s) are named`);
     for (const t of red) if (t.length < 10 || !(text(STACK) ?? '').includes(t)) bad.push(`stack.slow ${when}: "${t}" is no case of ${STACK}`);
     if (red.length === 0 && Number(line[3]) === 0) bad.push(`stack.slow ${when}: no case ran`);
@@ -513,7 +513,7 @@ function stackProblems(own) {
     return red;
   });
   const [before, after] = runs;
-  if (before && after) for (const t of after) if (!before.includes(t) && before.length > 0) bad.push(`stack.slow: "${t}" is red after this step and was not before it`);
+  if (before && after) for (const t of after) if (!before.includes(t) && !t.includes(DATED)) bad.push(`stack.slow: "${t}" is red after this step and was not before it`);
   return bad;
 }
 
