@@ -13,7 +13,7 @@ pnpm exec tsx tools/db/prune-test-tenants.mjs --all
 taskset -c 0-2 pnpm verify; e=$?; cp .tmp/verify/vitest.json .tmp/va-verify-TIMPVAS04.json; echo $e > .tmp/va-verify-TIMPVAS04.exit
 ```
 
-The gate reads these files: exit code 0, nothing failed, at least BASE_TESTS tests (the count at `b069e2035`), `airtable-harden.test.ts` in it, begun after the first line above and after the last commit of TIMPVAS04a, and every file of the first line unchanged since. Write exit code, seconds and number of tests into your report.
+The gate reads these files: exit code 0, nothing failed, at least 96850 tests (the count at `b069e2035`), `airtable-harden.test.ts` in it, begun after the first line above and after the last commit of TIMPVAS04a, and every file of the first line unchanged since. Write exit code, seconds and number of tests into your report.
 **Beside it only reading** (a check of the brief of TIMPVAS05 against the code, a reading of the live test, and a first draft of the documents of TIMPVAS05 outside the repository): no test, type check, phase or gate.
 **If it is red outside the track**, by time or load: with nothing else running `su postgres -c 'psql -c "drop database erp_test"' && pnpm db:setup && pnpm db:migrate`, then all three lines **once** more. Name every red file and both runs in the report. If it is red outside the track again, stop there and report it: the orchestrator repeats only these lines on a quiet machine, not the step. A red file of the track is repaired.
 A red that is time only, with every test passing, is written down as that (autobuild/CHAIN_C.md, difference 5), **never as exit 0**; the gate stays strict and the orchestrator decides. Raise no limit, change no other test. Stop what you started.

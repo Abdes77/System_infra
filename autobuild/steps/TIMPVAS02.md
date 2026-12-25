@@ -7,7 +7,9 @@
 
 **How many tests the whole suite has**, measured on this branch's base by loading every test file; the gates of TIMPVAS02, TIMPVAS04 and TIMPVAS05 take no full run with fewer. A test that is skipped counts in `numTotalTests` in a real run as well.
 
-Base: BASE_TESTS tests in 2400 files at b069e2035
+Base: 96850 tests in 2400 files at b069e2035
+
+(96,863 were counted while TIMPVAS01 was being built, so a few of them may be its own; the floor is set just under.)
 
 **Hold one test file before the full run**: packages/server/test/inbox/ai/kpi.test.ts. `git fetch origin`. If its blob in `origin/main` is no longer `1b9039da489fa4dcd9276eb26234805b9b2214e5`, `main` has the repair: `git checkout origin/main -- packages/server/test/inbox/ai/kpi.test.ts`. Else `git fetch origin claude/keeper-repairs-2-c && git checkout 66ed8d51b -- packages/server/test/inbox/ai/kpi.test.ts` (order 453 allows it).
 Take that **one path**, never the commit: it also changes FINDINGS, a report and DECISIONS. The gate takes either blob. Run the file once alone, and write the DECISIONS line (from where the file came, and that it is held until `main` has it, or that `main` has it).
@@ -20,13 +22,19 @@ pnpm exec tsx tools/db/prune-test-tenants.mjs --all
 taskset -c 0-2 pnpm verify; e=$?; cp .tmp/verify/vitest.json .tmp/va-verify-TIMPVAS02.json; echo $e > .tmp/va-verify-TIMPVAS02.exit
 ```
 
-The gate reads these files: exit code 0, nothing failed, at least BASE_TESTS tests (the count at `b069e2035`), `airtable-connector.test.ts` in it, begun after the first line above and after the last commit of TIMPVAS01, and every file of the first line unchanged since. Write exit code, seconds and number of tests into your report.
+The gate reads these files: exit code 0, nothing failed, at least 96850 tests (the count at `b069e2035`), `airtable-connector.test.ts` in it, begun after the first line above and after the last commit of TIMPVAS01, and every file of the first line unchanged since. Write exit code, seconds and number of tests into your report.
 **Beside it only reading** (a check of the briefs of TIMPVAS03a and TIMPVAS03 against the finished connector, a first reading of the connector for the review, and TIMPVAS03a's builder may write in its own worktree without running anything): no test, type check, phase or gate.
 **If it is red outside the track**, by time or load: with nothing else running `su postgres -c 'psql -c "drop database erp_test"' && pnpm db:setup && pnpm db:migrate`, then all three lines **once** more. Name every red file and both runs in the report. If it is red outside the track again, stop there and report it: the orchestrator repeats only these lines on a quiet machine, not the step. A red file of the track is repaired.
 A red that is time only, with every test passing, is written down as that (autobuild/CHAIN_C.md, difference 5), **never as exit 0**; the gate stays strict and the orchestrator decides. Raise no limit, change no other test. Stop what you started.
 
 **Reviewer.** You did not see the work; try to break it: another host, a path out of an id, a write, a secret in an answer, a scope too many, a token connection that reads while only the sign-in is switched on. Follow every operation to **all** its callers: the runner, a workflow step, data sources, scheduled imports, the connection's test. Run the step's tests even if you change nothing, plant faults of your own and see red, and list in the review what you ran and what you read.
 Only the full verify has a limit: repeat it if you change one of the files in the gate's hash, and not otherwise.
+
+## From TIMPVAS01 and its review (this wins where the text below differs)
+
+- `Retry-After` is documented for a 503, not for a 429: the head of the file does not say that no such header exists.
+- A refresh ends the previous access **and** refresh token (OAuth reference, read 2026-12-25).
+- `INVALID_REQUEST_UNKNOWN` is documented (page of errors).
 
 ## Outcome
 

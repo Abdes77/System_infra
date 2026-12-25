@@ -14,6 +14,14 @@ No full `pnpm verify` here: the run at the end of TIMPVAS04 covers this step's f
 
 **Reviewer.** You did not see the work; try to lose a record without a word: orders that change, a stop after every page, a base or table that goes in the middle, sizes that are lowered, a refusal at each request. Run the step's tests even if you change nothing, plant faults of your own and see red, and list in the review what you ran and what you read.
 
+## From TIMPVAS01 and its review (this wins where the text below differs)
+
+- A world with `perSecond` or `offsetDies` gets `clock: clockOfWaits(() => s)` from the fake, never `s.clock`: its 200 ms for each request hide a loop that never waits.
+- The fake answers a lost base or table with 403 only; Airtable's page of errors also allows 404. Put the 404 in by a fault of your own.
+- Options: `tooFast: { form: 'error' | 'errors' | 'spent', count, after? }` and `lostTable: { table, from }`; requests are counted from 1 over all with a good token. For `quota_spent` after the hour: `count: Infinity`, with `after` large enough to let `fields` through.
+- The fake's `notices` have `code`, `column` and `count`, no `object`: the source adds none.
+- Carry into docs/DECISIONS.md the lines under `## For DECISIONS` of **both** autobuild/reports/TIMPVAS03a.md and TIMPVAS03a.review.md.
+
 ## Outcome
 
 Every table of every base the person allowed can be listed, described and read whole, stopped after any page and gone on with. The list of attachments is TIMPVAS03b: here the source has no member `files`. KIMP20 to KIMP22 are at target against the fake without its files, and every case of the kit passes for the sign-in **and** for the token.

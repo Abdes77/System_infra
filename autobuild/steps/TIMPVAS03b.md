@@ -8,6 +8,11 @@ No full `pnpm verify` here: the run at the end of TIMPVAS04 covers this step's f
 
 **Reviewer.** You did not see the work; try to lose a file, or a whole table or base, without a word: a page over the answer limit, sizes that are lowered and refused, a table that goes between two stages, a stop after every page. Run the step's tests even if you change nothing, plant faults of your own and see red, and list in the review what you ran and what you read.
 
+## From TIMPVAS01 and its review (this wins where the text below differs)
+
+- A world with `perSecond` or `offsetDies` gets `clock: clockOfWaits(() => s)` from the fake, never `s.clock`: its 200 ms for each request hide a loop that never waits.
+- The fake answers a lost base or table with 403 only; Airtable's page of errors also allows 404. Put the 404 in by a fault of your own.
+
 ## Outcome
 
 Every attachment of every table can be listed, stopped after any page and gone on with, and nothing that is left out goes uncounted. The kit passes with the whole fake, for the sign-in **and** for the token.
