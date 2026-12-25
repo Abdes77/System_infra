@@ -836,6 +836,9 @@ describe('H4 columns that change', () => {
   )('$what, a deleted one $deletedNamed: no value elsewhere', async ({ what, deletedNamed }) => {
     const more = { deletedNamed, tables: [linked] };
     const fields = await fieldsOf(vendorOf(worldOf(table, more)));
+    // Only a column the vendor refuses to be asked for ends a read. It takes a name for an id too.
+    const gone = /^deleted(?!.*its id)/.test(what) && deletedNamed === 'refused';
+    const want = gone || what.includes('shared') ? 'refused' : null;
     for (const at of [1, 2, 4]) {
       const world = worldOf(table, more);
       const after = (question: number) => {
@@ -847,7 +850,7 @@ describe('H4 columns that change', () => {
       whole(anew, 20);
       for (const got of [first, second]) {
         once(got);
-        expect([null, 'refused', 'cursor_expired', 'not_found']).toContain(got.end);
+        expect([at, got.end]).toEqual([at, want]);
         const empty = new Map<string, number>();
         for (const cells of got.rows.values()) {
           for (const [name, looks] of Object.entries(LOOKS)) {
@@ -1462,8 +1465,11 @@ describe('H7 the second call of a page', () => {
     times(12, (n) => row(n, 1, same(n))),
   );
   it.each<[string, Vendor, SourceErrorCode]>([
+    ['401', () => json({}, 401), 'signed_out'],
     ['403', () => json({}, 403), 'not_allowed'],
     ['404', () => json({}, 404), 'not_found'],
+    ['429', () => json({}, 429), 'rate_limited'],
+    ['500', () => json({}, 500), 'unavailable'],
     ['a hang', () => ({ hang: true }), 'unavailable'],
     ['an empty 204', () => ({ status: 204, body: '' }), 'bad_answer'],
     ['a next address elsewhere', () => listed([], 'https://foreign.example.test/'), 'bad_answer'],
@@ -1532,14 +1538,18 @@ describe('H8 cuts at 25', () => {
       Sum: times(r, String).join('|') || null,
     };
   };
-  /** For each column: as many cells that lack something as notices say, and none more. */
-  function agrees(got: Got, truth: ReadonlyMap<string, Record<string, string | null>>): void {
-    for (const { name } of COLUMNS) {
-      let [short, full] = [0, 0];
+  /**
+   * For each column as many notices as cells that lack something; besides, at most one for a cell of
+   * exactly 25, which cannot be told from a cut one.
+   */
+  function agrees(got: Got, counts: ReadonlyMap<string, readonly number[]>): void {
+    for (const [i, { name }] of COLUMNS.entries()) {
+      let [short, edge] = [0, 0];
       for (const [id, cells] of got.rows) {
-        const want = truth.get(id)?.[name] ?? null;
+        const of = counts.get(id) ?? [];
+        const want = truthOf(of)[name] ?? null;
         const cell = cells[name] ?? null;
-        if (cell === want) full += 1;
+        if (cell === want) edge += Number(of[i] === 25);
         else {
           short += 1;
           // What is there is the beginning of the truth.
@@ -1547,7 +1557,7 @@ describe('H8 cuts at 25', () => {
         }
       }
       const said = countOf(got, 'values_cut', name) + countOf(got, 'may_be_cut', name);
-      expect([name, said >= short, said <= short + full]).toEqual([name, true, true]);
+      expect([name, said >= short, said <= short + edge]).toEqual([name, true, true]);
       if (name === 'Links') expect([name, said]).toEqual([name, short]);
     }
   }
@@ -1576,7 +1586,7 @@ describe('H8 cuts at 25', () => {
     );
     const got = await readAll(vendor);
     whole(got, 100);
-    agrees(got, new Map(times(100, (n) => [rowId(n), truthOf(counts)])));
+    agrees(got, new Map(times(100, (n) => [rowId(n), counts])));
     expect(got.notices.reduce((sum, { count }) => sum + count, 0)).toBe(397);
     expect(countOf(got, 'values_cut', 'Links')).toBe(97);
   });
@@ -1590,7 +1600,7 @@ describe('H8 cuts at 25', () => {
       const fields = await fieldsOf(vendor);
       const got = await readAll(vendor, { fields, size: 9 });
       whole(got, 24);
-      agrees(got, new Map(sizes.map((counts, i) => [rowId(i + 1), truthOf(counts)])));
+      agrees(got, new Map(sizes.map((counts, i) => [rowId(i + 1), counts])));
       const again = await readAll(vendor, { fields, size: 9 });
       expect(again.pages).toEqual(got.pages);
     }
@@ -1709,6 +1719,25 @@ describe('H9 secrets', () => {
       expect(foundIn(all, needles)).toEqual([]);
     },
   );
+
+  it('the token with an escape as the next place of a cut list: the cut is counted, nobody is asked for it', async () => {
+    const s = await start(tableOf([LINKS], [row(1, 1, { Links: links(130) }), row(2, 2)]));
+    const fields = await s.fields(TABLE);
+    const from = s.handed.length;
+    s.fault = async (req, real) => {
+      const reply = await real();
+      if (!isValues(req) || 'hang' in reply) return reply;
+      const body = { ...bodyOf(String(reply.body)), has_more: true, next_cursor: '@@' };
+      return { ...reply, body: JSON.stringify(body).replace('@@', WRITTEN[1]?.[1] ?? '') };
+    };
+    const d = await s.drive(TABLE, { fields });
+    expect([d.end.state, d.log.length, countOf(d, 'values_cut', 'Links')]).toEqual(['done', 2, 1]);
+    expect(d.rows.get(rowId(1))?.cells.get('Links')).toBe(idsIn(links(25)));
+    const asked = s.handed.slice(from).filter(isValues);
+    expect(asked.map(({ url }) => url.includes('start_cursor'))).toEqual([false]);
+    const all = `${textOf([d.raw, d.state])}\n${textOf(await recordsOf(s))}\n${logged.join('\n')}`;
+    expect(foundIn(all, needles)).toEqual([]);
+  });
 
   it('signed addresses of files, icons and covers are in no page', async () => {
     const s = await start(table);
@@ -2070,7 +2099,7 @@ describe('H11 size', () => {
     }
   });
 
-  it('of short texts at most 100,000 go through: under two seconds of the one thread, not seven', () => {
+  it('of short texts at most 100,000 go through', () => {
     const most = readOf('import_page', page(names(33_000, (n) => ({ id: `i${n}` }))));
     expect(textsIn(most)).toBeGreaterThan(90_000);
     expect(textsIn(most)).toBeLessThanOrEqual(100_000);
