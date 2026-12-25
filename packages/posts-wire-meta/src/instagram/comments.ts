@@ -61,7 +61,9 @@ export const comments = {
       under: string | null,
       page: string | null,
     ): WireRequest {
-      const id = idIn(account, under ?? medium);
+      // The medium is looked at below a comment too: the reader writes it into every entry.
+      const mediumId = idIn(account, medium);
+      const id = under === null ? mediumId : idIn(account, under);
       const [edge, fields] =
         under === null
           ? ['comments', FIELDS.instagram.comments.comments]

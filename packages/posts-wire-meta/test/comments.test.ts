@@ -25,6 +25,8 @@ const W = '2026-12-24T09:05:00+0000';
 
 const fb: WireAccount = planOf(PAGE).account;
 const ig: WireAccount = { ...planOf(IG).account, parentExternalId: PAGE };
+const PARENT = '4001';
+const fbWithParent: WireAccount = { ...fb, parentExternalId: PARENT };
 const facebookComments = facebook.comments as Required<
   Pick<CommentWire, 'hook' | 'list' | 'one' | 'answer' | 'hide'>
 >;
@@ -84,6 +86,12 @@ describe('the requests', () => {
     }
   });
 
+  it('facebook: one of an id that begins with the own id still carries the account', () => {
+    const r = facebookComments.one.request(fb, '3001_9101');
+    expect(r.account).toBe(PAGE);
+    expect(asked(facebook, fb, r)).toBe(`GET /3001_9101?fields=${FB_FIELDS}, account ${PAGE}`);
+  });
+
   it('facebook: one, answer and hide', () => {
     expect(asked(facebook, fb, facebookComments.one.request(fb, C))).toBe(
       `GET /${C}?fields=${FB_FIELDS}, account ${PAGE}`,
@@ -130,6 +138,8 @@ describe('the requests', () => {
     ['answer to the second number of the post', () => fbAnswer(OTHER_POST, '9001')],
     ['answer to the post written otherwise', () => fbAnswer('9001', OTHER_POST)],
     ['answer to the Page', () => fbAnswer(POST, PAGE)],
+    ['answer to the parent of the account', () => fbAnswer(POST, PARENT, fbWithParent)],
+    ['hide the parent of the account', () => facebookComments.hide(fbWithParent, PARENT, true)],
     ['answer with no text', () => facebookComments.answer.request(fb, to(POST, C), '')],
     ['answer with spaces', () => facebookComments.answer.request(fb, to(POST, C), '  ')],
     ['answer with a bad post', () => fbAnswer('x', C)],
@@ -140,6 +150,7 @@ describe('the requests', () => {
     ['hide with a text for a yes', () => facebookComments.hide(fb, C, 'true' as never)],
     ['one of a bad id', () => facebookComments.one.request(fb, 'me')],
     ['list of a bad post', () => facebookComments.list.request(fb, 'x', null, null)],
+    ['list of a bad post under a comment', () => facebookComments.list.request(fb, 'x', C, null)],
     ['list under a bad id', () => facebookComments.list.request(fb, POST, 'x', null)],
     ['instagram: answer to the medium', () => igAnswer(MEDIUM, MEDIUM, 'x')],
     ['instagram: answer with no text', () => igAnswer(MEDIUM, I, '')],
@@ -149,6 +160,14 @@ describe('the requests', () => {
     ['instagram: hide without a yes or no', () => instagramComments.hide(ig, I, 1 as never)],
     ['instagram: hide of two numbers', () => instagramComments.hide(ig, C, true)],
     ['instagram: one of the account', () => instagramComments.one.request(ig, IG)],
+    [
+      'instagram: list of a bad medium under a comment',
+      () => instagramComments.list.request(ig, 'x', I, null),
+    ],
+    [
+      'instagram: list under the account',
+      () => instagramComments.list.request(ig, MEDIUM, IG, null),
+    ],
     ['instagram: list of the account', () => instagramComments.list.request(ig, IG, null, null)],
   ])('%s is a TypeError', (_name, build) => {
     expect(build).toThrow(TypeError);
@@ -158,8 +177,8 @@ describe('the requests', () => {
 function to(post: string, comment: string) {
   return { post, comment };
 }
-function fbAnswer(post: string, comment: string) {
-  return facebookComments.answer.request(fb, to(post, comment), 'x');
+function fbAnswer(post: string, comment: string, account = fb) {
+  return facebookComments.answer.request(account, to(post, comment), 'x');
 }
 function igAnswer(post: string, comment: string, text: string) {
   return instagramComments.answer.request(ig, to(post, comment), text);

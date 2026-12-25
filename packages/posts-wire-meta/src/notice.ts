@@ -88,7 +88,7 @@ const VERBS: ReadonlyMap<unknown, CommentNotice['change']> = new Map([
  * The number an id ends with. No page says how the post is written in `parent_id`: `3001_9001`, `9001`
  * and, at a Page of the new kind, `7777_9001` are one post. A comment on it is `9001_<comment>`.
  */
-const lastNumber = (id: string): string => id.slice(id.indexOf('_') + 1);
+export const lastNumber = (id: string): string => id.slice(id.indexOf('_') + 1);
 
 /**
  * The whole of a new comment; null without its author, post or time, for then nobody can say whether the

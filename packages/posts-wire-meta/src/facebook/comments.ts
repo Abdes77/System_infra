@@ -13,15 +13,13 @@ import type {
 } from '@erp/posts';
 import { FIELDS, objectAccount } from '../account-of.ts';
 import { readAnswer } from '../errors.ts';
-import { readFacebookNotice, verifyNotice } from '../notice.ts';
+import { lastNumber, readFacebookNotice, verifyNotice } from '../notice.ts';
 import { at, idOf, objectIdOf, pageOf, textOf } from '../read.ts';
 import { get, objectId, post } from '../request.ts';
 import { metaInstant } from '../time.ts';
 
 export const LIMIT = 50;
 
-/** The number an id ends with: `<page>_<post>`, `<post>` and `<other>_<post>` are one post. */
-const lastNumber = (id: string): string => id.slice(id.indexOf('_') + 1);
 /** Whether `id` is the account or begins with its number: a post of the Page, or the Page itself. */
 const isOfAccount = (account: WireAccount, id: string): boolean => {
   const first = id.split('_')[0];
@@ -88,7 +86,8 @@ export const comments = {
   list: {
     /**
      * The newest first is asked for and not certain: Meta ranks the comments where they can be ranked,
-     * whatever `order` says. So nobody may stop reading at the first old comment.
+     * whatever `order` says. So nobody may stop reading at the first old comment. An entry that names
+     * nobody has `own` false and `authorRef` null: not known, never a stranger.
      */
     request(
       account: WireAccount,
@@ -96,6 +95,8 @@ export const comments = {
       under: string | null,
       page: string | null,
     ): WireRequest {
+      // Looked at below a comment too: the reader writes it into every entry.
+      objectId(postId);
       const parent = under ?? postId;
       const query = {
         fields: FIELDS.facebook.comments.comments,
