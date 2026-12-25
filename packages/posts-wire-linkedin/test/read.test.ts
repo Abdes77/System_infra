@@ -174,6 +174,8 @@ describe('an organisation', () => {
   it('its number to its URN and back', () => {
     expect(organizationUrn('1000001')).toBe('urn:li:organization:1000001');
     expect(organizationIdOf('urn:li:organization:1000001')).toBe('1000001');
+    const longest = '9'.repeat(25);
+    expect(organizationIdOf(organizationUrn(longest))).toBe(longest);
   });
 
   it.each([
@@ -252,6 +254,12 @@ describe('commentOf', () => {
       thread: 'urn:li:activity:63434434348',
       id: '12345',
     });
+  });
+
+  it('with 25 digits in both places', () => {
+    const [thread, id] = [`urn:li:activity:${'8'.repeat(25)}`, '9'.repeat(25)];
+    const urn = `urn:li:comment:(${thread},${id})`;
+    expect(commentOf(urn)).toStrictEqual({ urn, thread, id });
   });
 
   it.each(['share', 'ugcPost'])('under a %s', (kind) => {
