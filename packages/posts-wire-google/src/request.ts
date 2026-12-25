@@ -1,27 +1,40 @@
-// How every request to Google is written. The credential stands here as a name only, in one header; the
-// server's gate puts the value in. It fills placeholders in addresses and headers and never in a body, so
-// a customer's `{{secret:x}}` arrives as it is. Every refusal is a TypeError that holds nothing of what
-// was handed in.
+// How every request to Google is written. The credential stands here as a name only, in one header, and
+// the server puts the value in. No gate for posts exists yet: TPO1 builds it. It must fill placeholders
+// for Google in headers only, and for no network in a body: a customer can write
+// `{{secret:oauthAccessToken}}` into a post, and a gate that filled bodies would print the company's
+// access token on its public profile. So a body is neither refused nor changed for such a text.
+// `packages/egress/src/request.ts` fills address and headers and leaves bodies alone. Every refusal is a
+// TypeError with fixed words that holds nothing of what was handed in.
 import type { WireRequest } from '@erp/posts';
 import { ACCOUNTS_HOST, PLACES_HOST, POSTS_HOST } from './constants.ts';
 import { hasHalfCharacter } from './json.ts';
-import { isId } from './read.ts';
+import { ID } from './read.ts';
 
-const HOSTS: ReadonlySet<string> = new Set([POSTS_HOST, ACCOUNTS_HOST, PLACES_HOST]);
-const VERSIONS: ReadonlySet<string> = new Set(['v1', 'v4']);
-/** Google's own words in the paths of docs/research/posting-google.md. */
-const WORDS: ReadonlySet<string> = new Set(['accounts', 'locations', 'localPosts']);
+/** Each host and the paths of docs/research/posting-google.md it is asked with, anchored at both ends. */
+const PATHS: ReadonlyMap<string, RegExp> = new Map([
+  [POSTS_HOST, new RegExp(`^/v4/accounts/${ID}/locations/${ID}/localPosts(?:/${ID})?$`)],
+  [ACCOUNTS_HOST, /^\/v1\/accounts$/],
+  [PLACES_HOST, new RegExp(`^/v1/(?:accounts/${ID}/locations|locations/${ID})$`)],
+]);
 const NAMES: ReadonlySet<string> = new Set(['pageSize', 'pageToken', 'readMask', 'updateMask']);
 /** The contract's limit for a body that names no other. */
 const MAX_BODY = 262_144;
+const MAX_QUERY = 4_000;
+const MAX_ADDRESS = 8_000;
+/** Ours have 5 levels. A fixed number, so that no limit hangs on the engine's stack. */
+const MAX_DEPTH = 20;
+const NOT_PLAIN = `a body must be plain JSON of finite numbers, at most ${MAX_DEPTH} deep`;
 
 /** null and undefined leave the member out. */
 export type Query = Readonly<Record<string, string | number | null | undefined>>;
 
 function queryPart(name: string, value: string | number): string {
   if (!NAMES.has(name)) throw new TypeError('the query holds a member that no request may have');
-  if (typeof value === 'number' && !Number.isSafeInteger(value)) {
-    throw new TypeError(`${name} must be a whole number`);
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) throw new TypeError(`${name} must be a whole number`);
+  } else if (typeof value !== 'string') {
+    // Not turned into text: an object, a list or `true` is a mistake of the caller.
+    throw new TypeError(`${name} must be a text or a whole number`);
   }
   const text = String(value);
   if (hasHalfCharacter(text)) throw new TypeError(`${name} holds half a character`);
@@ -31,36 +44,61 @@ function queryPart(name: string, value: string | number): string {
 
 /** Only ids and known words stand in a path, so nothing in it needs encoding. */
 function address(host: string, path: string, query: Query): string {
-  if (!HOSTS.has(host)) throw new TypeError('the host of a request must be one of Google');
-  const [before, version = '', ...parts] = path.split('/');
-  // Pairs of a word and an id; the last id may be missing (a list, or a create).
-  const isPart = (part: string, index: number) => (index % 2 === 0 ? WORDS.has(part) : isId(part));
-  if (before !== '' || !VERSIONS.has(version) || parts.length === 0 || !parts.every(isPart)) {
+  const paths = PATHS.get(host);
+  if (paths === undefined) throw new TypeError('the host of a request must be one of Google');
+  // A text alone: what is checked here is what is written below, not what an object says twice.
+  if (typeof path !== 'string' || !paths.test(path)) {
     throw new TypeError('the path of a request must be a version, words of Google and ids');
   }
   const members = Object.entries(query).flatMap(([name, value]) =>
     value === null || value === undefined ? [] : [queryPart(name, value)],
   );
-  return `https://${host}${path}${members.length === 0 ? '' : `?${members.join('&')}`}`;
+  const written = members.join('&');
+  if (written.length > MAX_QUERY) {
+    throw new TypeError(`the query of a request is over ${MAX_QUERY} characters`);
+  }
+  const url = `https://${host}${path}${written === '' ? '' : `?${written}`}`;
+  if (url.length > MAX_ADDRESS) {
+    throw new TypeError(`the address of a request is over ${MAX_ADDRESS} characters`);
+  }
+  return url;
 }
 
-/** Refuses half a character, at any depth. */
-function checkBody(value: unknown): void {
+/** Refuses half a character, at any depth, and more than `MAX_DEPTH` objects and lists in one another. */
+function checkBody(value: unknown, depth: number): void {
   if (typeof value === 'string' && hasHalfCharacter(value)) {
     throw new TypeError('a text holds half a character');
   }
   if (typeof value !== 'object' || value === null) return;
+  if (depth > MAX_DEPTH) throw new TypeError(NOT_PLAIN);
   for (const [name, inner] of Object.entries(value)) {
-    checkBody(name);
-    checkBody(inner);
+    checkBody(name, depth);
+    checkBody(inner, depth + 1);
+  }
+}
+
+/** NaN and the infinities would be written as null. */
+function finite(_name: string, value: unknown): unknown {
+  const isNumber = typeof value === 'number' || value instanceof Number;
+  if (isNumber && !Number.isFinite(Number(value))) throw new TypeError(NOT_PLAIN);
+  return value;
+}
+
+function jsonOf(body: object): string | undefined {
+  try {
+    return JSON.stringify(body, finite);
+  } catch {
+    // A loop, a bigint, a nesting the engine cannot write, or a `toJSON` that throws, whose words may
+    // be a customer's: one sentence, without the cause.
+    throw new TypeError(NOT_PLAIN);
   }
 }
 
 function bodyText(body: object): string {
-  const text: string | undefined = JSON.stringify(body);
+  const text = jsonOf(body);
   if (!text?.startsWith('{')) throw new TypeError('a body must be an object');
   // What is sent is looked at, not what was handed in.
-  checkBody(JSON.parse(text));
+  checkBody(JSON.parse(text), 1);
   if (new TextEncoder().encode(text).length > MAX_BODY) {
     throw new TypeError(`a body must fit ${MAX_BODY} bytes`);
   }

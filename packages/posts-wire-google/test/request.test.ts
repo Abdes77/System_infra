@@ -17,6 +17,7 @@ function refusal(run: () => unknown): string {
     run();
   } catch (error) {
     expect(error).toBeInstanceOf(TypeError);
+    expect((error as TypeError).cause).toBeUndefined();
     return (error as TypeError).message;
   }
   throw new Error('was not refused');
@@ -112,16 +113,56 @@ describe('what is written', () => {
   });
 });
 
+const ID128 = 'a'.repeat(128);
+const PATH_REFUSED = 'the path of a request must be a version, words of Google and ids';
+const HOSTS = [POSTS_HOST, ACCOUNTS_HOST, PLACES_HOST];
+
 describe('the paths of the research page', () => {
   it.each([
-    '/v1/accounts',
-    '/v1/accounts/1001',
-    '/v1/accounts/1001/locations',
-    '/v1/locations/2001',
-    '/v4/accounts/1001/locations/2001/localPosts',
-    '/v4/accounts/1001/locations/2001/localPosts/A-b_9',
-  ])('takes %s', (path) => {
-    expect(get(POSTS_HOST, path, {}).url).toBe(`https://${POSTS_HOST}${path}`);
+    [POSTS_HOST, '/v4/accounts/1001/locations/2001/localPosts'],
+    [POSTS_HOST, '/v4/accounts/1001/locations/2001/localPosts/A-b_9'],
+    [POSTS_HOST, `/v4/accounts/${ID128}/locations/${ID128}/localPosts/${ID128}`],
+    [ACCOUNTS_HOST, '/v1/accounts'],
+    [PLACES_HOST, '/v1/accounts/1001/locations'],
+    [PLACES_HOST, '/v1/locations/2001'],
+  ])('%s takes %s, and the two other hosts refuse it', (host, path) => {
+    expect(get(host, path, {}).url).toBe(`https://${host}${path}`);
+    for (const other of HOSTS.filter((each) => each !== host)) {
+      for (const run of all(other, path)) expect(refusal(run)).toBe(PATH_REFUSED);
+    }
+  });
+
+  it.each(HOSTS)('%s is not asked for /v1/accounts/1001', (host) => {
+    for (const run of all(host, '/v1/accounts/1001')) expect(refusal(run)).toBe(PATH_REFUSED);
+  });
+
+  it.each([
+    [POSTS_HOST, `/v4/accounts/1001/locations/2001/localPosts/${ID128}a`],
+    [POSTS_HOST, '/v4/accounts/1001/locations/2001/localPosts/3001/x'],
+    [POSTS_HOST, '/v4/accounts/1001/locations/2001'],
+    [PLACES_HOST, '/v1/accounts/1001/locations/2001'],
+    [PLACES_HOST, '/v4/locations/2001'],
+    [ACCOUNTS_HOST, '/v1/accounts\n'],
+    [ACCOUNTS_HOST, 'x/v1/accounts'],
+  ])('%s refuses %j', (host, path) => {
+    for (const run of all(host, path)) expect(refusal(run)).toBe(PATH_REFUSED);
+  });
+
+  it('refuses a path that is no text, also one that says it is one', () => {
+    let asked = 0;
+    const twice = {
+      split: () => ['', 'v1', 'accounts'],
+      toString: () => {
+        asked += 1;
+        return '@evil.example/{{secret:oauthAccessToken}}';
+      },
+    };
+    for (const path of [twice, ['/v1/accounts'], undefined, null, 1]) {
+      for (const run of all(ACCOUNTS_HOST, path as unknown as string)) {
+        expect(refusal(run)).toBe(PATH_REFUSED);
+      }
+    }
+    expect(asked).toBe(0);
   });
 });
 
@@ -167,8 +208,8 @@ describe('a path that is not a version, words of Google and ids', () => {
     ['a placeholder', '/v1/accounts/{{secret:oauthAccessToken}}'],
     ['a line break', '/v1/accounts\n'],
   ])('refuses %s', (_name, path) => {
-    for (const run of all(POSTS_HOST, path)) {
-      expect(refusal(run)).toBe('the path of a request must be a version, words of Google and ids');
+    for (const host of HOSTS) {
+      for (const run of all(host, path)) expect(refusal(run)).toBe(PATH_REFUSED);
     }
   });
 });
@@ -187,6 +228,58 @@ describe('a query that is refused', () => {
   ])('%s', (_name, query, text) => {
     expect(refusal(() => get(POSTS_HOST, POSTS, query))).toMatch(text);
     expect(refusal(() => patch(POSTS_HOST, POSTS, query, {}))).toMatch(text);
+  });
+});
+
+describe('a query value', () => {
+  const word = 'PLANTED';
+  it.each([
+    ['an object', { toString: () => word }],
+    ['a list', [word]],
+    ['a function', () => word],
+    ['true', true],
+    ['false', false],
+    ['a bigint', 1n],
+    ['an object with a text inside', new String(word)],
+  ])('refuses %s instead of turning it into text', (_name, value) => {
+    const query = { pageToken: value as unknown as string };
+    for (const run of [
+      () => get(POSTS_HOST, POSTS, query),
+      () => patch(POSTS_HOST, POSTS, query, {}),
+    ]) {
+      expect(refusal(run)).toBe('pageToken must be a text or a whole number');
+    }
+  });
+
+  it('takes a text and a whole number', () => {
+    const query = { pageSize: -0, pageToken: '1.5' };
+    expect(get(POSTS_HOST, POSTS, query).url).toContain('?pageSize=0&pageToken=1.5');
+  });
+});
+
+describe('the limits of an address', () => {
+  const over = 'the query of a request is over 4000 characters';
+  const ask = (length: number) => () =>
+    get(POSTS_HOST, POSTS, { pageToken: 'a'.repeat(length - 'pageToken='.length) });
+
+  it('the longest query passes, one character more does not', () => {
+    const url = ask(4000)().url;
+    expect(url.slice(url.indexOf('?') + 1)).toHaveLength(4000);
+    expect(refusal(ask(4001))).toBe(over);
+  });
+
+  it('counts the query as it is written, all members and their signs', () => {
+    const query = { pageSize: 1, pageToken: '='.repeat(1323) };
+    expect(get(POSTS_HOST, POSTS, query).url.split('?')[1]).toHaveLength(11 + 10 + 3969);
+    expect(refusal(() => get(POSTS_HOST, POSTS, { ...query, pageToken: '='.repeat(1327) }))).toBe(
+      over,
+    );
+  });
+
+  it('the longest address of a post stays under 8,000', () => {
+    const path = `/v4/accounts/${ID128}/locations/${ID128}/localPosts/${ID128}`;
+    const url = get(POSTS_HOST, path, { pageToken: 'a'.repeat(3990) }).url;
+    expect(url.length).toBeLessThanOrEqual(8000);
   });
 });
 
@@ -216,5 +309,77 @@ describe('a body that is refused', () => {
         expect(refusal(send)).toBe('a body must fit 262144 bytes');
       }
     }
+  });
+});
+
+describe('a body that is no plain JSON', () => {
+  const sentence = 'a body must be plain JSON of finite numbers, at most 20 deep';
+  const word = 'PLANTED customer words at https://example.test/PLANTED';
+  const nested = (levels: number, inner: unknown = 'x') => {
+    let body = inner;
+    for (let n = 0; n < levels; n += 1) body = { PLANTEDname: body };
+    return body as object;
+  };
+  const loop: Record<string, unknown> = { summary: word };
+  loop.self = loop;
+  const lists = (levels: number) => {
+    let inner: unknown = 'x';
+    for (let n = 1; n < levels; n += 1) inner = [inner];
+    return { a: inner };
+  };
+
+  it.each([
+    ['a loop', loop],
+    [
+      'a toJSON that throws',
+      {
+        summary: {
+          toJSON: () => {
+            throw new Error(word);
+          },
+        },
+      },
+    ],
+    [
+      'a getter that throws',
+      {
+        get summary(): string {
+          throw new Error(word);
+        },
+      },
+    ],
+    ['a bigint', { summary: word, n: 1n }],
+    ['NaN', { summary: word, n: Number.NaN }],
+    ['infinity', { n: [Number.POSITIVE_INFINITY] }],
+    ['minus infinity', { n: { m: Number.NEGATIVE_INFINITY } }],
+    ['a boxed NaN', { n: new Number(Number.NaN) }],
+    ['21 objects in one another', nested(21)],
+    ['21 lists and objects', lists(21)],
+    ['50,000 levels', nested(50_000)],
+  ])('%s', (_name, body) => {
+    for (const send of [
+      () => post(POSTS_HOST, POSTS, body),
+      () => patch(POSTS_HOST, POSTS, {}, body),
+    ]) {
+      const text = refusal(send);
+      expect(text).toBe(sentence);
+      expect(text).not.toMatch(/PLANTED|example|https/);
+    }
+  });
+
+  it('20 levels pass, also as lists', () => {
+    expect(JSON.parse(post(POSTS_HOST, POSTS, nested(20)).body as string)).toEqual(nested(20));
+    expect(post(POSTS_HOST, POSTS, lists(20)).body).toContain('[[[');
+  });
+});
+
+describe('a placeholder in a body', () => {
+  const words = '{{secret:oauthAccessToken}}';
+
+  it('stays in a text and in a name', () => {
+    const body = { summary: words, [words]: 'x' };
+    const { headers, ...sent } = post(POSTS_HOST, POSTS, body);
+    expect(sent.body).toBe(JSON.stringify(body));
+    expect(headers).toEqual(JSON_HEADERS);
   });
 });

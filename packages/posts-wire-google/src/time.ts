@@ -35,9 +35,12 @@ export function msOf(text: string): number {
 
 const isInYears = (ms: number): boolean => ms >= FIRST && ms <= LAST;
 
-/** The UTC instant `ms`, with milliseconds; a TypeError outside the years 0000 to 9999. */
+/** The UTC instant `ms`, with milliseconds; a TypeError for no number and outside the years 0000 to 9999. */
 export function instantOf(ms: number): string {
-  if (!isInYears(ms)) throw new TypeError(`no instant: ${ms}`);
+  // Without the input. `null` would pass the comparisons and be 1970.
+  if (typeof ms !== 'number' || !isInYears(ms)) {
+    throw new TypeError('not an instant in the years 0000 to 9999');
+  }
   return new Date(ms).toISOString();
 }
 

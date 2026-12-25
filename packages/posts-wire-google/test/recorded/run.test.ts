@@ -35,7 +35,7 @@ function lost(r: WireResponse): WireAnswer<never> | null {
   if (r.status === 400 && at(error, 'status') === 'INVALID_ARGUMENT') {
     return no('refused', 'invalid');
   }
-  return r.status >= 200 && r.status < 300 && error === undefined ? null : no('unclear', 'lost');
+  return r.status === 200 && error === undefined ? null : no('unclear', 'unknown');
 }
 const idIn = (x: unknown): string | null => (isId(x) ? x : null);
 function read(r: WireResponse): WireAnswer<unknown> {
@@ -114,6 +114,17 @@ const DONE = 'answer.json is read as recorded';
 const OPEN = 'answer-open.json is read as recorded';
 const ERR = 'error-invalid.json is read as recorded';
 const factsOf = (name: string) => `${name} names its page and day`;
+const goodAt = (status: number) => `a good body with status ${status} is unclear`;
+/** The statuses of those cases, in the order of the run. */
+const NOT_GOOD = [500, 302, 408, 201, 202, 204, 206, 400, 401, 403, 404, 409, 410, 429];
+const ALL_GOOD_AT = NOT_GOOD.map(goodAt);
+const BARE = "a 4xx without Google's error is unclear";
+const ELSEWHERE = "Google's error under another status is unclear";
+const SCALAR = 'a 200 that is no object is unclear';
+const WORD = 'a word nobody named is unclear';
+const PAGE_400 = 'a status 400 with a page of HTML is unclear';
+/** The plants that change what is recorded in `error-invalid.json` alone. */
+const isRecordedError = (json: unknown) => at(json, 'error', 'message') === 'Invalid argument';
 
 it('passes when all is right, with more than ten cases of different names', () => {
   expect(failing(right)).toEqual([]);
@@ -137,6 +148,13 @@ it('passes when all is right, with more than ten cases of different names', () =
       'a good body with status 500 is unclear',
       'a good body with status 302 is unclear',
       'a good body with status 408 is unclear',
+      ...['201', '202', '204', '206', '400', '401', '403', '404', '409', '410', '429'].map(
+        (status) => `a good body with status ${status} is unclear`,
+      ),
+      "a 4xx without Google's error is unclear",
+      "Google's error under another status is unclear",
+      'a 200 that is no object is unclear',
+      'a word nobody named is unclear',
       'a status 400 with a page of HTML is unclear',
     ].map((name) => `[made.up] ${name}`),
   );
@@ -268,28 +286,39 @@ describe('a file that is missing or wrong', () => {
     );
   });
 
-  it.each([404, 302])('an ordinary answer of status %i, also when it is believed', (status) => {
-    const all = changed('answer.json', { answer: { ...ANSWER, status } });
-    const entry = reader((r, json) => r.status === status && at(json, 'state') === 'done', asGood);
-    expect(failing(entry, all)).toContain('has its files');
-  });
+  it.each([404, 302, 201])(
+    'an ordinary answer of status %i, also when it is believed',
+    (status) => {
+      const all = changed('answer.json', { answer: { ...ANSWER, status } });
+      const entry = reader(
+        (r, json) => r.status === status && at(json, 'state') === 'done',
+        asGood,
+      );
+      expect(failing(entry, all)).toContain('has its files');
+    },
+  );
 
-  it.each([102, 304, 503])('a good answer of status %i, also when it is believed', (status) => {
-    const all = changed('answer-open.json', { answer: { status, body: good('open') } });
-    const entry = reader(
-      (r, json) => r.status === status && at(json, 'state') === 'open' && !!at(json, 'data', 0),
-      () => ({ ok: true, value: { id: '9001', state: 'open' } }),
-    );
-    expect(failing(entry, all)).toEqual([OPEN]);
-  });
+  it.each([102, 304, 503, 201, 204])(
+    'a good answer of status %i, also when it is believed',
+    (status) => {
+      const all = changed('answer-open.json', { answer: { status, body: good('open') } });
+      const entry = reader(
+        (r, json) => r.status === status && at(json, 'state') === 'open' && !!at(json, 'data', 0),
+        () => ({ ok: true, value: { id: '9001', state: 'open' } }),
+      );
+      expect(failing(entry, all)).toEqual(
+        NOT_GOOD.includes(status) ? [OPEN, goodAt(status)] : [OPEN],
+      );
+    },
+  );
 
-  it('a good answer of status 400 passes: some codes are an answer', () => {
+  it('a good answer of status 400 fails, also when it is believed: 200 alone is one', () => {
     const all = changed('answer-open.json', { answer: { status: 400, body: good('open') } });
     const entry = reader(
-      (r, json) => r.status === 400 && at(json, 'state') === 'open',
+      (r, json) => r.status === 400 && at(json, 'state') === 'open' && !!at(json, 'data', 0),
       () => ({ ok: true, value: { id: '9001', state: 'open' } }),
     );
-    expect(failing(entry, all)).toEqual([]);
+    expect(failing(entry, all)).toEqual([OPEN, goodAt(400)]);
   });
 
   it.each([
@@ -351,21 +380,24 @@ describe('a file that is missing or wrong', () => {
     ['no wait', { class: 'refused', code: 'invalid' }],
   ])('an error with %s, also when the reader says the same', (_name, error) => {
     const entry = reader(
-      (r) => r.status === 400 && at(readJson(r.body), 'error') !== undefined,
+      (r) => r.status === 400 && isRecordedError(readJson(r.body)),
       () => ({ ok: false, error: error as WireError }),
     );
     const all = changed('error-invalid.json', { error });
     expect(failing(entry, all)).toEqual([factsOf('error-invalid.json')]);
   });
 
-  it.each([500, 503, 408, 302])('an error of status %i recorded as more than unclear', (status) => {
-    const entry = reader(
-      (r) => r.status === status && at(readJson(r.body), 'error') !== undefined,
-      () => no('refused', 'invalid'),
-    );
-    const all = changed('error-invalid.json', { answer: { ...ERROR, status } });
-    expect(failing(entry, all)).toEqual([ERR]);
-  });
+  it.each([500, 503, 408, 302, 200, 201])(
+    'an error of status %i recorded as more than unclear',
+    (status) => {
+      const entry = reader(
+        (r) => r.status === status && isRecordedError(readJson(r.body)),
+        () => no('refused', 'invalid'),
+      );
+      const all = changed('error-invalid.json', { answer: { ...ERROR, status } });
+      expect(failing(entry, all)).toEqual([ERR]);
+    },
+  );
 
   it.each([
     ['no status', { body: good('open') }],
@@ -406,11 +438,11 @@ describe('an answer that is misread', () => {
   it.each<[string, WireAnswer<unknown>]>([
     ['as good', asGood()],
     ['with another class', no('later', 'invalid')],
-    ['with another code', no('refused', 'other')],
+    ['with another code', no('refused', 'gone')],
     ['with a wait', { ok: false, error: { class: 'refused', code: 'invalid', retryAfterMs: 5 } }],
   ])('an error read %s', (_name, answer) => {
     const entry = reader(
-      (_r, json) => at(json, 'error') !== undefined,
+      (_r, json) => isRecordedError(json),
       () => answer,
     );
     expect(failing(entry)).toEqual([ERR]);
@@ -505,12 +537,12 @@ describe('an answer that is misread', () => {
     expect(failing({ ...right, needs: [] })).toEqual(['has its files']);
   });
 
-  it.each([500, 302, 408])('a good body with status %i believed', (status) => {
+  it.each(NOT_GOOD)('a good body with status %i believed', (status) => {
     const entry = reader((r, json) => r.status === status && at(json, 'state') === 'open', asGood);
-    expect(failing(entry)).toEqual([`a good body with status ${status} is unclear`]);
+    expect(failing(entry)).toEqual([goodAt(status)]);
   });
 
-  it.each<[string, (r: WireResponse) => boolean, string]>([
+  it.each<[string, (r: WireResponse) => boolean, string[]]>([
     [
       'half a body',
       (r) =>
@@ -518,28 +550,28 @@ describe('an answer that is misread', () => {
         r.body[0] === 0x7b &&
         r.body.length > 2 &&
         readJson(r.body) === undefined,
-      'half a body is unclear',
+      ['half a body is unclear', SCALAR],
     ],
-    ['an empty body', (r) => r.body.length === 0, 'a body that is no JSON is unclear'],
-    ['a word', (r) => r.body[0] === 0x4f, 'a body that is no JSON is unclear'],
+    ['an empty body', (r) => r.body.length === 0, ['a body that is no JSON is unclear', BARE]],
+    ['a word', (r) => r.body[0] === 0x4f, ['a body that is no JSON is unclear']],
     [
       'a page of HTML with 200',
       (r) => r.status === 200 && r.body[0] === 0x3c,
-      'a body that is no JSON is unclear',
+      ['a body that is no JSON is unclear'],
     ],
-    ['{}', (r) => r.body.length === 2 && r.body[0] === 0x7b, 'a body of {} is unclear'],
     [
-      'a page of HTML with 400',
-      (r) => r.status === 400 && r.body[0] === 0x3c,
-      'a status 400 with a page of HTML is unclear',
+      '{}',
+      (r) => r.status === 200 && r.body.length === 2 && r.body[0] === 0x7b,
+      ['a body of {} is unclear'],
     ],
-  ])('%s believed, refused or thrown at', (_name, when, name) => {
-    expect(failing(reader(when, asGood))).toEqual([name]);
-    expect(failing(reader(when, () => no('refused', 'invalid')))).toEqual([name]);
+    ['a page of HTML with 400', (r) => r.status === 400 && r.body[0] === 0x3c, [BARE, PAGE_400]],
+  ])('%s believed, refused or thrown at', (_name, when, names) => {
+    expect(failing(reader(when, asGood))).toEqual(names);
+    expect(failing(reader(when, () => no('refused', 'invalid')))).toEqual(names);
     const throws = () => {
       throw new Error('broken');
     };
-    expect(failing(reader(when, throws))).toEqual([name]);
+    expect(failing(reader(when, throws))).toEqual(names);
   });
 
   it("an unclear answer with Google's words as its code", () => {
@@ -547,7 +579,7 @@ describe('an answer that is misread', () => {
       (r) => r.status === 500,
       () => no('unclear', 'Sorry, something went wrong'),
     );
-    expect(failing(entry)).toEqual(['a good body with status 500 is unclear']);
+    expect(failing(entry)).toEqual([goodAt(500), ELSEWHERE]);
   });
 
   it('digits lost in a long bare number, also beside unknown members', () => {
@@ -668,6 +700,83 @@ describe('a removal, whose answer is the empty object', () => {
     expect(failing(without(named, 'emptyOnly'), all)).not.toContain('has its files');
   });
 
+  /** The strict removal that takes for done (or says) what `answer` gives, and else reads right. */
+  const planted = (
+    answer: (r: WireResponse, json: unknown) => WireAnswer<unknown> | null,
+  ): Recorded => ({
+    ...strict,
+    read: (r) => answer(r, readJson(r.body)) ?? strict.read(r),
+  });
+  const is4xx = (r: WireResponse) => r.status >= 400 && r.status < 500;
+  const gone = no('not_found', 'gone');
+  const isGone = (json: unknown) => at(json, 'error', 'status') === 'NOT_FOUND';
+  const word = (r: WireResponse, json: unknown): string | null => {
+    const name = at(json, 'error', 'status');
+    const isOwn = is4xx(r) && at(json, 'error', 'code') === r.status;
+    return isOwn && typeof name === 'string' && name !== 'INVALID_ARGUMENT' ? name : null;
+  };
+
+  it.each<[string, string[], Recorded]>([
+    [
+      '[status alone] falls where a 404 has no error of Google or a good body',
+      [goodAt(404), BARE, WORD],
+      planted((r) => (r.status === 404 ? gone : null)),
+    ],
+    [
+      '[other 2xx] falls at a good body with status 201, 202, 204 and 206',
+      [goodAt(201), goodAt(202), goodAt(204), goodAt(206)],
+      planted((r, json) => (r.status > 200 && r.status < 300 && isEmpty(json) ? removed : null)),
+    ],
+    [
+      "[4xx with an empty object] falls at every good body of a 4xx and a 4xx without Google's error",
+      [408, 400, 401, 403, 404, 409, 410, 429].map(goodAt).concat(BARE),
+      planted((r, json) => (is4xx(r) && isEmpty(json) ? removed : null)),
+    ],
+    [
+      '[scalar as empty] falls at a 200 that is no object',
+      [SCALAR],
+      planted((r, json) =>
+        r.status === 200 && json !== null && json !== undefined && !Object.keys(Object(json)).length
+          ? removed
+          : null,
+      ),
+    ],
+    [
+      '[throws at null] falls at a 200 that is no object',
+      [SCALAR],
+      planted((r, json) => {
+        if (r.status !== 200 || json === undefined) return null;
+        Object.keys(json as object);
+        return null;
+      }),
+    ],
+    [
+      "[gone under 200] falls at Google's error under another status",
+      [ELSEWHERE],
+      planted((r, json) => (r.status === 200 && isGone(json) ? gone : null)),
+    ],
+    [
+      "[gone under 500] falls at Google's error under another status",
+      [ELSEWHERE],
+      planted((r, json) => (r.status === 500 && isGone(json) ? gone : null)),
+    ],
+    [
+      '[foreign word as refusal] falls at a word nobody named',
+      [WORD],
+      planted((r, json) => (word(r, json) === null ? null : no('refused', 'invalid'))),
+    ],
+    [
+      '[foreign word as code] falls at a word nobody named',
+      [WORD],
+      planted((r, json) => {
+        const name = word(r, json);
+        return name === null ? null : no('unclear', name.toLowerCase());
+      }),
+    ],
+  ])('%s', (_name, names, entry) => {
+    expect(failing(entry, all)).toEqual(names);
+  });
+
   it('emptyIs does not excuse the other broken answers', () => {
     const blind = { ...strict, read: () => removed };
     expect(failing(blind, all)).toEqual([
@@ -675,10 +784,12 @@ describe('a removal, whose answer is the empty object', () => {
       'error-invalid.json is read as recorded',
       'half a body is unclear',
       'a body that is no JSON is unclear',
-      'a good body with status 500 is unclear',
-      'a good body with status 302 is unclear',
-      'a good body with status 408 is unclear',
-      'a status 400 with a page of HTML is unclear',
+      ...ALL_GOOD_AT,
+      BARE,
+      ELSEWHERE,
+      SCALAR,
+      WORD,
+      PAGE_400,
     ]);
   });
 });
@@ -705,14 +816,109 @@ describe('a list that may be empty', () => {
       ...list,
       read: (r) => (new TextDecoder().decode(r.body) === '{}' ? { ok: true, value: [] } : read(r)),
     };
-    expect(failing(hasty)).toEqual([
-      'a good body with status 500 is unclear',
-      'a good body with status 302 is unclear',
-      'a good body with status 408 is unclear',
-    ]);
+    expect(failing(hasty)).toEqual([...ALL_GOOD_AT, BARE]);
   });
 
   it('fails when {} is still read as unclear', () => {
     expect(failing({ ...right, emptyIs: [] })).toEqual(['a body of {} is read as emptyIs']);
+  });
+});
+
+describe('a request that says the recorded one in another way', () => {
+  const planted = (change: (r: WireRequest) => object, more: Files = files) =>
+    failing(built(change), more);
+  const BODY = '{"summary":"Hi"}';
+  const bytes = (body: string) => () => ({ body: new TextEncoder().encode(body) });
+
+  it('passes with the same body as bytes', () => {
+    expect(planted(bytes(BODY))).toEqual([]);
+  });
+
+  it.each<[string, (r: WireRequest) => object]>([
+    ['[member twice] falls in the request', () => ({ body: '{"summary":"Ho","summary":"Hi"}' })],
+    ['[BOM] falls in the request, as a text', () => ({ body: `\ufeff${BODY}` })],
+    ['[BOM] falls in the request, as bytes', bytes(`\ufeff${BODY}`)],
+    ['[blanks] falls in the request', () => ({ body: '{"summary": "Hi"}' })],
+    [
+      '[member twice] with the same value falls in the request',
+      () => ({
+        body: '{"summary":"Hi","summary":"Hi"}',
+      }),
+    ],
+    ['[blanks] at the end falls in the request', () => ({ body: `${BODY}\n` })],
+    ['another spelling of a sign falls in the request', () => ({ body: '{"summary":"\\u0048i"}' })],
+    [
+      'bytes that are no UTF-8 fall in the request',
+      () => ({
+        body: Uint8Array.of(...new TextEncoder().encode('{"summary":"H'), 0xff, 0x22, 0x7d),
+      }),
+    ],
+    [
+      '[inherited header] falls in the request',
+      (r) => ({ headers: Object.assign(Object.create({ accept: '*/*' }), r.headers) }),
+    ],
+    [
+      '[inherited header] of no prototype falls in the request',
+      (r) => ({ headers: Object.assign(Object.create(null), r.headers) }),
+    ],
+    [
+      '[hidden member] in the headers falls in the request',
+      (r) => ({
+        headers: Object.defineProperty({ ...r.headers }, 'accept', { value: '*/*' }),
+      }),
+    ],
+    [
+      '[hidden member] under a symbol falls in the request',
+      (r) => ({ headers: { ...r.headers, [Symbol('accept')]: '*/*' } }),
+    ],
+  ])('%s', (_name, change) => {
+    expect(planted(change)).toEqual([BUILT]);
+  });
+
+  it.each<[string, () => WireRequest]>([
+    [
+      '[hidden member] of the request falls in the request',
+      () => Object.defineProperty(build(), 'uploadOf', { value: 'picture' }),
+    ],
+    [
+      '[inherited header] in a request that inherits falls in the request',
+      () => Object.assign(Object.create({ uploadOf: 'picture' }), build()),
+    ],
+  ])('%s', (_name, build) => {
+    expect(failing({ ...right, build })).toEqual([BUILT]);
+  });
+
+  /** The file and a query that hold `value`, which a query has to encode. */
+  const asking = (written: string) =>
+    planted(
+      (r) => ({ url: r.url.replace('=summary', `=${written}`) }),
+      changed('request.json', { request: { ...REQUEST, query: { updateMask: 'a b,c' } } }),
+    );
+
+  it('passes with a query written as encodeURIComponent writes it', () => {
+    expect(asking('a%20b%2Cc')).toEqual([]);
+  });
+
+  it.each(['a b,c', 'a%20b,c', 'a+b%2Cc', 'a%20b%2cc', '%61%20b%2Cc'])(
+    '[raw query] falls in the request: %s',
+    (written) => {
+      expect(asking(written)).toEqual([BUILT]);
+    },
+  );
+
+  it('[raw query] in the name falls in the request', () => {
+    expect(planted((r) => ({ url: r.url.replace('updateMask', 'update%4Dask') }))).toEqual([BUILT]);
+  });
+});
+
+describe('a code that is not in CODES', () => {
+  it('fails in the file and where it is read', () => {
+    const error = { class: 'refused', code: 'invalid_argument', retryAfterMs: null };
+    const all = changed('error-invalid.json', { error });
+    const entry = reader(
+      (r) => r.status === 400 && isRecordedError(readJson(r.body)),
+      () => ({ ok: false, error: error as WireError }),
+    );
+    expect(failing(entry, all)).toEqual([factsOf('error-invalid.json')]);
   });
 });

@@ -278,4 +278,11 @@ export const NEARLY_EMPTY: readonly WireResponse[] = [
   answerOf(200, 'null'),
   answerOf(200, '[]'),
   answerOf(200, '{"done":false}'),
+  ...[202, 206, 302, 403, 404, 408, 500].map((status) => answerOf(status, '{}')),
+  answerOf(200, '""'),
+  answerOf(200, '0'),
+  answerOf(200, 'false'),
+  answerOf(200, '{"error":{"code":500}}'),
+  answerOf(200, '{"name":"x"}'),
+  answerOf(200, `{}${HTML}`),
 ];

@@ -2,7 +2,7 @@
 // A stage whose network documents `{}` as the answer to a removal, and whose ids have a form of their own.
 import { describe, expect, it } from 'vitest';
 import { rulesOf } from '../../src/rules/index.ts';
-import type { Network } from '../../src/rules.ts';
+import { NETWORKS, type Network } from '../../src/rules.ts';
 import { wireCases } from '../../src/stand-in/contract.ts';
 import { createPretendedNetwork, pretendedWire } from '../../src/stand-in/index.ts';
 import type { Stage } from '../../src/stand-in/sending.ts';
@@ -118,6 +118,41 @@ describe('a removal that the network answers with an empty object', () => {
     expect(failure(without, DOCUMENTED)).toBe(
       'the stage says how a removal is answered, and the wire has no remove',
     );
+  });
+});
+
+describe('an answer that only looks like the empty object', () => {
+  const HTML = '<!doctype html><title>Sorry</title>';
+  const UNREADABLE_CASE = 'text: a 401, 404 or 429 beside the sending that cannot be read';
+  const is = (status: number, text: string) => (r: WireResponse) =>
+    r.status === status && textOf(r) === text;
+
+  it.each([
+    ['{} with 202', is(202, '{}')],
+    ['{} with 206', is(206, '{}')],
+    ['{} with 302', is(302, '{}')],
+    ['{} with 403', is(403, '{}')],
+    ['{} with 404', is(404, '{}')],
+    ['{} with 408', is(408, '{}')],
+    ['{} with 500', is(500, '{}')],
+    ['an empty text in JSON', is(200, '""')],
+    ['0', is(200, '0')],
+    ['false', is(200, 'false')],
+    ['an error alone', is(200, '{"error":{"code":500}}')],
+    ['a member', is(200, '{"name":"x"}')],
+    ['{} with a page of HTML behind it', is(200, `{}${HTML}`)],
+  ])('falls for a wire that believes %s, in that one case alone', (_, isAlso) => {
+    const loose = believing((r) => isEmptyObject(r) || isAlso(r));
+    expect(Object.keys(failures(loose, DOCUMENTED))).toEqual([CASE]);
+  });
+
+  it('falls in the other case for a wire that believes a bare 404 after a removal', () => {
+    const loose = believing((r) => isEmptyObject(r) || is(404, '')(r));
+    expect(Object.keys(failures(loose, DOCUMENTED))).toEqual([UNREADABLE_CASE]);
+  });
+
+  it.each(NETWORKS)('passes without the member for the wire of %s, as before', (network) => {
+    expect(failures(pretendedWire(network), {}, network)).toEqual({});
   });
 });
 

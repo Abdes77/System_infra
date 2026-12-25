@@ -2,7 +2,7 @@
 // Each row of the table of classes, each rule about what is believed, and what must never appear in an error.
 import type { WireError, WireResponse } from '@erp/posts';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CODES, errorOf, failed, readAnswer } from '../src/errors.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -111,7 +111,9 @@ describe('the rows', () => {
   });
 
   it.each([
-    ['0', 0],
+    ['0', null],
+    ['00', null],
+    ['01', 1000],
     ['60', 60_000],
     ['86400', 86_400_000],
     ['86401', null],
@@ -131,6 +133,63 @@ describe('the rows', () => {
     const headers = { 'retry-after': '60' };
     expect(errorOf(google(403, 'PERMISSION_DENIED', {}, headers))?.retryAfterMs).toBeNull();
     expect(errorOf(google(404, 'NOT_FOUND', {}, headers))?.retryAfterMs).toBeNull();
+    expect(errorOf(google(400, 'INVALID_ARGUMENT', {}, headers))?.retryAfterMs).toBeNull();
+    expect(errorOf(google(401, 'UNAUTHENTICATED', {}, headers))?.retryAfterMs).toBeNull();
+  });
+
+  it('compares the word as it stands', () => {
+    for (const word of ['NOT_FOUND ', ' NOT_FOUND', 'NOT_FOUND\n', 'not_found']) {
+      expect(errorOf(google(404, word))).toEqual(UNREADABLE);
+    }
+  });
+
+  it.each([
+    ['details that is one object', { details: { metadata: { quota_limit_value: '0' } } }],
+    ['the member directly on the detail', { details: [{ quota_limit_value: '0' }] }],
+  ])('%s is no quota of 0', (_name, extra) => {
+    expect(errorOf(google(429, 'RESOURCE_EXHAUSTED', extra))).toEqual(is('later', 'rate'));
+    expect(errorOf(google(403, 'PERMISSION_DENIED', extra))).toEqual(is('refused', 'no_right'));
+  });
+
+  it('the table is closed: no other pair of a 4xx and a word is more than unclear', () => {
+    const rpc = [
+      'OK',
+      'CANCELLED',
+      'UNKNOWN',
+      'INVALID_ARGUMENT',
+      'DEADLINE_EXCEEDED',
+      'NOT_FOUND',
+      'ALREADY_EXISTS',
+      'PERMISSION_DENIED',
+      'RESOURCE_EXHAUSTED',
+      'FAILED_PRECONDITION',
+      'ABORTED',
+      'OUT_OF_RANGE',
+      'UNIMPLEMENTED',
+      'INTERNAL',
+      'UNAVAILABLE',
+      'DATA_LOSS',
+      'UNAUTHENTICATED',
+      'DELETED',
+      'UNAUTHORIZED',
+      'CUSTOMER_WORDS',
+    ];
+    const believed: Record<string, WireError> = {};
+    for (let status = 400; status <= 499; status += 1) {
+      for (const word of rpc) {
+        const error = errorOf(google(status, word, {}, { 'retry-after': '60' }));
+        expect(error).not.toBeNull();
+        if (error && error.class !== 'unclear') believed[`${status} ${word}`] = error;
+      }
+    }
+    expect(believed).toStrictEqual({
+      '400 FAILED_PRECONDITION': is('refused', 'invalid'),
+      '400 INVALID_ARGUMENT': is('refused', 'invalid'),
+      '401 UNAUTHENTICATED': is('sign_in', 'signed_out'),
+      '403 PERMISSION_DENIED': is('refused', 'no_right'),
+      '404 NOT_FOUND': is('not_found', 'gone'),
+      '429 RESOURCE_EXHAUSTED': is('later', 'rate', 60_000),
+    });
   });
 });
 
@@ -153,9 +212,20 @@ describe('the rules', () => {
     }
   });
 
-  it.each([200, 201, 204, 299])('%i without a member error is a success', (status) => {
+  it.each([200])('%i without a member error is a success', (status) => {
     expect(errorOf(answer(status, {}))).toBeNull();
     expect(errorOf(answer(status, { name: 'x' }))).toBeNull();
+  });
+
+  describe.each([201, 202, 204, 206, 299])('another 2xx, %i, is unknown', (status) => {
+    it.each([
+      ['an empty object', {}],
+      ['a member', { name: 'x' }],
+      ['a member error', { error: { code: status, status: 'NOT_FOUND' } }],
+      ['a page of HTML', '<html></html>'],
+    ])('with %s', (_name, body) => {
+      expect(errorOf(answer(status, body))).toEqual(UNKNOWN);
+    });
   });
 
   it.each([
@@ -252,6 +322,21 @@ describe('readAnswer', () => {
     expect(readAnswer(answer(503, { name: 'n' }), never)).toEqual(failed('unclear', 'unknown'));
   });
 
+  it.each([
+    ['400 with a good body', answer(400, { name: 'n' })],
+    ['404 with a good body', answer(404, { name: 'n' })],
+    ['409 with a good body', answer(409, { name: 'n' })],
+    ['429 with a good body', answer(429, { name: 'n' })],
+    ['404 NOT_FOUND', google(404, 'NOT_FOUND')],
+    ['200 with a good body and a member error', answer(200, { name: 'n', error: {} })],
+  ])('never asks the reader for %s', (_name, r) => {
+    const takes = vi.fn(() => 'n');
+    const error = errorOf(r);
+    expect(error).not.toBeNull();
+    expect(readAnswer(r, takes)).toStrictEqual({ ok: false, error });
+    expect(takes).not.toHaveBeenCalled();
+  });
+
   it('failed takes a wait and has none by itself', () => {
     expect(failed('later', 'rate', 5)).toEqual({ ok: false, error: is('later', 'rate', 5) });
     expect(failed('refused', 'rejected').error.retryAfterMs).toBeNull();
@@ -292,7 +377,7 @@ describe('every answer', () => {
       fc.property(generated, (r) => {
         count += 1;
         const error = errorOf(r);
-        if (error === null) expect(r.status).toBeLessThan(300);
+        if (error === null) expect(r.status).toBe(200);
         else {
           expect(CODES).toContain(error.code);
           expect(Object.keys(error).sort()).toEqual(['class', 'code', 'retryAfterMs']);

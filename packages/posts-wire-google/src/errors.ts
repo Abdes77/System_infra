@@ -58,7 +58,8 @@ function waitOf(headers: unknown): number | null {
   const text = at(headers, 'retry-after');
   if (typeof text !== 'string' || !/^\d+$/.test(text)) return null;
   const seconds = Number(text);
-  return seconds <= MAX_WAIT_S ? seconds * 1000 : null;
+  // 0 is no wait: a sender that took it at its word would ask again at once for as long as it is said.
+  return seconds > 0 && seconds <= MAX_WAIT_S ? seconds * 1000 : null;
 }
 
 const isJsonObject = (x: unknown): x is Record<string, unknown> =>
@@ -72,7 +73,9 @@ const isJsonObject = (x: unknown): x is Record<string, unknown> =>
  */
 export function errorOf(r: WireResponse): WireError | null {
   const { status } = r;
-  const isSuccess = status >= 200 && status < 300;
+  // 200 alone. No page of Google names the status of a good answer; should it be another 2xx, every
+  // answer ends `unclear`, a person decides, and the live check shows it at once: the safe side.
+  const isSuccess = status === 200;
   const isRefusal = status >= 400 && status < 500 && status !== 408;
   // Decided before the body is looked at: with any other status the thing may have been done.
   if (!isSuccess && !isRefusal) return errorFor('unclear', 'unknown');

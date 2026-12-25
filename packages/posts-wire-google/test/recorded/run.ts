@@ -9,9 +9,14 @@
 //                       A variant `answer-<case>` is made up and never confirmed.
 //   error[-<case>]      { page, read, confirmed, note, answer, error }; `error` is the `WireError`
 //     answer            { status, headers, body } or, as it is sent, `text`
+//
+// What the run cannot see: a builder that ignores its arguments and writes the recorded address as a fixed
+// text. The test of each building step sees it, with an account, a place and a post that are not the
+// recorded ones (TPO12S03, TPO12S05), and `test/whole.test.ts` (TPO12S06b) for every builder at once.
 import type { WireAnswer, WireRequest, WireResponse } from '@erp/posts';
 import { expect } from 'vitest';
 import { ACCOUNTS_HOST, PLACES_HOST, POSTS_HOST } from '../../src/constants.ts';
+import { CODES } from '../../src/errors.ts';
 import { msOf } from '../../src/time.ts';
 import type { Recorded } from './requests.ts';
 
@@ -137,9 +142,20 @@ function sentIn(files: Files, name: string): Sent & { file: Members } {
   return { status: status as number, headers: headers as Record<string, string>, text, file };
 }
 
-/** A 1xx, 3xx, 408 or 5xx says nothing about what was done, whatever stands in the body. */
-const isLost = (status: number) =>
-  status < 200 || (status >= 300 && status <= 399) || status === 408 || status >= 500;
+/** Only a 4xx other than 408 may say that nothing was done; any other status but 200 says nothing. */
+const isRefusal = (status: number) => status >= 400 && status <= 499 && status !== 408;
+
+/** Every status at which a good body proves nothing. */
+const NOT_GOOD = [500, 302, 408, 201, 202, 204, 206, 400, 401, 403, 404, 409, 410, 429];
+/** Bodies of a 4xx that hold no error of Google. */
+const NO_ERROR = ['', HTML, 'null', '[]', '{}', '{"error":null}', '{"error":"gone"}'];
+/** Errors as Google writes them, each with the status it belongs to. */
+const ELSEWHERE = [
+  [404, 'NOT_FOUND'],
+  [401, 'UNAUTHENTICATED'],
+  [429, 'RESOURCE_EXHAUSTED'],
+] as const;
+const errorBody = (code: number, status: string) => JSON.stringify({ error: { code, status } });
 
 const encoder = new TextEncoder();
 const response = ({ status, headers, text }: Sent, body = encoder.encode(text)): WireResponse => ({
@@ -150,8 +166,21 @@ const response = ({ status, headers, text }: Sent, body = encoder.encode(text)):
 
 // ---------- the request ----------
 
+/** Bytes are read as they are: no replaced sign, and a mark of the byte order stays. */
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+
+/** An object literal whose members can all be listed: nothing inherited, hidden or under a symbol. */
+function isPlain(x: object): boolean {
+  return (
+    Object.getPrototypeOf(x) === Object.prototype &&
+    Reflect.ownKeys(x).length === Object.keys(x).length
+  );
+}
+
 /** What a request says, in the form of the file; throws when its frame is not the one of every request. */
 function saidBy(r: WireRequest): Members {
+  check(isPlain(r), 'the request is no plain object');
+  check(isPlain(r.headers), 'the headers are no plain object');
   const members = Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));
   onlyKnown(members, ['method', 'url', 'headers', 'body', 'secrets'], 'the request');
   const address = /^https:\/\/([^/?#]+)(\/[^?#]*)(?:\?([^#]*))?$/.exec(r.url);
@@ -163,9 +192,11 @@ function saidBy(r: WireRequest): Members {
   for (const part of parts) {
     const cut = part.indexOf('=');
     check(cut > 0, 'the query has a member without a name or a value');
-    const [name = '', value = ''] = [part.slice(0, cut), part.slice(cut + 1)].map((t) =>
-      decodeURIComponent(t.replaceAll('+', ' ')),
-    );
+    const [name = '', value = ''] = [part.slice(0, cut), part.slice(cut + 1)].map((t) => {
+      const read = decodeURIComponent(t);
+      check(encodeURIComponent(read) === t, 'the query is not written as encodeURIComponent does');
+      return read;
+    });
     check(!Object.hasOwn(query, name), `the query names ${name} twice`);
     query[name] = value;
   }
@@ -174,14 +205,17 @@ function saidBy(r: WireRequest): Members {
   const rest = [host, path, ...parts, ...Object.values(headers)];
   check(!rest.some((text) => text.includes('{{')), 'a placeholder stands where none belongs');
   expect(r.secrets, 'secrets').toStrictEqual(['oauthAccessToken']);
-  const body = r.body instanceof Uint8Array ? new TextDecoder().decode(r.body) : r.body;
+  const body = r.body instanceof Uint8Array ? strict.decode(r.body) : r.body;
+  const json = body === undefined ? undefined : readExact(body);
+  // Finds a member given twice, blanks and another spelling of the same JSON.
+  check(body === JSON.stringify(json), 'the body is not written as JSON.stringify writes it');
   return {
     method: r.method,
     host,
     path,
     query,
     headers,
-    body: body === undefined ? undefined : readExact(body),
+    body: json,
   };
 }
 
@@ -215,7 +249,7 @@ function checkError(error: unknown, where: string): void {
   );
   check(CLASSES.includes(kind as string), `${where}: the class of the error is unknown`);
   check(
-    typeof code === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(code),
+    (CODES as readonly unknown[]).includes(code),
     `${where}: the code of the error is none of ours`,
   );
   check(
@@ -292,7 +326,7 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
       'there is no error-<case>.json',
     );
     const { status } = ordinary();
-    check(status >= 200 && status <= 299, 'the ordinary good answer has a status of 200 to 299');
+    check(status === 200, 'the ordinary good answer has the status 200');
   });
 
   for (const name of names) add(`${name} names its page and day`, () => checkFacts(files, name));
@@ -303,7 +337,7 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     add(`${name} is read as recorded`, () => {
       const { file, ...answer } = sent(name);
       check(Object.hasOwn(file, 'value'), `${name} has no "value"`);
-      check(!isLost(answer.status), `${name}: a status ${answer.status} is never a good answer`);
+      check(answer.status === 200, `${name}: a good answer has the status 200`);
       expect(entry.read(response(answer)), name).toStrictEqual({ ok: true, value: file.value });
     });
     const unknown = () => {
@@ -328,7 +362,7 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
       const { file, ...answer } = sent(name);
       const isUnclear = isMembers(file.error) && file.error.class === 'unclear';
       check(
-        !isLost(answer.status) || isUnclear,
+        isRefusal(answer.status) || isUnclear,
         `${name}: a status ${answer.status} is always unclear`,
       );
       expect(entry.read(response(answer)), name).toStrictEqual({ ok: false, error: file.error });
@@ -358,13 +392,36 @@ export function casesOf(key: string, entry: Recorded, files: Files): Case[] {
     add('a body of {} is unclear', () => checkUnclear(empty(), '{}'));
   }
 
-  for (const status of [500, 302, 408]) {
+  for (const status of NOT_GOOD) {
     add(`a good body with status ${status} is unclear`, () => {
       allUnclear((s) => response({ ...s, status }));
-      // Where `{}` is an answer too: a reader may ask for it before it looks at the status.
-      if (hasEmpty) checkUnclear(entry.read(response({ ...ordinary(), status, text: '{}' })), '{}');
+      // Also where `{}` is no answer: a reader may ask for it before it looks at the status.
+      checkUnclear(entry.read(response({ ...ordinary(), status, text: '{}' })), '{}');
     });
   }
+  /** An answer of our own, without headers. */
+  const isUnclearAt = (status: number, text: string) =>
+    checkUnclear(entry.read(response({ status, headers: {}, text })), `${status} ${text}`);
+  add("a 4xx without Google's error is unclear", () => {
+    for (const status of [400, 401, 403, 404, 409, 410, 429]) {
+      for (const text of NO_ERROR) isUnclearAt(status, text);
+    }
+  });
+  add("Google's error under another status is unclear", () => {
+    for (const status of [200, 500, 502]) {
+      for (const [own, word] of ELSEWHERE) {
+        for (const code of [own, status]) isUnclearAt(status, errorBody(code, word));
+      }
+    }
+  });
+  add('a 200 that is no object is unclear', () => {
+    for (const text of ['""', '0', 'false', '[]', 'null', `{}${HTML}`]) isUnclearAt(200, text);
+  });
+  add('a word nobody named is unclear', () => {
+    for (const status of [400, 401, 403, 404, 409, 429]) {
+      isUnclearAt(status, errorBody(status, 'CUSTOMER_WORDS'));
+    }
+  });
   add('a status 400 with a page of HTML is unclear', () => {
     const headers = { 'content-type': 'text/html' };
     checkUnclear(entry.read(response({ status: 400, headers, text: HTML })), '400');

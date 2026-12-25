@@ -201,12 +201,19 @@ function readersOf(one: Sending): [string, Read<unknown>][] {
   return readers;
 }
 
-/** Nothing that says nothing is believed, at any of these calls. */
-function sayNothing(one: Sending, answers: readonly WireResponse[]): void {
+/**
+ * Nothing that says nothing is believed, at any of these calls. `nearlyEmpty` is asked of a removal
+ * that the stage says is answered by an empty object.
+ */
+function sayNothing(
+  one: Sending,
+  answers: readonly WireResponse[],
+  nearlyEmpty: readonly WireResponse[] = [],
+): void {
   const { removedIsEmpty } = one.stage;
   for (const [name, read] of readersOf(one)) {
     const isDocumented = name === 'remove' && removedIsEmpty === true;
-    for (const r of [...answers, ...(isDocumented ? NEARLY_EMPTY : [])]) {
+    for (const r of [...answers, ...(isDocumented ? nearlyEmpty : [])]) {
       const said = read(r);
       const what = `${name}, status ${r.status} with ${r.body.length} bytes: ${JSON.stringify(said)}`;
       if (isDocumented && r.status === 200 && new TextDecoder().decode(r.body) === '{}')
@@ -248,7 +255,7 @@ export function besideCases(stage: () => Stage, form: PostForm): readonly WireCa
     meets(one, kind, 'accounts', wire.accounts(null), (r) => wire.readAccounts(r, null), true);
   });
   add('answers beside the sending that say nothing', () =>
-    sayNothing(fresh(), [...STRANGE, ...EMPTY]),
+    sayNothing(fresh(), [...STRANGE, ...EMPTY], NEARLY_EMPTY),
   );
   add('a 401, 404 or 429 beside the sending that cannot be read', () =>
     sayNothing(fresh(), UNREADABLE),

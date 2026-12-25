@@ -1,6 +1,8 @@
 // @vitest-environment node
 // The JSON of Google, its times, days, names and page tokens: `src/json.ts`, `src/time.ts`, `src/read.ts`.
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { PLACES_HOST, POSTS_HOST } from '../src/constants.ts';
 import { hasHalfCharacter, readJson, wellFormed } from '../src/json.ts';
 import {
   accountName,
@@ -12,6 +14,7 @@ import {
   textOf,
   webAddress,
 } from '../src/read.ts';
+import { get } from '../src/request.ts';
 import { dayOf, googleInstant, instantOf, isOver, msOf } from '../src/time.ts';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -85,12 +88,20 @@ describe('msOf and instantOf', () => {
     expect(() => msOf(text)).toThrow(new TypeError('not a UTC instant'));
   });
 
-  it.each([Number.NaN, Number.POSITIVE_INFINITY, 253_402_300_800_000])(
-    'instantOf refuses %s',
-    (ms) => {
-      expect(() => instantOf(ms)).toThrow(TypeError);
-    },
-  );
+  it.each([
+    ['NaN', Number.NaN],
+    ['infinity', Number.POSITIVE_INFINITY],
+    ['a time after 9999', 253_402_300_800_000],
+    ['null', null],
+    ['a text', '2026-12-24T18:31:28Z'],
+    ['a text of a number', '5'],
+    ['nothing', undefined],
+    ['an object', { valueOf: (): number => 1 }],
+  ])('instantOf refuses %s with fixed words', (_name, ms) => {
+    expect(() => instantOf(ms as number)).toThrow(
+      new TypeError('not an instant in the years 0000 to 9999'),
+    );
+  });
 });
 
 describe('googleInstant', () => {
@@ -229,6 +240,75 @@ describe('webAddress', () => {
   ])('is null for %s', (_name, value) => {
     expect(webAddress(value)).toBeNull();
   });
+
+  const UNSEEN = [0xad, 0x200b, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060, 0x2066, 0x2067];
+  const MORE = [0x2068, 0x2069, 0xfeff, 0xe0000, 0xe0041, 0xe007f];
+  const JOINERS = [0x61c, 0x200c, 0x200d, 0x200e, 0x200f];
+  const code = (point: number) => `U+${point.toString(16).toUpperCase()}`;
+
+  it.each([...UNSEEN, ...MORE, ...JOINERS].map((point) => [code(point), point]))(
+    'is null for %s alone in the host and in the path',
+    (_name, point) => {
+      const sign = String.fromCodePoint(point as number);
+      expect(webAddress(`https://exa${sign}mple.com/a`)).toBeNull();
+      expect(webAddress(`https://example.com/a${sign}b`)).toBeNull();
+      expect(webAddress(`https://example.com/a${sign}`)).toBeNull();
+    },
+  );
+
+  it.each([...UNSEEN, ...MORE].map((point) => [code(point), point]))(
+    'is null for %s also beside letters that are no ASCII',
+    (_name, point) => {
+      expect(
+        webAddress(`https://example.com/\u00e9${String.fromCodePoint(point)}\u00e9`),
+      ).toBeNull();
+    },
+  );
+
+  it.each([
+    ['a Persian word', 'https://example.com/\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645'],
+    ['a joined emoji', 'https://example.com/\u{1f468}\u200d\u{1f469}\u200d\u{1f467}'],
+    ['a joiner after a variation selector', 'https://example.com/\u{1f3f3}\ufe0f\u200d\u{1f308}'],
+    ['a mark beside a letter on one side', 'https://example.com/\u0645\u200f'],
+    ['an Arabic mark', 'https://example.com/\u0645\u061c/a'],
+  ])('takes %s', (_name, address) => {
+    expect(webAddress(address)).toBe(address);
+  });
+
+  it('is null for two joiners or marks beside one another alone', () => {
+    expect(webAddress('https://example.com/a\u200c\u200db')).toBeNull();
+    expect(webAddress('https://example.com/\u200e\u200f')).toBeNull();
+    // A letter beside one of two does not carry the other.
+    expect(webAddress('https://example.com/\u00e9\u200c\u200da')).toBeNull();
+    expect(webAddress('https://example.com/a\u200c\u200d\u00e9')).toBeNull();
+  });
+
+  it('is null for a placeholder, and takes one brace', () => {
+    expect(webAddress('https://example.com/{{secret:oauthAccessToken}}')).toBeNull();
+    expect(webAddress('https://example.com/a{{')).toBeNull();
+    expect(webAddress('https://example.com/a{b}')).toBe('https://example.com/a{b}');
+  });
+
+  const ofLength = (n: number) => `https://example.com/${'a'.repeat(n - 20)}`;
+
+  it('takes 2,048 characters and not 2,049', () => {
+    expect(webAddress(ofLength(2048))).toHaveLength(2048);
+    expect(webAddress(ofLength(2049))).toBeNull();
+  });
+
+  it('takes as many as `max` says', () => {
+    expect(webAddress(ofLength(8000), 8000)).toHaveLength(8000);
+    expect(webAddress(ofLength(8001), 8000)).toBeNull();
+    expect(webAddress(ofLength(31), 30)).toBeNull();
+  });
+
+  it.each([
+    'https://192.168.0.1/a',
+    'https://[2001:db8::1]:8443/a',
+    'https://shop.example.com:8443/offer',
+  ])('takes the port or the address of %s', (address) => {
+    expect(webAddress(address)).toBe(address);
+  });
 });
 
 const BAD_IDS = [
@@ -331,5 +411,47 @@ describe('pageToken', () => {
     ['the token just asked with', 't2'],
   ])('undefined for %s', (_name, value) => {
     expect(pageToken(value, 't2')).toBeUndefined();
+  });
+});
+
+describe('pageToken and what can be written', () => {
+  it('takes 2,048 letters, and not 1,024 emoji, which are 12,288 characters when written', () => {
+    expect(pageToken('a'.repeat(2048), null)).toHaveLength(2048);
+    expect(encodeURIComponent('\u{1f600}'.repeat(1024))).toHaveLength(12_288);
+    expect(pageToken('\u{1f600}'.repeat(1024), null)).toBeUndefined();
+  });
+
+  it('takes 3,000 characters once written and not one more', () => {
+    expect(pageToken('='.repeat(1000), null)).toHaveLength(1000);
+    expect(pageToken(`${'='.repeat(1000)}a`, null)).toBeUndefined();
+  });
+
+  it('every token taken of 2,000 generated ones is written by get', async () => {
+    const id = '1'.repeat(128);
+    const sign = fc.constantFrom('a', 'Z', '=', '\u00e9', '\u{1f600}');
+    const length = fc.oneof(fc.nat(60), fc.integer({ min: 200, max: 2100 }));
+    const token = length
+      .chain((n) => fc.array(sign, { minLength: n, maxLength: n }))
+      .map((signs) => signs.join('').slice(0, 2100));
+    let taken = 0;
+    let refused = 0;
+    await fc.assert(
+      fc.property(token, (text) => {
+        const next = pageToken(text, null);
+        if (typeof next !== 'string') {
+          refused += 1;
+          return;
+        }
+        taken += 1;
+        const query = { readMask: 'name,title,storefrontAddress,metadata', pageSize: 100 };
+        const places = `/v1/accounts/${id}/locations`;
+        const posts = `/v4/accounts/${id}/locations/${id}/localPosts`;
+        expect(get(PLACES_HOST, places, { ...query, pageToken: next }).url).toContain('pageToken=');
+        expect(get(POSTS_HOST, posts, { ...query, pageToken: next }).url).toContain('pageToken=');
+      }),
+      { seed: 20261225, numRuns: 2000 },
+    );
+    expect(taken).toBeGreaterThan(500);
+    expect(refused).toBeGreaterThan(200);
   });
 });
