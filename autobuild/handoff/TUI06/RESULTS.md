@@ -12,3 +12,5 @@
       pass       2179.7 s  test:e2e
 - a11y: exit 0, 382 s, on 71918d492, ended 09:43 UTC
       pass        381.8 s  test:a11y
+- k6: exit 0, 116 s, on f23a889d5, ended 09:45 UTC
+      pass        115.1 s  kpi:k6
