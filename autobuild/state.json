@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "01LiNex2ayxPVVA9yfkirmJY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSI1S13",
+    "phase": "build",
+    "attempt": 1,
+    "base": "8f956338c7838cfb2daadc8ae669f63abaaa3840",
+    "issued": true,
+    "issued_at": "2026-12-25T14:26:13Z"
+  },
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -120,7 +127,7 @@
     },
     "TSI1S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TSI1S14": {
       "status": "todo",
@@ -157,5 +164,5 @@
   "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
   "runner_started_at": "2026-12-23T23:10:13Z",
   "taken_over_at": "2026-12-24T21:17:36Z",
-  "reason": "merge main before the acceptance"
+  "reason": "park of chain E until the reset, 31 December 21:10 UTC"
 }
