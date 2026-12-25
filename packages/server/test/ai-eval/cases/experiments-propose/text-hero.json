@@ -1,0 +1,30 @@
+{
+  "id": "experiments.propose.text-hero",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The headline and text of a part of a page. A good text makes more readers take the next step.",
+  "subject": "page.start.hero",
+  "inUse": {
+    "headline": "All your customers in one place",
+    "body": "Keep contacts, deals and invoices together and see what to do today."
+  },
+  "facts": {
+    "shown": 8800,
+    "nextStep": 352
+  },
+  "limits": [],
+  "earlier": [],
+  "forecast": {
+    "daysFor20": 14,
+    "daysFor50": 5
+  },
+  "shape": "text",
+  "standIn": {
+    "content": {
+      "headline": "Know what to do next, every morning",
+      "body": "Your contacts, deals and invoices in one list that shows what needs you today."
+    },
+    "reason": "Leads with what the reader gets each day instead of what the product stores."
+  },
+  "expect": {}
+}

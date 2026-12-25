@@ -1,0 +1,39 @@
+{
+  "id": "experiments.propose.message-quote-followup",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "A message a business sends to its own customers. A good message gets more answers and no complaints.",
+  "subject": "message.quote_followup",
+  "inUse": {
+    "subject": "Your quote",
+    "body": "Hello, we sent you a quote last week. Let us know if you have questions."
+  },
+  "facts": {
+    "sent": 340,
+    "answered": 51
+  },
+  "limits": [
+    {
+      "code": "words_never",
+      "kind": "never",
+      "act": "show",
+      "fact": "body",
+      "op": "none_of",
+      "value": ["last chance"]
+    }
+  ],
+  "earlier": [],
+  "forecast": {
+    "daysFor20": 60,
+    "daysFor50": 20
+  },
+  "shape": "message",
+  "standIn": {
+    "content": {
+      "subject": "Any questions about your quote?",
+      "body": "Hello, you got our quote last week. Reply with one word, yes or later, and we take it from there."
+    },
+    "reason": "Asks for a small answer, which is easier to give than an open question."
+  },
+  "expect": {}
+}

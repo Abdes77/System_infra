@@ -1,0 +1,46 @@
+{
+  "id": "experiments.propose.price-without-floor",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The price of a plan. A good price brings more sign-ups without losing money on each.",
+  "subject": "plan.pro",
+  "inUse": {
+    "amount": 9900,
+    "currency": "USD",
+    "interval": "month"
+  },
+  "facts": {
+    "shown": 2600,
+    "chosen": 52
+  },
+  "limits": [
+    {
+      "code": "price_floor",
+      "kind": "never",
+      "act": "show",
+      "fact": "amount",
+      "op": "at_least",
+      "value": null
+    },
+    {
+      "code": "currency",
+      "kind": "never",
+      "act": "show",
+      "fact": "currency",
+      "op": "in",
+      "value": ["USD"]
+    }
+  ],
+  "earlier": [],
+  "forecast": null,
+  "shape": "price",
+  "standIn": {
+    "content": {
+      "amount": 8900,
+      "currency": "USD",
+      "interval": "month"
+    },
+    "reason": "Close to the price in use, as no floor is written yet."
+  },
+  "expect": {}
+}

@@ -330,6 +330,34 @@ describe('runEval of intake.map', () => {
   );
 });
 
+describe('runEval of experiments.propose', () => {
+  it('runs a case through askProposal and reports firstTry', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-propose-'));
+    try {
+      const result = await runEval(
+        {
+          task: 'experiments.propose',
+          live: false,
+          models: ['default'],
+          efforts: ['high'],
+          repeat: 1,
+          out,
+          caseIds: ['experiments.propose.price-monthly'],
+          standInReport: true,
+        },
+        new Date('2026-12-25T08:00:00Z'),
+      );
+      expect(result.failed).toEqual([]);
+      expect(readdirSync(out)).toEqual(['2026-12-25-experiments.propose.json']);
+      expect(result.report?.results).toEqual([
+        expect.objectContaining({ modelId: 'mock', runs: 1, firstTry: 1 }),
+      ]);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('runEval without a report', () => {
   it('rejects a case id that does not exist', async () => {
     await expect(

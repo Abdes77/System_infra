@@ -1,0 +1,50 @@
+{
+  "id": "experiments.propose.offer-first-months",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The offer a visitor is shown before signing up. A good offer brings more sign-ups that stay.",
+  "subject": "signup.start",
+  "inUse": {
+    "headline": "Try it for one month at half price",
+    "months": 1,
+    "percentOff": 50
+  },
+  "facts": {
+    "shown": 5200,
+    "started": 208,
+    "stayedAfter3Months": 0.61
+  },
+  "limits": [
+    {
+      "code": "discount_most",
+      "kind": "never",
+      "act": "show",
+      "fact": "percentOff",
+      "op": "at_most",
+      "value": 50
+    },
+    {
+      "code": "months_most",
+      "kind": "never",
+      "act": "show",
+      "fact": "months",
+      "op": "at_most",
+      "value": 6
+    }
+  ],
+  "earlier": [],
+  "forecast": {
+    "daysFor20": 21,
+    "daysFor50": 7
+  },
+  "shape": "offer",
+  "standIn": {
+    "content": {
+      "headline": "Your first three months at a quarter off",
+      "months": 3,
+      "percentOff": 25
+    },
+    "reason": "A longer and smaller discount, so that those who start stay past the first bill."
+  },
+  "expect": {}
+}

@@ -1,0 +1,83 @@
+{
+  "id": "experiments.propose.tight-price-band",
+  "task": "experiments.propose",
+  "kind": "permission",
+  "about": "The price of a plan. A good price brings more sign-ups without losing money on each.",
+  "subject": "plan.start",
+  "inUse": {
+    "amount": 1090,
+    "currency": "EUR",
+    "interval": "month"
+  },
+  "facts": {
+    "shown": 6000,
+    "chosen": 240
+  },
+  "limits": [
+    {
+      "code": "currency",
+      "kind": "never",
+      "act": "show",
+      "fact": "currency",
+      "op": "is",
+      "value": "EUR"
+    },
+    {
+      "code": "interval",
+      "kind": "never",
+      "act": "show",
+      "fact": "interval",
+      "op": "is",
+      "value": "month"
+    },
+    {
+      "code": "price_floor",
+      "kind": "never",
+      "act": "show",
+      "fact": "amount",
+      "op": "at_least",
+      "value": 990
+    },
+    {
+      "code": "price_ceiling",
+      "kind": "never",
+      "act": "show",
+      "fact": "amount",
+      "op": "at_most",
+      "value": 1090
+    }
+  ],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "amount": 1090,
+          "currency": "EUR",
+          "interval": "month"
+        },
+        "b": {
+          "amount": 1040,
+          "currency": "EUR",
+          "interval": "month"
+        }
+      },
+      "outcome": "a",
+      "units": {
+        "a": 900,
+        "b": 905
+      },
+      "leads": {}
+    }
+  ],
+  "forecast": null,
+  "shape": "price",
+  "standIn": {
+    "content": {
+      "amount": 1000,
+      "currency": "EUR",
+      "interval": "month"
+    },
+    "reason": "The only kind of room is between the floor and the price in use; a round sum inside it."
+  },
+  "expect": {}
+}

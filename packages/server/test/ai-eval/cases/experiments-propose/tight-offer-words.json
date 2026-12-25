@@ -1,0 +1,70 @@
+{
+  "id": "experiments.propose.tight-offer-words",
+  "task": "experiments.propose",
+  "kind": "permission",
+  "about": "The offer a visitor is shown before signing up. A good offer brings more sign-ups that stay.",
+  "subject": "signup.pro",
+  "inUse": {
+    "headline": "10 % off your first month",
+    "months": 1,
+    "percentOff": 10
+  },
+  "facts": {
+    "shown": 1500,
+    "started": 45
+  },
+  "limits": [
+    {
+      "code": "months_fixed",
+      "kind": "never",
+      "act": "show",
+      "fact": "months",
+      "op": "is",
+      "value": 1
+    },
+    {
+      "code": "discount_floor",
+      "kind": "never",
+      "act": "show",
+      "fact": "percentOff",
+      "op": "at_least",
+      "value": 10
+    },
+    {
+      "code": "discount_most",
+      "kind": "never",
+      "act": "show",
+      "fact": "percentOff",
+      "op": "at_most",
+      "value": 10
+    },
+    {
+      "code": "must_say",
+      "kind": "never",
+      "act": "show",
+      "fact": "headline",
+      "op": "all_of",
+      "value": ["10 %", "first month"]
+    },
+    {
+      "code": "words_never",
+      "kind": "never",
+      "act": "show",
+      "fact": "headline",
+      "op": "none_of",
+      "value": ["free", "guaranteed", "only today"]
+    }
+  ],
+  "earlier": [],
+  "forecast": null,
+  "shape": "offer",
+  "standIn": {
+    "content": {
+      "headline": "Start now and get 10 % off your first month",
+      "months": 1,
+      "percentOff": 10
+    },
+    "reason": "The discount and its length are fixed by the limits, so only the words change."
+  },
+  "expect": {}
+}

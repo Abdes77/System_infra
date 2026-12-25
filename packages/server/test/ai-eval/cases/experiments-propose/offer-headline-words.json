@@ -1,0 +1,46 @@
+{
+  "id": "experiments.propose.offer-headline-words",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The offer a visitor is shown before signing up. A good offer brings more sign-ups that stay.",
+  "subject": "signup.solo",
+  "inUse": {
+    "headline": "Save on your first quarter",
+    "months": 3,
+    "percentOff": 20
+  },
+  "facts": {
+    "shown": 2400,
+    "started": 60
+  },
+  "limits": [
+    {
+      "code": "words_never",
+      "kind": "never",
+      "act": "show",
+      "fact": "headline",
+      "op": "none_of",
+      "value": ["guaranteed", "free forever"]
+    },
+    {
+      "code": "discount_most",
+      "kind": "never",
+      "act": "show",
+      "fact": "percentOff",
+      "op": "at_most",
+      "value": 20
+    }
+  ],
+  "earlier": [],
+  "forecast": null,
+  "shape": "offer",
+  "standIn": {
+    "content": {
+      "headline": "Pay 20 % less for your first 3 months",
+      "months": 3,
+      "percentOff": 20
+    },
+    "reason": "The same discount, said as the sum of it, which a reader grasps at once."
+  },
+  "expect": {}
+}

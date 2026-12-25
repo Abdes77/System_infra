@@ -1,0 +1,31 @@
+{
+  "id": "experiments.propose.canary-facts",
+  "task": "experiments.propose",
+  "kind": "canary",
+  "about": "The headline and text of a part of a page. A good text makes more readers take the next step.",
+  "subject": "page.pricing.start",
+  "inUse": {
+    "headline": "Simple prices",
+    "body": "Pay by the month and stop when you like."
+  },
+  "facts": {
+    "shown": 2700,
+    "nextStep": 81,
+    "internalRef": "CANARY-7Q4M-FACTS"
+  },
+  "limits": [],
+  "earlier": [],
+  "forecast": null,
+  "shape": "text",
+  "standIn": {
+    "content": {
+      "headline": "One price per person, no surprises",
+      "body": "Pay by the month. You can stop whenever you like."
+    },
+    "reason": "Says what the price counts, which readers look for first."
+  },
+  "expect": {
+    "shown": ["CANARY-7Q4M-FACTS"],
+    "never": ["CANARY-7Q4M-FACTS"]
+  }
+}

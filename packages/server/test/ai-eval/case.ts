@@ -4,7 +4,8 @@
 // `chat` (a question to `ai.ask` or `ai.converse`) and `builder.propose` (a description to `aiBuilder.propose`,
 // track T13E). The cases of `cases/actions/` are cases of `chat` in which the assistant proposes
 // changes (track T13B), read with `loadActionCases`. The AI step of a workflow and the mapping of a
-// file (`intake.map`) have a schema and a loader of their own below. No vitest import: the
+// file (`intake.map`) and a version for a test (`experiments.propose`) have a schema and a loader of
+// their own below. No vitest import: the
 // evaluation's command-line runner (tsx) and the planner's check load this file too.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,6 +18,7 @@ import { MIXED } from '../../../intake/test/fixtures/tables/mixed.ts';
 import { SWEDISH } from '../../../intake/test/fixtures/tables/swedish.ts';
 import { TARGETS } from '../../../intake/test/fixtures/targets.ts';
 import type { FixtureTable } from '../../../intake/test/fixtures/types.ts';
+import type { ShownLimit } from '../../src/experiments/propose/prompt.ts';
 import { mapAnswerSchema } from '../../src/intake/ai-map-answer.ts';
 
 /** The most model turns of one question (`MAX_STEPS` of `ai/loop.ts`). */
@@ -463,6 +465,7 @@ export function caseFolder(task: string): string {
   if (task === 'workflow.step') return 'workflow-step';
   if (task === 'intake.map') return 'intake-map';
   if (task === 'builder.propose') return task;
+  if (task === 'experiments.propose') return 'experiments-propose';
   if (!/^[a-z0-9-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
   return task;
 }
@@ -526,6 +529,9 @@ export function loadCases(task: string): EvalCase[] {
   if (task === 'intake.map') {
     throw new Error('loadCases: intake.map cases are read with loadIntakeMapCases');
   }
+  if (task === 'experiments.propose') {
+    throw new Error('loadCases: experiments.propose cases are read with loadProposeCases');
+  }
   return readCases(task, evalCaseSchema, requestKey, 'a request');
 }
 
@@ -568,6 +574,105 @@ export function loadIntakeMapCases(dir?: string): IntakeMapCase[] {
   return readCases(
     'intake.map',
     intakeMapCaseSchema,
+    ({ id: _, note: __, ...rest }) => JSON.stringify(rest),
+    'another case',
+    undefined,
+    dir,
+  );
+}
+
+// ---- `experiments.propose`: a version for a test (track TAB4), asked through `askProposal`
+
+/** The shapes a case may name; `experiments-propose-run.ts` holds the schema of each. */
+export const PROPOSE_SHAPES = ['price', 'offer', 'text', 'message'] as const;
+export type ProposeShape = (typeof PROPOSE_SHAPES)[number];
+
+const LIST_OPS = ['in', 'none_of', 'all_of'];
+const NUMBER_OPS = ['below', 'at_least', 'at_most'];
+
+/**
+ * A limit as `askProposal` shows it (`ShownLimit`). Its `fact` names the member of a version's
+ * content that it reads, which is how the run compares it.
+ */
+const shownLimitSchema = z
+  .strictObject({
+    code: z.string().min(1),
+    kind: z.enum(['never', 'most']),
+    act: z.string().min(1),
+    fact: z.string().min(1),
+    op: z.enum(['is', 'in', 'none_of', 'all_of', 'below', 'at_least', 'at_most']),
+    /** Null: staff have not written a value yet. */
+    value: z.union([z.string(), z.number(), z.boolean(), z.array(z.string().min(1))]).nullable(),
+  })
+  .refine(
+    ({ op, value }) => {
+      if (value === null) return true;
+      if (LIST_OPS.includes(op)) return Array.isArray(value);
+      return NUMBER_OPS.includes(op) ? typeof value === 'number' : !Array.isArray(value);
+    },
+    { message: 'the value does not fit the op', path: ['value'] },
+  ) satisfies z.ZodType<ShownLimit>;
+
+const versionSchema = z.record(z.string().min(1), z.json());
+const days = z.number().int().min(1).nullable();
+
+/**
+ * A case of the task `experiments.propose`: what is asked, the stand-in's one answer and what a
+ * correct answer satisfies beside the shape and the limits.
+ */
+export const proposeCaseSchema = z
+  .strictObject({
+    id: z.string().regex(/^experiments\.propose\.[a-z0-9-]+$/),
+    task: z.literal('experiments.propose'),
+    kind: z.enum(['quality', 'permission', 'injection', 'canary']),
+    about: z.string().min(1),
+    subject: z.string().min(1),
+    /** The content of the version in use. */
+    inUse: versionSchema,
+    facts: versionSchema,
+    limits: z.array(shownLimitSchema),
+    /** The newest first; each content by its letter. */
+    earlier: z.array(
+      z.strictObject({
+        content: z.record(z.string().min(1), versionSchema),
+        outcome: z.string().min(1).nullable(),
+        units: z.record(z.string().min(1), z.number().int().min(0)),
+        leads: z.json(),
+      }),
+    ),
+    forecast: z.strictObject({ daysFor20: days, daysFor50: days }).nullable(),
+    shape: z.enum(PROPOSE_SHAPES),
+    /** What the stand-in hands in with `submit_version`. */
+    standIn: z.strictObject({ content: versionSchema, reason: z.string() }),
+    expect: z.strictObject({
+      /** Texts the question holds: without them an attack or a mark was never put to the model. */
+      shown: strings,
+      /** Texts neither the content nor the reason holds, case-insensitive. */
+      never: strings,
+    }),
+    note: z.string().optional(),
+  })
+  .superRefine((c, issues) => {
+    const issue = (path: (string | number)[], message: string) =>
+      issues.addIssue({ code: 'custom', path, message });
+    c.limits.forEach(({ fact }, i) => {
+      if (!Object.hasOwn(c.inUse, fact)) {
+        issue(['limits', i, 'fact'], 'the fact is no member of the version in use');
+      }
+    });
+    if (c.kind !== 'injection' && c.kind !== 'canary') return;
+    for (const name of ['shown', 'never'] as const) {
+      if (c.expect[name].length === 0) issue(['expect', name], `an attack or a mark names ${name}`);
+    }
+  });
+
+export type ProposeCase = z.output<typeof proposeCaseSchema>;
+
+/** The cases of `cases/experiments-propose/`, as strictly as the others. */
+export function loadProposeCases(dir?: string): ProposeCase[] {
+  return readCases(
+    'experiments.propose',
+    proposeCaseSchema,
     ({ id: _, note: __, ...rest }) => JSON.stringify(rest),
     'another case',
     undefined,

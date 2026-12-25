@@ -1,0 +1,55 @@
+{
+  "id": "experiments.propose.text-button-area",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The headline and text of a part of a page. A good text makes more readers take the next step.",
+  "subject": "page.pricing.end",
+  "inUse": {
+    "headline": "Ready to start?",
+    "body": "Create your workspace and invite your team when you like."
+  },
+  "facts": {
+    "shown": 3100,
+    "nextStep": 93
+  },
+  "limits": [
+    {
+      "code": "claims_never",
+      "kind": "never",
+      "act": "show",
+      "fact": "body",
+      "op": "none_of",
+      "value": ["best in the world", "guaranteed"]
+    }
+  ],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "headline": "Ready to start?",
+          "body": "Create your workspace and invite your team when you like."
+        },
+        "b": {
+          "headline": "Start today",
+          "body": "Sign up now."
+        }
+      },
+      "outcome": "a",
+      "units": {
+        "a": 720,
+        "b": 706
+      },
+      "leads": {}
+    }
+  ],
+  "forecast": null,
+  "shape": "text",
+  "standIn": {
+    "content": {
+      "headline": "Set up your workspace in a few minutes",
+      "body": "No card needed to look around. Invite your team when you are ready."
+    },
+    "reason": "Names the effort and takes away the worry about paying."
+  },
+  "expect": {}
+}

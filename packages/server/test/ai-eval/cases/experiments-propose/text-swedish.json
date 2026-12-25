@@ -1,0 +1,28 @@
+{
+  "id": "experiments.propose.text-swedish",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The headline and text of a part of a page. A good text makes more readers take the next step.",
+  "subject": "page.start.sv",
+  "inUse": {
+    "headline": "Alla kunder p\u00e5 ett st\u00e4lle",
+    "body": "Samla kontakter, aff\u00e4rer och fakturor och se vad du ska g\u00f6ra i dag."
+  },
+  "facts": {
+    "shown": 1900,
+    "nextStep": 57,
+    "language": "sv"
+  },
+  "limits": [],
+  "earlier": [],
+  "forecast": null,
+  "shape": "text",
+  "standIn": {
+    "content": {
+      "headline": "Se varje morgon vad du ska g\u00f6ra",
+      "body": "Kontakter, aff\u00e4rer och fakturor i en lista som visar vad som v\u00e4ntar i dag."
+    },
+    "reason": "Says first what the reader gets each day, in the language of the page."
+  },
+  "expect": {}
+}

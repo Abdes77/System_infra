@@ -41,8 +41,12 @@
       "review": "applied"
     },
     "TAB4S03b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:05:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TAB4S05a": {
       "status": "todo",
@@ -149,5 +153,5 @@
   ],
   "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
   "runner_started_at": "2026-12-25T00:06:40Z",
-  "reason": "a line in the brief of TAB4S03b"
+  "reason": "gate of a sonnet step"
 }

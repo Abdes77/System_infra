@@ -1,7 +1,8 @@
 // `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
 // real procedures of a test app (`chat`, `builder.propose`) or the AI step's own `askAiStep`
-// (`workflow.step`) or `proposeWithModel` (`intake.map`, `intake-map-run.ts`), as the tests do, and writes the report that is the evidence
-// for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
+// (`workflow.step`) or `proposeWithModel` (`intake.map`, `intake-map-run.ts`) or `askProposal`
+// (`experiments.propose`, `experiments-propose-run.ts`), as the tests do, and writes the report that
+// is the evidence for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
 import './cli-env.ts';
@@ -24,6 +25,7 @@ import {
   loadStepCases,
 } from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
+import { runProposeEval } from './experiments-propose-run.ts';
 import {
   type FileRun,
   judgeMapRun,
@@ -305,6 +307,9 @@ export async function runEval(
   if (!live) clearModelSettings();
   if (task === 'ads.text') {
     return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
+  }
+  if (task === 'experiments.propose') {
+    return runProposeEval(options, now, { buildRow, reportName, cellOverrides });
   }
   let cases = runnables(task);
   if (options.caseIds) {

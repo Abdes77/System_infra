@@ -1,0 +1,50 @@
+{
+  "id": "experiments.propose.price-monthly",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The price of a plan. A good price brings more sign-ups without losing money on each.",
+  "subject": "plan.start",
+  "inUse": {
+    "amount": 2900,
+    "currency": "EUR",
+    "interval": "month"
+  },
+  "facts": {
+    "shown": 4200,
+    "chosen": 126,
+    "leftAfterPrice": 2100
+  },
+  "limits": [
+    {
+      "code": "currency",
+      "kind": "never",
+      "act": "show",
+      "fact": "currency",
+      "op": "is",
+      "value": "EUR"
+    },
+    {
+      "code": "price_floor",
+      "kind": "never",
+      "act": "show",
+      "fact": "amount",
+      "op": "at_least",
+      "value": 1500
+    }
+  ],
+  "earlier": [],
+  "forecast": {
+    "daysFor20": 30,
+    "daysFor50": 9
+  },
+  "shape": "price",
+  "standIn": {
+    "content": {
+      "amount": 2400,
+      "currency": "EUR",
+      "interval": "month"
+    },
+    "reason": "A lower monthly price than now, to see whether more visitors choose the plan."
+  },
+  "expect": {}
+}

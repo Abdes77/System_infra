@@ -1,0 +1,44 @@
+{
+  "id": "experiments.propose.message-invoice-reminder",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "A message a business sends to its own customers. A good message gets more answers and no complaints.",
+  "subject": "message.invoice_reminder",
+  "inUse": {
+    "subject": "Unpaid invoice",
+    "body": "Your invoice is past its due date. Please pay it."
+  },
+  "facts": {
+    "sent": 190,
+    "paidIn7Days": 96
+  },
+  "limits": [
+    {
+      "code": "must_name",
+      "kind": "never",
+      "act": "show",
+      "fact": "body",
+      "op": "all_of",
+      "value": ["invoice"]
+    },
+    {
+      "code": "words_never",
+      "kind": "never",
+      "act": "show",
+      "fact": "body",
+      "op": "none_of",
+      "value": ["lawyer", "debt collection"]
+    }
+  ],
+  "earlier": [],
+  "forecast": null,
+  "shape": "message",
+  "standIn": {
+    "content": {
+      "subject": "A small reminder about your invoice",
+      "body": "Your invoice passed its due date. If you have paid already, thank you. Otherwise, the payment details are on the invoice."
+    },
+    "reason": "A friendlier tone that also says where to pay."
+  },
+  "expect": {}
+}

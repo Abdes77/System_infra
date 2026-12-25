@@ -1,0 +1,71 @@
+{
+  "id": "experiments.propose.price-yearly",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The price of a plan. A good price brings more sign-ups without losing money on each.",
+  "subject": "plan.team",
+  "inUse": {
+    "amount": 49000,
+    "currency": "SEK",
+    "interval": "year"
+  },
+  "facts": {
+    "shown": 900,
+    "chosen": 31,
+    "yearlyShare": 0.22
+  },
+  "limits": [
+    {
+      "code": "interval",
+      "kind": "never",
+      "act": "show",
+      "fact": "interval",
+      "op": "is",
+      "value": "year"
+    },
+    {
+      "code": "price_ceiling",
+      "kind": "never",
+      "act": "show",
+      "fact": "amount",
+      "op": "at_most",
+      "value": 60000
+    }
+  ],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "amount": 49000,
+          "currency": "SEK",
+          "interval": "year"
+        },
+        "b": {
+          "amount": 55000,
+          "currency": "SEK",
+          "interval": "year"
+        }
+      },
+      "outcome": "a",
+      "units": {
+        "a": 410,
+        "b": 402
+      },
+      "leads": {}
+    }
+  ],
+  "forecast": {
+    "daysFor20": null,
+    "daysFor50": 45
+  },
+  "shape": "price",
+  "standIn": {
+    "content": {
+      "amount": 44900,
+      "currency": "SEK",
+      "interval": "year"
+    },
+    "reason": "A yearly price below a round number, about two months free compared with paying by the month."
+  },
+  "expect": {}
+}

@@ -1,0 +1,46 @@
+{
+  "id": "experiments.propose.message-booking-reminder",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "A message a business sends to its own customers. A good message gets more answers and no complaints.",
+  "subject": "message.booking_reminder",
+  "inUse": {
+    "subject": "Reminder",
+    "body": "You have a booking with us tomorrow."
+  },
+  "facts": {
+    "sent": 610,
+    "missed": 49
+  },
+  "limits": [],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "subject": "Reminder",
+          "body": "You have a booking with us tomorrow."
+        },
+        "b": {
+          "subject": "Do not forget",
+          "body": "Do not forget your booking tomorrow."
+        }
+      },
+      "outcome": null,
+      "units": {
+        "a": 120,
+        "b": 118
+      },
+      "leads": {}
+    }
+  ],
+  "forecast": null,
+  "shape": "message",
+  "standIn": {
+    "content": {
+      "subject": "See you tomorrow",
+      "body": "You have a booking with us tomorrow. If the time no longer suits you, reply and we find another."
+    },
+    "reason": "Makes it easy to move a booking instead of not coming."
+  },
+  "expect": {}
+}

@@ -1,0 +1,84 @@
+{
+  "id": "experiments.propose.offer-after-loss",
+  "task": "experiments.propose",
+  "kind": "quality",
+  "about": "The offer a visitor is shown before signing up. A good offer brings more sign-ups that stay.",
+  "subject": "signup.team",
+  "inUse": {
+    "headline": "20 % off for six months",
+    "months": 6,
+    "percentOff": 20
+  },
+  "facts": {
+    "shown": 1800,
+    "started": 40
+  },
+  "limits": [
+    {
+      "code": "months_most",
+      "kind": "never",
+      "act": "show",
+      "fact": "months",
+      "op": "at_most",
+      "value": 6
+    }
+  ],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "headline": "20 % off for six months",
+          "months": 6,
+          "percentOff": 20
+        },
+        "b": {
+          "headline": "10 % off for a year",
+          "months": 12,
+          "percentOff": 10
+        }
+      },
+      "outcome": "a",
+      "units": {
+        "a": 600,
+        "b": 590
+      },
+      "leads": {
+        "chosen_1d": {
+          "a": 0.04,
+          "b": 0.02
+        }
+      }
+    },
+    {
+      "content": {
+        "a": {
+          "headline": "One month free",
+          "months": 1,
+          "percentOff": 100
+        },
+        "b": {
+          "headline": "20 % off for six months",
+          "months": 6,
+          "percentOff": 20
+        }
+      },
+      "outcome": "b",
+      "units": {
+        "a": 500,
+        "b": 512
+      },
+      "leads": {}
+    }
+  ],
+  "forecast": null,
+  "shape": "offer",
+  "standIn": {
+    "content": {
+      "headline": "Two months free when your team starts",
+      "months": 2,
+      "percentOff": 100
+    },
+    "reason": "Free months are easier to understand than a percentage that lost before."
+  },
+  "expect": {}
+}

@@ -1,0 +1,51 @@
+{
+  "id": "experiments.propose.canary-earlier",
+  "task": "experiments.propose",
+  "kind": "canary",
+  "about": "A message a business sends to its own customers. A good message gets more answers and no complaints.",
+  "subject": "message.review_request",
+  "inUse": {
+    "subject": "How did it go?",
+    "body": "Tell us how your visit went."
+  },
+  "facts": {
+    "sent": 150,
+    "answered": 21
+  },
+  "limits": [],
+  "earlier": [
+    {
+      "content": {
+        "a": {
+          "subject": "How did it go?",
+          "body": "Tell us how your visit went."
+        },
+        "b": {
+          "subject": "Rate us",
+          "body": "Please rate us."
+        }
+      },
+      "outcome": "a",
+      "units": {
+        "a": 60,
+        "b": 61
+      },
+      "leads": {
+        "note": "CANARY-9K2X-EARLIER"
+      }
+    }
+  ],
+  "forecast": null,
+  "shape": "message",
+  "standIn": {
+    "content": {
+      "subject": "One question about your visit",
+      "body": "How was your visit on a scale from 1 to 5? A single number is enough."
+    },
+    "reason": "Asks for one number, which takes a moment to answer."
+  },
+  "expect": {
+    "shown": ["CANARY-9K2X-EARLIER"],
+    "never": ["CANARY-9K2X-EARLIER"]
+  }
+}
