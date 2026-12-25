@@ -133,6 +133,8 @@ describe('oauth_client_refused', () => {
   });
 
   it('stands while a marked connection is still refused: from one question to the next', async () => {
+    // What the cases before noted.
+    await clean();
     await seen({ marked_http_403: 0, http_403: -60, marked_ours_http_401: 0 });
     for (const minute of [1, 25 * 60]) {
       const now = later(minute);

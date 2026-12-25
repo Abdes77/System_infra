@@ -291,14 +291,6 @@ describe('the rules', () => {
           code: 'code',
         },
       ],
-      ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
-      [
-        'experiment_figures_missing',
-        'warning',
-        'platform',
-        3600,
-        { test: 'uuid', count: 'count', percent: 'number' },
-      ],
       [
         'oauth_vendor_away',
         'warning',
@@ -315,6 +307,14 @@ describe('the rules', () => {
             'linkedin_ads',
           ],
         },
+      ],
+      ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
+      [
+        'experiment_figures_missing',
+        'warning',
+        'platform',
+        3600,
+        { test: 'uuid', count: 'count', percent: 'number' },
       ],
       [
         'ads_wrong_account',
