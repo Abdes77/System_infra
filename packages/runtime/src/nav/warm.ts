@@ -153,7 +153,7 @@ export function warmApp(rt: RuntimeShared, client: QueryClient, { max = 8 } = {}
     warmed.add(client);
     for (const id of targetsOf(rt, max)) {
       if (cancelled) return;
-      prefetchPage(rt, client, pageHref(id));
+      prefetchPage(rt, client, pageHref(id), true);
       await notFetching();
     }
   })().catch(() => {

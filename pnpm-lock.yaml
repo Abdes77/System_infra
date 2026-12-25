@@ -943,6 +943,9 @@ importers:
       '@tanstack/react-table':
         specifier: 'catalog:'
         version: 9.3.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.88.0(@types/react@19.3.3)(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1486,6 +1489,9 @@ importers:
       '@erp/db':
         specifier: workspace:*
         version: link:../db
+      '@erp/formula':
+        specifier: workspace:*
+        version: link:../formula
       '@erp/i18n':
         specifier: workspace:*
         version: link:../i18n
