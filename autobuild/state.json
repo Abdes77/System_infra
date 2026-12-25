@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:03:24Z",
   "runner": "01Mqro9796BervUwNWzyvAFH",
   "lean": true,
-  "current": {
-    "id": "TUI06S15d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "b870e44215c629e6410d7ef68ff8a73c86476183",
-    "issued": false,
-    "issued_at": "2026-12-25T01:50:31Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI06S01a": {
       "status": "done",
@@ -190,11 +181,16 @@
       "review": "applied"
     },
     "TUI06S15d": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
-        "pnpm test packages/runtime/test apps/client/test packages/blocks/test/list packages/builder/test/datasource-editor packages/i18n tools/bundle/test"
-      ]
+        "pnpm test packages/runtime/test apps/client/test packages/blocks/test/list packages/builder/test/datasource-editor packages/i18n tools/bundle/test",
+        "pnpm kpi:k6 --gate"
+      ],
+      "done_at": "2026-12-25T03:05:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

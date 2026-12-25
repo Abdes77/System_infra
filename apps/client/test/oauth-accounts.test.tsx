@@ -17,6 +17,8 @@ const fake = vi.hoisted(() => ({
   statuses: {} as Record<string, unknown>,
   /** What `oauth.start` answers or throws. */
   start: { url: 'https://vendor.example/authorize' } as unknown,
+  /** Holds the answer of `oauth.start` until it resolves. */
+  held: undefined as Promise<void> | undefined,
   calls: [] as { name: string; input: unknown }[],
 }));
 
@@ -51,6 +53,7 @@ vi.mock('@orpc/client', () => {
       case 'connections.oauth.status':
         return given(fake.statuses[id]);
       case 'connections.oauth.start':
+        await fake.held;
         return given(fake.start);
       default:
         throw new Error(`no fake for ${name}`);
@@ -164,6 +167,7 @@ beforeEach(() => {
   fake.items = [connection('c1', 'Shop')];
   fake.statuses = { c1: status() };
   fake.start = { url: 'https://vendor.example/authorize' };
+  fake.held = undefined;
   fake.calls = [];
   host = document.createElement('div');
   document.body.append(host);
@@ -360,11 +364,18 @@ describe('the start of a sign-in', () => {
     const assign = assigned();
     await mount();
     const { queryClient } = await import('../src/api');
-    await act(async () => buttonIn()?.click());
+    let answer = () => {};
+    fake.held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await click(buttonIn() as HTMLButtonElement);
+    expect(starts()).toHaveLength(1);
     fake.me = { ...meOf(), user: { id: 'u2', email: 'b@b.c', name: 'B' } };
     await act(async () => {
       queryClient.setQueryData(['me'], fake.me as never);
     });
+    // The vendor's address comes only now, when somebody else is signed in.
+    await act(async () => answer());
     await settle();
     expect(starts()).toHaveLength(1);
     expect(assign).not.toHaveBeenCalled();
