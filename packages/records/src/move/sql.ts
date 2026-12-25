@@ -11,7 +11,7 @@
 import type { TenantReadTx, TenantWriteTx } from '@erp/db';
 import { FIELD_TYPES, type FieldDef, type RecordTypeDef } from '../contract.ts';
 import { fieldSql } from '../sql/field-sql.ts';
-import { rowColumns, tableOf, UUID } from '../store/get.ts';
+import { jsonRecordTable, rowColumns, tableOf, UUID } from '../store/get.ts';
 
 /** The two sides of a move. Made by `movePair` in the transaction that uses it. */
 export interface MovePair {
@@ -47,6 +47,14 @@ export interface UnfitField {
 const NIL = '00000000-0000-0000-0000-000000000000';
 const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
+/**
+ * The table of one side. The source is always the shared table: once the type is `moved` or
+ * `reverting`, `tableOf` of the json type gives the target's table (records.md §1.10), and copying
+ * back would write the target over itself.
+ */
+const sideTable = (pair: Pick<MovePair, 'target'>, side: MoveSide): string =>
+  side === 'source' ? jsonRecordTable() : tableOf(pair.target);
+
 const placedFields = (type: RecordTypeDef): FieldDef[] => type.fields.filter((f) => f.column);
 
 /** The quoted columns of the target's fields, two for money. */
@@ -81,7 +89,7 @@ export async function systemColumns(
         and t.attnum > 0 and not t.attisdropped and t.attgenerated = ''
         and s.attnum > 0 and not s.attisdropped and s.attgenerated = ''
       order by t.attnum`,
-    [tableOf(source), tableOf(target)],
+    [jsonRecordTable(), tableOf(target)],
   );
   return rows.map((r) => r.name).filter((name) => !values.has(quoted(name)));
 }
@@ -135,7 +143,7 @@ function batchSql(tx: TenantReadTx, pair: MovePair, rows: Rows): string {
   const system = pair.system.map((c) => `r.${quoted(c)}`).join(', ');
   const long = hasDataLong(tx) ? ', r.data_long' : '';
   return `select ${system}, ${sourceValues(tx)} as data${long}
-       ${rows(tableOf(pair.source))}`;
+       ${rows(sideTable(pair, 'source'))}`;
 }
 
 /** The field columns of a row of `batch`, in the order of `fieldColumns`. */
@@ -161,7 +169,7 @@ function sideSql(tx: TenantReadTx, pair: MovePair, side: MoveSide, rows: Rows): 
   const system = pair.system.map((c, i) => `r.${quoted(c)} as s${i}`).join(', ');
   const values = side === 'source' ? `${sourceValues(tx)} as vals` : rowColumns(pair.target);
   return `(select r.id as row_id, ${system}, ${values}
-       ${rows(tableOf(pair[side]))}) x`;
+       ${rows(sideTable(pair, side))}) x`;
 }
 
 /** `row_id` and `digest` of rows of one side. `row(…)::text` tells an empty text from no value. */
@@ -177,10 +185,10 @@ function digestSql(tx: TenantReadTx, pair: MovePair, side: MoveSide, rows: Rows)
  * `source` and `target`: the digests of exactly these ids.
  */
 function rangeSql(tx: TenantReadTx, pair: MovePair): string {
-  const side = (type: RecordTypeDef) => `(select r.id ${nextRows(3, 4)(tableOf(type))})`;
+  const ids = (side: MoveSide) => `(select r.id ${nextRows(3, 4)(sideTable(pair, side))})`;
   const inRange = rowsOfIds('select n.id from ids n');
   return `with ids as materialized (
-    select u.id from (${side(pair.source)} union ${side(pair.target)}) u order by u.id limit $4::int
+    select u.id from (${ids('source')} union ${ids('target')}) u order by u.id limit $4::int
   ), source as materialized (${digestSql(tx, pair, 'source', inRange)}
   ), target as materialized (${digestSql(tx, pair, 'target', inRange)})`;
 }
@@ -206,7 +214,7 @@ async function copyRows(
   const text = `with batch as materialized (
     ${batchSql(tx, pair, rows)}
   ), written as (
-    insert into ${tableOf(pair.target)} as t (${columns.join(', ')})
+    insert into ${sideTable(pair, 'target')} as t (${columns.join(', ')})
     select ${values.join(', ')} from batch r
     ${upsert(columns)}
     returning t.id
@@ -256,11 +264,11 @@ export async function deleteGone(
   // The source row is looked for by a subselect on the primary key, never by an anti join.
   // `exists (select from gone)` is asked once: with nothing gone the delete reads no row.
   const text = `with gone as materialized (
-    select r.id ${rowsOfIds(idList(3))(tableOf(pair.target))}
-     where (select true from ${tableOf(pair.source)} s
+    select r.id ${rowsOfIds(idList(3))(sideTable(pair, 'target'))}
+     where (select true from ${sideTable(pair, 'source')} s
              where s.tenant_id = $1::uuid and s.type_id = $2::uuid and s.id = r.id) is null
   ), deleted as (
-    delete from ${tableOf(pair.target)} r
+    delete from ${sideTable(pair, 'target')} r
      where ${OF_TYPE} and exists (select from gone) and r.id = any(array(select g.id from gone g))
     returning r.id
   )
@@ -369,7 +377,7 @@ export async function countRows(
 ): Promise<{ all: number; live: number }> {
   const [row] = await tx.query<{ all: number; live: number }>(
     `select count(*)::int as "all", (count(*) filter (where r.deleted_at is null))::int as live
-       from ${tableOf(pair[side])} r where ${OF_TYPE}`,
+       from ${sideTable(pair, side)} r where ${OF_TYPE}`,
     [tx.tenantId, pair.source.id],
   );
   return row ?? { all: 0, live: 0 };
@@ -396,7 +404,7 @@ export async function copyBack(
     ...(long ? [`'{}'::jsonb`] : []),
   ];
   const text = `with written as (
-    insert into ${tableOf(pair.source)} as t (${columns.join(', ')})
+    insert into ${sideTable(pair, 'source')} as t (${columns.join(', ')})
     select ${values.join(', ')} from ${sideSql(tx, pair, 'target', nextRows(3, 4))}
     ${upsert(columns)}
     returning t.id

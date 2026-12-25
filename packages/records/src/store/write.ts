@@ -68,6 +68,7 @@ import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
+import { placedType } from './placement.ts';
 import { columnSets, rowValues } from './row-values.ts';
 
 const VERSION_MAX = 2_147_483_647;
@@ -294,7 +295,7 @@ export async function create(
         names.push(c.column);
         marks.push(`$${params.length}::${c.cast}`);
       }
-      if (tx.storage.records === 'split' && type.storage === 'json') {
+      if (tx.storage.records === 'split' && placedType(type).storage === 'json') {
         params.push(JSON.stringify(long));
         names.push('data_long');
         marks.push(`$${params.length}::jsonb`);

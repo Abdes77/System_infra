@@ -1,9 +1,11 @@
 // The one mapping from values to their places on a record row, for every write of the record
 // store (records.md §1.4, §1.5): a typed column, `extra`, `data` or `data_long`. Values only ever
 // become parameters; the only words of a schema that enter SQL text are column names that match
-// the identifier pattern.
+// the identifier pattern. Every function here works on the type as the running tenant transaction
+// places it (`placedType`), so a write asks them inside its transaction.
 import { FIELD_TYPES, type FieldDef, type RecordTypeDef, type ValuesPatch } from '../contract.ts';
 import { isLongText } from '../sql/field-sql.ts';
+import { placedType } from './placement.ts';
 
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const CASTS: Readonly<Record<string, string>> = {
@@ -43,11 +45,20 @@ export interface RowValues {
   cleared: string[];
 }
 
-/** The column that holds the value of `field`, or null when it has none. */
-export function columnOfField(type: RecordTypeDef, field: FieldDef): string | null {
+/** The column of `field`, a field of the placed type `type`, or null when it has none. */
+function columnIn(type: RecordTypeDef, field: FieldDef): string | null {
   if (type.storage !== 'table' || field.column === undefined) return null;
   if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
   return field.column;
+}
+
+/**
+ * The column that holds the value of `field`, or null when it has none. `field` may be the configured
+ * one, which names no column on a moved type: the field of the placed type decides.
+ */
+export function columnOfField(configured: RecordTypeDef, field: FieldDef): string | null {
+  const type = placedType(configured);
+  return columnIn(type, type.fields.find((f) => f.id === field.id) ?? field);
 }
 
 function fieldById(fields: ReadonlyMap<string, FieldDef>, type: RecordTypeDef, id: string) {
@@ -65,11 +76,12 @@ function fieldById(fields: ReadonlyMap<string, FieldDef>, type: RecordTypeDef, i
  * value that has a column is money or of `COMPUTED_CASTS`; a `jsonb` or `uuid` column is refused.
  */
 export function rowValues(
-  type: RecordTypeDef,
+  configured: RecordTypeDef,
   patch: ValuesPatch,
   split: boolean,
   computed = false,
 ): RowValues {
+  const type = placedType(configured);
   const columns: ColumnPart[] = [];
   const json: Record<string, unknown> = {};
   const long: Record<string, unknown> = {};
@@ -77,7 +89,7 @@ export function rowValues(
   const fields = new Map(type.fields.map((f) => [f.id, f]));
   for (const [id, value] of Object.entries(patch)) {
     const field = fieldById(fields, type, id);
-    const column = columnOfField(type, field);
+    const column = columnIn(type, field);
     if (split && isLongText(type, field)) {
       if (value === null) cleared.push(id);
       else long[id] = value;

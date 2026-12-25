@@ -74,6 +74,7 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { placedType } from './placement.ts';
 import { switchOffRollupsOf } from './rollup/switch-off.ts';
 import { columnOfField, columnSets, elementSets, rowValues } from './row-values.ts';
 import { syncSearchIndexMany } from './search.ts';
@@ -693,7 +694,9 @@ export async function writeComputed(
     [type.id, [...new Set(wanted.map((c) => c.id))]],
   );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
-  const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
+  // A moved type has no row in the two shared tables to keep in step.
+  const copying =
+    placedType(type).storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
   // them one after another, each over the values the one before it left. Each round is one
   // statement per shape of its patches (normally one), not one per record (step T07DS14a).

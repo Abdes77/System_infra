@@ -1,0 +1,68 @@
+// Where the records of a type live for the running tenant transaction (docs/contracts/records.md
+// §1.10; docs/design/part-33.md 2.1, 2.9). The configuration of a type never changes when its records
+// move to a table of their own; the placement the transaction read is laid over the configured type
+// here, and nowhere else: every SQL builder of the record store asks `placedType` first.
+import { currentTypePlacement, type TypePlacement } from '@erp/db';
+import type { FieldDef, RecordTypeDef } from '../contract.ts';
+
+/** The placement of a type for the running tenant transaction; undefined outside one too. */
+function placementHere(typeId: string): TypePlacement | undefined {
+  try {
+    return currentTypePlacement(typeId);
+  } catch {
+    // No tenant transaction runs: pure uses of `fieldSql` and the refusal passes of a query, whose
+    // text never reaches a database.
+    return undefined;
+  }
+}
+
+/**
+ * The placed types already built. By placement first: that object is made for one tenant, type and
+ * `rev` and never changes, so a new revision and another tenant never find an older answer. Then by
+ * the type it was asked for: the type of a schema, or the one a reader sees, without hidden fields.
+ */
+const built = new WeakMap<TypePlacement, WeakMap<RecordTypeDef, RecordTypeDef>>();
+
+/**
+ * The type as its records are stored for the running tenant transaction. A `json` type whose
+ * placement is `moved` or `reverting` is a `table` type here: its table is the generated one, each
+ * field with a `live` column has that column, and every other field is in `extra`. In every other
+ * case, and outside a tenant transaction, it is the very object given. Asking again with the answer
+ * gives the answer.
+ */
+export function placedType(type: RecordTypeDef): RecordTypeDef {
+  if (type.storage !== 'json') return type;
+  const placement = placementHere(type.id);
+  if (placement?.state !== 'moved' && placement?.state !== 'reverting') return type;
+  const { table, columns } = placement;
+  if (table === undefined || columns === undefined) {
+    // Never the shared table instead: it holds the records as they were before the move.
+    throw new Error(`the placement of record type ${type.id} names no table`);
+  }
+  let byType = built.get(placement);
+  if (!byType) {
+    byType = new WeakMap();
+    built.set(placement, byType);
+  }
+  let placed = byType.get(type);
+  if (!placed) {
+    const fields = type.fields.map((field): FieldDef => {
+      const row = Object.hasOwn(columns, field.id) ? columns[field.id] : undefined;
+      // A column that is `added` or `filling` does not hold every value yet.
+      return row?.state === 'live' ? { ...field, column: row.column } : field;
+    });
+    placed = { ...type, storage: 'table', table, fields };
+    byType.set(type, placed);
+  }
+  return placed;
+}
+
+/**
+ * True while the records of the type are on their way, into their own table (`switching`) or back
+ * (`reverting`): reads go on, writes must wait. Only inside a tenant transaction; throws outside
+ * one, where the answer would be a guess.
+ */
+export function isMoving(typeId: string): boolean {
+  const state = currentTypePlacement(typeId)?.state;
+  return state === 'switching' || state === 'reverting';
+}

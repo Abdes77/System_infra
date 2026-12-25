@@ -9,13 +9,17 @@ import {
   SYSTEM_FIELDS,
   type SystemFieldName,
 } from '../contract.ts';
+import { placedType } from '../store/placement.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
-/** True for a long-text field of a `json` type: the one kind of value `data_long` holds (2.20). */
+/**
+ * True for a long-text field of a `json` type: the one kind of value `data_long` holds (2.20). A
+ * long text of a moved type is in its column or in `extra` (records.md §1.10), so it is none here.
+ */
 export function isLongText(type: RecordTypeDef, field: { type: string }): boolean {
-  return type.storage === 'json' && field.type === 'longText';
+  return field.type === 'longText' && placedType(type).storage === 'json';
 }
 
 /** True when the type has a long-text field (the `data_long` column may hold a value of it). */
@@ -36,8 +40,12 @@ function splitTransaction(): boolean {
   }
 }
 
-/** SQL over the row alias `r` for a custom field or a system field of the type. */
-export function fieldSql(type: RecordTypeDef, ref: FieldRef): FieldSql {
+/**
+ * SQL over the row alias `r` for a custom field or a system field of the type, as the running tenant
+ * transaction places the type (`placedType`).
+ */
+export function fieldSql(configured: RecordTypeDef, ref: FieldRef): FieldSql {
+  const type = placedType(configured);
   if (Object.hasOwn(SYSTEM_FIELDS, ref)) {
     const system = SYSTEM_FIELDS[ref as SystemFieldName];
     const column = `r.${system.column}`;

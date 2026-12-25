@@ -308,15 +308,22 @@ export interface FillNumbersResult {
 }
 
 /**
- * The condition on row `r` that the pattern of `field` can number it, for a pattern that needs a
- * legal entity; null for every other field, whose records can all be numbered. The record has an
- * entity and, for a fiscal pattern, a day `nextPatternNumber` takes. A record without a date is
- * judged by its creation time in UTC, one day inside the limits: then the local day is within them
- * in every time zone.
+ * The pattern of `field` when it needs a legal entity; null for every other field, whose records can
+ * all be numbered.
  */
-function numberableSql(type: RecordTypeDef, field: FieldDef): string | null {
+function entityPatternOf(field: FieldDef): NumberPattern | null {
   const pattern = hasPattern(field) ? parsePattern(field.autoNumber?.pattern) : null;
-  if (pattern === null || !patternNeedsEntity(pattern)) return null;
+  return pattern !== null && patternNeedsEntity(pattern) ? pattern : null;
+}
+
+/**
+ * The condition on row `r` that `pattern`, the one `entityPatternOf` gives for `field`, can number
+ * it. The record has an entity and, for a fiscal pattern, a day `nextPatternNumber` takes. A record
+ * without a date is judged by its creation time in UTC, one day inside the limits: then the local
+ * day is within them in every time zone. Built in the transaction that runs it: the columns are
+ * those of the table the type is in there.
+ */
+function numberableSql(type: RecordTypeDef, field: FieldDef, pattern: NumberPattern): string {
   const { perFieldId, dateFieldId } = field.autoNumber ?? {};
   if (perFieldId === undefined) return 'false';
   const conditions = [
@@ -480,13 +487,14 @@ export async function fillNumbers(
   if (!target) return nothing;
   const { type, field } = target;
   const { db } = ctx;
-  const numberable = numberableSql(type, field);
+  const pattern = entityPatternOf(field);
   const found = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
+    const numberable = pattern === null ? '' : ` and ${numberableSql(type, field, pattern)}`;
     const rows = await tx.query<{ id: string }>(
       `select r.id::text as id from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null
-         and (${value} is null or ${value} = '')${numberable === null ? '' : ` and ${numberable}`}
+         and (${value} is null or ${value} = '')${numberable}
        order by r.created_at, r.id
        limit $2::int`,
       [type.id, limit + 1],
@@ -505,9 +513,10 @@ export async function fillNumbers(
     }
   }
   const more = found.length > limit;
-  if (more || numberable === null) return { handled, more };
+  if (more || pattern === null) return { handled, more };
   const unnumbered = await db.read(async (tx) => {
     const value = fieldSql(type, field.id).sql;
+    const numberable = numberableSql(type, field, pattern);
     const [row] = await tx.query<{ n: number }>(
       `select count(*)::int as n from ${tableOf(type)} r
        where r.type_id = $1::uuid and r.deleted_at is null

@@ -38,9 +38,10 @@ const UNLIMITED: FillBudget = {
   expired: () => false,
 };
 const base = sampleSchema().types.find((t) => t.storage === 'json') as RecordTypeDef;
+// Only `number` is flagged, also with `SAMPLE_FORCE_INDEXED=1`: the state rows are counted.
 const TYPE: RecordTypeDef = {
   ...base,
-  fields: base.fields.map((f) => (f.key === 'number' ? { ...f, indexed: true } : f)),
+  fields: base.fields.map((f) => ({ ...f, indexed: f.key === 'number' })),
 };
 const VIEW: SchemaView = { types: [TYPE] };
 const fid = (key: string): string => {

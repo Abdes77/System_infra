@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "01LiNex3EsVvLAZkACQMyLDh",
   "lean": true,
   "current": {
-    "id": "TS10BS14",
-    "phase": "build",
+    "id": "TS10BS14a",
+    "phase": "review",
     "attempt": 1,
-    "base": "1caa4c4be5a1d4f8bf7e9d46be04870d4a9c0450",
-    "issued": true,
-    "issued_at": "2026-12-25T03:49:38Z"
+    "base": "c3ff16c530907b7de14c468d587927ba9836768a",
+    "issued": false,
+    "issued_at": "2026-12-25T04:19:53Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS10BS01": {
@@ -260,6 +262,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS10BS14a": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -308,6 +314,5 @@
   ],
   "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-24T21:52:56Z",
-  "reason": "TS10BS14 becomes TS10BS14a: it was issued before the merge of main"
+  "taken_over_at": "2026-12-24T21:52:56Z"
 }

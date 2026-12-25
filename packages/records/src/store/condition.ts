@@ -13,6 +13,7 @@ import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
 import { fieldSql } from '../sql/field-sql.ts';
 import { type StoreContext, tableOf } from './get.ts';
+import { placedType } from './placement.ts';
 
 /** A compiled condition: its SQL over the row alias `r`, its parameters pushed onto `params`. */
 export type RowCondition = (params: unknown[]) => string;
@@ -152,9 +153,11 @@ function compileBranch(
   const target = ctx.schema.types.find((t) => t.id === field.targetTypeId);
   if (!target || !UUID.test(target.id)) return null;
   // The target's table is named when the condition is built, inside the transaction that runs
-  // it (`tableOf` reads that transaction's storage layout, get.ts); here only a typed target's
-  // table name is checked, as `tableOf` checks it.
-  if (target.storage !== 'json' && (!target.table || !TABLE.test(target.table))) return null;
+  // it (`tableOf` reads that transaction's storage layout and placements, get.ts); here only a
+  // table name is checked, as `tableOf` checks it: outside a transaction the configured type's,
+  // inside one that of the type as it is placed there.
+  const placed = placedType(target);
+  if (placed.storage !== 'json' && (!placed.table || !TABLE.test(placed.table))) return null;
   const read = targetRead(ctx, target);
   if (read === null) return null;
   let own: RowCondition | null = null;
@@ -162,15 +165,17 @@ function compileBranch(
     own = compileCondition(ctx, type, branch.when);
     if (own === null) return null;
   }
-  let column: string;
   try {
-    column = fieldSql(type, field.id).sql;
+    // Only the refusal: the SQL of the link field is taken below, inside the transaction that runs
+    // it, because the field of a moved type is in a column of its own table there.
+    fieldSql(type, field.id);
   } catch (e) {
     if (e instanceof ExprError) return null;
     throw e;
   }
   const tenantId = ctx.db.tenantId;
   return (params) => {
+    const column = fieldSql(type, field.id).sql;
     const param = (value: unknown) => {
       params.push(value);
       return `$${params.length}::uuid`;

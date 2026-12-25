@@ -5,7 +5,8 @@
 // The seam (docs/design/part-02.md 2.15): `tableOf`, `indexTableOf` and `jsonRecordTable` are the
 // only way to name a record table. They read the storage state of the running tenant transaction
 // (`currentTenantStorage`) and throw outside one, so every statement that names a record table is
-// built inside the transaction that runs it, and no such text is kept for another transaction.
+// built inside the transaction that runs it, and no such text is kept for another transaction. A
+// type whose records moved to a table of their own is a typed type to them (`placedType`).
 import {
   type Actor,
   currentTenantStorage,
@@ -30,6 +31,7 @@ import {
 import { fieldSql, hasLongText } from '../sql/field-sql.ts';
 import { overlayFilling } from './computed.ts';
 import { compileRule } from './condition.ts';
+import { placedType } from './placement.ts';
 
 /** What every query of one store works with. */
 export interface StoreContext {
@@ -59,9 +61,9 @@ function splitLayout(): boolean {
 }
 
 /**
- * The table of the records of every `json` type for the running tenant transaction (§1.1):
- * `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and `copying`. For code
- * that has no type at hand. Throws outside a tenant transaction.
+ * The table of the records of every `json` type that did not move, for the running tenant
+ * transaction (§1.1): `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and
+ * `copying`. For code that has no type at hand. Throws outside a tenant transaction.
  */
 export function jsonRecordTable(): string {
   return splitLayout() ? 'tenant.records_v2' : 'tenant.records';
@@ -76,12 +78,14 @@ export function indexTableOf(): string {
 }
 
 /**
- * The table of a type, for SQL text (§1.1, §1.5): for a `json` type the table of the running
- * tenant transaction's layout, for a typed type its own table. Throws outside a tenant
- * transaction, for a typed type too, so a call site outside its transaction shows itself.
+ * The table of a type, for SQL text (§1.1, §1.5, §1.10): for a `json` type the table of the
+ * running tenant transaction's layout, or its own table once it moved; for a typed type its own
+ * table. Throws outside a tenant transaction, for a typed type too, so a call site outside its
+ * transaction shows itself.
  */
-export function tableOf(type: RecordTypeDef): string {
+export function tableOf(configured: RecordTypeDef): string {
   const json = jsonRecordTable();
+  const type = placedType(configured);
   if (type.storage === 'json') return json;
   if (!type.table || !IDENT.test(type.table)) {
     throw new Error(`record type ${type.key} names no valid table`);
@@ -111,7 +115,10 @@ function storedJson(f: FieldSql): string {
   }
 }
 
-/** The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5). */
+/**
+ * The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5); `type` as
+ * `placedType` gives it.
+ */
 function valuesSql(type: RecordTypeDef): string {
   if (type.storage === 'json') {
     // In the split layout a long-text value is in `data_long` (a key there wins over one still in
@@ -134,7 +141,8 @@ function valuesSql(type: RecordTypeDef): string {
  * The select list of a `RecordRow` over the row alias `r`. A read passes the type as the caller
  * sees it (`ReadAccess.visible`), a write the whole type.
  */
-export function rowColumns(type: RecordTypeDef): string {
+export function rowColumns(configured: RecordTypeDef): string {
+  const type = placedType(configured);
   return [
     'r.id::text as id',
     'r.owner_id::text as owner_id',
