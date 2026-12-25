@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:58:11Z",
   "runner": "016RdqYifDTcz8omrf4YQ44H",
   "lean": true,
-  "current": {
-    "id": "TPO1S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "15d948338b723b2511bb192ef0c7c89fe00dbe1c",
-    "issued": false,
-    "issued_at": "2026-12-25T17:24:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO1S01": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TPO1S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T19:53:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TPO1S14": {
       "status": "todo",
@@ -224,5 +219,6 @@
     "TPO1S21"
   ],
   "watchdog": "trig_01CsjmBANKM9ytEaGXa2YzMc",
-  "runner_started_at": "2026-12-24T23:58:13Z"
+  "runner_started_at": "2026-12-24T23:58:13Z",
+  "reason": "main 67c333883 with bundle 2"
 }
