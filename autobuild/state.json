@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "01LiNex3EsVvLAZkACQMyLDh",
   "lean": true,
-  "current": {
-    "id": "TS10BS14a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c3ff16c530907b7de14c468d587927ba9836768a",
-    "issued": false,
-    "issued_at": "2026-12-25T04:19:53Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -264,8 +255,12 @@
       "review": "applied"
     },
     "TS10BS14a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T07:16:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -314,5 +309,6 @@
   ],
   "watchdog": "trig_0176G4DtWtw3JosfwGZQKS9y",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-24T21:52:56Z"
+  "taken_over_at": "2026-12-24T21:52:56Z",
+  "reason": "plan update before TS10BS15 (orders 764, 810; limits of TS10BS14a)"
 }
