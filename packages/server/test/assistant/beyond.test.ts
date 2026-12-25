@@ -26,6 +26,12 @@ const INPUTS: Record<(typeof PATHS)[number], unknown> = {
   'ai.ask': { messages: [{ role: 'user', content: 'Hello' }] },
   'ai.converse': { conversationId: null, messageId: newId(), text: 'Hello' },
   'aiBuilder.propose': { description: 'Add a field', focus: 'any', draftRev: 0 },
+  'assistant.send': {
+    conversationId: null,
+    turnId: newId(),
+    text: 'Hello',
+  },
+  'assistant.continue': { turnId: newId() },
 };
 const REFUSED = { code: 'QUOTA_EXCEEDED', data: { key: KEY, used: ALLOWANCE, limit: ALLOWANCE } };
 
@@ -68,7 +74,12 @@ async function door(ctx: TenantContext, path: (typeof PATHS)[number]) {
 beforeAll(async () => {
   [paying, unpaid] = await Promise.all([crmWorkspace(), crmWorkspace()]);
   for (const ws of [paying, unpaid]) {
-    await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true, 'ai.builder': true });
+    await grant(ws.tenantId, {
+      'ai.chat': true,
+      'ai.history': true,
+      'ai.builder': true,
+      'assistant.core': true,
+    });
     await setLimits(ws, limits());
   }
   await subscribe(paying.tenantId);

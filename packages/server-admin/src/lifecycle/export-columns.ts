@@ -26,7 +26,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   ai_messages:
     'tenant_id conversation_id seq id role parts stopped grounds grounds_overflow model tokens created_at',
   ai_proposals:
-    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at',
+    'tenant_id id conversation_id message_seq user_id kind type_id record_id expected_version values workflow_id workflow_record_id command_id state result created_at decided_at expires_at procedure input turn_id depends_on decided_by turn_key',
   api_keys:
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:

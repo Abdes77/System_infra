@@ -613,10 +613,16 @@ describe('tenant export and deletion', () => {
     });
     const { entries } = await archiveOf(d.tenantId, d.subdomain, 'legacy');
     expect([...entries.keys()].filter((k) => k.includes('assistant_turns'))).toEqual([]);
-    const text = [...entries.values()].map((e) => e.toString('utf8')).join('\n');
+    const said = (names: string[]) => names.map((k) => entries.get(k)?.toString('utf8')).join('\n');
+    const text = said([...entries.keys()]);
     expect(text).toContain(noted);
     expect(text).not.toContain(typed);
-    expect(text).not.toContain('assistant_turns');
+    // The manifest names the table among those that are left out; nothing else speaks of it.
+    const manifest = JSON.parse(said(['manifest.json'])) as { leftOut: unknown[] };
+    expect(manifest.leftOut).toContainEqual({ table: 'tenant.assistant_turns', column: null });
+    expect(said([...entries.keys()].filter((k) => k !== 'manifest.json'))).not.toContain(
+      'assistant_turns',
+    );
   });
 
   it('exports the rows of stored files without their bytes when there is no object store', async () => {

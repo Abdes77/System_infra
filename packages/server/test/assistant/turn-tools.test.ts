@@ -136,11 +136,11 @@ beforeAll(async () => {
   const text = 'w'.repeat(500);
   const wide = (fields: string[]) => Object.fromEntries(fields.map((id) => [id, text]));
   for (let i = 0; i < 50; i++) await add(WIDE, wide(WIDE_FIELDS));
-  // Two rows that are together just under the bound of one result.
+  // Two rows that are together just under the bound of one list (`MAX_RESULT_BYTES` of `ai/bound.ts`).
   half = [];
   for (let i = 0; i < 2; i++) {
     half.push(
-      await add(WIDE, { ...wide(WIDE_FIELDS.slice(1, 50)), [WIDE_FIELDS[0] as string]: 'half' }),
+      await add(WIDE, { ...wide(WIDE_FIELDS.slice(1, 25)), [WIDE_FIELDS[0] as string]: 'half' }),
     );
   }
   for (let i = 0; i < 201; i++) await add(MANY, { [MANY_NAME]: `n${i}` });
@@ -552,17 +552,18 @@ describe('the grounds', () => {
 // ---------- the bounds ----------
 
 describe('the bounds in bytes', () => {
-  it('50 rows with 60 long fields are too large and note nothing; with a small limit they come', async () => {
+  it('50 rows with 60 long fields are cut to what fits, say so, and note only what was given', async () => {
     const run = newRun();
     const call = caller(reader, run);
     const large = await call('list_records', list(WIDE, { limit: 50 }));
-    expect(large).toMatchObject({ error: 'too_large', message: expect.stringContaining('limit') });
-    expect(run.grounds.result()).toEqual(untouched);
-    expect(run.waiting[0]?.call.outcome).toBe('too_large');
-    expect(await call('list_records', list(WIDE, { limit: 1 }))).toMatchObject({
+    expect(large).toMatchObject({
       rows: [{ typeId: WIDE }],
+      nextCursor: expect.any(String),
+      note: expect.stringContaining('cut to fit'),
     });
-    expect(idsIn(run, WIDE)).toHaveLength(1);
+    expect(Buffer.byteLength(JSON.stringify(large))).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
+    expect(run.waiting[0]?.call.outcome).toBe('read');
+    expect(idsIn(run, WIDE)).toEqual((large as { rows: { id: string }[] }).rows.map((r) => r.id));
   });
 
   it('are bytes of UTF-8, kept to the last one, for a registered tool and a read again too', async () => {
@@ -579,18 +580,18 @@ describe('the bounds in bytes', () => {
     expect((await readAgain(ctx, newRun(), call)).outcome).toBe('too_large');
   });
 
-  it('hold for one step together: the fourth read is refused, the next step reads again', async () => {
+  it('hold for one step together: the read past the bound is refused, the next step reads again', async () => {
     const run = newRun();
     const input = list(WIDE, { filter: isHalf });
+    const size = Buffer.byteLength(JSON.stringify(await caller(reader, newRun())('list_records', input)));
+    expect(size).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
+    const fit = Math.floor(STEP_RESULTS_MAX_BYTES / size);
     const prompts = await modelRun(reader, run, [
-      Array.from({ length: 4 }, () => ['list_records', input]),
+      Array.from({ length: fit + 1 }, () => ['list_records', input]),
       [['list_records', input]],
     ]);
     const outcomes = run.waiting.map(({ call }) => call.outcome);
-    expect(outcomes).toEqual(['read', 'read', 'read', 'too_large', 'read']);
-    const size = Buffer.byteLength(JSON.stringify(run.waiting[0]?.answer.output));
-    expect(size).toBeLessThanOrEqual(TOOL_RESULT_MAX_BYTES);
-    expect(size * 4).toBeGreaterThan(STEP_RESULTS_MAX_BYTES);
+    expect(outcomes).toEqual([...Array.from({ length: fit }, () => 'read'), 'too_large', 'read']);
     expect(prompts).toHaveLength(3);
     expect([...idsIn(run, WIDE)].sort()).toEqual([...half].sort());
   });
