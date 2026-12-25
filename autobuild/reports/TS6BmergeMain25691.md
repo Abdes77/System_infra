@@ -146,4 +146,4 @@ Changed beside the conflicts:
 
 F29 is unchanged: TS6BS14 does not touch what `create.ts` stores, C23 is TS6BS14b's. New for TS6BS14d: the gate in `registry-write.ts` opens every stored credential, `dispatch` too, so it needs the second ring.
 
-**Where red is most likely**: `capacity.test.ts`, the users of the fixture (`registry-databases`, `sleep`, `sleep-others`, `registry-worker`), `region-databases.test.ts` (two new cases), `registry-rows.slow.test.ts` and `dispatch.test.ts`, because their changes never ran. Known beforehand: `packages/server-admin/test/fleet/stack.slow.test.ts` in the last week of a month (TS6B-F9), the time of the suite `registry`, and `ts6b-checks.mjs suites` until TS6BS15.
+**Where red is most likely**: `capacity.test.ts`, the users of the fixture (`registry-databases`, `sleep`, `sleep-others`, `registry-worker`), `region-databases.test.ts` (two new cases), `registry-rows.slow.test.ts` and `dispatch.test.ts`, because their changes never ran. Known beforehand: `packages/server-admin/test/lifecycle/stack.slow.test.ts` in the last week of a month (TS6B-F9), the time of the suite `registry`, and `ts6b-checks.mjs suites` until TS6BS15.
