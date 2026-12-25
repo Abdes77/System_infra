@@ -23,6 +23,7 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
 10. "Yes": can it confirm what the user was not told, or did not hear? (`turns/yes.ts`)
 11. Text of data in the place of an instruction: system text, user message, cards, sentences, errors. (`turns/{prompt,tools,resume}.ts`, `assistant/card.ts`)
 12. What leaves the platform: reads that send, links, pictures, provider errors. (`assistant/rules/**`, `turns/tools.ts`)
+13. The joint with main (merge of c235e15c79, line "TAS1 merge of main" in DECISIONS, no review of its own yet): the reads with main's cut results and what is noted of them, the export's new columns of `ai_proposals`, the turn kept out of export and restore. (`git diff b6b850c213~3 b6b850c213 -- packages/server-admin packages/server/src/assistant packages/server/src/ai`)
 
 - **Findings** go to `docs/security/findings.json` and its lock, ids `F-TAS1-<nn>`, with severity, place, fix and test, in one of two forms (the tool refuses any other):
   - **closed**: `step: "TAS1S13"` and `closedBy`, a test file that names the id and failed before the repair;
