@@ -12,7 +12,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { listTenantMembers } from '../../src/auth/index.ts';
 import { readConnection, updateConnection } from '../../src/connectors/store.ts';
@@ -26,6 +26,7 @@ import {
   reconcileRoutes,
   WHATSAPP_ACCOUNT_ROUTE,
 } from '../../src/inbox/routes.ts';
+import { CONNECTION_REVOKED_CODE, markConnectionRevoked } from '../../src/inbox/signals.ts';
 import { WHATSAPP_ACCOUNT_ROUTE as HOOKS_ACCOUNT_ROUTE } from '../../src/routes/inbox-hooks.ts';
 import {
   grantFeatures,
@@ -37,6 +38,21 @@ import {
   unique,
   uniqueGraphId,
 } from './support.ts';
+
+/** The administrators for one case, instead of the real ones: more than one `notify` takes. */
+const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));
+vi.mock('../../src/tenant-admins.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/tenant-admins.ts')>();
+  return {
+    ...real,
+    tenantAdmins: async (...args: Parameters<typeof real.tenantAdmins>) =>
+      crowd.userIds?.map((userId) => ({ userId, email: `${userId}@example.test`, name: '' })) ??
+      real.tenantAdmins(...args),
+  };
+});
+afterEach(() => {
+  crowd.userIds = null;
+});
 
 /** A bound inbox tenant with notifications; its owner pays, so `tenantAdmins` finds them. */
 async function fresh(): Promise<InboxTenant & { ownerId: string }> {
@@ -237,6 +253,28 @@ describe('inbox.routes.reconcile', () => {
     });
     expect(await channelState(a, aChannel.id)).toEqual({ status: 'active', last_error_code: null });
   });
+
+  it('tells every administrator of a workspace that has more than 200', async () => {
+    const a = await fresh();
+    const b = await fresh();
+    const account = unique('crowd-account-');
+    const bChannel = await channel(b, { externalId: account });
+    await platformApi().inbox_route_claim(b.tenantId, 'test', account, bChannel.id);
+    const aChannel = await channel(a, { externalId: account });
+    crowd.userIds = Array.from({ length: 401 }, () => newId());
+    await reconcile(a);
+    expect(await channelState(a, aChannel.id)).toMatchObject({ status: 'error' });
+    const told = await errorNotifications(a);
+    expect(told.map((n) => n.user_id).sort()).toEqual([...crowd.userIds].sort());
+
+    // The same for an access the provider took away (`signals.ts`).
+    const revoked = await channel(a);
+    expect(await markConnectionRevoked(a.db, revoked.id)).toBe(true);
+    const more = (await errorNotifications(a)).filter(
+      (n) => (n.subject as { code: string }).code === CONNECTION_REVOKED_CODE,
+    );
+    expect(more.map((n) => n.user_id).sort()).toEqual([...crowd.userIds].sort());
+  }, 30_000);
 
   it('two overlapping runs with a new claim for a new channel between them leave the new route in place (TINB2S15a)', async () => {
     const t = await fresh();

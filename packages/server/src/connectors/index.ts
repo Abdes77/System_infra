@@ -14,6 +14,7 @@ export {
 } from './call.ts';
 export {
   authorizeUrl,
+  clientSecretValues,
   DEFAULT_LIFETIME_SECONDS,
   MAX_TOKEN_BYTES,
   OAUTH_MAX_RESPONSE_BYTES,
@@ -33,6 +34,7 @@ export { challengeOf, isVerifierShape, newVerifier } from './oauth/pkce.ts';
 export { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH, oauthRedirectUri } from './oauth/redirect.ts';
 export {
   CLIENT_CREDENTIALS_RETRY_MS,
+  DEAD_TOKEN_CODES,
   REFRESH_CALL_LEASE_SECONDS,
   REFRESH_CALL_MARGIN_SECONDS,
   REFRESH_POLL_MS,
@@ -55,7 +57,9 @@ export {
   markRefreshFailed,
   OAuthLeaseLostError,
   type OAuthStatus,
+  pauseRefresh,
   REFRESH_LEASE_SECONDS,
+  REFRESH_PAUSE_SECONDS,
   readOAuthStatus,
   refreshLeaseRunning,
   releaseRefreshLease,
@@ -93,8 +97,8 @@ export { connectorText } from './text.ts';
 export { dayExists, instantMs, MAX_TITLE } from './types/calendar-inputs.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export { googleAds } from './types/google-ads.ts';
-export { googleBusiness } from './types/google-business.ts';
 export { GOOGLE_CALENDAR_HOST, googleCalendar } from './types/google-calendar.ts';
+export { googleSocial } from './types/google-social.ts';
 export {
   buildUrl,
   convertOutput,

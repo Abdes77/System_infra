@@ -44,7 +44,72 @@
     "codeSentTo": "We sent a code to {{email}}.",
     "sendFailed": "The code could not be sent. Try again.",
     "codeRefused": "That code was not accepted. Check it or ask for a new one.",
-    "useAnotherEmail": "Use another email"
+    "useAnotherEmail": "Use another email",
+    "secondFactor": {
+      "title": {
+        "checking": "Checking your sign-in",
+        "code": "Enter your authenticator code",
+        "backup": "Enter a backup code",
+        "intro": "Set up an authenticator app",
+        "password": "Confirm your password",
+        "scan": "Scan the QR code",
+        "codes": "Save your backup codes",
+        "ended": "Sign in again",
+        "unavailable": "An authenticator cannot be set up here"
+      },
+      "hint": {
+        "checking": "One moment, please.",
+        "code": "Open your authenticator app and enter the code it shows for this account.",
+        "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
+        "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
+        "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
+        "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
+        "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
+        "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
+        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place."
+      },
+      "appCode": "Code from the app",
+      "backupCode": "Backup code",
+      "useBackup": "Use a backup code",
+      "useApp": "Use the authenticator app",
+      "startAgain": "Start again",
+      "signInAgain": "Sign in again",
+      "tryAgain": "Try again",
+      "setUp": "Set up",
+      "confirm": "Confirm",
+      "continue": "Continue",
+      "qrLabel": "QR code for your authenticator app",
+      "key": "Cannot scan? Enter this key in the app:",
+      "copyKey": "Copy key",
+      "codesLabel": "Backup codes",
+      "copyCodes": "Copy codes",
+      "download": "Download",
+      "copied": "Copied",
+      "copyFailed": "Copying did not work. Select the text and copy it yourself.",
+      "saved": "I have saved these codes",
+      "tickFirst": "Tick the box first.",
+      "saveFirst": "Save your backup codes first, then tick the box. They are not shown again.",
+      "otherTab": "The set-up was started again in another tab. Finish it there, or start again here.",
+      "unavailable": "This workspace requires a second step at sign-in, but authenticator apps are not available. Ask your workspace's administrator.",
+      "problem": {
+        "wrongCode": "That code was not accepted. Enter the newest code. If it happens again, set your phone's time to automatic.",
+        "wrongBackup": "That backup code was not accepted. Check it, or use another code: each code works once.",
+        "wrongPassword": "That password was not accepted.",
+        "wait_one": "Too many tries. Wait {{count}} second, then try again.",
+        "wait_other": "Too many tries. Wait {{count}} seconds, then try again.",
+        "network": "The server did not answer. Check your connection and try again.",
+        "later": "The server still does not answer. Try again later.",
+        "general": "That did not work. Try again."
+      },
+      "ended": {
+        "expired": "This sign-in has expired. Sign in again to go on.",
+        "tooMany": "There were too many wrong codes. Sign in again to get a new try.",
+        "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
+        "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
+        "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again."
+      }
+    }
   },
   "shell": {
     "ask": "Ask",
@@ -397,6 +462,7 @@
       "files_one": "{{count}} file",
       "files_other": "{{count}} files",
       "noChoice": "None",
+      "twoReadings": "This amount can be read in two ways. Write “{{sign}}” before the decimals, or leave out the sign between the thousands.",
       "search": "Search…",
       "clear": "Clear",
       "loading": "Loading…",
@@ -517,6 +583,7 @@
           "forbidden": "You may not save this record.",
           "not_found": "The record was not found.",
           "conflict": "The record was changed meanwhile.",
+          "schema_changed": "The fields or your rights changed while the file was read, and the file no longer fits. This row and the rows after it were not imported; the rows before it were. Check the columns, then import the remaining rows.",
           "match_missing": "The value to find the record by is missing.",
           "ambiguous_match": "More than one record has this value.",
           "invalid_row": "This row could not be read.",
@@ -674,6 +741,22 @@
         "tabId": "Tab id",
         "label": "Label",
         "variable": "Variable"
+      }
+    },
+    "module_panels": {
+      "label": "Parts of this record",
+      "loading": "Loading…",
+      "failed": "This part could not be shown.",
+      "retry": "Try again",
+      "settings": {
+        "on": "Place",
+        "typeId": "Record type",
+        "recordId": "Record id",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "order": "Order of the panels",
+        "hidden": "Hidden panels",
+        "panel": "Panel"
       }
     },
     "screen": {
@@ -1065,6 +1148,7 @@
       "none": "None",
       "choose": "Choose…",
       "unknownOption": "{{id}} (not found)",
+      "noRecordPanels": "No panels exist for this place yet.",
       "unsupported": "This setting has no editor yet. Edit it as JSON.",
       "languageText": "Text in {{lang}}",
       "addLanguage": "Add a language",
@@ -1129,7 +1213,18 @@
         "create": "Create",
         "edit": "Edit",
         "asc": "Ascending",
-        "desc": "Descending"
+        "desc": "Descending",
+        "unit": "Unit",
+        "customer": "Customer",
+        "person": "Person",
+        "sale": "Sale",
+        "offer": "Offer",
+        "invoice": "Invoice",
+        "supplier_bill": "Supplier bill",
+        "purchase": "Purchase",
+        "work_order": "Work order",
+        "rental": "Rental",
+        "storage_set": "Storage set"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1152,6 +1247,13 @@
     "stateClean": "No unpublished changes",
     "invalidSettings": "Some settings are not valid yet. They are not sent until they are.",
     "issuesTitle": "The draft has problems that stop publishing",
+    "publishIssue": {
+      "invalid_formula": "A formula does not work, or uses a field that is hidden from you. Someone who can see that field can publish it.",
+      "exceeds_own_rights": "This goes beyond your own permissions, or it uses or opens a field that is hidden from you. Someone with those permissions can publish it.",
+      "field_shown": "This would show you the values stored in the field “{{field}}”, which is hidden from you. Someone who can see it can publish this.",
+      "field_returning": "The field “{{field}}” was removed earlier, and the values stored in it may come back with it. We cannot confirm that you were allowed to see them, so you cannot bring it back. Someone who could see it before it was removed, and still can by their roles, can bring it back. Or add a new field instead; it starts empty.",
+      "field_hidden": "The field “{{field}}” is hidden from you, or would be after this, so you cannot publish or change how it is filled, when it is shown, whether its values are unique, what it links to or what happens when a linked record is deleted. Someone who can see it can publish this."
+    },
     "notAllowed": "Your workspace does not have the builder, or you may not change its configuration.",
     "sections": {
       "label": "Sections",
@@ -1238,6 +1340,7 @@
         "inboxLeads": "Inbox: leads",
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
+        "module_panels": "Record panels",
         "datasource.table": "Table of outside data"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -1246,6 +1349,7 @@
         "tree": "Tree",
         "visual": "Visual",
         "loading": "Loading the visual editor…",
+        "shownWhenPresent": "Shown to people on the published page when there is something to show.",
         "save": "Save now"
       },
       "blockRoles": {
@@ -1971,6 +2075,7 @@
       },
       "apply": "Apply the upgrade",
       "failed": "The upgrade could not be made. Nothing was changed.",
+      "setBack": "These choices were not applied, and the tenant's version was kept: alone, each would have given the role more than the tenant's version or the template allows. To change that, undo the upgrade and take the template's for the whole rule.",
       "unit": {
         "node": "Block {{id}}",
         "nodePlace": "Block {{id}}: its place",
@@ -2772,6 +2877,94 @@
         }
       }
     },
+    "monday": {
+      "name": "monday.com",
+      "secrets": {
+        "token": "Personal API token"
+      },
+      "operations": {
+        "import_objects": {
+          "label": "Read the list of boards"
+        },
+        "import_fields": {
+          "label": "Read the columns of a board"
+        },
+        "import_page": {
+          "label": "Read a page of items"
+        },
+        "import_children": {
+          "label": "Read a page of subitems"
+        },
+        "import_items": {
+          "label": "Read items by their ids"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "limit": "Rows per page",
+          "page": "Page number",
+          "board": "Board id",
+          "parent": "Id of the board above",
+          "child": "Id of the board of subitems",
+          "columns": "Column ids",
+          "all_levels": "Every level of subitems",
+          "group": "Group id",
+          "cursor": "Next page mark",
+          "ids": "Item ids"
+        }
+      }
+    },
+    "notion": {
+      "name": "Notion",
+      "secrets": {
+        "token": "Internal integration token"
+      },
+      "operations": {
+        "import_search": {
+          "label": "Search for tables or pages"
+        },
+        "import_database": {
+          "label": "Read a database"
+        },
+        "import_data_source": {
+          "label": "Read a table and its columns"
+        },
+        "import_page": {
+          "label": "Read a page of rows"
+        },
+        "import_values": {
+          "label": "Read all values of one cell"
+        },
+        "import_users": {
+          "label": "Read the users"
+        },
+        "import_account": {
+          "label": "Read the workspace for an import"
+        },
+        "current_user": {
+          "label": "Read the connected workspace"
+        },
+        "fields": {
+          "what": "What to look for",
+          "size": "Rows per page",
+          "cursor": "Next page mark",
+          "database": "Database id",
+          "data_source": "Table id",
+          "properties": "Column ids",
+          "created_from": "Created since",
+          "edited_from": "Changed since",
+          "page": "Row id",
+          "property": "Column id"
+        }
+      }
+    },
     "google_ads": {
       "name": "Google Ads"
     },
@@ -2788,13 +2981,36 @@
     "linkedin_ads": {
       "name": "LinkedIn Ads"
     },
+    "importNotices": {
+      "boards_left_out": "Boards of another kind, such as documents, were not listed: {{count}}. Only boards with items can be imported.",
+      "calls_needed": "Reading this board takes about {{count}} requests to monday.com, which count against your account's daily limit. Check the limit of your plan before you start.",
+      "columns_calculated": "Columns that monday.com calculates, such as formulas and mirrors, are not imported: {{count}}. Build the calculation again here if you need it.",
+      "columns_held_elsewhere": "Columns that repeat what the item already holds, such as its id, its history or its subitems, are not imported as columns: {{count}}. Subitems come as a table of their own.",
+      "columns_with_files": "Columns with files or documents are not imported: {{count}}. Save those files from monday.com if you need them.",
+      "column_type_unknown": "This column has a type we do not know, so it is imported as plain text. Check it after the import.",
+      "links_to_several_boards": "This column links to {{count}} boards, so it is not tied to one of them. The ids of the linked items are kept; connect them after the import.",
+      "number_unit": "The unit of this number column is not imported. Set the currency or unit of the field yourself.",
+      "settings_unreadable": "The settings of this column could not be read. Check its choices or links, and its table of subitems, after the import.",
+      "too_many_fields": "This board has more columns than a table can hold, so some were left out: {{count}}. Remove columns you do not need in monday.com and read it again.",
+      "option_unknown": "Cells with a label that was not among the column's choices kept the label they showed: {{count}}. Check the choices of the column.",
+      "cells_calculated": "Cells of parent items that monday.com calculates from their subitems were left empty: {{count}}. The values of the subitems are imported.",
+      "cell_unreadable": "Cells that could not be read were left empty: {{count}}. Check these cells in monday.com.",
+      "teams_left_out": "Teams and assistants in a people column were left out: {{count}}. Only people are imported.",
+      "ids_cut": "Some cells were too long, so links, people or tags were left out: {{count}}. Add them after the import.",
+      "rows_moved": "The board changed while it was read, or monday.com gave fewer items than it counts, so at most {{count}} items, each with its subitems, may be missing. Import it again at a quiet time.",
+      "rows_not_compared": "It could not be checked whether any items are missing: {{count}} items were read without a count to compare. Compare with the board in monday.com.",
+      "board_too_long": "This board is too long to read at once (about {{count}} requests). Divide it into groups of fewer items, or into several boards, and import again.",
+      "subitems_not_given": "Subitems that monday.com did not give when asked, for example because they were deleted or moved during the import: {{count}}. Import again if they should be there.",
+      "subitems_not_compared": "Items whose list of subitems could not be checked: {{count}}. Compare their subitems with monday.com.",
+      "subitems_without_parent": "Subitems without a parent item were imported without a link to one: {{count}}. Check them after the import."
+    },
     "meta_social": {
       "name": "Facebook and Instagram"
     },
     "linkedin_social": {
       "name": "LinkedIn"
     },
-    "google_business": {
+    "google_social": {
       "name": "Google Business Profile"
     },
     "menu": "Connections",
@@ -3356,6 +3572,7 @@
       "feature_off": "A feature this step needs is switched off for the workspace.",
       "step_limit": "The run stopped after 200 steps.",
       "retries_exhausted": "The step failed five times in a row and was given up.",
+      "account_waited": "Not sent: the account was not active for more than a day. Retry the run to send it now.",
       "forbidden": "The workflow is not allowed to do what this step asks.",
       "not_found": "A record this step needs does not exist or cannot be read by the workflow.",
       "invalid_formula": "A formula of this step could not be worked out.",
@@ -3367,6 +3584,7 @@
       "limit_emails": "The workspace sent as many workflow emails today as its plan allows.",
       "no_approvers": "None of the people this approval step asks is a member of the workspace.",
       "limit_calls": "The workspace's workflows made as many connector calls this month as its plan allows.",
+      "limit_records": "The workspace holds as many records as its plan allows, so this step could not add one.",
       "connector_refused": "The connection or the outside system refused the call this step made.",
       "ai_declined": "The AI declined to answer this step's instruction.",
       "ai_invalid_output": "The AI's answer did not fit what this step allows, so no later step used it.",
@@ -4559,6 +4777,8 @@
       "oauth_no_refresh_token": "The access of the connection ran out. Connect it again in the settings.",
       "oauth_refresh_failed": "The access of the connection could not be renewed. Connect it again in the settings.",
       "oauth_refresh_busy": "The access of the connection is being renewed. Try again in a moment.",
+      "oauth_refresh_paused": "The service refuses to renew the access of the connection right now. It is tried again by itself.",
+      "oauth_refresh_unavailable": "The service could not renew the access of the connection for a moment. Try again later.",
       "oauth_bad_answer": "The sign-in service of the connection gave an answer that could not be read.",
       "invalid_answer": "The outside service answered in a form this connection does not know."
     }
@@ -4724,6 +4944,12 @@
       },
       "oauth_refresh_busy": {
         "next": "Run the import again in a moment."
+      },
+      "oauth_refresh_paused": {
+        "next": "Run the import again later. If it still does not work tomorrow, ask the people who run the platform."
+      },
+      "oauth_refresh_unavailable": {
+        "next": "Run the import again later."
       },
       "oauth_refresh_failed": {
         "next": "Connect the connection again in the settings, under Connections, then run the import again."

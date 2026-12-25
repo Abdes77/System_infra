@@ -12,6 +12,7 @@ import {
   ForbiddenError,
   type TenantDb,
   type TenantReadTx,
+  type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import {
@@ -38,6 +39,8 @@ export interface StoreContext {
   policy: AccessPolicy;
   actor: Actor;
   now: () => Date;
+  /** `RecordStoreDeps.beforeWrite`; asked by `withCommand`, before the command is claimed. */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
   actorOrgUnitId?: string | null;
 }

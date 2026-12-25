@@ -28,6 +28,22 @@
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
     },
+    "billing_event_open": {
+      "title": "Payment events of Stripe are not done",
+      "body": "{{open}} payment events were received more than an hour ago and their work is still not done: each failed at every delivery, or its run stopped. A customer may have paid and wait for a workspace or a subscription. Follow docs/RUNBOOK.md, \"A payment event that is never done\"."
+    },
+    "oauth_client_refused": {
+      "title": "A vendor refuses our own sign-in app: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses the platform's own OAuth client ({{code}}), so no customer's connection of it can renew its token. Usually the client secret is wrong or has run out: check the client id and secret of this connector in the server's environment against the app at the vendor, correct them and deploy. No customer has to sign in again: every connection is asked again within 30 minutes."
+    },
+    "oauth_refusal_unlisted": {
+      "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the connection ends and the customer's administrators are asked to connect again. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+    },
+    "signin_rule_unmet": {
+      "title": "People cannot sign in: a saved sign-in rule cannot be met",
+      "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account, channel or object that is not this tenant's, and none of them was sent. Check first the tenant's own row: for advertising the row of the advertising account (its account and manager ids at the platform against what the tenant connected or we opened), for posts the row of the channel in post_channels. Then read the server's log lines of this tenant, ads.wrong_account for advertising or posts.wrong_account for posts, which name our id of the account or channel. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
@@ -67,6 +83,10 @@
     "experiment_figures_missing": {
       "title": "A test is missing {{percent}} % of its results",
       "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    },
+    "deletion_undone": {
+      "title": "A deleted tenant stands in the list again",
+      "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
     }
   },
   "reasons": {

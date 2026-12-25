@@ -9,6 +9,8 @@ import './meta-messaging.ts';
 import './google-calendar.ts';
 import './microsoft-calendar.ts';
 import './pipedrive.ts';
+import './monday.ts';
+import './notion.ts';
 import './google-ads.ts';
 import './meta-ads.ts';
 import './microsoft-ads.ts';
@@ -16,7 +18,7 @@ import './tiktok-ads.ts';
 import './linkedin-ads.ts';
 import './meta-social.ts';
 import './linkedin-social.ts';
-import './google-business.ts';
+import './google-social.ts';
 
 export {
   type ConnectionView,

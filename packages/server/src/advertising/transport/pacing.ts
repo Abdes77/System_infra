@@ -2,6 +2,7 @@
 // names advertising has for `connectors/send/pacing.ts`, where the rates, the windows and the stops
 // are, and two things only it knows: Google's results have stops of their own (`paceKeyOf`), and
 // Meta takes one change of an advertising object in half a minute (`changedObject`).
+import { parseUrl } from '@erp/egress';
 import * as sender from '../../connectors/send/pacing.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { ADS_NAME } from './secrets.ts';
@@ -53,7 +54,7 @@ const vendorOf = (platform: AdsPlatform): sender.Vendor => platform as BuiltAdsP
 
 /** The host of an address as a server name is compared: lower case, without the dot at its end. */
 function hostOf(url: string): string | null {
-  return URL.canParse(url) ? new URL(url).hostname.replace(/\.+$/, '') : null;
+  return parseUrl(url)?.hostname.replace(/\.+$/, '') ?? null;
 }
 
 /**

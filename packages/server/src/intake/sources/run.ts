@@ -208,6 +208,8 @@ const CODES_OF_CALLS: ReadonlyMap<string, SourceErrorCode> = new Map([
   ['oauth_not_connected', 'signed_out'],
   ['oauth_no_refresh_token', 'signed_out'],
   ['secrets_unavailable', 'signed_out'],
+  // The gate found no value for a token the request names: it was taken out of the box.
+  ['secret_unknown', 'signed_out'],
   ['http_401', 'signed_out'],
   ['connection_missing', 'connection_off'],
   ['connection_disabled', 'connection_off'],
@@ -316,13 +318,31 @@ async function freshToken(bound: Bound, forMs: number): Promise<SourceErrorCode 
 
 // ---------- one call, one question ----------
 
+type FailedCall = Extract<ConnectorCallResult, { ok: false }>;
+
 interface Called {
   outcome: CallOutcome;
   /** The gate gave up waiting for the vendor. */
   timedOut: boolean;
+  /** How long the vendor asked to wait with a refusal, in milliseconds; 0 when it did not say. */
+  askedMs: number;
 }
 
-/** One call through the gate, never an error; a failure keeps the vendor's status (V1). */
+/**
+ * The wait a refused call asks for: the vendor's `Retry-After`, or the `waitMs` its operation read of
+ * the answer (`readError`); the longer of both, at most `SOURCE_LIMITS.waitMs`.
+ */
+function askedWait({ retryAfterSeconds = 0, detail }: FailedCall): number {
+  const said = detail?.waitMs;
+  const read = typeof said === 'number' && said > 0 ? said : 0;
+  return Math.min(Math.max(retryAfterSeconds * 1_000, read), SOURCE_LIMITS.waitMs);
+}
+
+/**
+ * One call through the gate, never an error; a failure keeps the vendor's status (V1) and the wait
+ * it asks for. An operation may name the reason of an error answer as it may inside a 200: one of
+ * our own codes as `error` of its `readError`.
+ */
 async function callVendor(bound: Bound, operation: string, input: JsonObject): Promise<Called> {
   try {
     const { db, actor, connectionId, features } = bound;
@@ -340,18 +360,23 @@ async function callVendor(bound: Bound, operation: string, input: JsonObject): P
       ...(status !== undefined && { status }),
     });
     if (!result.ok) {
-      return { outcome: failed(codeOfCall(result)), timedOut: result.code === 'timeout' };
+      const reason = result.detail?.error;
+      return {
+        outcome: failed(isSourceCode(reason) ? reason : codeOfCall(result)),
+        timedOut: result.code === 'timeout',
+        askedMs: askedWait(result),
+      };
     }
     const value = recordOf(result.output) as Record<string, Json>;
     // A vendor's error inside a 200, or an answer nobody can read (`readAnswer`).
     const outcome: CallOutcome = Object.hasOwn(value, 'error')
       ? failed(isSourceCode(value.error) ? value.error : 'bad_answer')
       : { ok: true, value };
-    return { outcome, timedOut: false };
+    return { outcome, timedOut: false, askedMs: 0 };
   } catch (error) {
     logFault(bound.source.key, 'a call', error);
     const code = isOurFault(error) ? 'unavailable' : 'bad_answer';
-    return { outcome: { ok: false, code }, timedOut: false };
+    return { outcome: { ok: false, code }, timedOut: false, askedMs: 0 };
   }
 }
 
@@ -361,6 +386,8 @@ interface Asked<T> {
   calls: number;
   /** One of them ran into the gate's timeout. */
   timedOut: boolean;
+  /** The longest wait the vendor asked for with a refusal, whatever the source made of it. */
+  askedMs: number;
 }
 
 /**
@@ -376,6 +403,7 @@ async function question<T>(
 ): Promise<Asked<T>> {
   let calls = 0;
   let timedOut = false;
+  let askedMs = 0;
   let ended = false;
   const running: Promise<Called>[] = [];
   const ctx: SourceContext = Object.freeze({
@@ -390,6 +418,7 @@ async function question<T>(
       running.push(called);
       const done = await called;
       timedOut ||= done.timedOut;
+      askedMs = Math.max(askedMs, done.askedMs);
       return done.outcome;
     },
   });
@@ -408,7 +437,7 @@ async function question<T>(
   }
   // A call the source did not wait for is over before the caller goes on, and counts as time.
   await Promise.all(running);
-  return { outcome, calls, timedOut };
+  return { outcome, calls, timedOut, askedMs };
 }
 
 // ---------- judging and cleaning an answer ----------
@@ -827,7 +856,7 @@ function waitedWith({ waitedMs = 0 }: ReadState, ms: number): { waitedMs?: numbe
 }
 
 /**
- * After a refusal at `now`: waits by `nextWait`, at least `paceMs`, or stops. Every second timeout
+ * After a refusal at `now`: waits by `nextWait`, at least `leastMs`, or stops. Every second timeout
  * in a row also halves the size, since a page may simply be too slow to build.
  */
 function refusedWith(
@@ -835,14 +864,14 @@ function refusedWith(
   code: SourceErrorCode,
   now: Date,
   timedOut = false,
-  paceMs = 0,
+  leastMs = 0,
 ): SliceResult {
   const { tries = 0, firstRefusedAt = now.toISOString(), timeouts = 0 } = read.refusals ?? {};
   const next = nextWait(code, tries + 1, firstRefusedAt, now);
   if (!next.again) return stoppedWith(read, next.code);
   const inRow = timedOut ? timeouts + 1 : 0;
   const halve = inRow >= TIMEOUTS_TO_HALVE;
-  const waitMs = Math.max(next.afterSeconds * 1_000, paceMs);
+  const waitMs = Math.max(next.afterSeconds * 1_000, leastMs);
   const waited = waitedWith(read, waitMs);
   if ((waited.waitedMs ?? 0) > WAITS_MS) return stoppedWith(read, 'quota_spent');
   return {
@@ -907,7 +936,7 @@ export async function readSlice(
     // A state saved before the source asked for less.
     const size = Math.min(read.size, pace.pageSize);
     const query: ReadQuery = { object, fields, params, since, cursor, size };
-    const { outcome, calls, timedOut } = await askPage(bound, query, clock.now());
+    const { outcome, calls, timedOut, askedMs } = await askPage(bound, query, clock.now());
     const now = clock.now();
     // The calls of a page are not held apart, which its worst case would not allow; the page after
     // it waits for all of them.
@@ -920,14 +949,19 @@ export async function readSlice(
       if (code !== 'too_large') {
         // The size that was asked for is the one that was too slow.
         const from = { ...read, size };
-        return refusedWith(from, code, now, timedOut && code === 'unavailable', paceMs);
+        const leastMs = Math.max(paceMs, askedMs);
+        return refusedWith(from, code, now, timedOut && code === 'unavailable', leastMs);
       }
       if (size <= 1) return stoppedWith(read, code);
-      read = { ...read, size: half(size), notBefore: notBefore(paceMs) };
+      const waited = waitedWith(read, askedMs);
+      if ((waited.waitedMs ?? 0) > WAITS_MS) return stoppedWith(read, 'quota_spent');
+      const until = notBefore(Math.max(paceMs, askedMs));
+      read = { ...read, size: half(size), notBefore: until, ...waited };
       continue;
     }
 
     const { page, cutCells } = outcome.value;
+    const vendorMs = Math.max(page.waitMs ?? 0, askedMs);
     const done = page.cursor === null;
     const noRows = page.ids.length === 0;
     const empty = noRows && (page.deleted?.length ?? 0) === 0;
@@ -936,7 +970,7 @@ export async function readSlice(
       cursor: page.cursor,
       done,
       mark: page.mark ?? null,
-      notBefore: notBefore(Math.max(paceMs, page.waitMs ?? 0)),
+      notBefore: notBefore(Math.max(paceMs, vendorMs)),
       size,
       rows: read.rows + page.ids.length,
       bytes: read.bytes + bytesOf(page.table.rows),
@@ -944,7 +978,7 @@ export async function readSlice(
       emptyPages: empty ? read.emptyPages + 1 : 0,
       ...(emptyInAll > 0 && { emptyInAll }),
       refusals: null,
-      ...waitedWith(read, done ? 0 : (page.waitMs ?? 0)),
+      ...waitedWith(read, done ? 0 : vendorMs),
     };
     // The page that would go past a limit is not handed on.
     if (next.rows > mostRows) return stoppedWith(read, 'too_many_rows');

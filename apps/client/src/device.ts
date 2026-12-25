@@ -16,7 +16,7 @@
 // whenever the connection is there (`openAgain` in offline.ts). Its answer takes T13A's path: what it
 // confirmed replaces what was shown. Every answer of `device.open` also goes to offline.ts
 // (`startOfflineApp`).
-import { type BlockNode, type BlockRegistry, preloadBlock } from '@erp/blocks';
+import { type BlockNode, type BlockRegistry, blockShown, preloadBlock } from '@erp/blocks';
 import {
   BOOT_DEADLINE_MS,
   BOOT_OPEN_TIMEOUT_MS,
@@ -407,9 +407,11 @@ export async function preloadStartScreen(
         : pageIdOf(pathname);
     const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
+    const view = { features: boot.me.features, recordTypes: config.recordTypes };
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);
       if (!def || !boot.me.features.includes(def.feature)) continue;
+      if (!blockShown(def, node, view)) continue;
       // `preloadBlock` keeps the loaded component for the render; the same import tells when.
       preloadBlock(def);
       loads.push(Promise.resolve(def.component()).catch(() => undefined));

@@ -22,7 +22,7 @@ import * as published from '../../src/connectors/types/index.ts';
 /** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
 const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];
 /** The connectors of posting (design part 58, 7.3): a sign-in and no operation. */
-const SOCIAL = ['meta_social', 'linkedin_social', 'google_business'];
+const SOCIAL = ['meta_social', 'linkedin_social', 'google_social'];
 /** The built-in connectors, in registration order. */
 const KEYS = [
   // one key per line: a track adds its own
@@ -34,6 +34,8 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  'monday',
+  'notion',
   ...ADS,
   ...SOCIAL,
 ];

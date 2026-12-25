@@ -28,7 +28,8 @@ export const VENDOR_RATE = Object.freeze({
   microsoft: 5,
   linkedin: 5,
   meta: 20,
-  // Posting to a Google Business Profile: 300 a minute, an app of its own beside `google`.
+  // Posting to a Google Business Profile: 300 a minute, an app of its own beside `google`. The key of
+  // its connector is `google_social`.
   google_business: 4,
 });
 export type Vendor = keyof typeof VENDOR_RATE;

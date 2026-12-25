@@ -88,7 +88,7 @@ describe('OAUTH_DIALECTS', () => {
         onlyAsked: true,
       },
       linkedin_social: { pkce: false, refreshEnd: true, onlyAsked: true },
-      google_business: { refreshEnd: true, onlyAsked: true },
+      google_social: { refreshEnd: true, onlyAsked: true },
     });
     for (const key of Object.keys(OAUTH_DIALECTS)) expect(VENDOR_KEYS).toContain(key);
   });
@@ -189,7 +189,7 @@ describe('the requests of a dialect', () => {
       `https://www.linkedin.com/oauth/v2/authorization?response_type=code&client_id=${ID}&redirect_uri=${REDIRECT}&scope=w_organization_social+r_organization_social+rw_organization_admin+w_organization_social_feed+r_organization_social_feed&state=${state}`,
     ],
     [
-      'google_business',
+      'google_social',
       `https://accounts.google.com/o/oauth2/v2/auth?response_type=code&client_id=${ID}&redirect_uri=${REDIRECT}&scope=https%3A%2F%2Fwww.googleapis.com%2Fauth%2Fbusiness.manage&state=${state}${PKCE}&access_type=offline&prompt=consent`,
     ],
   ])('%s: the authorize URL', (key, expected) => {
@@ -232,7 +232,7 @@ describe('the requests of a dialect', () => {
     ['linkedin_ads', false],
     ['meta_social', false],
     ['linkedin_social', false],
-    ['google_business', true],
+    ['google_social', true],
   ])('%s: the token request has a verifier: %s', (key, pkce) => {
     const { request, secrets } = tokenRequest(ADS[key], client, {
       type: 'authorization_code',
@@ -626,7 +626,7 @@ describe('the two hops', () => {
     ['linkedin_ads', false],
     ['meta_social', false],
     ['linkedin_social', false],
-    ['google_business', true],
+    ['google_social', true],
   ])('%s: one use', (key, pkce) => {
     it(`signs in ${pkce ? 'with' : 'without'} a verifier; the finish repeated exchanges nothing`, async () => {
       const { vendor, state, code } = await start(key);
@@ -662,7 +662,7 @@ describe('the two hops', () => {
     });
   });
 
-  it.each<Key>(['google_ads', 'microsoft_ads', 'google_business'])(
+  it.each<Key>(['google_ads', 'microsoft_ads', 'google_social'])(
     '%s signs in with PKCE',
     async (key) => {
       const { vendor, state, code } = await start(key);
@@ -680,7 +680,7 @@ describe('the two hops', () => {
     ['meta_ads', CONFIG_ENV],
     ['meta_social', POSTS_CONFIG_ENV],
     ['linkedin_social', 'OAUTH_LINKEDIN_SOCIAL_ID'],
-    ['google_business', 'OAUTH_GOOGLE_BUSINESS_SECRET'],
+    ['google_social', 'OAUTH_GOOGLE_BUSINESS_SECRET'],
   ])('%s: a variable its sign-in needs, %s, is not set', (key, env) => {
     it.each<[string, string | undefined]>([
       ['missing', undefined],

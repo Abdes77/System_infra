@@ -532,7 +532,7 @@ describe('what exists once', () => {
   });
 
   it('the door hands out nothing that answers or makes the values of a call', () => {
-    for (const name of ['exchange', 'cleaned', 'gateSecrets', 'appSecretOf', 'appSecretProof'])
+    for (const name of ['exchange', 'cleaned', 'gateSecrets', 'appSecretsOf', 'appSecretProof'])
       expect(Object.keys(door)).not.toContain(name);
   });
 

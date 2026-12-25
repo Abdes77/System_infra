@@ -20,7 +20,13 @@ export interface TenantTickStep {
   run(ctx: JobContext, now: Date): Promise<{ again: boolean }>;
 }
 
-/** Every step of the job, in the order they run: the one that takes the longest is the last. */
+/**
+ * Every step of the job, in the order they run: the one that takes the longest is the last. The job
+ * runs in every billing stage (it `records`, `jobs/accounts.ts`): its steps of today only delete by
+ * date, write index rows again and measure what happened. A step that applies a result (ends a test,
+ * moves traffic, writes a setting) must ask the account itself (`accountOpen` of `@erp/jobs` with the
+ * tenant's billing stage) and do nothing while the account is not open.
+ */
 export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [
   resendIndexStep(),
   purgeUnitsStep,

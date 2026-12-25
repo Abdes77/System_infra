@@ -120,6 +120,21 @@ The build is unattended: nobody is watching and nobody can answer a question.
     from the catalog, and has its browser test and `pnpm test:a11y`. The shared shell (frame,
     navigation, Today page) is changed by track TUI01 only: write what you need from it on the board.
     Screens put off before this rule are part 59; no new row goes into `autobuild/UI_DEFERRED.md`.
+17. **Blocks first** (owner, 25 December 2026, order 935 of the board; `docs/REQUIREMENTS.md`
+    section 4.2). Before you code a screen or a part of one, take the first of these that does
+    the job: (a) an existing block with its settings, placed on a configured page; (b) the
+    existing block with one more setting, added to the block itself so that every screen can use
+    it; (c) a new block, and then a general one: named for what it does, never for its module
+    (`lines`, not `invoicing.lines`), with settings for everything that differs between its uses
+    (the record type or source, the columns, the totals, the actions), and offered in the
+    builder; (d) a hand-coded page, only for what cannot be a block today. Under (d) your report
+    carries one line `NOT FROM BLOCKS: <screen>: <reason>`. A module's settings are declared in
+    the settings registry (`docs/HOWTO.md`, "Declare a module setting"): no new table for
+    settings and no hand-built settings form for values the registry can hold. Where your brief
+    asks for a one-off screen that (a), (b) or (c) can make with every "Done when" item still
+    met, build it that way and say so in the report; otherwise build what the brief says and
+    write the `NOT FROM BLOCKS` line. Until a track of part 60 (`docs/design/part-60.md`) is in
+    `main`, what needs its pieces is built as the brief says and gets that line too.
 
 ## Rules for reviewers
 
@@ -137,6 +152,10 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
    - **Honest tests:** tests that assert nothing, were weakened, or mock away the thing they
      claim to prove; missing tests for a "Done when" item.
    - **Stubs:** placeholder code presented as finished.
+   - **One-off screens** (builder rule 17): a block that serves one screen or has no
+     settings; a hand-coded list, form or settings page that a block with settings could be; a
+     new table or form for settings the registry can hold. Send it back like any other
+     departure.
 3. Fix what you find, directly in the working tree, with a test for each behavioural fix. Stay
    inside the step: no refactors for taste, no new features, no style-only edits.
 4. Keep the verify command and the step's "Done when" commands passing, and run them before

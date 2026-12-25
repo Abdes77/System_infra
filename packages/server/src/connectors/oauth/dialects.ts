@@ -49,7 +49,7 @@ export const OAUTH_DIALECTS: Readonly<Record<string, OAuthDialect>> = Object.fre
   }),
   linkedin_social: Object.freeze({ pkce: false, refreshEnd: true, onlyAsked: true }),
   // PKCE stays on, and nothing else differs from the standard.
-  google_business: Object.freeze({ refreshEnd: true, onlyAsked: true }),
+  google_social: Object.freeze({ refreshEnd: true, onlyAsked: true }),
 });
 
 /** The dialect of a connector; undefined for every connector that signs in the standard way. */

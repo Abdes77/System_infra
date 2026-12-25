@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/my-business/content/basic-setup",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 403,
+        "message": "Invented words.",
+        "status": "PERMISSION_DENIED",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "no_right",
+    "retryAfterMs": null
+  }
+}

@@ -25,7 +25,7 @@ export const ADS_KEYS = [
 export type AdsKey = (typeof ADS_KEYS)[number];
 
 /** The connectors of posting. */
-export const SOCIAL_KEYS = ['meta_social', 'linkedin_social', 'google_business'] as const;
+export const SOCIAL_KEYS = ['meta_social', 'linkedin_social', 'google_social'] as const;
 export type SocialKey = (typeof SOCIAL_KEYS)[number];
 
 /** The registered advertising or posting connector of a key. */
@@ -117,7 +117,7 @@ export async function startAdsVendor(
     redirectUri,
     clientAuth: 'body',
     // Of the vendors' pages, not of `OAUTH_DIALECTS`: a wrong entry there fails here.
-    pkce: ['google_ads', 'microsoft_ads', 'google_business'].includes(def.key),
+    pkce: ['google_ads', 'microsoft_ads', 'google_social'].includes(def.key),
     refreshTokens: def.key !== 'meta_ads' && def.key !== 'meta_social',
     ...(def.key === 'tiktok_ads'
       ? { tokenEndpoint: (req, vendor) => tiktokToken(req, vendor, options.tiktokAnswer) }

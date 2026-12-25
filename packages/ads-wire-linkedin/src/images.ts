@@ -8,6 +8,7 @@ import { isObject, readJson } from './json.ts';
 import { filled } from './names.ts';
 import { BEARER, MAX_ADDRESS, MAX_BODY, MAX_QUERY, restRequest } from './request.ts';
 import { value } from './restli.ts';
+import { isUrl } from './url.ts';
 import type { WireOperation, WireOperations } from './wire.ts';
 
 const ORIGIN = 'https://www.linkedin.com';
@@ -23,7 +24,7 @@ function isUploadAddress(text: unknown): text is string {
   if (typeof text !== 'string' || !text.startsWith(ORIGIN + FOLDER)) return false;
   if (text.length > MAX_ADDRESS) return false;
   // Only visible ASCII; no fragment, no backslash, no sign of a credential placeholder.
-  if (!/^[\x21-\x7e]+$/.test(text) || /[#\\]|\{\{/.test(text) || !URL.canParse(text)) return false;
+  if (!/^[\x21-\x7e]+$/.test(text) || /[#\\]|\{\{/.test(text) || !isUrl(text)) return false;
   const url = new URL(text);
   const path = text.slice(ORIGIN.length).split('?', 1)[0] ?? '';
   return (

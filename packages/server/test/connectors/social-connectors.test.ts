@@ -100,7 +100,7 @@ const EXPECTED: Readonly<Record<SocialKey, Expected>> = {
     },
     env: ['OAUTH_LINKEDIN_SOCIAL_ID', 'OAUTH_LINKEDIN_SOCIAL_SECRET'],
   },
-  google_business: {
+  google_social: {
     name: 'Google Business Profile',
     hosts: [
       'mybusiness.googleapis.com',
@@ -213,14 +213,23 @@ it('social-golden.json holds the requests of the three connectors, and is not wr
 
 describe('readTokenAnswer', () => {
   const NOW = new Date('2026-12-25T10:00:00.000Z');
-  const read = (key: Key | 'meta_ads', members: object, requested?: string[], asked?: string[]) => {
+  const read = (
+    key: Key | 'meta_ads',
+    members: object,
+    requested?: string[],
+    asked?: string[],
+    refresh = false,
+  ) => {
     const res = {
       status: 200,
       headers: {},
       body: Buffer.from(JSON.stringify({ access_token: 'a', ...members })),
     } as unknown as EgressResponse;
     const own = adsConnector(key).oauth?.scopes ?? [];
-    const result = readTokenAnswer(res, NOW, requested ?? own, oauthDialect(key), asked ?? own);
+    const result = readTokenAnswer(res, NOW, requested ?? own, oauthDialect(key), {
+      asked: asked ?? own,
+      refresh,
+    });
     if (!result.ok) throw new Error(result.code);
     return result.tokens;
   };
@@ -236,7 +245,7 @@ describe('readTokenAnswer', () => {
     ),
   ])('refresh_token_expires_in %j', (value, expected) => {
     const members = { refresh_token: 'r', refresh_token_expires_in: value };
-    for (const key of ['linkedin_social', 'google_business'] as const) {
+    for (const key of ['linkedin_social', 'google_social'] as const) {
       const tokens = read(key, members);
       expect(tokens.refreshEndsAt, key).toStrictEqual(expected);
       expect(tokens.refreshToken, key).toBe('r');
@@ -267,9 +276,26 @@ describe('readTokenAnswer', () => {
     expect(read('linkedin_social', {}, [w as string]).scopes).toEqual([w]);
   });
 
+  it('a renewal whose scope cannot be read keeps the scopes held, a sign-in is refused', () => {
+    const held = [w as string];
+    for (const scope of [5, ['a'], {}, true]) {
+      const members = { scope, refresh_token: 'r', refresh_token_expires_in: 60 };
+      const tokens = read('linkedin_social', members, held, LINKEDIN_SCOPES, true);
+      expect(tokens).toMatchObject({ accessToken: 'a', refreshToken: 'r', scopes: held });
+      expect(tokens.refreshEndsAt).toEqual(new Date(NOW.getTime() + 60_000));
+      expect(() => read('linkedin_social', members)).toThrow('oauth_bad_answer');
+    }
+    // Longer than a sign-in may name: read all the same, and still only our own words.
+    const long = `${'x'.repeat(5000)},${LINKEDIN_SCOPES.join(',')}`;
+    expect(read('linkedin_social', { scope: long }, held, LINKEDIN_SCOPES, true).scopes).toEqual(
+      LINKEDIN_SCOPES,
+    );
+    expect(() => read('linkedin_social', { scope: long })).toThrow('oauth_bad_answer');
+  });
+
   it('Meta is asked for no scope, so none is kept; the other connectors keep every word', () => {
     expect(read('meta_social', { scope: 'pages_show_list,email openid' }).scopes).toEqual([]);
-    expect(read('google_business', { scope: `openid ${GOOGLE_SCOPE}` }).scopes).toEqual([
+    expect(read('google_social', { scope: `openid ${GOOGLE_SCOPE}` }).scopes).toEqual([
       GOOGLE_SCOPE,
     ]);
     for (const key of ['meta_ads', 'google_ads', 'linkedin_ads'] as const) {
@@ -422,6 +448,9 @@ describe('the connectors in a workspace', () => {
     expires_at: Date | null;
     refresh_failed_at: Date | null;
     refresh_failed_code: string | null;
+    refresh_retry_at: Date | null;
+    refresh_tries: number;
+    refresh_refused_code: string | null;
     scopes: string[];
   }
   async function rowOf(id: string): Promise<Row> {
@@ -445,7 +474,7 @@ describe('the connectors in a workspace', () => {
 
   describe.each(SOCIAL_KEYS)('%s', (key) => {
     const def = DEFS[key];
-    const pkce = key === 'google_business';
+    const pkce = key === 'google_social';
 
     it('signs in: the address, the exchange, and what is stored', async () => {
       const vendor = use(key);
@@ -503,14 +532,34 @@ describe('the connectors in a workspace', () => {
       expect(await readOAuthStatus(ws.db, id)).toBeNull();
       if (key === 'meta_social') return;
       vendor.mode.error = null;
+      extra = { refresh_token_expires_in: 3 * DAY };
       expect(await signIn(key, id)).toBe(OK);
       vendor.mode.error = error;
-      expect(await renew(id)).toEqual({
-        ok: false,
-        code: 'oauth_refresh_failed',
-        transient: false,
+      extra = {};
+      const { refresh_ends_at } = await rowOf(id);
+      expectLeft(refresh_ends_at, 3 * DAY);
+      // A fault of ours at Google; at LinkedIn it can be a dead token too. Both pause, nobody is told.
+      expect(await renew(id)).toEqual({ ok: false, code: 'oauth_refresh_paused', transient: true });
+      expect(await rowOf(id)).toMatchObject({
+        refresh_failed_at: null,
+        refresh_failed_code: null,
+        refresh_refused_code: 'oauth_invalid_request',
+        refresh_tries: 1,
+        refresh_ends_at,
       });
-      expect((await rowOf(id)).refresh_failed_code).toBe('oauth_invalid_request');
+      // When the pause is over: a dead token ends the sign-in, and only a new one heals it.
+      await asMigrator(
+        'update tenant.integration_oauth set refresh_retry_at = now() where connection_id = $1::uuid',
+        [id],
+      );
+      vendor.mode.error = { ...error, error: 'invalid_grant' };
+      const failed = { ok: false, code: 'oauth_refresh_failed', transient: false };
+      expect(await renew(id)).toEqual(failed);
+      expect(await rowOf(id)).toMatchObject({
+        refresh_failed_code: 'oauth_invalid_grant',
+        refresh_retry_at: null,
+        refresh_ends_at,
+      });
     });
 
     it.each(EXPECTED[key].env)('without %s: no client, no sign-in, no request', async (name) => {
@@ -534,7 +583,7 @@ describe('the connectors in a workspace', () => {
       expect(await signIn(key, id)).toBe(OK);
       const [refreshToken] = vendor.live.refresh;
       vendor.requests.length = 0;
-      if (key !== 'google_business') {
+      if (key !== 'google_social') {
         expect(def.oauth).not.toHaveProperty('revokeUrl');
         expect(await revokeTokens(ws.db, id)).toBe('none');
         expect(vendor.requests).toEqual([]);
@@ -561,7 +610,7 @@ describe('the connectors in a workspace', () => {
     expect((await readOAuthStatus(ws.db, id))?.connected).toBe(true);
   });
 
-  describe.each(['linkedin_social', 'google_business'] as const)('%s: refresh_ends_at', (key) => {
+  describe.each(['linkedin_social', 'google_social'] as const)('%s: refresh_ends_at', (key) => {
     it('follows the answers that name an end, and only a new sign-in takes it away', async () => {
       use(key);
       const id = await connectionOf(key);
@@ -652,7 +701,7 @@ describe('the connectors in a workspace', () => {
     },
   );
 
-  it.each(['linkedin_social', 'google_business'] as const)(
+  it.each(['linkedin_social', 'google_social'] as const)(
     '%s: 20 calls at once on a token that ends in two minutes make one request',
     async (key) => {
       const vendor = use(key, 300);
