@@ -250,6 +250,9 @@ const SURFACE: Record<string, Surface> = {
   experiment_unit_note: at('CF-8'),
   experiment_index_put: at('CF-8'),
   experiment_off: at('CF-8'),
+  // CF-8 too: the words in use of the platform's own mails (track TAB6, migration 4350; pg_temp last),
+  // data of no tenant, the same for every caller; no argument.
+  texts_in_use: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),

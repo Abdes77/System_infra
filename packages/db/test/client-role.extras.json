@@ -39,6 +39,7 @@
   "EXECUTE on platform_api.experiment_unit_note",
   "EXECUTE on platform_api.experiment_index_put",
   "EXECUTE on platform_api.experiment_off",
+  "EXECUTE on platform_api.texts_in_use",
   "EXECUTE on platform_api.ads_pace_take",
   "EXECUTE on platform_api.ads_hold_get",
   "EXECUTE on platform_api.ads_hold_put",

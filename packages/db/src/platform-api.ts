@@ -47,6 +47,7 @@ import type {
   TenantRef,
   TenantRuntime,
   TenantScript,
+  TextsInUse,
   TrialOfferMatch,
   UsageItem,
 } from './contract.ts';
@@ -295,6 +296,13 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `texts_in_use`; also for a caller that asks the function in a transaction of its own. */
+export const textsInUseOf = (r: Row): TextsInUse => ({
+  groupKey: r.group_key as string,
+  versionId: r.version_id as string,
+  texts: r.texts as TextsInUse['texts'],
 });
 
 /** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
@@ -1147,6 +1155,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
       ]);
       return (r as Row).off as boolean;
+    },
+    async texts_in_use() {
+      return (await rows('select * from platform_api.texts_in_use()')).map(textsInUseOf);
     },
     async ads_pace_take(take) {
       const r = await first(

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T00:31:30Z",
   "runner": "016RdqYmToSwgCt2bQoawSat",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB6S02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "53ea572d2312a2dab93c7c5105a3cd9b0cf4b894",
+    "issued": false,
+    "issued_at": "2026-12-25T04:47:50Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB6S01a": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TAB6S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB6S05a": {
       "status": "todo",
@@ -107,6 +116,5 @@
     "TAB6S08b"
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
-  "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "the account's week is at 93 %: TAB6S02 (a step with a full verify) starts after the reset; then resume and next"
+  "runner_started_at": "2026-12-25T00:31:33Z"
 }

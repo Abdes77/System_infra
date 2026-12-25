@@ -765,6 +765,11 @@ export interface PlatformApi {
   ): Promise<boolean>;
   /** Whether testing is off for all, for this kind or for this tenant; never which, why or by whom. */
   experiment_off(kind: string, tenantId: string | null): Promise<boolean>;
+  /**
+   * The words in use of every group of texts that has a stored wording in use, by group; a group
+   * that is not in the answer has the built-in words.
+   */
+  texts_in_use(): Promise<TextsInUse[]>;
   /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
   databases_list(): Promise<DatabaseEntry[]>;
   /**
@@ -943,6 +948,13 @@ export interface ExperimentUnitRow {
   seenAt: string;
   /** This call stored the row. */
   added: boolean;
+}
+/** The words in use of a group of texts, as `texts_in_use` answers them. */
+export interface TextsInUse {
+  groupKey: string;
+  versionId: string;
+  /** Key of the catalog, then language, then text. A key that is not named has the built-in words. */
+  texts: Record<string, Record<string, string>>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */

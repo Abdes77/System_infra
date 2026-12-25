@@ -1429,6 +1429,9 @@ export const functions: PlatformInputs = {
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },
+  // The words in use of the platform's mails (TAB6S02, migration 4350): platform data, the same for
+  // every caller; no argument, so the no-argument case as well.
+  texts_in_use: { args: [] },
   // The world notes each tenant's owner as a unit of `PLATFORM_TEST` with version `a`. With B's
   // owner as the unit the call answers the version, stage, share and time stored for that unit,
   // no id and no tenant, and the drawn `b` replaces nothing; an id of B that names no unit gets a

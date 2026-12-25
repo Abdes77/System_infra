@@ -11,6 +11,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -956,6 +957,56 @@ export const experimentIndex = platformSchema.table(
       'experiment_index_outcome_check',
       sql`${t.outcome} in ('applied', 'returned', 'no_better', 'no_difference', 'undecided', 'broken', 'declined', 'stopped')`,
     ),
+  ],
+);
+
+/**
+ * Every wording of the platform's own mails that was ever put into use (track TAB6, migration 4350),
+ * added by staff's process and never changed; `texts` is key -> language -> text.
+ */
+export const textVersions = platformSchema.table(
+  'text_versions',
+  {
+    id: uuid('id').primaryKey(),
+    groupKey: text('group_key').notNull(),
+    texts: jsonb('texts').notNull(),
+    sha256: text('sha256').notNull(),
+    origin: text('origin').notNull(),
+    at: at('at').notNull(),
+  },
+  (t) => [
+    unique('text_versions_group_sha256_key').on(t.groupKey, t.sha256),
+    unique('text_versions_group_id_key').on(t.groupKey, t.id),
+    check('text_versions_group_key_check', sql`${t.groupKey} ~ '^[a-z][a-z0-9_.]*$'`),
+    check('text_versions_group_key_len', sql`char_length(${t.groupKey}) <= 80`),
+    check(
+      'text_versions_texts_check',
+      sql`jsonb_typeof(${t.texts}) = 'object' and ${t.texts} <> '{}'`,
+    ),
+    check('text_versions_texts_len', sql`octet_length(${t.texts}::text) <= 20000`),
+    check('text_versions_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('text_versions_origin_check', sql`${t.origin} in ('staff', 'ai')`),
+  ],
+);
+
+/** Which wording of a group is in use; `versionId` null: the built-in words (migration 4350). */
+export const textsInUse = platformSchema.table(
+  'texts_in_use',
+  {
+    groupKey: text('group_key').primaryKey(),
+    versionId: uuid('version_id'),
+    rev: integer('rev').notNull().default(1),
+    updatedAt: at('updated_at').notNull(),
+  },
+  (t) => [
+    check('texts_in_use_group_key_check', sql`${t.groupKey} ~ '^[a-z][a-z0-9_.]*$'`),
+    check('texts_in_use_group_key_len', sql`char_length(${t.groupKey}) <= 80`),
+    check('texts_in_use_rev_check', sql`${t.rev} >= 1`),
+    foreignKey({
+      name: 'texts_in_use_version_fkey',
+      columns: [t.groupKey, t.versionId],
+      foreignColumns: [textVersions.groupKey, textVersions.id],
+    }),
   ],
 );
 
