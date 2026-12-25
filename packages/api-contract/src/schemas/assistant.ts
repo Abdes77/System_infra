@@ -82,7 +82,10 @@ export const assistantTurnSchema = z.object({
   turnId: z.uuid(),
   conversationId: z.uuid().nullable(),
   state: z.enum(TURN_STATES),
-  /** Why the turn ended as it did. */
+  /**
+   * Why the turn ended as it did. Of a `working` one only `declined`: the first model declined and
+   * the fallback goes on.
+   */
   code: z.string().optional(),
   /** What was done so far: catalog keys, never data. */
   progress: z.array(z.object({ key: z.string(), typeId: z.string().optional() })),
