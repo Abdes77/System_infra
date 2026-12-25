@@ -8,3 +8,5 @@
             Tests  114849 passed | 63 skipped (114912)
       verify: pnpm test ok in 2640.9 s
       verify: ok in 2641.0 s
+- e2e: exit 0, 2180 s, on 69c5398a6, ended 09:36 UTC
+      pass       2179.7 s  test:e2e
