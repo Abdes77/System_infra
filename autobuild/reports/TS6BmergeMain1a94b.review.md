@@ -256,4 +256,5 @@ Written on the same branch; again no test ran.
 - **R1: repaired** | `docs/HOWTO.md`, "Register a database and its credentials", names `pnpm db:databases set --id <id> --state active` without `--accepts-new`, with what a `draining` database needs and what staff cannot do without the mark; `docs/RUNBOOK.md`, item 4 on `worker_down`, names the command and points there | no test: text.
 - **R2: repaired** | `packages/server-admin/test/restore/procedures.test.ts`: the tenant's log is read through `onTenant`, from both log tables, and the case ends with a request that is taken and must show in the runs and in the log.
 - **A move of a tenant between regions** | TS7B-F4 says that it is refused while a restore run of the tenant is open.
+- **M1's line** stands at the end of docs/DECISIONS.md since the join with c8dcaf4e3.
 - **Time** (M2, M4, M5), made lighter without a limit of their own: M2 begins stand-in queues, so nothing is connected to; M4 is two cases of two tenants and three runs each; M5 asks the two calls for `na` only (`ca` is asked for in the cases of the deletion and the export).
