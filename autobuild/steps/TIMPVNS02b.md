@@ -17,7 +17,7 @@ An independent reading of developers.notion.com (version 2026-12-01, read 25 Dec
 
 ## Owns
 
-- packages/server/test/intake/sources/fakes/notion.ts, notion-fake.test.ts; packages/server/src/intake/sources/notion-cells.ts and notion-cells.test.ts for the rule on gaps; `- TIMPVNS02b:` lines in docs/DECISIONS.md
+- packages/server/test/intake/sources/fakes/notion.ts, notion-fake.test.ts; packages/server/src/intake/sources/notion-cells.ts and notion-cells.test.ts for the points named below; `- TIMPVNS02b:` lines in docs/DECISIONS.md
 
 ## Do not change
 
@@ -42,10 +42,17 @@ Items marked "by option", with short pages and the table that is not readable, a
 
 **notion-cells.ts, gaps:** a title or text is an unsure gap with **25 or more** mentions of `page` or `user` (not "exactly 25 mentions"; others do not count), and with 100 pieces or more. 100 or more options or files: the notice `may_be_cut`, but no gap, since the property endpoint gives such a value whole and a call could not fill it. `fill` as before.
 
+**notion-cells.ts, from an attack on it** (1.26 million values, no wrong cell; these remain):
+- `vietnamese_dong`, `pakistani_rupee` and `nigerian_naira` are VND, PKR and NGN (reference/property-object, "Number"; the design note has an older list). Compare the whole list of that page with the table.
+- `fill` with an item whose own value is a list (a relation or people entry that holds an array) leaves the gap.
+- `isAddress` compares hosts without a leading `www.`, on either side, and takes `https:/` with one slash for an address too.
+- A list or file names in a row whose field is `url`, `email` or `phone` (the column was changed meanwhile) do not fit: empty and counted `value_not_read`.
+- A rollup array of 100 entries or more is an unsure gap, as one of 25 is.
+
 ## Done when
 
 - notion-fake.test.ts, new outermost describes `short pages`, `unreadable tables`, `mentions`, `empty forms`, `rollup items`, `encoding`, `partial results`, `rate limits`, each option on and off; every describe it has now still passes
-- notion-cells.test.ts, describe `gaps`: 24, 25 and 40 page or user mentions, 40 mentions of dates only (no gap), 99, 100 and 101 pieces, 100 options, 100 files
+- notion-cells.test.ts, describe `gaps`: 24, 25 and 40 page or user mentions, 40 mentions of dates only (no gap), 99, 100 and 101 pieces, 100 options, 100 files, a rollup array of 100; and one test for each point of the attack above
 - type check, files outside the track and phases pass
 
 ## Out of scope

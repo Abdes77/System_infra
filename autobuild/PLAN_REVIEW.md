@@ -93,3 +93,11 @@ One agent compared the fake and the connector with developers.notion.com and its
 One agent modelled `objects`, `fields` and `users`: 5,610 lists and 22,005 lists of fields and users as written, about 31,000 with the repairs. It found eight MUST: one broken table ended the whole list; 100 large schemas could never be read; an expired cursor was `refused`; lists without an end; a shifting search lost tables without a word; a moved table came twice; an index into relations lost or repeated columns; an empty answer ended a workspace's list. All are settled in a new step, **TIMPVNS06b** (opus, high), which takes `objects`, `fields`, `users` and `account` out of TIMPVNS07, by now too large for one step. The describes `objects`, `fields` and `users` moved with them from the check of TIMPVNS07 to that of TIMPVNS06b, whose tests TIMPVNS07 runs again; nothing else left a check.
 
 A critic read the new and changed briefs before they went in: eight MUST and nine SHOULD, all applied (among them the check "files outside the track", which did not know notion-lists.ts; what `fields` answers when the asked table itself cannot be read; 409 on every call; a search that is too large even at one table). One loss stays as a known limit in TIMPVNS08: a table that only its database names, moved while the list is read.
+
+## Second reading of TIMPVNS04 by attack (25 December 2026)
+
+99,877 generated rows with 1,257,672 values against an independent reading of the rules: no wrong cell. One SHOULD (three currencies of the vendor were plain numbers without a word) and four small points go to TIMPVNS02b, which owns notion-cells.ts; the runner's limit of 1,000 notices a page goes to TIMPVNS07.
+
+## The brief of TIMPVNS06b simulated as it stands (25 December 2026)
+
+A second model, on the connector's own `build` and `read`: about 27,000 lists and 16,000 lists of fields as written, 11,000 lists with repairs. The core holds: no table that a search or a page names was lost without a notice or given twice. Nine wordings changed: labels that stay different across questions, when `tries` goes back to 0, an outage against a broken table, a database that fails while its tables are being given, room for ids, sizes per phase, odd ids counted once, ids that cannot be decoded.
