@@ -652,6 +652,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
+| `pnpm exec tsx tools/config/hidden-reads.ts [--tenant <id>] [--target <t>]` | lists, per tenant, the published defaults, show-when conditions, rules and role conditions that read a field hidden from some role; reads only and prints ids and role keys; exits 1 when a tenant could not be read (`docs/RUNBOOK.md`, "Definitions that read a hidden field") |
 | `pnpm standby:check`, `pnpm standby:init [--names a,b] [--rebuild]` | the roles of each standby pair; sets up or rebuilds a standby (`docs/RUNBOOK.md`, "Set up the standby") |
 | `pnpm standby:migrate` | with a standby, instead of `pnpm db:migrate`: standbys first |
 | `pnpm standby:status`, `pnpm standby:watch [--once]`, `pnpm standby:resume` | state and lag; the watcher; restarting a stopped copy |

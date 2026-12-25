@@ -677,6 +677,25 @@ the relation or role, and the rule of `docs/contracts/tenancy.md`:
 A defect is a security incident. Stop: do not release, do not run more migrations, and read the
 whole report. Nothing in the probe repairs anything; the fix is a reviewed migration or a role
 change made by a person, and the probe is run again after it and must exit 0.
+## Definitions that read a hidden field
+
+Since the repair of 24 December 2026 nobody can publish a default, a show-when condition, a rule
+or a role condition over a field that is hidden from them. What was published before stays as it is.
+To see where such definitions stand, after the release and whenever a customer asks:
+
+```
+pnpm exec tsx tools/config/hidden-reads.ts [--tenant <id>] [--target <t>]
+```
+
+It reads only, as the migrator, and prints one line per definition: the tenant, the kind (`default`,
+`showWhen`, `rule` or `condition`), the object and the place in it, and the keys of the roles that
+read the record type and do not see a field it reads. No value, label or formula is printed. A line
+is no proof of misuse: somebody who sees the field may have meant it. Look at each one that names a
+role whose holders may publish or hand out roles, open the object in the builder of that workspace,
+and ask the customer. Never change the customer's configuration yourself. A field with such a
+default is already hidden from those roles (`docs/contracts/permissions.md`, 3.10); a rule and a
+role condition still answer. Exit 1 means that a tenant could not be read; its line says why.
+
 ## Come back at another host from the nightly copy
 
 Use this when the database host, its account or the Frankfurt region is lost and the database
