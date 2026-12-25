@@ -1,0 +1,1962 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index fa025e1330..46272cb404 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -211,6 +211,7 @@ const allowed = {
+     T('scheduling'),
+     T('knowledge'),
+     T('ledger'),
++    T('ads'),
+     T('ads-text'),
+     T('experiments'),
+     T('site'),
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 3cf540abe5..7c2b38f157 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12225,3 +12225,13 @@ Choices of the step:
+ - TADSS01: `ADS_PLATFORMS` (five, no Amazon) comes from `advertising/transport/platforms.ts`, not from the transport's `index.ts`.
+ - TADSS01: there are eight feature keys `advertising.*`; the eighth, `advertising.text`, is TADW's.
+ - TADSS01: `connectors/uses.ts` is new in `main`: a tenant table with a `connection_id` is registered there with `tableUse`; `ads_accounts` is (kind `ads_account`).
++- TADSS25a: the forms of the advertising procedures are whole and their contracts written, not mounted. Null means "nobody can say" and is named in notKnown, never 0; in budget.get "now" names the fee; budget.set may answer chargeMinor null; a page to pay at is asked for only while something is left to pay. results has a form of its own (advertisingResultsAnswerSchema), the older one stays what adsReport answers until TADSS07d. A staff id is always { id, name | null }.
++- TADSS25a (review): in results a fee nobody knows is null, in a row and in the total, and a total with one such part is null too; a total of rows that were all unread is null.
++- TADSS02d: `spendEffect` gives the guard's own answer also on data that cannot be read, so in an account that cannot be read a budget not above, or an end day not later than, the item's is `lowers`; the guard's rule is unchanged.
++- TADSS02c: `checkPlan` now takes `https` in small letters only and refuses an address with half a character (TADK-F4, F5): stricter, never looser (`https://EXAMPLE.com` replaces `HTTPS://EXAMPLE.com` among the accepted); Meta's primary text is 1,024 and LinkedIn's business name 100, from the platforms' pages (read 25 December 2026); the second length rules stay in `@erp/ads-text`.
++- TADSS07b: `transport/wire-types.ts` is one re-export of `advertising/wire.ts` instead of a copy of its first 86 lines. TADH's byte test became stronger: the file is exactly that line with its comment, and `wire.ts` is the contract file whole, byte for byte.
++- TADSS07b: the kernel's `AdsPlatform` is the one of the server. `packages/server/src/advertising/` outside `transport/` imports it from `@erp/ads`; a type case compares the other five declarations with it, and a test over the sources refuses one more in the server (a list of five or six of the names, or the name itself).
++- TADSS07b: the type cases stand in `packages/server/src/advertising/binding.type-cases.ts`, like those of the email and tax adapters, because the server's tsconfig includes only `src`.
++- TADSS07b: a fault at registering is an `AdsBindingError` with a `code`; a platform without an entry in `ADS_PLATFORMS` (Amazon) is `not_built`. `markWrapped` refuses a binding as its own wrapper, else a bare one could be registered. `bareOf` of a binding without a wrapper, which only the test seam can place, is that binding itself.
++- TADSS07b: `facts.effect` and `facts.foundPlaces` are required (null and an empty record say "nobody judged it" and "no stored answer"), so that no step that fills the facts can forget them; `places` and `cap` stay optional, as the brief writes them.
++- TADSS07b: `leads.subscription` takes `{ identityId, answer, readAt }`, `answer` as `unknown`: what a platform's own read gives has a form only its binding knows. `seen` is `readonly string[]` as the brief says; the wire of TADF2 (its step S04h, not in `main` yet) wants its whole reading there, and the type follows it when it is.
+diff --git a/packages/server/package.json b/packages/server/package.json
+index 209b068219..8430c49368 100644
+--- a/packages/server/package.json
++++ b/packages/server/package.json
+@@ -34,6 +34,7 @@
+     "@aws-sdk/s3-request-presigner": "catalog:",
+     "@better-auth/passkey": "catalog:",
+     "@better-auth/stripe": "catalog:",
++    "@erp/ads": "workspace:*",
+     "@erp/ads-text": "workspace:*",
+     "@erp/api-contract": "workspace:*",
+     "@erp/config": "workspace:*",
+diff --git a/packages/server/src/advertising/accounts/managed.ts b/packages/server/src/advertising/accounts/managed.ts
+index b825a149df..80056a5efd 100644
+--- a/packages/server/src/advertising/accounts/managed.ts
++++ b/packages/server/src/advertising/accounts/managed.ts
+@@ -1,6 +1,8 @@
+ // The only way the row of a managed account appears (Q41.1122): an account that was opened below our
+ // own manager account for this tenant. It is written in a change of its own and not in the caller's,
+ // because its route is claimed before the commit and given back when that fails (`withRoute`).
++
++import type { AdsPlatform } from '@erp/ads';
+ import {
+   type Actor,
+   ADS_PLATFORM_KEYS,
+@@ -12,7 +14,6 @@ import { newId } from '@erp/db/id';
+ import { isCurrency, isTimeZone } from '@erp/money';
+ import { lockSettings } from '../core/settings.ts';
+ import { budgetRow } from '../limits/share.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import { accountEvent, needsExternalId } from './life.ts';
+ import { checkAccountId, routeText, withRoute } from './routes.ts';
+ import {
+diff --git a/packages/server/src/advertising/accounts/routes.ts b/packages/server/src/advertising/accounts/routes.ts
+index b1b63427f0..d5a282d3b7 100644
+--- a/packages/server/src/advertising/accounts/routes.ts
++++ b/packages/server/src/advertising/accounts/routes.ts
+@@ -9,6 +9,8 @@
+ //   hangs under our own manager account and nobody else may ever connect it;
+ // - `page` (the Page, organisation or TikTok identity): an account that is not closed.
+ // The kinds `form`, `hook` and `target` belong to other tracks; nothing here touches them.
++
++import type { AdsPlatform } from '@erp/ads';
+ import {
+   type AdsRoute,
+   type AdsRouteKind,
+@@ -21,7 +23,6 @@ import { newId } from '@erp/db/id';
+ import { scrubError } from '../../adapters/scrub.ts';
+ import { adsNow } from '../core/clock.ts';
+ import { lockSettings } from '../core/settings.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import {
+   type AdsAccountRow,
+   accountsIn,
+diff --git a/packages/server/src/advertising/accounts/rows.ts b/packages/server/src/advertising/accounts/rows.ts
+index 376601f905..57eb31e74f 100644
+--- a/packages/server/src/advertising/accounts/rows.ts
++++ b/packages/server/src/advertising/accounts/rows.ts
+@@ -1,5 +1,7 @@
+ // The rows of `tenant.ads_accounts` as the code reads them (Q41.1111). Every id is looked up among the
+ // rows of the tenant of the transaction, so another tenant's id reads as one that does not exist.
++
++import type { AdsPlatform } from '@erp/ads';
+ import {
+   type Change,
+   commitChange,
+@@ -9,7 +11,6 @@ import {
+   ValidationError,
+ } from '@erp/db';
+ import { checkedMinor } from '../limits/money.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ 
+ export type AccountStatus = 'requested' | 'active' | 'lost_access' | 'closed';
+ 
+diff --git a/packages/server/src/advertising/binding.ts b/packages/server/src/advertising/binding.ts
+new file mode 100644
+index 0000000000..5008176d29
+--- /dev/null
++++ b/packages/server/src/advertising/binding.ts
+@@ -0,0 +1,501 @@
++// The place every advertising platform plugs into (docs/design/part-41.md 14.8; Q41.1103, Q41.1519). What
++// a platform needs beyond its wire it says here as a pure function or a fact; the core alone claims,
++// judges, sends and records. A platform that needs none of the optional members leaves them out and is
++// carried out by the core's own rules.
++//
++// A binding is registered through a wrapper only: the shared ground of the bindings (`platforms/`) holds
++// the rule about places around `nextStep` and says so with `markWrapped`; a bare binding is refused.
++import type {
++  AdsPlatform,
++  ChangeAction,
++  PlanAdGroup,
++  PlanCampaign,
++  PlanPlace,
++  SpendEffect,
++} from '@erp/ads';
++import { isFeatureKey } from '@erp/config';
++import type { Actor, Json, TenantDb } from '@erp/db';
++import type { AdsAccountRow } from './accounts/rows.ts';
++import type { AdsObjectRow } from './core/objects.ts';
++import { ADS_PLATFORMS, type BuiltAdsPlatform } from './transport/platforms.ts';
++import type {
++  AdsWire,
++  Page,
++  Paged,
++  WireContext,
++  WireError,
++  WireErrorClass,
++  WireGoal,
++  WireOperation,
++} from './wire.ts';
++
++// ---------- a binding ----------
++
++export interface AdsBinding {
++  platform: AdsPlatform;
++  connectorKey: string;
++  /** 'advertising.google' and so on. */
++  feature: string;
++  wire: AdsWire;
++  /** Settings the platform wants that the plan does not name. */
++  prepare?(ctx: WireContext, action: ChangeAction): ChangeAction;
++  leads: {
++    pollMinutes: number;
++    /** What to do so that the platform tells us of new leads of a Page, after one reading of the notices
++     *  our app gets there. Pure. Left out: the platform has no such subscription. */
++    subscription?(reading: LeadSubscriptionReading): LeadSubscriptionStep;
++  } | null;
++  results: { waitMinutesAfterClick: number } | null;
++  /** The next request of a change, or null when it is finished. Pure. Default: `defaultStep`. */
++  nextStep?(
++    ctx: WireContext,
++    action: ChangeAction,
++    facts: ApplyFacts,
++    done: readonly StepDone[],
++  ): ApplyStep | null;
++  /** True: `next` is sent together with `first`, as one change of the platform. Pure. */
++  joins?(first: ChangeAction, next: ChangeAction): boolean;
++  /** Reads that must agree before a campaign is switched on: before every start, not only the first. Pure. */
++  checksBeforeStart?(ctx: WireContext, facts: ApplyFacts): ApplyStep[];
++  /** True when two ids name one object. Default: equal text. */
++  sameId?(a: string, b: string): boolean;
++  /** Pass `objects` also when the request names the account (Microsoft). Default false. */
++  namesAlways?: boolean;
++  /** Most days in one figures request. Default 30. */
++  figureDays?: number;
++  /** The platform's own hard limit can be set today. Default false. Needs `capCounter` and `capTraits`. */
++  capAvailable?(accountId: string): Promise<boolean>;
++  /** What an error means here, before its class is read. Pure. null: the core's own rule. */
++  onError?(
++    error: WireError,
++    at: { operation: string; effect: 'read' | 'change'; origin: 'managed' | 'connected' },
++  ): ErrorVerdict | null;
++  /** How a request of this platform writes one of our stored ids (`12~3~S`: `12`, `3`): each text stands in
++   *  the id as a whole. Pure. Default: `[id]`. Also for the stored identity. */
++  namedAs?(id: string): readonly string[];
++  /** Which id belongs to which `planKey`, when one request made several objects. Pure. */
++  idsOf?(
++    done: readonly StepDone[],
++    joined: readonly ChangeAction[],
++  ): Readonly<Record<string, string>>;
++  /** Used instead of `findTargets` for a place. null: the list is not ready, asked again in 1 minute.
++   *  `refused`: the change ends with this code, as with `refuse(…)`. `label` is the platform's own text,
++   *  word for word, never the plan's. */
++  findPlace?(
++    db: TenantDb,
++    query: { accountId: string; place: PlanPlace },
++  ): Promise<{ id: string; label: string; country?: string | null }[] | { refused: string } | null>;
++  /** Reads the platform's own country out of the one answer that was taken for a place, or refuses the
++   *  place. Pure. `country` null: the answer does not say; a managed account then refuses a place of kind
++   *  `platform`. */
++  placeFound?(
++    found: { id: string; label: string },
++    asked: { place: PlanPlace; origin: 'managed' | 'connected' },
++  ): { country: string | null } | { refused: string };
++  /** A code when this identity may not be used in this account, else null. */
++  identityRefusal?(
++    stored: string,
++    at: {
++      origin: 'managed' | 'connected';
++      parentExternalId: string | null;
++      ourManagerId: string | null;
++    },
++  ): string | null;
++  /** A read that gives names for identities, only to show them; its `keep` gives `{ id, name }[]`.
++   *  Called with at most 50 ids. */
++  identityNames?(ids: readonly string[]): ApplyStep;
++  /** Minutes between the two complete reads that prove an ad was not made. Default: 1. */
++  markerSettleMinutes?: number;
++  /** A failed check before a start pauses the campaign in the same transaction, whatever our copy says:
++   *  where one that was meant to be paused may be running (TikTok). LinkedIn must not set it. */
++  pauseAfterFailedCheck?: true;
++  /** Ties a result target of ours to an ad group. A change that cannot spend. */
++  tieConversion?: WireOperation<{ adGroupId: string; conversionId: string }, { id: string }>;
++  /** What an account spent by country and day, for the platform's own fee, in one of the two ways of the
++   *  figures: pages, or a report that is asked for and fetched. `days`: the most in one request. */
++  countrySpend?: {
++    days: number;
++    wire:
++      | { read: WireOperation<CountrySpendInput, CountrySpendPage> }
++      | {
++          submit: WireOperation<CountrySpendDays, { reportId: string }>;
++          poll: WireOperation<
++            { reportId: string },
++            { state: 'running' | 'done' | 'failed'; downloadUrl: string | null }
++          >;
++          download: WireOperation<CountrySpendDays & { downloadUrl: string }, CountrySpendRow[]>;
++        };
++  };
++  /** The smallest amount the platform bills, in minor units: by so much a value read back may be lower than
++   *  the one that was sent. Pure. Default: 1. */
++  billedUnitMinor?(currency: string): number;
++  /** May change until TADSS13b. A read of the counter the platform holds against the account's limit and of
++   *  the limit that stands there; its `keep` gives a `CapReading`. */
++  capCounter?(ctx: WireContext, facts: ApplyFacts): ApplyStep;
++  /** May change until TADSS13b. How the platform's limit behaves. All pure. */
++  capTraits?: {
++    /** What an account without any limit may spend. */
++    withoutLimit: 'endless' | 'nothing';
++    /** How far our figures may be behind the counter. */
++    figuresLagMinutes: number;
++    /** How long after a limit was set the one before it may still be at work. */
++    worksAfterMinutes: number;
++    /** The least limit that can be written; below it nothing is written. */
++    leastLimitMinor(currency: string): number;
++    /** The next instant at which the counter begins anew by itself, or null. Left out: never. */
++    restartsAt?(now: string, timeZone: string): string | null;
++  };
++}
++
++/** One reading of the notices our app gets of a Page. */
++export interface LeadSubscriptionReading {
++  identityId: string;
++  /** What the platform's own read gave; the binding alone knows its form. */
++  answer: unknown;
++  /** The instant of the reading. */
++  readAt: string;
++}
++
++export type LeadSubscriptionStep =
++  | { kind: 'nothing' }
++  /** `subscribeLeads` is sent with this input within 60 seconds of `readAt`; later it is read again. `seen`:
++   *  the notices there are, which the write must hold too. */
++  | {
++      kind: 'subscribe';
++      input: { identityId: string; seen: readonly string[] };
++      readAt: string;
++    }
++  /** Also the answer to every unclear reading: nothing is written then. */
++  | { kind: 'need'; code: 'lead_subscription' };
++
++export type ErrorVerdict =
++  /** A known limit of the platform: `failed` with its code, no `our_mistake`, not counted by the breaker. */
++  | { kind: 'plan_limit' }
++  /** Somebody must do something; no `our_mistake`, not counted by the breaker. `wait`: the change waits
++   *  (`account`), tried again when the need ends, else once in 24 hours. `holds: 'account'`: no other
++   *  change of the account but lowering ones is claimed. */
++  | {
++      kind: 'person';
++      who: 'tenant' | 'staff';
++      need: string;
++      then: 'fail' | 'wait';
++      holds: 'change' | 'account';
++    }
++  /** Says nothing about the account's sign-in: never a step toward `lost_access`. A change ends `failed`. */
++  | { kind: 'not_the_account' };
++
++/** The first and the last day asked for, in the account's zone. */
++export interface CountrySpendDays {
++  from: string;
++  to: string;
++}
++export interface CountrySpendInput extends CountrySpendDays, Page {}
++export interface CountrySpendRow {
++  /** As the platform writes it; null: it names none. */
++  country: string | null;
++  day: string;
++  spendMinor: number;
++  /** Whether a rate may be taken by `country`. False counts as not assigned, at the dearest rate. */
++  known: boolean;
++}
++export interface CountrySpendPage extends Paged<CountrySpendRow> {
++  /** What the platform itself says it could assign to no country. */
++  unassigned?: readonly { day: string; unassignedMinor: number }[];
++}
++
++/** May change until TADSS13b. The counter and the limit of an account as the platform gives them. */
++export interface CapReading {
++  /** Another id is another counter. */
++  counterId: string;
++  counterMinor: number;
++  /** null: no limit stands there. */
++  limitMinor: number | null;
++}
++
++// ---------- a step of a change ----------
++
++export type ObjectIdKind =
++  | 'campaign'
++  | 'ad_group'
++  | 'ad'
++  | 'keyword'
++  | 'lead_form'
++  | 'conversion'
++  | 'identity'
++  | 'place'
++  | 'target'
++  | 'image'
++  | 'video'
++  | 'dataset'
++  | 'lead'
++  | 'report'
++  | 'task'
++  | 'billing_setup'
++  | 'account_budget'
++  | 'extension'
++  | 'call_to_action';
++/** An id of the platform with what it is the id of. */
++export interface ObjectId {
++  kind: ObjectIdKind;
++  id: string;
++}
++
++export interface ApplyStep {
++  /** ^[a-z][a-z0-9_]{0,39}(:[a-z0-9_-]{1,40})?$, unique in the change. For one of several objects our id of
++   *  the object follows the colon, never a position. */
++  key: string;
++  operation: WireOperation<unknown, unknown>;
++  input: unknown;
++  /** Platform ids the request names besides the account, each with its kind. */
++  objectIds: readonly ObjectId[];
++  /** How a lost answer is cleared up. */
++  after: 'marker' | 'value' | 'repeat';
++  /** What is kept of the answer: ids and states only, at most 4 KiB. */
++  keep(value: unknown): Json;
++  /** For a read that proves something: false ends the change as `failed`, `not_confirmed`. */
++  expect?(value: unknown): boolean;
++  /** An error of one of these classes counts as done. */
++  fineWhen?: readonly WireErrorClass[];
++  /** Meta: send with this Page's own token. */
++  pageId?: string;
++  /** Pacing cost; default 1. */
++  cost?: number;
++  /** The operation's name in `raising.ts`. Must be given for an extra: a `WireOperation` has no name. */
++  name?: string;
++  /** Must be given, with `name`, when `operation.effect` is `change` and it is not one of `wire.operations`:
++   *  true raises spending. Left out: the core throws before anything is sent. */
++  raises?: boolean;
++  /** `after: 'value'`, and `after: 'repeat'` where it is given (a pause): the read that shows whether this
++   *  step took effect; its `expect` decides. Default: `getObject` of the object that **this step** names, not
++   *  of the change's. */
++  readBack?: ApplyStep;
++  /** The read-back is made after a good answer too, and the step is done only when it says yes. It is part of
++   *  the step, so nothing follows a raising request. */
++  confirm?: true;
++  /** When `fineWhen` ended this step: the alarm for staff (a code of the core's list). */
++  whenFine?: { alarm: string };
++  /** Milliseconds to wait before the same read is asked again; null: go on. The step is not recorded. */
++  waitWhen?(value: unknown): number | null;
++  /** The answer becomes a row of `ads_assets`, in the transaction that stores the step. */
++  asset?: {
++    kind: string;
++    key: string;
++    label: string /** Else the id in `keep`. */;
++    platformId?: string;
++  };
++  /** Held in memory for this run only and given as `facts.carried[key]`; never stored, logged or shown. */
++  carry?(value: unknown): string;
++  /** May change until TADSS13b. The limit this step sets. Every changing step of `set_account_cap` must give it. */
++  limitMinor?: number;
++}
++export interface StepDone {
++  key: string;
++  value: Json;
++  at: string;
++}
++
++// ---------- what a step is built from ----------
++
++export interface FactPlace {
++  kind: 'platform' | 'radius';
++  /** The platform's id; null for a radius. */
++  id: string | null;
++  /** The platform's own stored answer, never the plan's text. */
++  label: string;
++  /** The platform's own word, never the plan's; null: nobody can say. */
++  country: string | null;
++  planCountry: string;
++  latitude: number | null;
++  longitude: number | null;
++  km: number | null;
++  excluded: boolean;
++}
++export interface GroupPlaces {
++  adGroupId: string | null;
++  planKey: string | null;
++  /** null: nobody can say what was sent, and a binding refuses a managed row then. */
++  places: readonly FactPlace[] | null;
++}
++
++/**
++ * Read from the tenant's own rows. `campaign`, `account`, `effect`, `places` and `foundPlaces` are filled
++ * before the first `nextStep`; an optional member only for the kinds of change that need it.
++ */
++export interface ApplyFacts {
++  goal: WireGoal | null;
++  /** Before the first `nextStep`, with `targeting.places` as the plan has them. */
++  campaign: Omit<PlanCampaign, 'adGroups'> | null;
++  group: Omit<PlanAdGroup, 'ads'> | null;
++  /** Mirror rows: the campaign, its ad groups that are not removed, the object of the change. */
++  campaignRow: AdsObjectRow | null;
++  adGroupRows: readonly AdsObjectRow[];
++  objectRow: AdsObjectRow | null;
++  /** Found before: places, targets, pictures, videos, lead forms. Key: `assetKey`. */
++  assets: Readonly<Record<string, string>>;
++  /** Address or bytes of a file of the tenant, by `fileId`. */
++  media: Readonly<Record<string, { mime: string; url: string | null; bytes: Uint8Array | null }>>;
++  /** Marker and first 32 characters of the change key. */
++  marker: string | null;
++  requestId: string;
++  /** Before the first `nextStep`, for every kind of change. `spentMinor`: our own figures; 0 when no campaign
++   *  ever ran; null: a day is missing. `shareLeftMinor`: the account's share of the funds left, **after** the
++   *  reserve for the platform's own fee, so a binding takes nothing off again; null: unknown, or a connected
++   *  account. */
++  account: {
++    origin: 'managed' | 'connected';
++    currency: string;
++    spentMinor: number | null;
++    shareLeftMinor: number | null;
++  };
++  /** Before the first `nextStep`: what the change does to spending, the kernel's word as the claim kept it;
++   *  nobody works it out again. null: nobody judged it, which is the strict side. */
++  effect: SpendEffect | null;
++  /** Before the first `nextStep`, for a create, a start, a budget and an end day: **every** ad group of the
++   *  campaign that is not removed, also one that is still to be made. */
++  places?: readonly GroupPlaces[];
++  /** Before the first `nextStep`: the platform's own stored answer for each place, by the platform's id. An id
++   *  that is not in it has none, and is refused. */
++  foundPlaces: Readonly<Record<string, { label: string; country: string | null }>>;
++  /** null: nobody told us. Never a guess. `payerName`: from the staff settings, null while there are none. */
++  advertiser?: { legalName: string | null; payerName: string | null };
++  /** The actions sent together with this one (`joins`). */
++  joined?: readonly ChangeAction[];
++  /** The plan's language, its part before the first `-`. */
++  language?: string;
++  /** Different phone numbers of the campaign's ads. */
++  phones?: readonly string[];
++  /** What `carry` of an earlier step of this run gave, by the step's key. */
++  carried?: Readonly<Record<string, string>>;
++  /** Our result targets at this account: rows of `ads_assets`, kind `dataset`, key `results:…` (LinkedIn). */
++  conversions?: readonly { id: string; kind: 'qualified' | 'won' }[];
++  /** May change until TADSS13b. Of the newest complete reading at this claim; `counterAt`: when the counter was
++   *  read. null: there is none. */
++  cap?: (CapReading & { counterAt: string }) | null;
++}
++
++export interface ApplyEnv {
++  db: TenantDb;
++  actor: Actor;
++  account: AdsAccountRow;
++  binding: AdsBinding;
++  changeId: string;
++  facts: ApplyFacts;
++  done: readonly StepDone[];
++  now(): string;
++  /** Milliseconds this run has left. */
++  remainingMs(): number;
++  priority: 'normal' | 'safety';
++  /** Writes one finished step, in its own transaction, before the next is built. */
++  record(step: StepDone): Promise<void>;
++}
++
++const STEP_KEY = /^[a-z][a-z0-9_]{0,39}(:[a-z0-9_-]{1,40})?$/;
++
++/** An `ApplyStep` whose functions are checked against the operation's own types. Throws for a key that is none. */
++export function applyStep<I, O>(
++  step: Omit<ApplyStep, 'operation' | 'input' | 'keep' | 'expect' | 'waitWhen' | 'carry'> & {
++    operation: WireOperation<I, O>;
++    input: I;
++    keep(value: O): Json;
++    expect?(value: O): boolean;
++    waitWhen?(value: O): number | null;
++    carry?(value: O): string;
++  },
++): ApplyStep {
++  if (!STEP_KEY.test(step.key)) throw new TypeError(`no key of a step: ${step.key}`);
++  return step;
++}
++
++// ---------- registering ----------
++
++export type AdsBindingFault =
++  /** It did not go through a wrapper. */
++  | 'bare_binding'
++  | 'registered_twice'
++  /** `ADS_PLATFORMS` has no such platform. */
++  | 'not_built'
++  | 'unknown_feature'
++  | 'other_feature'
++  | 'other_connector'
++  | 'other_wire'
++  | 'figure_days'
++  | 'marker_settle_minutes'
++  | 'country_spend_days'
++  | 'tie_conversion_effect'
++  | 'cap_incomplete'
++  | 'cap_minutes';
++
++/** A binding that may not be registered. It stops the start of the process. */
++export class AdsBindingError extends Error {
++  readonly code: AdsBindingFault;
++  constructor(code: AdsBindingFault, platform: AdsPlatform) {
++    super(`advertising binding ${platform}: ${code}`);
++    this.name = 'AdsBindingError';
++    this.code = code;
++  }
++}
++
++const bindings = new Map<AdsPlatform, AdsBinding>();
++const bareOnes = new WeakMap<AdsBinding, AdsBinding>();
++
++/** For the wrapper of `platforms/` alone: `wrapped` holds `bare` and may be registered. */
++export function markWrapped(wrapped: AdsBinding, bare: AdsBinding): void {
++  // Else a binding could call itself its own wrapper.
++  if (wrapped === bare) throw new AdsBindingError('bare_binding', bare.platform);
++  bareOnes.set(wrapped, bare);
++}
++
++/** The binding under its wrapper: what a step in doubt is read back with. One without a wrapper, which only a
++ *  test can have put there, is its own. */
++export function bareOf(binding: AdsBinding): AdsBinding {
++  return bareOnes.get(binding) ?? binding;
++}
++
++const isWithin = (value: number, least: number, most: number): boolean =>
++  Number.isInteger(value) && value >= least && value <= most;
++
++/** Why this binding may not be registered, or null. */
++function faultOf(binding: AdsBinding): AdsBindingFault | null {
++  const { platform, feature, capTraits } = binding;
++  if (!Object.hasOwn(ADS_PLATFORMS, platform)) return 'not_built';
++  const known = ADS_PLATFORMS[platform as BuiltAdsPlatform];
++  if (!isFeatureKey(feature)) return 'unknown_feature';
++  if (feature !== known.feature) return 'other_feature';
++  if (binding.connectorKey !== known.connector) return 'other_connector';
++  if (binding.wire.platform !== platform) return 'other_wire';
++  if (!isWithin(binding.figureDays ?? 30, 1, 90)) return 'figure_days';
++  if (!isWithin(binding.markerSettleMinutes ?? 1, 1, 60)) return 'marker_settle_minutes';
++  if (!isWithin(binding.countrySpend?.days ?? 1, 1, 90)) return 'country_spend_days';
++  if ((binding.tieConversion?.effect ?? 'change') !== 'change') return 'tie_conversion_effect';
++  // May change until TADSS13b: the two lines about the cap.
++  if (binding.capAvailable && !(binding.capCounter && capTraits)) return 'cap_incomplete';
++  const minutes = capTraits ? [capTraits.figuresLagMinutes, capTraits.worksAfterMinutes] : [];
++  return minutes.every((one) => isWithin(one, 0, 1440)) ? null : 'cap_minutes';
++}
++
++/** Called once for each platform at start-up, with a wrapped binding. Throws `AdsBindingError`. */
++export function registerAdsBinding(binding: AdsBinding): void {
++  const { platform } = binding;
++  if (!bareOnes.has(binding)) throw new AdsBindingError('bare_binding', platform);
++  if (bindings.has(platform)) throw new AdsBindingError('registered_twice', platform);
++  const fault = faultOf(binding);
++  if (fault !== null) throw new AdsBindingError(fault, platform);
++  bindings.set(platform, binding);
++}
++
++/** null: the platform has no binding. Its changes wait and its accounts answer `not_available`. */
++export function adsBinding(platform: AdsPlatform): AdsBinding | null {
++  return bindings.get(platform) ?? null;
++}
++
++/**
++ * Test seam: puts this binding, wrapped or not, in the place of the platform's, or removes it with `null`.
++ * Refused unless APP_ENV is `test`.
++ */
++export function setAdsBindingForTests(platform: AdsPlatform, binding: AdsBinding | null): void {
++  if ((process.env.APP_ENV ?? '').trim().toLowerCase() !== 'test') {
++    throw new Error('setAdsBindingForTests: only with APP_ENV=test');
++  }
++  if (binding === null) bindings.delete(platform);
++  else bindings.set(platform, binding);
++}
+diff --git a/packages/server/src/advertising/binding.type-cases.ts b/packages/server/src/advertising/binding.type-cases.ts
+new file mode 100644
+index 0000000000..5ba51cbc3e
+--- /dev/null
++++ b/packages/server/src/advertising/binding.type-cases.ts
+@@ -0,0 +1,212 @@
++// Type cases of `binding.ts` (TADSS07b): the contract nine tracks are written against. Vitest does not
++// typecheck, and this package's tsconfig includes only `src`, so these cases live here and not in a test
++// file; `pnpm typecheck` holds them. Nothing here is called; each `@ts-expect-error` line must stay an
++// error, or typecheck fails with "Unused '@ts-expect-error' directive". `binding.test.ts` checks that
++// the file is here.
++import type { AdsPlatform } from '@erp/ads';
++import type { lengthRules } from '@erp/ads-text';
++import type { schemas } from '@erp/api-contract';
++import type { AdsPlatformKey } from '@erp/db';
++import {
++  type AdsBinding,
++  type ApplyFacts,
++  type ApplyStep,
++  applyStep,
++  type LeadSubscriptionStep,
++  type ObjectId,
++} from './binding.ts';
++import type { AdsObjectRow } from './core/objects.ts';
++import type { AdsWire as DoorWire } from './transport/wire-types.ts';
++import type { AdsWire, Paged, WireOperation } from './wire.ts';
++
++type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
++
++/** One `AdsPlatform` (design 14.3): the kernel's, and what the five other declarations say. */
++export const ONE_PLATFORM: {
++  wire: Same<AdsPlatform, AdsWire['platform']>;
++  door: Same<AdsPlatform, DoorWire['platform']>;
++  adsText: Same<AdsPlatform, Parameters<typeof lengthRules>[0]>;
++  database: Same<AdsPlatform, AdsPlatformKey>;
++  api: Same<AdsPlatform, (typeof schemas.advertisingPlatformSchema)['_output']>;
++} = { wire: true, door: true, adsText: true, database: true, api: true };
++
++/** Every member and no other: a name that is dropped, added or changed is an error here. */
++export const BINDING_MEMBERS: Record<keyof AdsBinding, true> = {
++  // Q41.1103.
++  platform: true,
++  connectorKey: true,
++  feature: true,
++  wire: true,
++  prepare: true,
++  leads: true,
++  results: true,
++  nextStep: true,
++  joins: true,
++  checksBeforeStart: true,
++  sameId: true,
++  namesAlways: true,
++  figureDays: true,
++  capAvailable: true,
++  // Q41.1519.
++  onError: true,
++  namedAs: true,
++  idsOf: true,
++  findPlace: true,
++  identityRefusal: true,
++  identityNames: true,
++  markerSettleMinutes: true,
++  // The chain session, 23 and 25 December 2026.
++  pauseAfterFailedCheck: true,
++  tieConversion: true,
++  placeFound: true,
++  countrySpend: true,
++  billedUnitMinor: true,
++  capCounter: true,
++  capTraits: true,
++};
++export const STEP_MEMBERS: Record<keyof ApplyStep, true> = {
++  key: true,
++  operation: true,
++  input: true,
++  objectIds: true,
++  after: true,
++  keep: true,
++  expect: true,
++  fineWhen: true,
++  pageId: true,
++  cost: true,
++  name: true,
++  raises: true,
++  readBack: true,
++  confirm: true,
++  whenFine: true,
++  waitWhen: true,
++  asset: true,
++  carry: true,
++  limitMinor: true,
++};
++export const FACT_MEMBERS: Record<keyof ApplyFacts, true> = {
++  goal: true,
++  campaign: true,
++  group: true,
++  campaignRow: true,
++  adGroupRows: true,
++  objectRow: true,
++  assets: true,
++  media: true,
++  marker: true,
++  requestId: true,
++  account: true,
++  advertiser: true,
++  joined: true,
++  language: true,
++  phones: true,
++  carried: true,
++  conversions: true,
++  effect: true,
++  places: true,
++  foundPlaces: true,
++  cap: true,
++};
++/** The members of a row; `binding.test.ts` compares them with the columns of the table. */
++export const OBJECT_MEMBERS: Record<keyof AdsObjectRow, true> = {
++  tenantId: true,
++  id: true,
++  accountId: true,
++  kind: true,
++  externalId: true,
++  parentId: true,
++  marker: true,
++  ours: true,
++  planId: true,
++  planKey: true,
++  status: true,
++  review: true,
++  reviewReasons: true,
++  dailyMinor: true,
++  lifetimeMinor: true,
++  sharedBudgetId: true,
++  endDay: true,
++  planLastDay: true,
++  budgetSince: true,
++  budgetPreviousMax: true,
++  endDayMoved: true,
++  edits: true,
++  pausedBy: true,
++  finalUrl: true,
++  contentHash: true,
++  data: true,
++  firstSeenAt: true,
++  seenAt: true,
++  changedAt: true,
++  unconfirmedSince: true,
++  budgetAlarmOn: true,
++  createdAt: true,
++  updatedAt: true,
++};
++
++const campaign: ObjectId = { kind: 'campaign', id: '12' };
++
++/** An id says what it is the id of: a bare text is refused, and so is a kind nobody knows. */
++export function caseObjectIds(step: ApplyStep): ApplyStep[] {
++  return [
++    { ...step, objectIds: [campaign] },
++    // @ts-expect-error an id without its kind
++    { ...step, objectIds: ['12'] },
++    // @ts-expect-error no such kind
++    { ...step, objectIds: [{ kind: 'budget', id: '12' }] },
++  ];
++}
++
++/** Whether the row is managed is known for every kind of change. */
++export function caseFacts(facts: ApplyFacts, rest: Omit<ApplyFacts, 'account'>): ApplyFacts[] {
++  return [
++    facts,
++    // @ts-expect-error facts without the account
++    { ...rest },
++  ];
++}
++
++/** No answer subscribes without what was seen: the write would take the Page's other notices away. */
++export function caseSubscription(readAt: string): LeadSubscriptionStep[] {
++  return [
++    { kind: 'nothing' },
++    { kind: 'subscribe', input: { identityId: '7', seen: ['messages'] }, readAt },
++    { kind: 'need', code: 'lead_subscription' },
++    // @ts-expect-error a subscription without `seen`
++    { kind: 'subscribe', input: { identityId: '7' }, readAt },
++  ];
++}
++
++/** `tiktokAds.readSpendByCountry` as TADT2S02b declares it: it is handed over as it is. */
++export function caseCountrySpend(
++  readSpendByCountry: WireOperation<
++    { from: string; to: string; cursor: string | null },
++    Paged<{ country: string | null; day: string; spendMinor: number; known: boolean }>
++  >,
++): AdsBinding['countrySpend'][] {
++  return [
++    { days: 30, wire: { read: readSpendByCountry } },
++    // @ts-expect-error one way or the other
++    { days: 30, wire: {} },
++  ];
++}
++
++/** `applyStep` checks the functions of a step against its operation. */
++export function caseApplyStep(wire: AdsWire): ApplyStep[] {
++  const step = {
++    key: 'state_run',
++    operation: wire.operations.getObject,
++    objectIds: [campaign],
++    after: 'repeat',
++    keep: () => null,
++  } as const;
++  const input = { kind: 'campaign', id: '12', parentId: null } as const;
++  return [
++    applyStep({ ...step, input, expect: (found) => found?.status === 'paused' }),
++    // @ts-expect-error the input of another operation
++    applyStep({ ...step, input: { campaignId: '12' } }),
++    // @ts-expect-error a member the answer does not have
++    applyStep({ ...step, input, expect: (found) => found?.state === 'paused' }),
++  ];
++}
+diff --git a/packages/server/src/advertising/core/objects.ts b/packages/server/src/advertising/core/objects.ts
+new file mode 100644
+index 0000000000..57095872e8
+--- /dev/null
++++ b/packages/server/src/advertising/core/objects.ts
+@@ -0,0 +1,53 @@
++// The row of `tenant.ads_objects` as the code reads it (Q41.1111, Q41.1115): our copy of one object at
++// a platform. The type only; what reads and writes it are later steps.
++import type { JsonObject } from '@erp/db';
++import type { WireReview } from '../wire.ts';
++
++/** All columns. Instants are ISO texts in UTC, days `YYYY-MM-DD`, money whole minor units of the account's currency. */
++export interface AdsObjectRow {
++  tenantId: string;
++  id: string;
++  accountId: string;
++  kind: 'campaign' | 'ad_group' | 'ad' | 'keyword' | 'lead_form' | 'conversion';
++  externalId: string;
++  parentId: string | null;
++  marker: string | null;
++  /** Made by us. */
++  ours: boolean;
++  planId: string | null;
++  /** The whole path: `c1`, `c1/g1`, `c1/g1/a1`, for a keyword `c1/g1/<match>:<text>`. */
++  planKey: string | null;
++  /** `ready`: a conversion only. */
++  status: 'active' | 'paused' | 'removed' | 'ready';
++  review: WireReview;
++  reviewReasons: string[];
++  /** Null, here and in `lifetimeMinor`: no budget of that kind here, or one nobody could read. */
++  dailyMinor: number | null;
++  lifetimeMinor: number | null;
++  sharedBudgetId: string | null;
++  /** The last day at the platform, and the last day of the launched plan. */
++  endDay: string | null;
++  planLastDay: string | null;
++  /** The last change of the budget or the status, the highest budget before it, and whether it moved the end day. */
++  budgetSince: string | null;
++  budgetPreviousMax: number | null;
++  endDayMoved: boolean;
++  /** The instants of the budget edits of the last 24 hours. */
++  edits: string[];
++  /** Who paused it last; null: nobody, or it was started since. */
++  pausedBy: 'plan' | 'policy' | 'staff' | 'safety' | 'platform' | null;
++  finalUrl: string | null;
++  contentHash: string | null;
++  data: JsonObject;
++  firstSeenAt: string;
++  /** Null: in no list yet. */
++  seenAt: string | null;
++  /** When a change of ours was last recorded. */
++  changedAt: string | null;
++  /** Set: we cannot vouch that it is paused, so it counts as active. */
++  unconfirmedSince: string | null;
++  /** The day of the last alarm about a budget nobody can read. */
++  budgetAlarmOn: string | null;
++  createdAt: string;
++  updatedAt: string;
++}
+diff --git a/packages/server/src/advertising/core/owned.ts b/packages/server/src/advertising/core/owned.ts
+index 4de163ddc4..dcf50bed0c 100644
+--- a/packages/server/src/advertising/core/owned.ts
++++ b/packages/server/src/advertising/core/owned.ts
+@@ -14,6 +14,7 @@
+ // `noteAsset` and `noteConversion` are the two ways to make an id known by hand. Both write only below
+ // an account of the tenant of the transaction.
+ import { createHash } from 'node:crypto';
++import type { AdsPlatform } from '@erp/ads';
+ import {
+   type JsonObject,
+   platformApi,
+@@ -25,7 +26,6 @@ import { newId } from '@erp/db/id';
+ import { canonicalJson } from '@erp/workflow/canonical';
+ import { routeText } from '../accounts/routes.ts';
+ import { isAccountId, lockAccount } from '../accounts/rows.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import { adsNow } from './clock.ts';
+ 
+ const MAX_IDS = 200;
+diff --git a/packages/server/src/advertising/core/refuse.ts b/packages/server/src/advertising/core/refuse.ts
+new file mode 100644
+index 0000000000..8a551c1127
+--- /dev/null
++++ b/packages/server/src/advertising/core/refuse.ts
+@@ -0,0 +1,38 @@
++// A refusal of our own (Q41.1519, point 4): a binding or the core says no before anything is sent. It is
++// an error class of its own, so that nobody takes it for a wire's `TypeError` with a `WireError` as cause,
++// which is a wire's mistake.
++import type { ApplyStep } from '../binding.ts';
++
++export class AdsRefusal extends Error {
++  readonly code: string;
++  /** The field or object it is about, or null. */
++  readonly field: string | null;
++  /** Set: the change waits with this reason and does not end. */
++  readonly waits: 'funds' | null;
++  constructor(code: string, field: string | null = null, { waits }: { waits?: 'funds' } = {}) {
++    super(`refused by us: ${code}`);
++    this.name = 'AdsRefusal';
++    this.code = code;
++    this.field = field;
++    this.waits = waits ?? null;
++  }
++}
++
++/**
++ * A step that is never sent: its `build` throws the refusal, which ends the change with this code. With
++ * `waits` the change waits with that reason instead (a check before a start that finds no cap at work yet).
++ */
++export function refuse(code: string, field?: string, options?: { waits?: 'funds' }): ApplyStep {
++  const fail = (): never => {
++    throw new AdsRefusal(code, field, options);
++  };
++  return {
++    key: 'refuse',
++    // `read`: nothing of it can change or raise anything.
++    operation: { effect: 'read', build: fail, parse: fail },
++    input: null,
++    objectIds: [],
++    after: 'repeat',
++    keep: () => null,
++  };
++}
+diff --git a/packages/server/src/advertising/report/figures.ts b/packages/server/src/advertising/report/figures.ts
+index e3e5760ae3..37df557bc8 100644
+--- a/packages/server/src/advertising/report/figures.ts
++++ b/packages/server/src/advertising/report/figures.ts
+@@ -1,12 +1,13 @@
+ // The stored figures as the report and later tracks read them (Q41.1186, Q41.1189). Days are those of
+ // each account's zone. Nothing here asks a platform.
++
++import type { AdsPlatform } from '@erp/ads';
+ import type { TenantDb, TenantReadTx } from '@erp/db';
+ import { type AdsAccountRow, accountsIn, isAccountId } from '../accounts/rows.ts';
+ import { addDays, adsNow, localDayOf } from '../core/clock.ts';
+ import { KEEP_MONTHS } from '../core/keep.ts';
+ import { checkedMinor } from '../limits/money.ts';
+ import type { FigureLevel } from '../sync/figures-store.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import { type Counts, countsOf, NOTHING, plus } from './math.ts';
+ 
+ /** The most days of one question, the first and the last included. */
+diff --git a/packages/server/src/advertising/report/outcomes.ts b/packages/server/src/advertising/report/outcomes.ts
+index d360c0fad0..172b348cd5 100644
+--- a/packages/server/src/advertising/report/outcomes.ts
++++ b/packages/server/src/advertising/report/outcomes.ts
+@@ -2,10 +2,11 @@
+ // tracks register, and are added up. A part of a sum never looks like the whole: a provider that throws
+ // or answers what cannot be fails the report, and one that names an object that is not this tenant's is
+ // not believed in anything (attack case A2-21), so what it gives counts as given by nobody.
++
++import type { AdsPlatform } from '@erp/ads';
+ import { ADS_PLATFORM_KEYS, type TenantDb } from '@erp/db';
+ import { isAccountId } from '../accounts/rows.ts';
+ import { addDays } from '../core/clock.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import { accountsById, checkSpan, type Span } from './figures.ts';
+ 
+ /** Our ids, null where the origin is not known; the day in the account's zone. */
+diff --git a/packages/server/src/advertising/report/report.ts b/packages/server/src/advertising/report/report.ts
+index 3b2511b233..9439b3a356 100644
+--- a/packages/server/src/advertising/report/report.ts
++++ b/packages/server/src/advertising/report/report.ts
+@@ -8,6 +8,8 @@
+ // Two currencies are never added: a platform with accounts in two has two rows with the same `key`, so
+ // a row is named by `key` and `currency` together. `convertedTotal` adds the days of a report with the
+ // frozen rates of their months, or not at all.
++
++import type { AdsPlatform } from '@erp/ads';
+ import type { schemas } from '@erp/api-contract';
+ import type { TenantDb } from '@erp/db';
+ import { convertAmount } from '@erp/money';
+@@ -15,7 +17,6 @@ import type { AdsAccountRow } from '../accounts/rows.ts';
+ import { adsNow, localDayOf, monthOf } from '../core/clock.ts';
+ import { fundsPort } from '../funds-port.ts';
+ import { rateOrNull } from '../limits/money.ts';
+-import type { AdsPlatform } from '../wire.ts';
+ import {
+   type AccountDay,
+   accountDayKey,
+diff --git a/packages/server/src/advertising/transport/wire-types.ts b/packages/server/src/advertising/transport/wire-types.ts
+index 858961733f..3403dec8dc 100644
+--- a/packages/server/src/advertising/transport/wire-types.ts
++++ b/packages/server/src/advertising/transport/wire-types.ts
+@@ -1,86 +1,2 @@
+-export type AdsPlatform = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';
+-
+-/** A credential the server adds at the gate. Written in a URL path, query or header as {{secret:<name>}}. */
+-export type WireSecretName = 'oauthAccessToken' | 'developerToken' | 'clientId' | 'appSecretProof';
+-
+-/** The members of the gate's EgressRequest, with the secrets by name only. */
+-export interface WireRequest {
+-  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+-  /** Absolute https URL on one of the package's `hosts`. */
+-  url: string;
+-  headers: Readonly<Record<string, string>>;
+-  /** At most 262 144 bytes, or `maxRequestBytes`. */
+-  body?: string | Uint8Array;
+-  /** Exactly the placeholders used in url and headers. */
+-  secrets: readonly WireSecretName[];
+-  /** Only `uploadImage` sets it. At most 6 291 456. */
+-  maxRequestBytes?: number;
+-  /** Default 1 048 576, at most 8 388 608. */
+-  maxResponseBytes?: number;
+-}
+-
+-export interface WireResponse {
+-  status: number;
+-  /** Lower-case names. */
+-  headers: Readonly<Record<string, string>>;
+-  body: Uint8Array;
+-}
+-
+-export type WireErrorClass =
+-  | 'auth' // the token is not valid: sign in again
+-  | 'permission' // signed in, but not allowed here (also: our app lacks access)
+-  | 'rate' // too many calls: wait and repeat
+-  | 'quota' // the day's or account's quota is used up
+-  | 'policy' // the platform's advertising rules
+-  | 'billing' // no way to pay, or the account is held for payment
+-  | 'invalid' // our input is wrong
+-  | 'notFound'
+-  | 'conflict' // it exists already, or changed meanwhile
+-  | 'transient' // the platform's fault: may work later
+-  | 'unknown';
+-
+-export interface WireError {
+-  class: WireErrorClass;
+-  /** The vendor's code as text, at most 100 characters. */
+-  code: string;
+-  /** The vendor's message, at most 1 000 characters, control characters removed. */
+-  message: string;
+-  retryAfterMs: number | null;
+-  /** The field or object it names, or null. */
+-  field: string | null;
+-  /** 'not_applied' only when the platform certainly did nothing; else 'unknown'. */
+-  outcome: 'not_applied' | 'unknown';
+-}
+-
+-export type WireAnswer<T> = { ok: true; value: T } | { ok: false; error: WireError };
+-
+-export interface WireContext {
+-  /** The platform's account id. For manager operations: our manager account's id. */
+-  accountId: string;
+-  /** Google's login customer, Microsoft's customer id, TikTok's Business Center; else null. */
+-  managerId: string | null;
+-  /** ISO 4217. */
+-  currency: string;
+-  currencyDigits: number;
+-  timeZone: string;
+-  /** Facebook page, TikTok identity, LinkedIn organisation; null where none. */
+-  identityId: string | null;
+-  /** UTC instant, ISO text. A wire never reads the clock. */
+-  now: string;
+-}
+-
+-export interface WireOperation<I, O> {
+-  effect: 'read' | 'change';
+-  /** Pure. Throws TypeError only for an input that breaks this contract. */
+-  build(ctx: WireContext, input: I): WireRequest;
+-  /** Pure. Never throws: an unreadable answer is an error of class 'unknown'. */
+-  parse(ctx: WireContext, input: I, response: WireResponse): WireAnswer<O>;
+-}
+-
+-export interface Page {
+-  cursor: string | null;
+-}
+-export interface Paged<T> {
+-  items: T[];
+-  nextCursor: string | null;
+-}
++// The common types of the wire contract: `../wire.ts`, the one copy the door and the core share (Q41.1101).
++export type * from '../wire.ts';
+diff --git a/packages/server/test/advertising/accounts/managed.test.ts b/packages/server/test/advertising/accounts/managed.test.ts
+index a312af76a0..b1b0ad80d1 100644
+--- a/packages/server/test/advertising/accounts/managed.test.ts
++++ b/packages/server/test/advertising/accounts/managed.test.ts
+@@ -1,5 +1,7 @@
+ // @vitest-environment node
+ // Q41.1122: the one way a managed account's row appears, and everything it refuses.
++
++import type { AdsPlatform } from '@erp/ads';
+ import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { afterAll, afterEach, describe, expect, it } from 'vitest';
+@@ -11,7 +13,6 @@ import {
+ import { AccountInUse, routeSeam } from '../../../src/advertising/accounts/routes.ts';
+ import { readAccount, readAccounts } from '../../../src/advertising/accounts/rows.ts';
+ import { lockSettings } from '../../../src/advertising/core/settings.ts';
+-import type { AdsPlatform } from '../../../src/advertising/wire.ts';
+ import { attackCase } from '../attacks/cases.ts';
+ import {
+   audits,
+diff --git a/packages/server/test/advertising/accounts/routes.test.ts b/packages/server/test/advertising/accounts/routes.test.ts
+index 9a98f32b22..f38a5be299 100644
+--- a/packages/server/test/advertising/accounts/routes.test.ts
++++ b/packages/server/test/advertising/accounts/routes.test.ts
+@@ -4,6 +4,8 @@
+ // of the database refuse a time of their own, so `now` is the real one and stored times are moved back.
+ // A process that dies between the claim and the commit is a seam that never answers: nothing after it
+ // runs, not even the clean-up.
++
++import type { AdsPlatform } from '@erp/ads';
+ import { platformApi, type TenantDb } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+@@ -22,7 +24,6 @@ import {
+ } from '../../../src/advertising/accounts/routes.ts';
+ import { readAccounts } from '../../../src/advertising/accounts/rows.ts';
+ import { lockSettings } from '../../../src/advertising/core/settings.ts';
+-import type { AdsPlatform } from '../../../src/advertising/wire.ts';
+ import { attackCase } from '../attacks/cases.ts';
+ import {
+   type AccountOptions,
+diff --git a/packages/server/test/advertising/binding-setup.ts b/packages/server/test/advertising/binding-setup.ts
+new file mode 100644
+index 0000000000..c2495d5b77
+--- /dev/null
++++ b/packages/server/test/advertising/binding-setup.ts
+@@ -0,0 +1,57 @@
++// For the tests of `binding.ts`: bindings that need no platform, and the sources of the server.
++import { readdirSync, readFileSync } from 'node:fs';
++import type { AdsBinding } from '../../src/advertising/binding.ts';
++import { ADS_PLATFORMS, type BuiltAdsPlatform } from '../../src/advertising/transport/platforms.ts';
++import type { AdsWire } from '../../src/advertising/wire.ts';
++
++export const PLATFORMS = Object.keys(ADS_PLATFORMS) as BuiltAdsPlatform[];
++
++/** The simplest binding: no optional member. Its wire can do nothing. */
++export function aBinding(
++  platform: BuiltAdsPlatform = 'google',
++  change: Partial<AdsBinding> = {},
++): AdsBinding {
++  return {
++    platform,
++    connectorKey: ADS_PLATFORMS[platform].connector,
++    feature: ADS_PLATFORMS[platform].feature,
++    wire: { platform } as AdsWire,
++    leads: null,
++    results: null,
++    ...change,
++  };
++}
++
++const ROOT = new URL('../../../../', import.meta.url);
++export const ADVERTISING = 'packages/server/src/advertising/';
++
++export interface Source {
++  /** Its path below the repository. */
++  file: string;
++  /** Its text without the lines that are only comment. */
++  code: string;
++}
++
++const withoutComments = (text: string): string => text.replace(/^\s*(?:\/\/|\/?\*).*$/gm, '');
++
++/** Every source file of the server. */
++export function serverSources(): Source[] {
++  const folder = 'packages/server/src/';
++  return readdirSync(new URL(folder, ROOT), { recursive: true, encoding: 'utf8' })
++    .filter((name) => /\.tsx?$/.test(name))
++    .map((name) => ({
++      file: `${folder}${name}`,
++      code: withoutComments(readFileSync(new URL(`${folder}${name}`, ROOT), 'utf8')),
++    }));
++}
++
++/** The files whose code has one of these names, `except` aside. A name in any form counts: imported under
++ *  another one, behind a namespace, exported again. */
++export function filesNaming(
++  sources: readonly Source[],
++  names: readonly string[],
++  except: (file: string) => boolean,
++): string[] {
++  const naming = new RegExp(`\\b(?:${names.join('|')})\\b`);
++  return sources.filter(({ file, code }) => !except(file) && naming.test(code)).map((s) => s.file);
++}
+diff --git a/packages/server/test/advertising/binding.test.ts b/packages/server/test/advertising/binding.test.ts
+new file mode 100644
+index 0000000000..cd3878fb21
+--- /dev/null
++++ b/packages/server/test/advertising/binding.test.ts
+@@ -0,0 +1,351 @@
++// @vitest-environment node
++// Q41.1103: what may be registered as the binding of a platform, the refusals of our own, and that there is
++// one `AdsPlatform` (design 14.3). No database, no network. What the types promise stands in
++// `src/advertising/binding.type-cases.ts`, which `pnpm typecheck` holds.
++import { readFileSync } from 'node:fs';
++import { CAPABILITIES } from '@erp/ads';
++import { schemas } from '@erp/api-contract';
++import { ADS_PLATFORM_KEYS } from '@erp/db';
++import { getTableColumns } from 'drizzle-orm';
++import { afterEach, describe, expect, it } from 'vitest';
++import { adsObjects } from '../../../db/src/schema/tenant.ts';
++import {
++  type AdsBinding,
++  AdsBindingError,
++  type AdsBindingFault,
++  type ApplyFacts,
++  type ApplyStep,
++  adsBinding,
++  applyStep,
++  bareOf,
++  markWrapped,
++  registerAdsBinding,
++  setAdsBindingForTests,
++} from '../../src/advertising/binding.ts';
++import {
++  BINDING_MEMBERS,
++  OBJECT_MEMBERS,
++  ONE_PLATFORM,
++} from '../../src/advertising/binding.type-cases.ts';
++import { AdsRefusal, refuse } from '../../src/advertising/core/refuse.ts';
++import type { WireContext, WireOperation } from '../../src/advertising/wire.ts';
++import { ADVERTISING, aBinding, PLATFORMS, type Source, serverSources } from './binding-setup.ts';
++
++afterEach(() => {
++  for (const platform of PLATFORMS) setAdsBindingForTests(platform, null);
++});
++
++/** As the wrapper of `platforms/` does it. */
++function wrap(bare: AdsBinding): AdsBinding {
++  const wrapped = { ...bare };
++  markWrapped(wrapped, bare);
++  return wrapped;
++}
++
++function faultOf(act: () => void): AdsBindingFault | null {
++  try {
++    act();
++    return null;
++  } catch (error) {
++    if (error instanceof AdsBindingError) return error.code;
++    throw error;
++  }
++}
++const register = (binding: AdsBinding) => faultOf(() => registerAdsBinding(binding));
++
++const CTX = {} as WireContext;
++const step: ApplyStep = {
++  key: 'a',
++  operation: {
++    effect: 'read',
++    build: () => {
++      throw new Error('not built here');
++    },
++    parse: () => ({ ok: true, value: null }),
++  },
++  input: null,
++  objectIds: [{ kind: 'campaign', id: '12' }],
++  after: 'repeat',
++  keep: () => null,
++};
++const change = { ...step.operation, effect: 'change' } as WireOperation<never, never>;
++const read = step.operation as WireOperation<never, never>;
++
++const traits: NonNullable<AdsBinding['capTraits']> = {
++  withoutLimit: 'endless',
++  figuresLagMinutes: 60,
++  worksAfterMinutes: 15,
++  leastLimitMinor: () => 100,
++  restartsAt: () => null,
++};
++const cap = {
++  capAvailable: async () => true,
++  capCounter: () => step,
++  capTraits: traits,
++} satisfies Partial<AdsBinding>;
++
++/** Every member there is. */
++const FULL: Required<AdsBinding> = {
++  ...(aBinding('meta') as Required<AdsBinding>),
++  prepare: (_ctx, action) => action,
++  leads: { pollMinutes: 5, subscription: () => ({ kind: 'need', code: 'lead_subscription' }) },
++  results: { waitMinutesAfterClick: 0 },
++  nextStep: () => null,
++  joins: () => false,
++  checksBeforeStart: () => [],
++  sameId: (a, b) => a === b,
++  namesAlways: false,
++  figureDays: 30,
++  onError: () => null,
++  namedAs: (id) => [id],
++  idsOf: () => ({}),
++  findPlace: async () => [{ id: 'US', label: 'United States', country: 'US' }],
++  placeFound: () => ({ country: 'US' }),
++  identityRefusal: () => null,
++  identityNames: () => step,
++  markerSettleMinutes: 1,
++  pauseAfterFailedCheck: true,
++  tieConversion: change,
++  countrySpend: { days: 30, wire: { read } },
++  billedUnitMinor: () => 1,
++  ...cap,
++};
++
++describe('registering a binding', () => {
++  it('takes the simplest one of each platform, and one with every member', () => {
++    for (const platform of PLATFORMS) {
++      expect(adsBinding(platform)).toBeNull();
++      const bare = aBinding(platform);
++      const wrapped = wrap(bare);
++      expect(register(wrapped)).toBeNull();
++      expect(adsBinding(platform)).toBe(wrapped);
++      expect(bareOf(wrapped)).toBe(bare);
++    }
++    expect(Object.keys(FULL).sort()).toEqual(Object.keys(BINDING_MEMBERS).sort());
++    setAdsBindingForTests('meta', null);
++    expect(register(wrap(FULL))).toBeNull();
++  });
++
++  it('takes one that polls for leads and has no subscription', () => {
++    expect(register(wrap(aBinding('tiktok', { leads: { pollMinutes: 5 } })))).toBeNull();
++  });
++
++  it('refuses a bare one, also one that calls itself its own wrapper', () => {
++    const bare = aBinding();
++    expect(register(bare)).toBe('bare_binding');
++    expect(faultOf(() => markWrapped(bare, bare))).toBe('bare_binding');
++    expect(register(bare)).toBe('bare_binding');
++    // A copy of a wrapped one has lost its mark.
++    expect(register({ ...wrap(bare) })).toBe('bare_binding');
++    expect(adsBinding('google')).toBeNull();
++    expect(bareOf(bare)).toBe(bare);
++  });
++
++  it('refuses a second one of a platform, bare or wrapped, and keeps the first', () => {
++    const first = wrap(aBinding());
++    registerAdsBinding(first);
++    expect(register(wrap(aBinding()))).toBe('registered_twice');
++    expect(register(first)).toBe('registered_twice');
++    expect(register(aBinding())).toBe('bare_binding');
++    expect(adsBinding('google')).toBe(first);
++  });
++
++  const spend = (days: number) => ({ countrySpend: { days, wire: { read } } });
++  const minutes = (over: Partial<typeof traits>) => ({ ...cap, capTraits: { ...traits, ...over } });
++  it.each<[AdsBindingFault, string, Partial<AdsBinding>]>([
++    ['not_built', 'a platform we do not have', { platform: 'amazon' }],
++    ['not_built', 'a name every object has', { platform: 'constructor' as 'google' }],
++    ['unknown_feature', 'no feature key', { feature: 'advertising.nothing' }],
++    ['other_feature', "another platform's key", { feature: 'advertising.meta' }],
++    ['other_feature', 'a key that is no platform', { feature: 'advertising.text' }],
++    ['other_connector', "another platform's connector", { connectorKey: 'meta_ads' }],
++    ['other_wire', "another platform's wire", { wire: aBinding('meta').wire }],
++    ['figure_days', '0 days', { figureDays: 0 }],
++    ['figure_days', '91 days', { figureDays: 91 }],
++    ['figure_days', 'half a day', { figureDays: 1.5 }],
++    ['figure_days', 'no number', { figureDays: Number.NaN }],
++    ['marker_settle_minutes', '0 minutes', { markerSettleMinutes: 0 }],
++    ['marker_settle_minutes', '61 minutes', { markerSettleMinutes: 61 }],
++    ['country_spend_days', '0 days', spend(0)],
++    ['country_spend_days', '91 days', spend(91)],
++    ['tie_conversion_effect', 'a tie that is a read', { tieConversion: read }],
++    ['cap_incomplete', 'a cap alone', { capAvailable: cap.capAvailable }],
++    ['cap_incomplete', 'without its counter', { ...cap, capCounter: undefined }],
++    ['cap_incomplete', 'without its traits', { ...cap, capTraits: undefined }],
++    ['cap_minutes', 'a lag below 0', minutes({ figuresLagMinutes: -1 })],
++    ['cap_minutes', 'a lag of more than a day', minutes({ figuresLagMinutes: 1441 })],
++    ['cap_minutes', 'a delay below 0', minutes({ worksAfterMinutes: -1 })],
++    ['cap_minutes', 'a delay of more than a day', minutes({ worksAfterMinutes: 1441 })],
++  ])('refuses with %s: %s', (code, _, over) => {
++    expect(register(wrap({ ...aBinding(), ...over } as AdsBinding))).toBe(code);
++    expect(adsBinding('google')).toBeNull();
++  });
++
++  it.each<[string, Partial<AdsBinding>]>([
++    ['1', { figureDays: 1, markerSettleMinutes: 1, ...spend(1) }],
++    ['the most', { figureDays: 90, markerSettleMinutes: 60, ...spend(90) }],
++    ['a cap without delay', minutes({ figuresLagMinutes: 0, worksAfterMinutes: 0 })],
++    ['a cap that takes a day', minutes({ figuresLagMinutes: 1440, worksAfterMinutes: 1440 })],
++  ])('takes the bounds themselves: %s', (_, over) => {
++    expect(register(wrap(aBinding('google', over)))).toBeNull();
++  });
++});
++
++describe('applyStep', () => {
++  const { key: _, ...rest } = step;
++  it.each([
++    'a',
++    'open_group',
++    'end_day:0197a3c0-0000-7000-8000-000000000001',
++    `${'a'.repeat(40)}:${'b'.repeat(40)}`,
++  ])('takes the key %s', (key) => {
++    expect(applyStep({ ...rest, key })).toEqual({ ...rest, key });
++  });
++  it.each([
++    '',
++    'A',
++    '1a',
++    'a b',
++    'a:',
++    'a:B',
++    'a:b:c',
++    'a\n',
++    'setEndDay:1',
++    'a'.repeat(41),
++    `a:${'b'.repeat(41)}`,
++  ])('refuses the key %j', (key) => {
++    expect(() => applyStep({ ...rest, key })).toThrow(TypeError);
++  });
++});
++
++describe('refuse', () => {
++  const built = (one: ApplyStep): unknown => {
++    try {
++      one.operation.build(CTX, one.input);
++    } catch (error) {
++      return error;
++    }
++    return null;
++  };
++
++  it('is a step whose build throws our refusal, and nothing before that', () => {
++    const one = refuse('place_not_allowed', 'places');
++    expect(applyStep(one)).toBe(one);
++    expect(one.operation.effect).toBe('read');
++    expect(one.objectIds).toEqual([]);
++    const error = built(one);
++    expect(error).toBeInstanceOf(AdsRefusal);
++    expect(error).toMatchObject({ code: 'place_not_allowed', field: 'places', waits: null });
++    // A wire's mistake is a TypeError with a WireError as cause.
++    expect(error).not.toBeInstanceOf(TypeError);
++    expect((error as Error).cause).toBeUndefined();
++  });
++
++  it('names no field unless one is given, and can wait for the funds', () => {
++    expect(built(refuse('end_day_unknown'))).toMatchObject({ field: null, waits: null });
++    expect(built(refuse('no_cap_yet', undefined, { waits: 'funds' }))).toMatchObject({
++      code: 'no_cap_yet',
++      field: null,
++      waits: 'funds',
++    });
++  });
++
++  it('is what a binding answers from the facts alone', () => {
++    const { nextStep } = aBinding('google', {
++      nextStep: (_ctx, _action, facts) =>
++        facts.account.origin === 'managed' && facts.places?.some((group) => group.places === null)
++          ? refuse('places_unknown')
++          : null,
++    });
++    const facts = {
++      account: { origin: 'managed', currency: 'USD', spentMinor: 0, shareLeftMinor: 9523 },
++      places: [{ adGroupId: null, planKey: 'c1/g1', places: null }],
++    } as unknown as ApplyFacts;
++    const next = nextStep?.(CTX, { kind: 'set_account_cap', moreMinor: 1 }, facts, []);
++    expect(built(next as ApplyStep)).toMatchObject({ code: 'places_unknown' });
++  });
++});
++
++describe('the row of ads_objects', () => {
++  it('has every column of the table and no other', () => {
++    expect(Object.keys(OBJECT_MEMBERS).sort()).toEqual(
++      Object.keys(getTableColumns(adsObjects)).sort(),
++    );
++  });
++});
++
++/** What is wrong with the platforms of one file of the server: a list of them, or a second way to the type. */
++function platformProblems({ file, code }: Source): string[] {
++  const out: string[] = [];
++  // The five we built or all six, as a union or a list. Fewer is a choice among them, not a declaration.
++  if (/(?:['"`](?:google|meta|microsoft|tiktok|linkedin|amazon)['"`]\s*[|,]?\s*){5,}/.test(code))
++    out.push(`${file}: declares the platforms`);
++  if (/\btype\s+AdsPlatform\s*=|\b(?:interface|enum)\s+AdsPlatform\b/.test(code))
++    out.push(`${file}: AdsPlatform`);
++  if (!file.startsWith(ADVERTISING) || file.startsWith(`${ADVERTISING}transport/`)) return out;
++  const taken = [
++    ...code.matchAll(/\b(?:import|export)\b[^;'"]*\bAdsPlatform\b[^;'"]*\bfrom\s*['"]([^'"]+)/g),
++    ...code.matchAll(/\bimport\(\s*['"]([^'"]+)['"]\s*\)\s*\.\s*AdsPlatform\b/g),
++  ];
++  for (const [, from] of taken)
++    if (from !== '@erp/ads') out.push(`${file}: AdsPlatform from ${from}`);
++  return out;
++}
++
++describe('one AdsPlatform', () => {
++  it('is the same six names in the kernel, both wire files, the text package, the database and the API', () => {
++    // The types: `binding.type-cases.ts` does not compile when one differs.
++    expect(Object.values(ONE_PLATFORM)).toEqual([true, true, true, true, true]);
++    const six = Object.keys(CAPABILITIES).sort();
++    expect(six).toHaveLength(6);
++    expect([...ADS_PLATFORM_KEYS].sort()).toEqual(six);
++    expect([...schemas.advertisingPlatformSchema.options].sort()).toEqual(six);
++  });
++
++  it('is declared in the server by the contract file alone, and imported from the kernel', () => {
++    const sources = serverSources();
++    expect(sources.length).toBeGreaterThan(500);
++    const wire = `${ADVERTISING}wire.ts`;
++    expect(sources.flatMap(platformProblems)).toEqual([
++      `${wire}: declares the platforms`,
++      `${wire}: AdsPlatform`,
++    ]);
++  });
++
++  it.each([
++    ['a union', `type Where = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linkedin' | 'amazon';`],
++    [
++      'a union over lines',
++      `type Where =\n  | 'meta'\n  | 'google'\n  | 'tiktok'\n  | 'linkedin'\n  | 'microsoft';`,
++    ],
++    ['a list', `const ALL = ["google", "meta", "microsoft", "tiktok", "linkedin"] as const;`],
++    ['the name', `export type AdsPlatform = string;`],
++    ['the wire file', `import type { AdsPlatform, AdsWire } from '../wire.ts';`],
++    [
++      'the wire file, over lines',
++      `import {\n  type AdsPlatform,\n  type AdsWire,\n} from './wire.ts';`,
++    ],
++    ['the door', `import type { AdsPlatform as P } from '../transport/wire-types.ts';`],
++    ['a re-export', `export type { AdsPlatform } from './wire.ts';`],
++    ['an import in a type', `let p: import('./wire.ts').AdsPlatform;`],
++  ])('finds a planted seventh: %s', (_, code) => {
++    expect(platformProblems({ file: `${ADVERTISING}core/planted.ts`, code })).toHaveLength(1);
++  });
++
++  it('leaves a choice among them and the kernel alone', () => {
++    const code = [
++      `import type { AdsPlatform } from '@erp/ads';`,
++      `import type { AdsWire } from '../wire.ts';`,
++      `const WITH_IDENTITY: AdsPlatform[] = ['meta', 'tiktok', 'linkedin'];`,
++    ].join('\n');
++    expect(platformProblems({ file: `${ADVERTISING}core/planted.ts`, code })).toEqual([]);
++  });
++});
++
++describe('the type cases', () => {
++  it('stay in src, with their refused lines', () => {
++    const path = '../../src/advertising/binding.type-cases.ts';
++    const text = readFileSync(new URL(path, import.meta.url), 'utf8');
++    expect(text.match(/^\s*\/\/ @ts-expect-error/gm)).toHaveLength(7);
++  });
++});
+diff --git a/packages/server/test/advertising/contract-copy.test.ts b/packages/server/test/advertising/contract-copy.test.ts
+index dac10ebe57..e4959318a2 100644
+--- a/packages/server/test/advertising/contract-copy.test.ts
++++ b/packages/server/test/advertising/contract-copy.test.ts
+@@ -1,6 +1,6 @@
+ // @vitest-environment node
+ // Q41.1101: `advertising/wire.ts` is the shared contract of part 41, byte for byte, like the copy of
+-// every wire package.
++// every wire package. `transport/wire-types.ts` holds no copy: it hands that one on.
+ import { createHash } from 'node:crypto';
+ import { existsSync, readdirSync, readFileSync } from 'node:fs';
+ import { describe, expect, it } from 'vitest';
+@@ -32,6 +32,12 @@ describe('the contract copy', () => {
+     expect(copies.filter((path) => !isContract(read(path)))).toEqual([]);
+   });
+ 
++  it('is what the door has too: `wire-types.ts` declares nothing of its own', () => {
++    const text = read('packages/server/src/advertising/transport/wire-types.ts').toString('utf8');
++    const code = text.split('\n').filter((line) => line !== '' && !line.startsWith('//'));
++    expect(code).toEqual(["export type * from '../wire.ts';"]);
++  });
++
+   it('fails for a copy with one other byte', () => {
+     const planted = Buffer.from(contract);
+     planted[planted.length - 2] = (planted[planted.length - 2] as number) ^ 1;
+diff --git a/packages/server/test/advertising/seams.test.ts b/packages/server/test/advertising/seams.test.ts
+new file mode 100644
+index 0000000000..8c23b0ff88
+--- /dev/null
++++ b/packages/server/test/advertising/seams.test.ts
+@@ -0,0 +1,100 @@
++// @vitest-environment node
++// Contract section 15, "Two seams for tests": a seam replaces what the running server uses, so it is shut
++// twice. It throws unless APP_ENV is `test`, here in a process of its own, and no source file calls it.
++// `setSendObserverForTests` of `core/send.ts` joins the list with TADSS10b.
++import { execFile } from 'node:child_process';
++import { promisify } from 'node:util';
++import { afterEach, beforeAll, describe, expect, it } from 'vitest';
++import {
++  adsBinding,
++  markWrapped,
++  registerAdsBinding,
++  setAdsBindingForTests,
++} from '../../src/advertising/binding.ts';
++import { ADVERTISING, aBinding, filesNaming, type Source, serverSources } from './binding-setup.ts';
++
++afterEach(() => setAdsBindingForTests('google', null));
++
++describe('setAdsBindingForTests, with APP_ENV=test', () => {
++  it('replaces and removes what is registered, wrapped or not', () => {
++    const wrapped = aBinding();
++    markWrapped(wrapped, aBinding());
++    registerAdsBinding(wrapped);
++    const bare = aBinding();
++    setAdsBindingForTests('google', bare);
++    expect(adsBinding('google')).toBe(bare);
++    setAdsBindingForTests('google', wrapped);
++    expect(adsBinding('google')).toBe(wrapped);
++    setAdsBindingForTests('google', null);
++    expect(adsBinding('google')).toBeNull();
++    expect(adsBinding('meta')).toBeNull();
++  });
++});
++
++describe('setAdsBindingForTests, in a running server', () => {
++  const said: Record<string, unknown> = {};
++  /** Started once: a child that loads TypeScript takes seconds on a busy machine. */
++  beforeAll(async () => {
++    const binding = new URL('../../src/advertising/binding.ts', import.meta.url).href;
++    const code = `
++      const { adsBinding, setAdsBindingForTests } = await import('${binding}');
++      const said = {};
++      for (const env of ['production', 'preview', 'local', '', undefined]) {
++        if (env === undefined) delete process.env.APP_ENV;
++        else process.env.APP_ENV = env;
++        try {
++          setAdsBindingForTests('google', { platform: 'google' });
++          said[String(env)] = 'open';
++        } catch (error) {
++          said[String(env)] = error.message;
++        }
++      }
++      console.log(JSON.stringify({ said, held: adsBinding('google') }));`;
++    const { stdout } = await promisify(execFile)(
++      process.execPath,
++      ['--import', 'tsx', '--input-type=module', '-e', code],
++      { env: { ...process.env, APP_ENV: 'production' } },
++    );
++    Object.assign(said, JSON.parse(stdout));
++  }, 60_000);
++
++  it('throws with APP_ENV=production and with every other but test, and changes nothing', () => {
++    const shut = 'setAdsBindingForTests: only with APP_ENV=test';
++    expect(said).toEqual({
++      said: { production: shut, preview: shut, local: shut, '': shut, undefined: shut },
++      held: null,
++    });
++  });
++});
++
++/** The seams of advertising, each with the file that has it. */
++const SEAMS: Readonly<Record<string, string>> = {
++  setAdsBindingForTests: `${ADVERTISING}binding.ts`,
++};
++const callers = (sources: readonly Source[]): string[] =>
++  Object.entries(SEAMS).flatMap(([seam, home]) =>
++    filesNaming(sources, [seam], (file) => file === home),
++  );
++/** The simulated platform of the kernel is for tests only, too. */
++const simulating = (sources: readonly Source[]): string[] =>
++  sources.filter(({ code }) => /['"`]@erp\/ads\/simulate/.test(code)).map(({ file }) => file);
++
++describe('no source file of the server', () => {
++  const planted = (code: string): Source => ({ file: `${ADVERTISING}core/planted.ts`, code });
++
++  it('calls a seam or imports the simulated platform', () => {
++    const sources = serverSources();
++    for (const home of Object.values(SEAMS)) {
++      expect(sources.map(({ file }) => file)).toContain(home);
++    }
++    expect(callers(sources)).toEqual([]);
++    expect(simulating(sources)).toEqual([]);
++  });
++
++  it('would do so unseen', () => {
++    const one = planted(`import { setAdsBindingForTests as set } from '../binding.ts';`);
++    expect(callers([one])).toEqual([one.file]);
++    const other = planted(`const sim = await import('@erp/ads/simulate');`);
++    expect(simulating([other])).toEqual([other.file]);
++  });
++});
+diff --git a/packages/server/test/advertising/support.ts b/packages/server/test/advertising/support.ts
+index 39ce6c4dd8..37276f1003 100644
+--- a/packages/server/test/advertising/support.ts
++++ b/packages/server/test/advertising/support.ts
+@@ -3,6 +3,7 @@
+ // stored time back, read an event) as the migrator. The database is shared by all test files, so a
+ // case never uses a fixed id of a platform: `externalId()` stands for the number an attack case names.
+ import { randomInt } from 'node:crypto';
++import type { AdsPlatform } from '@erp/ads';
+ import {
+   type Actor,
+   type AdsRouteKind,
+@@ -17,7 +18,6 @@ import {
+   type AdsAccountRow,
+   readAccount,
+ } from '../../src/advertising/accounts/rows.ts';
+-import type { AdsPlatform } from '../../src/advertising/wire.ts';
+ import { inTx, tenant as newTenant, purgeAll as purgeTenants } from './limits/setup.ts';
+ 
+ export { audits, inTx, NOBODY, putBudget, refusal } from './limits/setup.ts';
+diff --git a/packages/server/test/advertising/text-lengths.test.ts b/packages/server/test/advertising/text-lengths.test.ts
+new file mode 100644
+index 0000000000..369839e652
+--- /dev/null
++++ b/packages/server/test/advertising/text-lengths.test.ts
+@@ -0,0 +1,143 @@
++// @vitest-environment node
++// Q41.1197: a plan is judged by `checkPlan` of `@erp/ads`, a text by `checkAdText` of `@erp/ads-text`. The
++// two packages may not import each other, so their numbers are compared here. The same for an address: one
++// that `checkPlan` takes must be one that Meta's wire sends.
++import {
++  type AdsPlatform,
++  CAPABILITIES,
++  type CampaignKind,
++  checkPlan,
++  type TextField,
++} from '@erp/ads';
++import { lengthRules, type TextKind } from '@erp/ads-text';
++import { describe, expect, it } from 'vitest';
++import { aContext, aPlanFor } from '../../../ads/test/plans.ts';
++import { webLink } from '../../../ads-wire-meta/src/media.ts';
++
++type Numbers = { min: number; max: number; chars: number };
++const numbers = ({ min, max, chars }: Numbers): Numbers => ({ min, max, chars });
++
++const KINDS: TextKind[] = ['search', 'performance_max', 'demand_gen', 'feed'];
++
++/** `<platform> <kind> <field>` with its numbers, as the kernel has them. */
++const ofPlans = new Map<string, Numbers>(
++  (Object.keys(CAPABILITIES) as AdsPlatform[]).flatMap((platform) =>
++    Object.entries(CAPABILITIES[platform].texts).flatMap(([kind, fields]) =>
++      Object.entries(fields as Partial<Record<TextField, Numbers>>).map(
++        ([field, rule]) => [`${platform} ${kind} ${field}`, numbers(rule)] as const,
++      ),
++    ),
++  ),
++);
++
++/** The same of the text package: of several rules of a field the first counts, the others stand apart. */
++const ofTexts = new Map<string, Numbers>();
++const second: string[] = [];
++for (const platform of Object.keys(CAPABILITIES) as AdsPlatform[]) {
++  for (const kind of KINDS) {
++    for (const rule of lengthRules(platform, kind)) {
++      const pair = `${platform} ${kind} ${rule.field}`;
++      if (ofTexts.has(pair)) second.push(`${pair}: ${rule.min} of at most ${rule.chars}`);
++      else ofTexts.set(pair, numbers(rule));
++    }
++  }
++}
++
++describe('the lengths of texts', () => {
++  const both = [...ofPlans.keys()].filter((pair) => ofTexts.has(pair));
++
++  it('are compared for every pair both packages have', () => {
++    expect(both).toHaveLength(26);
++  });
++
++  it.each(both)('are one: %s', (pair) => {
++    expect(ofPlans.get(pair)).toEqual(ofTexts.get(pair));
++  });
++
++  it('have three second rules, which the text package alone holds', () => {
++    expect(second.sort()).toEqual([
++      'google demand_gen headlines: 1 of at most 30',
++      'google performance_max descriptions: 1 of at most 60',
++      'google performance_max headlines: 1 of at most 15',
++    ]);
++  });
++});
++
++/** The problems of the smallest plan for a kind whose ad leads to this address. */
++function urlProblems(address: string, platform: AdsPlatform, kind: CampaignKind): string[] {
++  const plan = aPlanFor(platform, kind, 'visits');
++  const ad = plan.campaigns[0]?.adGroups[0]?.ads[0];
++  if (ad === undefined) throw new Error('a plan without an ad');
++  ad.finalUrl = address;
++  return checkPlan(plan, aContext()).problems.map(({ code }) => code);
++}
++
++const SCHEMES = ['https://', 'HTTPS://', 'Https://', 'http://', 'https:/', 'https:', '//', ''];
++const HOSTS = [
++  'example.com',
++  'www.example.com',
++  'EXAMPLE.com',
++  'example.com:443',
++  'user@example.com',
++  'example.com\\@evil.test',
++  'exa mple.com',
++  'evil.test',
++];
++/** What stands behind the host; `x` is each of `ODD` in turn. */
++const TAILS = ['', '/', '/x', '/a/x?b=c', '?x', '/a?b=x', '#x', '/a#x'];
++const ODD = [
++  'roofs',
++  'dächer',
++  '屋',
++  '😀',
++  '\ud83d',
++  '\ude00',
++  ' ',
++  '\u00a0',
++  '\t',
++  '\n',
++  '\0',
++  '\u007f',
++  '\u0085',
++  '\u2028',
++  '\\',
++  '@',
++  '%41',
++  '%',
++  '{a}',
++  '[a]',
++  "'",
++  '"',
++  '<a>',
++  '|',
++];
++
++describe('an address', () => {
++  const addresses = [
++    ...new Set(
++      SCHEMES.flatMap((scheme) =>
++        HOSTS.flatMap((host) =>
++          TAILS.flatMap((tail) => ODD.map((odd) => `${scheme}${host}${tail.replace('x', odd)}`)),
++        ),
++      ),
++    ),
++  ];
++  const isSent = (address: string): boolean => {
++    try {
++      return webLink(address) === address;
++    } catch {
++      return false;
++    }
++  };
++
++  it('that a plan may have is one that the wire of Meta sends', () => {
++    const accepted = addresses.filter(
++      (address) => urlProblems(address, 'meta', 'feed').length === 0,
++    );
++    // Both answers are among them, else nothing was compared.
++    expect(accepted).toContain('https://www.example.com/dächer');
++    expect(accepted.length).toBeGreaterThan(100);
++    expect(accepted.length).toBeLessThan(addresses.length / 2);
++    expect(accepted.filter((address) => !isSent(address))).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/advertising/transport/wire-types.test.ts b/packages/server/test/advertising/transport/wire-types.test.ts
+index 38d9cf762f..2b8020c068 100644
+--- a/packages/server/test/advertising/transport/wire-types.test.ts
++++ b/packages/server/test/advertising/transport/wire-types.test.ts
+@@ -1,17 +1,24 @@
+-// `wire-types.ts` is the common types of the wire contract (autobuild/CHAIN_E.md, difference 9):
+-// lines 1 to 86 of the contract file, up to the end of `Paged<T>`, byte for byte.
++// `wire-types.ts` is the wire contract itself (Q41.1101): one re-export of the server's copy, and that copy
++// is the contract file, byte for byte. Nothing can be declared, left out or changed on the way.
+ import { readFileSync } from 'node:fs';
+ import { describe, expect, it } from 'vitest';
+ 
+ const CONTRACT = 'autobuild/specs/part-41/wire.ts.txt';
+-const COPY = 'packages/server/src/advertising/transport/wire-types.ts';
++const COPY = 'packages/server/src/advertising/wire.ts';
++const DOOR = 'packages/server/src/advertising/transport/wire-types.ts';
+ 
+ describe('wire-types.ts', () => {
+-  it('is lines 1 to 86 of the contract file, byte for byte, with one final newline', () => {
+-    const lines = readFileSync(CONTRACT).toString('latin1').split('\n');
+-    const head = Buffer.from(`${lines.slice(0, 86).join('\n')}\n`, 'latin1');
+-    expect(lines[82]).toBe('export interface Paged<T> {');
+-    expect(lines[85]).toBe('}');
+-    expect(readFileSync(COPY).equals(head)).toBe(true);
++  it('is one comment and the re-export of wire.ts, with one final newline', () => {
++    expect(readFileSync(DOOR, 'utf8')).toBe(
++      [
++        '// The common types of the wire contract: `../wire.ts`, the one copy the door and the core share (Q41.1101).',
++        "export type * from '../wire.ts';",
++        '',
++      ].join('\n'),
++    );
++  });
++
++  it('so it is the contract file, all of it', () => {
++    expect(readFileSync(COPY).equals(readFileSync(CONTRACT))).toBe(true);
+   });
+ });
+diff --git a/packages/server/test/advertising/wrapped-only.test.ts b/packages/server/test/advertising/wrapped-only.test.ts
+new file mode 100644
+index 0000000000..c6c06d422d
+--- /dev/null
++++ b/packages/server/test/advertising/wrapped-only.test.ts
+@@ -0,0 +1,41 @@
++// @vitest-environment node
++// Contract section 15, "Registering": only the shared ground of the bindings, `advertising/platforms/`,
++// registers one or says that it is wrapped. The binding itself refuses a bare one (`binding.test.ts`);
++// here nobody else in the server so much as names the two functions.
++import { describe, expect, it } from 'vitest';
++import { ADVERTISING, filesNaming, type Source, serverSources } from './binding-setup.ts';
++
++const problems = (sources: readonly Source[]): string[] =>
++  filesNaming(
++    sources,
++    ['markWrapped', 'registerAdsBinding'],
++    (file) => file === `${ADVERTISING}binding.ts` || file.startsWith(`${ADVERTISING}platforms/`),
++  );
++
++describe('who registers a binding', () => {
++  it('nobody outside platforms/', () => {
++    const sources = serverSources();
++    expect(sources.length).toBeGreaterThan(500);
++    expect(sources.map(({ file }) => file)).toContain(`${ADVERTISING}binding.ts`);
++    expect(problems(sources)).toEqual([]);
++  });
++
++  it.each([
++    ['a call', `import { registerAdsBinding } from './binding.ts';\nregisterAdsBinding(google);`],
++    ['another name', `import { registerAdsBinding as add } from './binding.ts';\nadd(google);`],
++    ['a namespace', `import * as ads from './binding.ts';\nads.registerAdsBinding(google);`],
++    ['a re-export', `export { registerAdsBinding } from './advertising/binding.ts';`],
++    ['a mark', `import { markWrapped } from './binding.ts';\nmarkWrapped({ ...bare }, bare);`],
++  ])('finds %s, planted outside platforms/', (_, code) => {
++    for (const file of [
++      `${ADVERTISING}core/planted.ts`,
++      // Neither the folder's name elsewhere nor a file beside it is the folder.
++      `${ADVERTISING}transport/platforms/planted.ts`,
++      `${ADVERTISING}platforms.ts`,
++      'packages/server/src/index.ts',
++    ]) {
++      expect(problems([{ file, code }])).toEqual([file]);
++    }
++    expect(problems([{ file: `${ADVERTISING}platforms/index.ts`, code }])).toEqual([]);
++  });
++});
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index b0469cce8a..6b9341e42a 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1547,6 +1547,9 @@ importers:
+       '@better-auth/stripe':
+         specifier: 'catalog:'
+         version: 1.7.29(@better-auth/core@1.7.29(@better-auth/utils@0.5.1)(@better-fetch/fetch@1.3.3)(@opentelemetry/api@1.10.0)(better-call@1.4.6(zod@4.6.7))(jose@6.3.0)(kysely@0.29.9)(nanostores@1.5.5))(better-auth@1.7.29(patch_hash=c478a97db51b39b37567911f7058b5ba97432d00f6923910bafe39eeb79457b5)(@opentelemetry/api@1.10.0)(drizzle-orm@0.45.4(@opentelemetry/api@1.10.0)(kysely@0.29.9)(pg@8.23.1)(postgres@4.2.0))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))))(better-call@1.4.6(zod@4.6.7))(stripe@23.2.0(@types/node@26.6.11))
++      '@erp/ads':
++        specifier: workspace:*
++        version: link:../ads
+       '@erp/ads-text':
+         specifier: workspace:*
+         version: link:../ads-text

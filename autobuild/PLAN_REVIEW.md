@@ -717,3 +717,5 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 | TADU1, TADU2 | the forms and unmounted contracts; the handlers | **25a**; 25c, 26a, 26b |
 
 **Asked of TADV and the screens by the review of 25a (25 December 2026):** TADV's public report (Q41.2010) writes `feeMinor: number`: it must be `number | null`, and its rows carry `known`. TADU1 shows a null fee as not known, in the row and in the total.
+
+**Lead subscription (25 December 2026, for TADI and TADF2):** `AdsBinding.leads.subscription` has `read` (what to send to see the Page's notices) and `next` (nothing, subscribe, need); in `subscribe` the input's `seen` is opaque and handed on unread. Step 07b.
