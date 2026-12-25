@@ -219,10 +219,10 @@ index 0000000000..732640e165
 +}, 120_000);
 diff --git a/packages/server/test/personal/attacks.test.ts b/packages/server/test/personal/attacks.test.ts
 new file mode 100644
-index 0000000000..e95f7c7402
+index 0000000000..a7284eefc2
 --- /dev/null
 +++ b/packages/server/test/personal/attacks.test.ts
-@@ -0,0 +1,208 @@
+@@ -0,0 +1,376 @@
 +// The attacks of the independent review of the personal layer (track TUP5S09; the numbers are those
 +// of docs/design/part-47.md section 9) that no earlier step has a case for. The others stand in the
 +// files of their steps: matrix.test.ts, caller.test.ts, audit-quiet.test.ts, sweep.test.ts,
@@ -234,11 +234,27 @@ index 0000000000..e95f7c7402
 +import { dirname, join } from 'node:path';
 +import type { PersonalAnswer } from '@erp/api-contract';
 +import { ownColumns, ownRows, type PersonalUser, personalUser } from '@erp/db';
++import { withConn } from '@erp/db/testing';
++import { resetJobs } from '@erp/jobs/testing';
 +import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 +import { PERSONAL_PARTS, type PersonalPartEntry } from '../../src/personal/parts.ts';
 +import { usePersonalSwitch } from '../../src/testing.ts';
 +import { removeSupportStaff } from '../support/staff-member.ts';
 +import { createPersonalWorld, mark, type Person, type PersonalWorld } from './support.ts';
++import {
++  addMembers,
++  dropQueue,
++  hasRow,
++  NOW,
++  openQueue,
++  runSweep,
++  type SweepTenant,
++  seedUsers,
++  stateOf,
++  sweepTenant,
++  thingsPart,
++  writeThings,
++} from './sweep-support.ts';
 +
 +afterEach(() => usePersonalSwitch(null));
 +afterAll(removeSupportStaff);
@@ -250,7 +266,39 @@ index 0000000000..e95f7c7402
 +let w: PersonalWorld;
 +beforeAll(async () => {
 +  w = await createPersonalWorld();
++  resetJobs();
++  await openQueue();
 +}, 240_000);
++afterAll(async () => {
++  await dropQueue();
++  resetJobs();
++}, 30_000);
++
++const DAY = 86_400_000;
++/** The time of a run, `days` after the time the sweep's tests judge by. */
++const day = (days: number) => new Date(NOW.getTime() + days * DAY);
++
++/** Makes `userId` a member of the tenant, as an accepted invitation does, or takes them out. */
++async function setMember(t: SweepTenant, userId: string, member: boolean): Promise<void> {
++  await withConn('migrator', 'platform', async (c) => {
++    await c.query(
++      'delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid',
++      [t.tenantId, userId],
++    );
++    if (!member) return;
++    await c.query(
++      `insert into auth.member (id, organization_id, user_id, role, created_at)
++       values (gen_random_uuid(), $1::uuid, $2::uuid, 'member', now())`,
++      [t.tenantId, userId],
++    );
++  });
++}
++/** One run of the sweep at `at`, with the part whose rows are things; it must end `done`. */
++async function sweepAt(t: SweepTenant, at: Date): Promise<void> {
++  const ran = await runSweep(t, { now: at, parts: [thingsPart()] });
++  expect(ran.error).toBeUndefined();
++  expect(ran.outcome).toBe('done');
++}
 +
 +describe('attack 14: a statement that forgets the user', () => {
 +  it(
@@ -427,6 +475,126 @@ index 0000000000..e95f7c7402
 +        colleague.tenantId.toLowerCase(),
 +        colleague.userId.toLowerCase(),
 +      ]);
++    },
++    CASE_MS,
++  );
++});
++
++describe('attack leaver: removed, 31 days, invited again on the day of the deletion', () => {
++  /** A member with things of their own who is removed, and noted as gone by the run of day 0. */
++  async function removed(): Promise<{ t: SweepTenant; user: string }> {
++    const t = await sweepTenant();
++    const [user] = (await addMembers(t, 1)) as [string];
++    await seedUsers(t, [user], { things: ['a', 'b'] });
++    await setMember(t, user, false);
++    await sweepAt(t, day(0));
++    expect((await stateOf(t))[user]).toEqual({
++      goneSince: day(0).toISOString(),
++      sweptAt: day(0).toISOString(),
++      things: ['a', 'b'],
++    });
++    return { t, user };
++  }
++
++  it(
++    'attack leaver: back before the run of day 31, everything is there, and a later leaving counts its 30 days anew',
++    async () => {
++      const { t, user } = await removed();
++      await setMember(t, user, true);
++      await sweepAt(t, day(31));
++      expect((await stateOf(t))[user]).toEqual({
++        goneSince: null,
++        sweptAt: day(31).toISOString(),
++        things: ['a', 'b'],
++      });
++      // Out again the day after: the old date is gone, so nothing is deleted for 30 days more.
++      await setMember(t, user, false);
++      await sweepAt(t, day(32));
++      await sweepAt(t, day(61));
++      expect((await stateOf(t))[user]).toEqual({
++        goneSince: day(32).toISOString(),
++        sweptAt: day(61).toISOString(),
++        things: ['a', 'b'],
++      });
++      await sweepAt(t, day(63));
++      expect((await stateOf(t))[user]).toBeUndefined();
++      expect(await hasRow(t, user)).toBe(false);
++    },
++    CASE_MS,
++  );
++
++  it(
++    'attack leaver: back after the run of day 31, nothing of before is there, and what they make then is their own and stays',
++    async () => {
++      const { t, user } = await removed();
++      await sweepAt(t, day(31));
++      expect((await stateOf(t))[user]).toBeUndefined();
++      expect(await hasRow(t, user)).toBe(false);
++      // Invited again the same day: a new start, with no date of the old leaving on it.
++      await setMember(t, user, true);
++      await writeThings(t, user, ['new']);
++      expect((await stateOf(t))[user]).toEqual({ goneSince: null, sweptAt: null, things: ['new'] });
++      await sweepAt(t, day(31.5));
++      await sweepAt(t, day(33));
++      expect((await stateOf(t))[user]).toEqual({
++        goneSince: null,
++        sweptAt: day(33).toISOString(),
++        things: ['new'],
++      });
++      // The owner of the workspace lost nothing by any of it.
++      expect(await hasRow(t, t.member)).toBe(false);
++    },
++    CASE_MS,
++  );
++});
++
++describe('attack two companies: a member of two tenants with a layer in one', () => {
++  it(
++    'attack two companies: the other workspace reads nothing of it, its sweep leaves it, and leaving one takes nothing in the other',
++    async () => {
++      const [here, there] = [await sweepTenant(), await sweepTenant()];
++      const [user] = (await addMembers(here, 1)) as [string];
++      await setMember(there, user, true);
++      await seedUsers(here, [user], { things: ['mine'] });
++      const kept = { goneSince: null, sweptAt: null, things: ['mine'] };
++
++      // The other workspace: no row by its own user, and none by the user of the first workspace
++      // on its handle, nor the other way round.
++      expect(await hasRow(there, user)).toBe(false);
++      const whoHere = personalUser(here.tenantId, user);
++      const whoThere = personalUser(there.tenantId, user);
++      for (const [db, who] of [
++        [there.db, whoHere],
++        [here.db, whoThere],
++        [there.db, whoThere],
++      ] as const) {
++        const own = ownRows('personal_users', who);
++        const rows = await db.read((tx) =>
++          tx.query(`select 1 from tenant.personal_users where ${own.text}`, [...own.params]),
++        );
++        expect(rows).toEqual([]);
++      }
++      // Its sweep, with the user a member there and after they left there, touches nothing here.
++      await sweepAt(there, day(0));
++      await setMember(there, user, false);
++      await sweepAt(there, day(40));
++      expect(await stateOf(there)).toEqual({});
++      expect((await stateOf(here))[user]).toEqual(kept);
++
++      // A layer in the second workspace too, then out of the first alone: being a member
++      // elsewhere keeps nothing here, and what goes here goes here only.
++      await setMember(there, user, true);
++      await seedUsers(there, [user], { things: ['other'] });
++      await setMember(here, user, false);
++      await sweepAt(here, day(41));
++      await sweepAt(here, day(73));
++      expect((await stateOf(here))[user]).toBeUndefined();
++      await sweepAt(there, day(73));
++      expect((await stateOf(there))[user]).toEqual({
++        goneSince: null,
++        sweptAt: day(73).toISOString(),
++        things: ['other'],
++      });
 +    },
 +    CASE_MS,
 +  );

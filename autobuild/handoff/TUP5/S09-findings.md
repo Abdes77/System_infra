@@ -1,15 +1,15 @@
 # TUP5S09: rescue copy of the review (builder, Fable)
 
-Written 25 December 2026, 20:54 UTC. Fifth copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
+Written 25 December 2026, 20:57 UTC. Seventh copy. No planted fault is in the tree (`git diff --stat HEAD -- packages/db/src/personal.ts`
 is empty after the last plant). `autobuild/handoff/TUP5/S09-wip.patch` holds:
 (a) the repair of findings 3 and 4 (the check, two fixtures, its test), green: `pnpm exec vitest run
 tools/checks/test/personal-tables.test.ts` (30 cases), `node tools/checks/personal-tables.mjs` (7334 files);
 (b) the repair of finding 1 (packages/server-admin/src/lifecycle/export.ts `ROWS_KEPT_OUT`, `hiddenFromTenant` exported by
 packages/db/src/index.ts and named in packages/db/test/write-path/exports.test.ts) with the new case
 packages/server-admin/test/export-delete/personal-layer.test.ts: green with the repair, red without it (see finding 1);
-(c) packages/server/test/personal/attacks.test.ts, **unfinished**: `attack 14` (1 case) and `attack 16` (2 cases) are written and
-green (`pnpm test packages/server/test/personal/attacks.test.ts`: 3 passed). **Missing: `attack two companies` (1) and
-`attack leaver` (2)**, so the "Done when" command `cases … 'attack two companies=1' 'attack leaver=2'` fails as the file stands;
+(c) packages/server/test/personal/attacks.test.ts, new, six cases, green alone: `node autobuild/steps/tup5-checks.mjs cases
+packages/server/test/personal/attacks.test.ts 'attack 14=1' 'attack 16=2' 'attack two companies=1' 'attack leaver=2'` passes
+("6 cases … passed"). The leaver and the two companies use real membership rows (`auth.member`), not the seam `memberOf`;
 (d) two lines `- TUP5S09:` at the end of docs/DECISIONS.md. autobuild/FINDINGS.md has four new lines TUP5-F3 to TUP5-F6 (not in
 the patch, which leaves autobuild/ out).
 Green on the patch: `pnpm test packages/db/test/write-path/exports.test.ts` (8), biome on the changed files, and
@@ -18,7 +18,19 @@ lint whole, the full verify.
 
 Planted and seen red so far (each restored): the user condition dropped from `ownRows` (packages/db/src/personal.ts: the text
 `tenant_id = $1 and $2 is not null`): both cases `attack 16` red ("expected [ {…}, {…} ] to deeply equal [ {…} ]"), `attack 14` green,
-as it must be; the two plants of finding 1. No other fault of the brief is planted yet: no line `Existing case:` can be written yet.
+as it must be; the two plants of finding 1; in packages/server/src/personal/sweep.ts the line `if (row.goneSince !== null) await
+noteGone(run, who, null)` taken out: `attack leaver: back before the run of day 31…` red; the line `if (now - goneSince < LOST_MS)
+return 'finished'` taken out: the same case red ("expected undefined to deeply equal {…}"); in packages/server/src/auth/members.ts
+`tenantMember` without its condition on the organization: `attack two companies` red ("expected { goneSince: null, … } to be
+undefined"). After each the file was copied back; `git status` shows the repairs alone.
+**None of the brief's own plants for the lines `Existing case:` is done** (11, 17, the race, the outage, `ownerOf`, `followOwner`,
+the `versions` cut, `reopened`, the three of the company's page, `shellOf` by `ctx.features`, `change` in a support session,
+the count of `forget`, `hiddenFromTenant` answering false).
+
+**To whoever goes on:** the tree is good only as far as it equals `HEAD` plus this patch. From 20:57 on the brief's faults are
+planted one at a time by a script that copies each file back; if the run was cut in the middle, a planted fault may stand in one
+source file. Check first: `git diff --binary HEAD -- . ':!autobuild' | cmp - autobuild/handoff/TUP5/S09-wip.patch`; when they
+differ, the patch is right: `git checkout HEAD -- apps packages tools docs && git apply autobuild/handoff/TUP5/S09-wip.patch`.
 
 ## Done so far
 
@@ -101,7 +113,6 @@ as it must be; the two plants of finding 1. No other fault of the brief is plant
   apps/admin/src/routes/personal-switch/, apps/admin/src/staff-session.ts.
 - Every planted fault of the brief (none planted yet): the lines `Existing case:` for 11, 17, the race, the outage; `ownerOf`,
   `followOwner`, the `versions` cut, `reopened`, `tablesLeftOut`, the three faults of the company's page, `shellOf` by `ctx.features`.
-- packages/server/test/personal/attacks.test.ts (new): `attack 14`, `attack 16` (2), `attack two companies`, `attack leaver` (2).
 - `Callers:` and `Exports:`; "No access by the layer" (`config`, `permissionsVersion`, `configVersion`, `accessDigest`).
 - The restore: `forgetPersonalIn(tx, who)` in a hook's `run`, `TENANT_BUSY` for personal writes and the sweep, the job's account
   `records` against `sweepRun`, `kpiEnv()` with `NODE_ENV: 'test'`.
