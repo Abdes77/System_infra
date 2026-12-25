@@ -1,8 +1,113 @@
 diff --git a/autobuild/plan.json b/autobuild/plan.json
-index f0fee48..42c26da 100644
+index f0fee48..7cc347b 100644
 --- a/autobuild/plan.json
 +++ b/autobuild/plan.json
-@@ -890,7 +890,8 @@
+@@ -631,6 +631,88 @@
+         "packages/server/test/connectors/send/moved-golden.json"
+       ]
+     },
++    {
++      "id": "TPO1S01b",
++      "title": "Repairs in the one sender, before posting uses it",
++      "milestone": "M2",
++      "kind": "build",
++      "model": "opus",
++      "effort": "high",
++      "why": "It changes the code that holds the tokens of every company, advertising's too: a renewal must not leave under a seal, and no caller may widen the gate's policy. Fable reviews because it is the credential path.",
++      "depends_on": [
++        "TPO1S01",
++        "TPO1S02"
++      ],
++      "covers": [
++        "Q58.101",
++        "Q58.106"
++      ],
++      "checks": [
++        {
++          "cmd": "test -f packages/server/test/connectors/send/repairs.test.ts",
++          "timeout_s": 30
++        },
++        {
++          "cmd": "f=packages/server/test/connectors/send/moved-golden.json; c=$(git log --diff-filter=A --format=%H -1 -- $f); git show $c:$f | node -e \"const a=require('node:assert');const fs=require('node:fs');const o=JSON.parse(fs.readFileSync(0,'utf8'));const n=JSON.parse(fs.readFileSync('$f','utf8'));const doors=['a change at Meta','a read at Meta on the tenant’s share','discovery at Microsoft','our manager at Google','the read of a Page’s token'];for(const d of doors){const r=o['ends, '+d]['401, then the seal'];a.equal(r.sent.length,2);r.sent.pop();r.pace=r.pace.map((x)=>x.replace(/ app 2$/,' app 1'));if(r.share)r.share=r.share.map((x)=>x.replace(/ 2$/,' 1'));}a.deepStrictEqual(n,o)\"",
++          "timeout_s": 60
++        },
++        {
++          "cmd": "grep -q '^- TPO1S01b:' docs/DECISIONS.md",
++          "timeout_s": 30
++        },
++        {
++          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/connectors packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/server/test/isolation/oauth.test.ts packages/server/test/procedures/connections-oauth.test.ts packages/server/test/adapters/max-request-bytes.test.ts",
++          "timeout_s": 1200
++        },
++        {
++          "cmd": "node tools/verify.mjs --only typecheck",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "node tools/verify.mjs --only lint",
++          "timeout_s": 600
++        },
++        {
++          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
++          "timeout_s": 900
++        },
++        {
++          "cmd": "grep -Eq '^Verify: exit 0' autobuild/reports/TPO1S01b.md",
++          "timeout_s": 30
++        },
++        {
++          "cmd": "f=autobuild/reports/TPO1S01b.md; for w in 'Open points' 'For Fable' 'For the live check' 'Plan changes needed'; do grep -q \"^$w:\" $f || { echo \"$f lacks the line $w:\"; exit 1; }; done",
++          "timeout_s": 30
++        },
++        {
++          "cmd": "f=autobuild/reports/TPO1S01b.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }",
++          "timeout_s": 30
++        }
++      ],
++      "review": {
++        "model": "fable",
++        "effort": "high"
++      },
++      "skip_verify": true,
++      "protect": [
++        "packages/egress",
++        "packages/db/migrations",
++        "packages/posts",
++        "packages/server/src/posts",
++        "packages/server/test/advertising",
++        "packages/server/test/isolation/advertising-transport.test.ts",
++        "packages/server/test/connectors/send/moved.test.ts",
++        "packages/server/test/adapters/max-request-bytes.test.ts",
++        "packages/server/test/connectors/oauth-golden.json",
++        "packages/server/test/connectors/oauth-golden.test.ts",
++        "packages/server/test/connectors/oauth-flow.test.ts",
++        "packages/server/test/connectors/oauth-refresh.test.ts",
++        "packages/server/test/connectors/oauth-store.test.ts",
++        "packages/server/test/connectors/oauth-job.test.ts",
++        "packages/server/test/procedures/connections-oauth.test.ts",
++        "packages/server/test/isolation/oauth.test.ts"
++      ]
++    },
+     {
+       "id": "TPO1S07d",
+       "title": "What a request is, and whose account it names",
+@@ -641,6 +723,7 @@
+       "why": "Pure rules the door rests on: our own reading of the account a request names decides whose page a company posts on. Nothing is sent before S07, whose Fable review takes both together.",
+       "depends_on": [
+         "TPO1S01",
++        "TPO1S01b",
+         "TPO1S02",
+         "TPO1S05"
+       ],
+@@ -703,6 +786,7 @@
+       "why": "The one door through which a company's token leaves for a network. Fable reviews because that is tenant isolation, and takes S07d with it.",
+       "depends_on": [
+         "TPO1S01",
++        "TPO1S01b",
+         "TPO1S02",
+         "TPO1S03",
+         "TPO1S05",
+@@ -890,7 +974,8 @@
          "packages/server/test/advertising",
          "packages/server/test/isolation/advertising-transport.test.ts",
          "packages/server/test/connectors/send/moved-golden.json",
@@ -12,7 +117,7 @@ index f0fee48..42c26da 100644
        ]
      },
      {
-@@ -1448,13 +1449,12 @@
+@@ -1448,13 +1533,12 @@
        "kind": "build",
        "model": "opus",
        "effort": "high",
@@ -28,7 +133,7 @@ index f0fee48..42c26da 100644
        ],
        "checks": [
          {
-@@ -1466,8 +1466,8 @@
+@@ -1466,8 +1550,8 @@
            "timeout_s": 30
          },
          {
@@ -39,7 +144,7 @@ index f0fee48..42c26da 100644
          },
          {
            "cmd": "node tools/verify.mjs --only typecheck",
-@@ -1514,6 +1514,79 @@
+@@ -1514,6 +1598,79 @@
          "packages/server/src/connectors"
        ]
      },
@@ -119,7 +224,7 @@ index f0fee48..42c26da 100644
      {
        "id": "TPO1S12",
        "title": "What must be gone: the entry before the row, and the sweep",
-@@ -1809,7 +1882,7 @@
+@@ -1809,7 +1966,7 @@
        "depends_on": [
          "TPO1S06b",
          "TPO1S08b",
@@ -128,17 +233,103 @@ index f0fee48..42c26da 100644
          "TPO1S11"
        ],
        "covers": [
-@@ -2325,7 +2398,7 @@
+@@ -2325,7 +2482,7 @@
            "timeout_s": 30
          },
          {
 -          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
-+          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S09e TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
++          "cmd": "for s in TPO1S01 TPO1S02 TPO1S03 TPO1S04 TPO1S04b TPO1S05 TPO1S14 TPO1S10 TPO1S01b TPO1S07d TPO1S07 TPO1S07e TPO1S07b TPO1S07c TPO1S06 TPO1S06c TPO1S06b TPO1S08 TPO1S08c TPO1S08b TPO1S09 TPO1S09d TPO1S09e TPO1S12 TPO1S11 TPO1S09b TPO1S09c TPO1S13 TPO1S15 TPO1S16 TPO1S17 TPO1S18b TPO1S18; do test -f autobuild/reports/$s.review.md || { echo \"no review of $s\"; exit 1; }; done",
            "timeout_s": 30
          },
          {
+diff --git a/autobuild/steps/TPO1S01b.md b/autobuild/steps/TPO1S01b.md
+new file mode 100644
+index 0000000..8ac9b15
+--- /dev/null
++++ b/autobuild/steps/TPO1S01b.md
+@@ -0,0 +1,80 @@
++# TPO1S01b · Repairs in the one sender, before posting uses it
++
++## Outcome
++
++No renewal leaves for a sealed vendor, no caller can widen what the gate allows, and the sender has the members the door of posting needs.
++
++## Read
++
++- autobuild/SPEC.md Q58.101, Q58.106; autobuild/steps/TPO1S01.md ("Two hooks per attempt"); autobuild/reports/TPO1S01.md
++- packages/server/src/connectors/send/*.ts; packages/server/src/connectors/oauth/refresh.ts lines 58 to 70 and 147 to 290; packages/server/src/advertising/transport/managers.ts lines 105 to 150 and 580 to 685, managed.ts lines 64 to 100
++- packages/server/test/connectors/send/{hooks,importers,moved}.test.ts; packages/server/test/adapters/max-request-bytes.test.ts, its last part
++
++## Owns
++
++- packages/server/src/connectors/send/{send,page,token,outcome,pacing,index}.ts; one optional member of `RefreshOptions` in packages/server/src/connectors/oauth/refresh.ts, one of `managerAccess` in packages/server/src/advertising/transport/managers.ts, its use in managed.ts, and the vendor that connected.ts hands to `connectionSource`
++- packages/server/test/connectors/send/{hooks,importers}.test.ts, a new repairs.test.ts there, and **five rows** of moved-golden.json (below)
++
++## Do not change
++
++- Every other row of moved-golden.json, and moved.test.ts; the tests of advertising and of OAuth; packages/egress; `max-request-bytes.test.ts`: the word it looks for stands in no file of connectors/send, nor in a comment.
++- What a request holds, the order slot, seal, hook, and every answer of advertising.
++
++## What to build
++
++**1. The seal before a renewal.** Today `exchange` asks `source.after` right after a 401, and `source.first` renews too: a seal put on meanwhile (a leaked app secret) does not hold the request that carries this very secret.
++- **It is asked at the last moment and only when a token request is about to leave**, not at the start of `first()` or `after()`: a living token needs no question (`hooks.test.ts` and advertising's tests count them), a token without an end keeps its 401 as the answer, and a renewal can wait 5 s for another process.
++  So `RefreshOptions` gets an optional member that `refreshConnection` asks under the lease, right before its request to the token endpoint. It refuses: nothing leaves, nothing is marked as failed, the lease is given back. The refresh job and the other callers give none and stay as they are.
++- `token.ts` gives it: first `sealOf(vendor)`, then the caller's own **`beforeRenewal()`**, a new optional member of `Connection`: null, or a `Refusal` that comes back as it stands; one that throws or answers anything else is `not_available`, as in `beforeAttempt`. `connectionSource` therefore learns the vendor. This is the only place where the door of posting asks status and switch before a renewal (TPO1S07): `beforeAttempt` comes after it.
++- **Our manager's credential** (`managerSource`) the same way, through `managerAccess`, with the seal alone; the managers' job gives none.
++- **Exactly these five rows of `moved-golden.json` change**, all named "401, then the seal" (DECISIONS line): "ends, a change at Meta", "ends, a read at Meta on the tenant's share", "ends, discovery at Microsoft", "ends, our manager at Google", "ends, the read of a Page's token". In each the second entry of `sent` (the token endpoint) goes, the app's count in `pace`, and `share` where it stands, falls from 2 to 1; the answer stays `platform_stopped`.
++  "ends, our manager at Meta" and "ends, the call of a Page" have the same name and **stay**: there is no renewal, so their 401 is the answer. Write them by hand; the recording is not made again. The step's check compares the file with the commit that made it.
++
++**2. The gate's policy is the sender's.** `call.bodyPolicy` is spread after `hosts`, `maxRedirects` and `timeoutMs`, and its type stops fresh literals only: a variable of the type `EgressPolicy` compiles and wins at run time. One that has `hosts`, `ports`, `maxRedirects`, `timeoutMs` or `maxResponseBytes`, own or inherited, is a `TypeError` in `exchange` before the token is read. A type test says that `BodyPolicy` has one member, so that a new one of the gate is decided on here. The place of the spread stays: the recording holds the order of the keys.
++
++**3. Who may take which part.** `posts/transport.ts` and `posts/uploads.ts` get from connectors/send **`index.ts`, `request.ts` and `page-tokens.ts` only**: `exchange` (the uncleaned answer), `gateSecrets` and the rest of `send.ts`, `secrets.ts` and `token.ts` never. A table in the scan, one row a file, any other path and one put together at run time is a finding; TPO1S07d and S07e add their rows. The case that lets posting take `exchange` from `send.ts` becomes a finding for these two files. The head of `index.ts` no longer calls `secrets.ts` free to take.
++
++**4. Which attempt a hook hears of.** Both hooks get `purpose`: `'page_token'` for the read inside `sendAsPage`, `'request'` for the request itself (`beforeAttempt({ purpose })`, a member of `AttemptOutcome`). The sender sets it, no caller can. Else an answered read looks like the post carried out, and TPO1S11 books by these hooks.
++
++**5. The key of pacing.** A key that is no text, is empty or is `*` (the row that stops a whole vendor) is a `TypeError` in `exchange`, before the token is read, and in `takeSlot`. `noteAnswer` and `noteRate` come after a request has left, so they **throw nothing**: they write no row and one log line. `noteRate` with `key: null` still stops the vendor.
++
++**6. Two optional members for TPO1S07**, which advertising does not give: `sendAsPage` takes `pageRefused(status, code, subcode)`, called where it answers `no_account` or `sign_in_again` from an **answer** of Meta (code and subcode null when there are none), and one that throws changes nothing; `Call.timeoutMs`, a whole number from 1 to 15,000, else a `TypeError`; left out it is 15 s as today. It holds for each attempt, and for the read of a Page's token too.
++
++## Verify on this machine
++
++- First `pg_ctlcluster 16 main start`. A full `pnpm verify` takes **35 to 65 minutes here**, not the four that `autobuild/RULES.md` names, so the gate does not run it (`autobuild/CHAIN_C.md`,
++  difference 8). You run it once, in full, when your work is complete, with the machine to itself, as a background command with a timeout of 7,200,000 ms:
++  `mkdir -p .tmp; pnpm verify > .tmp/verify-TPO1S01b.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S01b.log`. Wait with foreground commands of under ten minutes until the last line
++  starts with `exit`. Only when it is `exit 0`, write the line `Verify: exit 0`, alone on its line, into `autobuild/reports/TPO1S01b.md`.
++- While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
++- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, is named in the report and the full run repeated. Known:
++  `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
++  skipped, dropped or retried. Leave no process running.
++- You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S01b: <choice and why>`.
++- Your report has these lines, each starting its line, repeated for each item, with `none` when there is nothing: `Open points:`, `For Fable:`, `For the live check:`, `Plan changes needed:`. Later
++  steps read only them.
++
++## For the reviewer
++
++- You have not seen the work. Read the diff against this brief. Fable, because this code holds the tokens of every company, advertising's too. Compare `moved-golden.json` with the one of the commit that made it: exactly the five rows named here may differ, and only as named. Put the seal on at each await between a 401 and the second request: does a request to a token endpoint leave? Can a caller widen the gate's policy, stop a whole vendor by a key, or get the uncleaned answer? Does advertising do anything else than before?
++- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes 35 to 65 minutes here). If you changed something, run this step's commands and the tests of the packages you
++  touched, and write one line into `autobuild/reports/TPO1S01b.review.md`: `Verify: exit 0` after a full run, else `Verify: not run, <the commands you ran>`. A full `pnpm verify` only when you changed
++  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
++- List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
++- When Fable stands above 70 % of its use, this review runs on Opus at high and `autobuild/FABLE_OWED.md` gets a line with TPO1S01b and its commits.
++
++## Done when
++
++- **the seal goes on while the first answer, a 401, is on its way: 0 requests at the token endpoint, 1 at the vendor**, `platform_stopped`, the token and `refresh_failed_at` as before, the lease free; the same while another process holds the lease; for a tenant's connection, the read of a Page's token and our manager at Google; without a seal one renewal and one repeat, as today
++- a token that is about to end, and a seal between the start and the renewal: 0 requests anywhere; a living token asks the seal once a request, as today
++- `beforeRenewal` refuses, throws, answers `undefined`: no token request, the refusal word for word or `not_available`, before the first try and after a 401; not asked for a living token, nor for one without an end, whose 401 is the answer
++- the five rows of `moved-golden.json` changed as named and no other; `moved.test.ts`, advertising's and the OAuth tests pass unedited
++- a `bodyPolicy` with each of the five members, own and inherited: `TypeError`, no token read, no slot; advertising's larger body still leaves
++- the scan: `exchange` from `send.ts`, `secrets.ts`, `token.ts`, a folder path and one put together are found in both files of posting; `index.ts`, `request.ts` and `page-tokens.ts` are not
++- a Page call: each hook hears `page_token`, then `request`; a repeat after a 401 keeps its purpose; no caller can set it
++- keys `''`, `*` and no text: `TypeError` and nothing at the gate; `noteAnswer` and `noteRate` with them: no throw, no row of any vendor held; `noteRate` with null: the vendor is held
++- `timeoutMs` 5,000 reaches the gate in both requests of a Page call, 0, 15,001, 1.5 and NaN are refused, left out it is 15,000; `pageRefused` hears codes 190/463, 190/492, 200, 10 and status 200 without the field, not 500; one that throws: the same answer; advertising's answers to these are as before
++
++## Out of scope
++
++- Who registers the seal in production (TPO1-F7 in FINDINGS.md); the refresh job; anything under `packages/server/src/posts/`.
 diff --git a/autobuild/steps/TPO1S06.md b/autobuild/steps/TPO1S06.md
-index 5f10689..031679d 100644
+index 5f10689..dc42618 100644
 --- a/autobuild/steps/TPO1S06.md
 +++ b/autobuild/steps/TPO1S06.md
 @@ -25,16 +25,19 @@ Only what the network lists at that moment becomes a channel, only what it lists
@@ -154,7 +345,7 @@ index 5f10689..031679d 100644
  - **To become `active`** besides: the connection is `active` **and `refresh_failed_at` is null**. A refused renewal comes 30 to 60 minutes before the token ends, and until then the network still lists everything: a listing does not undo the refusal; only a new sign-in does.
 -- Else it answers `stale`: the caller asks the network once more; stale again counts as not answered. A connection that is gone, disabled, without a sign-in or with a refused renewal: refused with `sign_in_again`, without a second question. A connection id whose row is gone counts as none.
 +  **And the channel's own `status` and `version` are still those read before the first question** (no row then: none now): a dead token or a lost page met by another call in between changes neither `connected_at` nor `refresh_failed_at`, and nothing else would show it. Else **this channel is `moved`**: its status stays, name and facts are written; in `add` nothing is.
-+  `version` rises with each change of status, also to `active`, and with `set`; **what an answer writes beside the status (name, facts, `checked_at`, `check_due_at`) never raises it**, so a look in between moves nobody.
++  `version` rises with each change of status, also to `active`, with `set`, and with a dead sign-in (TPO1S09); **what an answer writes beside the status (name, facts, `checked_at`, `check_due_at`) never raises it**, so a look in between moves nobody.
 +- When the connection's own condition fails, the whole answer is `stale`. **`add`, `test` and going on ask once more after `stale` or `moved`**, with everything read anew; a second time counts as not answered, and a person presses again. The check (TPO1S09) asks once more after `stale` only: a `moved` channel stays as the other call left it until the next look. A connection that is gone, disabled, without a sign-in or with a refused renewal: refused with `sign_in_again`, without a second question. A connection id whose row is gone counts as none.
  
  **The functions:**
@@ -227,28 +418,36 @@ index f86e9e1..6ab7493 100644
 -- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09d); the list for people (TPO1S06b).
 +- Taking an unfinished sign-in away (TPO1S08b), after 7 days by itself (TPO1S09e); the list for people (TPO1S06b).
 diff --git a/autobuild/steps/TPO1S07.md b/autobuild/steps/TPO1S07.md
-index 25e97ad..b13186e 100644
+index 25e97ad..45dd496 100644
 --- a/autobuild/steps/TPO1S07.md
 +++ b/autobuild/steps/TPO1S07.md
-@@ -14,7 +14,7 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
+@@ -9,16 +9,16 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
+ 
+ - autobuild/SPEC.md Q58.106; docs/design/part-58.md section 6 "Removing for a company that has not paid", 7.2; section 9 cases 1, 3
+ - packages/server/src/posts/{requests,accounts,answers,wires,seams}.ts, channels/networks.ts (TPO1S07d); packages/server/src/posts/switches.ts (TPO1S10)
+-- packages/server/src/connectors/send/{send,token,seal,page,page-tokens,pacing}.ts; packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks)
++- packages/server/src/connectors/send/{send,token,seal,page,page-tokens,pacing}.ts with the members of TPO1S01b (`beforeRenewal`, `purpose`, `pageRefused`, `timeoutMs`); packages/server/src/advertising/transport/index.ts lines 85 to 200 (the order of the checks)
+ - packages/server/test/advertising/transport/support.ts, packages/server/test/isolation/advertising-transport.test.ts lines 670 to 940
  
  ## Owns
  
 -- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; two optional members (`pageRefused`, `timeoutMs`) in packages/server/src/connectors/send/{page,send}.ts, those two files only, with their cases in packages/server/test/connectors/send; packages/server/test/posts/{transport.test,support}.ts; the row for `posts/transport.ts` in the scan of TPO1S01
-+- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; two optional members (`pageRefused`, `timeoutMs`) in packages/server/src/connectors/send/{page,send}.ts, those two files only, with their cases in packages/server/test/connectors/send; packages/server/test/posts/{transport.test,support}.ts
++- packages/server/src/posts/transport.ts, packages/server/src/posts/channels/read.ts; one point in posts/seams.ts; packages/server/test/posts/{transport.test,support}.ts
  
  ## Do not change
  
-@@ -22,6 +22,8 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
+-- packages/posts/**, connectors/send/** but for those two members (another gap there: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
++- packages/posts/**, connectors/** (what the door needs there came with TPO1S01b; another gap: report it and take the smallest change; `moved-golden.json` stays as it is and its test passes). What TPO1S07d decided is used, not written again.
  
  ## What to build
  
-+**First the two optional members of the sender** (`pageRefused`, `timeoutMs`) with their tests, `moved-golden.json` unchanged; then the door. So a session that runs out leaves a whole piece.
-+
- **Two doors, and neither takes a request, a wire, a host or a list of features from its caller.**
- - `sendForChannel(db, { actor, channelId, ask, features: 'now' | 'removal' })`: every operation but `accounts` and `granted`.
- - `sendForSignIn(db, { actor, connectionId, network, ask })`, a sign-in without a channel: `accounts` and `granted` only. The connection's connector must be one of the network's.
-@@ -34,15 +36,16 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
+@@ -29,25 +29,25 @@ of TPO1S01, and answers `answered`, `not_sent` with a reason, or `lost`.
+   **which the design allows only when it looks for a removal** and which can only read; with any other operation it is a `TypeError`: else a job posts for a company in `restricted`.
+ - `answered` carries `error`: what the wire's `errorOf` says, passed through `answers.ts`; an `errorOf` that throws is `lost`. Callers use this one, never the wire's own word. What `prepare` and `publish` answer beyond that, and that the door reads them itself, comes with TPO1S07b. `prepare` that answers null (nothing left to prepare): the answer is `ready`, nothing leaves.
+ - **Every `answered`, and a `not_sent` with `error`, carries `tokenSince`** (from `afterAttempt`), of `accounts`, `granted` and `facts` too: TPO1S06 writes an answer only for the sign-in it was asked with. Null when the request carried no token.
+-- **`not_sent` carries `error` too when the read of the Page's token was refused.** `sendAsPage` gets an optional member `pageRefused(status, code, subcode)`, called where it answers `no_account` or `sign_in_again` from an **answer** of Meta (code and subcode null when there are none); advertising does not give it, so its answers
+-  and `moved-golden.json` stay. The door maps it with `pageRefusal` (TPO1S07d); a dead one is the signal `sign_in` with the `tokenSince` of that attempt (from `afterAttempt`). A `not_sent` without `error`, such as `sign_in_again` for a channel's status, never turns anything.
++- **`not_sent` carries `error` too when the read of the Page's token was refused.** The sender says why through `pageRefused(status, code, subcode)` (TPO1S01b). The door maps it with `pageRefusal` (TPO1S07d); a dead one is the signal `sign_in` with the `tokenSince` of that attempt (`afterAttempt` with `purpose: 'page_token'`; that of an `answered` comes from the one with `request`). A `not_sent` without `error`, such as `sign_in_again` for a channel's status, never turns anything.
  
  **The order, before a slot is taken or a box is opened:**
  
@@ -268,7 +467,24 @@ index 25e97ad..b13186e 100644
     `parent_external_id` (Instagram), `isPageId` checked, kept nowhere.
  9. A network with a price: `not_sent`, `cost_unknown`, until TPO1S11 puts the reservation here.
  
-@@ -93,15 +96,15 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
+ **Asked again, because minutes can pass** (a renewal, a slot, a 401), never from memory:
+-- **Before every renewal**: the door wraps the `TokenSource`: points 2 to 5 before `first()` and before `after()`, so no `/token` request leaves for a paused channel, a switch that is off or a sealed vendor.
++- **Before every renewal**, the first and the one after a 401: the door gives `connectionSource` the member `beforeRenewal` (TPO1S01b) with points 2 to 4, the switch last; the sender asks the seal itself right before it, and both only when a request to `/token` is about to leave. So none leaves for a paused channel, a switch that is off or a sealed vendor. A throw or no answer within 2 s: no renewal, not sent.
+ - **In `beforeAttempt`** (TPO1S01), so before each attempt, the repeat and the reading of a Page's token included: the channel's row (`statusOf`: still `active`, the same connection and `external_id`, else `channel_changed`), then **the switch last**; the sender asks the seal itself right before it. A throw or no answer within
+   2 s: not sent. For a sign-in without a channel its connection stands for the row. TPO1S11 puts the reservation between the two.
+ - Nothing is waited for between the switch's answer and the gate, and the reader counts an answer's age from the start of its read (TPO1S10): so nothing leaves later than ten seconds after a switch was set.
+@@ -63,8 +63,8 @@ account. A sign-in without a channel has `post:sign-in:<connection id>`. A 429 f
+ **connection's connector**. An unexpected throw gives a fixed text without cause; an `EgressError` is never logged,
+ rethrown or stored, only its `code` (its `call.path` holds an address).
+ 
+-**How long a request may take** (DECISIONS line): the door's own table by operation, never an argument of its caller: **5 s for reads** (`accounts`, `granted`, `facts`, `look`, `figures`), the sender's 15 s for everything else, a new operation included. A check has 20 s for several reads, and at 15 s only one could start. `Call` gets an optional `timeoutMs`; left out it is
+-15 s as today, so advertising and `moved-golden.json` do not change. It holds for each attempt, and for the read of a Page's token that goes before a read. The door exports the time of an operation for who counts its time (TPO1S09).
++**How long a request may take** (DECISIONS line): the door's own table by operation, never an argument of its caller: **5 s for reads** (`accounts`, `granted`, `facts`, `look`, `figures`), the sender's 15 s for everything else, a new operation included. A check has 20 s for several reads, and at 15 s only one could start. It goes into `Call.timeoutMs` (TPO1S01b).
++It holds for each attempt, and for the read of a Page's token that goes before a read. The door exports the time of an operation for who counts its time (TPO1S09).
+ 
+ The point of `postSeams` here is `statusOf` (reads the channel's row). One company gets 4 calls a second at `meta`, so a test with many calls sets its own `setPaceScopeForTests`.
+ 
+@@ -93,15 +93,15 @@ The point of `postSeams` here is `statusOf` (reads the channel's row). One compa
  
  ## Done when
  
@@ -277,14 +493,16 @@ index 25e97ad..b13186e 100644
 +- a network without a wire: `not_built`; one without a client, also for a reused `meta_ads`: `not_configured`; `facts` on a wire without it: `not_offered`: each time no alarm, no throw, nothing at the gate; a wire of another network planted in the registry, Instagram's under `facebook` and the other way round, one of the two switched off or without its feature: `wrong_account`, one alarm, nothing at the gate; the same through `sendForSignIn`; the switch and the feature asked are the row's
  - what TPO1S07d refuses is `not_sent`/`wrong_account` with one alarm row, no slot, no opened box; another network's host, `host.evil.example`, a host in capitals: the same; a wire that asks `me/accounts` without `fields`, with `access%5Ftoken`, or `fields` twice: nothing is sent; a header twice, `x-http-method-override`, a form as content type: the same, no throw
  - A calls with B's channel or connection id, in capitals, or no id: `NOT_FOUND`, both tenants unchanged; `sendForSignIn` with A's own `google_calendar`, `http` or `meta_messaging` connection, LinkedIn or Google posting on `linkedin_ads`, `google_ads`: refused, no token at the gate; `sendWire` on a `meta_social` connection stays `wrong_account`
- - **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
+-- **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
 -- a seal, and a token that ends in 3 minutes: 0 requests, `/token` included
 -- `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
++- **the channel is paused, or the switch goes off**: during the renewal, during the wait for a slot, between a 401 and the repeat: 0, 0 and 1 requests of the call at the gate; before a renewal that is due, and between a 401 and its renewal: also 0 at `/token`; a `statusOf` that throws or hangs: nothing is sent
 +- a seal, and a token that ends in 3 minutes: 0 requests, `/token` included; `'removal'` with `publish`, `prepare` or `edit`: `TypeError`, nothing at the gate; with `remove` it reaches the renewal; a feature taken between the start and the renewal: no renewal
  - A's channel gets 429 with a day's `retry-after`: advertising of A and B still sends, and the only hold is `post:<id>`; a 429 on `accounts` leaves other companies' `found` and advertising untouched
- - `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
+-- `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves; advertising's answers to the same six are as before
 -- a read that hangs ends as `lost` after 5 s, each of the five; `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a `Call` without `timeoutMs` gives the gate 15 s; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
-+- a read that hangs ends as `lost` after 5 s, each of the five (at Meta the read of the Page's token before it answers; when that one hangs it is `not_sent`, `paced`, after 5 s); `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a `Call` without `timeoutMs` gives the gate 15 s; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
++- `accounts`, `granted` and `facts` answered 200, and after a renewal inside the call: `tokenSince` is that of the token that went out; the read of the Page's token answered with code 190/463, code 190/492, status 200 without the field, code 200, code 10, status 500: `not_sent` with `sign_in` and `tokenSince`, `account_missing` twice, `permission_missing` twice, no `error`; no second request leaves
++- a read that hangs ends as `lost` after 5 s, each of the five (at Meta the read of the Page's token before it answers; when that one hangs it is `not_sent`, `paced`, after 5 s); `publish` that hangs after 15 s; a time handed in by the caller changes nothing; a priced `x` through the seam passes `takeSlot` and is `not_sent`, `cost_unknown`
  
  ## Out of scope
  
@@ -373,7 +591,7 @@ index d3241b9..c38c7ef 100644
  - the client bundle is clean
  - after the seed `gallery` has the seven features and no other workspace has one of the posting keys; the browser files that use `gallery` pass
 diff --git a/autobuild/steps/TPO1S07d.md b/autobuild/steps/TPO1S07d.md
-index 3683a70..cf8f8d8 100644
+index 3683a70..5500dd5 100644
 --- a/autobuild/steps/TPO1S07d.md
 +++ b/autobuild/steps/TPO1S07d.md
 @@ -10,11 +10,11 @@ account a request names, its class of price, and when an answer means a dead sig
@@ -386,7 +604,7 @@ index 3683a70..cf8f8d8 100644
  ## Owns
  
 -- packages/server/src/posts/{requests,accounts,answers,wires,seams}.ts, packages/server/src/posts/channels/networks.ts; packages/server/test/posts/{requests,accounts,answers}.test.ts; in the scan of TPO1S01 a row for `posts/{requests,accounts,answers}.ts`, for the pure functions of connectors/send named above only
-+- packages/server/src/posts/{requests,accounts,answers,wires,seams}.ts, packages/server/src/posts/channels/networks.ts; packages/server/test/posts/{requests,accounts,answers}.test.ts; in the scan of TPO1S01 (packages/server/test/connectors/send/importers.test.ts) a rule for `posts/{requests,accounts,answers}.ts`: from connectors/send they may import `request.ts` and `page-tokens.ts` only. Today any import counts; the scan knows the file it comes from, so it needs no names
++- packages/server/src/posts/{requests,accounts,answers,wires,seams}.ts, packages/server/src/posts/channels/networks.ts; packages/server/test/posts/{requests,accounts,answers}.test.ts; in the scan of TPO1S01 (packages/server/test/connectors/send/importers.test.ts) a row for each of `posts/{requests,accounts,answers}.ts` in its table of who may take which part (TPO1S01b): `request.ts` and `page-tokens.ts` only
  - packages/server/package.json, pnpm-lock.yaml and .dependency-cruiser.cjs: **`@erp/server` may not import `@erp/posts` today**. One dependency, one line `T('posts')`, and one rule: only
    `packages/server/src/posts/fake/**` and tests may import `@erp/posts/stand-in` (DECISIONS line)
  
@@ -405,7 +623,7 @@ index 3683a70..cf8f8d8 100644
  - A **reading** operation (`accounts`, `granted`, `facts`, `look`, reading comments, `figures`) takes `GET` only; a network whose page wants another method gets a row in a closed table, by path (empty now). `prepare` may read or send, or answer null: ready to publish.
  - At **every** vendor a query member that names a credential or a method is refused: `access_token`, `oauth_token`, `oauth2_access_token`, `key`, `method`, `$httpMethod`, `x-http-method-override`, read with `memberName` (today only Meta's `access_token` is refused, and Google's rule holds for the vendor `google` alone).
  - **The class of price**: `read` for the reading ones; for `publish` `postWithLink`, and the lower `post` only when it is **certain** that no link goes out: `plan.link` is null and `text` and `title` hold no point or colon between two signs that are not white space (also the wide forms `．`, `。`, `：`). `acme.com` without
-@@ -48,7 +48,7 @@ Real vendors' tables only: `google_business` has a closed list of query names, `
+@@ -48,11 +48,11 @@ Real vendors' tables only: `google_business` has a closed list of query names, `
  - `Plan changes needed:` names TPO10 to TPO12: each reads the rule of its network again against its wire's requests, and brings its rows of the two tables.
  
  **answers.ts.** **What is a dead sign-in is decided here, not by the wire alone** (one function, `deadSignIn`): the class `sign_in` of a wire goes on only when the answer itself says so.
@@ -414,6 +632,11 @@ index 3683a70..cf8f8d8 100644
    channel only. 190 with 2069032 (a Page's token is wanted; read by TPO10) is our mistake: `refused`, `wrong_token`. A 401 without a readable `error.code` counts as dead, as in `page.ts`; the pretended networks answer so. Codes 10 and 200 to 299 (a right is missing) and the throttling codes are never `sign_in`.
  - LinkedIn and Google: status 401 only. 403, 426 (old version header), 429 (also Google's quota of 0) and 500 are never `sign_in`, at no network. A `sign_in` that this function denies and does not name above is `unclear`.
  - **The answer to a request that carried no token is never `sign_in`**, at no network, whatever the wire or the status says (an upload to an address that has run out answers 401): a 401 there is `refused`, `address_gone`, a code of our table. The function is told whether the token went along.
+-- **Reading a Page's token is judged by the same rules**, by a pure function `pageRefusal(status, code, subcode)` that TPO1S07 hangs into `sendAsPage` (whose own `no_account` stands for no role, no right and every other code): a dead token, or 401 without a code, is `sign_in`; 190 with 492, or status 200 without the field, is `refused`,
++- **Reading a Page's token is judged by the same rules**, by a pure function `pageRefusal(status, code, subcode)` that TPO1S07 hangs into `sendAsPage` as `pageRefused` (TPO1S01b) (whose own `no_account` stands for no role, no right and every other code): a dead token, or 401 without a code, is `sign_in`; 190 with 492, or status 200 without the field, is `refused`,
+   `account_missing`; the codes 10 and 200 to 299 are `refused`, `permission_missing`, which turns nothing; anything else is null and turns nothing.
+ Write these rules and those of "For the wires" of the research page as the comment of `wires.ts`: the wires of TPO10 to TPO12 are read against it. `Plan changes needed:` names them: `facts` for **every** network that lists accounts.
+ An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and stands in our table, else `unclear`, which is `lost`.
 @@ -87,6 +87,7 @@ An error code of a wire counts only when it fits `^[a-z][a-z0-9_]{0,39}$` and st
  - per network (Meta, LinkedIn, Google, pretended) a wire with a **lying** `accountOf` that answers the row's id: another account in the address, in the body (at Meta each of the four members), in both, percent-encoded, in a list, as the parent; only `account` set while the address names another: refused each time; an honest one passes
  - `accountOf` throws, answers nothing, or changes its request; TikTok, X and YouTube without a reader: refused; an object's address with `publish`: refused
@@ -423,7 +646,7 @@ index 3683a70..cf8f8d8 100644
  - each credential and method name in the query, plain, in capitals, percent-encoded, with `[0]`, at Meta, LinkedIn and Google: refused; at Google any name outside its list
  - `acme.com`, `ACME.COM/x`, `www.acme.com`, `acme。com`, a link in the title, a `link`: `postWithLink`; "Open today": `post`
 diff --git a/autobuild/steps/TPO1S07e.md b/autobuild/steps/TPO1S07e.md
-index 86ff00a..e8fc590 100644
+index 86ff00a..1745266 100644
 --- a/autobuild/steps/TPO1S07e.md
 +++ b/autobuild/steps/TPO1S07e.md
 @@ -13,7 +13,7 @@ in this step; TPO1S07b uses it.
@@ -431,7 +654,7 @@ index 86ff00a..e8fc590 100644
  ## Owns
  
 -- packages/server/src/posts/upload-box.ts; packages/server/test/posts/upload-box.test.ts; the member `upload` of the seam in posts/seams.ts; in packages/server/test/connectors/send/importers.test.ts a row for `posts/upload-box.ts` (it takes `addressParts` alone) and the rule below
-+- packages/server/src/posts/upload-box.ts; packages/server/test/posts/upload-box.test.ts; the member `upload` of the seam in posts/seams.ts; in packages/server/test/connectors/send/importers.test.ts a rule for `posts/upload-box.ts` (from connectors/send `request.ts` alone, as TPO1S07d taught the scan) and the rule below
++- packages/server/src/posts/upload-box.ts; packages/server/test/posts/upload-box.test.ts; the member `upload` of the seam in posts/seams.ts; in packages/server/test/connectors/send/importers.test.ts a row for `posts/upload-box.ts` (from connectors/send `request.ts` alone, in the table of TPO1S01b) and the rule below
  
  ## Do not change
  
@@ -479,7 +702,7 @@ index df383de..e8589a7 100644
  - Posting hangs `channelsDown` with the connection, `sign_in_again` and `why` into `onConnectionDown`. **When the connection is deleted, `connection_id` becomes null in every channel that names it, whatever its status**: else *Sign in again* asks for a connection that is gone.
  - **`registerPosts()`** in `posts/register.ts` does that hanging, once, however often it is called. `registerServerJobs()` and `createApp` both call it: a process that renews or removes a connection
 diff --git a/autobuild/steps/TPO1S08b.md b/autobuild/steps/TPO1S08b.md
-index 970d40e..8a4d1e9 100644
+index 970d40e..9c36bea 100644
 --- a/autobuild/steps/TPO1S08b.md
 +++ b/autobuild/steps/TPO1S08b.md
 @@ -30,7 +30,7 @@ A company with an advertising sign-in that suffices uses it for posting too, and
@@ -496,9 +719,9 @@ index 970d40e..8a4d1e9 100644
  ## Out of scope
  
 -- Notices (TPO1S08c) and the check (TPO1S09d).
-+- Notices (TPO1S08c) the check (TPO1S09d), and taking unused sign-ins away by itself (TPO1S09e).
++- Notices (TPO1S08c), the check (TPO1S09d), and taking unused sign-ins away by itself (TPO1S09e).
 diff --git a/autobuild/steps/TPO1S09.md b/autobuild/steps/TPO1S09.md
-index 058e4cd..fce6729 100644
+index 058e4cd..b27bb45 100644
 --- a/autobuild/steps/TPO1S09.md
 +++ b/autobuild/steps/TPO1S09.md
 @@ -13,7 +13,7 @@ A dead sign-in or a lost page turns the right channels at once, whichever signal
@@ -506,7 +729,7 @@ index 058e4cd..fce6729 100644
  ## Owns
  
 -- packages/server/src/posts/channels/check.ts; the call of `channelsDown` in posts/transport.ts; `test` in posts/channels/store.ts, the comparison for a dead token in posts/channels/answer.ts; packages/server/test/posts/health.test.ts
-+- packages/server/src/posts/channels/check.ts; the call of `channelsDown` in posts/transport.ts, with the optional member `tell` of its two doors and the member `stored` of their answers; `test` in posts/channels/store.ts, the comparison for a dead token in posts/channels/answer.ts; packages/server/test/posts/health.test.ts
++- packages/server/src/posts/channels/check.ts; the call of `channelsDown` in posts/transport.ts, with the optional member `tell` of its two doors and the member `stored` of their answers; `test` in posts/channels/store.ts, the comparison for a dead token in posts/channels/answer.ts; one function in posts/channels/down.ts (`version` after a dead sign-in); packages/server/test/posts/health.test.ts
  
  ## Do not change
  
@@ -518,16 +741,17 @@ index 058e4cd..fce6729 100644
 -  than its own time (a renewal, a slot, a repeat): one that is still out 2 s before `until`, or at `signal`, is not waited for, and the miss is written then. It asks `accounts` once, merges the pages (TPO1S06) and sets name, facts, **`parent_external_id`** (a place can move to another account, an Instagram account to another Page), `sign_in_ends_at` (the end of the refresh token, else of the access token when there is none to
 -  renew: LinkedIn without a refresh token ends after 60 days, and the warnings of 30 and 7 days count from that). **Everything it writes from an answer goes through answer.ts** (TPO1S06): another sign-in, a disabled connection or a moved channel since the question: nothing is written. A channel in `sign_in_again` becomes `active` by the function of `test`, **`granted` at Meta included**: what `test` refused for a missing permission the check does not give back. `paused` and `removed` stay. **It alone writes `checked_at` and `check_due_at`, after every outcome, in all channels that still name the connection** (how much later: TPO1S09d); these two columns do not need the comparison of answer.ts. As answered count a written answer, a `sign_in` for the stored token (also when no channel was left to turn), `not_configured`, a switch and a missing feature; everything else is a miss,
 -  also a `sign_in` that turned nothing because the token is no longer the stored one, an incomplete list, a second `stale`, and a second question (`facts`) not answered. It answers `'answered'` or `'missed'`. One with `comments_wanted` calls the list `onCommentsWanted` (empty until TPO6).
+-- **An answer of the class `sign_in`, or a `not_sent` whose `error` has it** (the read of a Page's token comes first; TPO1S07) (as `deadSignIn` of TPO1S07d lets it through: never Meta's 190 with 492, never a missing right or throttling) **turns all active channels of that connection at once**, and only when the refused token is **still the stored one**: under the locks of answer.ts neither
 +- **`checkConnection(db, { actor, connectionId, network, tell, until, signal })`** in `check.ts` looks at **one network of one connection** (Facebook and Instagram share a sign-in, each has its own switch, feature and list: TPO1S06); the job (TPO1S09d) calls it for each that is due. Everything below is about the channels of this network that name this connection, but for a dead sign-in, which is one for both. Before **each** of its calls (every page, `granted`, `facts`) it looks whether the call's own time (5 s for a read, the table of TPO1S07) and 2 s are left before `until`; if not, it stops, and that is a miss. A call can take longer
 +  than its own time (a renewal, a slot, a repeat): one that is still out 2 s before `until`, or at `signal`, is not waited for, and the miss is written then. It asks `accounts` once (once more when `stale`), merges the pages (TPO1S06) and sets name, facts, **`parent_external_id`** (a place can move to another account, an Instagram account to another Page), `sign_in_ends_at` (the end of the refresh token, else of the access token when there is none to
-+  renew: LinkedIn without a refresh token ends after 60 days, and the warnings of 30 and 7 days count from that). **Everything it writes from an answer goes through answer.ts** (TPO1S06): another sign-in, a disabled connection or a channel that names another connection by now: nothing is written; one that is `moved` keeps its status. A channel in `sign_in_again` becomes `active` by the function of `test`, **`granted` at Meta included**: what `test` refused for a missing permission the check does not give back. `paused` and `removed` stay. **In the check it alone writes `checked_at` and `check_due_at`, after every outcome, in all this network's channels that still name the connection** (how much later: TPO1S09d), without the comparison of answer.ts; for `add`, `test` and going on answer.ts writes them (TPO1S06). **When the time does not suffice for the first question, nothing is asked and nothing written**: it stays due. As answered count a written answer, a `sign_in` for the stored token (also when no channel was left to turn), `not_configured`, a switch and a missing feature; everything else is a miss,
++  renew: LinkedIn without a refresh token ends after 60 days, and the warnings of 30 and 7 days count from that). **Everything it writes from an answer goes through answer.ts** (TPO1S06): another sign-in, a disabled connection or a channel that names another connection by now: nothing is written; one that is `moved` keeps its status. A channel in `sign_in_again` becomes `active` by the function of `test`, **`granted` at Meta included**: what `test` refused for a missing permission the check does not give back. `paused` and `removed` stay. **In the check it alone writes `checked_at` and `check_due_at`, after every outcome, in all this network's channels that still name the connection** (how much later: TPO1S09d), without the comparison of answer.ts; for `add`, `test` and going on answer.ts writes them (TPO1S06). **When the time does not suffice for the first question, nothing is asked and nothing written**: it stays due. As answered count a written answer, a `sign_in` for the stored token (also when no channel was left to turn), `not_configured`, `not_built`, a switch and a missing feature; everything else is a miss,
 +  also a `sign_in` that turned nothing because the token is no longer the stored one, an incomplete list, a second `stale`, and a second question (`facts`) not answered. It answers `'answered'`, `'missed'` or `'not_asked'`. One with `comments_wanted` calls the list `onCommentsWanted` (empty until TPO6).
- - **An answer of the class `sign_in`, or a `not_sent` whose `error` has it** (the read of a Page's token comes first; TPO1S07) (as `deadSignIn` of TPO1S07d lets it through: never Meta's 190 with 492, never a missing right or throttling) **turns all active channels of that connection at once**, and only when the refused token is **still the stored one**: under the locks of answer.ts neither
++- **An answer of the class `sign_in`, or a `not_sent` whose `error` has it** (the read of a Page's token comes first; TPO1S07) (as `deadSignIn` of TPO1S07d lets it through: never Meta's 190 with 492, never a missing right or throttling) **turns all active channels of that connection at once** (in the same change `version` rises in every other channel of the connection that is `paused` or `sign_in_again`, without `posts.channel.lost` and without a notice, so that an older list cannot make one of them `active`), and only when the refused token is **still the stored one**: under the locks of answer.ts neither
    `connected_at` nor `refreshed_at` is later than the `tokenSince` of the refused attempt, compared as there (a refused token says nothing about a renewed one; a missing page does, so there `connected_at` alone counts). **`tokenSince` null says nothing about a stored row** (the request carried no token, or one of no connection): it turns nothing. Nor does `address_gone`, the 401 of an upload without a token. Not the generation read before the call: the sender may renew inside it, and our own
 -  renewal would look like a new sign-in for ever. Proven (S-P3): a 401 can arrive while a new, good token is already stored; without this comparison a good channel goes down. 403, 426, 429, 5xx, a timeout, `not_configured`, a switch, the ceiling or a missing feature change nothing. The three
 -  signals (check, refused renewal, a call through the door) all go through `channelsDown` with the connection; whom to tell (tell.ts) is read before the change and handed on as `tell`.
 +  renewal would look like a new sign-in for ever. Proven (S-P3): a 401 can arrive while a new, good token is already stored; without this comparison a good channel goes down. 403, 426, 429, 5xx, a timeout, `not_configured`, a switch, the ceiling or a missing feature change nothing. The refused
-+  renewal turns by TPO1S08's hook; **for every answer the door alone turns on `sign_in` and on `account_missing`, in both its doors**, the check's and `test`'s questions included, always through `channelsDown`. Both doors take an optional `tell` (tell.ts): given, it is used, else the door reads it before the change. `checkConnection` and `test` read or get it before their first question, hand it on and do not turn a second time;
++  renewal turns by TPO1S08's hook; **for every answer the door alone turns on `sign_in` and on `account_missing`, in both its doors**, the check's and `test`'s questions included, always through `channelsDown`. **At `sendForSignIn` only `sign_in` turns anything**: `account_missing` there names no channel, turns nothing and counts as not answered. Both doors take an optional `tell` (tell.ts): given, it is used, else the door reads it before the change. `checkConnection` and `test` read or get it before their first question, hand it on and do not turn a second time;
 +  they turn only what a list and `not_found` say (below). An answer with `sign_in` carries `stored`: whether the refused token was still the stored one.
  - **A living sign-in that no longer covers a page** turns **only that channel** to `sign_in_again`, reason `account_missing`. Three ways say so:
    - **a call for the channel is answered `account_missing`** (Meta's 190 with 492, or the Page's token left out), also as the `error` of a `not_sent` when the read of the Page's token was refused (TPO1S07): at once. `no_account` without `error` is less clear: it only asks for a check of this connection now (`wantCheck`), at most once an hour;
@@ -554,9 +778,10 @@ index 058e4cd..fce6729 100644
  - renewed without `pages_manage_posts`: `test` refuses, and the check leaves it `sign_in_again`
 -- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written
 -- every outcome writes both columns: `sign_in` with all channels already `sign_in_again`, with a token renewed meanwhile, `not_configured`, a switch, a missing feature, a second `stale`; `until` reached before page two, and a call that is still out then: a miss, written before `until`, no further request
-+- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written; **a channel turned to `sign_in_again` between the answer and the change of the check or of `test`, by 401 and by 190/492**: it stays so, and the check asks nothing more
-+- Facebook switched off or without its feature, Instagram on: Instagram is asked and written, and its dead sign-in turns both; every outcome writes both columns, of its own network only: `sign_in` with all channels already `sign_in_again`, with a token renewed meanwhile, `not_configured`, a switch, a missing feature, a second `stale`; `until` reached before page two, and a call that is still out then: a miss, written before `until`, no further request; 6 s left at the start: `not_asked`, nothing written
- - each other answer, `sign_in` with `tokenSince` null and `address_gone` among them, leaves the status unchanged and sends nothing
+-- each other answer, `sign_in` with `tokenSince` null and `address_gone` among them, leaves the status unchanged and sends nothing
++- 401, a renewal that succeeds, 401 again: turned; 401, then a new sign-in lands before the row lock, in both orders (S-P3): the channel stays `active`; the check asked with one person's token and another signs in before it writes, with the page and without it, and the channel moves to another connection: nothing is written; **a channel turned to `sign_in_again` between the answer and the change of the check or of `test`, by 401 and by 190/492**: it stays so, and the check asks nothing more; both channels `sign_in_again`, Facebook's list good, then Instagram's `accounts` 401: neither becomes `active`; the same for going on with a paused one
++- Facebook switched off or without its feature, Instagram on: Instagram is asked and written, and its dead sign-in turns both; every outcome writes both columns, of its own network only: `sign_in` with all channels already `sign_in_again`, with a token renewed meanwhile, `not_configured`, `not_built`, a switch, a missing feature, a second `stale`; `until` reached before page two, and a call that is still out then: a miss, written before `until`, no further request; 6 s left at the start: `not_asked`, nothing written
++- `accounts` answered 190/492: no channel is turned, a miss; each other answer, `sign_in` with `tokenSince` null and `address_gone` among them, leaves the status unchanged and sends nothing
  
  ## Out of scope
  
@@ -580,7 +805,7 @@ index 1dbea78..bf9bc83 100644
  - **`plantNames()`**, by the points of `postSeams`: `no-notice` (`tellLost`), `door-ignores-status` (`statusOf`), `daily-period` (`checkPeriod`, 24 hours in place of 10), `renewal-not-heard` (`renewalHook`). When a point is missing,
    `STATUS: BLOCKED` names it.
 diff --git a/autobuild/steps/TPO1S09d.md b/autobuild/steps/TPO1S09d.md
-index 20e3361..3a55937 100644
+index 20e3361..66f8389 100644
 --- a/autobuild/steps/TPO1S09d.md
 +++ b/autobuild/steps/TPO1S09d.md
 @@ -6,35 +6,38 @@ Every sign-in is looked at in its turn, a network that hangs holds up nobody els
@@ -619,19 +844,19 @@ index 20e3361..3a55937 100644
 -- **A fair turn.** One run ends within 20 s: `checkConnection` gets the run's end as `until` and the run's `signal`, and starts a call only when its own time (5 s for a read) and 2 s are left. No transaction is open during a call. The due connections stand in **one lane a vendor, the lanes at the same time**, in the order above: a vendor that hangs holds up its own only, and a connection that was not answered stands behind the others for an hour.
 -  `again` without a wait only while due connections are left that this run did not ask; else **read from the rows, not from this run**: at the earliest `check_due_at` that is less than 2 hours after its `checked_at` (a miss or a wanted look, also one of an earlier run), of connections that can be asked; else none.
 -- **Whom to tell is read once a run** (tell.ts), before the first question, and only when a channel is `active` or `paused`: read after the last answer it could outlast the run, and nothing would be turned.
-+  `not_configured`, a switch or a missing feature count as an answer here. **What is asked is a network of a connection** (TPO1S09), Facebook and Instagram of one sign-in each for itself. It is due with a channel whose `check_due_at` is null or over, **or whose connection has a `connected_at` later than `checked_at`**; ordered by `check_due_at`, nulls first. `checkConnection` (TPO1S09) writes both columns after every outcome; the job writes neither. A miss writes nothing else but the note of a page that is not listed.
++  `not_configured`, `not_built`, a switch or a missing feature count as an answer here. **What is asked is a network of a connection** (TPO1S09), Facebook and Instagram of one sign-in each for itself. It is due with a channel whose `check_due_at` is null or over, **or whose connection has a `connected_at` later than `checked_at`**; ordered by `check_due_at`, nulls first. `checkConnection` (TPO1S09) writes both columns after every outcome; the job writes neither. A miss writes nothing else but the note of a page that is not listed.
 +- **A fair turn.** `checkConnection` gets `endsAt` as `until` (absent: 20 s after the start) and the run's `signal`, and starts a call only when its own time (5 s for a read) and 2 s are left. No transaction is open during a call. What is due stands in **one lane a vendor, the lanes at the same time**, in the order above: a vendor that hangs holds up its own only, and what was not answered stands behind the others for an hour. **An error of one stops no other**: it counts as a miss, both columns written in a change of their own, and the run fails only at its end,
 +  with a fixed text and the error's class, as connections-oauth-refresh.ts does; the queue's repeat then finds nothing due and goes on with the chain.
 +- **One chain a company**: every `again` of a scheduled run has `loop: true` (a plain one takes a new key each time, so while a vendor is down each tick would start one more chain beside the old). Without a wait while something due is left that this run did not ask; **after 60 s when it had no time to ask anything**, else the drain would call it again and again in its last seconds; else **read from the rows, not from this run**: at the earliest
 +  `check_due_at` that is less than 2 hours after its `checked_at` (a miss or a wanted look, also one of an earlier run), of connections that can be asked, **but never more than 10 minutes ahead**: a waiting run holds its key, and a tick whose own `again` finds it taken loses it; else none.
-+- **A run started by an event** (`wantCheck`) asks only what its event names, when it is due, and answers `again` only when it had no time to ask (60 s, without `loop`). A miss there is left to the chain, at the latest from the next tick on.
++- **A run started by an event** (`wantCheck`) asks only what its event names, when it is due, and answers `again`, always without `loop`, only when it had no time to ask (after 60 s) or **when its network is due within the next minute** (for the rest of the wait: a queue that starts it a moment early would else lose the look). Due later than that: another look has been there, and it ends. A miss there is left to the chain, at the latest from the next tick on.
 +- **Whom to tell is read once a run** (tell.ts), before the first question, and handed to each `checkConnection`, and only when a channel is `active` or `paused`: read after the last answer it could outlast the run, and nothing would be turned.
  - **Before it asks**, without a request: every `active` channel whose connection is missing, disabled, without a sign-in or has `refresh_failed_at` is turned through `channelsDown`, looked at again under the locks. No request can ever report these: the sender answers `sign_in_again` before one leaves. **Their connections are not due** until a new sign-in: neither asked nor a reason for `again`, else a dead one would call the job again and again.
  - It notes for each network whether it is configured (`post_network_note`), at most once an hour and process; `list` does the same.
 -- **Unused sign-ins** (DECISIONS line): a signed-in connection of a posting connector that no channel names, 7 days after `connected_at`, is taken away by the function behind `remove({ connectionId })` (TPO1S08b): asked again under its lock, secrets gone with it, revoked at the vendor only when no other connection of that vendor is left. Never one of
 -  advertising. The one read of a company without channels looks for these too.
 -- `tellEndsSoon` (TPO1S08c) is called with each written answer. `wantCheck` queues the job for its time, once a connection, when `test` or the door calls it; inside the job `again` does that.
-+- `tellEndsSoon` (TPO1S08c) is called with each written answer. `wantCheck` queues the job for its time, once for a network of a connection while one waits, when `test` or the door calls it; inside the job the chain does that.
++- `tellEndsSoon` (TPO1S08c) is called with each written answer. `wantCheck` queues the job for its time (`runAt` is the very `check_due_at` its update gives back, no second clock), once for a network of a connection while one waits, when `test` or the door calls it; inside the job the chain does that.
  - Seam for TPO1S09c in `postSeams`: `checkPeriod`.
  
  ## Verify on this machine
@@ -646,7 +871,7 @@ index 20e3361..3a55937 100644
 +- a sign-in dies one minute after a check and the next claim is lost: told within 24 hours (the rows' times are moved back: Postgres' `now()` cannot be moved); the same for a channel added two hours after a tick, with the claim after next lost
 +- 10 channels that answer after 4 s each: no run is cut off, all are checked, none twice; Meta hangs on the oldest of three connections and LinkedIn and Google answer: both are checked in the first run, Meta's first is asked once an hour and its others have their turn; 500 at once: one question an hour; a dead sign-in whose channels are all `sign_in_again` stands before nine others: asked once, and all nine have their turn; one whose `facts` throws stands first: the others are asked, the error's text is in no failure row
 +- **`timeLimitMs` 12,000 and a vendor that hangs: `again`, not failed**, and the miss is written; 3,000: nothing asked, one `again` after 60 s; `endsAt` in packages/jobs with and without `timeLimitMs`
-+- **a vendor that hangs over five ticks and three `wantCheck`: never more than two waiting jobs of the chain, one again after the next wake, and one question an hour for each network**; a chain that waits, then a tick with more due than one run can ask: the rest is begun within 10 minutes
++- **a vendor that hangs over five ticks and three `wantCheck`: never more than two waiting jobs of the chain, one again after the next wake, and one question an hour for each network**; a chain that waits, then a tick with more due than one run can ask: the rest is begun within 10 minutes; a wanted look whose job starts one second early: asked, once
 +- two connections of one vendor, both signed in anew an hour ago, and the vendor hangs: each is asked once an hour, and no `again` without a wait follows once both were asked; the first is missed and the second answers in the next run: the first is asked again after an hour; a new sign-in while the question is out: due at once; 3,000 members, and the last question of a run finds a dead sign-in: turned and told in that run
  - a renewal refused with 50 minutes left on the access token, then the check: `sign_in_again` stays; an `active` channel written by SQL on a connection that is missing, disabled, without a sign-in, or with `refresh_failed_at`: turned and told by the next check, 0 requests, and no `again` for them
 -- unused for 6 days: stays; for 7: connection and box gone, one `/revoke`, with a second Google connection none; an `add` at the same moment: never an active channel without a connection; an unused `meta_ads`: unchanged
@@ -660,7 +885,7 @@ index 20e3361..3a55937 100644
 +- What an answer turns (TPO1S09); unused sign-ins (TPO1S09e); the notices themselves (TPO1S08c); KPO11 (TPO1S09c).
 diff --git a/autobuild/steps/TPO1S09e.md b/autobuild/steps/TPO1S09e.md
 new file mode 100644
-index 0000000..8a9035f
+index 0000000..63d477c
 --- /dev/null
 +++ b/autobuild/steps/TPO1S09e.md
 @@ -0,0 +1,61 @@
@@ -678,7 +903,7 @@ index 0000000..8a9035f
 +
 +## Owns
 +
-+- the second job in packages/server/src/posts/jobs.ts, its line in packages/server/test/isolation-jobs/posts.ts; in posts/channels/remove.ts one optional argument (how long the revoke is waited for); packages/server/test/posts/unused.test.ts
++- the second job in packages/server/src/posts/jobs.ts, its line in packages/server/test/isolation-jobs/posts.ts; in posts/channels/remove.ts two optional arguments: how long the revoke is waited for, and `unusedSince`: under the lock, a connection whose `connected_at` is later than this time is left as it is, and nothing is revoked; packages/server/test/posts/unused.test.ts
 +
 +## Do not change
 +
@@ -688,7 +913,7 @@ index 0000000..8a9035f
 +
 +- **Job `posts.sign_ins.unused`**, a job of its own, so that a slow revoke takes no time from the check: feature `posts.core`, queue `bulk`, once a day (a lost claim only means a day more). A company without such a connection costs one read.
 +- **What goes** (DECISIONS line: 7 days, since design 7.3 names no time): a **signed-in** connection of a **posting** connector that no channel names, 7 days after its `connected_at`. A channel that is `paused` or `sign_in_again` names it, so it stays. Never one of advertising or of another module; one that never got a token is not this job's.
-+- **How**: by the function behind `remove({ connectionId })` alone, with the job's actor: asked again under its lock, **the 7 days too**, since somebody can sign in on it anew or add a channel meanwhile; secrets gone with it; revoked at the vendor only when no other connection of that vendor is left. The oldest first, one at a time.
++- **How**: by the function behind `remove({ connectionId })` alone, with the job's actor: asked again under its lock, **the 7 days too** (`unusedSince`), since somebody can sign in on it anew or add a channel meanwhile; secrets gone with it; revoked at the vendor only when no other connection of that vendor is left. The oldest first, one at a time.
 +- **Time.** The delete is committed before the revoke is sent (TPO1S08b), so a revoke that gets no answer only leaves the grant at the vendor, which the audit row already says. One is begun only while 5 s are left before `endsAt`, and its revoke is waited for no longer than until 1 s before it, nor more than its own 10 s.
 +- **An error of one stops no other**: the run fails at its end with a fixed text and the error's class, as in TPO1S09d. While some are left that this run did not try: `again` with `loop: true`, at once when it removed one, after 60 s when it had no time; none when it tried all.
 +
@@ -725,3 +950,38 @@ index 0000000..8a9035f
 +## Out of scope
 +
 +- Taking one away by hand (TPO1S08b); the check (TPO1S09d); sign-ins that never got a token (the limit of TPO1S06c).
+diff --git a/autobuild/steps/TPO1S11.md b/autobuild/steps/TPO1S11.md
+index 34634f1..c19b432 100644
+--- a/autobuild/steps/TPO1S11.md
++++ b/autobuild/steps/TPO1S11.md
+@@ -8,7 +8,7 @@ Nothing that costs the owner's company money leaves without a reservation under
+ 
+ - autobuild/SPEC.md Q58.110; docs/design/part-58.md section 8 "Costs", 14.3 screen 8
+ - packages/posts/src/rules.ts around line 142 (`price`), rules/x.json; packages/server/src/posts/transport.ts; 5804 and packages/db/test/post-costs.test.ts
+-- packages/server/src/connectors/send/index.ts: `beforeAttempt`, `afterAttempt` (TPO1S01); docs/HOWTO.md, "Add an alert rule"
++- packages/server/src/connectors/send/index.ts: `beforeAttempt`, `afterAttempt` (TPO1S01) and their `purpose` (TPO1S01b); docs/HOWTO.md, "Add an alert rule"
+ 
+ ## Owns
+ 
+@@ -24,7 +24,7 @@ Nothing that costs the owner's company money leaves without a reservation under
+ - **The door reserves, not its callers.** For a network whose `price` is not null, `beforeAttempt` of both doors (after all checks and the slot, right before the request leaves) calls `post_cost_begin`
+   with a new id, `afterAttempt` calls `post_cost_end`. **The order in `beforeAttempt`: the channel's row, the reservation, the switch last**, so that no answer of the switch is older than ten seconds when the request leaves. When the switch then says off, nothing leaves, and
+   `beforeAttempt` ends the reservation itself with 0: after a refusal the sender calls no `afterAttempt`, so whoever reserved gives it back. **The same when the switch throws or does not answer within its 2 s**: every way out of `beforeAttempt` after a successful `begin` but `null` ends with 0. `afterAttempt` hears `answered`, `lost` or `not_sent` once for each attempt that passed;
+-  `lost` holds too many redirects and errors without a code too, and is booked in full. **One reservation per attempt**: each page of a list, the repeat after a 401, `found`, `add` (it asks again), `test`, the check, a look.
++  `lost` holds too many redirects and errors without a code too, and is booked in full. **`purpose` says which attempt it is**: the class of the operation is for `request`; the read of a Page's token (`page_token`) is a `read`, and an answered one never counts as the operation carried out. **One reservation per attempt**: each page of a list, the repeat after a 401, `found`, `add` (it asks again), `test`, the check, a look.
+ - The amount is the class of price that `requests.ts` gives the operation (TPO1S07d: `post`, `postWithLink`, `read`; **the higher price whenever it is not certain that no link is in it**); an operation without one is `not_sent`, `cost_unknown`.
+ - `begin` answers null, throws or takes over 2 s: `not_sent`, `cost_ceiling`. **A begin whose answer is lost or late may still have booked: the booking stays in full.** That is the safe side: `used` can stand above what was spent, never below it. Nobody guesses an end for it; it shows under "not
+   settled" (DECISIONS line). An `end` that raises (the company was deleted meanwhile) counts as booked in full and is not repeated. `end`: the price for `answered`, also with 401; **the full amount for `lost`**, a timeout or a 5xx (no end at all
+diff --git a/autobuild/steps/TPO1S18.md b/autobuild/steps/TPO1S18.md
+index fc15b10..443ecd4 100644
+--- a/autobuild/steps/TPO1S18.md
++++ b/autobuild/steps/TPO1S18.md
+@@ -62,7 +62,7 @@ the commits. Your report has one line `Q1:` to `Q14:` each, with what you **trie
+ - Q7 (S03, S04, S04b; 5800 to 5806) Row security and the connection of 5802; the definer functions: owner, `search_path`, grants, nulls, another tenant's id.
+ - Q8 (S08, S08b; connectors/down.ts, store.ts, revoke.ts) Is there a way a connection dies and a channel stays active, or a removal that ends another module's sign-in? What changed for connectors that have nothing to do with posting?
+   TPO1-F1 to F6 (autobuild/FINDINGS.md, proven in autobuild/reports/TPO1.proven.md) are known and older than this track: report one only where the track makes it worse, or where a report claims a repair that is not there.
+-- Q9 (S01, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move?
++- Q9 (S01, S01b, S02; connectors/send/**) Is the moved sender the same for advertising, byte for byte? Is `moved-golden.json` from before the move, but for the five rows "401, then the seal" of S01b? Can a renewal still leave under a seal?
+ - Q10 (S11, S10, S04b) Can two calls pass the ceiling, or money leave without a reservation?
+ - Q11 (S12) Does the sweep reach every company, and nothing but what is due? Can a row exist without its entry?
+ - Q12 (S18b) Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Is there a sink the leak test does not read?
