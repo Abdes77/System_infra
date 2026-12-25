@@ -306,12 +306,13 @@ export async function operationRow(id: string) {
       error_code: string | null;
       requested_by: string | null;
       not_before: Date;
+      notice_sent_at: Date | null;
       result: Record<string, unknown> | null;
       progress: Record<string, unknown>;
       cursor: Record<string, unknown>;
     }>(
-      `select state, error_code, requested_by::text as requested_by, not_before, result, progress,
-              cursor
+      `select state, error_code, requested_by::text as requested_by, not_before, notice_sent_at,
+              result, progress, cursor
          from platform.tenant_operations where id = $1::uuid`,
       [id],
     ),

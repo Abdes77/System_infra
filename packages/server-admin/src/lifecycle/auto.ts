@@ -27,7 +27,8 @@
 //     the tenant takes no place in the limit again until it is closed anew, and staff see it
 //     (`deletion_withheld`). No answer: nothing is made this hour (`createFailed`), the others go on;
 //     a database that hangs or cannot be reached is not asked again in this run, neither here nor for
-//     the notices (`posted-asks.ts`): its other tenants wait for the next hour (`databaseSkipped`);
+//     the notices (`posted-asks.ts`): its other tenants wait for the next hour (`databaseSkipped`).
+//     A tenant for which nothing is made for a day is named by the alert `deletion_stuck`;
 //     A paused deletion is replaced in the same transaction: `cancelled` with `switched_off`, so the
 //     tenant has a new notice and 7 full days;
 //   4 the notices owed (`notice.ts`), after the same question.
@@ -107,7 +108,7 @@ export const heldSql = (o: string, t: string): string =>
  * True for a tenant `t` (with its retention row `r`) that may not get a new automatic deletion
  * at `$now` (a paused one is no obstacle: it is replaced); `$now` is the parameter number given.
  */
-const blocked = (now: string): string => `exists (
+export const blockedSql = (now: string): string => `exists (
   select 1 from platform.tenant_operations o
    where o.tenant_id = t.id and o.kind = 'delete'
      and ((o.state in ('queued', 'running', 'done') and not ${pausedDeletionSql('o')})
@@ -115,7 +116,7 @@ const blocked = (now: string): string => `exists (
               and coalesce(o.finished_at, o.created_at) > ${now}::timestamptz - make_interval(secs => ${FAILED_PAUSE_MS / 1000}))
           or ${heldSql('o', 't')}))`;
 
-const due = (now: string): string => `t.status = 'closed' and t.closed_at is not null
+export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz
   and ${autoDeleteOnSql('t.id')}`;
 
@@ -139,8 +140,8 @@ async function skippedAloud(
     `select 1 as one
        from platform.tenants t
        left join platform.tenant_retention r on r.tenant_id = t.id
-      where ${due('$1')} and ($2::uuid[] is null or t.id = any($2::uuid[]))
-        and (not ${blocked('$1')}
+      where ${dueSql('$1')} and ($2::uuid[] is null or t.id = any($2::uuid[]))
+        and (not ${blockedSql('$1')}
              or exists (select 1 from platform.tenant_operations o
                          where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
                            and o.requested_by is null and o.reason = $3
@@ -241,7 +242,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       `select t.id::text as id, t.database_id
          from platform.tenants t
          left join platform.tenant_retention r on r.tenant_id = t.id
-        where ${due('$1')} and ${canBeToldSql('t.id')} and not ${blocked('$1')}
+        where ${dueSql('$1')} and ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
         order by row_number() over (partition by t.database_id order by t.closed_at, t.id),
                  t.closed_at, t.id
@@ -253,7 +254,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       `select count(*)::int as n
          from platform.tenants t
          left join platform.tenant_retention r on r.tenant_id = t.id
-        where ${due('$1')} and not ${canBeToldSql('t.id')} and not ${blocked('$1')}
+        where ${dueSql('$1')} and not ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
       [now, tenants],
     );
@@ -305,8 +306,8 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
                 $5::timestamptz
            from platform.tenants t
            left join platform.tenant_retention r on r.tenant_id = t.id
-          where t.id = $2::uuid and ${due('$3')} and ${canBeToldSql('t.id')}
-            and not ${blocked('$3')}
+          where t.id = $2::uuid and ${dueSql('$3')} and ${canBeToldSql('t.id')}
+            and not ${blockedSql('$3')}
          on conflict do nothing
          returning id`,
             [

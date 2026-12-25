@@ -1926,7 +1926,14 @@
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
+      "posted": {
+        "found_one": "Nothing was deleted yet: this tenant has {{count}} posted financial document. It is written to the storage for retained files before anything is removed, with its lines and files.",
+        "found_other": "Nothing was deleted yet: this tenant has {{count}} posted financial documents. They are written to the storage for retained files before anything is removed, with their lines and files.",
+        "confirm_one": "I know that this tenant has {{count}} posted document.",
+        "confirm_other": "I know that this tenant has {{count}} posted documents."
+      },
       "refused": {
+        "posted_unreadable": "The tenant was not deleted: its database did not say whether it has posted financial documents. Try again later.",
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
       }
     },

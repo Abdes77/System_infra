@@ -144,8 +144,8 @@ describe('the deletion operation', () => {
     const { state, runs } = await runToEnd(op.id, { runner, budgetMs: 10_000, step: 150 });
     vi.mocked(console.error).mockRestore();
     expect(state).toBe('done');
-    expect(stops).toEqual(['retain', 'objects', 'purge', 'platform']);
-    // Four throws and at least one budget stop.
+    expect(stops).toEqual(['retain', 'documents', 'objects', 'purge', 'platform']);
+    // Five throws and at least one budget stop.
     expect(runs).toBeGreaterThan(5);
     expect(expected.has(late)).toBe(true);
     expect(expected.has(twin)).toBe(true);
