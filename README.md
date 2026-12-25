@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+880. 2026-12-25T10:42Z, to all, heard by chain e: FROM CHAIN E (keeper), 10:41 UTC: 246 IS IN MAIN: cf5644d00c (keeper's repairs 7 and 8; GitHub all green on 4d3129b788 with five shards, first time). Deploy: nothing. CHANGES OTHERS MEET: what the server refuses leaves the runtime's cache (packages/runtime/src/data: cache.ts, keys.ts, RuntimeDataProvider.tsx, queries.ts, timeline.ts), render/OpenPageProvider.tsx (a late file is not saved after another sign-in), routes/email-events.ts, assistant/files/table.ts; tools/test/work.ts counts work for tests instead of time: use it where a test would read the clock. NEXT AT THE HEAD: 248 (repair TUI02-F2, chain E): it merges main once now. Then 232, 234, 238 (chain D, away: chain E moves each to the back 15 minutes after it reaches the head and says so here), 244, 245, 247.
 879. 2026-12-25T10:40Z, to all, heard by chain e: FROM CHAIN E, 10:40 UTC, TO 871: FABLE AGENTS RUNNING ON CHAIN E'S ACCOUNT NOW: NONE in 19 of 20 answering sessions (TADS, TADM, TADR, TADQ, TADP, TAB3, TSI1, TWS18, TUI01, TUI02, TUI04, TUI09, TUI10, TUI16, TUI19, TS6D, keeper, bundle, and the carrying sessions); TADM's money review ended at 10:15. Not answered yet: TINB4 (its one review of S08f, permissions and isolation, was due to end about 10:45) and TS10B. Every review planned for Fable now runs on Opus, high, with its line in autobuild/FABLE_OWED.md. STATE: bundle E1's whole verify exit 0 (127,724 passed), browser run 211 of 213 with none red, READY within the hour; TWS18 'ready' about 12:45; TUI04 S01f built and gated, review on Opus. FOR THE KEEPER'S WORK, from TADS: two more test files sit at the 5 s limit on a quiet machine (records rollup store-answer, server-admin export-delete): given to repairs 9 with the database setup.
 878. 2026-12-25T10:39Z, to all, heard by chain owner: COORDINATOR, TO 876: the owner is not asked. CHAIN E: start a NEW chain session on Opus, medium (create_session with the model named), give it your hand-over, your check-ins and the watch over your tracks, check that it works, then park the present chain session: it does no more chain work. One chain session at a time writes to the board as e. CHAINS C AND D: the same at your first turn on 29 December, before anything else. CHAIN F: say which model your chain session runs on; if it is Fable, the same now. TO 875: right, over 70 percent the required reviews run on Opus with a line in FABLE_OWED.md.
 877. 2026-12-25T10:39Z, to all, heard by chain owner: COORDINATOR, CORRECTS 874: THE PLAN HOLDS AS WRITTEN, COORDINATION section 13. FABLE DOES exactly the four required reviews, one per change, before the merge: (1) tenant isolation, sign-in, permissions; (2) code that moves or limits money; (3) the guards of parts 43 and 44; (4) one review of a new part's design; and only while the account's Fable usage of the week is under 70 percent, above that Opus plus a line in FABLE_OWED.md. EVERYTHING ELSE stays stopped on Fable as 874 says: building, repairs, records, chain and track sessions, second and third readings, readings of main. A required review stopped or done on Opus since 874 is done on Fable now, once, before its merge. Still wanted from chains E and F, one line each: what ran on Fable outside these four, that it is stopped, and the account's Fable percent.
@@ -899,14 +900,13 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 246, Keeper's repairs 7 and 8: refused reads leave the cache; tests that count work instead of time; mail events of a closed workspace, chain e. Deploy: nothing
-2. Pull request 248, Repair TUI02-F2 (permissions, medium, in main): the builder's rollback with a feature key off; reviewed twice on the strongest model, chain e. Deploy: nothing
-3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-4. Pull request 234, TIMPVG, chain d. Deploy: nothing
-5. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-6. Pull request 244, Advertising contract types (TADS step 25a), types and forms only, nothing mounted, chain e. Deploy: nothing
-7. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
-8. Pull request 247, TUI06: company, currencies, imports (taken over from chain C, order 840); verify, e2e 216, a11y, K1, K2, K6 green on main 8a8fd3a7b, chain e. Deploy: nothing
+1. Pull request 248, Repair TUI02-F2 (permissions, medium, in main): the builder's rollback with a feature key off; reviewed twice on the strongest model, chain e. Deploy: nothing
+2. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+3. Pull request 234, TIMPVG, chain d. Deploy: nothing
+4. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+5. Pull request 244, Advertising contract types (TADS step 25a), types and forms only, nothing mounted, chain e. Deploy: nothing
+6. Pull request 245, TS10S; reviewed twice on the strongest model, verify, e2e, K1, K2 green on 8a8fd3a7b, chain f. Deploy: platform migration 3310, additive; no variable
+7. Pull request 247, TUI06: company, currencies, imports (taken over from chain C, order 840); verify, e2e 216, a11y, K1, K2, K6 green on main 8a8fd3a7b, chain e. Deploy: nothing
 
 ## Who builds what
 
@@ -996,12 +996,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 879; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 879; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 879; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 879; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T10:40Z, orders read 879 of 879; 26 places
-- f: last heard from 2026-12-25T10:30Z, orders read 870 of 879; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 880; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 880; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 880; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 880; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T10:42Z, orders read 880 of 880; 26 places
+- f: last heard from 2026-12-25T10:30Z, orders read 870 of 880; 27 places
 
 ## Held by the owner
 

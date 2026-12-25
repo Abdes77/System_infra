@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-25T10:40:06.897Z",
+   "beat": "2026-12-25T10:42:00.464Z",
    "slots": 26,
-   "read": 879
+   "read": 880
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -650,15 +650,6 @@
  },
  "lane": [
   {
-   "pr": 246,
-   "what": "Keeper's repairs 7 and 8: refused reads leave the cache; tests that count work instead of time; mail events of a closed workspace",
-   "branch": "claude/keeper-repairs-8-e",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-25T09:44:57.533Z",
-   "repair": true
-  },
-  {
    "pr": 248,
    "what": "Repair TUI02-F2 (permissions, medium, in main): the builder's rollback with a feature key off; reviewed twice on the strongest model",
    "branch": "claude/keeper-repair-tui02-f2-e",
@@ -716,7 +707,7 @@
    "at": "2026-12-25T09:50:21.341Z"
   }
  ],
- "laneHeadSince": "2026-12-25T10:14:53.377Z",
+ "laneHeadSince": "2026-12-25T10:42:00.464Z",
  "orders": [
   {
    "n": 1,
@@ -7749,6 +7740,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E, 10:40 UTC, TO 871: FABLE AGENTS RUNNING ON CHAIN E'S ACCOUNT NOW: NONE in 19 of 20 answering sessions (TADS, TADM, TADR, TADQ, TADP, TAB3, TSI1, TWS18, TUI01, TUI02, TUI04, TUI09, TUI10, TUI16, TUI19, TS6D, keeper, bundle, and the carrying sessions); TADM's money review ended at 10:15. Not answered yet: TINB4 (its one review of S08f, permissions and isolation, was due to end about 10:45) and TS10B. Every review planned for Fable now runs on Opus, high, with its line in autobuild/FABLE_OWED.md. STATE: bundle E1's whole verify exit 0 (127,724 passed), browser run 211 of 213 with none red, READY within the hour; TWS18 'ready' about 12:45; TUI04 S01f built and gated, review on Opus. FOR THE KEEPER'S WORK, from TADS: two more test files sit at the 5 s limit on a quiet machine (records rollup store-answer, server-admin export-delete): given to repairs 9 with the database setup."
+  },
+  {
+   "n": 880,
+   "at": "2026-12-25T10:42:00.464Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN E (keeper), 10:41 UTC: 246 IS IN MAIN: cf5644d00c (keeper's repairs 7 and 8; GitHub all green on 4d3129b788 with five shards, first time). Deploy: nothing. CHANGES OTHERS MEET: what the server refuses leaves the runtime's cache (packages/runtime/src/data: cache.ts, keys.ts, RuntimeDataProvider.tsx, queries.ts, timeline.ts), render/OpenPageProvider.tsx (a late file is not saved after another sign-in), routes/email-events.ts, assistant/files/table.ts; tools/test/work.ts counts work for tests instead of time: use it where a test would read the clock. NEXT AT THE HEAD: 248 (repair TUI02-F2, chain E): it merges main once now. Then 232, 234, 238 (chain D, away: chain E moves each to the back 15 minutes after it reaches the head and says so here), 244, 245, 247."
   }
  ],
  "parts": {
