@@ -50,6 +50,13 @@ async function pastDueOf(tenantId: string): Promise<Date | null> {
   return (await platformApi().tenant_runtime(tenantId))?.pastDueSince ?? null;
 }
 
+/** Sets what the stand-in holds as the subscription's status, as Stripe does before it sends an invoice event. */
+function stripeStatus(sub: string, status: 'active' | 'past_due' | 'unpaid'): void {
+  const held = rig.mock.state.subscriptions.get(sub);
+  if (!held) throw new Error(`the stand-in has no subscription ${sub}`);
+  held.status = status;
+}
+
 describe('Checkout through the stand-in', () => {
   it('creates a session for the per-seat price with quantity = seats and no trial', async () => {
     const signup = await startSignup(4);
@@ -195,6 +202,8 @@ describe('each webhook fixture', () => {
     const event = fixture('invoice.payment_failed');
     event.id = `evt_${crypto.randomUUID()}`;
     event.data.object.parent.subscription_details.subscription = sub;
+    // As at Stripe: the subscription is past due when the failed payment is announced.
+    stripeStatus(sub, 'past_due');
     const res = await rig.post(event);
     expect(res.status).toBe(200);
     expect(await pastDueOf(tenantId)).toEqual(new Date(event.created * 1000));
@@ -216,7 +225,12 @@ describe('each webhook fixture', () => {
     event.id = `evt_${crypto.randomUUID()}`;
     event.data.object.id = sub;
     event.data.object.metadata = {};
-    event.data.object.customer = rig.mock.state.subscriptions.get(sub)?.customer;
+    const held = rig.mock.state.subscriptions.get(sub);
+    event.data.object.customer = held?.customer;
+    // As at Stripe: the subscription holds the 5 seats the event announces. What is saved is
+    // read from Stripe, the event is only the occasion (review R14, M1).
+    expect(event.data.object.items.data[0].quantity).toBe(5);
+    if (held?.items.data[0]) held.items.data[0].quantity = 5;
     expect((await rig.post(event)).status).toBe(200);
     expect((await subscriptionsOf(tenantId))[0]?.seats).toBe(5);
     expect(await seatsOf(tenantId)).toBe(5);
@@ -302,8 +316,11 @@ describe('once-only processing', () => {
       ...fixture('invoice.paid').data.object,
       parent: { type: 'subscription_details', subscription_details: { subscription: sub } },
     });
+    // As at Stripe: past due when the failure is announced, active again when it is paid.
+    stripeStatus(sub, 'past_due');
     expect((await rig.post(failed)).status).toBe(200);
     expect(await pastDueOf(tenantId)).not.toBeNull();
+    stripeStatus(sub, 'active');
     expect((await rig.post(paid)).status).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
     // The failure is delivered again (Stripe retries): already processed, so nothing changes.
@@ -579,6 +596,96 @@ describe('an event whose work failed or is still running', () => {
     await failedRun(unpaid.id);
     expect((await rig.post(unpaid)).status).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
+  });
+
+  // Review R14, M1: every run that writes a subscription, a seat limit or the non-payment clock
+  // judges by what Stripe holds now, the first run too. A delivery whose claim could not be
+  // written (the database did not answer) comes back late as a first run.
+  /** A `customer.subscription.updated` that shows the subscription with `quantity` seats. */
+  function seatEvent(sub: string, quantity: number) {
+    const now = rig.mock.state.subscriptions.get(sub);
+    return buildEvent('customer.subscription.updated', {
+      ...now,
+      items: { object: 'list', data: [{ ...now?.items.data[0], quantity }] },
+    });
+  }
+  /** `deps` whose named platform function, or read at Stripe, fails the first time it is called. */
+  function failingOnce(what: 'billing_event_begin' | 'retrieve') {
+    let fail = true;
+    const once = <T extends object>(target: T, key: string): T =>
+      new Proxy(target, {
+        get: (t, k) =>
+          k === key && fail
+            ? async () => {
+                fail = false;
+                throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
+              }
+            : Reflect.get(t, k),
+      });
+    const stripe =
+      what === 'retrieve'
+        ? new Proxy(rig.stripe, {
+            get: (t, k) =>
+              k === 'subscriptions' ? once(t.subscriptions, 'retrieve') : Reflect.get(t, k),
+          })
+        : rig.stripe;
+    const platform =
+      what === 'billing_event_begin' ? once(platformApi(), 'billing_event_begin') : platformApi();
+    return { ...provisioning(), stripe, platform };
+  }
+
+  it('an old seat change whose claim could not be written does not undo a newer one when it comes back', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const earlier = seatEvent(sub, 6);
+    const deps = failingOnce('billing_event_begin');
+    await expect(onBillingEvent(earlier, deps)).rejects.toThrow('no answer');
+    await rig.mock.setQuantity(sub, 4);
+    expect(await seatsOf(tenantId)).toBe(4);
+    // The old event again: its first run, and still Stripe's present state is what is saved.
+    expect(await onBillingEvent(earlier, deps)).toBe(true);
+    expect(await seatsOf(tenantId)).toBe(4);
+  });
+
+  it('a late first invoice.payment_failed starts no clock on a subscription that is active at Stripe', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    const late = fixture('invoice.payment_failed');
+    late.id = `evt_${crypto.randomUUID()}`;
+    late.data.object.parent.subscription_details.subscription = sub;
+    expect(rig.mock.state.subscriptions.get(sub)?.status).toBe('active');
+    const res = await rig.post(late);
+    expect([res.status, await res.json()]).toEqual([200, { received: true, processed: true }]);
+    expect(await pastDueOf(tenantId)).toBeNull();
+    // And a late first invoice.paid clears no clock of a subscription that is unpaid at Stripe.
+    await rig.mock.renew(sub, 'failed');
+    const since = await pastDueOf(tenantId);
+    expect(since).not.toBeNull();
+    const paid = fixture('invoice.paid');
+    paid.id = `evt_${crypto.randomUUID()}`;
+    paid.data.object.parent.subscription_details.subscription = sub;
+    expect((await rig.post(paid)).status).toBe(200);
+    expect(await pastDueOf(tenantId)).toEqual(since);
+  });
+
+  it('a read at Stripe that fails: the event is released and repeated, never taken as done', async () => {
+    const { tenantId, sub } = await paidSignup(2);
+    // A seat change, in its first run.
+    const change = seatEvent(sub, 5);
+    const deps = failingOnce('retrieve');
+    await expect(onBillingEvent(change, deps)).rejects.toThrow('no answer');
+    expect(await seatsOf(tenantId)).toBe(2);
+    await rig.mock.setQuantity(sub, 5);
+    expect(await onBillingEvent(change, deps)).toBe(true);
+    expect(await onBillingEvent(change, deps)).toBe(false);
+    // A failed payment, through the route: 500, and no clock from the event's own word.
+    const unpaid = fixture('invoice.payment_failed');
+    unpaid.id = `evt_${crypto.randomUUID()}`;
+    unpaid.data.object.parent.subscription_details.subscription = sub;
+    stripeStatus(sub, 'past_due');
+    const lost = failingOnce('retrieve');
+    await expect(onBillingEvent(unpaid, lost)).rejects.toThrow('no answer');
+    expect(await pastDueOf(tenantId)).toBeNull();
+    expect(await onBillingEvent(unpaid, lost)).toBe(true);
+    expect(await pastDueOf(tenantId)).toEqual(new Date(unpaid.created * 1000));
   });
 
   it('billing_event_once, which a worker of the old build still calls, records a finished event', async () => {
