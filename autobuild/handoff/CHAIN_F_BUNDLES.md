@@ -133,3 +133,10 @@ Deploy lines so far:
 - TIMPVA: join at ee54e8d8a (reader until 20:58), pushed about 21:00 as reviewed or as WIP.
 - Parked with a hand-over: TIP1 ef7c485d10 (15 of 16), TINB4 e0054447f (18 closed), TUP5 (12 of 15), T12H, T15I, T15D 403974bbf.
 - Review reports: R16, R19 and R21-shards are committed. The other 23 (R1 to R28) are held outside the repository, which is public, until each is read for faults still open in main; the owner has them as chain-f-reviews-held.tar.gz, and they lie in the chain session's scratchpad under reviews-held.
+
+## 25 December, 21:55 UTC
+
+- **270 IN MAIN: 9786017356** (repairs 26, TUI01 S11). 269 (TIMPS1 with 264, 266) at 5b86d86d2e: GitHub runs; K1 0 of 4,506, K2 24,383 of 24,383; all repairs read. Green: ready, merge, lane leave, close 264 and 266 if GitHub does not, order with the deploy line, tell TIMPS1, TIMPVA (both then close: check-in off, archive), T15D.
+- **272 (T15D S5a and the two cards)**: b215738620, S5a and cards APPROVED, full verify runs there; merges main after 269, one push, then ready. Deploy: platform 1517, tenant 1518. After it: TAS1 may connect runAction, TWS9-F1 joins.
+- **Repairs 27**: claude/chain-f-repairs-27, first commit repairs the chance red of packages/posts/test/read-doc.test.ts (seed -1159276522). Still to come: R28 S1, S2, L1, L6. If that test is red on GitHub in 269 or 272: one re-run.
+- 271 (TS9C): also repairs tools/db/replica.mjs (TS9C-M3: synchronous_commit=off in tools/db/throwaway.mjs makes a copy count as caught up too early; test tool only).
