@@ -255,7 +255,10 @@ No other pair: every later step uses the database, or needs the one before. At m
 27. **A managed campaign names places in the United States only**, until TADS holds a table of rates (orders 513, 515 and 517; for every platform).
     For a managed row our binding refuses before the first request, in `create_campaign`, `create_ad_group`, `create_ad` and a `set_status` to active,
     when any place of any ad group of the campaign has a `country` other than exactly `US`, or has none, or when there is no place:
-    `refuse('place_not_allowed')`. Pausing, removing and lowering always pass. A connected row is not touched. `index.ts` does not register the wire
+    `refuse('place_not_allowed')`. Pausing, removing and lowering always pass. A connected row is not touched.
+    Order 529 adds: **a place's id must be one of the United States by TikTok's own data**, not only by our plan: `findTargets` is asked with `country`
+    `US`, and its answer counts only when TikTok's `region_code`, the last word of the label (`…, US)`), is `US`. A radius is refused in every
+    case: TikTok has none (`place_radius` in the wire). An interest, a language or an age names no country and adds no place. Anything else is refused. `index.ts` does not register the wire
     without this rule: a test takes the rule out and the start fails. TADT2S09 builds it, TADT2S13 proves it with the money.
 28. **What the spend guard asks of us** (TADK, `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message"). Point 8 names TADT2: amounts in HUF,
     IDR and TWD. TikTok takes no decimals there; TWD has 2 digits with us, so an amount with cents is refused by the wire and never rounded. TADS asks

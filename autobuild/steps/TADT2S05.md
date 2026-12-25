@@ -62,7 +62,8 @@ corrected where a name differs, and whatever is missing is known before a line i
        file, and `owned` says yes to a task only when the reader's own state holds it for the same tenant, account and form. TADI and TADS build it. Say
        whether it is in `main`, with file and line.
      - **`owned`** answers by kind and id for every platform (order 456): the shape in the code, and that a video's id is no answer for a form's.
-     - **For contract 5.27**: where `nextStep` learns that a row is managed, and whether the facts of a `set_status` hold the places of every ad group.
+     - **For contract 5.27**: where `nextStep` learns that a row is managed, and whether the facts of a `set_status` hold the places of every ad group;
+       and what the core keeps of a found place: its id alone, or TikTok's country too (order 529).
      - **For contract 5.28**: where `watchSpend` is asked again before a raise, and whether a raise that waited over 60 minutes is judged anew.
      What is missing stands under `For the chain session:` too.
   2. **The points 1 to 10 of Q41.1519**, and what contract 5.16 calls TADS's: the wait of `unknown_budget`, `budget_unknown`, `budget_unreadable`,

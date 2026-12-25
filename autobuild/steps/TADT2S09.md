@@ -65,7 +65,9 @@ campaign is paused, has its budget and its end.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.
 - **Managed: places in the United States only** (contract 5.27), as a pure function `placesAllowed` in `steps.ts`, asked before the first step. Whether
   the account is managed comes from the facts, by the name the report of TADT2S05 gives; when the facts do not say it, or do not hold the places of
-  every ad group for a start: `STATUS: BLOCKED` with the exact need, never a guess.
+  every ad group for a start: `STATUS: BLOCKED` with the exact need, never a guess. The id of a place in `facts.assets` is taken for a managed row only
+  when the lookup that found it says `US` by TikTok's own `region_code`; where the core keeps that (or our own `findPlace` of Q41.1519 can refuse the
+  rest) is in the report of TADT2S05.
 
 ## Done when
 
@@ -75,7 +77,8 @@ campaign is paused, has its budget and its end.
 - `steps-ad.test.ts`: the whole of a create with two videos, stopped after each step and gone on with; 60 waits; the end of each wait
 - `starts.test.ts`: every way a check can fail, one by one; a budget that raises itself: 0 `setBudget` requests over 500 generated states with a
   raising, a missing and an unknown strategy; a stop has nothing in front of it
-- `places.test.ts`: a managed row with US, with CA, with US and CA in one group, with CA in the second ad group, `PR`, `us`, no country, no place: only
+- `places.test.ts`: a managed row with US, with CA, with US and CA in one group, with CA in the second ad group, `PR`, `us`, no country, no place, a
+  radius in Texas, a plan that says US whose place TikTok lists under `CA`: only
   the first passes, the others with 0 requests; a stop, a removal and a cut pass for each; a connected row with CA passes; with the rule taken out
   `startAdsBindings()` fails
 - `assertOrder` of the core accepts every sequence; the planted `createAd`, a raise in the middle and a step without `raises` are each found
