@@ -45,7 +45,9 @@ and TADM proved. Nobody learns of another's.
 - **A managed account never asks for a list** (contract section 4, isolation 1 and 2). A test counts the requests of a managed run: none to
   `/identity/get/` through `sendWire` or `sendDiscovery`; through `sendManager` only TADM's, and what it keeps is a yes or a no.
 - **A "no" of TADM's identity check means "not linked, or not usable now"**: TikTok leaves out linked accounts that are private or lost a permission.
-  Every text and need of ours says both, never "not linked" alone. The core reads it by `linkedIdentity(db, accountId)` (TADMS16a).
+  Every text and need of ours says both, never "not linked" alone. The need to link the TikTok
+  account is one the customer acts on: it carries a name and the address of TikTok's page where it is done, and the report says both under
+  `For the screens:`. The core reads it by `linkedIdentity(db, accountId)` (TADMS16a).
 - Without a proof that is not older than 180 days (TADM) the account is not opened and no ad is made; a proof that ends while a create waits: the
   create waits.
 - Accounts (Q41.1505), with the real wire: all pages, an empty page with a cursor, an account outside every Business Center (`signedInAccounts`),

@@ -258,8 +258,8 @@ No other pair: every later step uses the database, or needs the one before. At m
     prepaid money does not cover as `absorbed`, never as a debt of the customer.
 27. **A managed campaign names places in the United States only**, until TADS holds a table of rates (orders 513, 515, 517 and 529). **The rule stands
     once, in TADR's shared ground**: `platforms/managed-places.ts` wraps the `nextStep` of every binding and refuses with `place_not_allowed`. We build
-    no check of our own. We supply only **`isUsPlace(place)`** for TikTok, pure: true only when TikTok's own `region_code` for the found place is
-    exactly `US` (TADS keeps it as `placeFound`; in our wire it is the last word of the label, `…, US)`). A radius is always false: TikTok has none. No
+    no check of our own. We supply only **`isUsPlace({ id, label })`** for TikTok, pure. `label` is TikTok's own stored answer for that
+    id, never a text of the plan; true only when its last word, TikTok's `region_code`, is exactly `US` (`…, US)`; TADS stores it, `placeFound`). A radius is always false: TikTok has none. No
     country, a territory (`PR`), small letters, two codes, an unreadable label: false. TADT2S09 builds it; TADT2S13 proves the whole with the money.
     The names are planned, not merged: TADT2S05 checks them.
 28. **What the spend guard asks of us** (TADK, `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message"). Point 8 names TADT2: amounts in HUF,
@@ -271,6 +271,17 @@ No other pair: every later step uses the database, or needs the one before. At m
     TADT2S06 looks whether `transport/reach.ts` lets it through for a managed row, adds what is missing with an attack test, and TADT2S08 lists it as
     `read`. TikTok calls the value the audience's country and does not say that the ad was shown there, so nobody may take it as proof of that:
     `known` is false in every row until the live check TADT2-8 (order 534).
+30. **TADR's shapes as planned on 25 December 2026** (its `PLAN_NOTES.md`, "Asks of the bindings"; all nine of ours are taken; nothing is built on them
+    before TADR is in `main`, and where they differ from section 6 or a brief, they win):
+    - The entry of the list in `platforms/index.ts` is `{ binding, live, raising, isUsPlace, start?, hardLimit? }`. A binding never calls
+      `registerAdsBinding`. `hardLimit?(): boolean` counts in `bindingReadiness` only together with what staff set.
+    - Tests hand over a `kit.ts` with `entry`, `makeSpeaker(look, traits)` (a new speaker for every world), `operations` (those beside the wire as
+      `tiktokAds.<name>`), `sameRequest` (our twins), `speakerFor(fixture)` (our `recorded`), `faults`. `runWith(kit, world)`.
+    - `hear(request, { asPage, now })`; an absent member of `Heard.input` is unknown, never null.
+    - The lists `unheard`, `changed`, `alike`, `lost` take paths with `.` and `[]`, and `<operation>/<file>.json` for one fixture. A CSV answer goes
+      through `csvForm`; `formOf` of the platform unpacks the archive. Our look at `shortPages` and `seen()` stays ours.
+    - KAD22: `tools/kpi/ads-bindings/kad22.mjs` with `id`, `platforms: ['tiktok']`, `faults`. Readings are named `<KPI>:tiktok`.
+    - Creating an ad or keywords is asked for its places too; what lowers is the kernel's word.
 
 ## 6. Names and shapes
 

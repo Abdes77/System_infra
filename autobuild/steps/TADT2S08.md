@@ -37,7 +37,8 @@ name whether it raises, lowers, prepares or reads.
   `leads` `{ pollMinutes: 10 }`, `results` `{ waitMinutesAfterClick: 0 }`, `figureDays` 30, `namesAlways` false, `markerSettleMinutes` 15.
   `capAvailable` is not defined. `nextStep`, `checksBeforeStart`, `onError`, `namedAs`, `identityRefusal` come with 09, 10 and 12: until then they are
   left out, and no stand-in is written. It exports nothing that sends.
-- `platforms/index.ts` gets `{ binding, start: startTiktok }`. `start.ts`: `startTiktok(): void` calls `registerManagedExtras` with the wire's
+- `platforms/index.ts` gets the entry `{ binding, live, raising, isUsPlace, start: startTiktok, hardLimit }` (contract 5.30). Until TADT2S09 has built
+  `isUsPlace`, ours answers false for every place, so no managed campaign can be made; a test says so. We never call `registerAdsBinding`. `start.ts`: `startTiktok(): void` calls `registerManagedExtras` with the wire's
   `managedExtras` and does nothing else until TADT2S11b, which adds one line for a need (contract 5.22). **The second lock:** the constant
   `transfersPassed`, `false`. While it is false and the environment is not local, `targetOf` is left out; TADM's door then refuses `moveBalance` and
   `closeAccount` with `not_available`, whatever staff set. A test refuses `true` while `transfer_in` or `transfer_back` in `live.json` is not
@@ -52,9 +53,9 @@ name whether it raises, lowers, prepares or reads.
   `sendResults`, `manager.createAccount`, `managedExtras.closeAccount`. All others `read`, `managedExtras.listLinkedIdentities` and
   `tiktokAds.readFixedBudget` and `tiktokAds.readSpendByCountry` among them.
 - `bindingReadiness('tiktok')`: `manager` true when `managerOf('tiktok')` has an id; `hardLimit` when, besides, `transfersPassed` is true; `differs`
-  when a point says so. **How TADR's function learns `transfersPassed`:** `start.ts` exports the constant, and our line in `platforms/index.ts` hands
-  it over in the member its entry type has for it (the report of TADT2S05 names it). When there is no such member: `STATUS: BLOCKED` with the need "an
-  optional `hardLimit?: () => boolean` in the entry of `platforms/index.ts`"; TADR's function gets no line about TikTok.
+  when a point says so. **How TADR's function learns `transfersPassed`:** our `hardLimit` in the
+  entry gives the constant of `start.ts`; TADR takes it together with what staff set. The member missing: `STATUS: BLOCKED`. TADR's function gets no
+  line about TikTok.
 
 ## Done when
 

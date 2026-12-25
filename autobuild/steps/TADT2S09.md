@@ -63,9 +63,9 @@ campaign is paused, has its budget and its end.
   `removed`: one step, no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our
   id in the key. `set_bid`: one request, the ad group with the lowest id.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.
-- **`isUsPlace(place)`** in `places.ts` (contract 5.27), handed to TADR's `platforms/managed-places.ts` by the member of the binding or of the entry that
-  TADT2S05 names. Pure, and nothing else: the refusal, and which changes it holds for, are TADR's. No place for it, or no country of TikTok's in what
-  the core keeps: `STATUS: BLOCKED` with the exact need.
+- **`isUsPlace({ id, label })`** in `places.ts` (contract 5.27 and 5.30), in our entry of `platforms/index.ts` in the place of the one that always says
+  no (TADT2S08). Pure, and nothing else: the refusal, and which changes it holds for, are TADR's. `label` is TikTok's stored answer; when the core
+  hands over a text of the plan: `STATUS: BLOCKED` with the exact need.
 
 ## Done when
 
