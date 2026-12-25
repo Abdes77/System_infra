@@ -517,6 +517,8 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       state: 'waiting',
       requested_at: '2026-01-02T03:04:05Z',
       next_attempt_at: '2026-01-02T03:09:05Z',
+      expected_total_minor: 12_500,
+      expected_total_currency: 'USD',
     },
   }),
   tax_provider_accounts: (tenantId) => ({

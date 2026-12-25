@@ -112,7 +112,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   invoicing_settings:
     'tenant_id legal_entity_id payment_terms_days accounts ocr peppol_id print_page_id email_page_id sender_id footer version updated_at updated_by',
   invoicing_tax_waits:
-    'tenant_id id document_id legal_entity_id command_id principal_kind principal_user_id principal_role_id exchange_rate content_hash state attempts requested_at next_attempt_at last_issue created_at updated_at',
+    'tenant_id id document_id legal_entity_id command_id principal_kind principal_user_id principal_role_id exchange_rate content_hash state attempts requested_at next_attempt_at last_issue created_at updated_at expected_total_minor expected_total_currency',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
@@ -177,11 +177,11 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   records_v2:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at data data_long',
   rt_invoice:
-    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at kind status number legal_entity_id customer_id credits_id issue_date delivery_date due_date currency buyer_reference order_reference note buyer_name buyer_vat_number buyer_registration_number buyer_country buyer_peppol_id buyer_address buyer_email seller_name seller_vat_number seller_registration_number seller_country seller_peppol_id payment_account payment_reference seller_address exchange_rate net_total net_total_currency tax_total tax_total_currency total total_currency net_total_base net_total_base_currency tax_total_base tax_total_base_currency total_base total_base_currency paid_amount paid_amount_currency credited_amount credited_amount_currency open_amount open_amount_currency payment_state render_state delivery_state posted_at posted_by extra',
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at kind status number legal_entity_id customer_id credits_id issue_date delivery_date due_date currency buyer_reference order_reference note buyer_name buyer_vat_number buyer_registration_number buyer_country buyer_peppol_id buyer_address buyer_email seller_name seller_vat_number seller_registration_number seller_country seller_peppol_id payment_account payment_reference seller_address exchange_rate net_total net_total_currency tax_total tax_total_currency total total_currency net_total_base net_total_base_currency tax_total_base tax_total_base_currency total_base total_base_currency paid_amount paid_amount_currency credited_amount credited_amount_currency open_amount open_amount_currency payment_state render_state delivery_state posted_at posted_by extra buyer_line1 buyer_city buyer_region buyer_postal_code tax_state tax_calculation_ref tax_account_ref tax_transaction_ref',
   rt_invoice_line:
-    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id position product_id description quantity unit unit_price unit_price_currency discount_percent tax_code supply net_amount net_amount_currency net_base net_base_currency tax_category tax_rate extra posted_tax_code service_place',
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id position product_id description quantity unit unit_price unit_price_currency discount_percent tax_code supply net_amount net_amount_currency net_base net_base_currency tax_category tax_rate extra posted_tax_code service_place credits_line_id',
   rt_invoice_tax:
-    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id tax_code category rate taxable taxable_currency tax tax_currency taxable_base taxable_base_currency tax_base tax_base_currency exemption_code exemption_text extra',
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id tax_code category rate taxable taxable_currency tax tax_currency taxable_base taxable_base_currency tax_base tax_base_currency exemption_code exemption_text extra line_id jurisdiction_level jurisdiction_region jurisdiction_name jurisdiction_code taxability_reason',
   rt_sample:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at c_text c_numeric c_money c_money_currency c_date c_timestamptz c_boolean c_jsonb c_uuid extra',
   schedule_calendars:

@@ -25,6 +25,11 @@ const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: Config
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
 /** The types that came after this step (T15IS01b); a line points at `product`, so none is here. */
 const LATER = ['invoice', 'invoice_line', 'invoice_tax'];
+/** The fields that came later on the two types of this step (US sales tax, T15US05). */
+const LATER_FIELDS: Record<string, string[]> = {
+  company: ['address_line1', 'city', 'region', 'postal_code', 'tax_exempt'],
+  product: ['tax_class'],
+};
 const full = withoutLater(parseConfigDoc(crm.doc));
 const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigObject => {
   const found = full.objects.find(
@@ -53,16 +58,24 @@ interface Rules {
   rules: Record<string, { read?: unknown; fields?: Record<string, string> }>;
 }
 
-/** The CRM document as this step left it: without the types of `LATER` and what names them. */
+/** The CRM document as this step left it: without `LATER`, what names it and `LATER_FIELDS`. */
 function withoutLater(doc: ConfigDoc): ConfigDoc {
   const ids = doc.objects
     .filter((o) => o.kind === 'record_type' && LATER.includes(o.key))
     .map((o) => o.id);
   expect(ids).toHaveLength(LATER.length);
+  const fields = Object.entries(LATER_FIELDS).flatMap(([type, keys]) => {
+    const typeId = doc.objects.find((o) => o.kind === 'record_type' && o.key === type)?.id;
+    return doc.objects
+      .filter((o) => o.kind === 'field' && typeIdOf(o) === typeId && keys.includes(o.key))
+      .map((o) => o.id);
+  });
+  expect(fields).toHaveLength(Object.values(LATER_FIELDS).flat().length);
   return {
     ...doc,
     objects: doc.objects
       .filter((o) => !ids.includes(o.id) && !ids.includes(typeIdOf(o) ?? ''))
+      .filter((o) => !fields.includes(o.id))
       // The role `finance` and the rules on invoices came with them (T15IS14).
       .filter((o) => o.kind !== 'role' || o.key !== 'finance')
       .map((o) => {

@@ -316,6 +316,22 @@
         "order": 150,
         "column": "posted_tax_code"
       }
+    },
+    {
+      "id": "01a2aeb5-e9b3-7235-a137-3a4f6b5c83cb",
+      "kind": "field",
+      "key": "credits_line",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "type": "reference",
+        "name": {
+          "en": "Credits line"
+        },
+        "order": 160,
+        "targetTypeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "column": "credits_line_id"
+      }
     }
   ]
 }

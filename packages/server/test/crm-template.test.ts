@@ -5,7 +5,9 @@
 // answers on `quote`, `quote_line` and `interaction` exactly as on `deal`, run for real through
 // the record store with `buildAccessPolicy`, and `viewer` sees no money field of the new types as
 // it sees no deal amount.
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   type ConfigDoc,
   type ConfigObject,
@@ -15,7 +17,7 @@ import {
   stackIssues,
   toSchemaView,
 } from '@erp/config';
-import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { commitChange, ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, covers, type RoleDef } from '@erp/permissions';
@@ -32,7 +34,7 @@ import {
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { formulaIssues, plansOf } from '@erp/records/formula/server';
 import { columnKindOf, documentTypeOf, fieldOfColumn, typedTable } from '@erp/records/model';
-import { systemPolicy } from '@erp/records/system';
+import { lockDocument, systemPolicy, writeSystemColumns } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { inTenant } from '../../db/test/contract/support.ts';
@@ -594,6 +596,7 @@ describe('product', () => {
     [fieldId(PRODUCT, 'tax_code')]: 'S',
     [fieldId(PRODUCT, 'kind')]: 'service',
     [fieldId(PRODUCT, 'active')]: true,
+    [fieldId(PRODUCT, 'tax_class')]: 'general-services',
   });
 
   beforeAll(async () => {
@@ -609,7 +612,7 @@ describe('product', () => {
     await purgeTenant(tenant.tenantId);
   });
 
-  it('has its ids, keys, field types and options, and the company its seven fields', () => {
+  it('has its ids, keys, field types and options, and the company its invoicing fields', () => {
     expect(objectById(PRODUCT).body).toEqual({
       name: { en: 'Product' },
       pluralName: { en: 'Products' },
@@ -637,6 +640,7 @@ describe('product', () => {
       ['tax_code', 'text', false, false],
       ['kind', 'choice', false, false],
       ['active', 'boolean', false, false],
+      ['tax_class', 'choice', false, false],
     ]);
     expect(shape(COMPANY).slice(8)).toEqual([
       ['vat_number', 'text', false, false],
@@ -646,6 +650,11 @@ describe('product', () => {
       ['billing_email', 'email', false, false],
       ['peppol_id', 'text', false, false],
       ['payment_terms_days', 'number', false, false],
+      ['address_line1', 'text', false, false],
+      ['city', 'text', false, false],
+      ['region', 'text', false, false],
+      ['postal_code', 'text', false, false],
+      ['tax_exempt', 'boolean', false, false],
     ]);
     const options = (key: string) =>
       (
@@ -667,6 +676,31 @@ describe('product', () => {
       ['goods', 'Goods'],
       ['service', 'Service'],
     ]);
+  });
+
+  it('offers the tax classes of the country packs, and none is chosen for a person', async () => {
+    const packs = fileURLToPath(new URL('../../country-packs/packs', import.meta.url));
+    const classes = readdirSync(packs).flatMap((pack) => {
+      const tax = JSON.parse(readFileSync(join(packs, pack, 'tax.json'), 'utf8')) as {
+        taxClasses?: { id: string; label: { en: string } }[];
+      };
+      return (tax.taxClasses ?? []).map(({ id, label }) => ({ id, label }));
+    });
+    expect(classes.length).toBeGreaterThan(1);
+    const taxClass = fieldId(PRODUCT, 'tax_class');
+    const body = objectById(taxClass).body as Record<string, unknown>;
+    expect(body.options).toEqual(classes);
+    expect(body).not.toHaveProperty('defaultValue');
+    // The case below reads a price in every product of this tenant.
+    const price = { [UNIT_PRICE]: { amount: 1999, currency: 'EUR' } };
+    const plain = await sys().create(PRODUCT, { values: { [NAME]: 'No class', ...price } });
+    expect(plain.values[taxClass] ?? null).toBeNull();
+    for (const { id } of classes) {
+      const made = await sys().create(PRODUCT, {
+        values: { [NAME]: id, ...price, [taxClass]: id },
+      });
+      expect(made.values[taxClass]).toBe(id);
+    }
   });
 
   it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
@@ -775,6 +809,13 @@ describe('invoice types', () => {
     if (!found) throw new Error(`the CRM template has no type ${key}`);
     return found.id;
   };
+  /** The fields of US sales tax on the three types (T15US05). */
+  const US_TAX_FIELDS = new Set([
+    ...['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code', 'tax_state'],
+    ...['tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref', 'credits_line', 'line'],
+    ...['jurisdiction_level', 'jurisdiction_region', 'jurisdiction_name', 'jurisdiction_code'],
+    'taxability_reason',
+  ]);
   const bodiesOf = (key: Key) =>
     doc.objects
       .filter((o) => o.kind === 'field' && (o.body as { typeId: string }).typeId === idOf(key))
@@ -925,6 +966,14 @@ describe('invoice types', () => {
       'delivery_state choice',
       'posted_at dateTime',
       'posted_by user',
+      'buyer_line1 text',
+      'buyer_city text',
+      'buyer_region text',
+      'buyer_postal_code text',
+      'tax_state choice',
+      'tax_calculation_ref text',
+      'tax_account_ref text',
+      'tax_transaction_ref text',
     ]);
     expect(shape('invoice_line')).toEqual([
       'invoice reference invoice_id required indexed invoice cascade',
@@ -942,6 +991,7 @@ describe('invoice types', () => {
       'tax_category text',
       'tax_rate number',
       'posted_tax_code text',
+      'credits_line reference credits_line_id invoice_line',
     ]);
     expect(shape('invoice_tax')).toEqual([
       'invoice reference invoice_id indexed invoice cascade',
@@ -954,20 +1004,29 @@ describe('invoice types', () => {
       'tax_base money',
       'exemption_code text',
       'exemption_text longText',
+      'line reference line_id invoice_line',
+      'jurisdiction_level choice',
+      'jurisdiction_region text',
+      'jurisdiction_name text',
+      'jurisdiction_code text',
+      'taxability_reason text',
     ]);
   });
 
   it('keep their ids for good, and name each field and option for what it holds', () => {
     // An upgrade knows an object by its id: another id would be another field, without its values.
     const PREFIX = '01a2a4c9-29a';
+    // The fields of US sales tax (T15US05), which came later.
+    const US_TAX_PREFIX = '01a2aeb5-e9';
     const fixed = (key: Key) =>
       [
         objectById(idOf(key)),
         ...bodiesOf(key).map((f) => objectById(fieldId(idOf(key), f.key))),
       ].map((o) => {
-        expect(o.id.startsWith(PREFIX), o.key).toBe(true);
+        const prefix = US_TAX_FIELDS.has(o.key) && o.kind === 'field' ? US_TAX_PREFIX : PREFIX;
+        expect(o.id.startsWith(prefix), o.key).toBe(true);
         const name = (o.body as { name: { en: string } }).name.en;
-        return `${o.id.slice(PREFIX.length)} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
+        return `${o.id.slice(prefix.length)} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
       });
     expect(fixed('invoice')).toEqual([
       '4-74a2-b780-eafb8b022a24 type: Invoice',
@@ -1014,6 +1073,14 @@ describe('invoice types', () => {
       '5-77a0-bd6f-dd3382fe093b delivery_state: Delivery state',
       '5-77a1-93c9-0af390577799 posted_at: Posted at',
       '5-77a2-a0db-781ceda8c68d posted_by: Posted by',
+      'b0-7376-af51-7dfc6c142027 buyer_line1: Ship-to address line 1',
+      'b0-7377-a7c7-ab46334c5767 buyer_city: Ship-to city',
+      'b1-743c-98d1-01ade9c68e43 buyer_region: Ship-to state or region',
+      'b1-743d-82c9-2327ab334479 buyer_postal_code: Ship-to postal code',
+      'b1-743e-8628-c4a4ba4fa8b6 tax_state: Tax state',
+      'b1-743f-b338-0e264ffe1e51 tax_calculation_ref: Tax calculation reference',
+      'b1-7440-877b-a3cc4bf30bc6 tax_account_ref: Tax account reference',
+      'b1-7441-9108-e89a51637be9 tax_transaction_ref: Tax transaction reference',
     ]);
     expect(fixed('invoice_line')).toEqual([
       '4-74a3-8200-19f8b537aca8 type: Invoice line',
@@ -1032,6 +1099,7 @@ describe('invoice types', () => {
       '5-77af-8f7a-3c5cb2bd45e9 tax_category: Tax category',
       '5-77b0-b832-89f59a9fbc07 tax_rate: Tax rate (%)',
       '5-77b1-9208-56f477e2f9dd posted_tax_code: Tax code used',
+      'b3-7235-a137-3a4f6b5c83cb credits_line: Credits line',
     ]);
     expect(fixed('invoice_tax')).toEqual([
       '4-74a4-8390-8472b4460e50 type: Invoice tax row',
@@ -1045,6 +1113,12 @@ describe('invoice types', () => {
       '5-77b9-8426-5d43e42e26bf tax_base: Tax in base currency',
       '5-77ba-a4fe-95e412a14729 exemption_code: Exemption code',
       '5-77bb-98c5-99f2653fb000 exemption_text: Exemption text',
+      'b4-759a-84fe-2768cdee437d line: Invoice line',
+      'b4-759b-9a3d-aabe0f003dd8 jurisdiction_level: Jurisdiction level',
+      'b4-759c-bc7b-4e6774ab1852 jurisdiction_region: Jurisdiction region',
+      'b4-759d-8430-faee357ddb52 jurisdiction_name: Jurisdiction',
+      'b4-759e-bb6d-bfd9962b4860 jurisdiction_code: Jurisdiction code',
+      'b4-759f-bfab-fba56d5c0fb4 taxability_reason: Taxability reason',
     ]);
     // The units are held to those of a product below.
     const labels = KEYS.flatMap((key) =>
@@ -1060,7 +1134,9 @@ describe('invoice types', () => {
       ['payment_state', 'Open, Partly paid, Paid'],
       ['render_state', 'Pending, Done, Failed'],
       ['delivery_state', 'Sending, Sent, Delivered, Failed'],
+      ['tax_state', 'None, Waiting, Failed'],
       ['supply', 'Goods, Services'],
+      ['jurisdiction_level', 'Country, State, County, City, District'],
     ]);
   });
 
@@ -1105,7 +1181,7 @@ describe('invoice types', () => {
         seen += 1;
       }
     }
-    expect(seen).toBe(7);
+    expect(seen).toBe(9);
     expect(options(fieldId(idOf('invoice_line'), 'unit'))).toEqual(
       options(fieldId(idOf('product'), 'unit')),
     );
@@ -1174,6 +1250,178 @@ describe('invoice types', () => {
         values: { [fieldId(idOf('invoice_tax'), 'invoice')]: invoice.id },
       }),
     ).rejects.toBeInstanceOf(ForbiddenError);
+  }, 30_000);
+});
+
+// ---------- US sales tax: the fields of migration 1540 (step T15US05) ----------
+
+describe('invoice types and US sales tax', () => {
+  const idOf = (key: string): string => {
+    const found = doc.objects.find((o) => o.kind === 'record_type' && o.key === key);
+    if (!found) throw new Error(`the CRM template has no type ${key}`);
+    return found.id;
+  };
+  const [INVOICE, LINE] = [idOf('invoice'), idOf('invoice_line')];
+  const f = (key: string) => fieldId(INVOICE, key);
+  const l = (key: string) => fieldId(LINE, key);
+  /** The template as T15I left it: a tenant that installed it has none of the new fields. */
+  const older = (() => {
+    const mine = new Set(
+      doc.objects.filter((o) => o.id.startsWith('01a2aeb5-e9')).map((o) => o.id),
+    );
+    expect(mine.size).toBe(21);
+    const kept = { ...doc, objects: doc.objects.filter((o) => !mine.has(o.id)) };
+    const before: ConfigStack = { ...stack, layers: [{ ...stack.layers[0], doc: kept } as never] };
+    return { stack: before, schema: toSchemaView(effectiveConfig(before)) };
+  })();
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let entity = '';
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    entity = (
+      await ensureDefaultEntity(db, actorOf(USER), { name: 'Harbour Inc', baseCurrency: 'USD' })
+    ).id;
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  const storeOf = (view: SchemaView) =>
+    createRecordStore({ db, schema: view, policy: systemPolicy(), actor: actorOf(USER) });
+  const draftOf = (view: SchemaView, more: Values = {}) =>
+    storeOf(view).create(INVOICE, {
+      values: { [f('legal_entity')]: entity, [f('issue_date')]: '2026-03-15', ...more },
+    });
+  /** `writeSystemColumns` in a change of its own, as the posting writes. */
+  const write = (view: SchemaView, typeId: string, id: string, values: Values) =>
+    commitChange(db, {
+      actor: actorOf(USER),
+      action: 'test.system',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const c = { tx, schema: view, actor: actorOf(USER) };
+        if (typeId === INVOICE) await lockDocument(c, INVOICE, id);
+        return writeSystemColumns(c, typeId, id, values);
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.system', payload: {} }],
+    });
+  const posting = (): Values => ({
+    [f('status')]: 'posted',
+    [f('number')]: `INV-${newId()}`,
+    [f('posted_at')]: '2026-03-15T10:00:00.000Z',
+    [f('posted_by')]: USER,
+  });
+  const lineOf = (view: SchemaView, invoice: string) =>
+    storeOf(view).create(LINE, {
+      values: {
+        [l('invoice')]: invoice,
+        [l('description')]: 'Work',
+        [l('quantity')]: 1,
+        [l('unit_price')]: { amount: 10_000, currency: 'USD' },
+      },
+    });
+
+  it('the version before them has no issue, and its drafts are written and posted', async () => {
+    expect(stackIssues(older.stack)).toEqual([]);
+    for (const table of ['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax']) {
+      const type = documentTypeOf(older.schema, table);
+      const columns = Object.entries(typedTable(table)?.columns ?? {});
+      const unmapped = columns.filter(([name]) => !type?.fields.some((x) => x.column === name));
+      expect(unmapped.length, table).toBeGreaterThan(0);
+      for (const [name, column] of unmapped) expect(column.optional, name).toBe(true);
+    }
+    const draft = await draftOf(older.schema, { [f('note')]: 'Before' });
+    const line = await lineOf(older.schema, draft.id);
+    await write(older.schema, LINE, line.id, { [l('tax_category')]: 'S' });
+    const posted = await write(older.schema, INVOICE, draft.id, posting());
+    expect(posted.values).toMatchObject({ [f('status')]: 'posted', [f('note')]: 'Before' });
+    // After the upgrade the same invoice has the default of the state, and nothing else.
+    const now = await storeOf(schema).get(INVOICE, draft.id);
+    expect(now.values[f('tax_state')]).toBe('none');
+    for (const key of ['buyer_line1', 'tax_calculation_ref', 'tax_transaction_ref']) {
+      expect(now.values[f(key)] ?? null, key).toBeNull();
+    }
+  }, 30_000);
+
+  it('a person writes the ship-to, the system the rest, two of them after posting too', async () => {
+    const shipTo: Values = {
+      [f('buyer_line1')]: '1 Pine Street',
+      [f('buyer_city')]: 'Seattle',
+      [f('buyer_region')]: 'WA',
+      [f('buyer_postal_code')]: '98101',
+    };
+    const draft = await draftOf(schema, {
+      ...shipTo,
+      // The system's own: what is sent is dropped.
+      [f('tax_state')]: 'failed',
+      [f('tax_calculation_ref')]: 'sent',
+      [f('tax_account_ref')]: 'sent',
+      [f('tax_transaction_ref')]: 'sent',
+    });
+    const store = storeOf(schema);
+    const kept = await store.get(INVOICE, draft.id);
+    expect(kept.values).toMatchObject({ ...shipTo, [f('tax_state')]: 'none' });
+    for (const key of ['tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref']) {
+      expect(kept.values[f(key)] ?? null, key).toBeNull();
+    }
+    const line = await lineOf(schema, draft.id);
+    const other = await lineOf(schema, draft.id);
+    await write(schema, LINE, line.id, { [l('credits_line')]: other.id });
+    expect((await store.get(LINE, line.id)).values[l('credits_line')]).toBe(other.id);
+
+    await write(schema, INVOICE, draft.id, { [f('tax_state')]: 'waiting' });
+    await write(schema, INVOICE, draft.id, {
+      ...posting(),
+      [f('tax_state')]: 'none',
+      [f('tax_calculation_ref')]: 'taxcalc_1',
+      [f('tax_account_ref')]: 'acct_1',
+    });
+    const later = { [f('tax_transaction_ref')]: 'tax_1', [f('tax_state')]: 'failed' };
+    expect((await write(schema, INVOICE, draft.id, later)).values).toMatchObject(later);
+    for (const key of ['tax_calculation_ref', 'tax_account_ref']) {
+      await expect(
+        write(schema, INVOICE, draft.id, { [f(key)]: 'another' }),
+        key,
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+  }, 30_000);
+
+  it('no role has a rule on a new field: who may edit an invoice edits the ship-to, a viewer reads it', async () => {
+    const mine = doc.objects.filter((o) => o.id.startsWith('01a2aeb5-e9'));
+    expect(mine).toHaveLength(21);
+    for (const role of doc.objects.filter((o) => o.kind === 'role')) {
+      const text = JSON.stringify(role.body);
+      for (const field of mine) expect(text, `${role.key} ${field.key}`).not.toContain(field.id);
+    }
+    // None of them holds money, which is what the rules on fields hide.
+    for (const field of mine) expect((field.body as { type: string }).type).not.toBe('money');
+    const as = (role: RoleKey) =>
+      createRecordStore({
+        db,
+        schema,
+        policy: buildAccessPolicy([roleOf(role)], { id: USER }),
+        actor: actorOf(USER),
+      });
+    const shipTo = { [f('buyer_city')]: 'Seattle', [f('buyer_region')]: 'WA' };
+    const made = await as('sales').create(INVOICE, {
+      values: { [f('legal_entity')]: entity, ...shipTo, [f('tax_state')]: 'failed' },
+    });
+    const seen = { ...shipTo, [f('tax_state')]: 'none' };
+    for (const role of ROLE_KEYS) {
+      expect((await as(role).get(INVOICE, made.id)).values, role).toMatchObject(seen);
+    }
+    const change = { expectedVersion: made.version, values: { [f('buyer_city')]: 'Tacoma' } };
+    await expect(as('viewer').update(INVOICE, made.id, change)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+    const saved = await as('sales').update(INVOICE, made.id, change);
+    expect(saved.values[f('buyer_city')]).toBe('Tacoma');
   }, 30_000);
 });
 

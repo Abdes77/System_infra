@@ -56,23 +56,26 @@ const withCurrency = (columns: string[]) => columns.flatMap((c) => [c, `${c}_cur
 const OPERATIONAL = [
   'status',
   ...withCurrency(['paid_amount', 'credited_amount', 'open_amount']),
-  ...['payment_state', 'render_state', 'delivery_state'],
+  ...['payment_state', 'render_state', 'delivery_state', 'tax_state', 'tax_transaction_ref'],
 ];
 const SYSTEM: Record<string, string[]> = {
   rt_invoice: [
     ...['kind', 'number', 'credits_id', 'posted_at', 'posted_by', 'exchange_rate'],
     ...['seller_name', 'seller_vat_number', 'seller_registration_number', 'seller_country'],
     ...['seller_peppol_id', 'payment_account', 'payment_reference', 'seller_address'],
+    ...['tax_calculation_ref', 'tax_account_ref'],
     ...withCurrency((MONEY.rt_invoice ?? []).slice(0, 6)),
     ...OPERATIONAL,
   ],
   rt_invoice_line: [
     ...withCurrency(['net_amount', 'net_base']),
-    ...['tax_category', 'tax_rate', 'posted_tax_code'],
+    ...['tax_category', 'tax_rate', 'posted_tax_code', 'credits_line_id'],
   ],
   rt_invoice_tax: [
     ...['invoice_id', 'tax_code', 'category', 'rate', 'exemption_code', 'exemption_text'],
     ...withCurrency(MONEY.rt_invoice_tax ?? []),
+    ...['line_id', 'jurisdiction_level', 'jurisdiction_region', 'jurisdiction_name'],
+    ...['jurisdiction_code', 'taxability_reason'],
   ],
 };
 /** What a user writes: never in the argument of a trigger. */
@@ -81,7 +84,7 @@ const FREE: Record<string, string[]> = {
     ...['legal_entity_id', 'customer_id', 'issue_date', 'delivery_date', 'due_date', 'currency'],
     ...['buyer_reference', 'order_reference', 'note', 'buyer_name', 'buyer_vat_number'],
     ...['buyer_registration_number', 'buyer_country', 'buyer_peppol_id', 'buyer_address'],
-    'buyer_email',
+    ...['buyer_email', 'buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code'],
   ],
   rt_invoice_line: [
     ...['invoice_id', 'position', 'product_id', 'description', 'quantity', 'unit', 'unit_price'],
@@ -98,6 +101,13 @@ const VALUES: [table: string, column: string, good: unknown[], bad: unknown[]][]
   ['rt_invoice', 'payment_state', ['open', 'partial', 'paid', null], ['', 'closed']],
   ['rt_invoice', 'render_state', ['pending', 'done', 'failed', null], ['', 'open']],
   ['rt_invoice', 'delivery_state', ['sending', 'sent', 'delivered', 'failed', null], ['', 'done']],
+  ['rt_invoice', 'tax_state', ['none', 'waiting', 'failed'], ['', 'None', 'done']],
+  [
+    'rt_invoice_tax',
+    'jurisdiction_level',
+    ['country', 'state', 'county', 'city', 'district', null],
+    ['', 'State', 'special'],
+  ],
   [
     'rt_invoice_line',
     'unit',
@@ -172,7 +182,7 @@ for (const db of tenantDatabases()) {
         const given = ['tenant_id', 'id', 'type_id', 'legal_entity_id', 'issue_date', 'invoice_id'];
         const both = { version: 1, extra: {} };
         const defaults: Record<string, JsonObject> = {
-          rt_invoice: { ...both, kind: 'invoice', status: 'draft' },
+          rt_invoice: { ...both, kind: 'invoice', status: 'draft', tax_state: 'none' },
           rt_invoice_line: { ...both, supply: 'services', service_place: 'supplier' },
           rt_invoice_tax: both,
         };
@@ -457,18 +467,20 @@ for (const db of tenantDatabases()) {
       });
     /**
      * Stages the rows and swaps them in, the tables named in this order, as a restore does; `newer`
-     * is a column the snapshot does not have yet.
+     * are the columns the snapshot does not have yet.
      */
     const swap = (
       tenant: string,
       tables: readonly string[],
       rows: Record<string, string>,
-      newer?: string,
+      newer: readonly string[] = [],
     ) =>
       withConn('admin', db.target, async (c) => {
         const run = newId();
         for (const table of tables) {
-          const columns = (await columnsOf(c, table)).map((x) => x.name).filter((x) => x !== newer);
+          const columns = (await columnsOf(c, table))
+            .map((x) => x.name)
+            .filter((x) => !newer.includes(x));
           await c.query(
             `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3, 0, $4::text[], $5::jsonb)`,
             [tenant, run, table, columns, rows[table]],
@@ -547,7 +559,50 @@ for (const db of tenantDatabases()) {
           '',
         );
         expect(older).not.toContain('service_place');
-        await swap(w.tenant, TABLES, { ...before, rt_invoice_line: older }, 'service_place');
+        await swap(w.tenant, TABLES, { ...before, rt_invoice_line: older }, ['service_place']);
+        // Row for row the same, or the restore would refuse the tenant (`changed_since`).
+        expect(await rowsOf(w.tenant)).toEqual(before);
+      }));
+
+    it('invoice restore: a snapshot from before migration 1540 brings the same rows back', () =>
+      closed(async (w) => {
+        // The rows as the migration finds them: nothing of US sales tax is written yet.
+        const added: Record<string, string[]> = {
+          rt_invoice: [
+            ...['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code', 'tax_state'],
+            ...['tax_calculation_ref', 'tax_account_ref', 'tax_transaction_ref'],
+          ],
+          rt_invoice_line: ['credits_line_id'],
+          rt_invoice_tax: [
+            ...['line_id', 'jurisdiction_level', 'jurisdiction_region', 'jurisdiction_name'],
+            ...['jurisdiction_code', 'taxability_reason'],
+          ],
+        };
+        await inTenant(
+          'migrator',
+          db.target,
+          w.tenant,
+          async (c) => {
+            for (const [table, names] of Object.entries(added)) {
+              const sets = names.map((n) => `${n} = ${n === 'tax_state' ? `'none'` : 'null'}`);
+              await must(c, `update tenant.${table} set ${sets.join(', ')}`);
+            }
+          },
+          true,
+        );
+        const before = await rowsOf(w.tenant);
+        const older = Object.fromEntries(
+          Object.entries(before).map(([table, text]) => {
+            // In the text: a parsed 12.50 would come back as 12.5.
+            const without = (added[table] ?? []).reduce((all, name) => {
+              expect(all, name).toContain(`"${name}": `);
+              return all.replace(new RegExp(`, "${name}": (?:null|"none")`, 'g'), '');
+            }, text);
+            for (const name of added[table] ?? []) expect(without).not.toContain(`"${name}"`);
+            return [table, without];
+          }),
+        );
+        await swap(w.tenant, TABLES, older, Object.values(added).flat());
         // Row for row the same, or the restore would refuse the tenant (`changed_since`).
         expect(await rowsOf(w.tenant)).toEqual(before);
       }));

@@ -2,7 +2,7 @@
 
 - Branch `claude/final-build-t15u-f`. Merged: T15I `757f40282`, main `67c333883`; the merge review is approved
   (`autobuild/reports/T15Umerge3.review.md`). Seven of 19 steps are done. No full `pnpm verify` has finished on the merged head.
-- `T15US05.draft.patch`: the builder's work on T15US05 (migrations 1540 and 1544, template fields, tests), made against
+- The draft of T15US05 (first saved as a patch in 951ab66edc): the builder's work on T15US05 (migrations 1540 and 1544, template fields, tests), made against
   `ad7087a1c5`. **Unreviewed.** T15N must not build on it.
 - 21:56 UTC: the builder finished, its full verify ended with exit 0 (6703 s). The gate then **failed attempt 1**: the builder had
   changed `tools/seed/template-intake.test.ts`, which is protected for the step (`City` now matches the new company field
@@ -14,3 +14,6 @@
 - Then merge main `c235e15c79` or newer (T15D with TAS8: a new procedure needs its assistant rule row, docs/HOWTO.md),
   with an independent reading, and go on with T15US06 and T15US07.
 - After T15US05, T15US07 and T15US09: one line with the head to the chain F session (T15N waits for them).
+- The draft is now also on the branch itself, in the commit "T15US05 draft, NOT reviewed": do not apply the patch again. The step's
+  diff for the gate and the reviewer starts at `ad7087a1c`. The branch is red on `tools/seed/template-intake.test.ts` until the chain F
+  session has decided about that protected test (asked at 21:57 UTC); attempt 2 is not started.

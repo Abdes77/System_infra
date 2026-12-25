@@ -1,4 +1,4 @@
-// The two tables of US sales tax (migrations 1541 and 1542, docs/design/part-15.md R5), as the app
+// The two tables of US sales tax (migrations 1541, 1542 and 1544, docs/design/part-15.md R5), as the app
 // roles: each named check refuses a bad row, a document has one open wait, neither app role can
 // delete a wait, and two tenants with the same document and entity never see each other's rows.
 // The table-driven isolation suite (K1) reads both tables from the catalog as well.
@@ -89,6 +89,19 @@ const BAD_WAITS: Bad[] = [
   ['an unknown state', { state: 'open' }, 'state_check'],
   ['negative attempts', { attempts: -1 }, 'attempts_check'],
   ['a last_issue over 100 characters', { last_issue: 'x'.repeat(101) }, 'last_issue_length'],
+  [
+    'an expected total without a currency',
+    { expected_total_currency: null },
+    'expected_total_pair',
+  ],
+  ['a currency without an expected total', { expected_total_minor: null }, 'expected_total_pair'],
+  ...['usd', 'US', 'USDT', 'USD\n', ''].map(
+    (currency): Bad => [
+      `the expected currency ${JSON.stringify(currency)}`,
+      { expected_total_currency: currency },
+      'expected_total_currency_check',
+    ],
+  ),
 ];
 
 const BAD_ACCOUNTS: Bad[] = [
@@ -111,10 +124,16 @@ for (const db of tenantDatabases()) {
     it('accepts the row of the factory, with the defaults of design R5', async () => {
       const tenant = newTenantId();
       await asClient(db.target, tenant, async (c) => {
-        expect(await put(c, WAITS, rowOf(WAITS, tenant))).toBe('accepted');
+        const {
+          expected_total_minor: _,
+          expected_total_currency: __,
+          ...row
+        } = rowOf(WAITS, tenant);
+        expect(await put(c, WAITS, row)).toBe('accepted');
         const rows = await c.query<Record<string, unknown>>(
           `select principal_role_id, exchange_rate, state, attempts, last_issue,
-                  created_at = now() as created_now, updated_at = now() as updated_now
+                  created_at = now() as created_now, updated_at = now() as updated_now,
+                  expected_total_minor, expected_total_currency
              from ${tbl(WAITS)}`,
         );
         expect(rows).toEqual([
@@ -126,6 +145,8 @@ for (const db of tenantDatabases()) {
             last_issue: '',
             created_now: true,
             updated_now: true,
+            expected_total_minor: null,
+            expected_total_currency: null,
           },
         ]);
       });
@@ -140,6 +161,9 @@ for (const db of tenantDatabases()) {
         { last_issue: 'x'.repeat(100) },
         { state: 'done' },
         { state: 'failed', attempts: 48 },
+        { expected_total_minor: null, expected_total_currency: null },
+        { expected_total_minor: 0 },
+        { expected_total_minor: 9_007_199_254_740_991 },
       ];
       await asClient(db.target, tenant, async (c) => {
         for (const over of edges) {
@@ -328,6 +352,8 @@ for (const db of tenantDatabases()) {
         'invoicing_tax_waits_attempts_check',
         'invoicing_tax_waits_content_hash_check',
         'invoicing_tax_waits_exchange_rate_check',
+        'invoicing_tax_waits_expected_total_currency_check',
+        'invoicing_tax_waits_expected_total_pair',
         'invoicing_tax_waits_last_issue_length',
         'invoicing_tax_waits_principal_check',
         'invoicing_tax_waits_principal_kind_check',

@@ -193,6 +193,52 @@
         },
         "order": 80
       }
+    },
+    {
+      "id": "01a2aeb5-e9b0-7375-a993-0bad76936b5f",
+      "kind": "field",
+      "key": "tax_class",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "choice",
+        "name": {
+          "en": "Tax class"
+        },
+        "order": 90,
+        "options": [
+          {
+            "id": "general-goods",
+            "label": {
+              "en": "General goods"
+            }
+          },
+          {
+            "id": "general-services",
+            "label": {
+              "en": "General services"
+            }
+          },
+          {
+            "id": "electronically-supplied-services",
+            "label": {
+              "en": "Electronically supplied services"
+            }
+          },
+          {
+            "id": "software-as-a-service",
+            "label": {
+              "en": "Software as a service"
+            }
+          },
+          {
+            "id": "digital-goods",
+            "label": {
+              "en": "Digital goods"
+            }
+          }
+        ]
+      }
     }
   ]
 }

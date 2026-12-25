@@ -169,6 +169,129 @@
         "order": 100,
         "column": "exemption_text"
       }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759a-84fe-2768cdee437d",
+      "kind": "field",
+      "key": "line",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "reference",
+        "name": {
+          "en": "Invoice line"
+        },
+        "order": 110,
+        "targetTypeId": "01a2a4c9-29a4-74a3-8200-19f8b537aca8",
+        "column": "line_id"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759b-9a3d-aabe0f003dd8",
+      "kind": "field",
+      "key": "jurisdiction_level",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "choice",
+        "name": {
+          "en": "Jurisdiction level"
+        },
+        "order": 120,
+        "options": [
+          {
+            "id": "country",
+            "label": {
+              "en": "Country"
+            }
+          },
+          {
+            "id": "state",
+            "label": {
+              "en": "State"
+            }
+          },
+          {
+            "id": "county",
+            "label": {
+              "en": "County"
+            }
+          },
+          {
+            "id": "city",
+            "label": {
+              "en": "City"
+            }
+          },
+          {
+            "id": "district",
+            "label": {
+              "en": "District"
+            }
+          }
+        ],
+        "column": "jurisdiction_level"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759c-bc7b-4e6774ab1852",
+      "kind": "field",
+      "key": "jurisdiction_region",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Jurisdiction region"
+        },
+        "order": 130,
+        "column": "jurisdiction_region"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759d-8430-faee357ddb52",
+      "kind": "field",
+      "key": "jurisdiction_name",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Jurisdiction"
+        },
+        "order": 140,
+        "column": "jurisdiction_name"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759e-bb6d-bfd9962b4860",
+      "kind": "field",
+      "key": "jurisdiction_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Jurisdiction code"
+        },
+        "order": 150,
+        "column": "jurisdiction_code"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b4-759f-bfab-fba56d5c0fb4",
+      "kind": "field",
+      "key": "taxability_reason",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a4-8390-8472b4460e50",
+        "type": "text",
+        "name": {
+          "en": "Taxability reason"
+        },
+        "order": 160,
+        "column": "taxability_reason"
+      }
     }
   ]
 }

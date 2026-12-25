@@ -30,7 +30,14 @@ import {
 } from '../../src/model/index.ts';
 import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
-import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
+import {
+  fieldOf,
+  INVOICE_IDS,
+  invoiceSchema,
+  typeByKey,
+  withServicePlace,
+  withUsTax,
+} from './support.ts';
 
 const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
 /** The issues of the invoice schema after `change`. */
@@ -141,6 +148,47 @@ describe('schemaIssues of a type on a typed table', () => {
     place.type = 'date';
     place.options = undefined;
     expect(issuesOf(schema)).toEqual([`${at(line, place)} invalid_column`]);
+  });
+
+  it('registry rule: each column of US sales tax may be left out, and only the ship-to is for a person', () => {
+    expect(issuesOf(withUsTax(invoiceSchema()))).toEqual([]);
+    const own = (key: string) => {
+      const before = typeByKey(invoiceSchema(), key).fields.map((f) => f.key);
+      return typeByKey(withUsTax(invoiceSchema()), key).fields.filter(
+        (f) => !before.includes(f.key),
+      );
+    };
+    const person: string[] = [];
+    let seen = 0;
+    for (const key of TABLE_KEYS) {
+      for (const field of own(key)) {
+        seen += 1;
+        const without = withUsTax(invoiceSchema());
+        const type = typeByKey(without, key);
+        const system = isSystemField(type, field);
+        if (!system) person.push(field.key);
+        type.fields = type.fields.filter((f) => f.id !== field.id);
+        expect(issuesOf(without), field.key).toEqual([]);
+        // The system's own takes no formula and no default; every one keeps its kind.
+        const formula = withUsTax(invoiceSchema());
+        fieldOf(typeByKey(formula, key), field.key).defaultValue = { formula: '"a"' };
+        const refused = [`${at(type, field)} invalid_column`];
+        if (system) expect(issuesOf(formula), field.key).toEqual(expect.arrayContaining(refused));
+        const wrong = withUsTax(invoiceSchema());
+        Object.assign(fieldOf(typeByKey(wrong, key), field.key), {
+          type: 'date',
+          options: undefined,
+          targetTypeId: undefined,
+        });
+        expect(issuesOf(wrong), field.key).toEqual(refused);
+      }
+    }
+    expect(seen).toBe(15);
+    expect(person).toEqual(['buyer_line1', 'buyer_city', 'buyer_region', 'buyer_postal_code']);
+    const operational = Object.entries(typedTable('rt_invoice')?.columns ?? {})
+      .filter(([, c]) => c.operational && c.optional)
+      .map(([name]) => name);
+    expect(operational).toEqual(['tax_state', 'tax_transaction_ref']);
   });
 
   it('registry rule: several unmapped columns are one issue at the type', () => {

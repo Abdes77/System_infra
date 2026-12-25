@@ -775,6 +775,146 @@
         "order": 430,
         "column": "posted_by"
       }
+    },
+    {
+      "id": "01a2aeb5-e9b0-7376-af51-7dfc6c142027",
+      "kind": "field",
+      "key": "buyer_line1",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Ship-to address line 1"
+        },
+        "order": 440,
+        "column": "buyer_line1"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b0-7377-a7c7-ab46334c5767",
+      "kind": "field",
+      "key": "buyer_city",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Ship-to city"
+        },
+        "order": 450,
+        "column": "buyer_city"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-743c-98d1-01ade9c68e43",
+      "kind": "field",
+      "key": "buyer_region",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Ship-to state or region"
+        },
+        "order": 460,
+        "column": "buyer_region"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-743d-82c9-2327ab334479",
+      "kind": "field",
+      "key": "buyer_postal_code",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Ship-to postal code"
+        },
+        "order": 470,
+        "column": "buyer_postal_code"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-743e-8628-c4a4ba4fa8b6",
+      "kind": "field",
+      "key": "tax_state",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "choice",
+        "name": {
+          "en": "Tax state"
+        },
+        "order": 480,
+        "options": [
+          {
+            "id": "none",
+            "label": {
+              "en": "None"
+            }
+          },
+          {
+            "id": "waiting",
+            "label": {
+              "en": "Waiting"
+            }
+          },
+          {
+            "id": "failed",
+            "label": {
+              "en": "Failed"
+            }
+          }
+        ],
+        "column": "tax_state"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-743f-b338-0e264ffe1e51",
+      "kind": "field",
+      "key": "tax_calculation_ref",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Tax calculation reference"
+        },
+        "order": 490,
+        "column": "tax_calculation_ref"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-7440-877b-a3cc4bf30bc6",
+      "kind": "field",
+      "key": "tax_account_ref",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Tax account reference"
+        },
+        "order": 500,
+        "column": "tax_account_ref"
+      }
+    },
+    {
+      "id": "01a2aeb5-e9b1-7441-9108-e89a51637be9",
+      "kind": "field",
+      "key": "tax_transaction_ref",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a4c9-29a4-74a2-b780-eafb8b022a24",
+        "type": "text",
+        "name": {
+          "en": "Tax transaction reference"
+        },
+        "order": 510,
+        "column": "tax_transaction_ref"
+      }
     }
   ]
 }

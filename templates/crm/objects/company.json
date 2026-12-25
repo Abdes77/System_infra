@@ -312,6 +312,76 @@
         },
         "order": 150
       }
+    },
+    {
+      "id": "01a2aeb5-e9ad-735c-9f26-2de595f3a783",
+      "kind": "field",
+      "key": "address_line1",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Address line 1"
+        },
+        "order": 160
+      }
+    },
+    {
+      "id": "01a2aeb5-e9ad-735d-9d87-adf08fd91a1b",
+      "kind": "field",
+      "key": "city",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "City"
+        },
+        "order": 170
+      }
+    },
+    {
+      "id": "01a2aeb5-e9ad-735e-a0d3-da6c4a5209fb",
+      "kind": "field",
+      "key": "region",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "State or region"
+        },
+        "order": 180
+      }
+    },
+    {
+      "id": "01a2aeb5-e9ad-735f-8a6f-0216d78d1e82",
+      "kind": "field",
+      "key": "postal_code",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Postal code"
+        },
+        "order": 190
+      }
+    },
+    {
+      "id": "01a2aeb5-e9ad-7360-b279-ac619bad9d50",
+      "kind": "field",
+      "key": "tax_exempt",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "boolean",
+        "name": {
+          "en": "Tax exempt"
+        },
+        "order": 200
+      }
     }
   ]
 }

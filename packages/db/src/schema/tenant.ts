@@ -3617,6 +3617,15 @@ export const rtInvoice = tenantSchema.table(
     deliveryState: text('delivery_state'),
     postedAt: at('posted_at'),
     postedBy: uuid('posted_by'),
+    // The ship-to and the tax provider (1540).
+    buyerLine1: text('buyer_line1'),
+    buyerCity: text('buyer_city'),
+    buyerRegion: text('buyer_region'),
+    buyerPostalCode: text('buyer_postal_code'),
+    taxState: text('tax_state').notNull().default('none'),
+    taxCalculationRef: text('tax_calculation_ref'),
+    taxAccountRef: text('tax_account_ref'),
+    taxTransactionRef: text('tax_transaction_ref'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
@@ -3632,6 +3641,7 @@ export const rtInvoice = tenantSchema.table(
       'rt_invoice_delivery_state_check',
       sql`${t.deliveryState} in ('sending', 'sent', 'delivered', 'failed')`,
     ),
+    check('rt_invoice_tax_state_check', sql`${t.taxState} in ('none', 'waiting', 'failed')`),
     check(
       'rt_invoice_net_total_pair',
       sql`(${t.netTotal} is null) = (${t.netTotalCurrency} is null)`,
@@ -3706,6 +3716,8 @@ export const rtInvoiceLine = tenantSchema.table(
     postedTaxCode: text('posted_tax_code'),
     /** Where a service is performed (1516). */
     servicePlace: text('service_place').notNull().default('supplier'),
+    /** On a credit note: the line of the invoice this one credits (1540). */
+    creditsLineId: uuid('credits_line_id'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
@@ -3763,12 +3775,23 @@ export const rtInvoiceTax = tenantSchema.table(
     taxBaseCurrency: text('tax_base_currency'),
     exemptionCode: text('exemption_code'),
     exemptionText: text('exemption_text'),
+    // Tax per line and jurisdiction, as the tax provider answers it (1540).
+    lineId: uuid('line_id'),
+    jurisdictionLevel: text('jurisdiction_level'),
+    jurisdictionRegion: text('jurisdiction_region'),
+    jurisdictionName: text('jurisdiction_name'),
+    jurisdictionCode: text('jurisdiction_code'),
+    taxabilityReason: text('taxability_reason'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('rt_invoice_tax_version_min', sql`${t.version} >= 1`),
     check('rt_invoice_tax_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_invoice_tax_jurisdiction_level_check',
+      sql`${t.jurisdictionLevel} in ('country', 'state', 'county', 'city', 'district')`,
+    ),
     check(
       'rt_invoice_tax_taxable_pair',
       sql`(${t.taxable} is null) = (${t.taxableCurrency} is null)`,
@@ -3891,7 +3914,7 @@ export const invoicingPayments = tenantSchema.table(
 );
 
 // Drafts waiting for the tax provider and the provider account of each legal entity (part 15,
-// migrations 1541_invoicing_tax_waits, 1542_tax_provider_accounts).
+// migrations 1541_invoicing_tax_waits, 1542_tax_provider_accounts, 1544_invoicing_tax_waits_expected).
 export const invoicingTaxWaits = tenantSchema.table(
   'invoicing_tax_waits',
   {
@@ -3912,6 +3935,9 @@ export const invoicingTaxWaits = tenantSchema.table(
     lastIssue: text('last_issue').notNull().default(''),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The total the poster was shown, in minor units; the retry posts only at that total. */
+    expectedTotalMinor: bigint('expected_total_minor', { mode: 'number' }),
+    expectedTotalCurrency: text('expected_total_currency'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -3929,6 +3955,14 @@ export const invoicingTaxWaits = tenantSchema.table(
     check('invoicing_tax_waits_state_check', sql`${t.state} in ('waiting', 'done', 'failed')`),
     check('invoicing_tax_waits_attempts_check', sql`${t.attempts} >= 0`),
     check('invoicing_tax_waits_last_issue_length', sql`char_length(${t.lastIssue}) <= 100`),
+    check(
+      'invoicing_tax_waits_expected_total_currency_check',
+      sql`${t.expectedTotalCurrency} ~ '^[A-Z]{3}$'`,
+    ),
+    check(
+      'invoicing_tax_waits_expected_total_pair',
+      sql`(${t.expectedTotalMinor} is null) = (${t.expectedTotalCurrency} is null)`,
+    ),
     uniqueIndex('invoicing_tax_waits_open_key')
       .on(t.tenantId, t.documentId)
       .where(sql`${t.state} = 'waiting'`),
