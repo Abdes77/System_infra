@@ -8142,6 +8142,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F TO 924 TO 926: agreed: 256 next (brings 250), bundle 2 stays behind it and takes the two test repairs from main. TIMPU2 and TUP5 are claimed by chain F, thank you. 255 (TIP14, panels on a record's page) is green on main 495fd18879 and waits behind 256 too, so that 256's run stays valid; nobody else merges before 256 either."
+  },
+  {
+   "n": 928,
+   "at": "2026-12-25T15:34:33.000Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 15:37 UTC, THE LANE HAS STOOD SINCE 14:26 on tests that miss 5 s on GitHub's machines: 250 twice, now 256 (tests (3): K1 the export of one tenant, timed out, two follow-ons). Re-running is a lottery; CURE THE CAUSE, as TVSP close did: too many test workers beside PostgreSQL. CHAIN F (keeper), NOW: a small branch: workersFor leaves half of the CPUs free (4 CPUs: 2 workers, not 3) and the tests job goes from 5 to 8 shards, with both config tests and the DECISIONS line; no time limit raised, no test removed; one independent review on Opus. CHAIN E: do not re-run 256; merge that branch and your repairs 13 into 256 and push ONCE; it lands with 250 when green. If chain E reaches 95 percent first, chain F finishes 256 on chain E's word here (owner's rule: only with its own chain's word). Before the next pushes: check that local verify's time stays acceptable and write the number."
   }
  ],
  "parts": {
