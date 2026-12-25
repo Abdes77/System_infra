@@ -2592,7 +2592,7 @@ resend by hand does not stop Stripe's own repeats of an event that failed; they 
 For an older row of list 1 change nothing in
 the database: any change of the subscription in Stripe (for example a metadata note) makes a new
 `customer.subscription.updated` event, which writes the row and the seat limit of the workspace
-of the signup that the subscription's metadata names. An older row of list 2, 3 or 4 goes to a
+of the signup that the subscription's metadata names, unless that subscription has ended. An older row of list 2, 3 or 4 goes to a
 developer.
 
 ## A payment event that is never done
@@ -2636,7 +2636,7 @@ then gone from this list although its work may have failed; that case is the fir
 
 The non-payment clock (`platform.tenant_billing.past_due_since`) is the only thing that ever shuts
 a workspace that does not pay. It is cleared only when Stripe shows that nothing is owed: of the
-workspace's subscription no invoice whose payment was tried is open, and none is written off
+workspace's subscriptions no invoice whose payment was tried is open, and none is written off
 ("uncollectible") for another reason than that a person forgave it. Stripe is less strict: by
 default the subscription's status follows its most recent invoice, so a customer who pays the
 newest invoice (with a new card, say) while an older one that failed is still open reads
@@ -2677,7 +2677,9 @@ For each row:
    not arrive. Look whether the endpoint sends all eight events (next section) and whether the
    event is in "A payment event that is never done". Then change something harmless on the
    subscription in Stripe (a metadata note): the `customer.subscription.updated` this sends reads
-   the invoices again and clears the clock when the subscription is `active` and nothing is owed.
+   the invoices again and clears the clock when nothing is owed. It works on a subscription that
+   ended, too. The clock still stands: look for a line `billing: workspace <id> has more than` in the
+   log; then there is more at Stripe than the server reads, and a developer decides.
    An event that was answered as done is not applied again when it is resent. There is no staff
    procedure that writes the clock.
 5. A payment that is with the bank (a SEPA debit, "Processing" in the dashboard) is not paid yet: it
@@ -2691,11 +2693,19 @@ the old invoices are paid or voided, or when the customer pays a new subscriptio
 Stripe for a person to follow up. The billing page has no button for a new subscription yet, only
 the one to Stripe's payment page: until it has, send the customer the old invoice's page. A Checkout that was begun and not paid changes nothing. When the
 old subscription still stands in Stripe as `unpaid`, paying a new one does not end the clock: settle
-the old invoices, or cancel the old subscription and then do as in step 4 on the new one.
+the old invoices, or cancel the old subscription: that clears the clock when the new one is paid.
 
 **A second subscription of the same customer** (made by hand at Stripe, or paid twice) is not the
 workspace's: while the workspace runs on one, the second one gets no row, gives no seats, and none of
 its invoices starts or clears the clock. Cancel and refund the one that is too many.
+
+**A subscription made by hand for a workspace** (a replacement, an offer of its own) counts only when it
+names the workspace: in Stripe, on the subscription (not on the customer), add the metadata `tenantId`
+with the workspace's id (`platform.tenants.id`). End the old subscription first. The metadata can be
+added later: that change sends the event that makes the row, gives the seats and looks at the clock.
+Without it the subscription changes nothing here, and the workspace has no seats of it. Use the
+workspace's own Stripe customer or a new one; one that belongs to another workspace is refused, with
+a line in the log.
 
 ## The events the Stripe endpoint must send
 
@@ -2706,8 +2716,8 @@ must have these eight events selected; the server does nothing with any other
 | Event | What the server does on it |
 |---|---|
 | `checkout.session.completed`, `checkout.session.async_payment_succeeded` | the paid signup gets its workspace and its subscription row; a paid `billing.checkout` gets its row |
-| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one. An update that reads `active` also clears the clock, when nothing is owed |
-| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one; not for the first payment of a Checkout that never went through |
+| `customer.subscription.updated`, `customer.subscription.deleted` | status, seats and plan as Stripe has them now, the end; nothing for a second subscription while the workspace runs on one, nor for one that names no workspace. They also clear the clock, the end too, when nothing is owed |
+| `invoice.payment_failed` | starts the non-payment clock, when the payment is still owed at Stripe; also after the subscription ended, unless the workspace runs on another one that was paid; not for the first payment of a Checkout that never went through |
 | `invoice.paid` | clears the clock, when nothing of the workspace is owed (the section above) |
 | `invoice.voided` | the same: staff voided the invoice that was owed |
 | `invoice.marked_uncollectible` | the same, when staff wrote it off by hand; an invoice Stripe wrote off by itself, for any reason, clears nothing |

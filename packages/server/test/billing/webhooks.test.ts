@@ -763,7 +763,7 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(new Date(failed.created * 1000));
   });
 
-  it('an invoice that is paid, void, uncollectible or not attempted starts no clock, nor one after the workspace came back on another subscription', async () => {
+  it('an invoice that is paid, void, forgiven or not attempted starts no clock, nor one after the workspace came back on another subscription', async () => {
     const { tenantId, sub } = await paidSignup(2);
     for (const [status, attempted] of [
       ['paid', true],
@@ -772,6 +772,11 @@ describe('an event whose work failed or is still running', () => {
       ['open', false],
     ] as const) {
       const event = invoiceEventOf('invoice.payment_failed', sub, status, attempted);
+      // Only `user_forgiven` is a forgiving by hand; what Stripe wrote off is a debt (clock.test.ts).
+      Object.assign(rig.mock.state.invoices.get(event.data.object.id) ?? {}, {
+        status_details:
+          status === 'uncollectible' ? { uncollectible: { reason: 'user_forgiven' } } : undefined,
+      });
       expect((await rig.post(event)).status, status).toBe(200);
       expect(await pastDueOf(tenantId), status).toBeNull();
     }
