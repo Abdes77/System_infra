@@ -51,6 +51,7 @@ export {
   type PortalUserRow,
   portalUserRowSchema,
 } from './contract/portal-users.ts';
+export type { SigninPolicyPart } from './contract/signin.ts';
 export * from './errors.ts';
 export {
   type ContractJson,

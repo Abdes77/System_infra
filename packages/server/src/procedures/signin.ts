@@ -2,7 +2,15 @@
 // 2.5 to 2.7 and 4.6; docs/contracts/tenancy.md §6.5). Every procedure needs the grant
 // `manageMembers` (checked by the request path before a handler runs).
 //
-// - `policyGet`: the stored policy (the default without a row), its version and what may be chosen.
+// A stored policy holds whatever the plan says (../auth/signin-policy.ts); the key `signin.policy`
+// only opens its editor `policySet`. `policyGet` and `policyLoosen` name `core`, are lock-exempt and
+// answer `NOT_FOUND` where there is nothing to read or to loosen.
+//
+// - `policyGet`: the stored policy (the default without a row), its version, whether the plan lets it
+//   be edited (`editable`) and what may be chosen.
+// - `policyLoosen`: drops parts of the stored policy, never makes one stricter, ends no session; one
+//   `commitChange` (audit `signin.policy_set`, event `signin.policy_loosened`, which nothing has to
+//   apply). A support session gives a reason, kept in the audit row.
 // - `policySet`: a sign-in no older than 15 minutes, the stored `version`, a policy nobody is locked
 //   out by; one `commitChange` (upsert, audit `signin.policy_set`, event `signin.policy_changed`),
 //   then the policy is applied to the tenant's sessions, the caller's own kept. The outbox handler
@@ -19,16 +27,18 @@
 // - `devicesEndOthers`: `signin_sessions_end_others`, this session's token kept.
 // No table SQL on `auth`; no token, key or secret in any answer.
 // `networkGet` and `networkSet` of the network allow-list are in `signin-network.ts`.
-import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
+import { SIGNIN_FIRST_FACTORS, type SigninPolicyPart } from '@erp/api-contract';
 import { commitChange, platformApi, type SigninSession } from '@erp/db';
 import { accountFacts } from '../auth/account.ts';
 import {
   applyEffective,
   applyPolicy,
   assertFreshSignIn,
+  DEFAULT_POLICY,
   deployedMethods,
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
+  FEATURE_SIGNIN_POLICY,
   findMember,
   isMember,
   NULL_METHODS,
@@ -52,7 +62,13 @@ import {
 import { SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
 import { impl } from './base.ts';
-import { assertFreshAdmin, type Issue, mapped, StaleVersion } from './signin-shared.ts';
+import {
+  assertFreshAdmin,
+  type Issue,
+  mapped,
+  reasonGiven,
+  StaleVersion,
+} from './signin-shared.ts';
 
 const MINUTE = 60;
 const HOUR = 3600;
@@ -248,6 +264,22 @@ export function policyIssues(
   return issues;
 }
 
+/** `policy` without its parts `drop`; every value stays or becomes looser. */
+export function loosened(policy: PolicyInput, drop: readonly SigninPolicyPart[]): PolicyInput {
+  const next = { ...policy };
+  if (drop.includes('secondFactor')) next.secondFactor = 'optional';
+  if (drop.includes('ssoRequired')) next.ssoRequired = false;
+  if (drop.includes('methods')) next.methods = [...new Set([...policy.methods, 'email-code'])];
+  if (drop.includes('limits')) {
+    const usual = fromEffective(DEFAULT_POLICY);
+    next.idleMinutes = Math.max(policy.idleMinutes, usual.idleMinutes);
+    // No days at all ("Stay signed in" not offered) is the strictest choice.
+    next.rememberIdleDays = Math.max(policy.rememberIdleDays ?? 0, usual.rememberIdleDays ?? 0);
+    next.absoluteHours = Math.max(policy.absoluteHours, usual.absoluteHours);
+  }
+  return next;
+}
+
 /** An id as the product gives it out: the database reads other spellings, a comparison does not. */
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -355,9 +387,12 @@ export const signin = {
     return { ended };
   }),
 
-  policyGet: impl.signin.policyGet.handler(async ({ context }) => {
+  policyGet: impl.signin.policyGet.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
-    const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
+    const editable = t.features.includes(FEATURE_SIGNIN_POLICY);
+    const row = await storedRow(t);
+    if (!editable && !row) throw errors.NOT_FOUND();
+    const situation = await situationOf(t);
     const policy = row
       ? fromRow(row)
       : fromEffective(
@@ -367,6 +402,7 @@ export const signin = {
       policy,
       isDefault: row === null,
       version: row?.version ?? 0,
+      editable,
       available: situation.available,
     };
   }),
@@ -480,6 +516,64 @@ export const signin = {
         );
         return { version: written.version, applied: false, sessionsEnded: 0 };
       }
+    }),
+  ),
+
+  policyLoosen: impl.signin.policyLoosen.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const row = await storedRow(t);
+      if (!row) throw errors.NOT_FOUND();
+      assertFreshAdmin(t);
+      if (input.version !== row.version) throw new StaleVersion();
+      const why = reasonGiven(t, input.reason);
+      if ('issue' in why) throw errors.VALIDATION({ data: { issues: [why.issue] } });
+      const drop = [...new Set(input.drop)];
+      // The row is at this version, so what changes nothing now changes nothing in the transaction.
+      const before = fromRow(row);
+      if (JSON.stringify(loosened(before, drop)) === JSON.stringify(before)) {
+        return { version: row.version };
+      }
+      const written = await commitChange(t.db, {
+        actor: t.actor,
+        action: 'signin.policy_set',
+        object: { kind: 'signin_policy', id: t.tenant.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          const [found] = await tx.query<StoredRow>(
+            `select ${ROW_COLUMNS} from tenant.signin_policy where tenant_id = $1::uuid for update`,
+            [tx.tenantId],
+          );
+          if (found?.version !== input.version) throw new StaleVersion();
+          const old = fromRow(found);
+          const next = loosened(old, drop);
+          await tx.query(
+            `update tenant.signin_policy
+                set methods = $2::text[], second_factor = $3, idle_minutes = $4,
+                    remember_idle_days = $5, absolute_hours = $6, updated_by = $7::uuid,
+                    sso_required = $8, updated_at = now(), version = version + 1
+              where tenant_id = $1::uuid`,
+            [
+              tx.tenantId,
+              next.methods,
+              next.secondFactor,
+              next.idleMinutes,
+              next.rememberIdleDays,
+              next.absoluteHours,
+              t.user.id,
+              next.ssoRequired,
+            ],
+          );
+          return { version: found.version + 1, old, new: next };
+        },
+        audit: (result) => ({ ...auditOf(result.old, result.new), loosened: drop, ...why }),
+        // Not `signin.policy_changed`: its handler ends sessions, and a looser policy ends none.
+        events: (result) => [
+          { topic: 'signin.policy_loosened', payload: { version: result.version } },
+        ],
+      });
+      return { version: written.version };
     }),
   ),
 

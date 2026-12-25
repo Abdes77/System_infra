@@ -3,8 +3,10 @@
 // required and how long sessions last; those procedures need the grant `manageMembers`.
 // On the platform address (scope `app`): the person's own credentials and devices (`account`,
 // `devices`, `deviceEnd`, `devicesEndOthers`); no answer ever holds a token, key or secret.
-// The network allow-list (`networkGet`, `networkSet`; docs/design/part-12.md) names `core`: the
-// handlers ask for `signin.network`, so that a kept list can be repaired while the key is off.
+// What is saved stays in force whatever the plan's feature keys say; the keys only open the editors
+// (J-3). So `policyGet`, `policyLoosen` and the network allow-list (`networkGet`, `networkSet`;
+// docs/design/part-12.md) name `core` and are lock-exempt: a kept rule can be read and dropped
+// without its key and in a workspace that is read-only or shut. The handlers ask for the keys.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -31,6 +33,10 @@ export const signinPolicySchema = z.object({
   breakGlassUserId: z.string().nullable().optional(),
 });
 export type SigninPolicyInput = z.infer<typeof signinPolicySchema>;
+
+/** The parts of a kept policy `signin.policyLoosen` drops. */
+export const signinPolicyPartSchema = z.enum(['secondFactor', 'ssoRequired', 'methods', 'limits']);
+export type SigninPolicyPart = z.infer<typeof signinPolicyPartSchema>;
 
 const manage = { scope: 'tenant', grant: 'manageMembers' } as const;
 
@@ -60,12 +66,17 @@ export const signinDeviceSchema = z.object({
 });
 
 export const signin = {
-  /** The stored policy (or the default, `isDefault`), its `version` (0 without a row) and what may be chosen. */
-  policyGet: procedure({ ...manage, feature: 'signin.policy', effect: 'read' }).output(
+  /**
+   * The stored policy (or the default, `isDefault`), its `version` (0 without a row), whether the
+   * plan lets it be edited now (`editable`: `signin.policy`) and what may be chosen. `NOT_FOUND`
+   * with neither the key nor a stored policy.
+   */
+  policyGet: procedure({ ...manage, feature: 'core', effect: 'read', lockExempt: true }).output(
     z.object({
       policy: signinPolicySchema,
       isDefault: z.boolean(),
       version: z.number().int(),
+      editable: z.boolean(),
       available: z.object({
         methods: z.array(z.string()),
         secondFactor: z.boolean(),
@@ -97,27 +108,55 @@ export const signin = {
       }),
     ),
   /**
-   * The workspace's allow-list: the stored ranges, their `version` (0 without a list), `active`
-   * (the tenant holds `signin.network` now) and the `address` the server sees for this request.
-   * `NOT_FOUND` without the key and without a kept list.
+   * Drops parts of the stored policy, with or without the key `signin.policy`; it never makes one
+   * stricter and ends no session. `secondFactor`: optional; `ssoRequired`: nobody has to use company
+   * sign-on; `methods`: the emailed code is accepted too; `limits`: each limit becomes the longer of
+   * the stored and the default one. `NOT_FOUND` without a stored policy, `SIGNIN_REQUIRED`
+   * (`reason: 'fresh'`) for a sign-in older than 15 minutes, `CONFLICT` for a stale `version`. A
+   * support session gives a `reason` (at most 500 characters), which the workspace's own audit log
+   * shows; else `VALIDATION` (path `reason`) with `required` or `too_long`.
    */
-  networkGet: procedure({ ...manage, feature: 'core', effect: 'read' }).output(
+  policyLoosen: procedure({ ...manage, feature: 'core', effect: 'change', lockExempt: true })
+    .input(
+      z.object({
+        version: z.number().int(),
+        drop: z.array(signinPolicyPartSchema).min(1),
+        reason: z.string().optional(),
+      }),
+    )
+    .output(z.object({ version: z.number().int() })),
+  /**
+   * The workspace's allow-list: the stored ranges, their `version` (0 without a list), `active`
+   * (a list is stored, so it holds), `editable` (the tenant holds `signin.network` now) and the
+   * `address` the server sees for this request. `NOT_FOUND` without the key and without a list.
+   */
+  networkGet: procedure({ ...manage, feature: 'core', effect: 'read', lockExempt: true }).output(
     z.object({
       cidrs: z.array(z.string()),
       version: z.number().int(),
       active: z.boolean(),
+      editable: z.boolean(),
       address: z.string().nullable(),
     }),
   ),
   /**
    * Saves the allow-list, ranges `<address>/<prefix>`; an empty list removes the restriction
    * (`version` 0). `version` is the one read, absent without a list. `NOT_FOUND` as `networkGet`,
-   * `FORBIDDEN` for a support session, `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in older
-   * than 15 minutes, `CONFLICT` for a stale `version`, `VALIDATION` with `too_many_ranges` (more
-   * than 50), `invalid_cidr` or `would_lock_out` (the caller's address is in no range).
+   * `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in older than 15 minutes, `CONFLICT` for a stale
+   * `version`, `VALIDATION` with `too_many_ranges` (more than 50), `invalid_cidr`, `would_lock_out`
+   * (the caller's address is in no range) or, without the key, `editing_locked` for anything but the
+   * empty list. A read-only or shut workspace takes the empty list only (`TENANT_READ_ONLY`,
+   * `TENANT_LOCKED`). So does a support session (`FORBIDDEN`), which must give a `reason` as for
+   * `policyLoosen`.
    */
-  networkSet: procedure({ ...manage, feature: 'core', effect: 'change' })
-    .input(z.object({ cidrs: z.array(z.string()), version: z.number().int().optional() }))
+  networkSet: procedure({ ...manage, feature: 'core', effect: 'change', lockExempt: true })
+    .input(
+      z.object({
+        cidrs: z.array(z.string()),
+        version: z.number().int().optional(),
+        reason: z.string().optional(),
+      }),
+    )
     .output(z.object({ cidrs: z.array(z.string()), version: z.number().int() })),
   /** Signs a member out of this workspace: `NOT_FOUND` for a person who is no member of it. */
   sessionsEnd: procedure({ ...manage, feature: 'core', effect: 'change', lockExempt: true })

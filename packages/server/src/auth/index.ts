@@ -111,6 +111,7 @@ export { LOCAL_PATH_MAX_LENGTH, localPath } from './signin-hooks.ts';
 export { deployedMethods, dormant } from './signin-methods.ts';
 export {
   acceptableFirstFactors,
+  DEFAULT_POLICY,
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
