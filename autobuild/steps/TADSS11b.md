@@ -56,6 +56,7 @@ A tenant can find and connect an advertising account it can prove it may use, an
   for a managed account (`registerManagedAccount` of the free half gets the same check if it lacks it).
 - `ads_accounts` stands in `packages/server/src/connectors/uses.ts` (every table with a `connection_id`, new in `main`): a connection in
   use cannot be removed unseen.
+- **From the review of the merge** (25 December 2026): a closed connected account keeps its `connection_id` and is never deleted, so it would pin its connection for good once `connections.remove` asks `connectionUses`. Closed accounts must not count as a use; a live one must. Test both.
 
 ## Done when
 

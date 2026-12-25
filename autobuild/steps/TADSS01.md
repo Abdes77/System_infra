@@ -42,6 +42,7 @@ is still green in it.
 - The kernel answers the two states of A7-4 and A7-5 as the cases want (tried on `main`'s kernel on 25 December, see "Names"): no step waits for it.
 - What moved in `main` after `fccd63fb6` below `packages/ads*`, `advertising/`, `packages/db/src`, `packages/jobs/src`,
   `packages/api-contract*/src`: `git diff --stat fccd63fb6 origin/main -- <paths>`; a changed name goes under `Plan changes needed:`.
+- **From the review of the merge** (25 December 2026): docs/ARCHITECTURE.md (about line 11586) still describes the purge of a tenant in one call; `main` purges in batches first: correct our section. `wire.ts` lines 1 to 86 double `transport/wire-types.ts`: TADSS07b ends that (one `AdsPlatform`); only name it here. Run the tests of ads-platform-state and ads-routes, which the reviewer left out, with nothing beside them.
 
 ## Done when
 

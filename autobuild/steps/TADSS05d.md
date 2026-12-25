@@ -61,6 +61,7 @@ listener TADM will set.
 - `AdsAlarmCode` stands in `packages/db/src/contract.ts` of `main` as the one text `wrong_account`; it becomes the type of
   `ADS_ALARM_CODES`, exported where TADH exports it, and `packages/server-admin/src/fleet/ads-rules.ts` compiles unchanged. The definer
   function is asked with `all` too: the type of its first argument in `contract.ts` widens to `AdsPlatformKey | 'all'`.
+- **From the review of the merge** (25 December 2026): `main`'s test of the lock order while a tenant is deleted has no rows in our four platform tables: add them.
 
 ## Done when
 
