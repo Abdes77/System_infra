@@ -511,6 +511,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T11F | T11FS14a (review) | independent review of the archive drop's new lock order: done on Opus, sufficient by the rule of 22 December 2026 | 20cb8bd3f, 62abd3b87 |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | TUI18 | TUI18S07 | independent review of the field origin of inbox.settings.get (own tenant only, customize only) and the snippet done on Opus at high; Fable second look owed | commits: `git log --oneline --grep '^TUI18S07:'` |
+| TUI18 | TUI18S19 | independent review of the served script /widget/v1/chat.js done on Opus at high; Fable second look owed | commits: `git log --oneline --grep '^TUI18S19:'` |
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 
 ## Track TS9B: stored totals in the record store

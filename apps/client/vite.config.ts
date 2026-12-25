@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { buildId as makeBuildId } from '../../tools/build/build-id.mjs';
+import { chatScript } from '../../tools/build/chat-plugin.mjs';
 import { tailwind } from './tailwind';
 
 const localesDir = join(import.meta.dirname, '..', '..', 'packages', 'i18n', 'locales');
@@ -92,8 +93,9 @@ function filesOf(dir: string, base = dir): string[] {
 /**
  * Writes the list of the build's files into the service worker (`FILES` in src/pwa/sw.ts), once
  * vite-plugin-pwa has built it: every file of the build, lazy chunks and locale files included,
- * except the worker itself and source maps. The worker is not built with Workbox, so the plugin
- * has no manifest to inject.
+ * except the worker itself, source maps and the website chat's script (`widget/`), which is for
+ * other people's websites: nobody who signs in downloads it. The worker is not built with Workbox,
+ * so the plugin has no manifest to inject.
  */
 function precache(): Plugin {
   let outDir = '';
@@ -111,7 +113,7 @@ function precache(): Plugin {
         const worker = join(outDir, 'sw.js');
         if (!existsSync(worker)) return; // the build of the worker itself
         const files = filesOf(outDir)
-          .filter((f) => f !== 'sw.js' && !f.endsWith('.map'))
+          .filter((f) => f !== 'sw.js' && !f.endsWith('.map') && !f.startsWith('widget/'))
           .map((f) => `/${f}`);
         const source = readFileSync(worker, 'utf8');
         if (!source.includes('__PRECACHE_FILES__')) throw new Error('sw.js has no precache list');
@@ -126,6 +128,7 @@ export default defineConfig(({ command }) => ({
     tailwind(),
     react(),
     locales(),
+    chatScript(),
     // The build of the service worker (src/pwa/sw.ts), which precaches every file of this build,
     // lazy chunks and locale files included, and never touches `/api`. There is no manifest here:
     // the server answers `/api/manifest.webmanifest` per hostname (the tenant's name and icons),

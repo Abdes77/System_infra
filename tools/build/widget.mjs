@@ -5,8 +5,9 @@
 //   defines `window.VanyreWidget` with `createClient` and nothing else. No route serves it.
 // - `bundleChat()`, KW3: `packages/inbox-widget-chat/src/entry.ts`, the chat a customer's website
 //   loads, client included. It defines no global. The styles (`src/chat.css`) and the design pack's
-//   values they name go in as constants. No route serves it yet. It is made smaller twice: by
-//   esbuild, which also shortens `SHORT_NAMES`, and by the minifier of `@swc/core` over its result.
+//   values they name go in as constants. The client app serves it as `/widget/v1/chat.js`
+//   (chat-plugin.mjs). It is made smaller twice: by esbuild, which also shortens `SHORT_NAMES`, and
+//   by the minifier of `@swc/core` over its result.
 //
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/bundler/bundle.ts and write.ts.
@@ -28,6 +29,16 @@ const CHAT_CSS = join(CHAT_PACKAGE, 'src', 'chat.css');
 export const CHAT_OUTPUT = join(CHAT_PACKAGE, 'dist', 'chat.js');
 /** The pack the chat takes its default look from: `FIRST_DESIGN_PACK_KEY` of `@erp/config/design`. */
 const DESIGN_PACK = join(repoRoot, 'packages', 'config', 'src', 'design', 'packs', 'vanyre.json');
+/**
+ * What `bundleChat()` is made of, files and folders. `apps/client/turbo.json` names the same, so
+ * that a cached build of the client is not used again after a change here.
+ */
+export const CHAT_SOURCES = [
+  join(CHAT_PACKAGE, 'locales'),
+  join(CHAT_PACKAGE, 'src'),
+  join(PACKAGE, 'src'),
+  DESIGN_PACK,
+];
 
 /** KW2 and KW3: what travels to a visitor, at most 15 KiB for each script. */
 export const GZIP_BUDGET_BYTES = 15 * 1024;

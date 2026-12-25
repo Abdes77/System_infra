@@ -1,0 +1,17 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/tools/build/chat-plugin.mjs",
+        "$TURBO_ROOT$/tools/build/widget.mjs",
+        "$TURBO_ROOT$/packages/config/src/design/packs/vanyre.json",
+        "$TURBO_ROOT$/packages/inbox-widget-chat/locales/**",
+        "$TURBO_ROOT$/packages/inbox-widget-chat/src/**",
+        "$TURBO_ROOT$/packages/inbox-widget-client/src/**"
+      ]
+    }
+  }
+}
