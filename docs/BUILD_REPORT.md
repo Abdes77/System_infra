@@ -7593,7 +7593,7 @@ K2 were run with `--gate`, their seconds are the command's own):
 | K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip, at most 1 kB over main (323.35) | p95 56.6 ms; 325.57 kB, over the track's own size limit by 1.22 kB | speed and hard limit met; the track's own size limit NOT MET |
 | `pnpm test:a11y` | pass | 31 passed, 0 failed, 382.2 s | met |
 | The track's own browser specs | pass | 8 passed (57.2 s) | met |
-| `pnpm test:e2e`, the whole suite | 2,400 s | not run whole locally by the track's steps (orders 124 and 132); the track session ran it once: 213 of 213, 0 flaky, 2,149.5 s | met |
+| `pnpm test:e2e`, the whole suite | 2,400 s | 216 of 216, 0 flaky, 2,179.7 s | met |
 
 The browser seconds the track adds (step TUI06S15c, the median of three runs for each; limit 60 in all): money journey 10.6, the import
 of 1,000 rows 13.0, outside data 18.0, the accessibility file 13.5 (over its share of 9); the median of the three sums is 57.0.

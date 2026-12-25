@@ -1,4 +1,6 @@
-# TUI06: hand-over (delete this folder when "ready" is said)
+# TUI06: hand-over (delete this folder at the last merge of main)
+
+**Chain E holds the track since 25 December 2026** (orders 808 and 840), on `claude/final-build-tui06-e`; push nowhere else. The whole list below is run and green on the tree with main 8a8fd3a7b (`RESULTS.md`). What is left: the review of TUI06S07 on the strongest model (`autobuild/FABLE_OWED.md`), "ready" to the chain session, and one last merge of main when the chain session says "at the head" (`autobuild/COORDINATION.md`, section 3). `frozen.mjs --reviewed` needs the whole git history: `git fetch --unshallow` in a fresh container.
 
 Written 25 December 2026, 07:45 UTC. Branch `claude/final-build-tui06`, merge head `4221a9a81` (parents: the track, main `8a8fd3a7b`; merge base `f4948a84c`). Later commits: `git log`.
 
@@ -26,11 +28,11 @@ A script of the track session runs this list by itself from 08:20 UTC, 25 Decemb
 Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`. One heavy command at a time.
 
 - [x] `pnpm verify` (about 50 minutes): exit 0, `RESULTS.md`
-- [ ] `pnpm accept:run --only test:e2e --strict` (2,400 s; expect main's 199 plus our own new tests, so more than 213)
+- [x] `pnpm accept:run --only test:e2e --strict`: 216 passed, 2,179.7 s of 2,400 (chain C's script, commit 71918d492)
 - [x] `pnpm accept:run --only test:a11y --strict`
 - [x] `pnpm kpi:k1 --gate` and [x] `pnpm kpi:k2 --gate`: exit 0, 0 leaks, every case; over 240 s or 100 s is written as "not met on time"
 - [x] `pnpm accept:run --only kpi:k6 --strict` (expect 325.56 kB, see SIZE above)
-- [ ] `node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor`
+- [x] `node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor`
 - [x] `node tools/checks/report.mjs --extras` after the rows of `docs/BUILD_REPORT.md` are corrected; `docs/BUILD_REPORT.md`, "Final build, track TUI06", gets the new figures
 
 ## Then
