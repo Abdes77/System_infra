@@ -229,7 +229,14 @@ const TABLES: Record<string, Table> = {
       { ...quote, now: nothing, kind: 'none', chargedBy: null },
       { ...quote, now: untaxed, monthly: untaxed, notKnown: [unknown('tax', 'no_address')] },
       // Nothing to pay now is known; what a whole month brings in tax is not.
-      { ...quote, now: nothing, kind: 'none', monthly: untaxed, notKnown: [unknown('tax')] },
+      {
+        ...quote,
+        now: nothing,
+        kind: 'none',
+        chargedBy: null,
+        monthly: untaxed,
+        notKnown: [unknown('tax')],
+      },
       { ...quote, now: null, kind: null, notKnown: [unknown('now', 'no_quote')] },
       noPort,
     ],
@@ -245,6 +252,10 @@ const TABLES: Record<string, Table> = {
       { kind: null },
       { now: null, notKnown: [unknown('now')] },
       { kind: 'lower' },
+      // Nothing is charged, and yet an amount, one that nobody knows, or a call that would charge it.
+      { kind: 'none', chargedBy: null },
+      { kind: 'none', chargedBy: null, now: untaxed, notKnown: [unknown('tax')] },
+      { kind: 'none', now: nothing },
       { chargedBy: 'stop' },
       { minimum: null },
       { ceiling: 5 },
@@ -353,6 +364,13 @@ const TABLES: Record<string, Table> = {
         notKnown: [unknown('tax', 'no_address')],
       },
       {
+        ...set,
+        chargeMinor: null,
+        taxMinor: null,
+        charged: 0,
+        notKnown: ['now', 'tax', 'payment_page'].map((what) => unknown(what, 'provider_silent')),
+      },
+      {
         ...stored,
         heldBy: 'no_money_port',
         chargeMinor: null,
@@ -366,8 +384,14 @@ const TABLES: Record<string, Table> = {
       { ok: false },
       { chargeMinor: null },
       { taxMinor: null },
-      // Something is left to pay, and no word of where.
+      // Something is left to pay, or nobody can say whether, and no word of where.
       { charged: 0 },
+      {
+        chargeMinor: null,
+        taxMinor: null,
+        charged: 0,
+        notKnown: [unknown('now', 'no_quote'), unknown('tax', 'no_quote')],
+      },
       { paymentUrl: 'http://pay.example/x' },
       { paymentUrl: undefined },
       { charged: 0, paymentUrl: PAGE, notKnown: [unknown('payment_page')] },
@@ -577,14 +601,34 @@ const TABLES: Record<string, Table> = {
     refused: [{ rows: [{}] }, { figuresThrough: undefined }, { leadsFrom: null }],
   },
   advertisingResultsRowSchema: {
-    accepted: [resultsRow, { ...resultsRow, known: false, spendMinor: 0 }],
-    refused: [{ known: undefined }, { known: null }, { spendMinor: null }],
+    accepted: [
+      resultsRow,
+      { ...resultsRow, known: false, spendMinor: 0 },
+      // A managed account spent, and there is no money port to ask for the fee.
+      { ...resultsRow, feeMinor: null },
+    ],
+    refused: [
+      { known: undefined },
+      { known: null },
+      { spendMinor: null },
+      { feeMinor: undefined },
+      ...known('feeMinor'),
+    ],
   },
   advertisingResultsAnswerSchema: {
     accepted: [
       results,
       { ...results, customersKnown: false, total: null, figuresReadAt: null },
       { ...results, rows: [], total: { spendMinor: 0, feeMinor: 0, currency: 'USD' } },
+      // One fee nobody knows: the sum of the fees is not known, that of the spending is.
+      {
+        ...results,
+        rows: [resultsRow, { ...resultsRow, key: 'other:meta', platform: 'meta', feeMinor: null }],
+        total: { spendMinor: 2_468, feeMinor: null, currency: 'USD' },
+      },
+      // One row without a figure takes nothing from what was read; figures of none make no sum.
+      { ...results, rows: [resultsRow, { ...resultsRow, key: 'other:meta', known: false }] },
+      { ...results, rows: [{ ...resultsRow, known: false, spendMinor: 0 }], total: null },
     ],
     refused: [
       // A row of the report as it was, without `known`.
@@ -592,7 +636,20 @@ const TABLES: Record<string, Table> = {
       { customersKnown: undefined },
       { total: undefined },
       { total: 0 },
-      { total: { spendMinor: 1, feeMinor: null, currency: 'USD' } },
+      { total: { spendMinor: null, feeMinor: 0, currency: 'USD' } },
+      { total: { spendMinor: 1, currency: 'USD' } },
+      // A sum with a part nobody knows is not known: neither 0 nor the sum of the others.
+      ...[0, 150].map((feeMinor) => ({
+        rows: [
+          { ...resultsRow, feeMinor: 150 },
+          { ...resultsRow, feeMinor: null },
+        ],
+        total: { spendMinor: 2_468, feeMinor, currency: 'USD' },
+      })),
+      {
+        rows: [{ ...resultsRow, known: false, spendMinor: 0 }],
+        total: { spendMinor: 0, feeMinor: 0, currency: 'USD' },
+      },
       { figuresReadAt: undefined },
       { figuresThrough: undefined },
     ],
@@ -965,6 +1022,7 @@ const SCREENS: [screen: string, does: string, procedure: string, member: string]
   ['Results', 'spending: was it read', 'results', 'rows.[].known'],
   ['Results', 'spending: in all', 'results', 'total.spendMinor'],
   ['Results', 'fee', 'results', 'rows.[].feeMinor'],
+  ['Results', 'fee: in all', 'results', 'total.feeMinor'],
   ['Results', 'leads', 'results', 'rows.[].leads'],
   ['Results', 'leads: who counted', 'results', 'leadsFrom'],
   ['Results', 'customers', 'results', 'rows.[].customers'],

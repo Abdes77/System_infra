@@ -180,9 +180,13 @@ export const advertisingBudgetQuoteOutputSchema = z
     ceiling: advertisingMoneySchema,
     notKnown: z.array(advertisingNotKnownSchema),
   })
-  .superRefine(({ monthly, now, kind, feePercent, notKnown }, ctx) => {
+  .superRefine(({ monthly, now, kind, chargedBy, feePercent, notKnown }, ctx) => {
     if ((now === null) !== (kind === null)) {
       ctx.addIssue({ code: 'custom', path: ['kind'], message: 'null exactly when `now` is' });
+    }
+    // No part of a charge is below 0: a total of 0 is four zeros.
+    if (kind === 'none' && (now?.totalMinor !== 0 || chargedBy !== null)) {
+      ctx.addIssue({ code: 'custom', path: ['kind'], message: '`none`, and yet a charge' });
     }
     namesItsNulls(ctx, notKnown, {
       now: { isNull: now === null || monthly.feeMinor === null || feePercent === null },
@@ -320,7 +324,8 @@ export const advertisingBudgetSetOutputSchema = z
     if (heldBy !== null && (charged > 0 || page !== null)) {
       ctx.addIssue({ code: 'custom', path: ['heldBy'], message: 'held back and charged' });
     }
-    const isOwed = heldBy === null && chargeMinor !== null && chargeMinor > charged;
+    // Where nobody can say how much is asked for, nobody can say that nothing is left to pay.
+    const isOwed = heldBy === null && (chargeMinor === null || chargeMinor > charged);
     namesItsNulls(ctx, notKnown, {
       now: { isNull: chargeMinor === null },
       tax: { isNull: taxMinor === null },
@@ -498,6 +503,11 @@ export const advertisingReportRowSchema = z.strictObject({
 export type AdvertisingReportRow = z.infer<typeof advertisingReportRowSchema>;
 /** A row as the procedure answers it. */
 export const advertisingResultsRowSchema = advertisingReportRowSchema.extend({
+  /**
+   * Our fee on it, not part of `spendMinor`; 0 where only connected accounts spent. Null: a managed account
+   * spent, and nobody can say what the fee is.
+   */
+  feeMinor: advertisingAmountSchema.nullable(),
   /** False: no figure was read for it; its spending, fee, views and clicks are 0 and not shown. */
   known: z.boolean(),
 });
@@ -518,7 +528,10 @@ export const advertisingResultsInputSchema = z
       ctx.addIssue({ code: 'custom', path: ['to'], message: 'too many days' });
     }
   });
-/** The report as `adsReport` of `@erp/server` answers it. The procedure answers the whole form below. */
+/**
+ * The report as `adsReport` of `@erp/server` answers it until its rows are `AdvertisingResultsRow`: here a
+ * fee nobody knows is 0. No procedure answers it; `results` answers the whole form below.
+ */
 export const advertisingResultsOutputSchema = z.strictObject({
   rows: z.array(advertisingReportRowSchema),
   /** The last day the figures of every account are complete for; null: one was never read. */
@@ -527,21 +540,37 @@ export const advertisingResultsOutputSchema = z.strictObject({
   leadsFrom: z.enum(['crm', 'platform']),
 });
 /** What `results` answers. */
-export const advertisingResultsAnswerSchema = advertisingResultsOutputSchema.extend({
-  rows: z.array(advertisingResultsRowSchema),
-  /** False: nobody can say how many customers there were; `customers` of the rows is then not shown. */
-  customersKnown: z.boolean(),
-  /** All rows in one currency, by the rates frozen for their months. Null: nobody can say, a rate is missing. */
-  total: z
-    .strictObject({
-      spendMinor: advertisingAmountSchema,
-      feeMinor: advertisingAmountSchema,
-      currency: advertisingCurrencySchema,
-    })
-    .nullable(),
-  /** When the figures were read, the oldest of all accounts. Null: one was never read. */
-  figuresReadAt: instant.nullable(),
-});
+export const advertisingResultsAnswerSchema = advertisingResultsOutputSchema
+  .extend({
+    rows: z.array(advertisingResultsRowSchema),
+    /** False: nobody can say how many customers there were; `customers` of the rows is then not shown. */
+    customersKnown: z.boolean(),
+    /**
+     * What was read of all rows, in one currency by the rates frozen for their months. Null: nobody can say,
+     * because a rate is missing or no row has a figure.
+     */
+    total: z
+      .strictObject({
+        spendMinor: advertisingAmountSchema,
+        /** Null: the fee of a part is not known, so the sum is not either; `spendMinor` still is. */
+        feeMinor: advertisingAmountSchema.nullable(),
+        currency: advertisingCurrencySchema,
+      })
+      .nullable(),
+    /** When the figures were read, the oldest of all accounts. Null: one was never read. */
+    figuresReadAt: instant.nullable(),
+  })
+  .superRefine(({ rows, total }, ctx) => {
+    if (total === null) return;
+    const refuse = (member: string, message: string) =>
+      ctx.addIssue({ code: 'custom', path: ['total', member], message });
+    if (total.feeMinor !== null && rows.some(({ feeMinor }) => feeMinor === null)) {
+      refuse('feeMinor', 'a sum with a part nobody knows');
+    }
+    if (rows.length > 0 && rows.every(({ known }) => !known)) {
+      refuse('spendMinor', 'a sum of figures nobody read');
+    }
+  });
 export type AdvertisingResultsAnswer = z.infer<typeof advertisingResultsAnswerSchema>;
 /** The days begin before those kept. In the issue of `VALIDATION`, `message` holds `firstKept`. */
 export const advertisingResultsErrorSchema = z.strictObject({
