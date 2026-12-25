@@ -1,10 +1,10 @@
-# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 08:20 UTC. This part is current
+# TUI01, part A (the shared shell): hand-over for whoever goes on, 25 December 2026, 09:41 UTC. This part is current
 
-Chain C's account ends its week at about 06:00 UTC on 25 December and is back on Tuesday 29 December 21:00 UTC.
-Branch `claude/final-build-tui01-c`. Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
+Chain E goes on with this track on `claude/final-build-tui01-c-e` (a copy of chain C's branch, which is not written any more). Its account is back on Thursday 31 December 21:00 UTC.
+Another chain works on a copy of it (COORDINATION.md section 2): `branch` in `autobuild/plan.json` names the copy, `commit_trailer` gets its own Claude-Session line, then `node autobuild/ab.mjs takeover --lean`.
 Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `between-steps.md`. Below this part only "Traps" and the notes for part B still count.
 
-## Closed (each built, independently reviewed, gate passed): 7 of 10
+## Closed (each built, independently reviewed, gate passed): 8 of 10
 
 | Step | Built, review | |
 |---|---|---|
@@ -16,33 +16,29 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 | KINB9, the keeper's 66ed8d51b, test only | 70a6ced40 | take main's side at the merge |
 | S06 Today | 696920ae3, 912676fcf | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
 | S05b style build | b81266b9f, 6d80d726a | verify exit 0, the second of two; the first red only on billing-policies.test.ts:219 |
+| S07 part A looked at | 832769313, efd6c2234 | verify exit 0 twice (builder, reviewer: 84,330 passed); whole browser suite 200 of 200 before the review, whose one screen change was tested by its own spec |
+| merge of main 0f415bde3 (with pull requests 138, 220, 243) | e6bbf2762 | reviewed, approved for permissions and sign-in: `autobuild/reports/TUI01-merge2.review.md`; how it was resolved: `MERGE2.md` |
 
-## In work: S07, part A looked at
+## Where it stands
 
-- Built: 832769313, verify exit 0 (84,330 passed), the whole browser suite exit 0 (200 of 200, 2,202 s of 2,400), shell 335.65 kB, 43 pictures and 7 mock-ups (`pnpm test:pictures`), build gate passed.
-- **Its independent review began at 08:20 UTC and is NOT done** while `autobuild/reports/TUI01S07.review.md` is missing. Then: `node autobuild/ab.mjs takeover --lean && node autobuild/ab.mjs next`, one reviewer, given `review.wip.patch` beside this file if it is there (unfinished, unchecked work; first line: base); then `node autobuild/ab.mjs gate --wait 540`.
-- `next` deletes a report that is in the tree when it issues a step afresh. A report needs a line that reads exactly `Verify: exit 0`; a reviewer who changed nothing begins with `No changes needed.`
+- S07 is closed, main 0f415bde3 is merged and reviewed. No step is in work, nothing is uncommitted.
+- Checked on the merged code e6bbf2762: typecheck, lint and check exit 0; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed` exit 0; 155 test files of what the merge touches (2,283 tests) passed.
+- The browser specs of what the merge touches are running at this moment; no result yet.
+- The baseline for S08 is not made again yet (between-steps.md, point 14).
+- NOT run on the merged code: a full `pnpm verify`, the whole browser suite, K1, K2, K6, `test:pwa`. S08 runs all of them.
 
 ## Then
 
-1. The review of S07 and its gate.
-2. Make `.tmp/tui01-baseline.json` again (point 14): lost with the first machine, S08 compares with it.
-3. Merge main as soon as S07 is closed (order 819 of the board; main was 8a8fd3a7b on 25 December, 07:25 UTC), before the baseline of point 2 is compared and before any further full verify:
-   - It holds the repair of billing-policies.test.ts:219 (3106a16e8, pull request 226), the test that made three of our full runs red.
-   - The chain session's notes: S05b's form of the tailwind lists wins over TUI05S01's; the browser floor in tools/accept is 199; the restore's list of versioned tenant tables; every caller of a model goes through ai/allowance.ts.
-   - Before S08, with an INDEPENDENT review of the merge (permissions, sign-in, dropped lines of main: order 250).
-4. S08 (acceptance), S09 (documents), closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request.
-
-## Conflicts at the merge (tried against main 8bd90d915 on 25 December, nothing resolved)
-
-- `apps/client/src/views/shell.tsx`: keep the lines of the keeper's repairs 4 (point 19), and ours.
-- `apps/client/tailwind.ts`, `apps/admin/tailwind.ts`, `apps/client/test/design-tokens.test.ts`: main has TUI05S01 (fe9a4e236), which adds the builder by hand to both lists. S05b replaces both lists by one build that reads the dependencies: ours stays; keep main's test "draws the classes that only the builder uses" (it asks for `md:grid-cols-[14rem_1fr]`, which S05b's repair for 768 px may have changed: look for a class only the builder uses now).
-- `packages/builder/src/Builder.tsx` (TUI05, T20B), `packages/runtime/src/render/ModalHost.tsx`, `packages/server/src/procedures/builder.ts`, `e2e/navigation.spec.ts`, `e2e/design-pickers.spec.ts`: both sides.
-- `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `autobuild/FINDINGS.md`, `autobuild/UI_DEFERRED.md`: both sides.
+1. `node autobuild/ab.mjs next`: S08 (acceptance). It needs about two and a half hours on this kind of machine. On a fresh machine copy the baseline first: `mkdir -p .tmp && gunzip -c autobuild/handoff/TUI01/tui01-baseline.json.gz > .tmp/tui01-baseline.json`.
+   - Tests that main itself renamed or removed since f1fd90d20 are named in the moves file with main's commit.
+   - The browser floor in tools/accept only goes up. The browser suite had 198 s left under its 2,400 s BEFORE main was merged; if it passes every test but not the time: the brief of S08 says what to do.
+2. S09 (documents).
+3. Closing: archive to `autobuild/archive/TUI01A/`, never `TUI01`; keep `autobuild/specs/TUI01/`. Then "ready" to the chain session with the `Deploy:` line and the reading of deleted files. The track opens no pull request. If main has moved, it is merged again at the head of the lane, with a review of what touches permissions or sign-in.
 
 ## Orders that bind this track
 
 - 88: only TUI01 changes the shell. 418: TUI17's read-ahead in packages/runtime/src/nav/prefetch.ts and `ahead` on the block definition stay.
+- 730: no suite is added to the acceptance core list. 685: the repository is public, no steps of an attack on an unrepaired fault in any file. 679: no URL.canParse.
 - 603, 624: chain F's commit for sign-in's second step is not taken before its page is in main (point 25). 599: `ownerOf` comes from packages/runtime (point 26).
 - 431, 574: the closed-workspace page waits for chain D's word (points 13, 23). 363: SCREEN_REFS (point 6). 250: list main's lost lines after a merge. 330: the form rule is in S09's brief.
 - After part A, first: the two-users repair between tabs (points 8, 17).
@@ -50,7 +46,6 @@ Read: CLAUDE.md, CHAIN.md ("A track session"), your chain's file, this part, `be
 ## For the ready report
 
 - Opening Today goes over `db.concurrent` (4) about three times; with limits enforced its reads would wait up to 2 s.
-- Red until main is merged, not ours: server-admin plans/billing-policies.test.ts:219 (repaired in main, 3106a16e8).
 - A role the company made, without rights on tasks or deals: the server takes the blocks off Today, a sentence at the top says so.
 - Not ours, for TUI05 (the builder): in the parameters of a block's event the value box is 18 px wide, because `w-full` wins over `w-32` and `w-40`; so before S05b too.
 - S07's facts: the browser suite has 198 s left under its limit. "Owner" shows a raw id instead of a name in lists and on the detail page (`FieldValue` in @erp/blocks; not ours). A member with only a company-made role presses a row on Today and nothing opens: needs a change of the block contract or of who may open the template's detail pages (left). Button weight, white fields and icon sizes of @erp/ui changed for every track's screens; only the shell was looked at. `test:pwa` was not run on S07.
