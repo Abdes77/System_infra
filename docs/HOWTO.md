@@ -3110,3 +3110,56 @@ A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`,
 8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
    and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
    in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a panel to a record's page
+
+A panel is a tab of the block `module_panels` on the page of a record (docs/ARCHITECTURE.md, "Panels
+of modules on a record's page"). Adding one changes no page.
+
+1. **The folder** `packages/blocks/src/panels/<module>/`: the panel's component as the default export
+   of its own file, and beside it the exported panel with every member:
+
+   ```ts
+   import type { RecordPanel } from '../../panels.ts';
+
+   export const overviewPanel: RecordPanel = {
+     on: 'unit',
+     key: 'overview',
+     feature: '<a key of FEATURES>',
+     labelKey: '<namespace>:<key>',
+     order: 10,
+     needs: { fields: ['cost_total'], types: ['unit'], actions: ['read'] }, // leave out what is not asked
+     Component: () => import('./Overview.tsx'),
+   };
+   ```
+
+   `Component` is a loader, not a component. The component gets `typeId` and `recordId`. It reads and
+   writes only through the hooks of `@erp/blocks`, takes its texts from the catalog, and has its
+   loading, empty, error and no-permission states.
+2. **Register it** with one line in `registerStandardBlocks`, `packages/blocks/src/standard.ts`:
+   `registerRecordPanel(overviewPanel);`.
+3. **The procedure checks for itself.** Its feature key, grant and hidden fields are checked on the
+   server as for any procedure; that the tab is not drawn protects nothing.
+4. **The label.** `labelKey` is `<namespace>:<key>`, and the namespace must be in `NAMESPACES`
+   (`packages/i18n/src/init.ts`).
+5. **On a page.** Whoever puts the block `module_panels` on a page sets `on`, `typeId` (the record's
+   own type) and `recordId`. A new place is one line in `PANEL_PLACES`
+   (`packages/blocks/src/panels.ts`), with its text `forms.option.<place>` of the namespace `builder`, which the
+   builder's list of places shows.
+6. **Needs.** A need on an action other than `create`, `read`, `update`, `delete`, `export` is refused
+   when registering: the browser is never told of others. Ask for a field or a type instead (a tag
+   such as `cost` is asked for by the keys of its fields). `needs.class` is for the place `unit` only.
+7. **The orders in use**, as the designs give them (docs/design); a tie is ordered by key:
+
+   | Place | Order and key |
+   | --- | --- |
+   | `unit` | 10 overview, 20 costs and price, 30 `checklists`, 32 `process`, 34 `transports`, 40 `work_orders`, 50 `work_advice`, 60 equipment, 70 checks, 90 files, 95 timeline |
+   | `customer`, `person` | 30 `checklists`, 32 `process`, 40 `work_orders` |
+   | `purchase` | 30 `checklists` |
+   | `work_order` | 20 `work_estimates`, 30 `checklists` and `work_parts`, 50 `work_unit_cost`, 60 `work_loans`, 70 `work_report` |
+   | `invoice` | 40 `work_billed` |
+
+8. **A test**: the panel is shown and absent as its needs say (`panelsFor`), and its component works,
+   in `packages/blocks/test/`. The block's own behaviour is already covered by
+   `packages/blocks/test/module-panels.test.tsx`.
+

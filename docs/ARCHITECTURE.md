@@ -2797,6 +2797,7 @@ interface BlockDefinition<S> {
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
+  shown?(settings: S, view: { features: readonly string[]; recordTypes: readonly ResolvedRecordType[] }): boolean   // false: the block is absent
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>   // lazy
 }
 type Action =
@@ -12129,3 +12130,54 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Panels of modules on a record's page (track TIP14)
+
+A module adds a tab to the page of a record with one registration, without touching the page, the
+runtime or another module (docs/design/part-48.md 10.5). How to add one: docs/HOWTO.md, "Add a panel
+to a record's page"; the block: docs/BLOCKS.md, "Panels of a record". No module has a panel yet.
+
+- **Registry** (`packages/blocks/src/panels.ts`, exported by `@erp/blocks`). `registerRecordPanel`
+  takes a `RecordPanel`: `on` (a place of `PANEL_PLACES`, not a record type), `key`, `feature` (of a
+  list one is enough), `labelKey` (`<namespace>:<key>`), `order`, `needs` and `Component`, a loader of
+  the module whose default export is the component, given `typeId` and `recordId`. It returns what
+  takes the panel away. It refuses a broken panel and a second, different panel with the same place
+  and key; the same object again does nothing. `recordPanels(on)` lists a place by order, then key.
+- **Block** `module_panels` (`packages/blocks/src/blocks/module_panels/`, feature `core`). Settings
+  `on`, `typeId`, `recordId`, and optional `order` and `hidden`. One tab per panel the person is
+  given; only the open panel is mounted, and its code is loaded when its tab is first opened. A failed
+  load or an error while drawing stays in its tab, with "Try again". The pages `company_detail`,
+  `contact_detail` (both place `customer`) and `deal_detail` (place `sale`) of `templates/crm` carry
+  one block each, directly after the detail block.
+- **Absent blocks.** `BlockDefinition.shown(settings, view)` answers false when this person has
+  nothing to see; `blockShown` (`packages/blocks/src/Boundary.tsx`) is the one place that asks it,
+  answers true when it cannot tell, and never throws. Three places that load blocks ask it:
+  `Boundary.tsx` draws nothing; `packages/runtime/src/nav/prefetch.ts` loads neither code nor data of
+  an absent block or of blocks inside it; `apps/client/src/device.ts` (the start from the device copy)
+  skips only the block itself and still loads the code of nested ones, no data. The builder's canvas
+  (`BlockView`, `packages/builder/src/puck/config.tsx`) draws a stand-in instead.
+- **Needs** are judged by `panelsFor(on, typeId, view)` from the configuration the server gave this
+  person: the record type of `typeId` must be readable; one of the panel's features is on; every field
+  of `needs.fields` (`cost_total`, or `unit.cost_total` of another type) is among the fields he sees,
+  which hidden fields are not; every type of `needs.types` is readable; every action of
+  `needs.actions` is held, where an action under a condition counts as held and an absent `export`
+  means "as read". `needs.class` (place `unit` only) is judged by `classMet`.
+- **What is absent, and why.** A panel: its feature off or a need not met, or its key in `hidden`.
+  The block: no record id in the scope, or no panel left. Nothing says that something was left out.
+- **The address.** A tab a person chooses is written as `panel.<on>` (one name per place, so a drawer
+  over a page does not share the page's tab), except on a surface that only shows. The first tab
+  counts as opened, and an opened tab is pinned: a panel that arrives later does not move the person.
+- **The class of a unit** comes from a `PanelClassReader`, a React hook set once at start with
+  `setPanelClassReader` (track TIP12 sets it): `undefined` while loading, `null` when there is none or
+  it cannot be read. The panel the address names is waited for up to 3 s (`CLASS_WAIT_MS`), then
+  another one opens. Without a reader a panel that needs a class is not shown.
+- **Locks in the menu.** `lockedModules(modules, features)` (`@erp/config`,
+  `packages/config/src/locked-modules.ts`) answers the modules none of whose features is on, for
+  tracks TUI01 and TIP8. A module that is partly on is not locked.
+- **Showing is not the guard.** Every procedure a panel calls checks the feature, the grant and the
+  hidden fields itself. `shown` and `panelsFor` decide only what is drawn.
+- **Printing** does not ask `shown` (`packages/runtime/src/print/tree.ts`). `module_panels` has no
+  `print`; a block with both `print` and `shown` needs that change first.
+- **The service worker is an exception to "loaded when opened".** `apps/client/src/pwa/sw.ts` fetches
+  every file of the build after installing, lazy chunks too, so a panel's code reaches the device in
+  the background. The page did not ask for it.

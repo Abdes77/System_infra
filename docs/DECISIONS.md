@@ -12832,7 +12832,7 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 ## TIP14S02: the block `module_panels` (25 December 2026)
 
 - TIP14S02: "Try again" after an error while drawing mounts the panel's component anew and does not call its loader again: the component is kept per panel, and a second load would give the same module.
-- TIP14S02: the log of an error while drawing holds place, key, the kind of error and the component stack, not its message: a panel's error may quote values of the record.
+- TIP14S02: our own log line of an error while drawing holds place, key, the kind of error and the component stack, not its message, which may quote values of the record; React still prints the error with its message in the console of the person who has the page open, and nothing is sent to a server.
 - TIP14S02: each panel stands in a `Suspense` of its own, so a panel that waits for something of its own shows the loading state in its tab and does not take the strip away.
 
 ## TIP14S03: `lockedModules`, and the block in the builder (25 December 2026)
@@ -12845,3 +12845,20 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 
 - TIP14S04: `module_panels` keeps 16 px from the block before it (`not-first:mt-4`): a slot leaves no space between its blocks, and in the browser the tabs touched the "Edit" button of the detail block. The space belongs to the block, so a page without panels has none.
 - TIP14S04: in e2e/a11y/client.spec.ts `device.copy` of acme is switched off in `afterAll` and no longer in the test of "Data on devices": the last test asks nothing of acme for longer than the server keeps a tenant's features, so the switch is seen at once. A new test of acme goes before the device test.
+
+## Final build, track TIP14
+
+- TIP14: three pages of `crm` carry `module_panels` (company, contact, deal), because a quote has no page of its own.
+- TIP14: the block takes `typeId` and `recordId` in its settings beside `on`: a place is not a record type, and the page says which record it shows.
+- TIP14: `RecordPanel.Component` is a loader, not a component, so that a panel's code is asked for only when its tab is opened.
+- TIP14: whether a block has anything to show is `shown` in the block definition, asked before its code is loaded.
+- TIP14: `module_panels` has the feature `core`; each panel names its own.
+- TIP14: a need on an action the browser is not told of is refused when the panel is registered, since the panel could never be shown.
+- TIP14: a module of which one feature is on is not locked (`lockedModules`).
+- TIP14: the first tab of `module_panels` counts as opened, and an opened tab is pinned, so a panel that arrives later does not move the person.
+- TIP14: the chosen tab is `panel.<on>` in the address, one name per place, so a drawer over a page does not share the page's tab.
+- TIP14: the panel the address names is waited for up to 3 s for the class of its unit, then another one opens.
+- TIP14: the strip of `module_panels` and the one of the `tabs` block are to be unified after TUI09.
+- TIP14: a company whose page of `crm` is stored as a whole body (storage 1) keeps it without the block at the upgrade and adds the block by hand; one stored as a patch gets it.
+- TIP14: printing does not ask `shown`; a block with both `print` and `shown` needs that change first.
+
