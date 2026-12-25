@@ -292,6 +292,9 @@ async function itemsOf(
     // it says `array`; of any other they are links or raw values.
     if (!Array.isArray(rows) || empty === true || capped === true || item !== null) break;
     if (rollup !== (gap.kind === 'rollup' ? 'array' : null)) break;
+    // More was promised and none came: the list grew shorter meanwhile, and what was read of it before
+    // is neither the old one nor the new.
+    if (cursor !== undefined && next === null && rows.length === 0) break;
     items.push(...rows);
     if (next === null) return { items };
     if (typeof next !== 'string' || next === cursor) break;
@@ -499,7 +502,10 @@ async function read(own: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   const missing = missingOf(rows, shown, q.fields);
   if (missing === null) return failed('bad_answer');
   const filled = await fillRows(ctx, rows, place.tries, () => callsLeft);
-  if (!('rows' in filled)) return without(filled, learnt);
+  // Groups that agreed count anew, also when a cut value keeps the place.
+  if (!('rows' in filled)) {
+    return without(filled, { ...learnt, ...(agreed && { differ: undefined }) });
+  }
 
   const { tries } = filled;
   const deleted = results.flatMap((result) => (result.kind === 'deleted' ? [result.id] : []));

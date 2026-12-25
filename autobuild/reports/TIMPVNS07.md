@@ -4,7 +4,9 @@ TIMPVNS07. The source `notion` is registered (`packages/server/src/intake/source
 
 Verify: exit 0 in 3367 s
 
-One full run (`node autobuild/steps/gate.mjs full TIMPVNS07`, begun 05:41 UTC on 25 December): 97,553 passed, 0 failed, 63 skipped, of 97,616. The files gate.mjs notes have the same hashes now as before it: none changed after it.
+One full run (`node autobuild/steps/gate.mjs full TIMPVNS07`, begun 05:41 UTC on 25 December): 97,553 passed, 0 failed, 63 skipped, of 97,616. The files gate.mjs notes had the same hashes after it as before it.
+
+Changed after the full run, by the reviewer (both in no list of shared files; the step's tests and the phases were run again): `packages/server/src/intake/sources/notion.ts` and `packages/server/test/intake/sources/notion.test.ts`. What and why: autobuild/reports/TIMPVNS07.review.md.
 
 ## Done when
 

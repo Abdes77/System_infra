@@ -1125,6 +1125,33 @@ describe('cut values', () => {
     expect(placeOf(got.cursor)).toMatchObject({ most: 50, tries: 1 });
   });
 
+  it('a page kept for a cut value sets the count of groups that differed back', async () => {
+    const table = tableOf(
+      [LINKS, ...longColumns(WIDTH)],
+      [row(1, 1, { Links: links(30), ...same(WIDTH, 1) })],
+    );
+    const real = answerOf(worldOf(table));
+    const answer: Answer = (req) => (isValues(req) ? json({}, 504) : real(req));
+    const cursor = JSON.stringify({ w: null, t: null, c: null, held: 0, differ: 9 });
+    const got = await readAll(answer, { fields: await fieldsOf(real), cursor, most: 1 });
+    expect([got.ids, got.waits]).toEqual([[], [30_000]]);
+    expect(placeOf(got.cursor)).toEqual({ w: null, t: null, c: null, held: 0, tries: 1 });
+  });
+
+  it('a list that grows shorter between two of its pages leaves the gap', async () => {
+    const world = worldOf(one);
+    const got = await readAll((req) => {
+      if (isValues(req) && req.url.includes('start_cursor')) {
+        world.editRow(TABLE, rowId(1), { Links: links(40) }, LATER);
+      }
+      return answerOf(world)(req);
+    });
+    whole(got, 2);
+    expect(valuesAsked(got)).toHaveLength(2);
+    expect(got.rows.get(rowId(1))?.Links).toBe(cellOfIds(links(25)));
+    expect(got.notices).toEqual([cut('Links')]);
+  });
+
   it('a row whose id is no UUID keeps its gap, and nothing is asked for it', async () => {
     const real = answerOf(worldOf(one));
     const got = await readAll((req) =>
