@@ -24,15 +24,16 @@ of the work. It changes no file of the repository; its report becomes `autobuild
 **Answer each, with file, line and the test that proves it, or the sequence that breaks it:**
 
 1. Can a value of a tenant, a record, a request or an answer name a host outside the connector's constants?
-2. Does the platform's client secret, and a platform value, reach only hosts written whole in the connector's constants?
+2. Does the platform's client secret, and a platform value, reach only hosts written whole in the connector's constants, in all three forms of `hosts` (`fromSetting` too)?
 3. Does a customer's client secret reach only that customer's host?
-4. Does the state rule hold at every moment the host, the connector or the connection can change: start, finish, exchange, storing, refresh, revoke?
+4. Does the state rule hold at every moment the host, the connector or the connection can change: start, finish, exchange, storing, refresh, revoke? That
+   includes a connection removed and made again under its id while the token answer is on its way, for connectors with fixed hosts too.
 5. Is the token dropped as design 6.2 says, also under a running refresh, between its read and its claim, and within the 15 minutes after a refusal?
 6. Can two tenants with one vendor account share or swap a token, a state or a lease?
 7. Is each kept value (client id and secret, refresh token, platform value) out of answers, logs, call records, audit rows, events, scopes, error texts and the connector's code? Can a tenant
-   name a platform value in a setting or an input?
+   name a platform value in a setting or an input, whole or split?
 8. Can a caller other than the import reach an `import_*` operation, and can a vendor's error detail do more than choose a code?
-9. Is every old connector unchanged: requests, hosts, lists, kept and dropped secrets, sign-ins open during a deploy? Does any caller end in an unnamed error?
+9. Is every old connector unchanged: requests, hosts, lists, kept and dropped secrets, sign-ins open during a deploy? Does any caller end in an unnamed error, also when a box does not open? Does an OAuth call still get its access token?
 
 **The report** (its path is in your start message; gates read these forms, each from the start of a line):
 

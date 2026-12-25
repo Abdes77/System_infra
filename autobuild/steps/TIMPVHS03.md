@@ -32,20 +32,29 @@ Every existing test, `account.test.ts`, `oauth/dialects.ts`, advertising, `packa
   account hosts with `client_credentials` are refused with the platform's client (TOAUS09's danger: a typed setting would choose another customer's account);
   S04a opens them for a client of the connection. Case O11.
 - One pure function fills a URL. `authorizeUrl`, `tokenRequest` and `revokeRequest` take the settings as one added optional argument; for account hosts a missing one is a
-  `TypeError`. **The policy names `accountHosts(def, settings).oauth`, never the host read back from the filled URL**; a filled URL on another host is refused before the
+  `TypeError`. **`oauthClient(def)` and `tokenRequest(def, client, grant)` keep working with just these arguments:** `src/advertising/transport` (`secrets.ts`, `connected.ts`, `managers.ts`), which you
+  may not change, calls them so, as do existing tests. **The policy names `accountHosts(def, settings).oauth`, never the host read back from the filled URL**; a filled URL on another host is refused before the
   gate. Fixed connectors keep today's path.
 - **The state box already has a member `host`: the workspace's own host.** It stays. New members: `connector` (every connector), and for account hosts `apiHost` and
   `oauthHost`. The finish compares them with the row as it is now, after the take and before any token call; a difference is `oauth_state_invalid`. A state without `connector` was
   opened before the deploy and stays valid for fixed connectors; an account connector needs all three.
-- `storeTokens` gets an optional `apiHost`: **the `api` host (`hostOf`) of the row the request was built from, not the host the token came from** (the sign-in host is often
+- `storeTokens` gets an optional `apiHost` (optional in its type: S01's test and many older ones call without it): **the `api` host (`hostOf`) of the row the request was built from, not the host the token came from** (the sign-in host is often
   another one). For account hosts it is required (`TypeError`). Under the row lock it must equal `row.host` and `hostOf` of the row's settings, else nothing is written.
-  Do not compare `connectionPin` there: a rename during a refresh would then lose a refresh token the vendor already rotated.
-- A refresh builds its request from the row read **under the lease**.
+  It throws a new class **`OAuthHostChangedError`** (also when `hostOf` throws), never `SecretsUnavailableError` or `ConnectionInputError`: the finish would answer the first with the wrong code, and
+  the refresh rethrows the second, which fails the job's run.
+- `storeTokens` also gets an optional **`connector`**; finish and refresh always pass the key the request was built with, for **every** connector. Under the lock it must equal `row.connector`, else the
+  same refusal: a connection removed and made again under its id during the exchange must not get the other vendor's token.
+- **Order under the lock:** the connector (before today's check of the flow, which throws errors of its own), the flow as today, the lease, the host, then the box.
+- The finish answers `OAuthHostChangedError` with `oauth_state_invalid`. The refresh catches it beside its other classes, answers `secrets_unavailable` and gives the lease back. A refresh whose connection
+  was moved through `updateConnection` has lost its lease and answers `oauth_refresh_busy`, as today.
+- Do not compare `connectionPin` in `storeTokens`: a rename during a refresh would then lose a refresh token the vendor already rotated.
+- A refresh builds its request from the row read **under the lease**. One test with `stopBeforeClaim`: `changeRow` moves the host there, and no host is asked for a token.
 - **The answer for a row whose host no longer fits**, tested with the code, also with a name that is none:
 
   | Caller | Answer |
   | --- | --- |
   | call, test, refresh, `openTokens` | `secrets_unavailable`, a lease given back, no failure marked |
+  | refresh, the connection moved through `updateConnection` meanwhile | `oauth_refresh_busy` (the lease is gone, nothing to give back) |
   | start | `ConnectionInputError` at `connectionId`, `secrets_unavailable` |
   | finish, also when `storeTokens` refuses | `oauth_state_invalid` |
   | revoke | `secrets_unavailable`; the removal goes on |
@@ -53,9 +62,23 @@ Every existing test, `account.test.ts`, `oauth/dialects.ts`, advertising, `packa
 
 - `updateConnection` makes no vendor call when the host moves, as today: a decision line; the old grant ends at the vendor (known limit, S09).
 
+**Fixtures** (`account-support.ts`, as built): `startAccountVendor`, whose hosts all serve `/token` and `/revoke`: a connector whose sign-in host is its API host works too, but
+`oauth` must name at least one host that is no API host. `vendor.hold()` holds the next token answer: `await hold.reached`, change, `hold.release()`. `stopBeforeClaim(connectionId)` has the
+same two members; the claim's transaction is open while it waits, so release it within 10 s, in a `finally`. `vendor.stubClient(idEnv, secretEnv)`, `vendor.codeFor(url)` (throws for a host that
+is not the vendor's), `vendor.seen`, `vendor.asked`. `accountWorkspace()`, two at once for O08: `startSignIn`, `finishSignIn`, `update`, `changeRow`, `oauthRow`, and `create` with an `id` to make
+a removed connection again (O12). O10: `settingsFrom(seed, 5_000)`.
+The vendor answers token and revoke on **every** one of its hosts, so a test of a wrong host looks at `seen` or `asked`, never at the outcome alone; for thousands of settings `asked`, since `seen` is slow.
+
 Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. O07 and O08 go into the isolation file. O02, O05 and O06 use a connector whose `oauth` host differs from its `api` host; O03 also one whose accounts host
-serves token, refresh and revoke for several choices (Zoho's shape). O04 to O06 are tried twice: changed through `updateConnection`, and only in the database. Hold the token
+serves token, refresh and revoke for several choices (Zoho's shape). O04 to O06 are tried twice: changed through `updateConnection`, and only in the database (`changeRow`). Hold the token
 answer, no sleeps. All use the code flow.
+
+**O06** expects `oauth_refresh_busy` in its first variant and `secrets_unavailable` in the database-only one; nothing is stored in either. **O12** makes the swap twice: between start and finish (no token
+call), and while the token answer is held (nothing stored, `oauth_state_invalid`), the second time also with a connector of another flow. All its connectors have fixed hosts. **O10** runs its 5,000 settings
+through the request builders with an unregistered definition whose pattern is `.*`; `defineConnector` is not loosened for it.
+
+**This brief wins over the case list of S01**: the meaning of O06 and O12 is the one written here. `account-cases.ts` is protected in this step; name the difference in
+the report and leave the file (S07 corrects the descriptions).
 
 ## Gate note
 
@@ -83,7 +106,7 @@ The gate runs this step's own checks and `node tools/verify.mjs --only typecheck
 - `oauth-golden.test.ts` and every other existing test pass unchanged, with the suites of isolation, procedures, calendars and advertising
 - the type check above exits 0
 - no migration, no contract, no screen changed
-- `- TIMPVHS03:` lines: the members of the state box, `{oauth}`, the two refused mixes, no revoke at a move
+- `- TIMPVHS03:` lines: the members of the state box, `OAuthHostChangedError` and the connector under the lock, `{oauth}`, the two refused mixes, no revoke at a move
 - the three phases and one full verify
 
 ## Review

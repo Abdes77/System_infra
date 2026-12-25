@@ -16,7 +16,7 @@ stands. You write documents only.
 
 ## Owns
 
-docs/HOWTO.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md, docs/DECISIONS.md, docs/BUILD_REPORT.md; docs/HUMAN_TODO.md (one line)
+docs/HOWTO.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md, docs/DECISIONS.md, docs/BUILD_REPORT.md; docs/HUMAN_TODO.md (the line TIMPVH-1 only)
 
 ## Do not change
 
@@ -34,7 +34,8 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   "OAuth client credentials (track TOAU)" a row that starts `| OAuth client credentials, a client per connection (track TIMPVH) |`. Under "The workflow gap, until TIMPVH" one
   added sentence: closed, by `sources`. **Known limits**, beside those of S07 and the review: sign-ins with a customer's own client are not counted per host, so a tenant can
   try credentials at a vendor's address (12); a moved connection leaves the old grant alive at the vendor (15); a token answer that names another account is not compared
-  with the setting (10); a connector that joins two inputs without a character between them could still form a placeholder.
+  with the setting (10); a connector that joins three or more inputs, or an input and a
+  brace of its own, with nothing between them could still form a placeholder, so `build` never does.
 - **DECISIONS**, in the track's section, one line `- TIMPVHS09: ...` per member, naming it: `hosts.account`, `client: 'connection'`, `platformSecrets`, `tokenBody`,
   `defaultLifetimeSeconds`, `ConnectorOperation.sources`; one that the rest TOAUS09 left is closed for clients per connection and that TINT2 finds it built; and **notes for later
   tracks**: TIMPVW ties a read over several slices to the API host and `connectionPin` of its first slice (13); TIMPVS and TIMPVZ decide whether to compare the account named in the
@@ -43,7 +44,8 @@ whole truth, add one after it that names this track. No code, test, tool or othe
   time, the independent review with its commits, what was not verified, `Deploy: nothing`, no migration, no frozen clause changed.
 - **HUMAN_TODO**: one added line with the id `**TIMPVH-1**`, in the form and place of the lines TIMPV1-1 and on: only the facts whose result is "not reachable" in
   TIMPVH-vendor-facts.md (Salesforce's name rules and revoke address, Pipedrive's rule for company domains, ServiceTitan's status codes, Jobber) are checked by that vendor's
-  track before its connector is written; no code of this track rests on them.
+  track before its connector is written; no code of this track rests on them. TIMPVH-T1 to TIMPVH-T4 (the vendors' terms) stand under 12.TIMP-1 since S07:
+  leave them as they are and repeat nothing of them.
 
 ## Gate note
 

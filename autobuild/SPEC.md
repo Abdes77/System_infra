@@ -26,13 +26,16 @@ Where these lines and design section 6 differ, these win. Each is a decision lin
 - **`label.seconds?: readonly string[]`** declares the listed second parts (Salesforce: `demo`, `develop`, `patch`, `sandbox`, `scratch`, `trailblaze`); `pattern` is for the first part only.
   The resulting host is checked by a fixed rule, whatever the pattern lets through. Capitals and `xn--` names are refused, never repaired; `--` inside a name passes.
 - **OAuth URLs use `{oauth}`**; `{api}` only where the form names no `oauth` host of its own. No literal host with account hosts.
-- **`defineConnector` also refuses:** the platform's client with a sign-in host whose name the tenant typed; `platformSecrets` with the `label` form; account hosts with `client_credentials` and the
+- **`defineConnector` also refuses:** the platform's client with a sign-in host whose name the tenant typed; `platformSecrets` with the `label` form or `fromSetting`; account hosts with `client_credentials` and the
   platform's client; a `platformSecrets` variable that is also the client's.
-- **The state box** already holds the workspace's `host`. It gains `connector`, `apiHost` and `oauthHost`. `storeTokens` compares the `api` host of the row the request was built from.
+- **The state box** already holds the workspace's `host`. It gains `connector`, `apiHost` and `oauthHost`. `storeTokens` compares, under the row lock and before it opens the box, the connector and the `api` host of the row the
+  request was built from, and refuses with an error of its own (`OAuthHostChangedError`).
 - **A refresh takes client and hosts from the row read under its lease.** (6.2 relied on the lost lease alone.)
-- **For a connector with `platformSecrets`, a setting or an input that holds `{{secret:` is refused**, nested values and names included.
-- **A stored row whose host no longer fits** answers with a named code: `secrets_unavailable` for a call, a refresh, a start and a revoke, `oauth_state_invalid` for a finish.
-- A scope of a token answer that repeats a secret is dropped before it is stored.
+- **For a connector with `platformSecrets`, any text of a setting or an input that contains `{{` or `}}` is refused** (this includes `{{secret:`), nested values and names included.
+- **A stored row whose host no longer fits** answers with a named code: `secrets_unavailable` for a call, a refresh, a start and a revoke, `oauth_state_invalid` for a finish. A refresh
+  whose connection was moved through an update has lost its lease: `oauth_refresh_busy`, as today.
+- **Kept from the connector's code and the gate** (6.2) are the OAuth names without `oauthAccessToken`, and the two values of a connection's own client.
+- A scope of a token answer that repeats a secret, the refresh token the request sent included, is dropped before it is stored.
 
 ## Requirements
 

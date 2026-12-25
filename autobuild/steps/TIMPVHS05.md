@@ -28,10 +28,15 @@ must compile and behave as before).
   does it today. One JSON post serves this and the TikTok dialect. The policy rule of S03 holds for both bodies.
 - A connector whose dialect makes its own token request (`token: 'tiktok'`) keeps it; `tokenBody` together with one is refused.
 - `defaultLifetimeSeconds?`: a whole number from 300 to 31,536,000, else refused. Taken when the answer names no lifetime, with or without a refresh token. Without the
-  member nothing changes: 3,600 s with a refresh token, no end without one. It reaches `readTokenAnswer` as one added optional argument **from the finish and from the refresh**.
+  member nothing changes: 3,600 s with a refresh token, no end without one. It reaches `readTokenAnswer` as one added optional argument, the fifth, after the dialect,
+  **from the finish and from the refresh**. `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working as advertising calls them.
 - **The code flow without a refresh token** (B06): such a token now has an end and nobody can renew it. Wanted: calls use it until 60 seconds before its end; the job marks the
   connection `oauth_no_refresh_token` up to an hour earlier, as it does today for a vendor that names a lifetime. So the member is not for a vendor whose tokens never end:
   write that at the member and as a decision line.
+
+**Fixtures** (`account-support.ts`, as built): `TOKEN_PATHS.json` of the vendor (`/json/token`, `/json/revoke`) takes JSON with text members only, and `TOKEN_PATHS.form` a form only;
+`startAccountVendor({ clientAuth })` accepts just the one proof. `vendor.requests` has the headers and the body as sent. `vendor.mode.expiresIn = null` leaves the lifetime out,
+`vendor.mode.refreshTokens = false` the refresh token.
 
 Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. B01 runs one existing connector of each flow. B06 proves with the stored `expires_at` that a `client_credentials` token is asked for again after the time, and for
 the code flow that a call still works after the job marked the connection.

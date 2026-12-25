@@ -1997,6 +1997,10 @@
           "timeout_s": 120
         },
         {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || git fetch --unshallow origin || exit 1; base=$(git merge-base origin/main HEAD) && test -n \"$base\" || { echo \"no merge base with origin/main\"; exit 1; }; for t in 'T1 Salesforce' 'T2 Zoho' 'T3 Pipedrive' 'T4 ServiceTitan'; do awk '/^12[.]TIMP-1 /{s=1;next} /^12[.]TIMP-2 /{s=0} s' docs/HUMAN_TODO.md | grep -F -- \"   - **TIMPVH-$t**\" | grep -F 'https://' | grep -q '2026' || { echo \"docs/HUMAN_TODO.md, item 12.TIMP-1, has no line TIMPVH-$t with address and date\"; exit 1; }; done; git diff --numstat $base -- docs/HUMAN_TODO.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "timeout_s": 120
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },

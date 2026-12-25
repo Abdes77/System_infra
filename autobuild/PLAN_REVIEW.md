@@ -95,5 +95,33 @@ revoke, shared by several choices (O03); no `expires_in` from Salesforce (S05). 
 
 ### Left open
 
-- Whether `seedTenant` and `testApp` can switch the connector features on without a helper of another test folder: S01 finds out, and writes its own if not.
+- Whether `seedTenant` and `testApp` can switch the connector features on without a helper of another test folder: S01 finds out, and writes its own if not. **Settled by S01:** they can (`accountWorkspace`).
 - The gates' scripts were tried in a clone with made-up reports, states and commits; the suites they start were not run.
+
+## Round 2 (24 December 2026, the last)
+
+One read-only critic read the briefs of S02 to S06 against the code: 8 findings (4 must, 4 should), S05 and S06 sound. Each was checked against the code by reading; no test was run. S01 had started, so its brief
+stays as it is: where the meaning of a case changed (H19, O06, O12, K13, V03, V05), the brief of the owning step wins over S01's list, reports the difference, and S07 corrects the words in `account-cases.ts`.
+
+| No. | Finding | Result |
+| --- | --- | --- |
+| N1, must | S04a keeps `oauthAccessToken` from the gate | Applied: `OAUTH_KEPT_NAMES`. Added: the shared function stands in registry.ts, because call.ts imports store.ts |
+| N2, must | `platformSecrets` with `fromSetting` is not refused | Applied: S04b (V03), SPEC, mutant M14, question 2 of the independent review |
+| N3, must | A box that does not open ends the first read of the client in an unnamed error | Applied: S04a, with an ordinary test in the isolation file |
+| N4, must | The refusal of `storeTokens` has no class and no order | Applied: `OAuthHostChangedError`, the order, two codes for O06; mutant M5 |
+| N5, should | A connection swapped to another connector during the exchange | Applied: `connector` in `storeTokens`, for every connector; O12, mutant M8. **Order made precise:** the connector is compared before today's check of the flow, which would throw a `TypeError` or `oauth_off` for a swap to another flow or to a connector without OAuth |
+| N6, should | H19 cannot be built as written | Applied: S02. The same words for O10 in S03, which had the same fault |
+| N7, should | The refresh token that was sent, repeated in `scope` | Applied: S04a (K13), SPEC |
+| N8, should | A placeholder split over two texts | Applied: `{{` and `}}` refused; S04b (V05), SPEC, mutant M13. A split in three, or beside a brace of the connector, is left to the rule for `build` and named as a known limit (S09) |
+
+Nothing was refused. `plan.json` did not change: no id, check, model or dependency is touched.
+
+## After S01 (25 December 2026)
+
+The later briefs were fitted to `autobuild/reports/TIMPVHS01.md` and its review. No id, case, model or dependency changed.
+
+- S02 to S07b name the fixtures as built, with their limits: `stopBeforeClaim` is a pre-commit check of the claim's own change and must be released within 10 s; `changeRow` replaces the whole `settings`;
+  `constructor` is hostile for `choices` only, so `defineConnector` may not refuse a pattern for it; answers the vendor cannot give (K13) come from a token address of the test's own.
+- `oauthClient(def)`, `tokenRequest(def, client, grant)` and `readTokenAnswer(res, now, scopes)` keep working with these arguments (advertising, frozen); every new parameter and every new member of `storeTokens` is optional.
+- The two environment names stay `string` on `ConnectorOAuth`; the client of a connection is a second type. Tried with the type checker on a copy: only two functions of `flow.ts`, which S04a owns, need a change.
+- **Order 507:** S07 also adds TIMPVH-T1 to TIMPVH-T4 (four vendors' terms) under item 12.TIMP-1 of `docs/HUMAN_TODO.md`. `plan.json`: S07 has one more check (the four lines, no line removed); the file was not protected. S09 adds TIMPVH-1 only.

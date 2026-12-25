@@ -8,7 +8,7 @@ connector's constants. Connectors without the new form behave as before.
 
 ## Read
 
-- autobuild/SPEC.md, "Changes to the design"; docs/design/part-40-sources.md 6.1; autobuild/reports/TIMPVHS01.md
+- autobuild/SPEC.md, "Changes to the design"; docs/design/part-40-sources.md 6.1; autobuild/reports/TIMPVHS01.md and TIMPVHS01.review.md
 - autobuild/reviews/TIMPVH-security-reading.md, items 1, 9, 11, 14; TIMPVH-vendor-facts.md, the rows on hosts
 - packages/server/test/connectors/account-cases.ts (H01 to H21), account-support.ts
 - packages/server/src/connectors/registry.ts, store.ts (`hostIssues`, `createConnection`, `updateConnection`), call.ts (`prepare`, `secretsOf`, step 4),
@@ -40,8 +40,9 @@ Every existing test, the files of S01, both API contracts, `packages/egress`, `p
 - `registry.ts` exports `accountHosts(def, settings): { api, oauth }`, which throws `ConnectorInputError('invalid_setting', 'settings.<setting>')`.
   registry.ts still imports nothing of secret-box, call, store, adapters (registry.test.ts checks). Choices are found with `Object.hasOwn`.
 - `hostOf` gives `api`. **`policyFor` gives the `api` host only** (narrower than design 6.1: an API call and its redirects never carry a token to the
-  sign-in host; the OAuth calls have a policy of their own). `settingIssues` reports `settings.<setting>`.
-- `defineConnector` makes every refusal of design 6.1, and tries the pattern on the hostile names: one that lets one through is refused. OAuth with
+  sign-in host; the OAuth calls have a policy of their own). A connector with `fixed` hosts keeps every one of them in its policy (pinned in `account-today.json`). `settingIssues` reports `settings.<setting>`.
+- `defineConnector` makes every refusal of design 6.1, and tries the pattern on a short list of hostile names of its own (`src` imports nothing from `test`; no name
+  that is good before an ending, such as `constructor`, stands in it): one that lets one through is refused. OAuth with
   account hosts stays refused until S03, in the existing words "needs fixed hosts" (say so in the report; a test of it would break in S03).
 - `hostIssues`, for account hosts: `egress().check` of `https://<host>/` under a policy of that one host, and `isOwnHost`, on **both** hosts, under `settings.<setting>`.
 - **A stored row whose host no longer fits.** `prepare` in call.ts refuses with `secrets_unavailable` when, for an account connector, `accountHosts` throws or `api`
@@ -51,8 +52,20 @@ Every existing test, the files of S01, both API contracts, `packages/egress`, `p
 - One function in registry.ts gives the shown hosts for both lists: `{ fixed }` with the closed list, or `*` plus the ending as text, then the `oauth` hosts, each
   once; `{ fromSetting }` as today. Its `switch` over the form has no default branch, so the compiler names a missing form. That text never reaches a policy.
 
+**Fixtures** (`account-support.ts`, as built): `startAccountVendor({ api, oauth, other })`, whose `asked` holds each request with its policy, refused ones too, and `seen` what arrived;
+`other` answers every other path (H21's redirect). `accountWorkspace()` makes rows; `changeRow(id, { host, settings, connector })` writes them as the migrator (`settings` replaces the
+whole object); `types()` and `staffConnectorTypes()` for H18. `HOSTILE_NAMES` and `GOOD_NAMES`; an entry marked `only: 'choices'` (`constructor`) is a good name before a fixed ending, so
+H11 refuses it for `choices` only. `settingsFrom(seed, 5_000, { setting, good }).each(check)`: `good` must give a host, `hostile` must be refused, `random` is either refused or a host of
+the constants. The database itself refuses `changeRow` with two hostile names (U+0000, 300 characters). `account-today.test.ts` must stay green as it is.
+
 Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. H14 goes into the isolation file (K1 runs that folder), H18's staff half into `account-hosts.test.ts` of server-admin, all others
-into `account.test.ts`. For H19 also send a sample of the settings through `callConnector`.
+into `account.test.ts`. 
+
+**H19.** The 5,000 settings run against an unregistered definition with the pattern `.*`, by calling `accountHosts` and `policyFor`. The sample through `callConnector` uses registered
+connectors (one `choices`, one `label` with a pattern `defineConnector` accepts), with the hostile setting written into the row by `changeRow`. Never loosen the refusal for a test.
+
+**This brief wins over the case list of S01**: the meaning of H19 is the one written here. `account-cases.ts` is protected in this step; name the difference in
+the report and leave the file (S07 corrects the descriptions).
 
 ## Gate note
 

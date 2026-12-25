@@ -25,7 +25,7 @@ repair needs one of these is `STATUS: BLOCKED` with the evidence.
 
 For each heading `### F<n> ...` of the review, in its order:
 
-1. Write the test that shows the fault and run it: it must **fail** on the code as it is. Keep its words.
+1. Write the test that shows the fault and run it: it must **fail** on the code as it is. Keep its words. Use the fixtures of `account-support.ts` (S03's and S04a's briefs name them).
 2. Repair the cause, once, where every caller passes; run the test again.
 3. If the test does not fail, the finding is refuted: the test stays when it guards something no other does, and the reason is written down. Never call one refuted
    because a repair is large. One that S07 already repaired is `repaired`, with S07's test and commit.

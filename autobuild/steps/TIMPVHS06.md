@@ -35,6 +35,9 @@ Every existing test, the test files of S01 to S05, the staff list, both API cont
 - The runner: `{ error }` inside a **200** is mapped already (TIMPV1). New is only the failed call: when `result.detail` is an object with its own member `error` that
   `isSourceCode` accepts, that code is used in place of `codeOfCall(result)`. Any other detail is ignored and never logged or shown. `timedOut` stays as it is.
 
+**Fixtures** (`account-support.ts`, as built): `accountWorkspace({ features: ['intake.pipedrive'] })` with `types()`, and `staffConnectorTypes()`, for P04; `vendor.asked` proves for P01 that
+nothing was sent. `account-today.json` leaves `import_*` out of `connections.types` and keeps them in the staff list: it stays green.
+
 Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. P06 and P07 go into `read-error.test.ts`, all others into `operation-sources.test.ts`.
 
 ## Gate note

@@ -27,24 +27,40 @@ and the new function; leave `cleanOf`, `cleanData` (TIMPVG) and the answer's sta
 ## Interfaces
 
 - Types: `ConnectorOAuth` keeps its two required `...Env` names and gains `client?: 'platform'`. A second type for `client: 'connection'` has them as `?: undefined`;
-  `ConnectorDef.oauth` is the union, so advertising and the existing tests compile unchanged.
+  `ConnectorDef.oauth` is the union. **Never make the two names optional on `ConnectorOAuth` itself:** the frozen `oauth-fake.ts` casts to it and hands them to `vi.stubEnv` as `string`.
+  Tried on a copy of the code after S01: only `oauthOf` and `oauthClient` in `flow.ts` need to tell the two apart; advertising, `oauth-fake.ts` and S01's files compile as they are.
 - `defineConnector` refuses a connection client with the code flow, with an `...Env` name, or without the declared secrets `clientId` and `clientSecret` (K01). With account
   hosts it is allowed, in both forms: `label` without a fixed `oauth` host (Salesforce: the secret is the customer's own) and `choices` (ServiceTitan's two environments).
-- `oauthClient(def)` reads the environment as before and answers null for a connection client by a branch of its own, so the job and advertising need no second rule. A new
-  function beside `openTokens` in `oauth/store.ts` opens the connection's client from its box; missing or blank is `oauth_not_configured`.
+- `oauthClient(def)` keeps its one argument (nine calls in eight files, four of them in advertising), reads the environment as before and answers null for a connection client by a branch of its own, so the job and advertising need no second rule. A new
+  function beside `openTokens` in `oauth/store.ts` opens the connection's client from its box; missing or blank is `oauth_not_configured`. It makes the checks of `openTokens` (connector key, `hostOf`
+  equal to `row.host`) and throws `SecretsUnavailableError` for a box that does not open.
 - **The client is read twice.** First from the row of step 1 of refresh.ts: missing means `oauth_not_configured` with no lease, no audit and no outbox row. Then from the row
   read **under the lease**, and only that one is used; else an update between read and claim leaves a token of the old client beside the new one.
+- **At the first read, which is outside the `try` of refresh.ts, `SecretsUnavailableError` is caught and answered `secrets_unavailable`: no lease, no audit row.** Under the lease it is the same code and the
+  lease is given back. `prepare` does not catch this case: a changed `tenantId` keeps the host but not the owner of the box. An ordinary test in the isolation file: `tenantId` changed only in the database,
+  through `callConnector` and through `refreshConnection`.
 - `updateConnection`: when `clientId` or `clientSecret` of such a connector is given or cleared (the same value given again counts), access token, refresh token and the
   `integration_oauth` row go in the same transaction. That ends a running lease and the 15 minutes after a refusal. The audit says `oauthCleared`, never a value. A connector
   with the platform's client and a secret of that name is untouched.
-- One function splits opened values into what the connector's code may see and what is kept back (`OAUTH_SECRET_NAMES`, and here the two values). `secretsOf` and
+- One function splits opened values into what the connector's code may see and what is kept back (`OAUTH_KEPT_NAMES` of call.ts:
+  `OAUTH_SECRET_NAMES` **without `oauthAccessToken`**, which stays a gate value and stays visible to `deriveSecrets` and `cleanSecrets` as today; and for a client of the connection the two values). It
+  stands beside `OAUTH_SECRET_NAMES` in registry.ts, since call.ts already imports store.ts. `secretsOf` and
   `derivedIssues` both use it: **`derivedIssues` hands every value to `deriveSecrets` today**, at create and update. Kept values are cleaned from answers and are no names for
   `{{secret:...}}`.
-- **A token answer that repeats a secret in `scope`** (K13): before the scopes are stored, one that contains the client secret, the access or the refresh token (or equals a
-  value shorter than 8 characters) is dropped, for every connector; else it lands in the OAuth row, the audit row and `connections.oauth.status`.
+- **A token answer that repeats a secret in `scope`** (K13): before the scopes are stored, one that contains the client secret, the access token, the refresh token of
+  the answer **or the refresh token the request sent** (or equals one of them that is shorter than 8 characters) is dropped, for every connector; else it lands in the OAuth row, the audit row and `connections.oauth.status`.
 
-Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. K12 goes into the isolation file. K07 is tried with the held token answer and with the stop before the claim. K08, K10 and K13 search answers, call records,
-audit rows, outbox and captured output for every form of the values. All values are made up.
+**Fixtures** (`account-support.ts`, as built): `vendor.addClient(id, secret?)` makes a customer's client, `vendor.clientOf(token)` says whose a stored token is, `seen[].client` whose secret or
+token a request carried. `vendor.hold()` and `stopBeforeClaim(connectionId)` (S03's brief: release within 10 s, in a `finally`; an update may run while it waits). `changeRow` with the whole
+`settings` changes `tenantId` in the database only. `mode.scope` repeats a value known before; for K13's answers that repeat their own new token, or name no new refresh token, give the
+connector a token address of its own, answered by `other`. A host of `api` serves the token address too (Salesforce's shape), so look at `seen` or `asked`, never at the outcome alone.
+
+Each case is one or more tests whose title starts with its id and a colon, for example `H03: a name with a dot`. K12 goes into the isolation file. K07 is tried with `vendor.hold()` and with `stopBeforeClaim`. K08, K10 and K13 search answers, call records,
+audit rows, outbox and captured output for every form of the values. All values are made up. K13 has a refresh whose answer names no new refresh token and repeats the old one in
+`scope`; K10 also shows that `deriveSecrets` still gets `oauthAccessToken`, as today.
+
+**This brief wins over the case list of S01**: the meaning of K13 is the one written here. `account-cases.ts` is protected in this step; name the difference in
+the report and leave the file (S07 corrects the descriptions).
 
 ## Gate note
 
