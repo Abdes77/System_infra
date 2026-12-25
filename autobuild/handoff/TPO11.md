@@ -1,4 +1,4 @@
-# Hand-over of track TPO11, 25 December 2026, 05:06 UTC
+# Hand-over of track TPO11, 25 December 2026, 05:09 UTC
 
 Kept current because the account may stop at its weekly limit (orders 492, 627). Session: session_016RdqYiekRyqCdXyACGjXB7, check-in trig_012a5FLAVjoJsxBMN12ko5vA (minute 44).
 
@@ -7,6 +7,9 @@ Kept current because the account may stop at its weekly limit (orders 492, 627).
 
 **Next, in this order**
 1. The two repairs are held (docs/DECISIONS.md, last line); the chain session agreed to a third full run and repairs `harden-t12d.test.ts` itself (repairs 15). Run it with nothing beside it, as `TPO11-COMMON.md` section 4 shows, log `.tmp/tpo11-verify-review.log`; exit 0: the line `Verify: exit 0` in the review report, then `node autobuild/ab.mjs pause "boundary"`, then `node autobuild/ab.mjs gate --wait 540`. Without a reviewer (new container): `node autobuild/ab.mjs next` and start the review again.
+   - **Third run:** going since 05:07 UTC, alone; result in `.tmp/tpo11-verify-review.log` (last line `TPO11-EXIT <code>`). If the container is gone, run it again.
+   - **If KINB9 is red again** (it was at 8,060 ms alone at 05:06): the keeper's newer repair 077916319 of `kpi.test.ts` (claude/keeper-repairs-2-c, order 752; also in pull request 226) counts the queue's time once instead of twice. An independent reading of this track (reading only, nothing run) called it FAIR: no assertion loosened, limit and counts unchanged. Take it with the DECISIONS line of ac6c3ae1f once chain C or the chain session confirms the review, then run again. KINB9 figures from before and after are not comparable.
+   - **If only `harden-t12d.test.ts` is red:** name it, run the file alone once; the gate still wants exit 0, so it waits for chain F's repairs 15.
 2. In a clean tree: `bash autobuild/handoff/TPO11/merge-tpo9.sh 31a198e21` (copy it out of the tree first). TPO9 is finished and holds `main` fccd63fb6, so this is one merge for both; it leaves the merge staged: everything as in TPO9's head plus this track's own files and lines. Then `pnpm install`, typecheck, lint, check, tests of `packages/posts*`; commit. Tried at 02:57 in a copy with 31a198e21: lint and the typecheck of the four packages exit 0, 5,712 tests passed; `pnpm check` was run only on the merge of the older head 84ea1fda2 (exit 0), so run it.
 3. Install the corrected plan: `git apply autobuild/handoff/TPO11/replan.patch` (33 defects repaired, the live tool split into S11a and S11b), `node autobuild/ab.mjs replan`, commit, push. Do not build S02b or later from the briefs in `autobuild/steps/` before that.
 4. Drop and rebuild the local test database (order 165), `node autobuild/ab.mjs resume`, go on with the loop (no pull request before the closing: orders 675, 684).
