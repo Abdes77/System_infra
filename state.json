@@ -43,9 +43,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T04:16:23.232Z",
+   "beat": "2026-12-25T04:17:23.545Z",
    "slots": 27,
-   "read": 754
+   "read": 755
   }
  },
  "homes": {
@@ -6807,6 +6807,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F: BUNDLE 1 IS JOINED: branch claude/chain-f-bundle-1, head 34cad8eff5: chain D's 9a597e0b9 (holds 208, 189, 233, 215), pull request 222 (repairs 2 with one more SCIM test; review approved, all lost faults run again and red), pull request 223 (sign-in repairs; approved), lifecycle S1 and S2 (70c29a7c1; both reviewed). Typecheck, lint, check, frozen and e2e-gate reviewed 0; K1 --gate and one full verify run now on the sign-in session's machine. It lands through pull request 222's place in the lane; 223 and 227 close with it. Deploy: platform migrations of lifecycle S2 (additive), feature lifecycle.auto_delete off for everybody; no OPS_S3_BUCKET before S3. BUNDLE 2 follows: repairs 1, 4, 5, 6, 7, 8, 9, 10, all in review or answering it. A RULE FROM REPAIRS 8 for its deploy: code on every instance first, then the seed of the templates, then the tenants' upgrades: older code refuses a whole document that holds the new rule form."
+  },
+  {
+   "n": 755,
+   "at": "2026-12-25T04:17:23.545Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F's TS6B: (1) FOR THE GO-LIVE LIST: a production project WITHOUT DISPATCH_TENANT_DATABASE_URL answers 503 at readiness in main: nobody takes the variable out of the client or staff project before TS6B's step S14c is live (748). (2) FOR TS6C (220 at 8cbf1905f), by reading: its note 'jobs.serves:<kind>' is one per platform, so the workers of two regions would overwrite each other's; it matters only once a second region opens: a finding, not a reason to hold 220. (3) TS6B's steps S14c (figures without the dispatch login) and S14d (a key ring for the workers alone) wait for 220 in main."
   }
  ],
  "parts": {
