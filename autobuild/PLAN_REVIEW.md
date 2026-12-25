@@ -149,3 +149,7 @@ An independent reader looked for places in S16, S03 and S05 where the brief does
 - **Added to 2**: with `unit` null the lists of classes and identifiers are empty; `main` and `required` are not compared with a list of the class that is no list of texts.
 - **S11 and S13 write their expected answers from the rules, not from what the check prints.** Where the check answers otherwise, that is a fault of an earlier step.
 - **S05 stays one step**, now over 140 lines; what the new text says once was taken out of the table and the stages. S03 is over 140 lines too, by the two new bullets.
+
+## Order
+
+- 25 December 2026, 04:15 UTC: TIP1S04 stands before TIP1S03. It needs only TIP1S01 and is small, and the account was about to stop. No need, brief or check changed.
