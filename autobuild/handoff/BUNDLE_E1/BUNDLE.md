@@ -80,7 +80,21 @@ revenue (`should`, E1-F3).
 
 ## What was run on the joined tree
 
-Still running when this was pushed; the numbers follow with the final head.
+| Check | Head | Result |
+|---|---|---|
+| typecheck, lint, `pnpm check` (43 checks) | after every join, last on 7f0bb9b15 | 0 |
+| frozen `--reviewed`, e2e-gate `--reviewed` | b16596432 | 0 |
+| All tests of the 16 touched packages and apps, and `tools` | b16596432 | 59,476 passed, 3 failed, 3,381 s; the three were tests the join left behind, repaired in 7f0bb9b15 (34 of 34 in their two files) |
+| K1 `--gate` | 7f0bb9b15 | 0 leaks, 4,062 cases, 137 of 137 tables, 322 of 322 procedures, 70 of 70 jobs; 254 s |
+| `pnpm verify` | 7f0bb9b15 | a first run was cut off after 1,004 s by a restart of the machine, with nothing red; it is no result |
+
+T06D's own full runs, on 7611582a68 (its tree with main d4c2ca2bc), as its session reports them: `pnpm verify`
+exit 0 in 2,769 s (111,150 passed, 63 skipped); `pnpm test:e2e` exit 0 in 2,187 s; K1 0 leaks of 3,901 cases in
+333 s; K4 0 failed of 5,114; KB1 to KB3 at target; KM1-T06D 0/0/0 in 70.3 s. K2: 23,854 of 23,854 right, not met on
+time (stopped at 100 s, 103 s alone). Not run there: K3, K5, K6, K7, and nothing against live Stripe.
+
+The restore hook and overlapping changes (board order 821): `knowledge-order.test.ts` proves changes that commit in
+reverse order, and one begun before the restore point and committed after it, in whole restore runs.
 
 ## Known gaps, taken from the parts' own texts
 
