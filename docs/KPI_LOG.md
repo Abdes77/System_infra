@@ -2723,3 +2723,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 83.4 ms; shell 319.8 kB gzip | target met; visited p95 83.4 ms, hovered p95 49.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S066 | K5 | signup 6.62 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 62.5 ms; shell 323.38 kB gzip | target met; visited p95 62.5 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | T20DS04d | KP4 | 0 answers after the end of a link, 0 writes | target met; 3 cases, packages/server/test/portal/links.test.ts |

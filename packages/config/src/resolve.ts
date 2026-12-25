@@ -249,7 +249,7 @@ const isExpr = (v: Record<string, unknown>): boolean =>
   typeof v.v === 'number' && isPlainObject(v.root);
 
 /** What no page may name (§5.9): the ids of `H`, and their keys, by which formulas name fields. */
-interface Hidden {
+export interface Hidden {
   ids: ReadonlySet<string>;
   keys: ReadonlySet<string>;
 }
@@ -258,7 +258,7 @@ interface Hidden {
  * Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives), overlapping
  * ones too (a lookahead), so no id hides behind a longer run of hex digits.
  */
-const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
+export const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
 
 /** A quoted text of a formula (`"..."`, `""` for a quote): it names no field. */
 const FORMULA_TEXT = /"(?:[^"]|"")*"/g;
@@ -483,7 +483,11 @@ const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
  * without `roles`, its parts cleaned of hidden ids. Null when the root itself is removed. No
  * recursion, so the depth is of no concern; the stored tree is not changed.
  */
-function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
+export function trimBlocks(
+  root: BlockNode,
+  held: ReadonlySet<string>,
+  hidden: Hidden,
+): BlockNode | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
     if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
     const { roles: _roles, ...rest } = node;
@@ -527,7 +531,7 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden):
  * §5.9: the `title`, `params` and `vars` of a page cleaned of hidden ids (`prune`); null when one
  * of them names a hidden field where nothing can be removed instead, so the page is dropped.
  */
-function pageHead(
+export function pageHead(
   body: Of<'page'>['body'],
   hidden: Hidden,
 ): Pick<ResolvedPage, 'title' | 'params' | 'vars'> | null {

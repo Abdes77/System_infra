@@ -484,14 +484,11 @@ describe('a link that ends', () => {
       }
     }
     expect([...statuses].sort()).toEqual([200, 401, 404]);
-    // The premise: the open link was answered by everything a link reads, a download included; its
-    // configuration is refused until T20DS04d.
-    const answered = (path: string) => (path === 'portal.config' ? 404 : 200);
+    // The premise: the open link was answered by everything a link reads, its configuration and a
+    // download included.
     expect(ofLive).toEqual({
       ...Object.fromEntries(pathsOf('session').map((path) => [path, [401, 401]])),
-      ...Object.fromEntries(
-        pathsOf('session-or-link').map((path) => [path, [answered(path), answered(path)]]),
-      ),
+      ...Object.fromEntries(pathsOf('session-or-link').map((path) => [path, [200, 200]])),
     });
     expect(await tenantRows(w.tenantId)).toEqual(before);
     // The control: a change of the portal user is seen by the same reading.

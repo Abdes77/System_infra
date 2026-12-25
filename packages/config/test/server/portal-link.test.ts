@@ -1,7 +1,7 @@
 // `loadLinkAccess` and `linkChoices` (T20DS02b; permissions.md §5.7; design part 20, 2.19, 2.20):
 // each fault and their order, by the roles the creator holds now; what of other types a link reads;
-// that nothing of a link's access names a member; what is worked out once and never shared between
-// tenants.
+// that nothing of a link's access names a member; what its configuration holds (T20DS04d); what is
+// worked out once and never shared between tenants.
 import { newId } from '@erp/db/id';
 import { covers, type RoleDef } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
@@ -622,6 +622,584 @@ describe('what names a member', () => {
       expect(seen.get(SHARED)).toEqual(ids([seller, maker]).sort());
       expect(seen.get(NARROW)).toEqual([QUOTE_TITLE, seller.id, maker.id].sort());
     }
+  });
+});
+
+describe("a link's configuration", () => {
+  interface Node {
+    id: string;
+    type: string;
+    v: number;
+    settings: Body;
+    on?: Body;
+    children?: Node[];
+    slots?: Record<string, Node[]>;
+  }
+  const node = (type: string, settings: Body, more: Partial<Node> & Body = {}): Node => ({
+    id: newId(),
+    type,
+    v: 1,
+    settings,
+    ...more,
+  });
+  const say = (text: string, more: Partial<Node> & Body = {}) =>
+    node('text', { text: en(text) }, more);
+  const under = (...children: Node[]) => say('Root', { children });
+  const is = (left: unknown, value: unknown) => ({
+    v: 1,
+    root: { op: 'eq', left, right: { value } },
+  });
+  const list = (typeId: string, fieldIds: string[], more: Body = {}, over = {}) =>
+    node('list', { typeId, columns: fieldIds.map((f) => ({ field: f })), ...more }, over);
+  const setTab = (value: unknown) => ({ do: 'setVariable', name: 'tab', value: { value } });
+  const without = ({ on: _on, ...rest }: Node) => rest;
+
+  interface Page {
+    root: Node;
+    more?: Body;
+    objects?: unknown[];
+    features?: string[];
+  }
+  /** A tenant whose link role has this page, as a link and as a portal user of the role are told it. */
+  async function telling({ root, more = {}, objects = [], features = FEATURES }: Page) {
+    const { tenantId } = await tenantOf(
+      ...schemaObjects,
+      clerk,
+      sharedRole,
+      page(PAGE, 'x_shared_page', { roles: [SHARED], params: [idParam('quote')], root, ...more }),
+      ...objects,
+    );
+    const portalUser = { id: newId(), recordId: RECORD, roleIds: [SHARED] };
+    const { config: person } = await loadPortalAccess({ tenantId, portalUser, features });
+    return { tenantId, features, person };
+  }
+  const told = async (given: Page) => {
+    const { tenantId, features, person } = await telling(given);
+    const { access } = await opened({ tenantId, features });
+    const [shown] = access.config.pages;
+    if (!shown) throw new Error('no page');
+    return { config: access.config, page: shown, person, text: JSON.stringify(access.config) };
+  };
+  /** The link does not open and no link can be made on the page, which the portal user has. */
+  async function expectNoPage(given: Page) {
+    const { tenantId, person } = await telling(given);
+    expect(person.pages.map((p) => p.id)).toEqual([PAGE]);
+    expect(await faultOf({ tenantId })).toBe('unknown_page');
+    expect(await choices({ tenantId })).toEqual({
+      roles: [],
+      unusable: [{ id: SHARED, name: en('x_shared'), fault: 'unknown_page' }],
+    });
+  }
+  const MEMBER = newId();
+  const byOwner = is({ field: 'ownerId' }, MEMBER);
+  const byUser = is({ var: 'user.id' }, MEMBER);
+
+  it("a link's configuration names no member", async () => {
+    const shownIf = (key: string, formula: string) =>
+      field(newId(), QUOTE, key, { order: 5, showWhen: { formula } });
+    const conditions = [
+      shownIf('x_if_owner', `TEXT(owner) = "${MEMBER}"`),
+      shownIf('x_if_me', `TEXT(CURRENT_USER()) = "${MEMBER}"`),
+      // Without any id, so that only what the formula reads tells.
+      shownIf('x_of_owner', 'TEXT(owner) = x_title'),
+      shownIf('x_of_me', 'TEXT(CURRENT_USER()) = x_title'),
+      shownIf('x_if_title', 'x_title = "owner"'),
+    ];
+    const some = list(LINE, [LINE_TEXT, 'createdBy', 'createdAt'], {
+      sort: [
+        { field: 'createdBy', dir: 'asc' },
+        { field: LINE_TEXT, dir: 'desc' },
+      ],
+    });
+    const events = list(LINE, [LINE_TEXT], {}, { on: { one: setTab(MEMBER), two: setTab('b') } });
+    const sections = [{ fields: [QUOTE_TITLE] }];
+    const form = node('form', {
+      typeId: QUOTE,
+      recordId: { var: 'page.quote' },
+      sections,
+      defaults: [{ field: QUOTE_TITLE, from: { value: MEMBER } }],
+    });
+    const root = under(
+      some,
+      list(LINE, [LINE_TEXT], { filter: byOwner }),
+      list(LINE, [LINE_TEXT], { filter: byUser }),
+      say('Owned', { visibleWhen: byOwner }),
+      say('Mine', { visibleWhen: byUser }),
+      say('By {= owner }'),
+      say('For {= TEXT(CURRENT_USER()) }'),
+      node('button', { label: en('Theirs') }, { on: { click: setTab(MEMBER) } }),
+      node(
+        'button',
+        { label: en('Me') },
+        { on: { click: { ...setTab(1), value: { var: 'user.id' } } } },
+      ),
+      events,
+      form,
+      say('The owner was created_by nobody'),
+    );
+    const vars = [
+      { name: 'tab', type: 'text', initial: 'a' },
+      { name: 'seller', type: 'text', initial: MEMBER },
+      { name: 'who', type: 'id', initial: MEMBER },
+      { name: 'count', type: 'number', initial: 0 },
+    ];
+    const {
+      config,
+      page: shown,
+      person,
+      text,
+    } = await told({
+      root,
+      more: { vars },
+      objects: conditions,
+    });
+    // The premise: the portal user of the same role is told of the member in every one of them.
+    expect(JSON.stringify(person).split(MEMBER).length).toBeGreaterThan(9);
+    for (const name of [MEMBER, 'ownerId', 'createdBy', 'updatedBy', 'user.id', 'CURRENT_USER']) {
+      expect(text).not.toContain(name);
+    }
+    expect(shown.vars).toEqual([
+      { name: 'tab', type: 'text', initial: 'a' },
+      { name: 'seller', type: 'text' },
+      { name: 'who', type: 'id' },
+      { name: 'count', type: 'number', initial: 0 },
+    ]);
+    const { defaults: _defaults, ...formSettings } = form.settings;
+    expect(shown.root).toStrictEqual({
+      ...root,
+      children: [
+        {
+          ...some,
+          settings: {
+            typeId: LINE,
+            columns: [{ field: LINE_TEXT }, { field: 'createdAt' }],
+            sort: [{ field: LINE_TEXT, dir: 'desc' }],
+          },
+        },
+        { ...events, on: { two: setTab('b') } },
+        { ...form, settings: formSettings },
+        root.children?.at(-1),
+      ],
+    });
+    const showWhen = new Map(
+      config.recordTypes.flatMap((x) => x.fields.map((f) => [f.key, f.showWhen] as const)),
+    );
+    for (const key of ['x_if_owner', 'x_if_me', 'x_of_owner', 'x_of_me']) {
+      expect(showWhen.get(key), key).toBeUndefined();
+    }
+    expect(showWhen.get('x_if_title')).toEqual({ formula: 'x_title = "owner"' });
+    expect([...showWhen.keys()]).toEqual(expect.arrayContaining(conditions.map((f) => f.key)));
+  });
+
+  it('a page that names a member at its root is unknown_page, in linkChoices too', async () => {
+    await expectNoPage({ root: say('Root', { visibleWhen: byOwner, children: [say('Under')] }) });
+    await expectNoPage({ root: list(LINE, [LINE_TEXT], { filter: byUser }) });
+    await expectNoPage({ root: say('Root'), more: { title: en('Of {= owner }') } });
+  });
+
+  it('an action to another page, a record or a workflow goes and its block stays', async () => {
+    const [OTHER, WORKFLOW, STEP] = [newId(), newId(), newId()];
+    const actions = [
+      { do: 'openPage', pageId: OTHER, params: { id: { field: 'id' } } },
+      { do: 'openDrawer', pageId: OTHER },
+      { do: 'openModal', pageId: OTHER },
+      { do: 'openPage', pageId: PAGE },
+      { do: 'createRecord', typeId: LINE, values: {} },
+      { do: 'updateRecord', typeId: QUOTE, id: { var: 'page.quote' }, values: {} },
+      { do: 'runWorkflow', workflowId: WORKFLOW },
+    ];
+    const blocks = actions.map((rowClick) => list(LINE, [LINE_TEXT], {}, { on: { rowClick } }));
+    const both = list(LINE, [LINE_TEXT], {}, { on: { rowClick: actions[0], choose: setTab('b') } });
+    const works = node('button', { label: en('Show') }, { on: { click: setTab('b') } });
+    const buttons = actions.map((click) => node('button', { label: en('Go') }, { on: { click } }));
+    const { page: shown, text } = await told({
+      root: under(...blocks, both, ...buttons, works),
+      more: { vars: [{ name: 'tab', type: 'text' }] },
+      objects: [
+        page(OTHER, 'x_other', { roles: [SHARED] }),
+        entry(WORKFLOW, 'workflow', 'x_flow', {
+          name: en('A workflow'),
+          enabled: true,
+          trigger: { kind: 'record', typeId: QUOTE, on: ['created'] },
+          runAs: { kind: 'trigger' },
+          start: STEP,
+          steps: [{ id: STEP, type: 'notify', to: { roles: [CLERK] }, title: en('New') }],
+        }),
+      ],
+    });
+    expect(shown.root.children).toStrictEqual([
+      ...blocks.map(without),
+      { ...both, on: { choose: setTab('b') } },
+      works,
+    ]);
+    for (const id of [OTHER, WORKFLOW]) expect(text).not.toContain(id);
+  });
+
+  it('an id of something the configuration does not hold takes its part with it', async () => {
+    const [OTHER, OPTION, STATE] = [newId(), newId(), newId()];
+    const hidden = field(newId(), QUOTE, 'x_seller', { type: 'user' });
+    const foreign = [PRICE, PROJECT, PRICE_NAME, OTHER, RECORD, newId(), hidden.id, SHARED, LINK];
+    const state = field(STATE, LINE, 'x_state', {
+      type: 'choice',
+      options: [{ id: OPTION, label: en('Open') }],
+    });
+    const conditions = [PRICE, OPTION].map((id, n) =>
+      field(newId(), QUOTE, `x_if_${n}`, { showWhen: { formula: `x_title = "${id}"` } }),
+    );
+    const ways = (id: string): Node[] => [
+      say(`See ${id}`),
+      say('If', { visibleWhen: is({ field: LINE_TEXT }, id) }),
+      list(LINE, [LINE_TEXT], { filter: is({ field: LINE_QUOTE }, id) }),
+      list(id, [LINE_TEXT]),
+      node('detail', {
+        typeId: QUOTE,
+        recordId: { value: id },
+        sections: [{ fields: [QUOTE_TITLE] }],
+      }),
+    ];
+    const gone = say('Hidden', { visibleWhen: byOwner });
+    const chain = say(`After ${gone.id}`);
+    const own = say('Own');
+    const stay = [
+      own,
+      list(LINE, [LINE_TEXT], { filter: is({ field: STATE }, OPTION) }),
+      say(`${PAGE.toUpperCase()} ${own.id} ${QUOTE} ${LINE_TEXT} ${OPTION}`),
+    ];
+    const root = under(
+      ...foreign.flatMap((id) => [...ways(id), ...ways(id.toUpperCase())]),
+      gone,
+      chain,
+      // Names a block that goes only because of what it names itself.
+      say(`Then ${chain.id}`),
+      ...stay,
+    );
+    const {
+      config,
+      page: shown,
+      text,
+    } = await told({
+      root,
+      more: { vars: foreign.map((id, n) => ({ name: `v${n}`, type: 'text', initial: `x${id}` })) },
+      objects: [state, hidden, ...conditions, page(OTHER, 'x_other', { roles: [SHARED] })],
+    });
+    expect(shown.root.children).toStrictEqual(stay);
+    // One that names a hidden field is in no resolution of the portal; the others lose their value.
+    const variables = foreign.map((_, n) => ({ name: `v${n}`, type: 'text' }));
+    const ofFields = [PRICE_NAME, hidden.id];
+    expect(shown.vars).toEqual(variables.filter((_, n) => !ofFields.includes(foreign[n] ?? '')));
+    const fields = config.recordTypes.flatMap((x) => x.fields);
+    expect(conditions.map((c) => fields.find((f) => f.id === c.id)?.showWhen)).toEqual([
+      undefined,
+      conditions[1]?.body.showWhen,
+    ]);
+    // The one exception, outside the page: where a shown link field leads.
+    expect(fields.find((f) => f.id === QUOTE_PROJECT)?.targetTypeId).toBe(PROJECT);
+    expect(text.toLowerCase().split(PROJECT)).toHaveLength(2);
+    for (const id of foreign.filter((x) => x !== PROJECT)) {
+      expect(text.toLowerCase()).not.toContain(id);
+    }
+  });
+
+  it('a link is given no rule, view or data source', async () => {
+    const [RULED, RULED_NO] = [newId(), newId()];
+    const ruled = recordType(RULED, 'x_ruled', RULED_NO);
+    const rules = [
+      { id: newId(), check: 'x_no <> ""', message: en('Fill the number'), fieldId: RULED_NO },
+    ];
+    const objects = [
+      { ...ruled, body: { ...ruled.body, rules } },
+      field(RULED_NO, RULED, 'x_no', { autoNumber: { prefix: 'R-', digits: 4 } }),
+      field(newId(), RULED, 'x_quote', reference(QUOTE)),
+      entry(newId(), 'view', 'x_view', {
+        name: en('A view'),
+        typeId: QUOTE,
+        columns: [QUOTE_TITLE],
+        roles: [SHARED],
+      }),
+      entry(newId(), 'data_source', 'x_rates', {
+        name: en('Rates'),
+        kind: 'connector',
+        connectionKey: 'bank',
+        operation: 'rates',
+        input: {},
+        params: [],
+        rows: { format: 'json', pointer: '' },
+        columns: [{ key: 'rate', name: en('Rate'), type: 'number', from: '/rate' }],
+        roles: [SHARED],
+      }),
+      entry(newId(), 'nav_item', 'x_nav', {
+        label: en('Go'),
+        order: 1,
+        pageId: PAGE,
+        roles: [SHARED],
+      }),
+    ];
+    const viaQuote = objects[2]?.id as string;
+    const reads = { ...shared, [RULED]: via(viaQuote) };
+    const { tenantId } = await tenantOf(
+      ...schemaObjects,
+      ...objects,
+      memberRole(CLERK, 'x_clerk', { ...all, [RULED]: everything }),
+      portalRole(SHARED, 'x_shared', reads, { homePageId: PAGE }),
+      sharedPage,
+    );
+    const features = [...FEATURES, 'views.core', 'datasources.core'];
+    const portalUser = { id: newId(), recordId: RECORD, roleIds: [SHARED] };
+    const { config: person } = await loadPortalAccess({ tenantId, portalUser, features });
+    expect(person).toMatchObject({ homePageId: PAGE, heldRoleIds: [SHARED] });
+    expect([person.views, person.navigation, person.roles].map((x) => x?.length)).toEqual([
+      1, 1, 1,
+    ]);
+    const typeOf = (config: PortalAccess['config']) =>
+      config.recordTypes.find((x) => x.id === RULED);
+    expect(typeOf(person)?.rules).toHaveLength(1);
+
+    const { config } = (await opened({ tenantId, features })).access;
+    expect(Object.keys(config).sort()).toEqual(
+      ['grants', 'heldRoleIds', 'navigation', 'pages', 'recordTypes', 'roles'].sort(),
+    );
+    expect([config.navigation, config.roles, config.heldRoleIds]).toEqual([[], [], []]);
+    expect(Object.keys(config.grants)).toEqual(Object.keys(person.grants));
+    expect(new Set(Object.values(config.grants))).toEqual(new Set([false]));
+    // Everything else of the type as the portal user has it.
+    const { rules: _rules, ...rest } = typeOf(person) as NonNullable<ReturnType<typeof typeOf>>;
+    const no = { allow: false };
+    expect(typeOf(config)).toEqual({
+      ...rest,
+      fields: rest.fields.map(({ autoNumber: _number, ...f }) => f),
+      access: { ...rest.access, create: no, update: no, delete: no },
+    });
+    expect(rest.fields.some((f) => f.autoNumber !== undefined)).toBe(true);
+  });
+
+  it('a block whose required list became empty goes', async () => {
+    const seller = field(newId(), QUOTE, 'x_seller', { type: 'user' });
+    const detail = (...sections: string[][]) =>
+      node('detail', {
+        typeId: QUOTE,
+        recordId: { var: 'page.quote' },
+        sections: sections.map((fields) => ({ fields })),
+      });
+    const stays = detail([QUOTE_TITLE], ['ownerId'], ['updatedBy', 'createdAt']);
+    const { page: shown } = await told({
+      root: under(
+        list(LINE, ['createdBy']),
+        // Emptied by the portal resolution, whose policy hides the field.
+        list(QUOTE, [seller.id]),
+        detail([seller.id]),
+        detail(['ownerId'], ['createdBy', 'updatedBy']),
+        // As an author may have stored them.
+        list(LINE, []),
+        detail(),
+        detail([QUOTE_TITLE], []),
+        stays,
+      ),
+      objects: [seller],
+    });
+    expect(shown.root.children).toStrictEqual([
+      {
+        ...stays,
+        settings: {
+          ...stays.settings,
+          sections: [{ fields: [QUOTE_TITLE] }, { fields: ['createdAt'] }],
+        },
+      },
+    ]);
+  });
+
+  it('a page left without blocks is unknown_page, in linkChoices too', async () => {
+    const calendar = node('calendar', { sources: [] }, { children: [say('Under a calendar')] });
+    await expectNoPage({ root: under(calendar) });
+    await expectNoPage({ root: calendar });
+    await expectNoPage({ root: under(say('Of the office', { roles: [CLERK] })) });
+    const create = node('form', {
+      typeId: QUOTE,
+      mode: 'create',
+      sections: [{ fields: [QUOTE_TITLE] }],
+    });
+    await expectNoPage({ root: create });
+    // An author's empty list is no loss.
+    const empty = under();
+    expect((await told({ root: empty })).page.root).toStrictEqual(empty);
+  });
+
+  it('an ordinary page of a quote with its lines comes out as stored but for its actions', async () => {
+    const detail = node('detail', {
+      typeId: QUOTE,
+      recordId: { var: 'page.quote' },
+      sections: [{ title: en('Quote'), fields: [QUOTE_TITLE, QUOTE_PROJECT, 'createdAt'] }],
+      showPdf: false,
+    });
+    const ofQuote = {
+      v: 1,
+      root: { op: 'eq', left: { field: LINE_QUOTE }, right: { var: 'page.quote' } },
+    };
+    const lines = list(
+      LINE,
+      [LINE_TEXT],
+      {
+        filter: ofQuote,
+        sort: [{ field: LINE_TEXT, dir: 'asc' }],
+        pageSize: 50,
+        userFilter: false,
+      },
+      { on: { rowClick: { do: 'openPage', pageId: PAGE } } },
+    );
+    const count = node('figure', {
+      typeId: LINE,
+      filter: ofQuote,
+      measure: { fn: 'count' },
+      label: en('Lines'),
+      format: 'standard',
+    });
+    const thanks = say('**Thank you**', {
+      visibleWhen: is({ var: 'vars.tab' }, 'quote'),
+    });
+    const tabs = (rows: Node) =>
+      node(
+        'tabs',
+        {
+          tabs: [
+            { id: 'quote', label: en('Quote') },
+            { id: 'lines', label: en('Lines') },
+          ],
+          variable: 'tab',
+        },
+        { id: MEMBER, slots: { quote: [detail, thanks], lines: [rows, count] } },
+      );
+    const more = {
+      title: { en: 'Your quote', nl: 'Uw offerte' },
+      vars: [{ name: 'tab', type: 'text', initial: 'quote' }],
+    };
+    const { page: shown } = await told({ root: tabs(lines), more });
+    expect(shown).toStrictEqual({
+      id: PAGE,
+      key: 'x_shared_page',
+      params: [idParam('quote')],
+      ...more,
+      root: tabs(without(lines) as Node),
+    });
+  });
+
+  it('a tab with nothing left in it goes', async () => {
+    const tab = (id: string) => ({ id, label: en(`The ${id}`) });
+    const four = node(
+      'tabs',
+      { tabs: ['costs', 'lines', 'margin', 'bare'].map(tab), variable: 'tab' },
+      {
+        slots: {
+          costs: [list(PRICE, [PRICE_NAME])],
+          lines: [list(LINE, [LINE_TEXT])],
+          margin: [node('calendar', {}), node('button', { label: en('Go') })],
+        },
+      },
+    );
+    const one = {
+      ...four,
+      settings: { tabs: [tab('lines')], variable: 'tab' },
+      slots: { lines: four.slots?.lines },
+    };
+    for (const [root, wanted] of [
+      [four, one],
+      [under(four), [one]],
+    ] as const) {
+      const { page: shown, text, person } = await told({ root });
+      expect(root === four ? shown.root : shown.root.children).toStrictEqual(wanted);
+      for (const label of ['The costs', 'The margin', 'The bare']) {
+        expect(JSON.stringify(person)).toContain(label);
+        expect(text).not.toContain(label);
+      }
+    }
+    // Tabs of which none is left go too.
+    const none = { ...four, slots: { costs: four.slots?.costs ?? [] } };
+    const { page: shown } = await told({ root: under(none, say('Rest')) });
+    expect(shown.root.children?.map((x) => x.type)).toEqual(['text']);
+    await expectNoPage({ root: none });
+  });
+
+  it('blocks that nothing draws go', async () => {
+    const unseen = () => [say('Never drawn')];
+    const slots = () => ({ one: unseen() });
+    const tabs = node(
+      'tabs',
+      { tabs: [{ id: 'one', label: en('One') }], variable: 'tab' },
+      { slots: { one: [say('Drawn')], two: unseen() } },
+    );
+    const rows = list(LINE, [LINE_TEXT], {}, { children: unseen() });
+    const others = [
+      list(LINE, [LINE_TEXT], {}, { slots: slots() }),
+      say('Words', { slots: slots() }),
+      node('figure', { typeId: LINE, measure: { fn: 'count' } }, { slots: slots() }),
+    ];
+    const drawn = [
+      say('Words', { children: [say('Drawn too')] }),
+      node('figure', { typeId: LINE, measure: { fn: 'count' } }, { children: [say('Below')] }),
+    ];
+    const {
+      page: shown,
+      text,
+      person,
+    } = await told({
+      root: under(tabs, rows, ...others, ...drawn),
+      more: { vars: [{ name: 'tab', type: 'text' }] },
+    });
+    expect(JSON.stringify(person).split('Never drawn')).toHaveLength(6);
+    expect(text).not.toContain('Never drawn');
+    const { children: _rows, ...shownRows } = rows;
+    expect(shown.root.children).toStrictEqual([
+      { ...tabs, slots: { one: tabs.slots?.one } },
+      shownRows,
+      ...others.map(({ slots: _slots, ...rest }) => rest),
+      ...drawn,
+    ]);
+  });
+
+  it('a page is told of itself only, and made once for every link with these rights', async () => {
+    const SECOND = newId();
+    const second = pageOf(SECOND, 'x_second', [SHARED], [idParam('quote', true)]);
+    const tenant = await tenantOf(...schemaObjects, clerk, sharedRole, sharedPage, second);
+    const { tenantId } = tenant;
+    const on = async (pageId: string, link = {}) =>
+      (await opened({ tenantId, link: { pageId, ...link } })).access.config;
+    const [one, two] = [await on(PAGE), await on(SECOND)];
+    expect([one, two].map((c) => c.pages.map((p) => p.id))).toEqual([[PAGE], [SECOND]]);
+    expect(JSON.stringify(one)).not.toContain('x_second');
+    expect(JSON.stringify(two)).not.toContain('x_shared');
+    expect(await on(PAGE, { id: newId(), recordId: newId() })).toBe(one);
+    expect(await on(SECOND)).toBe(two);
+    // Nobody who holds it can change what the next request gets.
+    expect(Object.isFrozen(one.pages[0]?.root.settings)).toBe(true);
+    // A role with both pages offers both, and asks with the first of them that can be used.
+    const reads = vi.fn(async (_access: PortalAccess) => true);
+    const { roles } = await choices({ tenantId, reads });
+    expect(roles[0]?.pages.map((p) => [p.id, p.home])).toEqual([
+      [SECOND, false],
+      [PAGE, true],
+    ]);
+    expect(reads.mock.calls[0]?.[0].config).toBe(two);
+    // The next version is judged anew.
+    await publishOps(tenant, updates(PAGE, { ...sharedPage.body, title: en('Renamed') }));
+    expect((await on(PAGE)).pages[0]?.title).toEqual(en('Renamed'));
+  });
+
+  it('the portal user of the same role still gets all of it', async () => {
+    const root = under(
+      node('calendar', { sources: [] }),
+      list(
+        LINE,
+        [LINE_TEXT, 'createdBy'],
+        { filter: byOwner },
+        { on: { rowClick: setTab(MEMBER) } },
+      ),
+      say('By {= owner }', { visibleWhen: byUser }),
+      node('button', { label: en('Go') }),
+    );
+    const { person } = await told({
+      root: { ...root, children: [...(root.children ?? []), say('Rest')] },
+      more: { vars: [{ name: 'tab', type: 'text' }] },
+    });
+    expect(person.pages[0]?.root.children?.slice(0, 4)).toStrictEqual(root.children);
+    expect(person.heldRoleIds).toEqual([SHARED]);
   });
 });
 

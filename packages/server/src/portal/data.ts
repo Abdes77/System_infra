@@ -131,8 +131,8 @@ const { config, records, files } = portalImpl.portal;
 
 /** The handlers `portalProcedures` takes in. */
 export const portalData = {
-  // A portal user's only: `rpc.ts` answers a link before this (`CLOSED_TO_LINKS`).
-  config: config.handler(({ context, errors }) => portalUserContext(context, errors).config),
+  // A link is told its page and the record types it reads (`loadLinkAccess`).
+  config: config.handler(({ context, errors }) => readerContext(context, errors).config),
   records: {
     list: records.list.handler(({ input, context, errors }) =>
       mapped(errors, () => reading(context, errors, input.typeId).store.list(input)),

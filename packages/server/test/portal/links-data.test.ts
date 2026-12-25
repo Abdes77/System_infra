@@ -1,10 +1,10 @@
 // What a public link reads (T20DS04c; docs/design/part-20.md 2.19, 4.3; permissions.md §5.7): its
-// record, the lines tied to it and the files it holds, over HTTP on the portal host. No other record,
-// no id of a member, nothing of how much the company has; `portal.config` is refused. The role is one
-// whose portal user reads every quote and the whole price list, so what a link is not shown is not
+// record, the lines tied to it and the files it holds, over HTTP on the portal host, and the
+// configuration it is drawn with (T20DS04d): its page, nothing else. No other record, no id of a member,
+// nothing of how much the company has. The role is one whose portal user reads every quote and the whole price list, so what a link is not shown is not
 // shown because it is a link. Tenants of this file only.
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
-import { type ConfigObject, effectiveConfig, toSchemaView } from '@erp/config';
+import { type ConfigObject, effectiveConfig, type ResolvedConfig, toSchemaView } from '@erp/config';
 import { commitVersion, loadConfigInput } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -25,12 +25,11 @@ import { systemPolicy } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LOCAL_DOWNLOAD_PATH, readLocalToken } from '../../src/adapters/object-store.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
-import { PORTAL_LINK_HEADER } from '../../src/portal/rate.ts';
 import { newPortalToken } from '../../src/portal/session.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
-import { portalRequest, setLimits } from './limits-support.ts';
+import { setLimits } from './limits-support.ts';
 import { onTenant, seedFile, seedLink } from './link-rows.ts';
 
 // `limits.enforce` absent leaves the mode to the environment: here it observes.
@@ -104,7 +103,7 @@ const quoteBefore = computed(QUOTE, 'x_before_title', 'x_before.x_title', { stor
 const lineFrom = computed(LINE, 'x_from_title', 'x_from.x_title', { stored: true });
 const price = { name: field(PRICE, 'x_name') };
 
-const [VIEWER, SHARER, PAGE] = [newId(), newId(), newId()];
+const [VIEWER, SHARER, PAGE, SECOND] = [newId(), newId(), newId(), newId()];
 const all = { allow: true };
 const everything = { read: all, create: all, update: all, delete: all };
 const role = (id: string, key: string, rules: Body, more: Body = {}) =>
@@ -115,7 +114,46 @@ const viewerRules = {
   [LINE]: { read: { allow: true, via: [{ field: line.quote.id }] } },
   [PRICE]: { read: all },
 };
-const configWith = (rules: Body): ConfigObject[] => [
+const lines = (more: Body = {}) => ({
+  id: newId(),
+  type: 'list',
+  v: 1,
+  settings: {
+    typeId: LINE,
+    columns: [{ field: line.text.id }],
+    filter: {
+      v: 1,
+      root: { op: 'eq', left: { field: line.quote.id }, right: { var: 'page.quote' } },
+    },
+  },
+  ...more,
+});
+/** What a link's page shows; stored with parts that a link is not told of (`configWith`). */
+const shownBlocks = [
+  { id: newId(), type: 'text', v: 1, settings: { text: en('Your quote') } },
+  lines(),
+];
+const pageOf = (id: string, key: string, children: unknown[]) =>
+  entry(id, 'page', key, {
+    title: en(key),
+    roles: [VIEWER],
+    params: [{ name: 'quote', type: 'id', required: true }],
+    vars: [],
+    root: { id: newId(), type: 'text', v: 1, settings: { text: en(key) }, children },
+  });
+const linkPage = pageOf(PAGE, 'x_link_page', [
+  ...shownBlocks.map((block) => ({
+    ...block,
+    on: { rowClick: { do: 'openPage', pageId: SECOND } },
+  })),
+  lines({ settings: { typeId: PRICE, columns: [{ field: price.name.id }] } }),
+  lines({ visibleWhen: { v: 1, root: { op: 'empty', arg: { field: 'ownerId' } } } }),
+]);
+const secondPage = pageOf(SECOND, 'x_second_page', [lines()]);
+const configWith = (
+  rules: Body,
+  pages: ConfigObject[] = [linkPage, secondPage],
+): ConfigObject[] => [
   recordType(QUOTE, 'x_quote', quote.title.id),
   ...Object.values(quote),
   quoteBefore,
@@ -127,13 +165,7 @@ const configWith = (rules: Body): ConfigObject[] => [
   ...Object.values(price),
   role(SHARER, 'x_sharer', { [QUOTE]: everything, [LINE]: everything, [PRICE]: everything }),
   role(VIEWER, 'x_viewer', rules, { audience: 'portal' }),
-  entry(PAGE, 'page', 'x_link_page', {
-    title: en('x_link_page'),
-    roles: [VIEWER],
-    params: [{ name: 'quote', type: 'id', required: true }],
-    vars: [],
-    root: { id: newId(), type: 'text', v: 1, settings: { text: en('x_link_page') } },
-  }),
+  ...pages,
 ];
 
 // ---------- a workspace with three quotes ----------
@@ -242,10 +274,14 @@ async function workspace(
   return { tenantId, host, db, member, older, mine, newer, price: priceId };
 }
 
-/** A link to the quote through `VIEWER` on `PAGE`; its token. */
-async function linkTo(w: Workspace, recordId: string): Promise<{ id: string; token: string }> {
+/** A link to the quote through `VIEWER`, on `PAGE` unless another page is named; its token. */
+async function linkTo(
+  w: Workspace,
+  recordId: string,
+  pageId = PAGE,
+): Promise<{ id: string; token: string }> {
   const token = newPortalToken();
-  const row = { typeId: QUOTE, recordId, roleId: VIEWER, pageId: PAGE, paramName: 'quote' };
+  const row = { typeId: QUOTE, recordId, roleId: VIEWER, pageId, paramName: 'quote' };
   return { id: await seedLink(w.tenantId, w.member, { ...row, token }), token };
 }
 async function signedIn(w: Workspace, who: string): Promise<{ cookie: string }> {
@@ -530,33 +566,118 @@ describe('the records of a link', () => {
 });
 
 describe('the configuration of a link', () => {
-  it('portal.config is NOT_FOUND for a link until its configuration is trimmed', async () => {
-    const seenOf = async (its: string, path: string) => {
-      const request = portalRequest(w.host, `/api/rpc/portal/${path}`, {
-        body: {},
-        headers: { [PORTAL_LINK_HEADER]: its },
+  const configOf = (ask: Ask) => read<ResolvedConfig>(ask, 'config');
+  const typeIn = (config: ResolvedConfig, typeId: string) => {
+    const type = config.recordTypes.find((t) => t.id === typeId);
+    if (!type) throw new Error('no such type');
+    return type;
+  };
+
+  it("a link's configuration holds its page only", async () => {
+    const own = await linkTo(w, w.mine.id);
+    const [config, theirs] = [await configOf(byLink(own.token)), await configOf(visitor)];
+    // The premise: a portal user of the role is told of both pages, the price list and the role.
+    expect(theirs.pages.map((page) => page.id)).toEqual([PAGE, SECOND]);
+    expect(theirs.recordTypes.map((type) => type.id)).toEqual([LINE, PRICE, QUOTE]);
+    expect(theirs.heldRoleIds).toEqual([VIEWER]);
+
+    const { recordTypes, pages, navigation, roles, heldRoleIds, grants, ...more } = config;
+    expect(more).toEqual({});
+    expect([navigation, roles, heldRoleIds]).toEqual([[], [], []]);
+    expect(Object.keys(grants)).toEqual(Object.keys(theirs.grants));
+    expect(Object.values(grants)).not.toContain(true);
+    const { roles: _roles, root, ...head } = linkPage.body as { roles: unknown; root: Body };
+    expect(pages).toEqual([
+      { id: PAGE, key: linkPage.key, ...head, root: { ...root, children: shownBlocks } },
+    ]);
+
+    // Of a type the link reads: the fields it is shown, and no more than reading.
+    expect(recordTypes.map((type) => type.id)).toEqual([LINE, QUOTE]);
+    const ofMembers = Object.values(naming).flat();
+    const left = [quote.secret, quoteBefore, lineFrom, ...ofMembers].map((f) => f.id);
+    for (const { id, fields, access, ...rest } of recordTypes) {
+      const { fields: all, access: reading, ...same } = typeIn(theirs, id);
+      expect({ id, ...rest }).toEqual(same);
+      expect(fields).toEqual(all.filter((f) => !left.includes(f.id)));
+      const no = { allow: false };
+      expect(access).toEqual({
+        read: reading.read,
+        ...{ create: no, update: no, delete: no },
       });
-      const res = await app.fetch(request);
-      return {
-        status: res.status,
-        body: await res.text(),
-        headers: [...res.headers.keys()].sort(),
-      };
+    }
+
+    const text = JSON.stringify(config);
+    const { older, mine, newer, member } = w;
+    const ids = [own.id, mine.id, older.id, newer.id, ...mine.lines, member, w.price, w.tenantId];
+    for (const id of [...ids, ...left, SECOND, PRICE, price.name.id, VIEWER, SHARER, own.token]) {
+      expect(text).not.toContain(id);
+    }
+    for (const name of ['ownerId', 'createdBy', 'updatedBy', 'x_second_page', 'x_price']) {
+      expect(text).not.toContain(name);
+    }
+  });
+
+  it('a stored field made of other records of the linked type is in no configuration', async () => {
+    const [config, theirs] = [await configOf(link), await configOf(visitor)];
+    for (const [typeId, { id, key }] of [
+      [QUOTE, quoteBefore],
+      [LINE, lineFrom],
+    ] as const) {
+      expect(typeIn(theirs, typeId).fields.map((f) => f.id)).toContain(id);
+      expect(typeIn(config, typeId).fields.length).toBeGreaterThan(0);
+      for (const name of [id, key]) expect(JSON.stringify(config)).not.toContain(name);
+    }
+  });
+
+  it("a link's configuration and a session's never mix", async () => {
+    const own = await workspace();
+    const user = await signedIn(own, 'mixed');
+    const [first, second] = [
+      await linkTo(own, own.mine.id),
+      await linkTo(own, own.newer.id, SECOND),
+    ];
+    const askers = (on: typeof app): Ask[] => [
+      (procedure) => on.asLink(first.token, own.host).call(`portal.${procedure}`),
+      (procedure) => on.as(user, own.host).call(`portal.${procedure}`),
+      (procedure) => on.asLink(second.token, own.host).call(`portal.${procedure}`),
+    ];
+    /** What each is told in an app of its own; the three differ. */
+    const alone = async () => {
+      const told: ResolvedConfig[] = [];
+      for (const n of [0, 1, 2]) told.push(await configOf(askers(portalApp())[n] as Ask));
+      expect(told.map((c) => c.pages.map((page) => page.id))).toEqual([
+        [PAGE],
+        [PAGE, SECOND],
+        [SECOND],
+      ]);
+      return told;
     };
-    // The refusals of a token nobody has, and of a link whose record is gone.
-    const unknown = await seenOf(newPortalToken(), 'config');
-    const { token: gone } = await linkTo(w, newId());
-    expect(unknown.status).toBe(404);
-    expect(await seenOf(gone, 'config')).toEqual(unknown);
-    expect((await seenOf(token, 'me')).status).toBe(200);
-    expect(await seenOf(token, 'config')).toEqual(unknown);
-    // A portal user of the role is given it as before.
-    const config = await read<{ heldRoleIds: string[]; pages: { id: string }[] }>(
-      visitor,
-      'config',
-    );
-    expect(config.heldRoleIds).toEqual([VIEWER]);
-    expect(config.pages.map((page) => page.id)).toEqual([PAGE]);
+    const together = async (on: typeof app, told: ResolvedConfig[]) => {
+      for (const order of [
+        [0, 1, 2],
+        [2, 1, 0],
+        [1, 0, 1, 2, 1],
+      ]) {
+        for (const n of order) expect(await configOf(askers(on)[n] as Ask)).toEqual(told[n]);
+      }
+      const all = await Promise.all([...askers(on), ...askers(on)].map(configOf));
+      expect(all).toEqual([...told, ...told]);
+    };
+    const on = portalApp();
+    const before = await alone();
+    await together(on, before);
+    // A publish between: the same app tells all three of the new version.
+    const renamed = pageOf(PAGE, 'x_link_page', [lines(), lines()]);
+    await commitVersion(own.db, system, {
+      source: 'upgrade',
+      expectedVersion: 1,
+      pins: [],
+      doc: { schemaVersion: 2, objects: configWith(viewerRules, [renamed, secondPage]) },
+    });
+    const after = await alone();
+    expect(after[0]).not.toEqual(before[0]);
+    expect(after[2]).toEqual(before[2]);
+    await together(on, after);
   });
 });
 

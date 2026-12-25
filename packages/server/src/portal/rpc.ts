@@ -13,8 +13,8 @@
 // that header alone (design 2.21, permissions.md §5.7): the cookie is neither read nor set, and
 // nothing falls back to it. It needs the feature `portal.links` whatever it calls, its link's own
 // bucket (`rate.perLink`) is charged once the row is read and `rate.portal` never, and every reason
-// why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`, and one
-// of `CLOSED_TO_LINKS` that same `404`, before anything about the link is read.
+// why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`, before
+// anything about the link is read.
 import { contractToJson, type PortalProcedureMeta, portalContract } from '@erp/api-contract';
 import { getTenantDb } from '@erp/db';
 import { implement, type Router } from '@orpc/server';
@@ -50,13 +50,6 @@ const METAS: ReadonlyMap<string, PortalProcedureMeta> = new Map(
     p.meta as unknown as PortalProcedureMeta,
   ]),
 );
-
-/**
- * What a link may call by its `meta` and is refused all the same, whatever its token is. The
- * configuration in a link's access is still the whole portal resolution, which holds more than a link
- * may be told (permissions.md §5.7, "No member"); T20DS04d trims it and takes the path out.
- */
-const CLOSED_TO_LINKS: ReadonlySet<string> = new Set(['portal/config']);
 
 /** The procedure path of a request: `/api/rpc/portal/me` is `portal/me`. */
 function procedurePath(request: Request): string {
@@ -95,7 +88,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
       if (meta.access === 'session') return unauthenticated();
       const { features, limits } = c.get('runtime');
       if (meta.access === 'none' || !features.includes(PORTAL_LINKS_FEATURE)) return notFound();
-      if (!features.includes(meta.feature) || CLOSED_TO_LINKS.has(path)) return notFound();
+      if (!features.includes(meta.feature)) return notFound();
       link = await readPortalLink(db, c.req.header(PORTAL_LINK_HEADER));
       if (link === null) return notFound();
       const limited = await portalLinkRefusal(c, { tenantId: tenant.id, limits, linkId: link.id });

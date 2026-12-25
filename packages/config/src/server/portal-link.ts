@@ -20,8 +20,10 @@ import {
   ConfigConflictError,
   isPortalRole,
   type LocalizedText,
+  type ResolvedConfig,
   type ResolvedPage,
 } from '../index.ts';
+import { linkConfig, type NamesMember } from '../link-config.ts';
 import { portalConfigFeatures } from '../portal.ts';
 import { portalPolicy } from '../portal-policy.ts';
 import {
@@ -87,6 +89,13 @@ interface VersionFacts {
   memberFields: ReadonlyMap<string, readonly string[]>;
   /** `creatorCoversLinkRole` by role, linked type and set of creator roles. */
   covered: Map<string, boolean>;
+  /** Whether the show-when condition of a field names a member; each field is judged once. */
+  showWhenNames: NamesMember;
+  /**
+   * What a link is told (`linkConfig`), by the portal resolution it is made of and the page; null for
+   * a page of which nothing is left. The resolution may live longer than this version object does.
+   */
+  configs: WeakMap<ResolvedConfig, Map<string, ResolvedConfig | null>>;
 }
 const factsOf = new WeakMap<LoadedConfig, VersionFacts>();
 
@@ -102,7 +111,20 @@ function versionFacts(live: LoadedConfig, schema: SchemaView): VersionFacts {
       }),
     ),
   );
-  const made = { links, memberFields: memberFieldsOf(schema), covered: new Map() };
+  const judge = memberJudge(schema);
+  const judged = new Map<string, boolean>();
+  const showWhenNames: NamesMember = ({ id, typeId }, formula) => {
+    const answer = judged.get(id) ?? judge(typeId, formula, 'showWhen') === null;
+    judged.set(id, answer);
+    return answer;
+  };
+  const made: VersionFacts = {
+    links,
+    memberFields: memberFieldsOf(schema, judge),
+    covered: new Map(),
+    showWhenNames,
+    configs: new WeakMap(),
+  };
   factsOf.set(live, made);
   return made;
 }
@@ -126,6 +148,12 @@ function callsCurrentUser(ast: unknown): boolean {
   return false;
 }
 
+type MemberJudge = (
+  typeId: string,
+  text: unknown,
+  purpose: FormulaPurpose,
+) => readonly string[] | null;
+
 /**
  * Judges the formulas of a schema: null for one that names a member, else the fields of its own
  * record it reads. A formula names a member when it does not plan once `ownerId`, `createdBy`,
@@ -135,9 +163,7 @@ function callsCurrentUser(ast: unknown): boolean {
  * a system name) names a member too. It asks nothing of a role: `effectivePolicy` follows what a
  * role hides.
  */
-function memberJudge(
-  schema: SchemaView,
-): (typeId: string, text: unknown, purpose: FormulaPurpose) => readonly string[] | null {
+function memberJudge(schema: SchemaView): MemberJudge {
   const members = new Set<string>(MEMBER_SYSTEM_FIELDS);
   for (const { fields } of schema.types) {
     for (const field of fields) if (MEMBER_FIELD_TYPES.has(field.type)) members.add(field.id);
@@ -161,8 +187,7 @@ function memberJudge(
  * computed or default formula names a member (a default leaves the member's id in an ordinary field
  * when a record is made) or reads such a field of its record. The same for every role.
  */
-function memberFieldsOf(schema: SchemaView): Map<string, string[]> {
-  const judge = memberJudge(schema);
+function memberFieldsOf(schema: SchemaView, judge: MemberJudge): Map<string, string[]> {
   const naming = new Set<string>();
   const reads: { id: string; of: readonly string[] }[] = [];
   for (const type of schema.types) {
@@ -329,6 +354,7 @@ async function publishedOf(tenantId: string): Promise<LoadedConfig | null> {
 const readsAsWritten = (rules: RoleDef['rules'], typeId: string): boolean =>
   Object.hasOwn(rules, typeId) && rules[typeId]?.read?.allow === true;
 
+/** `config` of `access`: the whole portal resolution, which no link is told (`toldOn`). */
 type RoleAccess =
   | { ok: true; access: PortalAccess; shownTypeIds: string[]; leftOutTypeIds: string[] }
   | { ok: false; fault: LinkFault };
@@ -367,10 +393,7 @@ function throughRole(
   return {
     ok: true,
     access: {
-      // The whole portal resolution for this policy, not yet what a link may be told: before any link
-      // reads one, T20DS04d trims it to the link's page and takes out what names a member (a view, a
-      // part of a page or a show-when condition over the owner, the makers or the current user). It
-      // holds no id of the link and none of the record: it is shared by every link with these rights.
+      // It holds no id of the link and none of the record: every link with these rights shares it.
       config: resolvedFor(
         tenantId,
         live,
@@ -387,6 +410,46 @@ function throughRole(
     shownTypeIds: others.filter(reads),
     leftOutTypeIds: others.filter((id) => !reads(id) && readsAsWritten(role.rules, id)),
   };
+}
+
+function deepFreeze<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+/** The configuration of a link on one page, and that page. */
+interface Told {
+  config: ResolvedConfig;
+  page: ResolvedPage;
+}
+
+/**
+ * What a link with this access is told on the page `pageId`: its page and the record types it reads
+ * (`linkConfig`); null when the role has no such page or nothing of it is left for a link. Made once
+ * per configuration and page, for every link alike, and frozen like the configuration it is made of.
+ */
+function toldOn(
+  live: LoadedConfig,
+  { config, schema }: PortalAccess,
+  pageId: string | undefined,
+): Told | null {
+  const { configs, showWhenNames } = versionFacts(live, schema);
+  if (pageId === undefined || !config.pages.some((p) => p.id === pageId)) return null;
+  const byPage = configs.get(config) ?? new Map<string, ResolvedConfig | null>();
+  configs.set(config, byPage);
+  let told = byPage.get(pageId);
+  if (told === undefined) {
+    const stored = effectiveOf(live).objects.find((o) => o.id === pageId);
+    if (stored?.kind !== 'page') return null;
+    const made = linkConfig(config, pageId, stored.body.root, showWhenNames);
+    told = made && deepFreeze(structuredClone(made));
+    byPage.set(pageId, told);
+  }
+  const page = told?.pages[0];
+  return told === null || page === undefined ? null : { config: told, page };
 }
 
 const idParams = (page: ResolvedPage) => page.params.filter((p) => p.type === 'id');
@@ -412,13 +475,13 @@ export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess
   if (live === null) return { ok: false, fault: 'not_portal_role' };
   const through = throughRole(live, input);
   if (!through.ok) return through;
-  const { pages, homePageId } = through.access.config;
-  const pageId = input.link.pageId ?? homePageId;
-  const page = pages.find((p) => p.id === pageId);
-  if (page === undefined) return { ok: false, fault: 'unknown_page' };
+  const { access } = through;
+  const told = toldOn(live, access, input.link.pageId ?? access.config.homePageId);
+  if (told === null) return { ok: false, fault: 'unknown_page' };
+  const { config, page } = told;
   const paramName = recordParam(page, input.link.paramName);
   if (paramName === undefined) return { ok: false, fault: 'page_has_no_record_param' };
-  return { ...through, pageId: page.id, paramName };
+  return { ...through, access: { ...access, config }, pageId: page.id, paramName };
 }
 
 export interface LinkChoicesInput {
@@ -427,7 +490,10 @@ export interface LinkChoicesInput {
   typeId: string;
   recordId: string;
   creatorRoleIds: readonly string[];
-  /** Whether a store with that access reads the record: a role can read its type and not it. */
+  /**
+   * Whether a store with that access reads the record: a role can read its type and not it. The
+   * access is the one of a link on the first page of the role that can be used.
+   */
   reads: (access: PortalAccess) => Promise<boolean>;
 }
 export interface LinkChoices {
@@ -465,21 +531,22 @@ export async function linkChoices(input: LinkChoicesInput): Promise<LinkChoices>
       continue;
     }
     const { access, shownTypeIds, leftOutTypeIds } = through;
-    const { config } = access;
-    const pages = config.pages
-      .filter((page) => recordParam(page, undefined) !== undefined)
-      .map((page) => ({
+    const { pages: ofRole, homePageId } = access.config;
+    const shown = ofRole.flatMap(({ id }) => toldOn(live, access, id) ?? []);
+    const usable = shown.filter(({ page }) => recordParam(page, undefined) !== undefined);
+    const [first] = usable;
+    if (first === undefined) {
+      const fault = shown.length === 0 ? 'unknown_page' : 'page_has_no_record_param';
+      out.unusable.push({ id: roleId, name, fault });
+    } else if (!(await reads({ ...access, config: first.config }))) {
+      out.unusable.push({ id: roleId, name, fault: 'role_cannot_read' });
+    } else {
+      const pages = usable.map(({ page }) => ({
         id: page.id,
         title: page.title,
         paramNames: idParams(page).map((p) => p.name),
-        home: page.id === config.homePageId,
+        home: page.id === homePageId,
       }));
-    if (pages.length === 0) {
-      const fault = config.pages.length === 0 ? 'unknown_page' : 'page_has_no_record_param';
-      out.unusable.push({ id: roleId, name, fault });
-    } else if (!(await reads(access))) {
-      out.unusable.push({ id: roleId, name, fault: 'role_cannot_read' });
-    } else {
       out.roles.push({ id: roleId, name, shownTypeIds, leftOutTypeIds, pages });
     }
   }

@@ -1309,7 +1309,7 @@ describe('a public link never crosses tenants and ends for good (T20D)', () => {
       const entry = portalEntryOf(path) as ProcedureEntry;
       const ask = (ids: typeof w.a.ids) => asLink(token, path, { input: entry.input(ids) });
       const valid = await ask(w.a.ids);
-      expect(valid.status, path).toBe(path === 'portal.config' ? 404 : 200);
+      expect(valid.status, path).toBe(200);
       expect(leaksOf(valid.data, w.b), path).toEqual([]);
       for (const [from, to] of Object.entries(entry.swap) as [IdKind, IdKind][]) {
         const [theirs, unknown] = [String(w.b.ids[to]), newId()];

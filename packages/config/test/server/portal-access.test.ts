@@ -406,7 +406,10 @@ describe('a public link beside a portal user of the same role', () => {
     );
     const person = await load(ANN, one, [CUSTOMER], { tenantId: alike.tenantId });
     const shared = await asLink(alike.tenantId, ACCOUNT, one);
-    expect(shared.config).toEqual(person.config);
+    // The very same types and page; the rest is told to the person only (T20DS04d).
+    expect(shared.config.recordTypes).toEqual(person.config.recordTypes);
+    expect(shared.config.pages).toEqual(person.config.pages.filter((p) => p.id === READER_PAGE));
+    expect(shared.config.pages).toHaveLength(1);
     expect(shared.config).not.toBe(person.config);
     expect(loaderStats()).toEqual({ resolved: 2, hits: 0 });
     // And where a portal user is resolved within the very policy of the link: the mark in the key.
