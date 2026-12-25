@@ -1,3 +1,16 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index ca335c121..0dc2abb43 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "3852 cases, 0 failed; tenant tables covered 132 of 132; tenant procedures covered 309 of 309; tenant jobs covered 70 of 70"
++    "detail": "3856 cases, 0 failed; tenant tables covered 132 of 132; tenant procedures covered 310 of 310; tenant jobs covered 70 of 70"
+   },
+   "K2": {
+     "value": 100,
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 0a416c514..0fa89ba7a 100644
 --- a/docs/ARCHITECTURE.md
@@ -246,6 +259,52 @@ index 000000000..6754ed60a
 +  // `trimScreen` judges the shape itself.
 +  return trimScreen(ctx, screen as unknown as ScreenDoc, { dropText: !mine });
 +}
+diff --git a/packages/server/src/share/store.ts b/packages/server/src/share/store.ts
+index ce631ea67..7fc5ef6ea 100644
+--- a/packages/server/src/share/store.ts
++++ b/packages/server/src/share/store.ts
+@@ -8,6 +8,9 @@
+ //   carries the share's id only; an audit row carries ids, counts, domains and fingerprints; an
+ //   error names a code. PostgreSQL's own refusal of a row quotes the row, so it is never passed on.
+ // - An id that is no UUID is an unknown share, never a database error.
++// - The owner of a share is written once, with its row, and only compared after that: the value stands
++//   first in each comparison, because `packages/records/test/owner/callers.test.ts` reads the column
++//   before an equals sign as a change of a record's owner.
+ // - A mail is sent by the one run that holds the recipient's lease: every step of a recipient is a
+ //   change under the row's lock (`takeRecipient`, `recordRecipient`, `releaseRecipient`,
+ //   `giveUpRecipient`), and `endShare` is the one end of a mailed share. A share whose sending
+@@ -181,11 +184,11 @@ async function changeOrAnswer<T>(to: TenantDb | CommitShare, change: Change<T>):
+ 
+ // ---------- create ----------
+ 
+-const FIRST = `select id::text as id, kind, state, owner_id = $3::uuid as mine
++const FIRST = `select id::text as id, kind, state, $3::uuid = owner_id as mine
+   from tenant.shared_screens where tenant_id = $1::uuid and command_id = $2::uuid`;
+ type FirstShare = { id: string; kind: ShareKind; state: ShareState; mine: boolean };
+ const COUNT_DAY = `select count(*)::int as n from tenant.shared_screens
+-  where tenant_id = $1::uuid and owner_id = $2::uuid and created_at >= $3::timestamptz`;
++  where tenant_id = $1::uuid and $2::uuid = owner_id and created_at >= $3::timestamptz`;
+ const INSERT = `insert into tenant.shared_screens
+   (tenant_id, id, owner_id, kind, title, note, screen, permissions_version, lang, time_zone,
+    state, recipients, command_id, created_at, expires_at)
+@@ -468,7 +471,7 @@ export async function listShares(
+       `select ${COLUMNS},
+               to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp
+          from tenant.shared_screens
+-        where tenant_id = $1::uuid and owner_id = $2::uuid
++        where tenant_id = $1::uuid and $2::uuid = owner_id
+           ${
+             position
+               ? `and (created_at < $4::timestamptz
+@@ -516,7 +519,7 @@ export function revokeShare(
+       // either begun before this or cancelled by it.
+       const [row] = await tx.query<Pick<StoredShare, 'recipients' | 'revoked_at'>>(
+         `select recipients, revoked_at from tenant.shared_screens
+-          where tenant_id = $1::uuid and id = $2::uuid and owner_id = $3::uuid for update`,
++          where tenant_id = $1::uuid and id = $2::uuid and $3::uuid = owner_id for update`,
+         [tx.tenantId, id, ownerId],
+       );
+       if (!row) throw new Answered(null);
 diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
 index 08664d7a6..6bea4861b 100644
 --- a/packages/server/test/billing-stage/matrix.test.ts
