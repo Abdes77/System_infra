@@ -1,0 +1,788 @@
+# UNFINISHED, not reviewed: TWS11S06b on 29ef0c189, 2026-12-25T07:34Z. Apply: git apply --index <this file>
+diff --git a/packages/knowledge/src/profile/people.ts b/packages/knowledge/src/profile/people.ts
+index d4beb107b..9175cc4a0 100644
+--- a/packages/knowledge/src/profile/people.ts
++++ b/packages/knowledge/src/profile/people.ts
+@@ -11,15 +11,19 @@
+ //   (Swedish ones start with 0): such a number counts with its label or in the writing of a
+ //   personal number, with the date apart from the last four.
+ // - `team_elsewhere`: a fact of category `team` from a page that is not the business's own.
+-// - `private_details`, category `team`: a mail address that is no role, a telephone number, or a
+-//   street with its postal code.
++// - `private_details`: a mail address that is no role, a telephone number, or a street with its
++//   postal code.
+ // - `sensitive`: a word of the lists below in a sentence that names a person, unless the sentence
+ //   says it of the work ("Dr Berg treats diabetes") or of others ("helps people with dementia").
++// The last two count in every category, because the model chooses the category (TWS11-S07b-9). A
++// fact of the team is about people; in any other one `person-names.ts` says whether it names one,
++// so the business's own telephone number, address and work stay.
+ //
+ // Bounds: no loop reads the text more than once a pattern, every repeat in a pattern is bounded.
+ import type { ExtractedFact, VerifiedFacts } from '../extract.ts';
+ import { ROLES } from './details.ts';
+ import { clean } from './details-text.ts';
++import { isCommonWord, type Person, peopleIn } from './person-names.ts';
+ import { personalNumber, personalVatNumber } from './personal-number.ts';
+ 
+ export type PersonalReason = 'personal_number' | 'team_elsewhere' | 'private_details' | 'sensitive';
+@@ -407,12 +411,76 @@ function holdsAddress(text: string, small: string): boolean {
+   return nearCode(HOUSE_BEHIND, small) || nearCode(HOUSE_FIRST, text);
+ }
+ 
+-function holdsPrivateDetails(text: string, small: string): boolean {
+-  const open = /[([]/.test(text) ? text.replace(AT_SIGN, '@').replace(DOT_SIGN, '.') : text;
+-  const mail =
++/** The text with its mail addresses as they are meant: "anna (at) example.com". */
++const opened = (text: string): string =>
++  /[([]/.test(text) ? text.replace(AT_SIGN, '@').replace(DOT_SIGN, '.') : text;
++
++function holdsMail(text: string): boolean {
++  if (!/[@([]/.test(text)) return false;
++  const open = opened(text);
++  return (
+     open.includes('@') &&
+-    some(MAIL, open, ([, domain = '', local = '']) => !isRoleMail(local, domain));
+-  return mail || holdsPhone(text, small) || holdsAddress(text, small);
++    some(MAIL, open, ([, domain = '', local = '']) => !isRoleMail(local, domain))
++  );
++}
++
++/** Two words of letters before the `@`: "anna.berg@". */
++const NAME_MAIL =
++  /(?<=(?<![\p{L}\p{N}._%+'-])(\p{L}{2,30})[._-](\p{L}{2,30}))@(?=[\p{L}\p{N}-]{1,63}\.\p{L}{2})/gu;
++
++/** Does a mail address itself name a person: "anna.berg@", not "city.dental@" or "anna.sales@"? */
++function holdsNameMail(text: string): boolean {
++  return some(NAME_MAIL, opened(text), ([, ...words]) =>
++    words.every((word) => {
++      const small = word.toLowerCase();
++      return !isCommonWord(small) && !ROLES.has(small) && !MORE_ROLES.test(small);
++    }),
++  );
++}
++
++function holdsPrivateDetails(text: string, small: string): boolean {
++  return holdsMail(text) || holdsPhone(text, small) || holdsAddress(text, small);
++}
++
++/** "Louis Poulsen lamps", "Land Rover and Carl Hansen service": goods, not who answers. */
++const GOODS_BEHIND =
++  /^(?:(?:,| and| och| &) \p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2}){0,4} (?!(?:is|are|was|has|have|will|can|är|var|har|kan|nås|svarar|tar|tel|telefon|mobil|mobile|mobilnummer|cell|phone|direct|direkt|e?-?mail|mejl|e-post|at|on|på|via|and|och|or|eller|lives|bor|answers|takes|handles|hanterar|ansvarar|sköter|privat|private|home|hem|hemma|adress|address|hat|unter|au|al|en)(?!\p{L}))\p{Ll}/u;
++
++/** The most characters between a name of which only the form speaks and the detail. */
++const NEAR = 100;
++
++/** Are the details of a text that holds some those of a person it names, not of the business? */
++function namesTheirOwner(text: string, small: string, people: readonly Person[]): boolean {
++  if (people.some(({ kind }) => kind === 'sure') || holdsNameMail(text)) return true;
++  // Two words with a capital can be a firm no list knows: only with the detail beside them.
++  const domains = domainsIn(small);
++  let from = 0;
++  let to = 0;
++  // The whole text holds some already; only a part of it is looked at again.
++  const holds = () =>
++    to - from >= text.length ||
++    (to > from && holdsPrivateDetails(text.slice(from, to), small.slice(from, to)));
++  for (const { start, end, kind } of people) {
++    if (kind !== 'form' || GOODS_BEHIND.test(text.slice(end, end + 120))) continue;
++    // "Bella Napoli" beside "bellanapoli.example": the name of the business.
++    const joined = small
++      .slice(start, end)
++      .normalize('NFD')
++      .replace(/[^\p{L}]/gu, '');
++    if (domains.has(joined)) continue;
++    if (start - NEAR > to) {
++      if (holds()) return true;
++      from = Math.max(0, start - NEAR);
++    }
++    to = end + NEAR;
++  }
++  return holds();
++}
++
++/** The names of the domains in a text, letters only: "bellanapoli" of "info@bella-napoli.example". */
++function domainsIn(small: string): ReadonlySet<string> {
++  const names = all(/(?<=[@./])([\p{L}\p{N}-]{1,63})(?=\.\p{L}{2})/gu, small);
++  return new Set(names.map(({ 1: name = '' }) => name.replace(/[^\p{L}]/gu, '')));
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -537,6 +605,46 @@ function aboutWork(
+   return !BACK.test(between) && !BACK_FROM_WORK.test(between);
+ }
+ 
++/** Words of the lists that say themselves what the person before them does or did. */
++const SAYS_ITSELF =
++  /^(?:suffer|lider|drabba|diagnosed|had |fick |haft |döm|häktades|is |uses |är |served|begått)/u;
++/** "Anna has", "she was", "Anna and Erik are", "Anna, our nurse, is". */
++const SAID_OF =
++  /^(?:(?:,[^,.\n]{1,40},| \([^)\n]{1,40}\)| (?:and|och|&) \p{Lu}\p{L}*(?: \p{Lu}\p{L}*)?),?)? (?:also |now |själv |också )?(?:has|had|have|is|was|are|were|got|gets|became|becomes|went|lives?|lived|survived|beat|battles|battled|fights|fought|har|hade|är|var|blev|blivit|fick|lever|levde|överlevde|kämpar|tillhör|belongs)(?= )/iu;
++/** Between that and the word: it is said of something else, or of the thing itself. */
++const NOT_SAID_OF =
++  /(?<!\p{L})(?:for|against|to(?! the)|during|about|than|no|not|never|mot|för|till|under|om|inte|ingen|aldrig|reduced|helped|caused|linked|open|öppet|öppen)(?!\p{L})/iu;
++/** "Lupus is a disease": what a word means. */
++const MEANS =
++  /^ (?:is|är) (?:an?|en|ett) (?:\p{L}+ ){0,3}(?:disease|illness|religion|sjukdom|medical condition|disability|religion|political party)$/iu;
++/** The person of a sentence without a name: "she", "our founder", "ägaren". */
++const TOLD =
++  /(?<!\p{L})(?:(?:our|the|my|his|her|vår|min|hans|hennes) (?:late |former |new |own |co-)?(?:owner|founder|ceo|managing director|manager|boss|president|husband|wife|grundare|ägare|vd|chef)|ägaren|grundaren|innehavaren|vd:n|chefen|platschefen|he|she|han|hon)(?![\p{L}'-])/gu;
++/** "If your child has asthma, she ...": nobody the business names. */
++const ANYBODY =
++  /(?<!\p{L})(?:if|when|whether|any|your|every|someone|anyone|om|när|din|ditt|någon|varje)(?!\p{L})/u;
++/** "if you are allergic", "during pregnancy", "not for asthmatics": nobody in particular. */
++const OF_NOBODY =
++  /(?:(?<!\p{L})(?:you|du|ni) (?:(?:are|have|är|har) )?(?:an? |en |ett )?|(?<!(?:treated|treatment|operated|convicted|arrested|sentenced|jailed|behandlad|behandlas|dömd|dömdes|straffad) )(?<!\p{L})(?:for|against|för|mot|during)(?: \p{L}+)? )$/iu;
++/** "cancer cover", "pregnancy awareness". */
++const OF_THINGS =
++  /^[ -](?:cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|free|museum|history|art|books?|films?)(?!\p{L})/iu;
++/** A word of a sentence beside the names in it; a line of capital words is a heading. */
++const PLAIN_WORD =
++  /(?<![\p{L}'-])(?!(?:and|the|for|with|from|och|för|med|till|från|som|har|är)(?!\p{L}))\p{Ll}{3,}/u;
++
++/** Is what stands from `start` to `end` said of what is named right before `between`? */
++function isSaidOf(text: string, from: number, start: number, end: number): boolean {
++  if (start - from > MAX_BETWEEN + 40 || start < from) return false;
++  const between = text.slice(from, start);
++  if (/^(?:[,:( -]+| (?:who|som) )$/.test(between)) {
++    return SAYS_ITSELF.test(text.slice(start, end).toLowerCase());
++  }
++  const said = SAID_OF.exec(between)?.[0];
++  if (said === undefined || NOT_SAID_OF.test(between.slice(said.length))) return false;
++  return !MEANS.test(text.slice(from, end));
++}
++
+ function holdsSensitive(text: string, small: string, team: boolean): boolean {
+   const found = [all(SENSITIVE, small), all(SENSITIVE_AS_WRITTEN, text)];
+   if (found.every((matches) => matches.length === 0)) return false;
+@@ -544,23 +652,97 @@ function holdsSensitive(text: string, small: string, team: boolean): boolean {
+   const ends = all(SENTENCE_END, text).map((match) => match.index);
+   const work = all(BEFORE_WORD, small);
+   const starts = [0, ...ends.map((end) => end + 1)];
+-  const titles = team ? [] : all(ADDRESSED, text);
++  const named = team ? null : namedIn(text, small, starts, ends);
+   return found.some((matches) => {
+     let at = 0;
+     let next = 0;
+-    let title = 0;
+     return matches.some((match) => {
+       while ((ends[at] ?? text.length) < match.index) at += 1;
+       while (next < work.length && endOf(work[next]) <= match.index) next += 1;
+-      while (title < titles.length && (titles[title]?.index ?? 0) < (starts[at] ?? 0)) title += 1;
+-      const named = title < titles.length && endOf(titles[title]) <= (ends[at] ?? text.length);
+-      if (!team && !named) return false;
+       const near = (work[next - 1]?.index ?? -1) >= (starts[at] ?? 0) ? work[next - 1] : undefined;
+-      return !aboutWork(text, match.index, match.index + match[0].length, near);
++      const end = match.index + match[0].length;
++      if (aboutWork(text, match.index, end, near)) return false;
++      return named === null || named(at, match.index, end);
+     });
+   });
+ }
+ 
++/**
++ * Outside the team: does the sentence `at` name a person of whom the word from `start` to `end` is
++ * said? Called with the words in the order of the text, once for each list.
++ */
++function namedIn(
++  text: string,
++  small: string,
++  starts: readonly number[],
++  ends: readonly number[],
++): (at: number, start: number, end: number) => boolean {
++  const titles = all(ADDRESSED, text);
++  const people = peopleIn(text);
++  const told = all(TOLD, small);
++  const places = [
++    ...people.map(({ start, end, kind }) => ({ start, end, kind })),
++    ...titles.map((match) => ({ start: match.index, end: endOf(match), kind: 'sure' as const })),
++    ...told.map((match) => ({ start: match.index, end: endOf(match), kind: 'told' as const })),
++  ].sort((a, b) => a.start - b.start || a.end - b.end);
++  // "Anna Berg" as the title: a sentence that begins with "Has" or "Was" goes on about her.
++  const isTitle = places.some(
++    ({ start, end, kind }) => start === 0 && end === ends[0] && kind !== 'maybe' && kind !== 'told',
++  );
++  /** The first of the places at which `isBehind` holds; it holds for all behind it. */
++  const firstPlace = (isBehind: (place: (typeof places)[number]) => boolean): number => {
++    let [low, high] = [0, places.length];
++    while (low < high) {
++      const middle = (low + high) >> 1;
++      const place = places[middle];
++      if (place !== undefined && !isBehind(place)) low = middle + 1;
++      else high = middle;
++    }
++    return low;
++  };
++  const sentences = new Map<number, { named: boolean; anybody: boolean; from: number }>();
++  /** What a sentence says, looked at once. */
++  const sentence = (at: number) => {
++    const known = sentences.get(at);
++    if (known !== undefined) return known;
++    const [start, end] = [starts[at] ?? 0, ends[at] ?? text.length];
++    const from = firstPlace((place) => place.start >= start);
++    let to = from;
++    let sure = false;
++    let form = false;
++    for (; to < places.length && (places[to]?.end ?? 0) <= end; to += 1) {
++      if (places[to]?.kind === 'sure') sure = true;
++      if (places[to]?.kind === 'form') form = true;
++    }
++    const made = {
++      named: sure || (form && PLAIN_WORD.test(text.slice(start, end))),
++      anybody: ANYBODY.test(small.slice(start, end)),
++      from,
++    };
++    sentences.set(at, made);
++    return made;
++  };
++  return (at, start, end) => {
++    const isParty = IS_PARTY.test(small.slice(start, end));
++    if (!isParty && OF_NOBODY.test(text.slice(Math.max(0, start - 40), start))) return false;
++    if (OF_THINGS.test(text.slice(end, end + 14))) return false;
++    const { named, anybody, from } = sentence(at);
++    if (named) return true;
++    // The nearest names before the word; a sentence with more of them is a list.
++    const last = firstPlace((place) => place.start >= start) - 1;
++    for (let i = last; i >= from && i > last - 4; i -= 1) {
++      const place = places[i];
++      if (place === undefined || (place.kind === 'told' && anybody)) continue;
++      if (isSaidOf(text, place.end, start, end)) return true;
++    }
++    const begin = starts[at] ?? 0;
++    if (isTitle && start - begin <= MAX_BETWEEN) {
++      return isSaidOf(` ${text.slice(begin, end)}`, 0, start - begin + 1, end - begin + 1);
++    }
++    return false;
++  };
++}
++
+ // ---------------------------------------------------------------------------------------------
+ 
+ /** Why a fact is a person's matter and not the business's, or null when it may be stored. */
+@@ -573,7 +755,9 @@ export function personalFact(
+   const team = fact.category === 'team';
+   if (holdsPersonalNumber(small)) return 'personal_number';
+   if (team && from === 'public') return 'team_elsewhere';
+-  if (team && holdsPrivateDetails(text, small)) return 'private_details';
++  if (holdsPrivateDetails(text, small) && (team || namesTheirOwner(text, small, peopleIn(text)))) {
++    return 'private_details';
++  }
+   return holdsSensitive(text, small, team) ? 'sensitive' : null;
+ }
+ 
+diff --git a/packages/knowledge/src/profile/person-names.ts b/packages/knowledge/src/profile/person-names.ts
+new file mode 100644
+index 000000000..2847a9951
+--- /dev/null
++++ b/packages/knowledge/src/profile/person-names.ts
+@@ -0,0 +1,272 @@
++// Where a text names a person, for the rule of `people.ts` (TWS11S06b, docs/design/part-45.md
++// section 6). There is no list of names: a name is found by its form (words with a capital, side
++// by side) and by what stands beside it (a title, a role, "ask for", a verb of a person). The lists
++// here say what is NOT a person: words of a sentence, trades, places, forms of a firm.
++//
++// Not found: a name in small letters, one word alone beside a number ("Anna, 070-..." reads like
++// "Lund, 046-..."), a name in a script without capitals unless a title stands before it.
++// Bounds: one pass over the words; every look around a name reads at most 60 characters.
++
++export interface Person {
++  readonly start: number;
++  readonly end: number;
++  /**
++   * `sure`: something beside the name says that it is a person. `form`: two or three words with a
++   * capital, which a firm the lists do not know can have too. `maybe`: one word, or words in a line
++   * of capitals: only what is said of it tells.
++   */
++  readonly kind: 'sure' | 'form' | 'maybe';
++}
++
++const set = (...words: string[]): ReadonlySet<string> => new Set(words.join(' ').split(' '));
++
++/** Words that end a name: of a sentence, of a heading, and those the lists of `people.ts` look for. */
++const NO_NAME = set(
++  'a an the this that these those our your my his her its their we you i he she it they us me them who which what where when why how if whether or and but nor so as at in on of off to from by for with without against about over under up down out into onto near behind between through during after before since until than then also only just even still not no yes all any every each some many most more less much few both either neither one two three four five six seven eight nine ten',
++  'is are was were be been being am has have had having do does did done can could would shall should might must get gets got gives give gave go goes went make makes made take takes took see sees say says said let lets need needs want wants keep keeps find finds come comes run runs ran',
++  'serving visiting looking calling call ring email mail e-mail phone telephone tel mobile fax text write visit book booking order ask meet welcome hello hi thanks thank please sorry read learn view click download follow share send reach open opened closed located founded established owned operated managed powered designed created copyright',
++  'today tomorrow yesterday now here there always never often online free new daily weekly monthly monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays saturdays sundays january february march july september october november december christmas easter',
++  'about home menu news blog faq help info information details questions answers hours address location locations directions map price prices pricing reviews review testimonials terms privacy policy cookies login search subscribe newsletter gallery projects portfolio services service products product offers offer offices jobs careers team staff people customers customer clients client patients patient guests guest children child women men kids adults parents mothers fathers families family students student residents members member everyone everybody anyone somebody someone nobody dogs dog cats cat pets animals',
++  'och eller men så som att det den de dem denna detta dessa en ett vi ni du jag han hon oss er vår vårt våra din ditt dina min mitt mina hennes deras sin sitt sina i på av till från för med utan mot om över under vid hos nära bakom mellan genom efter före sedan innan än också bara även inte nej ja alla allt varje några någon många mycket mer fler flera både vem vad var när hur varför',
++  'är var vara varit blir blev blivit har hade haft gör gjorde gjort kan kunde ska skulle vill ville måste får fick ge ger gav gå går gick ta tar tog se ser säger sa behöver hitta kom kommer finns heter bor',
++  'kontakta besök boka beställ fråga möt träffa välkommen välkomna hej tack läs klicka ladda följ skicka mejla maila mejl skriv sök öppet öppettider stängt ägs drivs grundat grundades',
++  'idag imorgon nu här där alltid aldrig ofta gratis nya nytt måndag tisdag onsdag torsdag fredag lördag söndag måndagar tisdagar onsdagar torsdagar fredagar lördagar söndagar januari februari mars juni juli augusti september oktober november december jul påsk midsommar julafton',
++  'hem hemsida nyheter frågor svar tider adress plats platser karta pris priser omdömen villkor integritet kakor kundtjänst tjänster tjänst produkter produkt erbjudanden erbjudande jobb lediga personal medarbetare kunder kund patienter patient gäster gäst barn kvinnor män vuxna föräldrar familjer elever hundar katter djur telefon mobil telefonnummer växel medlem medlemmar',
++  // What `people.ts` looks for, as a word of its own; "Christian" and "Jude" are names too.
++  'muslim muslims jewish jew hindu buddhist sikh atheist agnostic catholic protestant lutheran mormon evangelical religious religion islam christianity judaism democrat republican socialist communist union judisk katolik katolsk luthersk religiös troende facket',
++  'disease illness cancer diabetes epilepsy asthma dementia depression anxiety autism adhd hiv aids stroke pregnancy pregnant disabled disability wheelchair sjukdom epilepsi astma demens ångest autist graviditet gravid rullstol diabetic deaf gay lesbian convicted arrested',
++);
++
++/** A name that has one of these is a firm, a place, a street or a thing: also the word right behind it. */
++const NO_PERSON = set(
++  // Forms of a firm.
++  'ab hb kb inc ltd llc llp plc corp co gmbh ag kg as asa aps oy oyj bv nv sa srl sarl spa pty limited incorporated corporation group groups gruppen holding holdings partners associates brothers bros sons daughters förening föreningen stiftelse stiftelsen association foundation society institute institutet trust charity club klubb klubben federation guild council committee authority agency agencies bureau byrå byrån',
++  // Trades and what they sell, in English.
++  'accountants accounting advisors advisory apartments appliances architects architecture art arts auto autos automotive bakery bakeries bank banking bar barbers barbershop bathrooms beauty beer bikes boats books bookshop boutique brewery brew builders building bistro brasserie burger burgers cab cabs cafe café cafeteria camping cars care carpenters carpentry carpets catering cars chiropractic chemist cinema cleaners cleaning clinic clinics clothing coffee college computers construction consulting consultants contractors cosmetics cuisine dance dental dentist dentists dentistry design designs diner drainage drains driving drycleaning eats electric electrical electricians electronics energy engineering engineers entertainment equipment estate estates events excavation express eyewear farm farms fashion fence fencing films finance financial fitness flooring floors flowers florist florists food foods funeral furniture games garage garden gardens gifts glass golf grill guesthouse gym hair hairdressers handyman hardware healing health healthcare heating homes hospital hospitals hostel hotel hotels house housing hvac imports inn insurance interiors international investments jewellers jewellery jewelry kennel kitchen kitchens laboratories labs landscaping landscapes laundry law lawyers legal leasing library lighting limo loans locksmith locksmiths logistics lounge lumber machines maintenance management market marketing markets massage masonry media medical medicine metal mill mills mobility mortgage motel motors movers moving museum music nails nursery nursing nutrition optical opticians optometry orthodontics outdoor outfitters painters painting paints paving pediatrics performance pharmacy photo photography physio physiotherapy pizza pizzeria planning plumbers plumbing pool pools practice press print printing productions properties property pub realty recovery recycling removals renovation renovations rental rentals repair repairs research resort restaurant restaurants restoration retail roofers roofing roofs rooms salon salons school schools preschool kindergarten daycare academy lab lodge ranch farmhouse winery distillery boatyard dairy security shipping shoes shop shops siding signs skincare software solar solutions spa sports stables steel storage store stores studio studios supplies supply surgery surveyors sushi systems tailors tattoo tavern tax taxi tech technologies technology therapy tiles tires tours towing toys trading training transport transportation travel trucking tutoring tyres university upholstery vet veterinary vets video vision warehouse water weddings welding wellness windows wine wines woodworks works workshop yoga industries enterprises ventures labs center centre centers centres department office headquarters reception desk hotline helpline emergency support sales billing',
++  // The same in Swedish and its neighbours.
++  'akuten akut advokat advokater advokatbyrå allservice apotek apoteket arkitekter arkitektkontor bageri bageriet bageriet bemanning bil bilar bilverkstad biograf blommor bokhandel boktryckeri butik butiken bygg byggare byggen byggnads båtar bryggeri cykel cyklar data dator däck dörrar el elektriker elektriska entreprenad ekonomi fastigheter fastighet fisk flytt flyttfirma foto friskvård fritid frisör frisörer fönster förskola församling församlingen förlag försäkring förvaltning golv gräv gym gård gården gårdsbutik handel handels handelsbolag hantverk hem hemservice hotell hotellet hud hudvård hundar husläkare hälsa hälsocentral hälsovård idrott industri industrier inredning invest juridik kafé kaffe kakel kiropraktor klinik kliniken klippning kläder konditori konsult konsulter kontor kontoret kraft krog krogen kultur kyrka kyrkan kök lager lunch lås låssmed läkare läkarmottagning maskin maskiner mat matbutik mek mekaniska media möbler montage mottagning mottagningen måleri målare märkt naprapat optik optiker plåt plåtslageri redovisning rehab reklam rekrytering resor restaurang restaurangen rör rörmokare salong salongen sjukgymnast sjukhus sjukhuset sjukvård skola skolan skor skönhet smide snickare snickeri sport städ städning svets tak takläggare taklagare tandläkare tandläkarna tandvård teknik teater trafik trafikskola transport tryck tryckeri trä trädgård träning tvätt ur utbildning uthyrning vardcentral vård vårdcentral vårdcentralen verkstad verkstaden veterinär vin vvs ventilation åkeri östermalms',
++  // Places and streets.
++  'street st road rd avenue ave lane ln drive dr way court ct place pl close crescent square terrace boulevard blvd highway hwy parkway circle trail plaza mall arcade park parks bridge bay beach coast island islands isle lake lakes river creek falls rapids springs hill hills hillside heights mountain mountains mount valley forest woods wood fields field meadows city town village county district region borough state states kingdom republic station airport harbour harbor port quay marina pier tower towers building floor suite unit hall palace castle cathedral church chapel parish temple mosque synagogue monastery abbey cemetery hospice north south east west northern southern eastern western central centrum downtown uptown junction corner gate',
++  'gatan gata vägen väg gränd gränden torget torg allén allé plan plats platsen stigen backen gård bron strand stranden hamn hamnen ön sjön ån berget dalen staden stad stan by byn kommun län landskap köpcentrum galleria gallerian slott slottet kvarteret kvarter våning våningen norra södra östra västra norr söder öster väster vej gade veien vei gaten straße strasse weg platz rue calle via',
++  // Things, brands of goods, days and offers.
++  'cross games package packages plus premium pro deluxe classic edition model series version collection season summer winter spring autumn sommar vinter vår höst week weekend day days night time times year years month months morning evening afternoon sale discount voucher gift card cards pay checkout visa mastercard insurance cover plan plans programme program programs project course courses class classes workshop conference maps festival award awards certified certification certificate licence license iso act pride league cup museum',
++);
++/** Of those the ones a person does too: "Anna Berg works". */
++const VERBS = set('works repairs paints designs plans labs films drives');
++/** Of those the ones that are a last name too: "Peter Park", "Anna Hall". */
++const LAST_NAMES = set(
++  'hall hill hills lake park parks wood woods field fields house bank banks bay beach forest church day days night winter summer lane cross gate mill mills west north east street court close place price glass gold rivers river bridge castle temple college home law may strand gård dalen',
++);
++/** Names that are words of a sentence too: only before another name ("Will Smith", "May Green"). */
++const FIRST_NAMES = set('will may maj hans art');
++/** At the start of a name: "New York", "San Diego", "Gamla Staden". Behind it they are surnames too. */
++const NO_FIRST = set(
++  'new old great grand big little small good best better top first last next early late happy healthy fresh fast quick easy smart safe strong clean green blue red black white grey gray brown golden gold silver royal upper lower greater inner outer san santa santo são saint saints sankt sankta los las la el le les fort port cape united american british english swedish danish norwegian finnish german french italian spanish european nordic scandinavian asian african arabic chinese indian thai japanese mexican greek turkish polish australian canadian irish scottish total modern digital global local national public private personal professional original special full half double single high low super mega casa villa ristorante trattoria osteria hotel camp team the',
++  'gamla stora lilla nya nytt bästa första sista svenska danska norska finska tyska franska italienska engelska europeiska nordiska röda blå gröna svarta vita gula lokala allmänna kungliga kungl fri fria hela halva',
++);
++/** Endings of such words in one: "Smedsgatan", "Takservice", "Cykelverkstad", "Lerums". */
++const NO_PERSON_END =
++  /(?:.gatan|.gata|.vägen|.gränden|.gränd|.torget|.torg|.allén|.platsen|.stigen|.backen|.hamnen|.staden|.stad|.sjukhuset|.sjukhus|.kliniken|.klinik|.kyrkan|.kyrka|.skolan|.skola|.salongen|.salong|.byrån|.byrå|.firman|.firma|.verkstaden|.verkstad|.butiken|.butik|.bageriet|.bageri|.restaurangen|.restaurang|.krogen|.centralen|.central|.center|.centrum|.service|.teknik|.konsult|.bygg|.tjänst|.tjänster|.tjänsten|.vården|.vård|.huset|.läkarna|.mottagningen|.mottagning|.församlingen|.församling|.föreningen|.förening|.straße|.strasse|.gaten|.gade|.vej|.veien|works|soft|tech|ville|burg|shire|tion|sion|ment|ness|ship|ism|ware|ning|heten|ligheten)$/u;
++/** One word that is an act or a quality, not a name: "Smoking", "Parking", "Hälsan", "Kyrkan". */
++const NO_ONE_WORD =
++  /(?:.{2}ing|.ity|.ället|.elsen|.else|.skap|.skapet|.ären|.ologi|.ology|.erna|.orna|.arna|.vården|.hälsan)$/u;
++
++const TITLES = set(
++  'med dent dipl-ing dr mr mrs ms miss mx prof professor doctor doktor herr fru fröken frau señor señora sr sra madame monsieur mme rabbi imam reverend rev',
++);
++const ROLE_WORDS =
++  'owner|co-owner|founder|co-founder|ceo|cfo|cto|coo|managing director|director|manager|president|chairman|chairwoman|chair|principal|proprietor|partner|foreman|supervisor|head chef|chef|nurse|dentist|surgeon|midwife|hygienist|therapist|teacher|accountant|lawyer|attorney|electrician|plumber|carpenter|receptionist|assistant|colleague|coordinator|consultant|advisor|adviser|employee|husband|wife|son|daughter|ägare|ägaren|ägarinna|delägare|grundare|grundaren|vd|vd:n|innehavare|innehavaren|chefen|platschef|platschefen|verksamhetschef|ordförande|styrelseordförande|kontaktperson|projektledare|säljare|snickare|rörmokare|elektriker|frisör|sjuksköterska|undersköterska|barnmorska|tandläkare|läkare|lärare|receptionist|kollega|jurist|advokat|konsult|rektor|ekonomichef|medarbetare|anställd|maken|makan|sonen|dottern|indehaver|innehaver|ejer|eier|omistaja|inhaber|inhaberin|geschäftsführer|geschäftsführerin|gründer|propietario|propietaria|fundador|fundadora|dueño|dueña|gérant|gérante|fondateur|fondatrice|propriétaire|titolare|proprietario|zaakvoerder|eigenaar';
++const ROLES = new Set(ROLE_WORDS.split('|'));
++/** "Anna Berg, our founder", "Anna Berg (owner)", "Anna Berg is the managing director". */
++const ROLE_BEHIND = new RegExp(
++  `^(?:,|:| -| is| är| was| var)?[ (]{1,2}(?:(?:is|är|our|the|a|an|and|vår|and|och|senior|deputy|assistant|former|new|tidigare|ny) ){0,3}(?:${ROLE_WORDS})(?!\\p{L})`,
++  'iu',
++);
++/** What only a person does or is. */
++const PERSON_BEHIND =
++  /^,? (?:who|herself|himself|lives|lived|(?:was|is|were) (?:born|married|retired|hired|raised)|born|married|retired|bor|bodde|född|är (?:född|gift|uppvuxen)|gift med|speaks|talar|(?:has|have) (?:worked|\p{L}+ children)|har (?:jobbat|arbetat|\p{L}+ barn)|worked|studied|graduated|joined|started (?:her|his)|founded|grundade|startade|her|his|hennes|hans)(?!\p{L})/iu;
++/** "founded by", "my name is", "ask for": right before the name. */
++const PERSON_BEFORE =
++  /(?:^|[^\p{L}])(?:(?:founded|owned|run|led|managed|started|written|headed) by|(?:grundat|grundades|ägs|drivs|leds|startades|startat|skrivet) av|names? is|named|called|heter|i am|i'm|jag är|ask for|fråga efter|(?:speak|talk|write|mail|e-?mail) (?:to|with)|prata med|tala med|skriv till|mejla(?: till)?|maila(?: till)?|regards,?|hälsningar,?|hälsar|sincerely,?|meet|möt|träffa)[ :]{1,2}$/iu;
++
++/** A firm is called too: "Call Summit on 08-..." reads like "Call Anna on 070-...". */
++const CALLED_BEFORE =
++  /(?:^|[^\p{L}])(?:sök|call|phone|text|ring(?: till)?|kontakta|cont[a]ct|reach|email)[ :]{1,2}$/iu;
++/** "We sell Louis Poulsen and Carl Hansen": marks of goods. */
++const SOLD_BEFORE =
++  /(?<!\p{L})(?:sells?|stocks?|serv(?:es?|ing)|delivers?|brands?|dealers?|säljer|märken|märkena|återförsäljare|levererar)(?!\p{L})[^.!?\n]*$/iu;
++
++/** Between two parts of a name. */
++const PARTICLES = set(
++  'van von de da di du del della der den dos das do la le el al bin bint ibn ben abu af av ter ten zu y e',
++);
++/** "in Lund", "123 45 Lund": where a place stands. */
++const PLACE_BEFORE =
++  /(?:(?:^|[^\p{L}])(?:in|near|at|i|på|vid|nära|outside|around|serving|utanför|kring) |\d{3} ?\d\d )$/iu;
++/** "Norra Hamnen 5, ", "Grand Rapids, MI 49503". */
++const PLACE_BEHIND =
++  /^(?: [1-9]\d{0,3} ?[A-Za-z]?(?=[,\n]|$| \p{Lu}| \d{3} \d\d \p{Lu})|,? [A-Z]{2} \d{5}(?!\d))/u;
++/** What a firm does and a person does not. */
++const FIRM_BEHIND =
++  /^ (?:(?:is|are|was|has been|är) (?:\p{L}+ ){0,2}(?:open|closed|located|based|certified|öppet|öppen|stängt|certifierad|(?:a|an|en|ett) (?:\p{L}+ ){0,3}(?:firm|business|compan[y]|restaurant|café|shop|store|brand|chain|family business|företag|familjeföretag|restaurang|butik|kedja))|ligger|opened|opens|öppnar|serves|sells|säljer|delivers|levererar|har öppet|was established|i |in |på )/iu;
++
++const WORD = /\p{L}(?:[\p{L}\p{M}\p{N}'.&-]|:(?=\p{Ll}))*/gu;
++const CAPITAL = /^(?:(?:al|el|ad|ar|as|ash|at|bin|d|l)[-'])?[\p{Lu}\p{Lt}]/u;
++const ARABIC_TITLE = /(?<!\p{L})(?:الدكتورة?|السيدة?|الأستاذة?|د\.) ?\p{L}{2,}(?: \p{L}{2,})?/gu;
++
++interface Word {
++  readonly start: number;
++  readonly end: number;
++  /** In small letters, without the point behind it and the `'s`. */
++  readonly small: string;
++  readonly capital: boolean;
++  /** All its letters are capitals, and it has more than one. */
++  readonly shouted: boolean;
++  /** Written like a mark: a capital in the middle. */
++  readonly mark: boolean;
++  /** An initial or a title: its point ends no sentence. */
++  readonly goesOn: boolean;
++}
++
++function wordOf(match: RegExpExecArray): Word {
++  const written = match[0].replace(/[.&:'-]+$/, '');
++  const bare = written.replace(/'s$/i, '');
++  const small = bare.toLowerCase();
++  const initial = /^(?:\p{Lu}\.?){1,3}$/u.test(bare) && match[0].endsWith('.');
++  return {
++    start: match.index,
++    end: match.index + (initial ? match[0].length : written.length),
++    small,
++    capital: CAPITAL.test(bare),
++    shouted: bare.length > 1 && bare === bare.toUpperCase() && bare !== small,
++    mark: IN_ONE.test(bare),
++    goesOn: written.length === match[0].length || initial || TITLES.has(small),
++  };
++}
++
++/** "PayPal", "MyClinic", not "McDonald" or "DeVito": the mark of a firm. */
++const IN_ONE =
++  /^(?!(?:Mc|Mac|De|Di|Da|Du|La|Le|Van|Von|Fitz|Ben|O')\p{Lu})\p{Lu}[\p{L}]*\p{Ll}\p{Lu}/u;
++
++const isThing = (small: string): boolean => NO_PERSON.has(small) || NO_PERSON_END.test(small);
++
++/** Does this word alone tell nothing of a person: a word of a sentence, a trade, a place? */
++export const isCommonWord = (small: string): boolean =>
++  NO_NAME.has(small) || NO_FIRST.has(small) || ROLES.has(small) || isThing(small);
++
++/** What the words side by side from `first` to `last` are, or null when they name no person. */
++function judge(text: string, words: readonly Word[], first: number, last: number): Person | null {
++  let from = first;
++  let to = last;
++  let sure = false;
++  let isLastName = false;
++  const small = (at: number) => words[at]?.small ?? '';
++  const touches = (at: number) => text.slice(words[at]?.end, words[at + 1]?.start).trim() === '';
++  while (from <= to && (TITLES.has(small(from)) || ROLES.has(small(from)))) {
++    sure = true;
++    from += 1;
++  }
++  while (to > from && ROLES.has(small(to))) {
++    sure = true;
++    to -= 1;
++  }
++  const [head, tail] = [words[from], words[to]];
++  if (from > to || head === undefined || tail === undefined) return null;
++  for (let at = from; at <= to; at += 1) {
++    if (FIRST_NAMES.has(small(at)) && at === from && at < to) continue;
++    if (at === to && at > from && LAST_NAMES.has(small(at))) isLastName = true;
++    else if (isThing(small(at)) || words[at]?.mark === true) return null;
++  }
++  if (NO_FIRST.has(head.small) || head.small.endsWith('.')) return null;
++  // "Anna Berg dental", "Anna Berg's salon", "the practice of Dr Berg": the firm.
++  if (touches(to) && isThing(small(to + 1)) && !VERBS.has(small(to + 1))) return null;
++  // "the late Anna Berg", but "the Blue Lagoon".
++  if (small(first - 1) === 'the') return null;
++  if (small(first - 1) === 'of' && isThing(small(first - 2))) return null;
++
++  const before = text.slice(Math.max(0, (words[first]?.start ?? 0) - 40), words[first]?.start);
++  const behind = text.slice(tail.end, tail.end + 60);
++  if (PLACE_BEHIND.test(behind)) return null;
++  const person = (kind: Person['kind']) => ({ start: head.start, end: tail.end, kind });
++  if (sure) return person('sure');
++  if (PLACE_BEFORE.test(before)) return null;
++  const particles = words.slice(from, to + 1).filter((word) => PARTICLES.has(word.small)).length;
++  const count = to - from + 1 - particles;
++  // "Berg & Lund": a firm; "Anna Berg & Erik Lund" are two people.
++  if (/[&+] ?$/.test(before) && count === 1) return null;
++  if (/^ ?[&+]/.test(behind) && !(count > 1 && /^ ?[&+] ?\p{Lu}\S* \p{Lu}/u.test(behind))) {
++    return null;
++  }
++  const inCapitals = head.shouted && tail.shouted;
++  const nearby = [words[first - 1], words[to + 1]].filter(
++    (word) =>
++      word !== undefined &&
++      word.end > word.start + 1 &&
++      !text.slice(Math.min(word.end, tail.end), Math.max(word.start, head.start)).includes('\n'),
++  );
++  const shoutedLine = inCapitals && nearby.every((word) => word?.shouted);
++  // "BMW", "VVS", "IT" in a line that is not in capitals.
++  if (inCapitals && !shoutedLine && count === 1) return null;
++  if (count > 5 || (count === 1 && (NO_ONE_WORD.test(head.small) || FIRST_NAMES.has(head.small))))
++    return null;
++  const isRole =
++    ROLES.has(small(first - 1)) &&
++    /^[ :,]{1,2}$/.test(text.slice(words[first - 1]?.end, head.start));
++  if (isRole || PERSON_BEFORE.test(before)) return person('sure');
++  if (count > 1 && CALLED_BEFORE.test(before)) return person(isLastName ? 'maybe' : 'sure');
++  if (count === 1) return person(ROLE_BEHIND.test(behind) ? 'sure' : 'maybe');
++  if (ROLE_BEHIND.test(behind) || PERSON_BEHIND.test(behind)) return person('sure');
++  if (FIRM_BEHIND.test(behind) || SOLD_BEFORE.test(before)) return null;
++  const isLoose =
++    isLastName || (count > 3 && particles === 0) || (shoutedLine && nearby.length > 0);
++  return person(isLoose ? 'maybe' : 'form');
++}
++
++/** The people a text names, in the order of the text; the text is in the writing of `people.ts`. */
++export function peopleIn(text: string): Person[] {
++  const words: Word[] = [];
++  WORD.lastIndex = 0;
++  for (let match = WORD.exec(text); match !== null; match = WORD.exec(text))
++    words.push(wordOf(match));
++  const found: Person[] = [];
++  const isPart = (word: Word | undefined): boolean =>
++    word?.capital === true &&
++    (NO_FIRST.has(word.small) || !NO_NAME.has(word.small)) &&
++    !/\p{N}|\p{L}{2}\.\p{L}/u.test(word.small) &&
++    !'@/._'.includes(text[word.end] === '.' ? ' ' : (text[word.end] ?? ' ')) &&
++    !'@/._'.includes(text[word.start - 1] ?? ' ');
++  /** Does the next word stand right behind this one, in the same line and sentence? */
++  const isNext = (at: number) => {
++    const [word, next] = [words[at], words[at + 1]];
++    if (word === undefined || next === undefined || !word.goesOn) return false;
++    return /^\.? $/.test(text.slice(word.end, next.start));
++  };
++  for (let at = 0; at < words.length; at += 1) {
++    if (!isPart(words[at])) continue;
++    let last = at;
++    for (;;) {
++      if (!isNext(last)) break;
++      if (isPart(words[last + 1])) last += 1;
++      else if (
++        PARTICLES.has(words[last + 1]?.small ?? '') &&
++        isNext(last + 1) &&
++        (isPart(words[last + 2]) ||
++          (PARTICLES.has(words[last + 2]?.small ?? '') &&
++            isNext(last + 2) &&
++            isPart(words[last + 3])))
++      ) {
++        last += isPart(words[last + 2]) ? 2 : 3;
++      } else break;
++    }
++    // A title in small letters: "dr Berg", "fru Lund".
++    const titled = TITLES.has(words[at - 1]?.small ?? '') && isNext(at - 1);
++    const person = judge(text, words, titled ? at - 1 : at, last);
++    if (person !== null) found.push(person);
++    at = last;
++  }
++  ARABIC_TITLE.lastIndex = 0;
++  for (let match = ARABIC_TITLE.exec(text); match !== null; match = ARABIC_TITLE.exec(text)) {
++    found.push({ start: match.index, end: match.index + match[0].length, kind: 'sure' });
++  }
++  return found.sort((a, b) => a.start - b.start);
++}
+diff --git a/packages/knowledge/test/profile/people.test.ts b/packages/knowledge/test/profile/people.test.ts
+index 307e4a8f9..1747c7a18 100644
+--- a/packages/knowledge/test/profile/people.test.ts
++++ b/packages/knowledge/test/profile/people.test.ts
+@@ -5,7 +5,7 @@
+ // United States with 987-65-4320 to 4329, which were never given to anybody.
+ import { describe, expect, it } from 'vitest';
+ import type { ExtractedFact } from '../../src/index.ts';
+-import { personalFact, withoutPersonal } from '../../src/index.ts';
++import { KNOWLEDGE_CATEGORIES, personalFact, withoutPersonal } from '../../src/index.ts';
+ 
+ type From = 'website' | 'public' | 'file';
+ 
+@@ -186,8 +186,16 @@ describe('private_details', () => {
+     ['a Danish address', 'Anna Berg, Havnegade 5, 2100 København'],
+   ])('refuses %s in a fact of the team', (_, content) => {
+     expect(reason('team', content)).toBe('private_details');
+-    // The same of the business itself is its address and telephone.
+-    expect(reason('other', content)).toBeNull();
++    // The same of the business itself is its address and telephone. Until 25 December 2026 this
++    // line said so of the person too; the ruling of that day (TWS11-S07b-9) refuses her details in
++    // every category, but for the three texts that name nobody by their form.
++    const business = content.replace(
++      /^Anna Berg|Anna$|(?<= )Anna(?=[: ])|^Anna(?= )/,
++      'Summit Roofing',
++    );
++    if (!/anna[.\d]/.test(content)) expect(reason('other', business)).toBeNull();
++    const isFound = !/^(?:Anna 08\.00|anna\.sales|Ring Anna:)/.test(content);
++    expect(reason('other', content)).toBe(isFound ? 'private_details' : null);
+   });
+ 
+   it.each([
+@@ -255,7 +263,11 @@ describe('sensitive', () => {
+     ['a faith she follows', 'Anna Berg follows the Muslim faith.'],
+     ['a trait before a trade', 'Anna Berg is a Muslim doctor.'],
+     ['a word written with a separate accent', 'Erik Lund är döv.'.normalize('NFD')],
+-  ])('refuses %s: %s', (_, content) => expect(reason('team', content)).toBe('sensitive'));
++  ])('refuses %s: %s', (_, content) => {
++    expect(reason('team', content)).toBe('sensitive');
++    // The category is the model's choice (TWS11-S07b-9).
++    expect(reason('other', content)).toBe('sensitive');
++  });
+ 
+   it.each([
+     'Dr. Berg has diabetes.',
+@@ -326,6 +338,7 @@ describe('sensitive', () => {
+     'Erik Lund is a Christian counsellor.',
+   ])('keeps what is said of the work: %s', (content) => {
+     expect(reason('team', content)).toBeNull();
++    expect(reason('other', content)).toBeNull();
+   });
+ 
+   it.each([
+@@ -344,6 +357,173 @@ describe('sensitive', () => {
+   });
+ });
+ 
++// The ruling of 25 December 2026 (TWS11-S07b-9): the model chooses the category, so the category
++// decides nothing but `team_elsewhere`.
++describe('a private fact in every category', () => {
++  const others = KNOWLEDGE_CATEGORIES.filter((category) => category !== 'team');
++  const reasons = (content: string) => [...new Set(others.map((c) => reason(c, content)))];
++
++  it('knows every category but the team', () => expect(others.length).toBeGreaterThan(8));
++
++  it.each([
++    // What is said of the person, then a fact of the business that looks like it.
++    ['English', 'Anna Berg has diabetes.', 'Our clinic has diabetes nurses.'],
++    ['Swedish', 'Åsa Öberg är sjukskriven.', 'Kyrkan är luthersk.'],
++    ['Spanish', 'José García is Muslim.', 'San José is a Catholic parish.'],
++    ['Danish', 'Søren Kjær has cancer.', 'Søren Kjær Klinik has cancer screening.'],
++    [
++      'Vietnamese',
++      'Nguyễn Thị Hoa has epilepsy.',
++      'Hoa Sen Restaurant has religious holidays off.',
++    ],
++    ['Russian', 'Иван Петров was convicted of theft.', 'The film is about a convicted thief.'],
++    [
++      'Dutch, with small words',
++      'Ludwig van Dijk is deaf.',
++      'The Van Dijk Museum is open to deaf guests.',
++    ],
++    ['Arabic', 'Mohammed al-Rashid is a devout Muslim.', 'The Al-Rashid Mosque is a Muslim place.'],
++    ['Irish', "Sean O'Brien is an alcoholic.", "O'Brien's Pub sells non-alcoholic beer."],
++    ['with a hyphen', 'Anna-Lena Berg is pregnant.', 'Anna-Lena Yoga is made for pregnant women.'],
++    [
++      'with initials',
++      'J. R. Smith was arrested in 2011.',
++      'J. R. Smith Ltd was arrested by no delay.',
++    ],
++    ['one word', 'Anna has diabetes.', 'Massage has no effect on diabetes.'],
++    ['ett ord', 'Erik är med i facket.', 'Kliniken är ansluten till facket.'],
++    ['two of one word', 'Anna and Erik are deaf.', 'Dogs and cats are religious subjects here.'],
++    ['one word with a role', 'Our nurse Fatima is Muslim.', 'Our nurse visits Muslim patients.'],
++    [
++      'one word, the role behind',
++      'Fatima, our nurse, is Muslim.',
++      'Lund, our town, has a Lutheran church.',
++    ],
++    ['a title', 'Prof. Lund has epilepsy.', 'Prof. Lund treats epilepsy.'],
++    ['capitals', 'ANNA BERG HAS DIABETES.', 'WE TREAT DIABETES.'],
++    ['one word in capitals', 'ANNA IS PREGNANT.', 'DRINK NO WINE DURING PREGNANCY.'],
++    ['the word before the name', 'Cancer survivor Anna Berg runs it.', 'Cancer survivors run it.'],
++    ['a role without a name', 'Our founder is a cancer survivor.', 'Our founder treats cancer.'],
++    ['ägaren', 'Ägaren är politiskt aktiv.', 'Föreningen är politiskt aktiv.'],
++    ['a word for her', 'She has diabetes.', 'If your child has asthma, she can bring medicine.'],
++    [
++      'four words',
++      'Maria del Carmen García López is Jewish.',
++      'Santa Maria del Mar is a Catholic church.',
++    ],
++    [
++      'a last name that is a word',
++      'Robert House has epilepsy.',
++      'Harbour House has disability access.',
++    ],
++    [
++      'a first name that is a word',
++      'Hans Will has epilepsy.',
++      'Will and Way has disability access.',
++    ],
++    ['a list', 'Anna Berg (sick leave until May)', 'Berg & Lund (closed for sick leave until May)'],
++  ])('%s: refuses what is said of a person, keeps the business', (_, person, business) => {
++    expect(reasons(person), person).toEqual(['sensitive']);
++    expect(reason('team', person)).toBe('sensitive');
++    expect(reasons(business), business).toEqual([null]);
++  });
++
++  it.each([
++    ['English', 'Anna Berg, 070-174 06 05', 'Anna Berg Dental AB, 070-174 06 05'],
++    ['below each other', 'Anna Berg\n070-174 06 05', 'Summit Roofing\n070-174 06 05'],
++    ['Swedish', 'Åsa Öberg nås på 070-174 06 05.', 'Öbergs Bageri nås på 070-174 06 05.'],
++    ['French', 'Jean-Luc Moreau: (303) 555-0142', 'Moreau Plumbing: (303) 555-0142'],
++    ['Greek', 'Γιώργος Παππάς, 070-174 06 05', 'Ταβέρνα, 070-174 06 05'],
++    ['Arabic with a title', 'الدكتور أحمد 070-174 06 05', 'رقم الهاتف 070-174 06 05'],
++    ['a title', 'Mrs Berg, 070-174 06 05', 'The practice of Mrs Berg, 08-465 004 00'],
++    ['a role', 'Owner: Anna, 070-174 06 05', 'Reception: 08-465 004 00'],
++    ['a role behind it', 'Anna (owner) 070-174 06 05', 'Lund (city centre) 046-465 00 40'],
++    [
++      'one word one asks for',
++      'Ask for Anna on 070-174 06 05.',
++      'Ask for a quote on 08-465 004 00.',
++    ],
++    ['capitals', 'ANNA BERG, 070-174 06 05', 'BERG & LUND, 08-465 004 00'],
++    [
++      'her address',
++      'Anna Berg lives at 12 Elm Street, Denver, CO 80202.',
++      'St. Mary Hospital, 12 Elm Street, Denver, CO 80202',
++    ],
++    [
++      'hennes adress',
++      'Anna Berg, Storgatan 5, 123 45 Lund',
++      'Hotel Kristina, Storgatan 5, 123 45 Lund',
++    ],
++    [
++      'a mail address that names her',
++      'Write to anna.berg@summit.example.',
++      'Write to lund.dental@summit.example.',
++    ],
++  ])('%s: refuses the details of a person, keeps those of the business', (_, person, business) => {
++    expect(reasons(person), person).toEqual(['private_details']);
++    expect(reason('team', person)).toBe('private_details');
++    expect(reasons(business), business).toEqual([null]);
++  });
++
++  it.each([
++    'Call Summit Roofing on 08-465 004 00.',
++    'Our offices: Stora Södergatan 12, 222 23 Lund, 046-465 00 40',
++    'Visit us at Norra Hamnen 5, 211 19 Malmö, 040-465 00 40.',
++    'Anna Lindhs plats 4, 211 19 Malmö, 040-465 00 40',
++    'New York: (303) 555-0142. Grand Rapids, MI 49503, 12 Harbour Road.',
++    'Book Your Free Estimate Today: (303) 555-0142',
++    'Opening Hours 08.00-17.00, Phone 08-465 004 00',
++    'Bella Napoli, 08-465 004 00, info@bellanapoli.example',
++    'Bella Napoli is open every day, 08-465 004 00',
++    'Berg & Lund, 08-465 004 00',
++    'Lund: 046-465 00 40',
++    'The Blue Lagoon, 5 Harbour Street, Bondi NSW 2026',
++    'PayPal Checkout and Apple Pay, questions to 08-465 004 00',
++    'We help people with dementia.',
++    'St. Mary Hospital is a Catholic hospital.',
++    'Lupus is a disease that we treat.',
++    'Yoga is safe during pregnancy.',
++    'Healthy Minds Against Depression',
++    'Tell us if you are allergic.',
++    'Volvo XC60 has disability access.',
++    'We sell Louis Poulsen lamps and Fritz Hansen chairs, order on 08-465 004 00.',
++    'Mercedes Benz and Land Rover service, 08-465 004 00',
++    'Serving Denver, Boulder and Colorado Springs. Call (303) 555-0142.',
++    'Call Summit at (303) 555-0142.',
++    'Pad Thai kan göras för allergiker. Säg till om du är allergisk.',
++    'Caesar Salad contains fish; tell us if you are allergic.',
++    'Medicare has cancer cover for all.',
++    'Peter Pan Preschool: (303) 555-0142',
++  ])('keeps what a business says of itself: %s', (content) => {
++    expect(reasons(content)).toEqual([null]);
++  });
++
++  it("refuses a person's membership of a union, keeps the firm's of its guild", () => {
++    const person = "Anna Berg is a member of the plumbers' union.";
++    const firm = "The firm is a member of the plumbers' guild.";
++    expect(reasons(person)).toEqual(['sensitive']);
++    expect(reason('team', person)).toBe('sensitive');
++    expect(reasons(firm)).toEqual([null]);
++    expect(reason('team', firm)).toBeNull();
++    // Of the firm the word "union" stays too: nobody is named.
++    expect(reasons(firm.replace('guild', 'union'))).toEqual([null]);
++  });
++
++  it('goes on about the person a title names', () => {
++    const fact = { category: 'other', title: 'Anna Berg', content: 'Has diabetes.', quote: '-' };
++    expect(personalFact(fact, 'website')).toBe('sensitive');
++    expect(personalFact({ ...fact, title: 'Summit Clinic' }, 'website')).toBeNull();
++    const phone = { ...fact, content: '070-174 06 05' };
++    expect(personalFact(phone, 'website')).toBe('private_details');
++    expect(personalFact({ ...phone, title: 'Summit Clinic' }, 'website')).toBeNull();
++  });
++
++  it('leaves what a public page says of people to the team alone', () => {
++    expect(reason('other', 'Anna Berg founded the firm in 1998.', 'public')).toBeNull();
++    expect(reason('team', 'Anna Berg founded the firm in 1998.', 'public')).toBe('team_elsewhere');
++  });
++});
++
+ describe('the closed lists', () => {
+   // Every form of every word. In a sentence that says nothing of work, each of them is refused.
+   const words: Record<string, string> = {
+@@ -841,6 +1021,11 @@ describe('long input', () => {
+     ['a short word of the lists', 'union. '],
+     ['the same behind a title', 'fru convict '],
+     ['digits, signs and letters', '0707@Stär 08'],
++    ['names', 'Anna Berg, '],
++    ['names in one sentence with a word of the lists', 'Anna is cancer '],
++    ['names with a number', 'Anna Berg 08-4650040 '],
++    ['words for her', 'she has cancer '],
++    ['names with small words between', 'Anna van der Berg '],
+   ];
+   it.each(pieces)('takes at most 5 ms for 4,000 characters each: %s', (_, piece) => {
+     const text = { title: 'About us', content: fill(piece), quote: fill(piece) };
