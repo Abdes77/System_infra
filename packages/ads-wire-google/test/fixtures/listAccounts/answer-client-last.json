@@ -1,0 +1,54 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/get-account-hierarchy",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The last id was a client: the list ends.",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "account",
+        "token": "1234567890"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00012"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890",
+          "descriptiveName": "Example account",
+          "currencyCode": "USD",
+          "timeZone": "America/New_York",
+          "status": "ENABLED",
+          "manager": false
+        }
+      }
+    ],
+    "fieldMask": "customer.id,customer.descriptiveName,customer.currencyCode,customer.timeZone,customer.status,customer.manager"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "accountId": "1234567890",
+          "managerId": null,
+          "name": "Example account",
+          "currency": "USD",
+          "timeZone": "America/New_York",
+          "usable": true,
+          "payable": null,
+          "cap": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

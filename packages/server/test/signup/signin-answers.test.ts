@@ -130,9 +130,10 @@ describe('the code routes tell nothing about an address', () => {
   });
 
   it('what is no address is refused as such, before anything is looked up', async () => {
-    const said = await answer(send('not-an-address'));
+    // New ones each time: these are counted like addresses, for an hour, also over several runs.
+    const said = await answer(send(unique('not-an-address')));
     expect(said.status).toBe(400);
-    expect(await answer(send(''))).toEqual(said);
+    expect(await answer(send(`${unique('nobody')}@`))).toEqual(said);
   });
 
   it('wrong codes until none is accepted, and a code nobody asked for', async () => {

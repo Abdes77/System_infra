@@ -402,8 +402,7 @@ describe('the guards of a trial (limits against its abuse)', () => {
     await setTrialOffer(tenantId, offer.id);
     const limits = async () => (await platformApi('admin').billing_state(tenantId)).trialLimits;
     expect(await limits()).toEqual({ ...GUARDS, ...own });
-    // What the save before this repair stored: the driver encoded a `jsonb` parameter once more. It does
-    // not any more, so the string is made here.
+    // What the save stored before this repair, and before the one JSON encoding (packages/db/src/json-types.ts).
     await authDb('admin').query(
       'update platform.trial_offers set limits = to_jsonb($2::text) where id = $1::uuid',
       [offer.id, JSON.stringify(own)],

@@ -1,8 +1,8 @@
 // A trial on an offer the staff API saved before TUI08S06's repair, with its limits as one JSON string:
 // the offer's defaults against abuse of a trial (outside mail, AI tokens, storage, calls by key) hold
 // in it, as every reader of the server takes them, before migration 5984 (the reader mends the
-// string and logs it) and after it (nothing is logged). The rows are written by the statement of
-// that code on the same pool, and `billing_state` reads them.
+// string and logs it) and after it (nothing is logged). The rows hold what
+// that code left (a string; packages/db/src/json-types.ts), and `billing_state` reads them.
 import { readFileSync } from 'node:fs';
 import { fairUseOf } from '@erp/config';
 import { authDb, platformApi } from '@erp/db';
@@ -62,11 +62,11 @@ describe.each(TYPED)('a trial on an offer of the old code with the limits %j', (
 
   beforeAll(async () => {
     ({ tenantId } = await createTestTenant());
-    // How `trials.offers.save` wrote before the repair: JSON as text for `::jsonb`.
+    // What `trials.offers.save` left before the repair: the JSON as one string.
     await authDb('admin').query(
       `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by,
          limits)
-       values ($1::uuid, 'campaign', $2, 'standard', 14, false, $1::uuid, $3::jsonb)`,
+       values ($1::uuid, 'campaign', $2, 'standard', 14, false, $1::uuid, to_jsonb($3::text))`,
       [offer, `old-${offer.slice(-12)}`, JSON.stringify(typed)],
     );
   });

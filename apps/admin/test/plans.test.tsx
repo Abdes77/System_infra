@@ -84,7 +84,7 @@ vi.mock('@tanstack/react-router', () => ({
   ),
 }));
 
-const { PlanPage, PlansPage } = await import('../src/routes/plans/page');
+const { PLAN_FEATURES, PlanPage, PlansPage } = await import('../src/routes/plans/page');
 
 const plan = (over: Partial<Plan>): Plan => ({
   key: 'standard',
@@ -1082,4 +1082,11 @@ describe('an answer that comes after another staff member signed in stays out of
     const add = () => click(button(page.host, label('addLimit')));
     await late(fake.setLimit, add);
   });
+});
+
+it('a plan never offers what only a single account may be given', () => {
+  const keys = PLAN_FEATURES.map((f) => f.key);
+  expect(keys.length).toBeGreaterThan(20);
+  for (const key of ['admin.core', 'staff', 'lifecycle.auto_delete'])
+    expect(keys).not.toContain(key);
 });

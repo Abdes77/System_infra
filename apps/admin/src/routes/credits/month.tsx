@@ -26,6 +26,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, meQuery } from '../../api';
+import { conflictReason } from '../../views/page-parts';
+import { useSameStaff } from '../../views/same-staff';
 import { formatMinor, issueKey, monthRowsQuery, monthStateQuery, when } from './queries';
 
 type Failure = { tenantId: string; code: string };
@@ -297,14 +299,22 @@ function WaiveButton({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const name = row.name || row.tenantId;
+  const sameStaff = useSameStaff(open);
   const waive = useMutation({
-    mutationFn: () => api.credits.waive({ tenantId: row.tenantId, month, reason: reason.trim() }),
+    // Else the failed check waits, with the reason, for a connection.
+    networkMode: 'always',
+    mutationFn: async () => {
+      // The reason is stored as the one's who typed it, or not at all.
+      await sameStaff();
+      return api.credits.waive({ tenantId: row.tenantId, month, reason: reason.trim() });
+    },
     onSuccess: async () => {
       setOpen(false);
       setReason('');
       await onDone();
     },
   });
+  const refusal = conflictReason(waive.error);
   return (
     <>
       <Button
@@ -336,7 +346,11 @@ function WaiveButton({
             />
             {waive.isError ? (
               <p role="alert" className="text-sm text-destructive">
-                {t(issueKey(waive.error))}
+                {t(
+                  /^(other_staff|who_unread)$/.test(refusal ?? '')
+                    ? `pageParts.issue.${refusal}`
+                    : issueKey(waive.error),
+                )}
               </p>
             ) : null}
           </div>

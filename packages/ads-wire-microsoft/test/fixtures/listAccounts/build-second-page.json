@@ -1,0 +1,40 @@
+{
+  "operation": "listAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "cursor": "9000000901:1"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "Predicates": [
+        {
+          "Field": "UserId",
+          "Operator": "Equals",
+          "Value": "9000000901"
+        }
+      ],
+      "Ordering": [
+        {
+          "Field": "Id",
+          "Order": "Ascending"
+        }
+      ],
+      "PageInfo": {
+        "Index": 1,
+        "Size": 100
+      },
+      "ReturnAdditionalFields": "AccountMode"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": null
+}

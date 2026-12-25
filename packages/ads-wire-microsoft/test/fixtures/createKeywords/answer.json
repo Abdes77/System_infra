@@ -1,0 +1,47 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "pipe repair",
+        "match": "phrase"
+      },
+      {
+        "text": "burst pipe",
+        "match": "exact"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "KeywordIds": ["9000000701", "9000000702"],
+      "InheritedBidStrategyTypes": null,
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "pipe repair",
+        "id": "9000000701",
+        "error": null
+      },
+      {
+        "text": "burst pipe",
+        "id": "9000000702",
+        "error": null
+      }
+    ]
+  }
+}

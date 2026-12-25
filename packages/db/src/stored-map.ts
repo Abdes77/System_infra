@@ -1,7 +1,7 @@
 // Reads a `jsonb` column that holds a map (the limits of a trial offer, the description of a plan).
-// The pools of the platform database keep the driver's own encoding of a `jsonb` parameter, so JSON
-// sent as text (`$n::jsonb` with `JSON.stringify`) is stored as one JSON string and not as the map
-// (`$n::text::jsonb` is right). Until migration 5984 the staff API did that to these two columns.
+// Servers before the one JSON encoding (json-types.ts) stored what staff saved there as one JSON
+// string and not as the map; such a row stays so until migration 5984 has repaired it, or repaired it
+// again after the last old server stopped (`pnpm db:repair-5984`).
 
 export interface StoredMap<T> {
   /** The map; also the one a string is the text of; null when the value holds none. */

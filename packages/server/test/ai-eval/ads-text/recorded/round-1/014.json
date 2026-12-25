@@ -1,0 +1,36 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Roasted Monday, shipped Tuesday",
+        "Small batch coffee beans",
+        "What does Monday smell like?"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Roasted Monday, shipped Tuesday from Madison, Wisconsin. Order a bag.",
+        "Whole beans from a small batch roaster, ready for your grinder and your notes.",
+        "Change the grind, change the cup. Order Fennimore beans and start experimenting."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Coffee beans by mail",
+        "Try the Night Ferry blend",
+        "A coffee subscription that bends"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Skip or cancel any time. Your coffee shelf sets the pace.",
+        "Free shipping on two bags or more. Get a blend and a decaf and compare.",
+        "Pour-over, press or espresso? Order Night Ferry blend and see where it shines."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

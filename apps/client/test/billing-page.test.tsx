@@ -628,6 +628,31 @@ describe('"Add payment"', () => {
     expect(assign.mock.calls).toEqual([[CHECKOUT]]);
   });
 
+  it.each(['javascript:alert(1)', 'data:text/html,x', 'http://pay.example/p', ''])(
+    'a payment page the browser may not go to (%s) is one that cannot be opened',
+    async (bad) => {
+      stub.portal.mockResolvedValueOnce({ url: bad });
+      await open();
+      await click(button(PORTAL_BUTTON));
+      expect(assign).not.toHaveBeenCalled();
+      expect(alerts()).toContain(en.billing.page.portalFailed);
+      expect(document.activeElement).toBe(button(PORTAL_BUTTON));
+      await click(button(PORTAL_BUTTON));
+      expect(assign.mock.calls).toEqual([[PORTAL]]);
+      // The same for a checkout.
+      assign.mockClear();
+      as('payer', STATES.cardless());
+      stub.checkout.mockResolvedValueOnce({ url: bad });
+      await open();
+      await click(button(ADD));
+      await submit();
+      expect(assign).not.toHaveBeenCalled();
+      expect(alerts()).toContain(en.billing.problems.other);
+      await submit();
+      expect(assign.mock.calls).toEqual([[CHECKOUT]]);
+    },
+  );
+
   it('a payment page that cannot be opened is said, and the button keeps the focus', async () => {
     stub.portal.mockRejectedValue(refusal('INTERNAL_SERVER_ERROR'));
     await open();

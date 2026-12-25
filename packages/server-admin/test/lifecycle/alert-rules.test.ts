@@ -312,8 +312,7 @@ describe('the rules of the data lifecycle', () => {
     expectText(DELETION_DUE_RULE, conditions[0]?.params ?? {});
 
     // The default `rules` part of the fleet tick runs these five rules after those of T11D (five), the
-    // signup without its plan of track TUI08, the canary of track TLFC and the foreign advertising
-    // account of track TADH.
+    // signup's plan of step TUI08S14, the canary of track TLFC and the foreign advertising account of track TADH.
     const rules = defaultFleetParts().find((p) => p.name === 'rules');
     const report = await rules?.run({
       now: NOW,

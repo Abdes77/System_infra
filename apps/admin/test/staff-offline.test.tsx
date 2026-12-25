@@ -18,7 +18,7 @@ import { queryClient } from '../src/api';
 import { CreditsMonthPage } from '../src/routes/credits/month';
 import { UpgradesPage } from '../src/routes/upgrades/page';
 import { OverviewTab } from '../src/views/tenants/overview';
-import { button, click, dialog, i18n, mount, settle, tx } from './staff-page';
+import { button, click, dialog, field, i18n, mount, settle, tx, type } from './staff-page';
 
 const link = vi.hoisted(() => ({
   sent: [] as { path: string; input: unknown }[],
@@ -197,5 +197,47 @@ describe('the credits of a month, page by page', () => {
       { month: '2026-11', after: 't1' },
     ]);
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(tx('creditsPage.issue.unknown'));
+  });
+
+  it("a reason to waive one is stored as nobody else's who is signed in by then", async () => {
+    let staffId = 'staff-a';
+    const row = { tenantId: 't1', name: 'Acme', feeMinor: 1000, currency: 'EUR', creditPct: 10 };
+    link.answer = async (path) => {
+      if (path === 'staff.me') {
+        if (staffId === '') throw new TypeError('Failed to fetch');
+        return { staffId, roleKey: 'owner', permissions: ['credits.read', 'credits.manage'] };
+      }
+      if (path === 'credits.waive') return { ok: true };
+      if (path === 'credits.months') {
+        const month = { month: '2026-11', availabilityPct: 99, held: false, source: 'computed' };
+        const more = { tenants: 1, totals: [], computedAt: null, appliedAt: null };
+        return { items: [{ ...month, ...more }], nextCursor: null };
+      }
+      return {
+        items: [row].map((r) => ({
+          ...r,
+          month: '2026-11',
+          creditMinor: 100,
+          state: 'computed',
+          appliedAt: null,
+          reason: null,
+        })),
+        nextCursor: null,
+      };
+    };
+    const host = await draw(<CreditsMonthPage month="2026-11" />);
+    await click(button(host, tx('creditsPage.waiveName', { name: 'Acme' })));
+    await type(field(dialog(), tx('creditsPage.waiveReason')), 'Agreed on the phone');
+    // Unread: the reason stays where it is, and is not kept to be sent later.
+    staffId = '';
+    await click(button(dialog(), tx('creditsPage.waiveConfirm')));
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe(
+      tx('pageParts.issue.who_unread'),
+    );
+    // Somebody else: the page is theirs from here on (`followStaff`), the reason is gone.
+    staffId = 'staff-b';
+    await click(button(dialog(), tx('creditsPage.waiveConfirm')));
+    expect(sent('credits.waive')).toEqual([]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });

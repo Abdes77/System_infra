@@ -136,16 +136,6 @@ export function setStaffChangeWaitForTests(ms: number | null): number {
 /** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
 const LOCK_NOT_AVAILABLE = '55P03';
 
-/**
- * A document of `platform.plans.description` or `platform.trial_offers.limits`. Servers before
- * `JSON_TYPES` (json-types.ts) stored what staff saved there as a JSON string, and such a row stays
- * as it is until it is saved again or repaired. Read so until the repair of those rows (migration
- * 5984 of track TUI08) has run, or run again, after the last old server stopped; the staff readers
- * (server-admin procedures/plans.ts and trials.ts) keep the same tolerance as long.
- */
-const objectOf = <T>(value: unknown): T | null =>
-  (typeof value === 'string' ? JSON.parse(value) : (value ?? null)) as T | null;
-
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
@@ -480,7 +470,9 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         reminderDays: r.reminder_days as number[],
         readonlyFeatures: r.readonly_features as string[] | null,
         trialFeaturesOff: r.trial_features_off as string[] | null,
-        trialLimits: objectOf<Record<string, number>>(r.trial_limits),
+        // As stored: a string (packages/db/src/stored-map.ts) is mended by `applyTrial`, which then adds
+        // the guards against abuse; mended here, nobody would know that they are missing.
+        trialLimits: r.trial_limits as Record<string, number> | null,
       };
       return state;
     },
