@@ -20,7 +20,6 @@ import {
   DatabasesError,
   openCredential,
   setCredential,
-  setDatabase,
 } from '../../src/registry-write.ts';
 import { holdMulti } from '../migrate/databases.ts';
 import { superuserSql } from '../registry/scratch.ts';
