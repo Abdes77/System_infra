@@ -167,3 +167,9 @@ fable at high over the whole diff with planted faults, `pnpm kpi:k1 --gate`,
   `workflow-permissions` and `kpi:lifecycle:kl4` (fresh run each, limit at least 1.5 times the reading);
   `check:selftest` is left alone (pull request 138). The limits change last, just before the pull request,
   on the main of that hour. The pull request shows that the page's test really ran on GitHub.
+- S3's texts are drafted: `chain-f-lifecycle-1-S3-texts.md` (31 places, 10 files; `[CHECK S2]` marks to
+  settle). Decided on what it found: (1) no staff procedure sets the person responsible for payment, so the
+  alert must not promise "enter an address"; S2 corrects its text to deleting by hand or RUNBOOK.
+  (2) The staff app's plan page offers the key; its files are TUI08's, so chain D is asked to add the key
+  to `NOT_FOR_PLANS`. (3) With the key off nobody is reminded of the 30 days: written in RUNBOOK and
+  HUMAN_TODO as a task of staff.
