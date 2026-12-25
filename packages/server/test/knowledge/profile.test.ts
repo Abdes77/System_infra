@@ -60,6 +60,30 @@ const traces = async (t: KnowledgeTenant) => ({
   audit: (await auditRows(t)).length,
   events: (await eventRows(t)).length,
 });
+/**
+ * `text` as a leak is looked for in it: lower case, without the ids and times (a random one can hold
+ * a short run like a part of a phone number), and without the signs between the digits of a number.
+ */
+const searchable = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/g, '|')
+    .replace(/\d{4}-\d\d-\d\dt[\d:.]+(z|[+-]\d\d:\d\d)/g, '|')
+    .replace(/(?<=\d)[\s().+/-]+(?=\d)/g, '');
+/**
+ * What would give one of the saved values or their addresses away: each word of a name, the host of
+ * a web or e-mail address, each group of three digits or more of a number.
+ */
+const partsOf = (saved: ProfileInput[]) =>
+  saved
+    .flatMap((input) => Object.values(input).flatMap((field) => [field.value, field.url].flat()))
+    .filter((value): value is string => typeof value === 'string')
+    .flatMap((value) => {
+      if (value.includes('://')) return [new URL(value).host];
+      if (value.includes('@')) return value.split('@').slice(1);
+      if (/\d/.test(value)) return value.split(/\D+/).filter((digits) => digits.length >= 3);
+      return value.trim().split(/\s+/);
+    });
 const failure = (promise: Promise<unknown>) =>
   promise.then(
     () => null,
@@ -86,11 +110,17 @@ describe('saveProfile', () => {
     const [auditBefore, eventsBefore] = [await auditRows(t), await eventRows(t)];
     expect(await readProfile(t.db)).toEqual({ version: null, profile: {} });
 
-    const start = Date.now();
-    const first = await saveProfile(t.db, t.actor(), {
+    const planted: ProfileInput = {
       names: { value: ['  Acme\n Plumbing '], from: 'website', url: URL_A, at: AT },
       phone: { value: '+1 555 010 0100', from: 'answer' },
-    });
+    };
+    const plantedLater: ProfileInput = {
+      phone: { value: '+1 555 010 0199', from: 'website', url: URL_A },
+      email: { value: 'Info@example.test', from: 'person', at: '2026-12-01T10:00:00+02:00' },
+    };
+
+    const start = Date.now();
+    const first = await saveProfile(t.db, t.actor(), planted);
     expect(first).toEqual({
       version: 1,
       profile: {
@@ -104,15 +134,7 @@ describe('saveProfile', () => {
     expect(Date.parse(now)).toBeGreaterThanOrEqual(start);
     expect(await readProfile(t.db)).toEqual({ version: 1, profile: first.profile });
 
-    const second = await saveProfile(
-      t.db,
-      t.actor(),
-      {
-        phone: { value: '+1 555 010 0199', from: 'website', url: URL_A },
-        email: { value: 'Info@example.test', from: 'person', at: '2026-12-01T10:00:00+02:00' },
-      },
-      { expectedVersion: 1 },
-    );
+    const second = await saveProfile(t.db, t.actor(), plantedLater, { expectedVersion: 1 });
     expect(second).toEqual({
       version: 2,
       profile: {
@@ -150,7 +172,10 @@ describe('saveProfile', () => {
     const events = (await eventRows(t)).slice(eventsBefore.length);
     expect(events).toEqual([{ payload: { version: 1 } }, { payload: { version: 2 } }]);
     // No value in either, under whatever name.
-    expect(JSON.stringify([audit, events])).not.toMatch(/acme|555|example\.test/i);
+    const parts = partsOf([planted, plantedLater]);
+    expect(parts).toEqual(expect.arrayContaining(['Acme', '555', '0199', 'example.test']));
+    const written = searchable(JSON.stringify([audit, events]));
+    expect(parts.filter((part) => written.includes(part.toLowerCase()))).toEqual([]);
   });
 
   it('takes the largest value of every field at once', async () => {
@@ -494,7 +519,7 @@ describe('a stored field that no longer parses', () => {
 });
 
 describe('readImages', () => {
-  it('gives the pictures of the tenant that are not hidden, oldest first', async () => {
+  it('gives the pictures of the tenant that are not hidden, the logo first', async () => {
     const seed = async (of: KnowledgeTenant, over: { hidden?: boolean; role?: string }) => {
       const id = newId();
       await inChange(of.db, (tx) =>
@@ -526,10 +551,10 @@ describe('readImages', () => {
       role,
       alt: null,
     });
-    const first = await seed(t, {});
+    const photo = await seed(t, { role: 'photo' });
     await seed(t, { hidden: true });
     await seed(other, {});
-    const second = await seed(t, { role: 'photo' });
-    expect(await t.db.read(readImages)).toEqual([image(first, 'logo'), image(second, 'photo')]);
+    const logo = await seed(t, {});
+    expect(await t.db.read(readImages)).toEqual([image(logo, 'logo'), image(photo, 'photo')]);
   });
 });
