@@ -4,7 +4,14 @@
   "started_at": "2026-12-24T05:55:56Z",
   "runner": "016RdqYkb3F4VSHaVFsZbpDj",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TPO10S08",
+    "phase": "build",
+    "attempt": 1,
+    "base": "d3bdff4692d33621a1c4188a36964238dd0c8259",
+    "issued": true,
+    "issued_at": "2026-12-25T04:16:42Z"
+  },
   "steps": {
     "TPO10S01a": {
       "status": "done",
@@ -64,7 +71,7 @@
     },
     "TPO10S08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TPO10S09": {
       "status": "todo",
@@ -129,5 +136,5 @@
   "watchdog": "trig_01VUVkx3pUaKPW7mf7yNXFig",
   "runner_started_at": "2026-12-24T05:55:58Z",
   "taken_over_at": "2026-12-24T23:14:50Z",
-  "reason": "S08 drafts"
+  "reason": "S08 brief"
 }
