@@ -563,6 +563,18 @@ Planned on Opus at high; the commits are filled in at closing.
 - TADH TADH-merge-main: review of the merge of `main`, with the repair of migration 4100's scan (was owed to Fable, ran on opus high) — commits: 2d45ccf3b
 - TADH TADH-merge-main-2: independent review of the merge of `main` 21abb65dc, with the repair of the first hop of a sign-in (`routes/oauth-callback.ts`: 503 or 429 while the tenant's database refuses) and the second look at that repair (was owed to Fable, ran on opus high) — commits: f5c4e8d62 and the commit "TADH: review of the second merge of main"
 - TADH TADH-merge-main-3: independent review of the second merge of `main` 0f71ee659 (was owed to Fable, ran on opus high) — commits: b57175db7
+- TADW TADWS10b review: independent review of the AI task ads.text, website text and CRM data as untrusted input, no tool that writes (design part 41, 10.1); was fable high, ran on opus high (autobuild/CHAIN_C.md difference 4) — commits: b48bb269e, 6c9f2dca6
+
+## Track TADB: Microsoft wire
+
+Each ran on Opus at high.
+
+- TADB plan review: completeness and architecture critic of the plan; commits 1bd5b6f16 (the plan).
+- TADB TADBS04: independent review of requests: credentials in a request, the account check; commits 6fb0e69e9, cfeb773fb.
+- TADB TADBS06b: independent review of creating, money; commits 4b0a6c152, 05bc1e520.
+- TADB TADBS07b: independent review of keywords and changes, money; commits c77d4c221, 7269a42a3.
+- TADB TADBS08: independent review of places and phone, money and places; commits 6eebe2cb5, 5c06ad178.
+- TADB TADBS11: independent review of goals, results and hashing, personal data; commits e36168e61, f671faa84.
 
 ## Track TADG: Google Ads wire
 
