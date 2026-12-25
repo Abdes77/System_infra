@@ -178,6 +178,17 @@ const CHANGED: readonly Case[] = [
     [['unit.classes[0].measureUnit', 'type_changed']],
   ],
   [
+    'a class that is measured no more',
+    (p) => {
+      classOf(p, 0).measure = null;
+      classOf(p, 0).measureUnit = null;
+    },
+    [
+      ['unit.classes[0].measure', 'type_changed'],
+      ['unit.classes[0].measureUnit', 'type_changed'],
+    ],
+  ],
+  [
     'the id of a field, its key kept',
     (p) => {
       fieldOf(p, 2).id = NEW_ID;
@@ -314,6 +325,21 @@ describe('a version against the one before', () => {
       delete loose(classOf(p, 1)).measureUnit;
     });
     expect(versionIssues(pack, samplePack())).toEqual([]);
+  });
+
+  it('gone: a key of any form is told, a long one cut', () => {
+    const before = changed((p) => {
+      for (const key of ['constructor', 'a.b', 'x'.repeat(5000)]) {
+        unitOf(p).classes.push({ ...classOf(p, 0), key });
+      }
+    });
+    expect(checkPack(samplePack(), before)).toEqual(
+      issues(
+        ['unit.classes.constructor', 'removed_class'],
+        ['unit.classes["a.b"]', 'removed_class'],
+        [`unit.classes["${'x'.repeat(PACK_LIMITS.pathName)}\u2026"]`, 'removed_class'],
+      ),
+    );
   });
 
   it('gone: each code of a version has a case here', () => {
