@@ -58,6 +58,17 @@ No product code is expected; a defect it finds is repaired with its case.
 
 ## Rules of every step of this plan
 
+- Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
+  public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
+  documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
+  names what it does in an account that does not pay (`account: 'waits' | 'drops' | 'records'` of `defineJob`) if that field
+  exists; if not, its report says the wanted value.
+- Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
+  `records/test/totals-tenant-parallel`, `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
+  `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
+  `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
+  `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
+  `server-admin/test/plans/billing-policies`.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
