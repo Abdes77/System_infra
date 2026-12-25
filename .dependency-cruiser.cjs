@@ -57,6 +57,7 @@ const folders = [
   'packages/stock',
   'packages/tax',
   'packages/ui',
+  'packages/units',
   'packages/workflow',
 ];
 
@@ -111,6 +112,8 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  // Pure rules and types of a unit (TIP9S01): imports nothing; server reads it.
+  'packages/units': [],
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
@@ -226,6 +229,7 @@ const allowed = {
     T('ads-signals'),
     T('site'),
     T('intake'),
+    T('units'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -311,6 +315,8 @@ for (const f of folders) {
   if (f === 'packages/stock') continue;
   // @erp/intake-docs reads documents and imports no workspace package (Q40.400).
   if (f === 'packages/intake-docs') continue;
+  // @erp/units imports nothing at all either (TIP9S01).
+  if (f === 'packages/units') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).

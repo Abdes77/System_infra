@@ -45,6 +45,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+| `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -58,6 +59,7 @@ money         -> (none)
 tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
+units         -> (none)
 ads-signals   -> (none)
 ads-text      -> (none)
 finder        -> (none)
@@ -177,6 +179,9 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
+- `packages/units` imports nothing and has no dependency; of the packages it may be imported by `server`, and by
+  `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`; another package adds its line when
+  it needs it (track TIP9).
 - `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
@@ -13158,3 +13163,73 @@ to a record's page"; the block: docs/BLOCKS.md, "Panels of a record". No module 
 - **The service worker is an exception to "loaded when opened".** `apps/client/src/pwa/sw.ts` fetches
   every file of the build after installing, lazy chunks too, so a panel's code reaches the device in
   the background. The page did not ask for it.
+
+## The pure rules of a unit (track TIP9)
+
+A *unit* is one physical thing a company buys, sells, repairs or stores. `packages/units` (`@erp/units`) holds the
+rules about it that need no database: parts that work with units are written and tested against them before the
+server has the unit record, and the server (tracks TIP2, TIP3, TIP7) asks the same rules. It imports nothing, has no
+dependency and no `node:` module, so it runs in a browser too. It adds no table, procedure, screen or feature key.
+Where section 18 of `docs/design/part-48.md` and its section 10.2 differ, section 18 wins. The decisions are in
+`docs/DECISIONS.md`, "Track TIP9".
+
+The entry `@erp/units`, file by file:
+
+- `src/types.ts`: the types `Money`, `Subject`, `LocalizedText`, `FieldValue`, `UnitIssue`, `UnitState`,
+  `HoldingKind`, `HoldingValue`, `UnitCostKind`, `UnitMeasure`, `UnitHolder`, `UnitHolderAsked`, `UnitProfile`,
+  `UnitClass`, `UnitHolding`, `UnitCostEntry`, `UnitSalePeriod`, `UnitMargin`, `UnitHow`, `BringIn` and the lists
+  `UNIT_STATES`, `HOLDING_KINDS`, `UNIT_COST_KINDS`. A member whose field is hidden from the caller is absent; `null`
+  says there is none.
+- `src/api.ts`: the types `UnitsApi`, `UnitsHandles`, `UnitMoved` (below).
+- `src/states.ts`: `UNIT_MOVES`, `canMove`, `backState`, `forSaleOf`, `saleOnMove`, with the types `MoveTargets`,
+  `PackMoves`, `MoveAsked`, `MoveRefusal`, `MoveAnswer`, `SaleNow`: one table says which state leads to which for a
+  person, a module or an order, a pack only takes away, and `canMove` answers with the first reason against a move.
+- `src/identifiers.ts`: `normaliseIdentifier`, `IDENTIFIER_LIMIT`: an identifier is compared as its letters and
+  digits in upper case, at most 64, and a longer one is refused, not cut.
+- `src/check-digit.ts`: `CHECK_DIGITS`, `checkDigit`, `CheckDigitName`, `CheckDigitResult`: a digit that does not
+  fit is `wrong` only where it is compulsory, and is a warning, never a refusal (copied arithmetic: `THIRD_PARTY.md`).
+- `src/days.ts`: `isDay`, `daysBetween`: days are texts `YYYY-MM-DD`; a day that does not exist has no distance.
+- `src/holdings.ts`: `applyHolding`, `holderAt`, `holdingsOn`, `lastOwnHolding`, `holdingFor`, `holderOf`,
+  `inStock`, `inStockSince`, `onItsWay`, `daysHeld`, `arrivalOf`, `orderRefusal`, `stateAfterArrival`, `comingIn`,
+  `stateAfterHolder`, `callOffOrder`, `undoSale`, with the types `Holder`, `HoldingChange`, `HoldingOutcome`,
+  `UnitPlace`, `Arrival`: whose a unit is on which day is a list of holdings, oldest first, never changed in place,
+  and an undone holding counts for nothing.
+- `src/readings.ts`: `UNIT_MEASURES`, `MEASURE_UNITS`, `measureUnitFits`, `normaliseReading`, `compareReadings`,
+  `judgeReading`, `Reading`, `ReadingJudged`: a reading is decimal text, always accepted when it has the form, and a
+  lower one is marked and does not become the last.
+- `src/costs.ts`: `totalsOf`, `expectedCosts`, `stands`, `reverseOf`, `UnitCostTotals`: the converted amounts of one
+  holding are added in `BigInt`, an entry that stands and has no rate yet makes the total `incomplete`, and a taking
+  back negates its entry.
+- `src/margin.ts`: `SALE_NET_ORDER`, `netOf`, `marginOf`, `SaleScheme`, `SaleNet`, `SaleNetReader`, `NetAnswer`: the
+  price without tax is the first answer of the readers in their one order; it is the whole price, marked as tax open,
+  when none answers, when one fails, and when a scheme before the answering one has no reader, unless the answer is
+  `from: 'posted_invoice'`. The margin is that price less the costs of one holding.
+- `src/side-fields.ts`: `SIDE_FIELDS`, `sidesFor`, `withoutHidden`, `SideTable`, `SideField`, `VisibleFields`: which
+  field of the unit opens which side table and which members of an entry need more; a hidden member is absent.
+- `src/refusal.ts`: `UnitRefusal`, `UNIT_REFUSAL_CODES`, `UnitRefusalCode`.
+
+**`UnitsApi`** is the set of functions the server offers for units. `UnitsHandles` names the six types the package
+cannot know (`ctx`, `change`, `tx`, `db`, `schema`, `type`); the server binds them once, `UnitsApi<…>`. It reads
+(`findUnits`, holders, holdings, costs, sales, readings, margin), writes in the caller's change without asking whether
+a person may, has `bringInUnits` and `intakeUnit` with a commit of their own, `unitsJobCtx` and `unitsJobChange` for
+a job, and `registerPurchaseOwner`, `registerSaleOwner`, `registerSaleNet`. The same `key` again changes nothing.
+A change that touches several units calls `lockIdentifiers`, then `lockUnits`, before its first write. An empty answer
+of `unitCostEntries` may mean that costs are hidden: `canSeeUnitCosts` tells. The interface is design 10.2 as it stood
+when TIP9S01 fixed it; the two members the design got later for part 52, `expectedOn` in the answer of `unitForSale`
+(A48-52-4) and `awaitsReturn` of `registerSaleOwner` (A48-52-3), are not in it yet: TIP2 adds them.
+
+**A refusal** is a thrown `UnitRefusal` with a `code` of `UNIT_REFUSAL_CODES`, thrown before the first write, so that
+a caller may catch it in its own transaction and go on; the message is the code, and `unitId` goes with
+`identifier_taken` alone, and only when the caller may read that unit. Answered, not thrown, are only `moveUnitState`,
+`moveUnitToBranch`, `closeSalePeriod`, the `changed` of `setSalePrice` and the `lowerThanLast` of `addUnitReading`.
+
+**The stand-in and the suite** (`@erp/units/testing`, for tests only): `createPretendedUnits` is the whole `UnitsApi`
+in memory and asks the rule files (`PretendedOptions`, `PretendedUnits`, `UnitEvent`). `unitsSuite(harness)` is the
+list of cases (`UnitsCase`) that the stand-in passes and the real functions must pass; a `UnitsHarness` opens a
+`UnitsBench` with `UnitsRegistrations`, and `pretendedHarness` is the stand-in's. TIP2 runs the cases that need
+`unit`, TIP3 those that need `money`, TIP7 those that need `checks`.
+
+**KPIs**, both read from one run, `pnpm vitest run packages/units` (after `node tools/db/ensure.mjs`):
+`TIP9-K1`, 0 states, days and identifiers judged wrongly over 100,000 generated cases against a second, simple
+calculation (`test/reference-*.ts`: 20,000 moves, 30,000 identifiers, 50,000 histories of holdings; 20,000 lists of
+costs come on top); `TIP9-K2`, every case of the shared suite passes on the stand-in.

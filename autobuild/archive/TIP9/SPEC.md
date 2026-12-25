@@ -68,9 +68,9 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. Every review is 
 | --- | --- | --- | --- | --- | --- | --- |
 | TIP9S01 | Types, package, `UnitsApi`, `SIDE_FIELDS` | design | exports fixed | Opus, high | Opus, high | 901 908 |
 | TIP9S02 | States | build | 81 pairs | Sonnet, medium | Opus, high | 902 |
-| TIP9S03 | Identifiers | build | normalising, two check digits with sources | Sonnet, medium | Opus, high | 903 |
-| TIP9S04 | Holdings | build | property test | Opus, high | Opus, high | 904 |
-| TIP9S05 | Readings | build | tests with decimals and lower readings | Sonnet, medium | Opus, high | 905 |
-| TIP9S06 | Costs and margin | build | sums in BigInt | Opus, high | Opus, high | 906 |
-| TIP9S07 | Stand-in and shared suite | build | `createPretendedUnits`, `unitsSuite` | Opus, high | Opus, high | 907 |
-| TIP9S08 | Integration, acceptance and documents | accept | `main` merged, `pnpm verify`, `pnpm test:e2e`, KPIs, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | 901 |
+| TIP9S03 | Identifiers and readings | build | normalising, check digits with sources; decimals and lower readings | Sonnet, medium | Opus, high | 903 905 |
+| TIP9S04 | Holdings | build | 50,000 generated histories | Sonnet, medium | Opus, high | 904 |
+| TIP9S06 | Costs and margin | build | sums in BigInt | Sonnet, medium | Opus, high | 906 |
+| TIP9S07a | Stand-in | build | `createPretendedUnits`, its own tests | Sonnet, medium | Opus, high | 907 |
+| TIP9S07b | Shared suite | test | `unitsSuite`, at least 60 cases written from the design, planted faults | Opus, high | Opus, high | 907 |
+| TIP9S08 | Integration, acceptance and documents | accept | `pnpm test:e2e`, KPIs, the builder's full `pnpm verify`, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, decisions | Sonnet, medium | Opus, high | 901 |
