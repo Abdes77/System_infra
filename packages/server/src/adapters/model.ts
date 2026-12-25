@@ -225,9 +225,13 @@ export function usageBefore(error: unknown): ModelUsage | undefined {
   return typeof error === 'object' && error !== null ? spentBefore.get(error) : undefined;
 }
 
-/** What the providers say when a request does not fit the model (Anthropic, and it on Bedrock). */
+/**
+ * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
+ * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
+ * and stays an error that staff see.
+ */
 const TOO_LARGE =
-  /too (long|large)|too many (input |total )?tokens|exceeds? (the )?(context|maximum)/i;
+  /\b(prompt is too long|input is too long|exceeds? (the )?context (limit|window|length))\b/i;
 
 /**
  * Why the provider refused a request for what it is, so that the same request would fail again:

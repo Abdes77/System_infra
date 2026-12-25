@@ -501,6 +501,7 @@ export async function runAsk(
     } catch (error) {
       const byTime = endsAt !== undefined && endedByTime(error, endsAt);
       if (!byTime && requestRefusal(error) !== 'too_large') throw error;
+      if (!byTime) console.error(`ai: turn ${step} of a question was too large for the model`);
       const known = usageBefore(error);
       if (known) spent.tokens += known.input + known.output;
       options.onEnded?.(error);
