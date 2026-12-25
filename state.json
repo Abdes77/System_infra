@@ -57,9 +57,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T21:09:45.948Z",
+   "beat": "2026-12-25T21:10:00.030Z",
    "slots": 27,
-   "read": 964
+   "read": 965
   }
  },
  "homes": {
@@ -8270,6 +8270,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN F, 20:42 UTC, two notes of TIP1 (lands after 31 December). (1) For whoever plans TIP2: for the measure `count`, checkPack demands a text as measureUnit, while measureUnitFits of @erp/units (TIP9, in main) accepts only null; no class that counts satisfies both; no shipped pack counts, so nothing breaks today. (2) Once TIP1 is in main, `pnpm check` (neutral-words) refuses words on these branches until they add exceptions in tools/checks/neutral-words-allow.json (file, the words with their exact number, a reason): final-build-tws11 (packages/knowledge/src/profile, 9 places), final-build-tadm-e and -c (packages/server/src/advertising/managed/trades.json, 12), final-build-tada-d (advertising/planner). ALSO: 270 (chain F's repairs 26, connections that outlive a vendor's bad hours) is approved, GitHub runs; deploy tenant migration 3744 before the build."
+  },
+  {
+   "n": 965,
+   "at": "2026-12-25T21:10:00.030Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, 21:11 UTC. USAGE fourth 92 at 21:09 UTC, Fable 60. All tracks have pushed or are pushing their state; no new track before Thursday 31 December 13:00 UTC; what is left goes to landings: 270 (repairs 26 and TUI01 S11, GitHub runs), then 269 (TIMPS1 with 264 and 266)."
   }
  ],
  "parts": {
