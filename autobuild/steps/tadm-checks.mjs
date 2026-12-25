@@ -185,7 +185,7 @@ const commands = {
       need(!/\b(adsNow|adsBinding|buildGuardInput|registerManagedAccount|setAccountStatus|setManagedFacts|stopIn|endSystemStop|setAdsAlarm|setFundsAlarm|ledgerSpendOf|compareSpend|fundsPort|bookSpend)\b/.test(t), `${f} names a function of TADS or TADY`);
       if (f.startsWith(`${SERVER}/`)) need(!/Date\.now\(|new Date\(\s*\)|(?<!updated_at = )\bnow\(\)/.test(t), `${f} reads a clock: every rule takes "now"`);
       if (!f.startsWith(`${SERVER}/`) && !f.startsWith(`${TESTS}/`)) continue;
-      for (const n of t.match(/\b(platform|tenant)\.ads_[a-z_]+/g) ?? []) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines|managers|pace)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
+      for (const n of t.match(/\b(platform|tenant)\.ads_[a-z_]+/g) ?? []) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines|alarms|holds|managers|pace)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
     }
     console.log(`apart: ${mine.length} files read`);
   },
