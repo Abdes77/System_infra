@@ -141,3 +141,9 @@ Deploy lines so far:
 - **Repairs 27**: claude/chain-f-repairs-27, first commit repairs the chance red of packages/posts/test/read-doc.test.ts (seed -1159276522). Still to come: R28 S1, S2, L1, L6. If that test is red on GitHub in 269 or 272: one re-run.
 - 271 (TS9C): also repairs tools/db/replica.mjs (TS9C-M3: synchronous_commit=off in tools/db/throwaway.mjs makes a copy count as caught up too early; test tool only).
 - TWS9-F1 joining onto S5a (22:05 UTC): the tests count the lifecycle alerts and phases (23 alerts with 272); git joins two equal new counts silently, so count them again after the join.
+
+## 25 December, 22:25 UTC (usage 95 percent, Fable 62)
+
+- **269 IN MAIN: bc26938457** with 264 and 266 (both marked merged). TIMPVA archived, its check-in trig_01F4yhDKKk2dHFHbDJvsKos1 off. TIMPS1 closes its records after the reset, then archive.
+- Only 272 (T15D S5a) still lands before the reset, when T15D sends the head and "ready". Before landing: main's run on bc26938457 green and its deploy and migrate steps skipped.
+- All tracks told to pause until 31 December 13:00 UTC. T15U: attempt 2 of S05 may exempt only tools/seed/template-intake.test.ts from its protect list (one expectation, City to city; the reviewer judges it by itself).
