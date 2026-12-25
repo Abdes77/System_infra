@@ -1,0 +1,46 @@
+{
+  "operation": "findAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/searchaccounts?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page does not say whether a search by our CustomerId also returns the accounts of the customers under us.",
+  "ctx": {
+    "accountId": "9000000201",
+    "managerId": null
+  },
+  "input": {
+    "cursor": "1",
+    "marker": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13/Accounts/Search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json"
+    },
+    "json": {
+      "Predicates": [
+        {
+          "Field": "CustomerId",
+          "Operator": "Equals",
+          "Value": "9000000201"
+        }
+      ],
+      "Ordering": [
+        {
+          "Field": "Id",
+          "Order": "Ascending"
+        }
+      ],
+      "PageInfo": {
+        "Index": 1,
+        "Size": 100
+      },
+      "ReturnAdditionalFields": "AccountMode"
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": null
+}

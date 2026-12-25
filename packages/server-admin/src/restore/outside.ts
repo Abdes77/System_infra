@@ -78,6 +78,7 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_pace_tenants': { treatment: 'keep', reason: 'counts requests already sent to an advertising platform in the last hour; a restore cannot unsend them' },
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
+  'platform.intake_profile_offers': { treatment: 'keep', reason: 'a withdrawal must survive a restore, and offers record what the workspace agreed to share' },
   'platform.region_marks': { treatment: 'keep', reason: 'what a region must still be told of changes that happened; a restore must not lose one' },
   'platform.region_pending': { treatment: 'keep', reason: 'deliveries to a region that are still due; a restore must not lose one' },
   'platform.region_revocations': { treatment: 'keep', reason: 'sessions that ended and whose region has not confirmed it; without the row the region would keep one open' },

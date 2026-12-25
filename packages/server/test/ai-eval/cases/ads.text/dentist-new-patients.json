@@ -1,0 +1,74 @@
+{
+  "id": "ads.text.dentist-new-patients",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Castellan and Rourke Family Dentistry of Tempe",
+      "what": "General and cosmetic dentistry: cleanings, fillings, crowns, clear aligners, whitening, emergency visits. Most PPO plans accepted.",
+      "where": "Tempe, Arizona",
+      "tone": "warm, reassuring"
+    },
+    "offer": "Free whitening kit for new patients with exam, x-rays and cleaning",
+    "audience": "Families and ASU students without a dentist; people who are afraid of the dentist",
+    "keywords": [
+      "dentist tempe",
+      "teeth cleaning",
+      "emergency dentist",
+      "painless dentist",
+      "clear aligners cost",
+      "dentist that takes ppo"
+    ],
+    "facts": {
+      "proven": [
+        "New patient exam, x-rays and cleaning for $129",
+        "Open until 7 pm on Tuesdays",
+        "Most PPO plans accepted"
+      ],
+      "brands": ["Castellan and Rourke"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Dentist in Tempe",
+              "Teeth cleaning in Tempe",
+              "Most PPO plans accepted",
+              "Open until 7 pm on Tuesdays",
+              "Clear aligners in Tempe",
+              "Emergency dentist visits",
+              "Castellan and Rourke",
+              "Book a dental visit"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "New patient exam, x-rays and cleaning for $129. Book a visit in Tempe.",
+              "We explain each step before we start, and there is time for questions.",
+              "Cleanings, fillings, crowns and whitening in a calm, friendly office."
+            ],
+            "primaryTexts": [],
+            "paths": ["dentist", "tempe"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: dental practice. The name is too long for the platform; offer and proven claims overlap without being the same."
+}

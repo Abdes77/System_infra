@@ -1,0 +1,92 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Whether the list can hold null or another order: most pages say that it holds only the errors.",
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "one",
+        "match": "phrase"
+      },
+      {
+        "text": "two",
+        "match": "phrase"
+      },
+      {
+        "text": "three",
+        "match": "phrase"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "KeywordIds": [null, "9000000702", null],
+      "PartialErrors": [
+        {
+          "Index": 2,
+          "Code": 1503,
+          "ErrorCode": "CampaignServiceInvalidKeywordText",
+          "Message": "The keyword text is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        },
+        null,
+        {
+          "Index": 0,
+          "Code": 1517,
+          "ErrorCode": "CampaignServiceDuplicateKeyword",
+          "Message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "one",
+        "id": null,
+        "error": {
+          "class": "conflict",
+          "code": "1517",
+          "message": "An attempt was made to create a duplicate of a keyword that already exists.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "two",
+        "id": "9000000702",
+        "error": null
+      },
+      {
+        "text": "three",
+        "id": null,
+        "error": {
+          "class": "invalid",
+          "code": "1503",
+          "message": "The keyword text is not valid.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "not_applied"
+        }
+      }
+    ]
+  }
+}

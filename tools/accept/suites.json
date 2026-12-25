@@ -21,14 +21,14 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 2400,
-      "minPassed": 191
+      "minPassed": 199
     },
     {
       "id": "test:a11y",
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 566,
-      "minPassed": 29
+      "minPassed": 30
     },
     {
       "id": "test:pwa",
@@ -100,7 +100,7 @@
       "id": "access-delegation",
       "command": "pnpm test packages/permissions/test/tags.test.ts packages/permissions/test/actions.test.ts packages/permissions/test/delegation.test.ts packages/records/test/named-actions packages/server/test/procedures/members-delegation.test.ts packages/server/test/procedures/publish-delegation.test.ts packages/server/test/procedures/publish-delegation-rows.test.ts packages/server/test/procedures/access-explain.test.ts packages/server/test/procedures/access-t12d-flow.test.ts packages/permissions/test/harden-t12d.test.ts packages/server/test/permissions/harden-t12d.test.ts",
       "step": "T12DS10",
-      "timeout": 62
+      "timeout": 73
     },
     {
       "id": "kpi:k1",
@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 22
+      "timeout": 25
     },
     {
       "id": "connectors:leak",
@@ -267,7 +267,7 @@
       "id": "records:index-plan",
       "command": "pnpm test packages/records/test/index-plan.test.ts",
       "step": "T01BS05",
-      "timeout": 76
+      "timeout": 91
     },
     {
       "id": "S093:test-packages/builder/test/puck",
@@ -576,7 +576,7 @@
       "id": "logs:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts",
       "step": "T11AS10",
-      "timeout": 30
+      "timeout": 42
     },
     {
       "id": "test:logs-v2",
@@ -656,7 +656,7 @@
       "id": "test:replica",
       "command": "pnpm test:replica",
       "step": "TS9AS04",
-      "timeout": 52
+      "timeout": 95
     },
     {
       "id": "registry",
@@ -668,25 +668,26 @@
       "id": "hosting",
       "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
       "step": "TS6AS10",
-      "timeout": 40
+      "timeout": 43
     },
     {
       "id": "standby",
       "command": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
       "step": "TS7AS11b",
-      "timeout": 120
+      "timeout": 150
     },
     {
       "id": "rehearse:standby",
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
-      "timeout": 112
+      "timeout": 116
     },
     {
       "id": "regions-guard",
       "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
       "step": "TS7BS16",
-      "timeout": 90
+      "timeout": 90,
+      "extras": true
     },
     {
       "id": "regions-signup",

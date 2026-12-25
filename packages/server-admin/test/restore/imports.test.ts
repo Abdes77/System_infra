@@ -21,6 +21,7 @@ import {
   IMPORTS_STOP,
   restoreReplays,
   TOTALS_REBUILD,
+  VERSIONS_RAISE,
 } from '../../src/restore/replay.ts';
 import {
   type RestoreStaff,
@@ -200,7 +201,12 @@ describe('a tenant restore and the imports of the restore point', () => {
       expect(after.chunks).toEqual([]);
 
       const [detail] = (await appliedEntries(a.tenantId, runId)) as JsonObject[];
-      expect(detail?.replays).toEqual(['config.republish', IMPORTS_STOP, TOTALS_REBUILD]);
+      expect(detail?.replays).toEqual([
+        VERSIONS_RAISE,
+        'config.republish',
+        IMPORTS_STOP,
+        TOTALS_REBUILD,
+      ]);
       expect(detail?.imports).toEqual({ stopped: 2 });
 
       // Another tenant's running import is never seen.
