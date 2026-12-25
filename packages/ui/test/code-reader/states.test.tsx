@@ -40,6 +40,8 @@ let reported: ReturnType<typeof vi.fn<(error: unknown) => void>>;
 let devices: PretendDevices;
 let detector: PretendDetector;
 let track: PretendTrack;
+/** The tracks the camera gave. */
+let given: PretendTrack[];
 let visibility: DocumentVisibilityState;
 let mediaDevices: PropertyDescriptor | undefined;
 
@@ -83,6 +85,7 @@ beforeEach(() => {
   detector = new PretendDetector();
   stand.ways = [async () => detector];
   track = new PretendTrack('back');
+  given = [];
   host = document.createElement('div');
   document.body.append(host);
   root = createRoot(host);
@@ -139,7 +142,11 @@ const status = () => area().querySelector('[role="status"]') as HTMLElement;
 const said = () => status().textContent;
 const alert = () => area().querySelector('[role="alert"]')?.textContent;
 const box = () => dialog()?.querySelector<HTMLElement>('[data-slot="code-reader-picture"]');
-const answer = () => act(async () => devices.last.answer(new PretendStream(track)));
+const answer = () =>
+  act(async () => {
+    given.push(track);
+    devices.last.answer(new PretendStream(track));
+  });
 
 function put(value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field(), value);
@@ -164,9 +171,11 @@ const type = (text: string) =>
       new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
     );
   });
-function paste(text: string) {
-  const event = new Event('paste', { bubbles: true, cancelable: true });
-  Object.defineProperty(event, 'clipboardData', { value: { getData: () => text } });
+function paste(text: string, how: 'paste' | 'drop' = 'paste') {
+  const event = new Event(how, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, how === 'paste' ? 'clipboardData' : 'dataTransfer', {
+    value: { getData: () => text },
+  });
   act(() => {
     field().dispatchEvent(event);
   });
@@ -417,9 +426,9 @@ async function holds(row: Row) {
   await act(async () => put('typed so far'));
   expect(field().value).toBe('typed so far');
   expect(names()).toEqual([words().use, ...row.can(), closeName()]);
-  expect(track.readyState === 'live' && box()?.style.display === '').toBe(!row.off);
-  // Without a camera that opens or looks there is a sentence or `again`, never an empty box alone.
-  if (row.off) expect(box()?.style.display).toBe('none');
+  // Off is off: every track that was given is ended, and no empty box is drawn.
+  expect(given.map((one) => one.readyState)).toEqual(given.map(() => (row.off ? 'ended' : 'live')));
+  expect(box()?.style.display).toBe(row.off ? 'none' : '');
   expect(
     document.getElementById(dialog()?.getAttribute('aria-describedby') ?? '')?.textContent,
   ).toBe(words().aim);
@@ -467,10 +476,25 @@ describe('the states', () => {
     expect(field().dir).toBe('ltr');
   });
 
-  it('a failed reader that the camera found leaves no empty box on the way back', async () => {
+  it('a cancelled choice leaves the sentence of a camera that failed, and no box', async () => {
     await (ROWS['no permission or policy'] as Row).reach();
     await pick(null);
     expect(said()).toBe(texts.notAllowed);
+    expect(box()?.style.display).toBe('none');
+  });
+
+  it('what was typed in the dialog stays when the state changes', async () => {
+    await openDialog();
+    await act(async () => put('SN-'));
+    await answer();
+    await pass(0);
+    act(() => track.say('ended'));
+    expect(said()).toBe(texts.stopped);
+    await pick();
+    expect(said()).toBe(texts.noCode);
+    await press(texts.again);
+    expect(said()).toBe(texts.opening);
+    expect(field().value).toBe('SN-');
   });
 });
 
@@ -637,6 +661,20 @@ describe('a code of the camera that cannot be used', () => {
     expect(heard.filter((text) => text === texts.tooLong)).toHaveLength(2);
   });
 
+  it('is said anew after a change of the camera, whose first sentence took its place', async () => {
+    devices.names = ['back', 'front'];
+    detector = new PretendDetector(...Array.from({ length: 20 }, () => [code(LONG)]));
+    await openCamera();
+    expect(said()).toBe(texts.tooLong);
+    await press(texts.changeCamera);
+    expect(said()).toBe(texts.opening);
+    track = new PretendTrack('front');
+    await answer();
+    await pass(300);
+    expect(said()).toBe(texts.tooLong);
+    expect(track.stops).toBe(0);
+  });
+
   it('a bar code in frames 1 and 3 only is one call', async () => {
     detector = new PretendDetector([code('SN-1')], [], [code('SN-1')]);
     await openCamera();
@@ -702,6 +740,24 @@ describe('the three repairs of the field', () => {
       expect(onCode).not.toHaveBeenCalled();
     });
 
+    it('refuses a dropped text of two lines as a pasted one', async () => {
+      await open();
+      await act(async () => put('X'));
+      expect(paste('SN-1\nSN-2', 'drop').defaultPrevented).toBe(true);
+      expect(field().value).toBe('X');
+      expect(alert()).toBe(texts.unusable);
+      expect(paste('SN-1\n', 'drop').defaultPrevented).toBe(false);
+      expect(onCode).not.toHaveBeenCalled();
+    });
+
+    it('keeps room for the code beside a long name of the button', async () => {
+      await open();
+      // Nothing is measured here: the field has a width of its own and the row may wrap.
+      expect(field().style.inlineSize).toBe('8rem');
+      expect(field().style.flex).toBe('1 1 8rem');
+      expect(field().parentElement?.className).toContain('flex-wrap');
+    });
+
     it.each(['a  b', '\u3164', '\u115F', '\u034F', '\uFE0F', '\u{E0100}', '\u2800'])(
       'shows every sign of %j and gives it on unchanged',
       async (odd) => {
@@ -739,6 +795,35 @@ describe('by keyboard', () => {
     expect(document.activeElement).toBe(button(texts.scan));
   });
 
+  it('the dialog is gone at once, so the next scan goes whole into the field on the page', async () => {
+    // The styles of the app, as far as the dialog asks for them: a fading unless its style says no.
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => {
+      const styles = real(element);
+      return new Proxy(styles, {
+        get(_, name) {
+          if (name === 'animationName') {
+            const still = (element as HTMLElement).style.animation === 'none';
+            return still ? 'none' : (element.getAttribute('data-state') ?? 'none');
+          }
+          const value = Reflect.get(styles, name, styles);
+          return typeof value === 'function' ? value.bind(styles) : value;
+        },
+      });
+    });
+    await openCamera();
+    expect(dialog()?.style.animation).not.toBe('none');
+    // In the call itself, before any timer: the caller may still move the focus elsewhere.
+    const seen: unknown[] = [];
+    onCode.mockImplementationOnce(() => seen.push(dialog(), document.activeElement === field()));
+    await type('4006381333931');
+    expect(seen).toEqual([null, true]);
+    await pass(0);
+    expect(document.activeElement).toBe(field());
+    await type('9780201379624');
+    expect(onCode.mock.calls.map(([text]) => text)).toEqual(['4006381333931', '9780201379624']);
+  });
+
   it('a button that goes away leaves the focus in the field of the dialog', async () => {
     devices.names = ['back', 'front'];
     track = new PretendTrack('back', true);
@@ -754,6 +839,15 @@ describe('by keyboard', () => {
     await act(async () => button(texts.changeCamera).focus());
     act(() => track.say('ended'));
     expect(document.activeElement).toBe(field());
+  });
+
+  it('turning the camera on again leaves the focus on the dialog, not in its field', async () => {
+    await openCamera();
+    act(() => track.say('ended'));
+    await press(texts.again);
+    await pass(0);
+    expect(said()).toBe(texts.opening);
+    expect(document.activeElement).toBe(dialog());
   });
 
   it('goes through a whole flow: field first, then the buttons, Escape closes', async () => {

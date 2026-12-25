@@ -118,7 +118,11 @@ export function CodeReader({
         formats={formats}
         continuous={continuous}
         onSound={() => sound.current?.play()}
-        onCode={onCode}
+        onCode={(text, format) => {
+          // Now, not only in `onClosed`, which a timer calls: the next scan may have begun by then.
+          if (typed.current) field.current?.focus();
+          onCode(text, format);
+        }}
         onClose={closeDialog}
         onClosed={onClosed}
       />

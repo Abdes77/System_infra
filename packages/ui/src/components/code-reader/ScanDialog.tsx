@@ -56,7 +56,7 @@ export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void
         ref={content}
         showCloseButton={false}
         className="overflow-y-auto"
-        style={dialogStyle()}
+        style={dialogStyle(scan.open)}
         onOpenAutoFocus={(event) => {
           // The dialog itself, not its field: that would open the phone's keyboard over the camera.
           event.preventDefault();
@@ -92,10 +92,12 @@ export function ScanDialog({ onClosed, ...scan }: ScanProps & { onClosed(): void
 
 /**
  * At the top of the window, not in its middle: the phone's keyboard covers the lower part, and the
- * field and the close button must stay in sight. Nothing zooms for who asked for no motion.
+ * field and the close button must stay in sight. Nothing zooms for who asked for no motion, and it
+ * closes at once for everybody: a dialog that fades keeps the focus for that time, so its field
+ * would take the first signs of a hand scanner's next code, and the page only the rest.
  */
-function dialogStyle(): CSSProperties {
-  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+function dialogStyle(open: boolean): CSSProperties {
+  const still = !open || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   return {
     maxBlockSize: 'calc(100dvh - 2rem)',
     insetBlockStart: '1rem',
@@ -105,7 +107,7 @@ function dialogStyle(): CSSProperties {
 }
 
 const CLOSED: CameraView = { state: 'off', ready: false, torch: null, canChange: false };
-/** Drawn on while the dialog fades out, so the camera goes by `open` and not by the unmounting. */
+/** The camera goes by `open` and not by the unmounting, which comes a drawing later. */
 function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: ScanProps) {
   const { t } = useTranslation('common');
   const video = useRef<HTMLVideoElement>(null);
@@ -137,6 +139,9 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
 
   function startCamera() {
     picture.cancel();
+    // The button goes away, but the field would open a phone's keyboard over the camera, so the
+    // dialog itself takes the focus, as at its opening.
+    held.current = null;
     camera.current?.start();
   }
 
@@ -171,8 +176,11 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
       },
       onView(next) {
         setView(next);
-        // The sentence of a new state takes the place of the last message.
-        if (next.state !== 'on') clearSaid();
+        if (next.state === 'on') return;
+        // The sentence of a new state takes the place of the last message, so a code that cannot be
+        // used and is still in view when the camera looks again is said anew.
+        refusals.forget();
+        clearSaid();
       },
     });
     camera.current = mine;
@@ -203,7 +211,7 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
   });
 
   const { state } = view;
-  // A camera that is off has `again` and no empty box; while the dialog fades it stays as it was.
+  // A camera that is off has `again` and no empty box.
   const off = open && state === 'off';
   const withPicture = !off && (state === 'off' || state === 'opening' || state === 'on');
   return (

@@ -2,6 +2,7 @@
 import { useTranslation } from '@erp/i18n';
 import {
   type ClipboardEvent,
+  type DragEvent,
   type KeyboardEvent,
   type RefObject,
   useId,
@@ -96,9 +97,12 @@ export function CodeField({ label, onTake, onRefused, inputRef }: CodeFieldProps
     takeTyped();
   }
 
-  /** A one-line field would join the lines of a pasted text, which makes another code. */
-  function onPaste(event: ClipboardEvent<HTMLInputElement>) {
-    const lines = event.clipboardData.getData('text').replace(/^[\r\n]+|[\r\n]+$/g, '');
+  /** A one-line field would join the lines of a pasted or dropped text, which makes another code. */
+  function refuseLines(
+    event: ClipboardEvent<HTMLInputElement> | DragEvent<HTMLInputElement>,
+    data: DataTransfer,
+  ) {
+    const lines = data.getData('text').replace(/^[\r\n]+|[\r\n]+$/g, '');
     if (!/[\r\n]/.test(lines)) return;
     event.preventDefault();
     setRefused('unusable');
@@ -108,10 +112,11 @@ export function CodeField({ label, onTake, onRefused, inputRef }: CodeFieldProps
   return (
     <>
       <Label htmlFor={id}>{label}</Label>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Input
           ref={field}
-          style={TARGET}
+          // Never narrower than this: beside a long name the button goes to a line of its own.
+          style={{ ...TARGET, flex: '1 1 8rem', inlineSize: '8rem' }}
           id={id}
           type="text"
           // In an Arabic page "123-ABC" would otherwise be drawn as "ABC-123", another code.
@@ -124,7 +129,8 @@ export function CodeField({ label, onTake, onRefused, inputRef }: CodeFieldProps
           aria-describedby={refused ? `${id}-hint ${id}-refused` : `${id}-hint`}
           onChange={() => setRefused(null)}
           onKeyDown={onKeyDown}
-          onPaste={onPaste}
+          onPaste={(event) => refuseLines(event, event.clipboardData)}
+          onDrop={(event) => refuseLines(event, event.dataTransfer)}
         />
         <Button type="button" variant="outline" style={TARGET} onClick={takeTyped}>
           {t('codeReader.use')}
