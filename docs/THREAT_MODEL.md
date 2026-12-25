@@ -1383,12 +1383,25 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 **Known limits**, each as it is:
 
-1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
-   clean it**: it would stand in a page, which the customer's staff could read.
-2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
-   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
-   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
-   it has the token already.
+1. **A vendor could send the token back in a form neither cleaning knows.** Examples, not a closed list: split over
+   two texts, or over a name and its value; in base64 or hexadecimal; in HTML entities (`&#116;`); percent-encoded in
+   another way than `encodeURIComponent` writes it (lower-case hex digits, plain letters encoded too) or twice;
+   reversed; in a JSON text with `\u` escapes that itself stands inside a text (JSON in JSON). It would stand in a
+   page, which the customer's staff could read. Only the vendor can do any of these, and it has the token already.
+   A token of digits only that is sent back as a number: written with an exponent (`9.07351846205e11`) it stays a
+   number in what an operation read, and is null in the detail of an error and the data of `body.read`. Written
+   plainly the gate cleans the digits in the bytes, so the answer is no JSON any more. What the caller then gets
+   depends on who parses: the `http` connector gives every declared output empty, an operation that parses without
+   a catch throws its `SyntaxError`, `body.read` ends in `response_unreadable`, an error answer has no detail.
+2. The same for a token with U+0000 inside: our own cleaning of a text takes that character out after the token was
+   looked for, and so joins it. Open at medium. A token in JSON `\u` escapes is cleaned since TIMPVGS10a: the gate
+   cleans the bytes, before the JSON is read, and `connectors/call.ts` cleans once more after it, for every
+   connector, what the operation read: of the secrets the request carried, the refresh token, the values the
+   connector names and the values the caller names (`clean`). Three limits of every connector, older than this
+   track: a secret the request carries, which the caller itself also writes into a path, stays in
+   `connector_calls.path` as the URL writes it (percent-encoded, or exact where no character of it needs that); two
+   names that both become `[secret]` are one afterwards, with the last value; an operation that reads an answer nested
+   very deep (tried with 5,000 and 20,000 levels) makes `callConnector` throw a `RangeError` (TIMPVG-F1).
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
@@ -1400,10 +1413,29 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
    not a test).
 
-**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
-step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
-ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
-operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
+**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the features are on, make a
+step call an `import_*` operation of any connection of the workspace and keep a page in the run. With a pasted key
+(`pipedrive`) that is close to what the `http` connector allows today: a key somebody entered for the workspace is
+used. With a sign-in (`google_contacts`, `google_sheets`) it is not the same: the connection is the personal grant
+of a colleague, who agreed to an import and never to this, and nothing tells them of the call but its record.
+What the person can reach there:
+
+- Contacts: every person in the colleague's address book, page by page (a step's token starts the next one), the
+  groups, the count, and the colleague's name and account id.
+- Sheets: the title and the names of the tabs of any spreadsheet the colleague can open, linked for the import or
+  not, if its id is known. The id of each spreadsheet read in the last 90 days is known: it stands in the path of the
+  call, and whoever may build workflows can read the list of calls (`connections.calls`). The cells are out of reach
+  only because a step cannot write the list of rows the operation asks for; that is no protection.
+- What is kept: the answer of a step up to 16 KB (a larger one fails the step), for 90 days with the step and up to
+  400 days in the variables of the run. The page of a run shows its status only, and a later step can carry on
+  single texts and numbers (the colleague's name, a title, a token), not the list of people.
+
+The operation is not told who calls, so the connector cannot refuse; TIMPVH closes it
+(`connector_refused`, no request made). **Until TIMPVH is in main, `intake.google_sheets` and
+`intake.google_contacts` are granted to no workspace, a test workspace included.** A tripwire in
+`packages/server/test/intake/sources/google-connectors.test.ts` ("who can call") holds the gap as it is and turns
+red when it is closed. A data source and a scheduled import (part 9) cannot call one: they refuse an operation that
+does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.

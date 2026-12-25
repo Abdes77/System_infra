@@ -612,3 +612,10 @@ The reports are `autobuild/archive/TADG/reports/<step>.review.md` after closing.
 - TADK TADKS17B: independent review of the measurement and of every mended function (money): can the command say "0" when something was not run (was fable high, ran on opus high) — commits: b4a38edee, and the review commit (git log --grep '^TADKS17B')
 - TADK TADKS18: the independent proof itself (design 10.1) and the review of every function mended in it (money) (was fable high, ran on opus high) — commits: 3473d654d, and the review commit (git log --grep '^TADKS18')
 - TADK TADKS18, second review: the money lines the first review changed itself (`item.ts`, `spend.ts`, `guard.ts` of `packages/ads`), read by a reviewer that saw neither the step nor its review (the plan named fable high for the review of TADKS18, ran on opus high) — commits: e46e6c659, 7b676ef01; report: autobuild/archive/TADK/reports/TADKS18-second.review.md
+
+## Track TIMPVG: Google Sheets and Google Contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high). Read by the chain session on the stronger model with TIMPVGS08a (`git show 80fe906a5:autobuild/handoff/reviews/timpvg-fable-s09.md`); its list is built in TIMPVGS10a and 10b | 39a1f182c, 4f41d90f3 (base b4628d121; from S08a on: bdcaf5422) |
+| TIMPVG | TIMPVGS10a, 10c (call.ts) | second reading of the cleaning in `connectors/call.ts` on the stronger model, done by the chain session (`git show d2c0a59bc:autobuild/handoff/reviews/timpvg-fable-s10a.md`); its list is TIMPVGS10c, of which the chain read `cleanOf` and `cleanOutput` itself | 126806750, eef7fe02c; da274de24, a887c02a3 |

@@ -4,6 +4,8 @@ import '../../connectors/types/index.ts';
 
 // Sources, one import line per source: a track adds its own below this line.
 import './pipedrive.ts';
+import './google_sheets.ts';
+import './google_contacts.ts';
 
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';
