@@ -2690,13 +2690,14 @@ names the workspace: in Stripe, on the subscription (not on the customer), add t
 with the workspace's id (`platform.tenants.id`). End the old subscription first. The metadata can be
 added later: that change sends the event that makes the row, gives the seats and looks at the clock.
 Without it the subscription changes nothing here, and the workspace has no seats of it. Use the
-workspace's own Stripe customer or a new one; one that belongs to another workspace is refused, with
-a line in the log.
+workspace's own Stripe customer; a new one only if the workspace has none, for the payment page opens
+the customer the workspace has, and the subscription could not be seen or paid there. A customer that
+belongs to another workspace is refused, with a line in the log.
 Check the id before you save it. The id of another workspace that runs on no subscription gives that
 workspace the row at once, with its seats, plan and clock, and correcting the metadata does not move
 the row. Then: end that subscription at Stripe, void its open invoices (refund a paid one), and make a
-new one with the right id, for the right workspace's own Stripe customer or a new one, not for the
-customer of the mistake: it may now belong to the wrong workspace. Ask a developer to look at the wrong
+new one with the right id, for the right workspace's own Stripe customer (a new one only if it has
+none), not for the customer of the mistake: it may now belong to the wrong workspace. Ask a developer to look at the wrong
 workspace: its plan, its Stripe customer (the payment page would open that one), and its trial, whose
 end date no longer counts once a subscription has a row.
 

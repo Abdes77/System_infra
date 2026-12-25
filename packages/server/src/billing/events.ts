@@ -547,7 +547,8 @@ async function subscriptionChanged(
   if (tenantId) {
     const sub = ENDED.has(shown.status) ? shown : await subscriptionNow(deps, shown.id);
     if (!(await keepSubscription(api, deps, tenantId, sub, attachSubscription))) return;
-  } else {
+  } else if (!ENDED.has(shown.status)) {
+    // An end is final: such a subscription gets no row, so Stripe need not be asked.
     tenantId = await firstRow(api, deps, shown.id);
   }
   if (tenantId) await clearClock(api, deps, tenantId);
