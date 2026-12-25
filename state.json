@@ -52,7 +52,7 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T15:24:20.873Z",
+   "beat": "2026-12-25T15:24:25.333Z",
    "slots": 27,
    "read": 926
   }
@@ -715,6 +715,14 @@
    "chain": "f",
    "deploy": "nothing",
    "at": "2026-12-25T14:59:50.151Z"
+  },
+  {
+   "pr": 255,
+   "track": "TIP14",
+   "branch": "claude/final-build-tip14",
+   "chain": "f",
+   "deploy": "nothing",
+   "at": "2026-12-25T15:24:25.333Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
