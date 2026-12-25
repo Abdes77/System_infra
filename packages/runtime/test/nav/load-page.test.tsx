@@ -178,6 +178,32 @@ describe('loadPage', () => {
     );
   });
 
+  it.each([
+    ['children', { children: [node('rows')] }],
+    ['a slot', { slots: { a: [node('rows')] } }],
+  ])('loads and reads nothing for a block in %s of one that is not shown', async (_, inside) => {
+    const inner = rowsBlock();
+    const { rt, api } = sourceOf(inner.def);
+    const outer = rowsBlock();
+    const shown = vi.fn(() => false);
+    rt.registry.register({ ...outer.def, type: 'outer', shown });
+    const nested = config(
+      [page('home', 'Home', node('outer', {}, inside))],
+      [nav('i-home', 'Home', 'home')],
+    );
+    const source = { ...rt, config: nested, openable: openablePages(nested) };
+    await loadPage(source, client(), '/p/home', meOf());
+    expect(outer.component).not.toHaveBeenCalled();
+    expect(inner.component).not.toHaveBeenCalled();
+    expect(api.list).not.toHaveBeenCalled();
+    expect(api.get).not.toHaveBeenCalled();
+    // The same page with the outer block shown loads both.
+    shown.mockReturnValue(true);
+    await loadPage(source, client(), '/p/home', meOf());
+    expect(outer.component).toHaveBeenCalledTimes(1);
+    expect(inner.component).toHaveBeenCalledTimes(1);
+  });
+
   it('does not wait for a read whose answer is already cached, and refreshes a stale one', async () => {
     const { def } = rowsBlock();
     const { rt, api } = sourceOf(def);

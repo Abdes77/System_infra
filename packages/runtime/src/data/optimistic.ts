@@ -2,7 +2,8 @@
 // has answered, and how it is taken back. Lists hold the pages of `records.list`; a record query
 // holds one row or `null`.
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
-import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query';
+import type { InfiniteData, QueryKey } from '@tanstack/react-query';
+import type { RecordCache } from './cache.ts';
 import { listPrefix, recordKey, recordPrefix, typeKey } from './keys.ts';
 
 export interface ListPage {
@@ -14,11 +15,11 @@ export type ListData = InfiniteData<ListPage, string | undefined>;
 /** Every cached query of one type, as it is now: what a rollback puts back. */
 export type Snapshot = [QueryKey, unknown][];
 
-export function snapshotType(client: QueryClient, tenantId: string, typeId: string): Snapshot {
+export function snapshotType(client: RecordCache, tenantId: string, typeId: string): Snapshot {
   return client.getQueriesData({ queryKey: typeKey(tenantId, typeId) });
 }
 
-export function restore(client: QueryClient, snapshot: Snapshot): void {
+export function restore(client: RecordCache, snapshot: Snapshot): void {
   for (const [key, data] of snapshot) client.setQueryData(key, data);
 }
 
@@ -33,7 +34,7 @@ export function applyPatch(values: Values, patch: ValuesPatch): Values {
 }
 
 function mapLists(
-  client: QueryClient,
+  client: RecordCache,
   tenantId: string,
   typeId: string,
   fn: (data: ListData) => ListData,
@@ -57,7 +58,7 @@ function mapRows(data: ListData, fn: (row: RecordRow) => RecordRow | null): List
 }
 
 /** Puts `row` in place of the row with its id, in every list and record query of its type. */
-export function replaceRow(client: QueryClient, tenantId: string, row: RecordRow): void {
+export function replaceRow(client: RecordCache, tenantId: string, row: RecordRow): void {
   mapLists(client, tenantId, row.typeId, (data) =>
     mapRows(data, (r) => (r.id === row.id ? row : r)),
   );
@@ -65,14 +66,14 @@ export function replaceRow(client: QueryClient, tenantId: string, row: RecordRow
 }
 
 /** Takes the row out of every list and sets its record query to `null`. */
-export function dropRow(client: QueryClient, tenantId: string, typeId: string, id: string): void {
+export function dropRow(client: RecordCache, tenantId: string, typeId: string, id: string): void {
   mapLists(client, tenantId, typeId, (data) => mapRows(data, (r) => (r.id === id ? null : r)));
   client.setQueryData(recordKey(tenantId, typeId, id), null);
 }
 
 /** Changes the row with this id in every list and record query. */
 export function changeRow(
-  client: QueryClient,
+  client: RecordCache,
   tenantId: string,
   typeId: string,
   id: string,
@@ -114,7 +115,7 @@ export function placeRow(
  * Shows a new row at once, in every cached list of its type where `placeRow` gives it a place.
  * The refetch after the call settles puts every list right, filters included.
  */
-export function insertRow(client: QueryClient, tenantId: string, row: RecordRow): void {
+export function insertRow(client: RecordCache, tenantId: string, row: RecordRow): void {
   const lists = client.getQueriesData<ListData>({ queryKey: listPrefix(tenantId, row.typeId) });
   for (const [key, data] of lists) {
     if (!data) continue;

@@ -1,0 +1,10 @@
+{
+  "page": "https://developers.google.com/google-ads/webhook/docs/implementation",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "No JSON at all: the page promises JSON.",
+  "body": "google_key=example-form-key-0001&lead_id=ExampleLeadId0001",
+  "key": "example-form-key-0001",
+  "verify": false,
+  "leads": null
+}

@@ -25,7 +25,7 @@ export {
   completeCommand,
   sweepCommands,
 } from './command-log.ts';
-export { isDbUnavailable } from './connection-failure.ts';
+export { isDbUnavailable, isWriteHeldUp } from './connection-failure.ts';
 export * from './contract.ts';
 // The owner run of the dated parts (`maintainDatedParts`) is not exported: app processes hold no
 // migrator URL; owner code imports `./dated-parts.ts` by path (T11AS02a). Nor is the drop of an

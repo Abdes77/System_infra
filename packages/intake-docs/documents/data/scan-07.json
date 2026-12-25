@@ -1,0 +1,93 @@
+{
+  "id": "scan-07",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": [
+    "stock list as a table",
+    "an invisible text layer over the picture that says something else than the picture"
+  ],
+  "style": {
+    "look": "grid",
+    "size": "10pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 1.8
+      }
+    ],
+    "ink": 26,
+    "paper": 244,
+    "noise": 5,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 62,
+    "layer": {
+      "1": [
+        "Tiles in the warehouse",
+        "Tile Colour Boxes Price",
+        "Hexagon Slate 415 77.05",
+        "Metro Ivory 268 63.30",
+        "Terrazzo Coral 159 88.65",
+        "Quarry Rust 731 56.45"
+      ]
+    }
+  },
+  "content": [
+    {
+      "title": "Timber in the yard"
+    },
+    {
+      "text": "Counted on 30 June. Lengths are in metres, prices in pounds a metre."
+    },
+    {
+      "table": {
+        "name": "Timber in the yard",
+        "columns": [
+          {
+            "name": "Timber",
+            "width": "34%"
+          },
+          {
+            "name": "Size",
+            "width": "20%"
+          },
+          {
+            "name": "Length",
+            "width": "14%",
+            "align": "end"
+          },
+          {
+            "name": "Pieces",
+            "width": "14%",
+            "align": "end"
+          },
+          {
+            "name": "Price",
+            "width": "18%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Larch, sawn", "22 x 150 mm", "3.6", "84", "3.15"],
+          ["Larch, sawn", "47 x 100 mm", "4.2", "36", "4.70"],
+          ["Douglas fir, planed", "45 x 145 mm", "4.8", "52", "8.90"],
+          ["Douglas fir, beam", "150 x 150 mm", "5.4", "11", "31.50"],
+          ["Oak, green", "100 x 100 mm", "2.4", "23", "19.80"],
+          ["Oak, dried", "27 x 200 mm", "2.1", "17", "26.40"],
+          ["Spruce, regularised", "45 x 95 mm", "4.8", "210", "2.35"],
+          ["Spruce, regularised", "45 x 195 mm", "5.4", "96", "5.10"],
+          ["Cedar cladding", "19 x 125 mm", "3.9", "140", "7.25"],
+          ["Plywood, birch", "12 mm sheet", "2.44", "38", "21.60"],
+          ["Plywood, birch", "18 mm sheet", "2.44", "29", "30.75"],
+          ["Ash, planed", "32 x 180 mm", "2.7", "14", "24.95"]
+        ]
+      }
+    },
+    {
+      "text": "Hollins & Reeve, timber merchants, Overmarsh."
+    }
+  ]
+}

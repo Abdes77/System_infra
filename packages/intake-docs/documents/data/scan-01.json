@@ -1,0 +1,94 @@
+{
+  "id": "scan-01",
+  "group": "scan",
+  "language": "en",
+  "format": "pdf",
+  "features": [
+    "price list as a table with lines",
+    "little damage: a small turn and a little noise"
+  ],
+  "style": {
+    "look": "ruled",
+    "size": "10pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 1.3
+      }
+    ],
+    "ink": 30,
+    "paper": 248,
+    "noise": 5,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 62
+  },
+  "content": [
+    {
+      "title": "Wholesale plant list, autumn 2026"
+    },
+    {
+      "text": "Tilbury Lane Nurseries, Tilbury Lane, Overmarsh QZ3 2LD. Telephone 020 7946 0410, sales@tilburylane.example."
+    },
+    {
+      "text": "Prices are in pounds for each plant, without VAT. Orders under 50 plants pay carriage."
+    },
+    {
+      "table": {
+        "name": "Wholesale plant list, autumn 2026",
+        "columns": [
+          {
+            "name": "Code",
+            "width": "14%"
+          },
+          {
+            "name": "Plant",
+            "width": "44%"
+          },
+          {
+            "name": "Pot",
+            "width": "16%"
+          },
+          {
+            "name": "Height",
+            "width": "14%"
+          },
+          {
+            "name": "Price",
+            "width": "12%",
+            "align": "end"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["TL-204", "Lavender Hidcote", "1 litre", "15 cm", "1.85"],
+          ["TL-207", "Lavender Munstead", "1 litre", "15 cm", "1.80"],
+          ["TL-215", "Rosemary, upright", "2 litres", "25 cm", "3.40"],
+          ["TL-219", "Common sage", "1 litre", "12 cm", "1.65"],
+          ["TL-222", "Creeping thyme", "9 cm", "5 cm", "0.95"],
+          ["TL-231", "Box ball", "10 litres", "30 cm", "17.50"],
+          ["TL-233", "Box cone", "10 litres", "60 cm", "24.00"],
+          ["TL-240", "Portuguese laurel", "5 litres", "60 cm", "9.75"],
+          ["TL-246", "Holly, green", "3 litres", "40 cm", "6.20"],
+          ["TL-247", "Holly, variegated", "3 litres", "40 cm", "7.10"],
+          ["TL-258", "Dogwood, red stems", "3 litres", "50 cm", "4.60"],
+          ["TL-263", "Hazel", "5 litres", "80 cm", "8.30"],
+          ["TL-270", "Climbing hydrangea", "3 litres", "60 cm", "8.95"],
+          ["TL-274", "Honeysuckle", "2 litres", "60 cm", "4.25"],
+          ["TL-281", "Ivy, small leaves", "9 cm", "20 cm", "1.10"],
+          ["TL-290", "Hart's tongue fern", "2 litres", "20 cm", "3.75"],
+          ["TL-293", "Male fern", "2 litres", "30 cm", "3.55"],
+          ["TL-302", "Snowdrops, in leaf", "9 cm", "10 cm", "1.35"],
+          ["TL-306", "Hellebore, white", "2 litres", "25 cm", "5.90"],
+          ["TL-311", "Japanese anemone", "2 litres", "40 cm", "4.15"],
+          ["TL-318", "Feather grass", "3 litres", "50 cm", "5.05"],
+          ["TL-320", "Blue fescue", "1 litre", "15 cm", "1.95"]
+        ]
+      }
+    },
+    {
+      "text": "Ask for the bare root list in November."
+    }
+  ]
+}

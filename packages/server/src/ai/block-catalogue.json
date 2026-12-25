@@ -772,6 +772,92 @@
     }
   },
   {
+    "type": "inboxConversation",
+    "feature": "inbox.core",
+    "version": 1,
+    "title": "Inbox: conversation",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "leadId": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "inbox:settings.inboxConversation.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "inbox:settings.inboxConversation.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "title": "Lead",
+          "x-label": "inbox:settings.inboxConversation.leadId",
+          "x-widget": "operand"
+        }
+      },
+      "required": [
+        "leadId"
+      ],
+      "additionalProperties": false
+    },
+    "slots": [
+      "subject"
+    ]
+  },
+  {
+    "type": "inboxLeads",
+    "feature": "inbox.core",
+    "version": 1,
+    "title": "Inbox: leads",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "x-label": "inbox:settings.inboxLeads.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
     "type": "list",
     "feature": "core",
     "version": 1,
@@ -877,6 +963,73 @@
         "typeId",
         "columns"
       ]
+    }
+  },
+  {
+    "type": "meetings",
+    "feature": "schedule.core",
+    "version": 1,
+    "title": "Meetings",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "label": {
+          "title": "Label",
+          "x-label": "meetings:settings.block.label",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 200
+          }
+        },
+        "bookingId": {
+          "title": "Booking",
+          "x-label": "meetings:settings.block.bookingId",
+          "x-widget": "operand",
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "title": "Record id",
+                  "x-label": "meetings:settings.block.recordValue",
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "var": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "title": "Page variable",
+                  "x-label": "meetings:settings.block.recordVar"
+                }
+              },
+              "required": [
+                "var"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   },
   {

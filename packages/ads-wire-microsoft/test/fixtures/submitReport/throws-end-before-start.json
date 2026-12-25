@@ -1,0 +1,14 @@
+{
+  "operation": "submitReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/reporttime?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 2011: the end cannot be earlier than the start.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-04",
+    "to": "2027-01-03"
+  },
+  "code": "bad_day",
+  "field": "to"
+}

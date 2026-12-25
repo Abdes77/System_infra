@@ -1,0 +1,50 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/conversion_action",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Fewer than 500 rows: the end.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00239"
+  },
+  "body": {
+    "results": [
+      {
+        "conversionAction": {
+          "resourceName": "customers/1234567890/conversionActions/888",
+          "id": "888",
+          "name": "Qualified lead"
+        }
+      },
+      {
+        "conversionAction": {
+          "resourceName": "customers/1234567890/conversionActions/889",
+          "id": "889",
+          "name": "Customer won"
+        }
+      }
+    ],
+    "fieldMask": "conversionAction.id,conversionAction.name"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "888",
+          "name": "Qualified lead"
+        },
+        {
+          "id": "889",
+          "name": "Customer won"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

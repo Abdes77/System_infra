@@ -10,7 +10,9 @@
 //   is taken as it is);
 // - never re-added or raised, whatever the options: a user whose account no longer exists live,
 //   and every excluded user (erased persons, design 2.10);
-// - invitations of the tenant created after the point are deleted, older ones stay as they are;
+// - invitations of the tenant made after the point are deleted, older ones stay as they are; one
+//   that is not in the snapshot was made after it, whatever its time says (it is given before the
+//   commit; docs/DECISIONS.md KR3-9);
 // - every session of the tenant (`tenant_id` or `active_organization_id`) is deleted.
 // `auth.organization`, `auth.subscription`, `auth.user`, `auth.account` and `auth.verification`
 // are never written. Every statement that writes names the tenant's organization id in its
@@ -62,10 +64,15 @@ export interface TenantAccessPlan {
   setRole: AccessRoleChange[];
   /** Snapshot memberships added back (only with `restoreRemovedAccess`). */
   add: AccessMember[];
-  /** Ids of the tenant's invitations created after the restore point: deleted. */
+  /** Ids of the tenant's invitations made after the restore point: deleted. */
   invitations: string[];
   /** User ids of snapshot members that are not live and are not added back. */
   notRestored: string[];
+  /**
+   * Those of `notRestored` that no option adds back: the account is gone, or the user excluded.
+   * Not there in a plan saved before the list existed: not known.
+   */
+  gone?: string[];
   /** User ids whose live role is lower than the snapshot's and is kept. */
   keptLive: string[];
   /** User ids holding a session of the tenant when the plan was made. */
@@ -144,6 +151,7 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
     for (const r of rows) existing.add(String(r.id).toLowerCase());
   }
 
+  const gone: string[] = [];
   const plan: TenantAccessPlan = {
     remove: [],
     setRole: [],
@@ -184,14 +192,20 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
       after.set(userId, member.role);
     } else {
       plan.notRestored.push(userId);
+      if (!existing.has(userId) || excludedUsers.has(userId)) gone.push(userId);
     }
   }
 
+  const known = await snapshot.query(
+    'select i.id::text as id from auth.invitation i where i.organization_id = $1::uuid',
+    [tenantId],
+  );
   const invitations = await live.query(
     `select i.id::text as id from auth.invitation i
-      where i.organization_id = $1::uuid and i.created_at > $2::timestamptz
+      where i.organization_id = $1::uuid
+        and (i.created_at > $2::timestamptz or i.id <> all($3::uuid[]))
       order by i.id`,
-    [tenantId, at.toISOString()],
+    [tenantId, at.toISOString(), known.map((r) => String(r.id))],
   );
   plan.invitations = invitations.map((r) => String(r.id).toLowerCase());
 
@@ -202,6 +216,7 @@ export async function planTenantAccess(input: TenantAccessInput): Promise<Tenant
   );
   plan.sessionUsers = sorted(sessions.map((r) => String(r.user_id).toLowerCase()));
   plan.notRestored = sorted(plan.notRestored);
+  plan.gone = sorted(gone);
   plan.keptLive = sorted(plan.keptLive);
   plan.ownerAfter = [...after.values()].some((role) => roleRank(role) === OWNER_RANK);
   return plan;
@@ -224,14 +239,13 @@ const userIds = (rows: Record<string, unknown>[]): string[] =>
  * Applies a plan to the live sign-in rows of the tenant in one transaction of the admin role.
  * Repeatable: each change applies only while the row is still as the plan found it (a member
  * removed by id, a role set where it still has the role the plan saw, a membership added only
- * when its account exists and the user is not a member, an invitation deleted only when it was
- * created after the point), and the tenant's sessions are deleted whatever their number. A second
+ * when its account exists and the user is not a member, an invitation removed
+ * by id, and only the tenant's own), and the tenant's sessions are deleted whatever their number. A second
  * call with the same plan changes nothing.
  */
 export async function applyTenantAccess(
   db: { transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> },
   tenantId: string,
-  at: Date,
   plan: TenantAccessPlan,
 ): Promise<AppliedTenantAccess> {
   checkTenant('applyTenantAccess', tenantId);
@@ -280,9 +294,8 @@ export async function applyTenantAccess(
     const invitations = await tx.query(
       `delete from auth.invitation i
         where i.organization_id = $1::uuid and i.id = any($2::uuid[])
-          and i.created_at > $3::timestamptz
        returning i.id::text as id`,
-      [tenantId, plan.invitations, at.toISOString()],
+      [tenantId, plan.invitations],
     );
     const sessions = await tx.query(
       `delete from auth.session s
