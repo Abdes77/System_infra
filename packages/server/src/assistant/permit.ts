@@ -73,6 +73,13 @@ export interface PermitOptions extends PermitWords {
 /** The most characters of all typed parts together. */
 export const TYPED_MAX = 1000;
 
+/** An honest sentence is read in fewer than ten ways; one that has more than these is asked. */
+const READINGS_MAX = 50;
+/** The most stretches of words tried in the places of the forms; an order needs a few hundred. */
+const STEPS_MAX = 5000;
+/** The most names looked up for one message: one that needs more is asked, and none is. */
+export const NAMES_MAX = 200;
+
 /** Stands in a part where text begins that the user did not type (U+FFFC, object replacement). */
 const FOREIGN = '\uFFFC';
 
@@ -211,7 +218,6 @@ const TOKENS_MAX = 40;
  * exclamation mark may end it, but not behind a digit, where it may belong to a number.
  */
 function tokensOf(typed: readonly string[]): Token[] | null {
-  if (typed.reduce((sum, part) => sum + part.length, 0) > TYPED_MAX) return null;
   const [part, ...others] = typed.filter((each) => each.trim() !== '');
   if (part === undefined || others.length > 0 || part.includes(FOREIGN)) return null;
   const whole = part.trim();
@@ -260,73 +266,181 @@ interface Found {
   isThis?: true;
   option?: true;
   value?: Token;
+  /** The first word of the order, which has a capital in any sentence. */
+  first: Token | undefined;
+  /** What else has a capital that no plain sentence gives it. */
+  capitals: readonly ('word' | 'type' | 'field')[];
 }
 
-/** The shapes the language gives a name of a type or a field, in their spellings. */
-function shapesOf(name: string, { ends, article }: Language, owns: readonly string[] = ['']) {
-  const starts = spellingsOf(name).flatMap((word) => {
-    const bare = article && word.startsWith(article) ? word.slice(article.length) : word;
-    return article ? [bare, article + bare] : [bare];
+/**
+ * The names that a typed word of a type or a field can stand for, as `spellingsOf` gives them:
+ * without what the language puts behind a name, and with its article or without.
+ */
+function basesOf(typed: string, { ends, article }: Language): string[] {
+  const text = lookOf(typed);
+  const starts = ends.flatMap((end) =>
+    text.endsWith(end) ? [text.slice(0, text.length - end.length)] : [],
+  );
+  if (!article) return starts;
+  return starts.flatMap((start) => {
+    const bare = start.startsWith(article) ? start.slice(article.length) : start;
+    return [...new Set([start, bare])].flatMap((each) =>
+      each.startsWith(article) ? [article + each] : [each, article + each],
+    );
   });
-  return starts.flatMap((start) => ends.flatMap((end) => owns.map((own) => start + end + own)));
 }
-const isShapeOf = (name: string, typed: string, { language }: Places): boolean =>
-  shapesOf(name, language).includes(lookOf(typed));
+const isShapeOf = (name: string, typed: string, language: Language): boolean => {
+  const names = spellingsOf(name);
+  return basesOf(typed, language).some((base) => names.includes(base));
+};
 
-/** What the schema can put in the places of a sentence of one language. */
-interface Places {
-  language: Language;
-  shapes: Readonly<
-    Record<'type' | 'type:bare' | 'type’s' | 'field' | 'option', ReadonlySet<string>>
-  >;
+type FieldsByType = ReadonlyMap<Type, readonly PermitField[]>;
+/** What is called so in the schema, by the spellings of its names. */
+interface Index {
+  types: ReadonlyMap<string, readonly Type[]>;
+  fields: ReadonlyMap<string, FieldsByType>;
+  /** The fields that have an option of the name. */
+  options: ReadonlyMap<string, FieldsByType>;
+  ids: ReadonlySet<string>;
+  /** The types, people or units whose names can be a value of a type, each once. */
+  links: ReadonlyMap<Type, readonly string[]>;
 }
 /** Made once for a schema, which is not changed after it was given here. */
-const PLACES = new WeakMap<PermitSchema, Places[]>();
-function placesOf(schema: PermitSchema): Places[] {
-  const made = PLACES.get(schema);
+const INDEX = new WeakMap<PermitSchema, Index>();
+function indexOf(schema: PermitSchema): Index {
+  const made = INDEX.get(schema);
   if (made) return made;
-  const types = schema.types.flatMap((t) => t.names);
-  const fields = schema.types.flatMap((t) => t.fields);
-  const names = fields.flatMap((f) => f.names);
-  const options = fields.flatMap((f) => f.options ?? []).flatMap((o) => o.names);
-  const places = LANGUAGES.map((language) => ({
-    language,
-    shapes: {
-      type: new Set(types.flatMap((name) => shapesOf(name, language))),
-      'type:bare': new Set(types.flatMap(spellingsOf)),
-      'type’s': new Set(types.flatMap((name) => shapesOf(name, language, language.owns))),
-      field: new Set(names.flatMap((name) => shapesOf(name, language))),
-      option: new Set(options.flatMap(spellingsOf)),
-    },
-  }));
-  PLACES.set(schema, places);
-  return places;
+  // Many types have fields of the same names.
+  const spelled = new Map<string, string[]>();
+  const spell = (names: readonly string[]): Set<string> =>
+    new Set(
+      names.flatMap((name) => {
+        const known = spelled.get(name) ?? [...new Set(spellingsOf(name))];
+        spelled.set(name, known);
+        return known;
+      }),
+    );
+  const types = new Map<string, Type[]>();
+  const fields = new Map<string, Map<Type, PermitField[]>>();
+  const options = new Map<string, Map<Type, PermitField[]>>();
+  const links = new Map<Type, string[]>();
+  const ids = new Set(schema.types.map((type) => type.id));
+  const add = (
+    to: Map<string, Map<Type, PermitField[]>>,
+    names: Set<string>,
+    type: Type,
+    field: PermitField,
+  ) => {
+    for (const name of names) {
+      const byType = to.get(name) ?? new Map<Type, PermitField[]>();
+      to.set(name, byType);
+      const some = byType.get(type);
+      if (some) some.push(field);
+      else byType.set(type, [field]);
+    }
+  };
+  for (const type of schema.types) {
+    for (const name of spell(type.names)) types.set(name, [...(types.get(name) ?? []), type]);
+    const targets = new Set<string>();
+    for (const field of type.fields) {
+      add(fields, spell(field.names), type, field);
+      if (field.options) add(options, spell(field.options.flatMap((o) => o.names)), type, field);
+      const of = targetOf(field, ids);
+      if (of !== null) targets.add(of);
+    }
+    links.set(type, [...targets]);
+  }
+  const index = { types, fields, options, ids, links };
+  INDEX.set(schema, index);
+  return index;
+}
+
+/** The language of a way to read the sentence, and the names that can stand in it. */
+interface Places {
+  language: Language;
+  index: Index;
+}
+const isType = (typed: string, { language, index }: Places): boolean =>
+  basesOf(typed, language).some((base) => index.types.has(base));
+const isField = (typed: string, { language, index }: Places): boolean =>
+  basesOf(typed, language).some((base) => index.fields.has(base));
+const isOption = (typed: string, { index }: Places): boolean => index.options.has(lookOf(typed));
+/** The fields of `type` that a typed word names. */
+const fieldsNamed = (typed: string, type: Type, { language, index }: Places): PermitField[] => [
+  ...new Set(basesOf(typed, language).flatMap((base) => index.fields.get(base)?.get(type) ?? [])),
+];
+/** The words of a name alone and every row of them. */
+function stretchesOf(text: string): string[] {
+  const words = text.split(' ');
+  return words.flatMap((_, from) =>
+    words.slice(from).map((_, more) => words.slice(from, from + more + 1).join(' ')),
+  );
 }
 
 /**
  * Whether words are surely a name: in quotation marks always; without them only words of a script
- * with capitals, none of them a common one, that together are no name of the schema. Others can be
- * a name too ("The Hub"): a record that has it is a second one to mean, and never the one changed.
+ * with capitals, each written with one or a digit, none a common one and none the name of a type
+ * ("Acme Order" is also the order Acme), that together are no name of the schema. A word typed
+ * small may belong to the sentence ("move the order Acme back to Lost"), also behind a type, and no
+ * list holds all of those. Others can be a name too ("The Hub"): a record that has it is a second
+ * one to mean, and never the one changed.
  */
-const isName = ({ text, quoted }: Token, { shapes }: Places): boolean =>
+const isName = ({ text, quoted }: Token, places: Places): boolean =>
   quoted ||
   (/\p{L}/u.test(text) &&
     text
       .split(' ')
       .every(
         (word) =>
-          /^[\p{Lu}\p{Lt}\p{Ll}\p{N}][\p{L}\p{M}\p{N}'’&+._/@-]*$/u.test(word) &&
+          /^[\p{Lu}\p{Lt}\p{N}][\p{L}\p{M}\p{N}'’&+._/@-]*$/u.test(word) &&
           !COMMON.has(lookOf(word)),
       ) &&
-    ![shapes.type, shapes.field, shapes.option].some((names) => names.has(lookOf(text))));
+    !stretchesOf(text).some((each) => isType(each, places)) &&
+    !isField(text, places) &&
+    !isOption(text, places));
 
-/** Whether a name is written as one: in quotation marks, or each word with a capital or a digit. */
-const isWrittenAsName = ({ text, quoted }: Token): boolean =>
-  quoted || text.split(' ').every((word) => /^[\p{Lu}\p{Lt}\p{N}]/u.test(word));
+const isCapital = (text: string): boolean => /^[\p{Lu}\p{Lt}]/u.test(text);
+const isOneWord = ({ text }: Token): boolean => !text.includes(' ');
+
+/**
+ * Whether the name of the record is surely that and no more. In a sentence that gives its other
+ * words capitals too ("Move The Order Acme Back To Lost") a capital does not say where the name
+ * ends. And a name that holds a field, in a sentence without one, can be whose field it is.
+ */
+function isSureRecord(record: Token, { places, type, field, capitals }: Found): boolean {
+  if (record.quoted) return true;
+  const isPlain = isOneWord(record)
+    ? type === undefined || capitals.every((each) => each === 'field')
+    : capitals.length === 0;
+  const isWhose =
+    field === undefined && stretchesOf(record.text).some((each) => isField(each, places));
+  return isPlain && !isWhose && isName(record, places);
+}
+/** The same of a linked record or a person: it ends the sentence, whatever its field looks like. */
+const isSureValue = (value: Token, { places, capitals }: Found): boolean =>
+  isName(value, places) && (value.quoted || isOneWord(value) || !capitals.includes('word'));
+
+/**
+ * A name of several words without its first and without its last one: "Anna Berg ASAP" can be Anna
+ * Berg, and soon. When there is one of a shorter name, nobody knows whether the word belongs to it.
+ */
+const shorterOf = ({ text, quoted }: Token): string[] =>
+  quoted || !text.includes(' ')
+    ? []
+    : [text.slice(text.indexOf(' ') + 1), text.slice(0, text.lastIndexOf(' '))];
+
+/** The same of a record, whose name can also end with what says whose: "Acme's TOO" is Acme, too. */
+const shorterRecords = (record: Token, { places }: Found): string[] =>
+  shorterOf(record).flatMap((name) => [
+    name,
+    ...places.language.owns
+      .filter((own) => name.length > own.length && name.endsWith(own))
+      .map((own) => name.slice(0, -own.length)),
+  ]);
 
 /** Everything the tokens can say in a place; nothing when they cannot stand there. */
 function inPlace(slot: string, tokens: readonly Token[], places: Places): Partial<Found>[] {
-  const { language, shapes } = places;
+  const { language } = places;
   const [one, ...more] = tokens;
   // Quotation marks enclose the whole of a name or a value, or nothing of it.
   if (!one || (more.length > 0 && tokens.some((t) => t.quoted))) return [];
@@ -341,43 +455,74 @@ function inPlace(slot: string, tokens: readonly Token[], places: Places): Partia
   if (slot === 'name') return quoted ? [{ value: token }] : [];
   // "this" is the open record and no name.
   if (slot === 'record') return isThis(language.this) ? [] : named(text);
-  if (slot === 'option')
-    return shapes.option.has(lookOf(text)) ? [{ option: true, value: token }] : [];
+  if (slot === 'option') return isOption(text, places) ? [{ option: true, value: token }] : [];
   // What is left are words of the language and of the schema, which nobody quotes.
   if (quoted) return [];
   if (slot.startsWith('this')) {
     const words = slot === 'this' ? language.this : slot.slice('this:'.length).split(',');
     return isThis(words) ? [{ isThis: true }] : [];
   }
-  if (slot === 'type' || slot === 'field' || slot === 'type:bare') {
-    const key = slot === 'field' ? 'field' : 'type';
-    return shapes[slot].has(lookOf(text)) ? [{ [key]: text }] : [];
-  }
+  if (slot === 'field') return isField(text, places) ? [{ field: text }] : [];
+  if (slot === 'type') return isType(text, places) ? [{ type: text }] : [];
+  if (slot === 'type:bare') return places.index.types.has(lookOf(text)) ? [{ type: text }] : [];
   const own = language.owns.find((each) => text.endsWith(each));
   if (own === undefined) return [];
   const owner = text.slice(0, -own.length);
-  if (slot === 'type’s') return shapes[slot].has(lookOf(text)) ? [{ type: owner }] : [];
+  if (slot === 'type’s') return isType(owner, places) ? [{ type: owner }] : [];
   // Where the ending is a letter alone, a name that ends with it can be whole ("Mats", "Hans").
   return [...named(owner), ...(/^\p{L}+$/u.test(own) ? named(text) : [])];
 }
 
+/** What reading one message may still cost; below nothing the message is asked. */
+interface Work {
+  readings: number;
+  steps: number;
+}
+const isOver = ({ readings, steps }: Work): boolean => readings < 0 || steps < 0;
+
+/** `found` with what one more place holds, and the capitals it shows. */
+function withHeld(found: Found, held: Partial<Found>): Found {
+  const { nouns } = found.places.language;
+  const { type, field } = held;
+  const capitals = [
+    ...found.capitals,
+    ...(type !== undefined && !nouns && isCapital(type) ? ['type' as const] : []),
+    ...(field !== undefined && !nouns && isCapital(field) ? ['field' as const] : []),
+  ];
+  return { ...found, ...held, capitals };
+}
+
 /** Every way the tokens are the rest of a form, with nothing left over on either side. */
-function matches(items: readonly Item[], tokens: readonly Token[], found: Found): Found[] {
+function matches(
+  items: readonly Item[],
+  tokens: readonly Token[],
+  found: Found,
+  work: Work,
+): Found[] {
+  if (isOver(work)) return [];
   const [item, ...rest] = items;
-  if (!item) return tokens.length === 0 ? [found] : [];
+  if (!item) {
+    if (tokens.length > 0) return [];
+    work.readings -= 1;
+    return [found];
+  }
   return item.flatMap(([atom, ...more]) => {
-    if (!atom) return matches(rest, tokens, found);
+    if (!atom) return matches(rest, tokens, found, work);
     const next: Item[] = more.length > 0 ? [[more], ...rest] : rest;
     if ('words' in atom) {
-      const [first, ...after] = tokens;
-      const isWord = first && !first.quoted && atom.words.includes(lookOf(first.text));
-      return isWord ? matches(next, after, found) : [];
+      const [word, ...after] = tokens;
+      if (!word || word.quoted || !atom.words.includes(lookOf(word.text))) return [];
+      const isOdd = word !== found.first && isCapital(word.text);
+      const capitals = isOdd ? [...found.capitals, 'word' as const] : found.capitals;
+      return matches(next, after, { ...found, capitals }, work);
     }
-    return tokens.flatMap((_, i) =>
-      inPlace(atom.slot, tokens.slice(0, i + 1), found.places).flatMap((held) =>
-        matches(next, tokens.slice(i + 1), { ...found, ...held }),
-      ),
-    );
+    return tokens.flatMap((_, i) => {
+      work.steps -= 1;
+      if (isOver(work)) return [];
+      return inPlace(atom.slot, tokens.slice(0, i + 1), found.places).flatMap((held) =>
+        matches(next, tokens.slice(i + 1), withHeld(found, held), work),
+      );
+    });
   });
 }
 
@@ -386,6 +531,8 @@ const LAST = new WeakMap<PermitSchema, { message: string; found: Found[] }>();
 
 /** Every way to read the message as a form, in any language. */
 function readingsOf({ typed, schema }: Pick<PermitWords, 'typed' | 'schema'>): Found[] {
+  // Before a word of it is copied or kept.
+  if (typed.reduce((sum, part) => sum + part.length, 0) > TYPED_MAX) return [];
   const message = JSON.stringify(typed);
   const last = LAST.get(schema);
   if (last?.message === message) return last.found;
@@ -396,8 +543,11 @@ function readingsOf({ typed, schema }: Pick<PermitWords, 'typed' | 'schema'>): F
 }
 
 function readTokens(tokens: Token[], schema: PermitSchema): Found[] {
-  return placesOf(schema).flatMap((places) => {
-    const { forms, please } = places.language;
+  const index = indexOf(schema);
+  const work = { readings: READINGS_MAX, steps: STEPS_MAX };
+  const found = LANGUAGES.flatMap((language) => {
+    const { forms, please } = language;
+    const places = { language, index };
     const starts = [tokens];
     for (const words of please) {
       const count = words.split(' ').length;
@@ -407,9 +557,12 @@ function readTokens(tokens: Token[], schema: PermitSchema): Found[] {
       if (isSaid) starts.push(tokens.slice(count));
     }
     return starts.flatMap((rest) =>
-      forms.flatMap(({ kind, items }) => matches(items, rest, { places, kind })),
+      forms.flatMap(({ kind, items }) =>
+        matches(items, rest, { places, kind, first: rest[0], capitals: [] }, work),
+      ),
     );
   });
+  return isOver(work) ? [] : found;
 }
 
 // ---------- values ----------
@@ -480,11 +633,14 @@ const URL_WHOLE = /^https?:\/\/(?:[^\s<>\p{N}]|[0-9])*(?<=[\p{L}0-9/])$/u;
 const PHONE = /^\+?(?:\(\d+\) ?)?\d+(?:[ -]\d+)*$/;
 
 /** Whose names the value of a field is one of: a readable type, people, units or legal entities. */
-function targetOf({ type, targetTypeId }: PermitField, { types }: PermitSchema): string | null {
+function targetOf(
+  { type, targetTypeId }: PermitField,
+  types: { has(id: string): boolean },
+): string | null {
   if (type === 'user') return 'person';
   if (type === 'orgUnit' || type === 'legalEntity') return type;
   const isLink = type === 'reference' || type === 'multiReference';
-  return isLink && types.some((t) => t.id === targetTypeId) ? (targetTypeId ?? null) : null;
+  return isLink && targetTypeId !== undefined && types.has(targetTypeId) ? targetTypeId : null;
 }
 
 /** What a value is before `normalizeValue` judges it; null for no reading, or more than one. */
@@ -499,10 +655,12 @@ function readingOf(field: PermitField, token: Token, ctx: Meaning): unknown {
     return options.length === 1 ? options[0]?.id : null;
   }
   if (field.type === 'reference' || field.type === 'user') {
-    const of = targetOf(field, ctx.schema);
+    const of = targetOf(field, ctx.places.index.ids);
     const who = of === null ? undefined : ctx.names.get(nameKey(of, token.text));
-    const isSure = isName(token, ctx.places) && isWrittenAsName(token);
-    return isSure && who?.kind === 'one' ? who.id : null;
+    const isOther = shorterOf(token).some(
+      (name) => of !== null && ctx.names.get(nameKey(of, name))?.kind !== 'none',
+    );
+    return who?.kind === 'one' && isSureValue(token, ctx.found) && !isOther ? who.id : null;
   }
   if (token.quoted) return null;
   const { text } = token;
@@ -541,6 +699,7 @@ function storedValue(field: PermitField, token: Token, ctx: Meaning): Values[str
 
 interface Meaning extends PermitOptions {
   places: Places;
+  found: Found;
 }
 /** A change the sentence can mean; without `result` it is one that is not permitted. */
 interface Read {
@@ -550,31 +709,43 @@ interface Read {
   result?: PermitChange;
 }
 
-const typesOf = ({ type, places }: Found, { types }: PermitSchema): Type[] =>
+const typesOf = ({ type, places }: Found, { types }: PermitSchema): readonly Type[] =>
   type === undefined
     ? types
-    : types.filter((t) => t.names.some((name) => isShapeOf(name, type, places)));
+    : [
+        ...new Set(
+          basesOf(type, places.language).flatMap((base) => places.index.types.get(base) ?? []),
+        ),
+      ];
 
 /** The fields a sentence can mean on a record of `type`: by their name, or by the option alone. */
 function fieldsOf({ field, option, value, places }: Found, type: Type): PermitField[] {
-  const isCalled = (f: PermitField, name: string) =>
-    f.names.some((n) => isShapeOf(n, name, places));
-  if (field !== undefined) return type.fields.filter((f) => isCalled(f, field));
+  if (field !== undefined) return fieldsNamed(field, type, places);
   // An option that is a number, a sign or empty says nothing without its field.
   const text = value?.text ?? '';
   if (!option || !/\p{L}/u.test(text)) return [];
   // "Mark it as Paid" can also mean the field "Paid".
-  return type.fields.filter(
-    (f) => isCalled(f, text) || f.options?.some((o) => o.names.some((name) => isSame(name, text))),
-  );
+  const having = places.index.options.get(lookOf(text))?.get(type) ?? [];
+  return [...new Set([...having, ...fieldsNamed(text, type, places)])];
+}
+
+/** The types, people and units among whose names the words of an update can also be. */
+function linksOf(found: Found, type: Type): readonly string[] {
+  const { index } = found.places;
+  if (found.option) return index.links.get(type) ?? [];
+  const targets = fieldsOf(found, type).map((field) => targetOf(field, index.ids) ?? []);
+  return [...new Set(targets.flat())];
 }
 
 /** What an update can mean on a record of `type`; `id` is null for one that is not to be changed. */
 function updatesOf(found: Found, type: Type, id: string | null, ctx: Meaning): Read[] {
-  const { value, option } = found;
+  const { value, option, places } = found;
   if (!value) return [];
-  const reads = fieldsOf(found, type).map((field): Read => {
-    const isFree = id !== null && type.update && !field.readOnly;
+  const fields = fieldsOf(found, type);
+  // Set to its own name a field is only named: "set Acme to \"Paid\"" beside a text field "Paid".
+  const itself = new Set(value.text === '' ? [] : fieldsNamed(value.text, type, places));
+  const reads = fields.map((field): Read => {
+    const isFree = id !== null && type.update && !field.readOnly && !itself.has(field);
     const stored = isFree ? storedValue(field, value, ctx) : null;
     if (id === null || stored === null) return { found, type, field };
     const values = [{ fieldId: field.id, value: stored }];
@@ -583,16 +754,13 @@ function updatesOf(found: Found, type: Type, id: string | null, ctx: Meaning): R
   });
   // The words can also be the name of something the type links to: without their field, or with
   // the mark that ends the sentence. So can an option that ends with it.
-  const fields = option ? type.fields : fieldsOf(found, type);
-  const isOther = fields.some((field) => {
-    const of = targetOf(field, ctx.schema);
-    const texts = [...(option ? [value.text] : []), ...(value.other ? [value.other] : [])];
-    return texts.some(
-      (text) =>
-        (of !== null && ctx.names.get(nameKey(of, text))?.kind !== 'none') ||
-        (text === value.other && field.options?.some((o) => o.names.some((n) => isSame(n, text)))),
-    );
-  });
+  const { other } = value;
+  const texts = [...(option ? [value.text] : []), ...(other ? [other] : [])];
+  const isLinked = linksOf(found, type).some((of) =>
+    texts.some((text) => ctx.names.get(nameKey(of, text))?.kind !== 'none'),
+  );
+  const ending = other ? (places.index.options.get(lookOf(other))?.get(type) ?? []) : [];
+  const isOther = isLinked || ending.some((field) => option || fields.includes(field));
   return isOther ? [...reads, { found, type }] : reads;
 }
 
@@ -619,10 +787,8 @@ function meaningsOf(found: Found, ctx: Meaning): Read[] | 'unclear' {
   if (kind === 'create') {
     // "Add a note" can also be meant for the field "Note" of the record that is open.
     const open = schema.types.find((t) => t.id === place.typeId);
-    const isField = open?.fields.some((f) =>
-      f.names.some((n) => isShapeOf(n, found.type ?? '', places)),
-    );
-    return type && !isField ? [createOf(found, type, ctx)] : 'unclear';
+    const isOfOpen = open && fieldsNamed(found.type ?? '', open, places).length > 0;
+    return type && !isOfOpen ? [createOf(found, type, ctx)] : 'unclear';
   }
   if (isThis) {
     const open = types.find((t) => t.id === place.typeId);
@@ -632,8 +798,10 @@ function meaningsOf(found: Found, ctx: Meaning): Read[] | 'unclear' {
   // Without a type the name must be the only one among all types; one that is unclear stops it.
   const known = types.map((t) => ({ t, who: names.get(nameKey(t.id, record.text)) }));
   if (known.some(({ who }) => who === undefined || who.kind === 'unclear')) return 'unclear';
-  // A name typed small is one only behind its type: "set the order acme to Lost".
-  const isSure = isName(record, places) && (found.type !== undefined || isWrittenAsName(record));
+  const isOther = types.some((t) =>
+    shorterRecords(record, found).some((name) => names.get(nameKey(t.id, name))?.kind !== 'none'),
+  );
+  const isSure = isSureRecord(record, found) && !isOther;
   return known.flatMap(({ t, who }) => {
     if (who?.kind !== 'one') return [];
     const updates = updatesOf(found, t, isSure ? who.id : null, ctx);
@@ -646,26 +814,28 @@ function meaningsOf(found: Found, ctx: Meaning): Read[] | 'unclear' {
 
 /** Whether the model points at the pieces of this way to read the sentence, names not looked up. */
 function isAnswer(change: Change, found: Found, type: Type, field?: PermitField): boolean {
-  const { places } = found;
+  const { language } = found.places;
   const [value, ...more] = change.values;
   if (change.kind !== found.kind || !value || more.length > 0) return false;
-  const isType =
+  const isRecord = found.isThis
+    ? foldName(change.record ?? '') === 'this'
+    : change.record?.trim() === found.record?.text;
+  if (!isRecord || value.piece.trim() !== found.value?.text) return false;
+  const isKind =
     found.type === undefined
       ? change.type === undefined
       : change.type !== undefined &&
         (foldName(change.type) === foldName(found.type) ||
           type.names.some(
-            (name) => isSame(name, change.type ?? '') && isShapeOf(name, found.type ?? '', places),
+            (name) =>
+              isSame(name, change.type ?? '') && isShapeOf(name, found.type ?? '', language),
           ));
-  const isRecord = found.isThis
-    ? foldName(change.record ?? '') === 'this'
-    : change.record?.trim() === found.record?.text;
+  if (!isKind) return false;
   // By its id, or by a name only one field has.
-  const meant = type.fields.some((f) => f.id === value.field)
-    ? type.fields.filter((f) => f.id === value.field)
-    : type.fields.filter((f) => f.names.some((name) => isSame(name, value.field)));
-  const isField = meant.length === 1 && (field === undefined || meant[0]?.id === field.id);
-  return isType && isRecord && isField && value.piece.trim() === found.value?.text;
+  const byId = type.fields.filter((f) => f.id === value.field);
+  const called = found.places.index.fields.get(lookOf(value.field))?.get(type) ?? [];
+  const [meant, ...others] = byId.length > 0 ? byId : called;
+  return meant !== undefined && others.length === 0 && (field === undefined || meant === field);
 }
 
 /** The one change of an answer; null for an answer of another form, or with none or several. */
@@ -674,6 +844,16 @@ function changeOf(answer: unknown): Change | null {
   const [change, ...more] = parsed.success ? parsed.data.changes : [];
   return change && more.length === 0 ? change : null;
 }
+
+/**
+ * Whether `other` ends the name of the record earlier: "Acme's Stage" is the stage of Acme too, and
+ * so is that of "Acme's". The shorter name is a second one to mean, also when it is not found: the
+ * user can be wrong about it, or may not read it.
+ */
+const isShorter = (other: Found, { record }: Found): boolean => {
+  if (!record || record.quoted || !other.record || other.field === undefined) return false;
+  return other.record.text !== record.text && record.text.startsWith(other.record.text);
+};
 
 /**
  * The names `readPermit` needs looked up: every record, of every type, that any way to read the
@@ -685,7 +865,7 @@ export function namesIn(answer: unknown, words: PermitWords): { of: string; name
   const change = changeOf(answer);
   if (!change) return [];
   const all = readingsOf(words);
-  const typesFor = (found: Found): Type[] =>
+  const typesFor = (found: Found): readonly Type[] =>
     typesOf(found, schema).filter((t) => !found.isThis || t.id === place.typeId);
   const labelOf = (type: Type) => type.fields.find((f) => f.id === type.label);
   const fieldsFor = (found: Found, type: Type): PermitField[] =>
@@ -697,23 +877,25 @@ export function namesIn(answer: unknown, words: PermitWords): { of: string; name
   );
   if (!answers) return [];
   const wanted = new Map<string, { of: string; name: string }>();
-  const want = (of: string, { text }: Token) => {
-    const key = nameKey(of, text);
-    if (!wanted.has(key)) wanted.set(key, { of, name: text });
+  const want = (of: string, names: readonly string[]) => {
+    for (const name of names) {
+      const key = nameKey(of, name);
+      if (!wanted.has(key)) wanted.set(key, { of, name });
+    }
   };
   for (const found of all) {
+    const { kind, record, value, option } = found;
+    // The shorter names only where the whole one could be taken.
+    const isTaken = record && isSureRecord(record, found) && !all.some((o) => isShorter(o, found));
+    const records = !record ? [] : [record.text, ...(isTaken ? shorterRecords(record, found) : [])];
+    const values = !value ? [] : [value.text, ...(value.other ? [value.other] : [])];
+    if (value && !option && isSureValue(value, found)) values.push(...shorterOf(value));
     for (const type of typesFor(found)) {
-      if (found.record) want(type.id, found.record);
-      if (!found.value) continue;
-      if (found.kind === 'create') want(type.id, found.value);
-      else {
-        for (const field of found.option ? type.fields : fieldsOf(found, type)) {
-          const of = targetOf(field, schema);
-          if (of === null) continue;
-          want(of, found.value);
-          if (found.value.other) want(of, { ...found.value, text: found.value.other });
-        }
-      }
+      want(type.id, records);
+      if (kind === 'create') want(type.id, value ? [value.text] : []);
+      else for (const link of value ? linksOf(found, type) : []) want(link, values);
+      // Too many to ask the store for, and one that is missing would stop the permit anyway.
+      if (wanted.size > NAMES_MAX) return [];
     }
   }
   return [...wanted.values()];
@@ -727,15 +909,23 @@ export function readPermit(answer: unknown, opts: PermitOptions): Permit | null 
   const change = changeOf(answer);
   if (!change) return null;
   const reads: Read[] = [];
-  for (const found of readingsOf(opts)) {
-    const meanings = meaningsOf(found, { ...opts, places: found.places });
+  const results = new Set<string>();
+  const readings = readingsOf(opts);
+  for (const found of readings) {
+    const meanings = meaningsOf(found, { ...opts, places: found.places, found });
     if (meanings === 'unclear') return null;
-    reads.push(...meanings);
+    for (const read of meanings) {
+      reads.push(read);
+      // Two forms can read the same change; anything else beside it is another thing to mean.
+      if (!read.result) return null;
+      results.add(JSON.stringify(read.result));
+      if (results.size > 1) return null;
+    }
   }
-  // Two forms can read the same change; anything else beside it is another thing to mean.
-  const [result, ...others] = new Set(reads.map((read) => JSON.stringify(read.result ?? null)));
   const [first] = reads;
-  if (!first?.result || result === undefined || others.length > 0) return null;
+  if (!first?.result || reads.some((read) => readings.some((o) => isShorter(o, read.found)))) {
+    return null;
+  }
   const isSaid = reads.some(({ found, type, field }) => isAnswer(change, found, type, field));
   return isSaid ? { source: 'words', changes: [first.result] } : null;
 }

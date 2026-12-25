@@ -616,5 +616,35 @@
     "step": "TAS8S11r",
     "severity": "low",
     "fix": "\"Set Acme to Sales\" set the option \"Sales\" although the type also links to an organisation unit \"Sales\". Closed by TAS8S11r: units and companies are looked up like linked records and people, and one of that name gives no permit."
+  },
+  {
+    "id": "F-90",
+    "step": "TAS8S11r",
+    "severity": "high",
+    "fix": "\"Move the deal Acme back to Lost\" changed a record called \"Acme back\" unasked: behind its type a name could be typed small. Closed by TAS8S11r: a name without quotation marks has a capital or a digit at every word, with its type or without, and a sentence that gives its other words capitals too (\"Move The Deal Acme Back To Lost\") says nothing with them and is asked."
+  },
+  {
+    "id": "F-91",
+    "step": "TAS8S11r",
+    "severity": "medium",
+    "fix": "With types and fields named \"to\", \"to to\" and so on, a message of 117 characters took 79 to 84 seconds of the processor. Closed by TAS8S11r: names are found in an index made once per schema, a message with more than 50 readings, 5,000 tried stretches or 200 names to look up is asked, and the length is looked at before the message is copied. The same message takes under 30 ms."
+  },
+  {
+    "id": "F-92",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"Set Acme to \\\"Paid\\\"\" wrote Paid into a text field called Paid when another type had an option of that name. Closed by TAS8S11r: a value that is the name of the field itself is asked."
+  },
+  {
+    "id": "F-93",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"Set Acme's Stage to Lost\" changed a record called \"Acme's Stage\" when no Acme was found. Closed by TAS8S11r: the reading with the shorter name counts although its record is not there, and a name without quotation marks holds no name of a type, nor, in a sentence without a field, that of a field."
+  },
+  {
+    "id": "F-94",
+    "step": "TAS8S11r",
+    "severity": "low",
+    "fix": "\"Set Acme's owner to Anna Berg ASAP\" made a member called \"Anna Berg ASAP\" the owner although Anna Berg is one too; so did \"Acme TOO\" and \"Acme Friday\" with records. Closed by TAS8S11r: a name of several words without quotation marks is also looked up without its first and without its last word, for records, linked records, people and units, and one of a shorter name means the message is asked."
   }
 ]

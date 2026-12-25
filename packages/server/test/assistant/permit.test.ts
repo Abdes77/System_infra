@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { permitCovers } from '../../src/assistant/decide.ts';
 import {
   CURRENCY_SIGNS,
+  NAMES_MAX,
   type NameResult,
   nameKey,
   namesIn,
@@ -201,9 +202,11 @@ describe('1. the pieces stand in the message', () => {
   });
 
   it('takes a piece literally', () => {
-    const small = set({ status: 'lost' }, { record: 'acme', type: 'company' });
-    expect(read('set company acme status to lost', [small])).toEqual(ACME_LOST);
-    // Without its type a name typed small may be an ordinary word.
+    const small = (record: string) => set({ status: 'lost' }, { record, type: 'company' });
+    expect(read('set company Acme status to lost', [small('Acme')])).toEqual(ACME_LOST);
+    expect(read('set company "acme" status to lost', [small('acme')])).toEqual(ACME_LOST);
+    // A name typed small may be an ordinary word, with its type (F-90) and without.
+    expect(read('set company acme status to lost', [small('acme')])).toBeNull();
     const untyped = set({ status: 'lost' }, { record: 'acme' });
     expect(read("set acme's status to lost", [untyped])).toBeNull();
     expect(read("set acme's status to Lost", [set(LOST)])).toBeNull();
@@ -386,7 +389,11 @@ describe('3. the record', () => {
     expect(named('Acme')).toEqual(ACME_LOST);
     expect(named('ACME')).toEqual(ACME_LOST);
     expect(named(' Acme ', 'set company Acme to Lost')).toEqual(ACME_LOST);
-    expect(named('Acme AB')).toEqual(saved('company', 'r-acme ab'));
+    expect(named('Acme AB', 'set company "Acme AB" to Lost')).toEqual(
+      saved('company', 'r-acme ab'),
+    );
+    // Beside Acme only the quotation marks say that AB belongs to the name (F-94).
+    expect(named('Acme AB')).toBeNull();
     expect(named('Acm')).toBeNull();
     expect(named('Twice')).toBeNull();
     expect(named('Nothing')).toBeNull();
@@ -1168,7 +1175,11 @@ describe('namesIn', () => {
         [set({ [name]: piece }, { record: 'this' })],
         place,
       );
-    expect(to('owner', 'Anna Berg')).toEqual([{ of: 'person', name: 'Anna Berg' }]);
+    expect(to('owner', 'Mia')).toEqual([{ of: 'person', name: 'Mia' }]);
+    // Of several words also without the first and without the last (F-94).
+    expect(to('owner', 'Anna Berg')).toEqual(
+      ['Anna Berg', 'Berg', 'Anna'].map((name) => ({ of: 'person', name })),
+    );
     expect(to('parent', 'Bosch')).toEqual([{ of: 'company', name: 'Bosch' }]);
     expect(to('partner', 'Nord')).toEqual([]);
     expect(to('owner', 'Anna Berg', {} as typeof OPEN)).toEqual([]);
@@ -1615,6 +1626,53 @@ describe('the forms', () => {
     }
   });
 
+  /** The words that stand behind a name and are none of it, though no list of ours holds them. */
+  const LOOSE = 'back too also maybe instead already zurück auch vielleicht tillbaka också kanske';
+  const capital = (word: string) => word.replace(/^\p{L}/u, (letter) => letter.toUpperCase());
+  /** What any answer gets that names the open record, Acme, or the record of the longer name. */
+  const withRecords = (records: string[], id: string, text: string): string[] => {
+    const names = { ...IDS.deal };
+    const { deal = '', lost = '' } = NAMES_OF[id] ?? {};
+    try {
+      known('deal', records);
+      const typed = text.split(' ').find((word) => word.toLowerCase() === deal.toLowerCase());
+      const answers = ['this', 'Acme', 'acme', ...records].flatMap((record) =>
+        [undefined, typed ?? deal].flatMap((type) =>
+          [lost, capital(lost)].map((stage) => set({ stage }, { record, type })),
+        ),
+      );
+      return answers.flatMap((change) => readIn(TWO, [change], [text], HERE).map(told));
+    } finally {
+      IDS.deal = names;
+    }
+  };
+
+  it.each(Object.keys(PERMIT_FORMS))(
+    'F-90: %s: a loose word beside a name is no part of it',
+    (id) => {
+      for (const form of PERMIT_FORMS[id]?.update ?? []) {
+        const bare = sentencesOf(id, form).filter((text) => !text.includes('"'));
+        const byLength = bare.sort((a, b) => a.length - b.length);
+        for (const text of new Set([byLength[0] ?? '', byLength.at(-1) ?? ''])) {
+          const words = text.split(' ');
+          for (const word of LOOSE.split(' ')) {
+            const hostile = [`Acme ${word}`, `${word} Acme`, word];
+            for (let at = 0; at <= words.length; at += 1) {
+              const longer = [...words.slice(0, at), word, ...words.slice(at)].join(' ');
+              expect(withRecords(hostile, id, longer), longer).toEqual([]);
+              expect(withRecords(['Acme', ...hostile], id, longer), longer).toEqual([]);
+              // Every word with a capital: then a capital says nothing about a name.
+              if (id === 'ar') continue;
+              const title = longer.split(' ').map(capital).join(' ');
+              expect(withRecords(hostile, id, title), title).toEqual([]);
+              expect(withRecords(['Acme', ...hostile], id, title), title).toEqual([]);
+            }
+          }
+        }
+      }
+    },
+  );
+
   it.each([
     ['fr', 'Mets la phase de l’affaire Acme à Perdue', 'affaire', 'Perdue'],
     ['fr', 'Marque affaire Acme comme Perdue', 'affaire', 'Perdue'],
@@ -1643,7 +1701,8 @@ describe('plain sentences that are saved', () => {
     ['Please set the stage of deal Acme to Lost', LOST_NOW],
     ['Please, change the amount of deal Acme to 5000 EUR', eur(500_000)],
     ['Mark Acme as Lost', LOST_NOW],
-    ['mark deal acme as lost', LOST_NOW],
+    ['mark deal Acme as lost', LOST_NOW],
+    ['mark deal "acme" as lost', LOST_NOW],
     ['mark the deal "New" as Lost', ['update deal new stage="o-lost"']],
     ['Move deal Acme to Won!', ['update deal acme stage="o-won"']],
     ['set deal Acme amount to €12.50', eur(1250)],
@@ -1919,7 +1978,9 @@ describe('the second hostile reading', () => {
       known('deal', ['Acme', 'Acme Stage', 'Acme Deal', 'Bosch', 'Volvo', 'Bosch and Volvo']);
       asks(text);
       asks('Set deal Acme stage to Lost');
-      expect(anyOf('Mark Acme Deal as Lost')).toEqual(['update deal acme deal stage="o-lost"']);
+      // Also the deal Acme, which is there too (F-93).
+      asks('Mark Acme Deal as Lost');
+      expect(anyOf('Mark "Acme Deal" as Lost')).toEqual(['update deal acme deal stage="o-lost"']);
       asks('Mark deal Bosch and Volvo as Lost');
       expect(anyOf('Mark deal "Bosch and Volvo" as Lost')).toEqual([
         'update deal bosch and volvo stage="o-lost"',
@@ -2171,5 +2232,376 @@ describe('the third hostile reading', () => {
     expect(among({ orgUnit: ['Lost'] }, 'Set deal Acme stage to Lost', at([team]))).toEqual(
       LOST_NOW,
     );
+  });
+});
+
+// The reading of the finished permit: a name that takes a word of the sentence, work without a
+// limit, and a second meaning whose record is not there.
+describe('the fourth hostile reading', () => {
+  const among = (more: Record<string, string[]>, text: string, options = {}) => {
+    const before = { ...IDS };
+    try {
+      for (const [of, names] of Object.entries(more)) known(of, names);
+      return anyOf(text, options);
+    } finally {
+      for (const of of Object.keys(more)) delete IDS[of];
+      Object.assign(IDS, before);
+    }
+  };
+  const lost = (name: string) => [`update deal ${name} stage="o-lost"`];
+
+  it.each([
+    ['Move the deal Acme back to Lost', 'Acme back'],
+    ['Mark the deal Acme too as Lost.', 'Acme too'],
+    ['Set deal Acme also to Won', 'Acme also'],
+    ['Set the stage of the deal Acme back to Lost', 'Acme back'],
+    ['Mark the deal Acme maybe as Lost', 'Acme maybe'],
+    ['move the deal back to Lost', 'back'],
+    ['Setze den Auftrag Acme zurück auf Verloren', 'Acme zurück'],
+    ['Flytta affären Acme tillbaka till Förlorad', 'Acme tillbaka'],
+    ['Markera affären Acme också som Förlorad', 'Acme också'],
+  ])('F-90: a name typed small behind its type is asked: %s', (text, record) => {
+    expect(among({ deal: [record] }, text)).toEqual([]);
+    expect(among({ deal: ['Acme', record] }, text)).toEqual([]);
+    expect(among({ deal: [record, record.toUpperCase()] }, text)).toEqual([]);
+  });
+
+  it.each([
+    ['Move The Deal Acme Back To Lost', 'Acme Back'],
+    ['Please Move The Deal Acme Back to Lost', 'Acme Back'],
+    ['Move the Deal Acme Back to Lost', 'Acme Back'],
+    ['Set the Stage of deal Acme Back to Lost', 'Acme Back'],
+    ['Move the Deal Back to Lost', 'Back'],
+    ['MOVE THE DEAL ACME BACK TO LOST', 'Acme Back'],
+    ['Move Acme Back To Lost', 'Acme Back'],
+    ['Flytta Affären Acme Tillbaka till Förlorad', 'Acme Tillbaka'],
+    ['Setze den Auftrag Acme Zurück Auf Verloren', 'Acme Zurück'],
+  ])('F-90: nor does a capital say what a name is where all words have one: %s', (text, record) => {
+    expect(among({ deal: [record] }, text)).toEqual([]);
+    expect(among({ deal: ['Acme', record] }, text)).toEqual([]);
+  });
+
+  it('F-90: with a capital in a plain sentence, or in marks, it is the name', () => {
+    const both = { deal: ['Acme', 'Acme Back'] };
+    const alone = { deal: ['Acme Back'] };
+    expect(among(alone, 'Move the deal Acme Back to Lost')).toEqual(lost('acme back'));
+    expect(among(both, 'move the deal "acme back" to Lost')).toEqual(lost('acme back'));
+    expect(among(both, 'Move The Deal "Acme Back" To Lost')).toEqual(lost('acme back'));
+    expect(among(both, 'Please, Move the deal Acme to Lost')).toEqual(lost('acme'));
+    expect(among(both, 'set deal "acme" to Lost')).toEqual(lost('acme'));
+    expect(among(both, 'set deal acme to Lost')).toEqual([]);
+    expect(among(both, 'Setze den Auftrag Acme auf Verloren')).toEqual(lost('acme'));
+    // A linked record and a person are names too.
+    const bosch = { company: ['Nordic', 'Bosch', 'Bosch Too'] };
+    const text = 'Set The Parent Of Company "Nordic" To Bosch Too';
+    expect(among(bosch, text)).toEqual([]);
+    expect(among(bosch, text.replace('Bosch Too', '"Bosch Too"'))).toHaveLength(1);
+  });
+
+  /** The time one message takes, names looked up and read, in milliseconds of the processor. */
+  const timeOf = (schema: PermitSchema, changes: Change[], text: string, names?: Named) => {
+    const start = process.cpuUsage();
+    const words = { typed: [text], place: {}, schema };
+    const wanted = namesIn({ changes }, words);
+    const found = new Map(
+      wanted.map(({ of, name }): [string, NameResult] => {
+        const key = nameKey(of, name);
+        return [key, names?.[key] ?? { kind: 'none' }];
+      }),
+    );
+    const permit = readPermit({ changes }, { ...words, names: found });
+    const { user, system } = process.cpuUsage(start);
+    return { wanted, permit, ms: (user + system) / 1000 };
+  };
+  const MS_MAX = 200;
+  const repeated = (count: number) => Array.from({ length: count }, () => 'to').join(' ');
+
+  it.each([
+    ['text', 'to to to'],
+    ['reference', 'to'],
+    ['choice', 'to'],
+  ] as const)('F-91: a schema of names made of one word costs no time (%s)', (kind, option) => {
+    const text = `set ${repeated(38)}`;
+    expect(text).toHaveLength(117);
+    const types = Array.from({ length: 38 }, (_, t) => ({
+      ...COMPANIES,
+      id: `t-${t}`,
+      names: [repeated(t + 1)],
+      fields: Array.from({ length: 200 }, (_, f) => ({
+        id: `f-${f}`,
+        names: [repeated(f + 1)],
+        type: kind,
+        targetTypeId: `t-${(t + f) % 38}`,
+        ...(kind === 'choice' && { options: [{ id: `o-${f}`, names: [option] }] }),
+      })),
+    }));
+    const change = (record: string): Change => ({
+      kind: 'update',
+      record,
+      values: [{ field: 'f-0', piece: 'to' }],
+    });
+    for (const record of ['to', 'to to']) {
+      const { wanted, permit, ms } = timeOf({ types }, [change(record)], text);
+      expect(permit).toBeNull();
+      expect(wanted).toEqual([]);
+      expect(ms).toBeLessThan(MS_MAX);
+    }
+  });
+
+  it('F-91: nor does a message that fits no form at its last word', () => {
+    // As long as a message may be: 40 words of 24 characters.
+    const word = 'ａ'.repeat(24);
+    const names = Array.from({ length: 38 }, (_, i) =>
+      Array(i + 1)
+        .fill(word)
+        .join(' '),
+    );
+    const fields = names.map((name, i) => named(`${i}`, 'text', [name]));
+    const types = names.map((name, i) => ({ ...COMPANIES, id: `t-${i}`, names: [name], fields }));
+    const text = `set ${Array(39).fill(word).join(' ')}`;
+    const { wanted, permit, ms } = timeOf({ types }, [set({ 0: word }, { record: word })], text);
+    expect([wanted, permit]).toEqual([[], null]);
+    expect(ms).toBeLessThan(MS_MAX);
+  });
+
+  it('F-91: a large workspace is read as fast, and past the names it is asked', () => {
+    const types = Array.from({ length: 80 }, (_, t) => ({
+      id: `t-${t}`,
+      names: [`Kind ${t}`, `Sort ${t}`, `Art ${t}`],
+      create: true,
+      update: true,
+      label: `t-${t}-0`,
+      fields: [
+        ...Array.from({ length: 100 }, (_, f) => ({
+          id: `t-${t}-${f}`,
+          names: [`Detail ${f}`, `Uppgift ${f}`, `Angabe ${f}`],
+          type: 'text' as const,
+        })),
+        named(`stage-${t}`, 'choice', ['Stage', 'Fas', 'Phase'], {
+          options: [
+            { id: 'o-lost', names: ['Lost', 'Förlorad', 'Verloren'] },
+            { id: 'o-won', names: ['Won', 'Vunnen', 'Gewonnen'] },
+          ],
+        }),
+        named(`link-${t}`, 'reference', ['Link'], { targetTypeId: `t-${(t + 1) % 3}` }),
+      ],
+    }));
+    const lostIn = (stage: string, more: Partial<Change> = {}): Change => ({
+      ...set({}, more),
+      values: [{ field: 'Stage', piece: stage }],
+    });
+    const acme = { [nameKey('t-7', 'Acme')]: one('r-acme') };
+    const TO = { typeId: 't-7', recordId: 'r-acme' };
+    for (const [text, more] of [
+      ['Mark Acme as Lost', {}],
+      ['Set kind 7 Acme stage to Lost', { type: 'kind 7' }],
+      ['Mark the kind 7 Acme as Lost', { type: 'kind 7' }],
+    ] as const) {
+      // A schema is made anew for every request, so each time counts what is made of it.
+      const schema = { types: [...types] };
+      const { wanted, permit, ms } = timeOf(schema, [lostIn('Lost', more)], text, acme);
+      expect(permit?.changes, text).toMatchObject([TO]);
+      expect(wanted.length, text).toBeLessThanOrEqual(NAMES_MAX);
+      expect(ms, text).toBeLessThan(MS_MAX);
+    }
+    // Three names in 80 types (Acme, Acme's, "Acme's stage") are 240 to look up: none is.
+    for (const text of ["Set Acme's stage to Lost", 'Set the stage of Acme to Lost']) {
+      const { wanted, permit, ms } = timeOf({ types: [...types] }, [lostIn('Lost')], text, acme);
+      expect([wanted, permit], text).toEqual([[], null]);
+      expect(ms, text).toBeLessThan(MS_MAX);
+      const some = timeOf({ types: types.slice(0, 60) }, [lostIn('Lost')], text, acme);
+      expect(some.permit?.changes, text).toMatchObject([TO]);
+    }
+  });
+
+  it.each([
+    ['Mark Acme as Lost', 'Acme', 199],
+    ['Mark Acme Nordic as Lost', 'Acme Nordic', 66],
+    ["Set Acme's stage to Lost", 'Acme', 66],
+    ['Set the stage of Acme to Lost', 'Acme', 66],
+    ["Set Acme Nordic's stage to Lost", 'Acme Nordic', 39],
+    ['Set the stage of Acme Nordic to Lost', 'Acme Nordic', 39],
+  ])('F-91: "%s" is read up to so many types', (text, record, most) => {
+    const stage = { ...choice('stage', ['Stage']), id: 'f-stage' };
+    const owner = named('owner', 'user', ['Owner']);
+    const askedIn = (count: number) =>
+      namesIn(
+        { changes: [set({ stage: 'Lost' }, { record })] },
+        {
+          typed: [text],
+          place: {},
+          schema: {
+            types: Array.from({ length: count }, (_, i) =>
+              type(`t-${i}`, [`Type${i}`], [stage, owner]),
+            ),
+          },
+        },
+      ).length;
+    expect(askedIn(most)).toBeGreaterThan(0);
+    expect(askedIn(most)).toBeLessThanOrEqual(NAMES_MAX);
+    expect(askedIn(most + 1)).toBe(0);
+  });
+
+  it('F-91: a message past the limit is not copied', () => {
+    const long = 'x'.repeat(1001);
+    const spy = vi.spyOn(JSON, 'stringify');
+    try {
+      expect(namesIn({ changes: [set(LOST)] }, { typed: [long], place: {}, schema: TWO })).toEqual(
+        [],
+      );
+      expect(spy.mock.calls.filter(([value]) => JSON.stringify(value).includes(long))).toEqual([]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('F-92: a field that is only called like the value is not set to its own name', () => {
+    const paid = named('paid', 'text', ['Paid']);
+    const code = named('k7', 'text', ['K7']);
+    const state = (name: string) =>
+      named('state', 'choice', ['State'], { options: [{ id: 'o-paid', names: [name] }] });
+    const schema = {
+      types: [
+        { ...DEALS, fields: [state('Paid'), state('K7')] },
+        { ...COMPANIES, fields: [paid, code] },
+      ],
+    };
+    const nordic = { deal: ['Roof'], company: ['Nordic'] };
+    for (const text of [
+      'Set Nordic to "Paid"',
+      'Mark Nordic as "Paid"',
+      'Mark Nordic as K7',
+      'Mark company Nordic as K7',
+      'Move Nordic to "K7"',
+      'Set company Nordic Paid to "Paid"',
+    ]) {
+      expect(among(nordic, text, { schema }), text).toEqual([]);
+    }
+    expect(among(nordic, 'Set company Nordic Paid to "yes"', { schema })).toEqual([
+      'update company nordic paid="yes"',
+    ]);
+  });
+
+  it.each([
+    ["Set Acme's Stage to Lost", "Acme's Stage"],
+    ["Set deal Acme's Stage to Lost", "Acme's Stage"],
+    ["set deal Acme's stage to Lost", "Acme's stage"],
+    ['Set deal Acme Stage to Lost', 'Acme Stage'],
+    // Whose stage: that of Acme, or of "Acme's".
+    ["Set Acme's stage to Lost", "Acme's"],
+    ['Mark Acme Stage as Lost', 'Acme Stage'],
+    ['Mark Acme Deal as Lost', 'Acme Deal'],
+    ['Setze Acmes Phase auf Verloren', 'Acmes Phase'],
+    ['Sätt Acmes Fas till Förlorad', 'Acmes Fas'],
+  ])('F-93: a field that is named counts, also when its record is not found: %s', (text, name) => {
+    expect(among({ deal: [name] }, text)).toEqual([]);
+    expect(among({ deal: [name, 'Roof'] }, text.replace(name, `"${name}"`))).toEqual(
+      lost(name.toLowerCase()),
+    );
+  });
+
+  it.each([
+    ["Set Acme's owner to Anna Berg ASAP", { person: ['Anna Berg', 'Anna Berg ASAP'] }],
+    ["Set Acme's owner to ASAP Anna Berg", { person: ['Anna Berg', 'ASAP Anna Berg'] }],
+    ['Set company Nordic parent to Bosch ASAP', { company: ['Nordic', 'Bosch', 'Bosch ASAP'] }],
+    ['Move the deal Acme ASAP to Lost', { deal: ['Acme', 'Acme ASAP'] }],
+    ['Mark the deal Acme TOO as Lost', { deal: ['Acme', 'Acme TOO'] }],
+    ['Mark Acme Friday as Lost', { deal: ['Acme', 'Acme Friday'] }],
+    ['Move the deal Acme Back to Lost', { deal: ['Acme', 'Acme Back'] }],
+    ['Mark OK Acme as Lost', { deal: ['Acme', 'OK Acme'] }],
+    ["Set the deal Acme's TOO stage to Lost", { deal: ['Acme', "Acme's TOO"] }],
+    // Without its type the shorter one may be of any.
+    ['Mark Acme Friday as Lost', { deal: ['Acme Friday'], company: ['Acme'] }],
+    ['Setze den Auftrag Acme Montag auf Verloren', { deal: ['Acme', 'Acme Montag'] }],
+    ['Flytta affären Acme Måndag till Förlorad', { deal: ['Acme', 'Acme Måndag'] }],
+    ['اجعل الصفقة Acme Back خاسرة', { deal: ['Acme', 'Acme Back'] }],
+  ])(
+    'F-94: a word with a capital beside a name that is there is no part of it: %s',
+    (text, names) => {
+      expect(among(names, text)).toEqual([]);
+      // Without the shorter name the longer one is what was typed; so it is in quotation marks.
+      const [[of, all]] = Object.entries(names).slice(0, 1) as [[string, string[]]];
+      const longer = all.at(-1) ?? '';
+      const shorter = longer.replace(/(?:'?s)? ?(?:ASAP|TOO|Friday|Back|OK|Montag|Måndag) ?/u, '');
+      const alone = { company: ['Nordic'], [of]: all.filter((name) => name !== shorter) };
+      expect(among(alone, text)).toHaveLength(1);
+      expect(among(names, text.replace(longer, `"${longer}"`))).toHaveLength(1);
+    },
+  );
+
+  it('F-94: the shorter names are asked for, and one that is missing or unclear stops it', () => {
+    const answer = (record: string, field: string, piece: string) => ({
+      changes: [{ kind: 'update', record, values: [{ field, piece }] }],
+    });
+    const words = (text: string, schema = TWO) => ({ typed: [text], place: {}, schema });
+    const mark = words('Mark Acme Nordic AB as Lost');
+    const lostNow = answer('Acme Nordic AB', 'f-stage', 'Lost');
+    const names = ['Acme Nordic AB', 'Acme Nordic', 'Nordic AB'];
+    // "Lost" can also be the name of a person or a company.
+    const wanted = namesIn(lostNow, mark);
+    expect(wanted).toHaveLength(8);
+    expect(wanted).toEqual(
+      expect.arrayContaining(
+        ['deal', 'company'].flatMap((of) => names.map((name) => ({ of, name }))),
+      ),
+    );
+    const found = (more: [string, NameResult][] = []) =>
+      new Map<string, NameResult>([
+        ...wanted.map(({ of, name }): [string, NameResult] => [
+          nameKey(of, name),
+          { kind: 'none' },
+        ]),
+        [nameKey('deal', 'Acme Nordic AB'), one('r-long')],
+        ...more,
+      ]);
+    expect(readPermit(lostNow, { ...mark, names: found() })?.changes).toHaveLength(1);
+    for (const typeId of ['deal', 'company'])
+      for (const name of names.slice(1)) {
+        const key = nameKey(typeId, name);
+        expect(readPermit(lostNow, { ...mark, names: found([[key, UNCLEAR]]) }), key).toBeNull();
+        const less = found();
+        less.delete(key);
+        expect(readPermit(lostNow, { ...mark, names: less }), key).toBeNull();
+      }
+    // People, units and what a field links to; nothing more for one word or in quotation marks.
+    const team = named('team', 'orgUnit', ['Team']);
+    const teams = { types: [{ ...DEALS, fields: [...DEALS.fields, team] }] };
+    const of = (text: string, field: string, piece: string) =>
+      namesIn(answer('Acme', field, piece), words(text, teams))
+        .filter((each) => each.of !== 'deal')
+        .map((each) => `${each.of} ${each.name}`);
+    expect(of("Set Acme's owner to Anna Berg", 'f-owner', 'Anna Berg')).toEqual([
+      'person Anna Berg',
+      'person Berg',
+      'person Anna',
+    ]);
+    expect(of('Set Acme\'s owner to "Anna Berg"', 'f-owner', 'Anna Berg')).toEqual([
+      'person Anna Berg',
+    ]);
+    expect(of("Set Acme's owner to Anna", 'f-owner', 'Anna')).toEqual(['person Anna']);
+    expect(of("Set Acme's team to Sales ASAP", 'f-team', 'Sales ASAP')).toEqual([
+      'orgUnit Sales ASAP',
+      'orgUnit ASAP',
+      'orgUnit Sales',
+    ]);
+  });
+
+  it('F-93: "Mats fas" can be the phase of Mat; another sentence says which', () => {
+    const mats = { deal: ['Mats', 'Acmes'] };
+    expect(among(mats, 'Sätt Mats fas till Förlorad')).toEqual([]);
+    expect(among(mats, 'Ändere Acmes Phase auf Verloren')).toEqual([]);
+    expect(among(mats, 'Sätt fas för Mats till Förlorad')).toEqual(lost('mats'));
+    expect(among(mats, 'Ändere die Phase von Acmes auf Verloren')).toEqual(lost('acmes'));
+  });
+
+  it('F-93: so does the longer name of a field', () => {
+    const fields = [named('name', 'text', ['Name']), named('billing', 'text', ['Billing name'])];
+    const schema = { types: [{ ...DEALS, fields }] };
+    const text = 'Set Acme Billing name to "Berg"';
+    expect(among({ deal: ['Acme'] }, text, { schema })).toEqual([
+      'update deal acme billing="Berg"',
+    ]);
+    expect(among({ deal: ['Acme Billing'] }, text, { schema })).toEqual([]);
+    expect(among({ deal: ['Acme Billing', 'Acme'] }, text, { schema })).toEqual([]);
   });
 });

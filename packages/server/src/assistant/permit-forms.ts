@@ -24,6 +24,8 @@ export interface LanguageForms {
   ends: readonly string[];
   /** What a name of a type or field may begin with or lack (`صفقة`, `الصفقة`). */
   article?: string;
+  /** Names of types and fields are written with a capital in a plain sentence ("Auftrag"). */
+  nouns?: true;
   /** What says whose behind a name. */
   owns: readonly string[];
   update: readonly string[];
@@ -78,6 +80,7 @@ export const PERMIT_FORMS: Readonly<Record<string, LanguageForms>> = {
     // here which one a word is. For the same reason the type has no ending where it could be one.
     this: ['diesen', 'dieses', 'diesem'],
     ends: ['', 's', 'es'],
+    nouns: true,
     owns: ['s'],
     update: [
       '(setze|setz|ändere) [den|die|das] {field} (von|für) [den|die|das|dem|der] [{type}] {record} auf {value}',

@@ -1822,6 +1822,24 @@ Every procedure of `packages/api-contract` has one row that says how the assista
 5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
    `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
 
+## Let the assistant read a sentence as an order
+
+A save goes without a question only when the whole message is one sentence of the closed table
+`packages/server/src/assistant/permit-forms.ts` (`docs/design/part-46.md` D6); `permit.ts` reads it.
+
+- **A new form or language** goes into that table. Set `nouns: true` when the language writes its
+  nouns with a capital, else a type with a capital makes the reader doubt where the name ends. Add
+  the language to `NAMES_OF` in `packages/server/test/assistant/permit.test.ts`: the cases of F-90
+  then put loose words into each of its forms.
+- **The caller** reads the permit once per turn, right before the save, and stores that object:
+  `takeCovered` marks its entry, and a second `readPermit` of the same turn would give a fresh one.
+- `place` is what the browser had open when the message was sent, never what the model says.
+  `typed` comes from `typedParts`.
+- `PermitSchema` is made anew for each request and not changed afterwards: the index of its names
+  and the last message are kept by the object. The ids of its types are UUIDs.
+- `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
+  it stops the permit, which is how a message with too many names to look up is asked.
+
 ## Tell the assistant that something reacts to a save
 
 The assistant may save a record without asking only when nothing reacts to it

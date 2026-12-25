@@ -143,3 +143,28 @@ Plan changes needed:
 - TAS8S12r: the runbook text for S1; the classes of `domains.list`, `portalDomains.list`, `me.get` and `audit.list`; the optional `expected`.
 - TAS1 and KAS11: see the note above; D6 describes a wider permit than the code gives.
 - Holes of the permit that are left: the look-alike letters and the twin with several invisible characters in one word (see H8 above). Left to the user on purpose: a sentence of the table that is quoted from somebody by typing it, without a mark or a word that says so, is an order. Not built, with the reasons above: S1, S9, the return of the feature (S4), the count of linked records (R3).
+
+## After the gate
+
+The step had passed its gate when a new reading of the permit (`permit-final.md`, kept outside the repository) found A to D, and the reading after their repair (`TAS8S11r.reading-permit-4.md`) found R1. All five are repaired in `packages/server/src/assistant/{permit,permit-forms,resolve}.ts`, red cases first in `permit.test.ts`. The line `Verify: exit 0` above is from before these repairs and before the second merge of `main`; no full `pnpm verify` ran since, the acceptance step runs it.
+
+- **A, F-90 (high):** "Move the deal Acme back to Lost" changed a deal called "Acme back". A name without quotation marks now has a capital or a digit at every word, also behind its type, and in a sentence that gives its other words capitals too it is asked.
+- **B, F-91 (medium):** a message of 117 characters with a hostile schema took 79 to 84 s of the processor, now under 30 ms. Names come from an index; past 50 readings, 5,000 tried stretches or 200 names the message is asked and nothing is looked up. The two limits on reading cover each other: only without both does a time case fail.
+- **C, F-92 (low):** a value that is the name of its own field is asked.
+- **D, F-93 (low):** the reading with the shorter name counts although its record is not found ("Acme's Stage").
+- **R1, F-94 (low):** a name of several words without quotation marks is also looked up without its first and without its last word, for records, linked records, people and units; one of a shorter name means ask. My own search then found the same behind "Acme's TOO", closed with it. Each new condition was removed once, and a case failed each time.
+
+What the look-ups do to large workspaces (the limit of 200 stays; `permit.test.ts` pins these numbers): read up to this many readable types are "Mark Acme as Lost" 199, "Mark Acme Nordic as Lost" 66 (was 199), "Set Acme's stage to Lost" and "Set the stage of Acme to Lost" 66 (as before), "Set Acme Nordic's stage to Lost" and "Set the stage of Acme Nordic to Lost" 39 (was 66). With more types they are asked.
+
+Left on purpose, in `docs/DECISIONS.md`: two loose words with capitals at one end ("Acme ASAP OK"), one in the middle ("Anna TOO Berg"), and the longer name when no shorter one is there.
+
+The reviewer's search for one loose word more, repeated on the final reader (about 96,000 worlds each with the word small, in capitals and with a capital): no permit from a record of the data but the word in the middle of a person's name.
+
+Expectations that changed, each to the stricter side with the good case beside it: "set company acme status to lost", "mark deal acme as lost" and "Mark Acme Deal as Lost" are asked; "set company Acme AB to Lost" is asked beside a company Acme; `namesIn` asks for "Anna" and "Berg" beside "Anna Berg".
+
+Results on the final code:
+
+- the four test paths of the brief and `packages/server/test/notifications`: 55 files, 1778 passed, exit 0
+- `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`: exit 0; KAS2 0 of 12000 differ, KAS1 8752 of 8752 the same, `findActions` p95 1.696 ms
+- `node tools/checks/findings.mjs` with `--closed TAS8S11r`, `--schema` and `--report`: exit 0 each
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. `check` failed once before: the parser of the import check cannot read `for (const of of [`, so the variable got another name in the test and in `permit.ts`; the check was not touched, and everything above ran again afterwards.

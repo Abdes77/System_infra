@@ -13,13 +13,11 @@ import {
   PEOPLE_LIMIT_MAX,
   PEOPLE_QUERY_MAX,
 } from '../notifications/people.ts';
-import { foldName, lookOf, type NameResult, nameKey } from './permit.ts';
+import { foldName, lookOf, NAMES_MAX, type NameResult, nameKey } from './permit.ts';
 
 /** The rows looked through for equal labels; more of them are not counted. */
 const ROWS_MAX = 50;
 const NAME_MAX = 200;
-/** The most names looked up for one message. */
-export const NAMES_MAX = 200;
 
 const UNCLEAR: NameResult = { kind: 'unclear' };
 

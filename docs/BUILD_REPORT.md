@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 103 findings, 93 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 108 findings, 98 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -453,6 +453,11 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-87 | low | Two options that look the same were not two | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-88 | low | A number with a doubtful sign and an address were read as something else | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-89 | low | An option was not compared with units and companies of the workspace | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-90 | high | A word of the sentence was taken into the name of a record | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-91 | medium | One short message could hold the server for more than a minute | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-92 | low | A text field was set to its own name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
+| F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 
 ## Skipped live checks
 

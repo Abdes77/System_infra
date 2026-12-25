@@ -1131,5 +1131,60 @@
     "test": "packages/server/test/assistant/permit.test.ts (F-89: a unit and a company called like the option)",
     "step": "TAS8S11r",
     "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-90",
+    "title": "A word of the sentence was taken into the name of a record",
+    "severity": "high",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Move the deal Acme back to Lost\" changed a record called \"Acme back\" unasked: behind its type a name could be typed small. Closed by TAS8S11r: a name without quotation marks has a capital or a digit at every word, with its type or without, and a sentence that gives its other words capitals too (\"Move The Deal Acme Back To Lost\") says nothing with them and is asked.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-90: a loose word beside a name is no part of it)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-91",
+    "title": "One short message could hold the server for more than a minute",
+    "severity": "medium",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "With types and fields named \"to\", \"to to\" and so on, a message of 117 characters took 79 to 84 seconds of the processor. Closed by TAS8S11r: names are found in an index made once per schema, a message with more than 50 readings, 5,000 tried stretches or 200 names to look up is asked, and the length is looked at before the message is copied. The same message takes under 30 ms.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-91: a schema of names made of one word costs no time)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-92",
+    "title": "A text field was set to its own name",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set Acme to \\\"Paid\\\"\" wrote Paid into a text field called Paid when another type had an option of that name. Closed by TAS8S11r: a value that is the name of the field itself is asked.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-92: a field that is only called like the value is not set to its own name)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-93",
+    "title": "A record whose name holds the field took the change of one that was not found",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set Acme's Stage to Lost\" changed a record called \"Acme's Stage\" when no Acme was found. Closed by TAS8S11r: the reading with the shorter name counts although its record is not there, and a name without quotation marks holds no name of a type, nor, in a sentence without a field, that of a field.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-93: a field that is named counts, also when its record is not found)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
+  },
+  {
+    "id": "F-94",
+    "title": "A loose word with a capital beside a name was taken into the name",
+    "severity": "low",
+    "boundary": "The assistant acting for a user (part 46)",
+    "where": "packages/server/src/assistant/permit.ts",
+    "fix": "\"Set Acme's owner to Anna Berg ASAP\" made a member called \"Anna Berg ASAP\" the owner although Anna Berg is one too; so did \"Acme TOO\" and \"Acme Friday\" with records. Closed by TAS8S11r: a name of several words without quotation marks is also looked up without its first and without its last word, for records, linked records, people and units, and one of a shorter name means the message is asked.",
+    "test": "packages/server/test/assistant/permit.test.ts (F-94: a word with a capital beside a name that is there is no part of it)",
+    "step": "TAS8S11r",
+    "closedBy": "packages/server/test/assistant/permit.test.ts"
   }
 ]
