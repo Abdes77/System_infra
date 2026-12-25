@@ -1,6 +1,6 @@
 # TWS11 hand-over (ways into the knowledge base, part 45)
 
-Written 25 December 2026, 04:42 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
+Written 25 December 2026, 04:50 UTC. Branch `claude/final-build-tws11`; everything finished is pushed. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`; plan `autobuild/plan.json` (read its notes 1 to 12); spec `autobuild/specs/TWS11/SPEC.md`; each step reads `autobuild/steps/TWS11-common.md`.
 
 ## Where it stands
 - Done, reviewed, pushed (14 of 28): S01a, S01c, S01, S01b, S02, S03, S04, S04z, S05a, S05b, S05d, S05c, S06, S07b. Last review commit 7730c4efd. **No step is open, no agent runs.**
@@ -27,13 +27,13 @@ Written 25 December 2026, 04:42 UTC. Branch `claude/final-build-tws11`; everythi
 - The first is done (above). Next: before the screens (TUI18 in main) and at closing. For each file that was in conflict read `git diff origin/main HEAD -- <file>` for lines removed from main's side. Lists keep both sides; `fingerprint` in `world.ts` is main's whole.
 - Keeper's repairs 3 (orders 334, 362, 365) are NOT in main fccd63fb6: when they are, the restore's hooks have a step `before`; move the knowledge hook's part there as its row in FINDINGS says, keep a test of both orders (TWS11-S05d-1), tell the chain session. Until then change nothing in `restore.ts`.
 - No table of ours needs an entry in `readFingerprint` (tenant tables come from the catalogue; `door_marks` names no tenant). TKNW2 is in main and works in the same folder: compare the briefs from S08 on with it; is migration 4549 still free (S08)?
-- K1 was not measured on the merged code yet: `pnpm kpi:k1 --gate` at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
+- K1 on the merged code (25 December, 04:47 UTC): `pnpm kpi:k1 --gate` exit 0 in 351 s; tenants after 177, 0 leaks in 3,869 cases, tables 132 of 132. Again at closing. `sql-isolation.test.ts` over 5 s: do not touch, tell the chain session.
 - After S06b the special case of the pictures in `lifecycle/export.ts` and `storedPictureIds` go away: take main's file again.
 
 - Next merge takes main f4948a84c or later (order 705): a list sorted by a time has a cursor in microseconds and refuses an old one (`invalid_cursor`); import `utcText` (`packages/records/src/store/get.ts`) and `afterSql` (`.../cursor.ts`) instead of own copies. Foreign commits carried: 43b7ef9c6 (the same as main's) and the change of 54f9f67c7 in `profile.test.ts` (TWS5's; it comes with TWS5).
 
 ## Owed
-- `pnpm kpi:k1 --gate` on the merged code; the stronger-model reviews (Fable row below).
+- The stronger-model reviews (Fable row below).
 - TWS11-S06-1, S06-5 and S07b-8 are S06b's.
 - Ruling of the chain session, 25 December 04:43 UTC, in S06b's brief (item 9): TWS11-S07b-9 is closed there (private facts about a person refused in EVERY category); S07b-10 stays refused (union membership is a special kind of personal data), a firm's own membership of a trade body stays stored, with a test.
 - For the pull request: how large a staff export can grow by the website's pictures (at most 60 shown a website, plus hidden ones), and that another tenant's files cannot come in: the store builds the key from the exported tenant. Planted by S07b's review (bytes read by the row's `object_key`): "archives the pictures of the website with their bytes, hidden ones too" in `export-delete.test.ts` goes red. S06b changes that place: plant it again there.
