@@ -1,10 +1,11 @@
-# UNFINISHED, not reviewed: TWS11S06b on 5cbbafbd5, 2026-12-25T08:04Z. Apply: git apply --index <this file>
+# UNFINISHED, not reviewed: TWS11S06b on 7124a6539, 2026-12-25T08:19Z. Apply: git apply --index <this file>
 # - 07:36 UTC: (a) item 9 closed: packages/knowledge/src/profile/{people,person-names}.ts + people.test.ts. packages/knowledge 26 files green, people.test.ts 562/562 (62 red with the old rule), packages/server/test/knowledge 705/705. Next: (b) alt text.
 # - 07:37 UTC: (b) item 8 closed: altOf judges the alternative text (packages/knowledge brand.test.ts green). Next: (c) items 1, 2, 7, quota in packages/server/src/knowledge/brand-pictures.ts.
 # - 07:43 UTC: (c)+(d) code written (server knowledge/pictures.ts new, brand-pictures.ts, sources.ts, jobs.ts, restore/versions.ts REMOVALS, export.ts back to main, door-allow); old picture tests 41/41; new tests being written (brand-pictures.test.ts end, pictures.test.ts). Next: tests, then (e) procedures.
 # - 07:46 UTC: (c) items 1,2,7,quota and (d) items 3,4 tested: brand-pictures.test.ts 59/59. Contract + handlers of (e) written, untested. Next: packages/server/test/knowledge/pictures.test.ts (job, item 5), procedures test, isolation inputs/jobs, matrix, export/restore tests.
 # - 07:50 UTC: (e) contract, handlers, isolation inputs+jobs, matrix green (107/107); pictures.test.ts written. Now: procedures test, server-admin tests (export, deletion, restore), then documents.
 # - 07:53 UTC: server-admin tests green (export 7/7, delete, export-delete, record-version), procedures test green, typecheck of all packages ok, documents + FINDINGS written. Next: the step's test list, contract, lint, check, then full verify.
+# - 08:12 UTC: 12 faults planted in pictures.ts, all red; file back to its checksum. lint, check, contract, typecheck ok. Now: the step's test list (.tmp/TWS11S06b-step.log), then the full verify.
 diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
 index e0c8cb908..cd4d5c89b 100644
 --- a/autobuild/FINDINGS.md
@@ -1986,7 +1987,7 @@ index 6b813beb2..eeda53166 100644
  }
 diff --git a/packages/server/src/knowledge/pictures.ts b/packages/server/src/knowledge/pictures.ts
 new file mode 100644
-index 000000000..7fe1c55f3
+index 000000000..400cc23be
 --- /dev/null
 +++ b/packages/server/src/knowledge/pictures.ts
 @@ -0,0 +1,435 @@
@@ -2132,7 +2133,7 @@ index 000000000..7fe1c55f3
 +      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
 +        and not exists (select 1 from tenant.knowledge_profile p
 +                         where p.tenant_id = i.tenant_id
-+                           
++                           and p.fields #>> '{logoId,from}' = 'person'
 +                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
 +      returning i.id::text`,
 +    [tx.tenantId],
