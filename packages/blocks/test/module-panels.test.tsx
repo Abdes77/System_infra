@@ -378,6 +378,36 @@ describe('which tab is open', () => {
     expect(window.location.search).toBe('?panel.customer=two');
   });
 
+  describe('another place while the block stays mounted', () => {
+    const shows = (text: string) => async () => ({ default: () => <p>{text}</p> });
+    beforeEach(() => {
+      for (const on of ['customer', 'person'] as const) {
+        panel('info', { on }, shows(`info of a ${on}`));
+        panel('more', { on, order: 20 }, shows(`more of a ${on}`));
+      }
+    });
+
+    it('draws the panel of the new place where both have the same key', async () => {
+      const view = await draw(block());
+      expect(tabPanel(view.host).textContent).toBe('info of a customer');
+      await draw(block({ on: 'person' }), view);
+      expect(tabPanel(view.host).textContent).toBe('info of a person');
+      await draw(block(), view);
+      expect(tabPanel(view.host).textContent).toBe('info of a customer');
+    });
+
+    it('opens the tab the address names for the new place, not the one of the old', async () => {
+      address('?panel.customer=more');
+      const view = await draw(block());
+      expect(activeOf(view.host)).toBe('more');
+      await draw(block({ on: 'person' }), view);
+      expect(activeOf(view.host)).toBe('info');
+      expect(window.location.search).toBe('?panel.customer=more');
+      await draw(block(), view);
+      expect(activeOf(view.host)).toBe('more');
+    });
+  });
+
   it('keeps the open tab for another record and mounts its panel anew', async () => {
     panel('one');
     const two = panel('two', { order: 20 });
@@ -723,5 +753,51 @@ describe('panels that need the class of the unit', () => {
     expect(window.location.search).toBe('?panel.unit=more');
     await answer(REC_A, STORABLE);
     expect(activeOf(host)).toBe('more');
+  });
+
+  it('a tab focused during the wait: the open tab is the tab stop once the class is known', async () => {
+    withReader();
+    classPanel('stock', 10);
+    const info = plain('info', 20);
+    address('?panel.unit=stock');
+    const { host } = await draw(block(unit));
+    await act(async () => tab(host, 'info').focus());
+    expect(tab(host, 'info').tabIndex).toBe(0);
+    await answer(REC_A, STORABLE);
+    await settle();
+    expect(document.activeElement).toBe(tab(host, 'stock'));
+    expect([tab(host, 'stock').tabIndex, tab(host, 'info').tabIndex]).toEqual([0, -1]);
+    expect(openOf(host)).toEqual(['stock']);
+    expect(info).toHaveBeenCalledTimes(0);
+    expect(window.location.search).toBe('?panel.unit=stock');
+  });
+
+  it('a tab focused and left during the wait: no longer a tab stop, and no focus is taken', async () => {
+    withReader();
+    classPanel('stock', 10);
+    const info = plain('info', 20);
+    address('?panel.unit=stock');
+    const { host } = await draw(
+      <>
+        <input data-testid="elsewhere" />
+        {block(unit)}
+      </>,
+    );
+    const elsewhere = host.querySelector('[data-testid="elsewhere"]') as HTMLElement;
+    await act(async () => tab(host, 'info').focus());
+    await act(async () => elsewhere.focus());
+    await answer(REC_A, STORABLE);
+    await settle();
+    expect(document.activeElement).toBe(elsewhere);
+    expect(tab(host, 'info').tabIndex).toBe(-1);
+    // The list itself takes the next Tab, and hands it to the open tab.
+    const list = host.querySelector('[role="tablist"]') as HTMLElement;
+    expect(list.tabIndex).toBe(0);
+    await act(async () => list.focus());
+    expect(document.activeElement).toBe(tab(host, 'stock'));
+    expect(tab(host, 'stock').tabIndex).toBe(0);
+    expect(openOf(host)).toEqual(['stock']);
+    expect(info).toHaveBeenCalledTimes(0);
+    expect(window.location.search).toBe('?panel.unit=stock');
   });
 });

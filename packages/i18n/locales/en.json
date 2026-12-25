@@ -974,6 +974,7 @@
       "none": "None",
       "choose": "Choose…",
       "unknownOption": "{{id}} (not found)",
+      "noRecordPanels": "No panels exist for this place yet.",
       "unsupported": "This setting has no editor yet. Edit it as JSON.",
       "languageText": "Text in {{lang}}",
       "addLanguage": "Add a language",
@@ -1151,6 +1152,7 @@
         "tree": "Tree",
         "visual": "Visual",
         "loading": "Loading the visual editor…",
+        "shownWhenPresent": "Shown to people on the published page when there is something to show.",
         "save": "Save now"
       },
       "blockRoles": {

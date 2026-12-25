@@ -11220,3 +11220,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIP14S02: "Try again" after an error while drawing mounts the panel's component anew and does not call its loader again: the component is kept per panel, and a second load would give the same module.
 - TIP14S02: the log of an error while drawing holds place, key, the kind of error and the component stack, not its message: a panel's error may quote values of the record.
 - TIP14S02: each panel stands in a `Suspense` of its own, so a panel that waits for something of its own shows the loading state in its tab and does not take the strip away.
+
+## TIP14S03: `lockedModules`, and the block in the builder (25 December 2026)
+
+- TIP14S03: "Add" of a list of panels is off as soon as no panel of the place is left to add, not only when none is registered: an empty row would make the settings invalid.
+- TIP14S03: the stand-in of a block without anything to show stands beside `BlockBoundary` in `BlockView`, which draws nothing in just that case: the same picture, and the `return` that tracks TUI01 and TUI05 also change keeps its lines.
+- TIP14S03: with the focus outside the strip, the tab strip of `module_panels` is mounted anew when its first tab opens: Radix has no other way to forget a tab stop, and the next Tab then goes to the open tab.

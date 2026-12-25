@@ -49,6 +49,11 @@ const TypeScope = createContext<string | undefined>(undefined);
 export const TypeScopeProvider = TypeScope.Provider;
 export const useTypeScope = (): string | undefined => useContext(TypeScope);
 
+/** The place the nearest object above chose (`on`), such as the page of a customer. */
+const PlaceScope = createContext<string | undefined>(undefined);
+export const PlaceScopeProvider = PlaceScope.Provider;
+export const usePlaceScope = (): string | undefined => useContext(PlaceScope);
+
 /** Which field types a field picker offers, by the tail of its `x-label` or the full key. */
 const FieldTypes = createContext<Readonly<Record<string, readonly FieldTypeKey[]>>>({});
 export const FieldTypesProvider = FieldTypes.Provider;

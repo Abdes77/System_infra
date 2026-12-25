@@ -120,6 +120,23 @@ function PanelTabs({
     if (activeKey !== undefined && activeKey !== wanted) onOpened(activeKey);
   });
 
+  // A tab focused while none was open is the tab stop of the strip, and would open by itself at
+  // the next Tab into it. So the first tab to open becomes the tab stop.
+  const [listNumber, setListNumber] = useState(0);
+  const hadOpen = useRef(activeKey !== undefined);
+  useEffect(() => {
+    const opened = activeKey !== undefined && !hadOpen.current;
+    hadOpen.current = activeKey !== undefined;
+    if (!opened || !row.current) return;
+    if (row.current.contains(row.current.ownerDocument.activeElement)) {
+      const tab = row.current.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      tab?.focus({ preventScroll: true });
+    } else {
+      // A new list has no tab stop yet: the next Tab into it goes to the open tab.
+      setListNumber((n) => n + 1);
+    }
+  }, [activeKey]);
+
   const strip = shown.map((panel) => panel.key).join(' ');
   // Also when a tab is added or taken away: that moves the open one.
   useEffect(() => {
@@ -144,6 +161,7 @@ function PanelTabs({
           className="overflow-x-auto overflow-y-hidden border-b"
         >
           <TabsList
+            key={listNumber}
             variant="line"
             aria-label={t('module_panels.label')}
             className="w-max justify-start"
@@ -184,7 +202,12 @@ function PanelTabs({
   );
 }
 
-export default function ModulePanelsBlock({ id, settings }: BlockProps<ModulePanelsSettings>) {
+/** Another place is another block: its own tab from the address, and its own panels. */
+export default function ModulePanelsBlock(props: BlockProps<ModulePanelsSettings>) {
+  return <PanelsOfPlace key={props.settings.on} {...props} />;
+}
+
+function PanelsOfPlace({ id, settings }: BlockProps<ModulePanelsSettings>) {
   const { on, typeId } = settings;
   const showOnly = useContext(ShowOnlyContext);
   const { features } = useBlockRuntime('module_panels');

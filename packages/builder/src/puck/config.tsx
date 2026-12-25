@@ -6,7 +6,10 @@ import {
   type AnyBlockDefinition,
   BlockBoundary,
   type BlockRegistry,
+  blockShown,
   settingsJsonSchema,
+  useBlockRuntime,
+  usePageScope,
 } from '@erp/blocks';
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
@@ -33,6 +36,34 @@ export function slotSignature(page: PageBody, registry: BlockRegistry): string {
   );
 }
 
+/**
+ * Stands in for a block that has nothing to show on the canvas, which has no records: there its
+ * `BlockBoundary` draws nothing, and the block could be neither seen nor picked. Only for a
+ * definition with `shown`, the only one that is asked. A block whose feature is off gets none.
+ */
+function AbsentBlock({ def, node }: { def: AnyBlockDefinition; node: BlockNode }) {
+  const { t } = useTranslation('builder');
+  const { features } = useBlockRuntime('AbsentBlock');
+  const { recordTypes } = usePageScope();
+  const absent = useMemo(
+    () => features.includes(def.feature) && !blockShown(def, node, { features, recordTypes }),
+    [def, node, features, recordTypes],
+  );
+  if (!absent) return null;
+  return (
+    <div
+      role="note"
+      data-slot="visual-block-absent"
+      className="flex flex-col gap-1 rounded-md border border-dashed p-3 text-sm"
+    >
+      <span className="font-medium">
+        {t(`pages.block.${node.type}`, { defaultValue: node.type })}
+      </span>
+      <span className="text-muted-foreground">{t('pages.visual.shownWhenPresent')}</span>
+    </div>
+  );
+}
+
 function BlockView({ props, type }: { props: Props; type: string }) {
   const { registry } = useVisualEnv();
   const node = useMemo<BlockNode>(
@@ -44,6 +75,7 @@ function BlockView({ props, type }: { props: Props; type: string }) {
     }),
     [props.id, props.v, props.settings, type],
   );
+  const def = registry.get(type);
   const slots: Record<string, ReactNode> = {};
   let children: ReactNode;
   for (const [key, value] of Object.entries(props)) {
@@ -54,6 +86,7 @@ function BlockView({ props, type }: { props: Props; type: string }) {
   }
   return (
     <div data-slot="visual-block" data-block-type={type} data-block-id={props.id}>
+      {def?.shown ? <AbsentBlock def={def} node={node} /> : null}
       <BlockBoundary registry={registry} node={node} slots={slots}>
         {children}
       </BlockBoundary>
