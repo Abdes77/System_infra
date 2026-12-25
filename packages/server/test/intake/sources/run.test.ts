@@ -3,6 +3,7 @@
 // waits and stops. The connections, the gate and the vendor are those of kit.ts; the source is the
 // sample with the question under test written anew. `callConnector` and `refreshConnection` are the
 // real ones, except in a call that says otherwise.
+import type { JsonObject } from '@erp/config';
 import { getTenantDb, TransactionTimeoutError } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -224,14 +225,45 @@ async function reconnected(): Promise<void> {
 
 describe('ctx.call', () => {
   connected();
-  const failed = (code: string, more: { status?: number; transient?: boolean } = {}) =>
-    ({ ok: false, code, ms: 1, transient: false, ...more }) as ConnectorCallResult;
+  const failed = (
+    code: string,
+    more: { status?: number; transient?: boolean; detail?: JsonObject } = {},
+  ) => ({ ok: false, code, ms: 1, transient: false, ...more }) as ConnectorCallResult;
+
+  it.each([
+    [{ error: 'cursor_expired' }, 'cursor_expired'],
+    [{ error: 'quota_spent', waitMs: 5 }, 'quota_spent'],
+    [{ error: 'Your plan has ended' }, 'refused'],
+    [{ error: null, code: 'not_found' }, 'refused'],
+  ])('the reason an operation reads of an error answer, %o, is %s', async (detail, code) => {
+    calling.mockResolvedValueOnce(failed('http_422', { status: 422, detail }));
+    expect(await called()).toStrictEqual({ ok: false, code, status: 422 });
+  });
+
+  it('a token taken out of the box after openSource is signed_out, and nothing is sent', async () => {
+    const open = await opened();
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [s.db.tenantId]);
+      await c.query(
+        `update tenant.integration_connections set secret_box = null, secret_names = '{}'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [s.db.tenantId, s.connectionId],
+      );
+      await c.query('commit');
+    });
+    const before = s.requests.length;
+    expect(await askSource(open, 'account', {})).toEqual({ ok: false, code: 'signed_out' });
+    expect(s.requests).toHaveLength(before);
+    await reconnected();
+  });
 
   it.each([
     [failed('oauth_refresh_failed'), { code: 'signed_out' }],
     [failed('oauth_not_connected'), { code: 'signed_out' }],
     [failed('oauth_no_refresh_token'), { code: 'signed_out' }],
     [failed('secrets_unavailable'), { code: 'signed_out' }],
+    [failed('secret_unknown'), { code: 'signed_out' }],
     [failed('http_401', { status: 401 }), { code: 'signed_out', status: 401 }],
     [failed('http_403', { status: 403 }), { code: 'not_allowed', status: 403 }],
     [failed('http_404', { status: 404 }), { code: 'not_found', status: 404 }],
@@ -1077,6 +1109,72 @@ describe('readSlice', () => {
     clock.advance(second.afterSeconds * 1_000);
     await run(open, second.read);
     expect(saved[0]?.state.refusals).toBeNull();
+  });
+
+  describe('the time a vendor asks for with a refusal', () => {
+    type Refusal = { status?: number; retryAfterSeconds?: number; detail?: JsonObject };
+    const HOUR = 3_600;
+    /** A source whose every page is one call that the vendor refuses like this. */
+    const refusedWith = (more: Refusal, after?: (q: ReadQuery) => SourcePage) =>
+      opened({
+        pace: { minIntervalMs: 0, pageSize: 8, maxCalls: 1, timeoutMs: 2_000 },
+        async read(ctx, q) {
+          asked.push(q);
+          const { status = 429 } = more;
+          const result = { ok: false, code: `http_${status}`, ms: 1, transient: true, ...more };
+          calling.mockResolvedValueOnce({ ...result, status } as ConnectorCallResult);
+          const outcome = await ctx.call('import_account', {});
+          if (after !== undefined) return { ok: true, value: after(q) };
+          return outcome.ok ? { ok: false, code: 'refused' } : outcome;
+        },
+      });
+
+    it.each<[string, Refusal, number]>([
+      ['its Retry-After', { retryAfterSeconds: HOUR }, HOUR],
+      ['of a 503 too', { status: 503, retryAfterSeconds: HOUR }, HOUR],
+      ['what the operation read', { detail: { waitMs: 90_500 } }, 91],
+      ['the longer of both', { retryAfterSeconds: 60, detail: { waitMs: 120_000 } }, 120],
+      ['never more than a day', { detail: { waitMs: 9e12 } }, 86_400],
+    ])('is waited: %s', async (_name, more, seconds) => {
+      const open = await refusedWith(more);
+      const answer = await run(open);
+      expect(answer).toMatchObject({ state: 'again', afterSeconds: seconds });
+      expect(Date.parse(answer.read.notBefore ?? '')).toBeGreaterThan(
+        clock.now().getTime() + (seconds - 1) * 1_000,
+      );
+      // Counted against the week one read may wait in all, and nothing is asked before it is over.
+      expect(answer.read.waitedMs).toBeGreaterThan((seconds - 1) * 1_000);
+      clock.advance((seconds - 1) * 1_000);
+      expect(await run(open, answer.read)).toMatchObject({ state: 'again', afterSeconds: 1 });
+      expect(asked).toHaveLength(1);
+    });
+
+    it.each<[string, Refusal]>([
+      ['shorter than our own', { retryAfterSeconds: 1 }],
+      ['none', {}],
+      ['no number', { detail: { waitMs: '3600000' } }],
+      ['a negative one', { detail: { waitMs: -5 } }],
+    ])('%s: our own wait stands', async (_name, more) => {
+      const answer = await run(await refusedWith(more));
+      if (answer.state !== 'again') throw new Error(answer.state);
+      expect(answer.afterSeconds).toBeGreaterThanOrEqual(30);
+      expect(answer.afterSeconds).toBeLessThanOrEqual(33);
+    });
+
+    it('also before the next page, when the source has a page all the same', async () => {
+      const open = await refusedWith({ retryAfterSeconds: HOUR }, (q) => endless(q, asked.length));
+      const answer = await run(open);
+      expect(answer).toMatchObject({ state: 'again', afterSeconds: HOUR, read: { rows: 1 } });
+      expect(answer.read.waitedMs).toBe(HOUR * 1_000);
+      expect(asked).toHaveLength(1);
+    });
+
+    it('a read that would wait more than a week in all stops', async () => {
+      const waitedMs = 7 * DAY - 1_000;
+      const open = await refusedWith({ retryAfterSeconds: HOUR });
+      const answer = await run(open, { ...start, waitedMs });
+      expect(answer).toMatchObject({ state: 'stopped', code: 'quota_spent' });
+    });
   });
 
   it('a refusal that waiting does not cure stops, and what was handed on stays', async () => {

@@ -182,6 +182,8 @@ let actor: Actor;
 /** What the server answers on paths that name no status. */
 let probeLocks = false;
 let lockResult: string | null = null;
+/** The `Retry-After` of the paths that name a status. */
+let retryAfter: string | null = null;
 
 /**
  * Takes an ACCESS EXCLUSIVE lock on the call and connection tables from another session. Any
@@ -256,7 +258,10 @@ async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path.startsWith('/v1/bytes/')) return bytesReply(path, req?.headers.authorization ?? '');
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
-  if (status) return { status: Number(status), body: '{"error":"no"}' };
+  if (status) {
+    const headers = retryAfter === null ? {} : { 'retry-after': retryAfter };
+    return { status: Number(status), headers, body: '{"error":"no"}' };
+  }
   if (probeLocks) lockResult = await lockProbe('3s');
   return {
     status: 200,
@@ -304,6 +309,7 @@ beforeEach(() => {
   server.requests.length = 0;
   probeLocks = false;
   lockResult = null;
+  retryAfter = null;
 });
 
 interface NewConnection {
@@ -583,6 +589,37 @@ describe('callConnector: calls through the gate', () => {
       [503, 'http_503', '/v1/status/503'],
       [404, 'http_404', '/v1/status/404'],
     ]);
+  });
+
+  it.each([
+    [429, '120', 120],
+    [503, ' 7 ', 7],
+    [429, '0.2', 1],
+    [429, '9999999', 86_400],
+    [429, 'soon', undefined],
+    [429, '-5', undefined],
+    [429, '0', undefined],
+    [429, '1e3', undefined],
+    [429, '2030', 2030],
+    [404, '120', undefined],
+  ])('gives the wait of a %i with Retry-After %j as seconds', async (status, value, seconds) => {
+    retryAfter = value;
+    const id = await httpConnection(API);
+    const result = await call(id, { input: { method: 'GET', path: `/status/${status}` } });
+    expect(result).toMatchObject({ ok: false, code: `http_${status}` });
+    expect((result as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(seconds);
+  });
+
+  it('reads a Retry-After that is a date as the time to it, a past one as none', async () => {
+    const id = await httpConnection(API);
+    const after = async (ms: number) => {
+      retryAfter = new Date(Date.now() + ms).toUTCString();
+      return call(id, { input: { method: 'GET', path: '/status/429' } });
+    };
+    const ahead = (await after(600_000)) as { retryAfterSeconds?: number };
+    expect(ahead.retryAfterSeconds).toBeGreaterThan(480);
+    expect(ahead.retryAfterSeconds).toBeLessThanOrEqual(600);
+    expect(await after(-600_000)).not.toHaveProperty('retryAfterSeconds');
   });
 
   it('marks a timeout transient (the operation policy is merged)', async () => {

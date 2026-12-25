@@ -124,6 +124,8 @@ export type ConnectorCallResult =
       transient: boolean;
       /** An answer of status 400 or more whose operation has `readError`: its small detail. */
       detail?: JsonObject;
+      /** The `Retry-After` of a 429 or 5xx answer in whole seconds, at most a day; not there when none. */
+      retryAfterSeconds?: number;
     };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -138,6 +140,18 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
+
+const MAX_RETRY_AFTER_SECONDS = 86_400;
+
+/** The seconds a `Retry-After` header asks to wait, a number or an HTTP date; undefined when none. */
+function retryAfterOf(value: string | undefined): number | undefined {
+  const text = value?.trim() ?? '';
+  let seconds = 0;
+  if (/^\d{1,12}(\.\d{1,9})?$/.test(text)) seconds = Number(text);
+  // The three forms of an HTTP date begin with the day of the week.
+  else if (/^[A-Z][a-z]{2}/.test(text)) seconds = (Date.parse(text) - Date.now()) / 1000;
+  return seconds > 0 ? Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS) : undefined;
+}
 
 /** The most characters of a detail as JSON; a larger one is left out. */
 const MAX_DETAIL_CHARS = 2048;
@@ -702,13 +716,16 @@ export async function callConnector(
   });
   if (code !== null) {
     const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const transient = isTransientStatus(res.status);
+    const retryAfterSeconds = transient ? retryAfterOf(res.headers['retry-after']) : undefined;
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
-      transient: isTransientStatus(res.status),
+      transient,
       ...(detail === undefined ? {} : { detail }),
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     };
   }
   let answer: Record<string, Json>;
