@@ -10977,3 +10977,103 @@ Cases in `packages/server/test/ai-eval/cases/intake-map/` (85: 55 quality, 20 in
 4 permission), run on the stand-in by `intake-map.test.ts`, live by `pnpm ai:eval --task intake.map --live`
 (which also maps the held-out and fresh tables). `intake-map-ceiling.test.ts` and `intake-map-fresh.test.ts`
 show what a perfect answer reaches. The readings KIMP2 and KIMP8: `node tools/kpi/intake-map.mjs`.
+
+## Inbox, conversation and meetings screens (track TUI17)
+
+### The blocks and the page
+
+| Piece | What it is | Where |
+| --- | --- | --- |
+| Block `inboxLeads` (feature `inbox.core`) | the leads by latest message, with filters for channel, assignee of the lead and unread; a row fires `open` | `packages/blocks/src/blocks/inboxLeads` |
+| Block `inboxConversation` (`inbox.core`) | one lead: every message on every channel, the reply, templates, files, the AI's state and drafts, assignee and state, "Book a meeting" | `packages/blocks/src/blocks/inboxConversation` |
+| Block `meetings` (`schedule.core`) | the coming meetings and the booking of one, or one booking (`bookingId`) | `packages/blocks/src/blocks/meetings` |
+| Page `/settings/scheduling` (feature `schedule.core`, grant `customize`) | meeting hours and rules, "Set up meetings", Calendly | `apps/client/src/views/settings/scheduling.tsx`, `scheduling/` |
+
+The CRM template has the pages `inbox`, `conversation` (parameter `item`, the lead), `meetings` (the block above
+the block `calendar` over `schedule_booking`, `allowMove` false) and `meeting` (one booking, opened as a drawer
+from the calendar), and the menu entries "Inbox" and "Meetings", for its three roles
+(`templates/crm/objects/pages.json`). The route of the settings page stands in `apps/client/src/router.tsx`; no
+menu entry leads to it yet (asked of the shell's track), and the block `meetings` links it for a member with
+`customize`.
+
+### Data: `BlockRuntime.inbox` and `meetings`
+
+Blocks get the data through `useInbox()` (`packages/blocks/src/inbox.ts`) and `useMeetings()`
+(`meetings.ts`), over the optional members `inbox` and `meetings` of `BlockRuntime`. The runtime fills them in
+`packages/runtime/src/data/inbox.ts` and `meetings.ts`; the work is in chunks of their own under `data/inbox`,
+`data/meetings` and `data/live`. They are absent without `inbox.core` or `schedule.core`; the AI calls are
+absent without `inbox.ai.reply`, files without `files.attachments`.
+
+The one new procedure is `inbox.conversations.replyOptions` (`packages/server/src/inbox/reply-options.ts`,
+`inbox.core`, a read without a grant). It answers, for a conversation the caller may read (else `NOT_FOUND`):
+
+- `maySend`: the right to create messages at the level of the type; a rule with a condition is decided by
+  `send`.
+- `window`: `none`, `open` or `closed` by the same rule `send` uses; `closesAt` only for a caller who may read
+  the message it is counted from.
+- `ai` (null without `inbox.ai.reply`): `on`, `paused` or `off`; `pausedUntil` and `mode` (`draft`, `auto`)
+  only for a caller whose role reads who wrote a message (and, for the end, when it was sent).
+- `templates`, `templatesCut`, `templatesUnbound`: only with `maySend`, for WhatsApp with `inbox.whatsapp`; the
+  approved ones of that conversation's own channel, at most 200, without those that need a value outside the
+  body. No channel id, external id, rejection reason or category leaves the server.
+
+`ai.state` says `on` for a thread that is not held and whose channel has a reply mode while the AI is switched
+on. It does not look at whether the lead is closed, the channel inactive or the customer opted out.
+
+### What is read when (KU17.1)
+
+Nothing of this is under the `records` keys (which are copied to the device). The inbox's keys are
+`['inbox', tenantId, userId, ...]` (`data/inbox/keys.ts`): every one holds the user id, so what one member read
+is never drawn for the next.
+
+| Read | When |
+| --- | --- |
+| Newest page of the list, of the open timeline, the coming meetings | every 30 s without the change feed (2 reads a minute); every 60 s with it (1 a minute), and on a change the feed names, once more 5 s later; 0 in a hidden tab, once on its return (`data/live/newest-page.ts`) |
+| The same while an outgoing message on screen is `staged`, `queued` or `sending` | every 3 s for at most 60 s |
+| Older pages, the conversations, the lead, `replyOptions` | on opening, after the member's own change, and when the newest page or the feed shows a change |
+| Files of a message | only when its field is not empty; while one is `scanning`, again after 5, 10, 20, 40, 80, 120, 150 and 180 s |
+
+The delivery state and the unread count are not record fields, so the feed does not report them: hence the 60 s.
+Without the feed, a colleague's assignment or takeover is seen with the next message.
+
+### One id per unchanged input
+
+`send` and `schedule.book` take a `commandId`, and a known one answers the first attempt whatever the new input
+says. So the id is kept only to repeat the same input after **no answer**; any answered refusal and any change of
+the input makes a new one (`data/live/attempts.ts`). A refusal is one of `VALIDATION`, `FORBIDDEN`, `NOT_FOUND`,
+`CONFLICT`, `UNAUTHENTICATED`, `SIGNIN_REQUIRED`, `TENANT_LOCKED`, `TENANT_READ_ONLY`, `RATE_LIMITED`,
+`QUOTA_EXCEEDED`, `NETWORK_NOT_ALLOWED`, `REFRESH_REQUIRED`. Everything else (a 5xx, `TENANT_BUSY`, an unknown
+code, no HTTP answer) counts as no answer. A repeat of a message that is refused is taken as "not sent" only
+when the timeline was read and could have shown it.
+
+### What is kept in memory, and when it goes
+
+One store per query client, by tenant, user and name (`data/live/memory.ts`), never the browser's storage: the
+filters and depth of the list; per lead the typed text, the chosen conversation, a template and its values, an
+edited AI draft and the attempts without an answer; booking forms and their pressed ids. New rights leave it. It
+goes with a reload or a closed tab, or with `clearRuntimeCache()`, which the apps call only when the server
+speaks against the device copy (`apps/client/src/offline.ts`); sign-out does not call it. While unsent text or an
+unanswered attempt is kept, leaving the tab asks first (`data/live/leaving.ts`).
+
+### Fields, places for posts, files
+
+- **Fields by key.** A block finds record fields by their key (`keyedType`), not by id. The keys it cannot do
+  without are `REQUIRED_FIELD_KEYS`; when one is hidden or missing it shows one sentence, and other missing
+  fields are left out.
+- **Places for posts on channels (TPO6).** The slot `subject` of `inboxConversation` stands above the messages
+  and takes no room while empty. The event `conversation` gives `{ id, channelKind }` of the conversation chosen
+  in "Answer on"; the template's page sets it to the page variable `conversation`.
+  `replyNoticeKey(channelKind)` (`inboxConversation/reply-notice.ts`) gives the catalog key of a sentence above
+  the reply box; today null for every kind.
+- **Files and signed links.** A message's files are listed and their state shown (being checked, blocked,
+  failed). The signed link is asked for when a picture comes into view or the member presses, and "Open" and
+  "Download" go to it in a new tab, never by a fetch. A picture that does not load is shown as a file with
+  "Open". Sending a file is not in the API.
+
+### Read ahead of a hover
+
+A block may name in `BlockDefinition.ahead` a read that is no record (`inbox.leads`, `inbox`,
+`meetings.upcoming`); the data layer offers it by name (`packages/runtime/src/data/ahead.ts`), and the one call
+in `nav/prefetch.ts` starts it when a menu link is hovered or focused, beside the block's chunk and declared
+data. It is never started by the warm-up after the start, on a device that cannot hover (`(hover: none)`), for a
+hidden page or block, or for a feature that is off.

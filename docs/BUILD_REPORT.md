@@ -6596,3 +6596,52 @@ the fresh tables, so a person may wait 40 to 60 s in the worst case.
 Screens this track owes: none were built and `autobuild/UI_DEFERRED.md` has no row of it. The screens that show
 a proposal belong to the import core's tracks; they must show a currency that is not the workspace's, and for
 `check: 'signs'` and `check: 'unread'` ask the person to look at the column.
+
+## Final build, track TUI17
+
+Track TUI17 built the screens a person uses for the unified inbox and for meetings. `docs/ARCHITECTURE.md`,
+"Inbox, conversation and meetings screens (track TUI17)", describes them.
+
+Built:
+
+- The blocks `inboxLeads`, `inboxConversation` and `meetings`, and the page `/settings/scheduling`.
+- In the CRM template the pages Inbox, Conversation, Meetings and Meeting, with the menu entries "Inbox" and
+  "Meetings"; an upgrade keeps a workspace's own changes.
+- One new procedure, `inbox.conversations.replyOptions`. No migration.
+- A change outside the screens: every message item carries `senderProven`, told null to a caller from whom the
+  text is hidden. Its files: `packages/api-contract/src/contract/inbox.ts`, `packages/server/src/inbox/leads.ts`,
+  `packages/server/test/procedures/inbox-sender.test.ts`.
+- Reading ahead on a hovered menu entry (`BlockDefinition.ahead`).
+
+Readings of the acceptance (TUI17S20a, 24 December 2026; the full report is `autobuild/reports/TUI17S20a.md`):
+
+| Measure | Reading | Verdict |
+| --- | --- | --- |
+| K1, leaks | 0 leaks (3,620 cases; 130 of 130 tables, 307 of 307 procedures, 69 of 69 jobs) | no leak |
+| K1, time (limit 240 s in the runner) | stopped at 240, 240.1 and 240.1 s; without the cut 324, 243, 264 and 277 s; main alone 252 s | **not met on time** |
+| K2 (limit 100 s) | 100 % (22,543 of 22,543); stopped twice at 100.1 s, then passed in 83.1 s; without the cut 117 and 88 s; main alone 98 s | met, close to its limit |
+| K6 | navigation p95 85 ms; shell 321.99 kB gzip (at most 323.62) | met |
+| K6, a hovered page | p95 417.4 ms before TUI17S19b (main alone 54.6 ms); 51.1 to 83.8 ms after it (`autobuild/reports/TUI17S19b.md`) | repaired |
+| KU17.1 (reads a minute, without and with the feed) | list 2 and 1, one lead 2 and 1, meetings 2 and 1, 0 in a hidden tab | met |
+| KU17.2 (doubled messages) | 0 in 200 sends with a lost answer, 0 in 200 answered 500 after the effect | met |
+| KU17.4 (`replyOptions`) | p95 58.4 ms with 200 templates and 1,000 other tenants | met |
+| KE2E (3 new browser tests, limit 40 s) | 44.3 s once on a dev server that had just started; then 37.0, 36.1 and 36.9 s | met on repeat |
+| Browser and accessibility suites | 199 and 30 passed, 0 failed | pass |
+| Full `pnpm verify` | first run exit 1 (one test of main over its 5 s limit); second exit 0 in 2,933 s, 92,522 passed, 63 skipped | pass; over 1,000 s |
+
+What is open (details and places in `autobuild/FINDINGS.md`):
+
+- K1 is over its time limit on the measuring machine, for main too; `docs/acceptance/suites.json` records
+  `kpi:k1` as `fail`, and the K1 row of this file's KPI table was not rewritten.
+- Sales cannot change inbox records it does not own (`docs/OPEN_QUESTIONS.md`, C59-1). A workspace's own roles
+  do not see the new pages until an administrator adds them.
+- Without the change feed a colleague's assignment or takeover is seen with the next message.
+- Scheduling has one meeting length for the business; there is no form for several meeting types or for a
+  member's own settings. "Disconnect" of Calendly names no connection.
+- `replyOptions` can say the AI is on when it will not answer (lead closed, channel inactive, opted out).
+- Templates that need a value outside their body are not offered.
+- Not built: sending files (not in the API), a lead's assessment panel with "Assess now" and the mark for
+  unconfirmed facts, an unread total in the menu, a menu entry for Meeting hours.
+- A person cannot set their own name in either app.
+- Not checked in any report: a real screen reader, Safari, a real phone, and real WhatsApp, e-mail and
+  Calendly accounts.
