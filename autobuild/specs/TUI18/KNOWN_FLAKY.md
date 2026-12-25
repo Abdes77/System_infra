@@ -30,6 +30,8 @@ Seen red once in this track and on nobody's list, cause unknown, for the ready r
 (S09). Both passed alone and in the next full run.
 `packages/server/test/inbox/widget/routes.test.ts` "answers 429 with retry-after past 10 new sessions an hour" (gate of S13): line 314, a fresh
 address got 429 instead of 200; green in the gate's second run and in the gate after the review. Red again: write down the line.
+`packages/server-admin/test/restore/import-schedules.test.ts` "A10 an active schedule whose job is gone is armed once" (S17's first full
+verify: two rows instead of none); green alone and in the next full run.
 
 KPIs: `pnpm kpi:k1` needs `--gate`: without it the exit code is 0 even when it is red. K1 over 240 s with 0 leaks is measured once more on a compacted database
 (`vacuumdb --full --analyze -d erp_test`); report both readings. K4 can miss by one or two
