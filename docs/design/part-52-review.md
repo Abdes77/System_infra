@@ -89,3 +89,19 @@ A fresh reviewer judged the whole: does it give what the owner asked for, is the
 | 11 | NOTE | Every sale of two years after a restore; `expandMerged`; a unit sold twice by hand while the feature was off | 4.4; TSAL8. **`expandMerged` stays**: a list of invoices filtered by a customer must show the papers of the merged record too, and a panel on the customer would not do that |
 
 Not checked by the reviewer: laws, licences, rules of providers, figures of the KPIs; TSAL7, 9, 12, 14, 16, 18, 19, 20 only by search. Nothing was run.
+
+## Round 4 (25 December 2026, on `3e5dd5760`): the repairs of round 3 alone
+
+A fresh reviewer read only what round 3 changed. Verdict: ten of the eleven repairs stand, finding 10 in part; **`agreedTermsOf` broke for a sale without units.** 1 MUST, 7 SHOULD, 1 NOTE with four small points. All repaired; nothing was built or run.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| 1 | MUST | A sale won by hand without a unit had "agreed terms" over an empty list, and lines written down later never counted | Nothing is agreed until the lines are written down; that yes sets the terms, unless a paper is signed already (5.3, TSAL8, TSAL10) |
+| 2 | SHOULD | A sale that was lost or called off could still get an agreement | `nothing_agreed`; the lines of a part called off are left out (TSAL3) |
+| 3 | SHOULD | A follower had no place for a call that opens a change of its own | `after` (4.4, TSAL0) |
+| 4 | SHOULD | `below_offer` could leave a draft nobody may post | Confirmed on the draft, up to that sum (6.5, TSAL10) |
+| 5 | SHOULD | Letters people wait for would have stopped, and the exception could not be set | Differently: a setting of `contacts` lists these workflows; their definition does not change (TSAL15) |
+| 6 | SHOULD | Calling off a sale whose unit went to somebody else could never end | A row of its own in the table (6.7, TSAL10) |
+| 7 | SHOULD | TSAL2 named another source for the hash | `agreedTermsOf` everywhere |
+| 8 | SHOULD | The owner was told of a number of years per country that nobody read | TSAL11 reads it |
+| 9 | NOTE | Signature of `askVisitInChange`, name of a function, maker of a file, entry for the restore | Taken over |
