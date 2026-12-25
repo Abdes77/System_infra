@@ -1264,6 +1264,7 @@ describe('while the deletion of the tenant runs', () => {
       expect(res.status, JSON.stringify(res.data)).toBe(409);
       expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_begun' } });
       // Any other failure of the row stays what it is.
+      await setState('active');
       setStaffTenantAccessForTests({
         write: () => Promise.reject(new Error('no row')),
         opened: (entry) => void opened.push(entry),
