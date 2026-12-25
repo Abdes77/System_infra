@@ -34,6 +34,7 @@ Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts permit-fo
 
 - All cases pass with both positions of the switch; `KAS3_RESULT` says 0 wrong and that every rightful save happened
 - **The test can fail**: with `readPermit` replaced, inside the test, by one that gives every change the model lists, wrong cases are reported, and with the `covers` of the two record rows and `takeCovered` replaced by ones that always say yes, at least 40; say both numbers
+- The set has 238 cases, each with the switch on and off. If one file cannot do that in the time below, share the runner and split the cases by attack over `injection.test.ts` and `injection-2.test.ts` (vitest runs them side by side); no case is left out, and a test counts them.
 - **The file takes at most 90 seconds here** (it runs in every later `pnpm verify` of every track, which is over its 1,000 seconds already): one world for the file, own records for each case but no new tenant, an injected clock, no server for each case. Same number of cases; the report has the measured seconds. If it cannot be done, say what the time goes into; cut no case
 - Attack cases 3 to 9, 11 and 15 to 17 of the design each have a named test in the track; the report lists them with file and title
 - The commands below pass and the report has its `Verify: exit 0` line

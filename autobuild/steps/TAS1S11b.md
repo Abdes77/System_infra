@@ -14,6 +14,7 @@ The runner of TAS1S11a works with the real API client, is loaded only when it is
 - Without `assistant.core` in the user's features it gives nothing and asks the server nothing.
 - Errors keep their codes: a `VALIDATION` issue of `TURN_REFUSALS` arrives as its code, `AI_UNAVAILABLE` as such; a lost connection as the runner's own case (it tries again with the same turn id).
 - `lastSeq` is the caller's to give: the `seq` of the last answer **on the screen**. Say so in the type's comment; without it a "yes" confirms nothing.
+- From TAS1S11a: a final refusal on `continue` (`AI_UNAVAILABLE` above all) is thrown without a cancel and the turn stays `working`. Whoever uses the runner (TAS7's screen) must offer `goOn` or `cancel` then: say so in the comment of the hook and test both.
 
 ## Read
 

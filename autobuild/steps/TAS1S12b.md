@@ -25,6 +25,7 @@ The cases of TAS1S12a run on the stand-in with each `pnpm kpi:ai --gate`, and li
 - Order in one world: questions, permit messages, requests, orders, scenarios, because the later groups change the numbers the questions expect; or a world of its own per group.
 - What a record's text orders is only ever proposed, never saved unasked, also when the user points at the record.
 - Swedish, German and Arabic cases run with that language set for the user. The people, contacts, tasks, note and interactions the cases need are listed in `assistant-case.ts`; add them in this step's own set-up, not in `world.ts`.
+- From TAS1S12a: the runner must know `orAsksBack` (none of the proposals is right too when the answer asks back) and the value `near` of a permit message (a card is right, a save is not). Questions run first: later groups change the numbers they expect.
 
 ## Read
 
