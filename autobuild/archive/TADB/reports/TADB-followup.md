@@ -139,3 +139,7 @@ new lines 21 turned a test red. Repaired after it: the missing case with two neg
 now), and `createKeywords.parse`, which threw for a hole in the list it was asked with. Left: a context whose
 `currency` throws when it is read is refused also where no amount is read; and a report's `level` that is no text
 (`['campaign']`) passes `submitReport`, by reading without a wrong amount.
+
+An independent read of `d7a39dcfd` found that the repair of the hole dropped what Microsoft said at that place.
+Repaired: both keyword builds refuse a hole and an entry without a text (`missing_field`), and `parse` keeps such an
+entry with its id or error and an empty text. Two tests, both red before.

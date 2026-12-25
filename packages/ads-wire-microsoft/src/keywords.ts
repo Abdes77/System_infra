@@ -19,6 +19,16 @@ function checkCount(list: readonly unknown[], field: string): void {
   if (list.length > MOST) refuse('too_many', field, `At most ${MOST} are added in one request.`);
 }
 
+/** The text of an entry; empty for a hole and for what is no word. `parse` keeps such an entry. */
+const textOf = (word: unknown): string => (typeof word === 'string' ? word : '');
+
+/** `for of` sees a hole too, which `map` passes over: it would go out as `null`. */
+function checkTexts(texts: Iterable<unknown>, field: string): void {
+  for (const text of texts) {
+    if (typeof text !== 'string') refuse('missing_field', field, 'An entry has no text.');
+  }
+}
+
 /** An unknown match is refused: a guess could be the broad one, which costs the most. */
 const matchType = (match: WireKeyword['match']): string =>
   MATCH_TYPES.get(match) ?? refuse('not_supported', 'keywords', 'This match type is not known.');
@@ -112,6 +122,10 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
   effect: 'change',
   build(ctx, input) {
     checkCount(input.keywords, 'keywords');
+    checkTexts(
+      Array.from(input.keywords, (keyword: WireKeyword | undefined) => keyword?.text),
+      'keywords',
+    );
     return campaignRequest(ctx, 'POST', 'Keywords', {
       AdGroupId: idText(input.adGroupId, 'adGroupId'),
       Keywords: input.keywords.map(({ text, match }) => ({
@@ -132,7 +146,7 @@ export const createKeywords: NonNullable<WireOperations['createKeywords']> = {
     const items = itemResults(ids, partialErrors(entries, count, response), 'KeywordIds');
     return {
       ok: true,
-      value: input.keywords.map(({ text }, i) => ({ text, ...(items[i] as Item) })),
+      value: items.map((item, i) => ({ text: textOf(input.keywords[i]?.text), ...item })),
     };
   },
 };
@@ -141,6 +155,7 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
   effect: 'change',
   build(ctx, input) {
     checkCount(input.texts, 'texts');
+    checkTexts(input.texts, 'texts');
     return campaignRequest(ctx, 'POST', 'EntityNegativeKeywords', {
       EntityNegativeKeywords: [
         {
@@ -170,7 +185,7 @@ export const addNegativeKeywords: NonNullable<WireOperations['addNegativeKeyword
     const items = itemResults(ids, errors, 'NegativeKeywordIds');
     return {
       ok: true,
-      value: items.map(({ error }, i) => ({ text: input.texts[i] as string, error })),
+      value: items.map(({ error }, i) => ({ text: textOf(input.texts[i]), error })),
     };
   },
 };
@@ -194,7 +209,7 @@ export const KEYWORD_NOTES: Record<string, WireNote> = {
     note:
       'Adds keywords to one ad group, each active. Not sent here: campaignId (the ad group decides, ' +
       'and nobody checks that it belongs to this campaign). No bid is sent: the bid of the ad group ' +
-      `holds. Refused: no keyword or more than 100, a match type that is not known. ${LENGTH}` +
+      `holds. Refused: no keyword or more than 100, an entry without a text, a match type that is not known. ${LENGTH}` +
       `An id stands only beside no error. ${PER_ITEM}read the keywords of the ad group before it is ` +
       'added again. A keyword that is there already is conflict (1517, 1542).',
   },
@@ -204,7 +219,7 @@ export const KEYWORD_NOTES: Record<string, WireNote> = {
     confirmed: false,
     note:
       'Excludes words for the whole campaign, always as phrase match, added to those that are there. ' +
-      `Refused: no word or more than 100. ${LENGTH}` +
+      `Refused: no word or more than 100, an entry that is no text. ${LENGTH}` +
       'An error of the campaign is the error of every word that has none of its own. A word that is ' +
       'excluded already is reported as conflict (4335), with the outcome not_applied only when its error ' +
       'names the word or when one word was sent: it is then excluded, and the caller may take it as done. ' +

@@ -12,6 +12,13 @@ const IDS = { campaignId: '9000000301', adGroupId: '9000000401' };
 const keywords = (...texts: string[]): WireKeyword[] =>
   texts.map((text) => ({ text, match: 'phrase' }));
 
+/** Three places, and nothing in the middle one: not even `undefined`. */
+function withHole(first: unknown, last = first): unknown[] {
+  const list = [first];
+  list[2] = last;
+  return list;
+}
+
 const answered = (json: unknown, status = 200): WireResponse => ({
   status,
   headers: {},
@@ -53,16 +60,34 @@ function wordFates(json: unknown): string[] {
 }
 
 describe('createKeywords', () => {
-  it('reads an answer without throwing when the list it was asked with has a hole', () => {
-    const keywords = new Array(1);
-    const json = { KeywordIds: ['1'], PartialErrors: [] };
-    const parse = () =>
-      createKeywords.parse(
-        BASE_CONTEXT,
-        { campaignId: '1', adGroupId: '1', keywords },
-        answered(json),
-      );
-    expect(parse).not.toThrow();
+  it('refuses an entry without a text, and loses no answer about one', () => {
+    const ONE = { text: 'one', match: 'exact' };
+    const lists: unknown[][] = [
+      withHole(ONE),
+      [ONE, null, ONE],
+      [ONE, undefined, ONE],
+      [ONE, {}, ONE],
+    ];
+    for (const list of lists) {
+      const input = { ...IDS, keywords: list as WireKeyword[] };
+      expect(() => createKeywords.build(BASE_CONTEXT, input)).toThrow(/^missing_field: /);
+      const read = (json: object) => {
+        const answer = createKeywords.parse(BASE_CONTEXT, input, answered(json));
+        return answer.ok ? Array.from(answer.value) : answer;
+      };
+      const made = (text: string, id: string) => ({ text, id, error: null });
+      expect(read({ KeywordIds: ['1', '2', '3'], PartialErrors: [] })).toEqual([
+        made('one', '1'),
+        made('', '2'),
+        made('one', '3'),
+      ]);
+      const PartialErrors = [batch(1, 1517, 'CampaignServiceDuplicateKeyword')];
+      expect(read({ KeywordIds: ['1', null, '3'], PartialErrors })).toMatchObject([
+        made('one', '1'),
+        { text: '', id: null, error: { code: '1517', outcome: 'not_applied' } },
+        made('one', '3'),
+      ]);
+    }
   });
 
   it('keeps the order around an error in the middle', () => {
@@ -151,6 +176,18 @@ describe('createKeywords', () => {
 describe('addNegativeKeywords', () => {
   const ids = (...list: (string | null)[]) => [{ Ids: list }];
   const done = ids('9000000801', '9000000802', '9000000803');
+
+  it('refuses an entry that is no text, and loses no answer about one', () => {
+    for (const list of [withHole('free', 'jobs'), ['free', null, 'jobs'], ['free', 5, 'jobs']]) {
+      const input = { campaignId: IDS.campaignId, texts: list as string[] };
+      expect(() => addNegativeKeywords.build(BASE_CONTEXT, input)).toThrow(/^missing_field: /);
+      const json = { NegativeKeywordIds: done, NestedPartialErrors: [] };
+      expect(addNegativeKeywords.parse(BASE_CONTEXT, input, answered(json))).toEqual({
+        ok: true,
+        value: ['free', '', 'jobs'].map((text) => ({ text, error: null })),
+      });
+    }
+  });
 
   it('names the word in the middle', () => {
     const json = {
