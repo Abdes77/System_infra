@@ -693,6 +693,50 @@ describe('nobody told, nothing deleted', () => {
   });
 });
 
+describe('the 7 days of the notice', () => {
+  /** The part at `now`, the database's time at `dbNow`, which each send moves on by 3 seconds. */
+  const announce = async (now: Date, dbNow: Date) => {
+    const t = await closed(new Date(now.getTime() - 100 * DAY));
+    const since = Date.now();
+    let time = dbNow.getTime();
+    await createAutoDeletions({
+      send: async (...args: Parameters<typeof sendEmail>) => {
+        time += 3_000;
+        return sendEmail(...args);
+      },
+    })({
+      now,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [t.id],
+      databaseNow: async () => new Date(time),
+    });
+    const op = await only(t.id);
+    const [mail] = await mails(t.email, since);
+    return { op, subject: mail?.subject ?? '', sent: time };
+  };
+
+  it('begin when the mail has gone, on the clock of the database', async () => {
+    // This process is 4 minutes behind.
+    const { op, subject, sent } = await announce(T0, at(4 * MINUTE));
+    expect(op.notice_sent_at).toBe(new Date(sent).toISOString());
+    expect(op.not_before).toBe(new Date(sent + 7 * DAY).toISOString());
+    expect(subject).toContain(op.not_before.slice(0, 10));
+  });
+
+  it('sent across midnight: the mail names the day after, from which it is deleted', async () => {
+    const midnight = at(14 * HOUR);
+    const { op, subject, sent } = await announce(
+      new Date(midnight.getTime() - MINUTE),
+      new Date(midnight.getTime() - 1_000),
+    );
+    expect(Date.parse(op.not_before)).toBeGreaterThanOrEqual(sent + 7 * DAY);
+    const day = new Date(midnight.getTime() + 7 * DAY).toISOString().slice(0, 10);
+    expect(op.not_before.slice(0, 10)).toBe(day);
+    expect(subject).toContain(day);
+  });
+});
+
 describe('without a mail provider', () => {
   it('makes and sends nothing, and leaves a paused one and a waiting one alone', async () => {
     const t = await closed(at(-40 * DAY));

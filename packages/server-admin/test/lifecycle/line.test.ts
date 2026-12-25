@@ -5,6 +5,7 @@
 // there and no mark. Deletions of staff run on the real time; automatic ones around T0, more than a
 // year ahead, with the database's time from the seam. Every run is of one operation, by its id.
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -44,6 +45,28 @@ import {
   useFakeInbox,
   waiterFor,
 } from './delete-support.ts';
+
+// The answer of a commit that is lost on its way: the next transaction commits, then throws.
+const answer = vi.hoisted(() => ({ lost: false }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    authDb: (...args: Parameters<typeof real.authDb>) => {
+      const db = real.authDb(...args);
+      return {
+        ...db,
+        transaction: async <T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> => {
+          const lost = answer.lost;
+          answer.lost = false;
+          const out = await db.transaction(fn);
+          if (lost) throw new Error('the connection ended before the answer of the commit');
+          return out;
+        },
+      };
+    },
+  };
+});
 
 useFakeInbox();
 
@@ -428,6 +451,98 @@ describe('the line, held at the lock', () => {
     expect((await operationRow(w.op.id))?.state).toBe('running');
     await expectUntouched(w);
   });
+});
+
+describe('several at the line at once', () => {
+  it('finish, though they are more than the connections of the process', async () => {
+    const all = await Promise.all(Array.from({ length: 6 }, () => byStaff()));
+    for (const w of all) await toLine(w);
+    const ended = await inTransaction(async (c, pid) => {
+      await c.query('select 1 from platform.tenants where id = any($1::uuid[]) for update', [
+        all.map((w) => w.id),
+      ]);
+      const deletions = Promise.all(all.map((w) => go(w)));
+      deletions.catch(() => {});
+      // Every connection of the pool is inside a transaction at the lock.
+      await vi.waitFor(
+        async () => {
+          const waiting = await sql(
+            'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+            [pid],
+          );
+          expect(waiting).toHaveLength(4);
+        },
+        { timeout: 4_000, interval: 20 },
+      );
+      await c.query('commit');
+      // One that asked for a second connection now would wait for ever.
+      return Promise.race([
+        deletions,
+        new Promise<'stuck'>((resolve) => setTimeout(() => resolve('stuck'), 12_000)),
+      ]);
+    });
+    expect(ended).toEqual(all.map(() => ({ state: 'done', runs: 1 })));
+  }, 30_000);
+});
+
+describe('a holder that is no longer the holder', () => {
+  const requests: string[] = [];
+  const stripe = createServer((req, res) => {
+    requests.push(`${req.method} ${req.url}`);
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { type: 'api_error', message: 'stand-in failure' } }));
+  });
+  beforeAll(async () => {
+    await new Promise<void>((done) => stripe.listen(0, '127.0.0.1', done));
+    vi.stubEnv('STRIPE_SECRET_KEY', '');
+    vi.stubEnv(
+      'STRIPE_MOCK_URL',
+      `http://127.0.0.1:${(stripe.address() as { port: number }).port}`,
+    );
+  });
+  afterAll(async () => {
+    vi.stubEnv('STRIPE_MOCK_URL', '');
+    await new Promise((done) => stripe.close(done));
+  });
+
+  it.each([
+    ['whose lease was taken', `lease_until = lease_until + interval '1 hour'`, 'running'],
+    ['whose operation was cancelled', `state = 'cancelled', error_code = 'x'`, 'cancelled'],
+    ['that still holds it', 'attempts = attempts', 'failed'],
+  ])(
+    '%s during check: Stripe is asked only by the last',
+    async (_what, set, state) => {
+      const w = await byStaff();
+      await sql(
+        `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
+       values ($1, 'standard', $2::uuid, $3, 'active')`,
+        [newId(), w.id, unique('sub_')],
+      );
+      requests.length = 0;
+      try {
+        const ended = await go(
+          w,
+          { cancelSubscriptions: true },
+          {
+            maxRuns: 1,
+            // `check` asks the time after its claim, before Stripe.
+            databaseNow: async () => {
+              await sql(`update platform.tenant_operations set ${set} where id = $1::uuid`, [
+                w.op.id,
+              ]);
+              return new Date();
+            },
+          },
+        );
+        expect(ended.state).toBe(state);
+      } finally {
+        await sql('delete from auth.subscription where reference_id = $1::uuid', [w.id]);
+      }
+      expect(requests.length > 0).toBe(state === 'failed');
+      await expectUntouched(w);
+    },
+    20_000,
+  );
 });
 
 describe('the request, bound to the closing it was made for', () => {
@@ -926,6 +1041,53 @@ describe('past the line', () => {
       stop(() => everything(w)),
     );
     await expectEnd(w, 'done', null);
+  });
+
+  it('keeps its mark through every later save', async () => {
+    const w = await byStaff();
+    const marks: unknown[] = [];
+    await go(w, {
+      afterLine: async () => void marks.push(await mark(w)),
+      afterPhase: async (next) => {
+        if (next === 'purge' || next === 'platform') marks.push(await mark(w));
+      },
+    });
+    expect(marks[0]).toEqual(expect.any(String));
+    expect(marks).toEqual([marks[0], marks[0], marks[0]]);
+    await expectEnd(w, 'done', null);
+  });
+
+  it('the answer of its commit lost: the next claim goes on, and nothing is done twice', async () => {
+    const w = await byStaff();
+    await plantAudit(w.id, [{ table: 'audit_log_v2', id: newId(), at: '2025-03-05T10:00:00Z' }]);
+    const line = vi.fn();
+    const options: DeleteRunnerOptions = {
+      afterLine: line,
+      afterPhase: async (next) => {
+        if (next === 'objects') answer.lost = true;
+      },
+    };
+    await go(w, options, { maxRuns: 1 });
+    expect(answer.lost).toBe(false);
+    // Marked, and not a file removed: the holder did not learn that it may.
+    expect(await mark(w)).toEqual(expect.any(String));
+    expect((await operationRow(w.op.id))?.state).toBe('running');
+    expect(existsSync(join(stores.objectsDir, 't', w.id))).toBe(true);
+    const kept = await registered(w.id);
+    // It is past the line all the same.
+    await setStatus(w.id, 'active');
+    await go(w, options);
+    await expectEnd(w, 'done', null);
+    expect(line).not.toHaveBeenCalled();
+    const certificates = await sql<{ files_removed: string; retained: { key: string }[] }>(
+      'select files_removed, retained from platform.deletion_certificates where tenant_id = $1::uuid',
+      [w.id],
+    );
+    expect(certificates).toHaveLength(1);
+    expect(Number(certificates[0]?.files_removed)).toBe(1);
+    const keys = certificates[0]?.retained.map((r) => r.key) ?? [];
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(keys).toEqual(expect.arrayContaining(kept.map((r) => r.object_key)));
   });
 
   it('one that failed there keeps removalBegun; the next asks in full', async () => {
