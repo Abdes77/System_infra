@@ -8,14 +8,15 @@ of it (a name ending -b, -e or -f) holds commits that are not this session's: do
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (25 December 2026, 03:30 UTC)
+## Where it stands (25 December 2026, 06:30 UTC)
 - S01 to S05 are closed by their gates. **19 steps are built and reviewed, all on the branch, merged with main f4948a84c**; their gates have not run and the
   run is PAUSED (plan: 5 of 28). By the chain session's ruling the branch lands AS ONE pull request; its text is `PR_BODY.md` beside this file.
 - Reviews in `autobuild/reports`: S06 `S06-review-report.md` here and `TUI08-trial-limits.review.md`; S07a `TUI08S07a.review.md`; S07b `TUI08S07b.review.md`; S08 `TUI08S08.review.md`; S09 `TUI08S09.review.md`; S10 `TUI08S10.review.md`; S11 `TUI08S11.review.md`; S12a `TUI08S12a.review.md`; S12c `TUI08S12c.review.md`; S12d `TUI08S12d.review.md`; S12 `TUI08S12.review.md`; S14 `TUI08S14.review.md`; S12b `TUI08S12b.review.md`; S13a `TUI08S13a.review.md`; S13b `TUI08S13b.review.md`; S13c `TUI08S13c.review.md`; S13 `TUI08S13.review.md`; S15 `TUI08S15.review.md`; S16 `TUI08S16.review.md`.
   Later repairs: `TUI08-{chain-f-money,debt-settled,fixed-dates,signup-plan,second-reading-*,signin-repairs,ended,reopen,merge}.review.md`.
 - **Not done:** S16b (main has no shell registry: nothing to change; the three lines for it are in `shell-lines.md` beside this file), S16c (pictures of every screen), S17 (acceptance:
   only the verify and K1 below). S18 (documents) is written; its gate has not run. Commit e6aefe5a1 says "S06 to S16c"; right is S06 to S16.
-- The whole browser suite passes on this code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's.
+- **Merged with main 3709b473e since (1b81aec79)**: three small conflicts in the customer app, the rest documents; typecheck, lint, `pnpm check` and 8,484 tests at the seams pass (`packages/db`, isolation, staff gate, overrides, page data). The full verify on that merge runs since 06:28 UTC; no result here means: not known to be green. The figures below are of 33c48b7f0, before that merge, except where they say otherwise. The owner questions of this track are now C59P-1 to C59P-3, because C59-1 in main is the inbox track's; review reports still say C59-1 to C59-3.
+- The whole browser suite passes on 33c48b7f0's code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's.
 - `pnpm verify` on 33c48b7f0 (the code of this head): exit 1 in 4,736 s: 112,741 passed, 2 failed, 63 skipped; typecheck, lint and check ok. Both reds are one time limit in a file this track does not touch, `packages/ads-text/test/hardening.test.ts` ("100,000 characters within 200 ms": 212 and 233 ms). Repeated alone: 16 of 18 runs green here (12 of them that block alone), 17 of 18 on plain main f4948a84c (its red: 203 ms). The package imports nothing this track changed. **So there is no true `exit 0` yet**.
 
 ## Owed
