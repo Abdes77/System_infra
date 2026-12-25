@@ -1,9 +1,27 @@
 # Brief: a portal user cannot be locked out by a stranger's starts
 
-Written 24 December 2026 by track T20C for the step that follows pull request 138. Not built, not planned
-in detail; the track id and the step ids are the chain session's. It repairs T20C-F10 (chain F's C-3).
-A change to sign-in: an independent review that did not see the work, on Fable at high
-(`docs/REQUIREMENTS.md` section 12, `autobuild/COORDINATION.md` section 13), before the merge.
+Written 24 December 2026 by track T20C, made exact on 25 December. **Chain F builds it** (order 576 of the
+board), as a step of its sign-in repairs and only on a tree that holds pull request 138: the count it
+changes is T20C's. Not built, not planned in detail. It repairs T20C-F10 (chain F's C-3). A change to
+sign-in: an independent review that did not see the work, on Fable at high (`docs/REQUIREMENTS.md`
+section 12, `autobuild/COORDINATION.md` section 13), before the merge.
+
+## Where the code is
+
+- `packages/server/src/portal/signin.ts`: `startSignIn`; `findCandidate` and `issue` (they judge both
+  limits), `COUNTS` (the code rows of the last 60 minutes), `ISSUED` (the `portal.signin.code_issued`
+  events of the same time), `underLimits`, `commitCode` (every refusal becomes null, so the answer is the
+  made-up challenge).
+- `packages/server/src/procedures/portal-users.ts`: `endAccess` deletes a user's sessions and code rows when
+  the user is disabled or gets another address; `portalUsers.update` and its lock order (role assignments,
+  the tenant's portal users, the user's row). The reset belongs here.
+
+## What T20CS03 closed on purpose, and must stay closed
+
+Before it a member could disable and enable a portal user, give them another address and back, or switch
+the portal off and on, and each time the code rows went and with them the count: five more mails to an
+address, without end. That is why `ISSUED` counts the events, which nothing deletes. A repair must not go
+back to counting rows only. The reset is the one deliberate exception, audited and itself limited.
 
 ## The fault
 
@@ -44,12 +62,29 @@ make the platform mail an address without limit.
   above it the answer is the made-up `{ challengeId }` after the floor: status, body, headers and time say
   nothing (tenancy 7.4). The new write must not make a known address slower than an unknown one.
 - The store is shared by all processes (not `limits/rate.ts`, which is per process). First candidate: the
-  counter behind `packages/server/src/auth/rate-limit.ts` (`platform_api.auth_counter_hit`). To check
-  first: whether the portal's database role may call it, how its keys are kept apart from the sign-in
-  library's, and what removes old rows. If it does not fit, an additive table of part 20.
+  counter behind `packages/server/src/auth/rate-limit.ts`, `platform_api.auth_counter_hit(key, seconds)`:
+  one upsert per hit in `auth.verification`, atomic across processes. Read in the migrations on 25 December:
+  it may be called by `erp_client` and `erp_admin` (0100). To check first: that the hosted portal project
+  runs as `erp_client`; how the portal reaches the helper, because the rule `portal-no-member-path`
+  of `.dependency-cruiser.cjs` forbids `packages/server/src/portal/` to import `auth/` (move `countRequest` to
+  a neutral place, or call the function directly; the rule stays); a key
+  prefix of its own (for example `portal-start|`), so that it never meets the library's
+  `<client address>|<path>`; and that the sweep of ended rows (`packages/server/src/auth/adapter-functions.ts`,
+  `auth_verification_delete_expired(null)`) takes these rows too. If it does not fit, an additive table of part 20.
 - Without a usable client address in production: count under one shared key per tenant with the limit of
   the network count and report it once; do not leave it uncounted. In tests and local runs: uncounted.
 - The verify is not limited by network here; a code has five tries already.
+
+## Tests that must stay green, unchanged
+
+- `packages/server/test/portal/signin.test.ts`: "start: known, unknown, disabled and throttled answer
+  alike...", "start: the sixth code of a user in an hour is refused, with the same answer", "start: the
+  tenant's 201st code in an hour is refused", "with every database place taken...", and `T20C attack` 7, 8, 9,
+  10, 11 and 23.
+- `packages/server/test/portal/quota.test.ts`: `T20C attack 22` (disabling and enabling, or a new address and
+  back, gives no sixth code). It must hold after a reset too: the reset gives five, and no way around it more.
+- `packages/server/test/portal/tenant-moving.test.ts`, `service-unavailable.test.ts`, `rate.test.ts`, and the
+  portal cases of `packages/server/test/isolation/portal.test.ts`.
 
 ## Tests it must bring
 
