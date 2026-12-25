@@ -191,6 +191,8 @@ describe('the scheduled call of each region', () => {
     expect(ran).toEqual([euTenant, `webhooks ${euTenant}`]);
     expect(touched(db, 'na')).toEqual(NOTHING);
     expect(touched(db, 'eu')).toMatchObject({ queues: PASSES });
+    // The recorder knows a tenant pool of `eu`: without this, `NOTHING` of `eu` would prove nothing.
+    expect(touched(db, 'eu').asked).toBeGreaterThan(0);
     expect(expired()).toEqual([db.euDatabase]);
     expect(credentials()).toEqual([]);
     const own = await cursors();

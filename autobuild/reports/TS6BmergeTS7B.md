@@ -97,3 +97,35 @@ Not run after the merges: `pnpm test:e2e`, K3 to K8, `pnpm accept`.
 - TS6B-F8 (review F3): main's `tools/standby/test/pg-local.slow.test.ts` expects six roles; seen red here. On main it was not seen: the try in a worktree of b069e2035 stopped at `initdb` (no access to the scratch folder), so "main's own" rests on the test and `tools/standby/pg-local.mjs` being unchanged from main. The suite `standby` holds this file, so it is red until the list is repaired.
 - Tests of main that depend on the date or on the order of files, none repaired here: TS6B-F9 (`stack.slow.test.ts`, last week of a month) and TS6B-F11 (`logs.test.ts` after `id.test.ts` in one worker). Both were seen red on main b069e2035. TS6B-F10 (`all.slow.test.ts`, a scratch template of an earlier day) is this track's.
 - `madeByTenantDb` in `packages/db/test/regions/recording.ts` reads the call stack: renaming `newPool` would make "no connection" pass for nothing, but the cases that expect a tenant pool would then fail.
+
+## Corrections, 25 December 2026
+
+After the independent review of the repairs, `autobuild/reports/TS6BmergeRepairs.review.md`. The text above stays as it was written; where it differs, this section holds. Nothing was run or measured for it.
+
+**R1, the time limits (section "Merge 2", `tools/accept/suites.json`).** "At least 1.5 times the longer of the time measured here and the recorded one" looked at one recorded time only. Against the longest time on record, `test:replica` 55 s and `logs:slow` 40 s were too low. The limits now:
+
+| Suite | Before the merge | After it | Now | Longest time found | Where | 1.5 times |
+| --- | --- | --- | --- | --- | --- | --- |
+| `test:replica` | 120 | 55 | 95 | 62.8 s | the keeper's table (below); the review had found 53 s | 94.2 |
+| `logs:slow` | 45 | 40 | 42 | 27.8 s | `docs/DECISIONS.md`, T11AS10; `autobuild/archive/T11A/reports/T11AS10.md` | 41.7 |
+| `access-delegation` | 110 | 75 | 73 | 48.1 s | `docs/DECISIONS.md`, "Bundle 6, acceptance time budget" | 72.15 |
+| `workflow-permissions` | 90 | 75 | 71 | 47.1 s | `docs/DECISIONS.md`, the line of this merge (see R3) | 70.65 |
+| `registry` | 60 | 40 | 36 | 24.0 s | `docs/acceptance/suites.json` | 36 |
+| `regions-guard` | 90 | 90 | 83 | 55 s | the table "Commands" above | 82.5 |
+| `regions-signup` | 50 | 50 | 41 | 27.2 s | `docs/acceptance/suites.json` | 40.8 |
+| `rehearse:standby` | 130 | 130 | 116 | 77 s | the keeper's table | 115.5 |
+
+By `totalSeconds` of `tools/accept/run.mjs`: **core 12,596 of 12,600 s**, with extras 15,851 of 16,200 s. No cap and no `minPassed` changed.
+
+The keeper's table is `autobuild/reports/keeper-budget-table.md` at commit b12938695 (branch `claude/keeper-repairs-2-c`, named by board order 676). For the other four suites that it also has (`logs:slow`, `access-delegation`, `workflow-permissions`, `registry`), its times are shorter than those above; `regions-guard` and `regions-signup` are not in it. Of the suites order 676 leaves free, only `rehearse:standby` was needed. The others have less room than the board says, because longer runs are on record in `docs/DECISIONS.md`: `workflow-engine` 270.3 s and `kpi:lifecycle:kl4` 176.7 s (no room), `kpi:billing` 218.5 s (2 s), `webhooks` 77.3 s (4 s), `billing-stage:matrix` 37 s (4 s).
+
+**R3, not proven: the times measured at the merge.** `docs/DECISIONS.md` gives 13.1 s (`test:replica`), 47.1 s (`access-delegation`), 14.1 s (`registry`), 47.1 s (`workflow-permissions`) and 26.2 s (`logs:slow`). No command, exit code or output of these five runs is on record, so the table the review asks for cannot be filled in here. Open:
+
+- whether they are wall times: for `test:replica` and `registry` they are close to the `Duration` vitest printed in the recorded runs, whose wall times were 34.5 and 24.0 s;
+- whether 47.1 s twice is right or a copying slip. The limit of `workflow-permissions` rests on it. The longest other times found for that suite are 41.1 s ("Bundle 6") and, in `docs/acceptance/suites.json` of another branch (commit 6bd6dfd18, a pass of 23 December 2026), 46.9 s; 71 s covers both.
+
+The other limits of the table rest on none of these five times.
+
+**R4, the probe for a tenant pool (last line of "Look at twice").** "The cases that expect a tenant pool would then fail" did not hold for `packages/server/test/regions/database-loops.test.ts`: no case there needed the probe to see a pool of `eu`. The `eu` run of the first case now has to have asked something of one. The case was not run when it was added.
+
+**R5, not proven here: TS6B-F9 on main.** This report says that `stack.slow.test.ts` is red on main b069e2035 and names no command and no output of that run. `autobuild/FINDINGS.md` (TS6B-F9) names the case, "drops the old month with finishArchiveRuns once C is gone", and says 2 failed on main on 25 December; the command and the failing line are not on record there either. What the review confirmed by reading: the test and `packages/db/src/dated-parts.ts` equal main's.

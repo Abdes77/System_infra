@@ -439,6 +439,16 @@ const SECURITY = 'autobuild/reports/TS6B-security-review.md';
 const OPEN_POINTS = [...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `A${n}`), ...Array.from({ length: 23 }, (_, i) => `C${i + 1}`)];
 /** The three repair steps, in their order: each hands a finding on to a later one only. */
 const REPAIRS = ['TS6BS14', 'TS6BS14a', 'TS6BS14b'];
+/** The step that answers each open point (the table in TS6BS14.md); one in no list is TS6BS14's. */
+const POINTS = {
+  TS6BS14a: ['A1', 'A4', 'A7', 'A8', 'C1', 'C12', 'C17', 'C18', 'C19', 'C20', 'C21', 'C22'],
+  TS6BS14b: ['A2', 'A6', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C23'],
+};
+/** Repaired whatever verdict the review gives it (decision of chain F's chain session, 25 December 2026). */
+const ALWAYS = ['C23'];
+/** The case that is red in the last days of a month, on main too (FINDINGS TS6B-F9; order 542). */
+const DATED = 'drops the old month with finishArchiveRuns once C is gone';
+const STACK = 'packages/server-admin/test/lifecycle/stack.slow.test.ts';
 
 /** The commit a step began at: what `next` wrote into the state, else the parent of the step's first own commit. */
 function baseOf(step) {
@@ -449,14 +459,62 @@ function baseOf(step) {
   return first ? `${first}^` : 'HEAD';
 }
 
-/** The cases of a test file that hold `title`, each from its title to the next case or group. */
+/**
+ * The cases of a test file that hold `title`, each from its title to the next case or group. The
+ * title of a table (`it.each([ … ])('title'`) stands under its rows: they are part of the case.
+ */
 function casesWith(body, title) {
   const lines = body.split('\n');
   return lines.flatMap((line, i) => {
     if (!line.includes(title)) return [];
     const next = lines.findIndex((l, n) => n > i && /^\s*(it|test|describe)[.(]/.test(l));
-    return [lines.slice(i, next < 0 ? lines.length : next).join('\n').trimEnd()];
+    const closes = [line, lines[i - 1] ?? ''].some((l) => /^\s*\]( as const)?\)\(/.test(l));
+    const opens = closes ? lines.slice(0, i).findLastIndex((l) => /^\s*(it|test|describe)\b.*\.each\(/.test(l)) : -1;
+    return [lines.slice(opens < 0 ? i : opens, next < 0 ? lines.length : next).join('\n').trimEnd()];
   });
+}
+
+/** The test files and folders the checks of a step name in the plan. */
+function gateFiles(step) {
+  const { checks } = JSON.parse(text('autobuild/plan.json')).steps.find((s) => s.id === step);
+  return checks.flatMap((c) => (c.cmd ?? c).split(/\s+/)).map((w) => w.replace(/:\d+$/, '')).filter((w) => /^(packages|tools|apps)\//.test(w));
+}
+
+/**
+ * Why `title` of `test` proves no repair of this step, or null. The case exists, is new or changed
+ * in this step, and was run: a slow file only by a check of the step, any other by the full
+ * `pnpm verify`, whose line the check `gate` asks for.
+ */
+function noProof(step, base, test, title) {
+  if (!/\.test\.ts$/.test(test) || title.length < 10 || !(text(test) ?? '').includes(title)) return `"${title}" is not a case of "${test}"`;
+  if (!writtenSince(base, test, title)) return `the case "${title}" of ${test} stood there, word for word, before this step began`;
+  if (/\.slow\.test\.ts$/.test(test) && !gateFiles(step).some((f) => test === f || test.startsWith(`${f}/`))) return `${test} is a slow file that no check of ${step} runs`;
+  return null;
+}
+
+/**
+ * The two runs of stack.slow.test.ts that TS6BS14a records. The file blocks no gate, because the
+ * date alone makes it red, on main too; nothing else may be red in it, and nothing new.
+ */
+function stackProblems(own) {
+  const bad = [];
+  const runs = ['before', 'after'].map((when) => {
+    const line = new RegExp(`^[-*]?\\s*stack\\.slow ${when}: (\\d{4}-\\d\\d-(\\d\\d)) \\| (\\d+) passed, (\\d+) failed \\| (.+)$`, 'm').exec(own);
+    if (!line) {
+      bad.push(`autobuild/reports/TS6BS14a.md has no line "stack.slow ${when}: <UTC date> | <n> passed, <n> failed | <titles, or none>"`);
+      return null;
+    }
+    const red = line[5].trim() === 'none' ? [] : line[5].split(';').map((t) => t.trim().replace(/^[`"]|[`"]$/g, ''));
+    if (red.length !== Number(line[4])) bad.push(`stack.slow ${when}: ${line[4]} failed, but ${red.length} case(s) are named`);
+    for (const t of red) if (t.length < 10 || !(text(STACK) ?? '').includes(t)) bad.push(`stack.slow ${when}: "${t}" is no case of ${STACK}`);
+    if (red.length === 0 && Number(line[3]) === 0) bad.push(`stack.slow ${when}: no case ran`);
+    const last = new Date(Date.UTC(Number(line[1].slice(0, 4)), Number(line[1].slice(5, 7)), 0)).getUTCDate();
+    if (red.length > 0 && (Number(line[2]) <= last - 8 || !red.some((t) => t.includes(DATED)))) bad.push(`stack.slow ${when}: red for another reason than the date (TS6B-F9): ${red.join('; ')}`);
+    return red;
+  });
+  const [before, after] = runs;
+  if (before && after) for (const t of after) if (!before.includes(t) && before.length > 0) bad.push(`stack.slow: "${t}" is red after this step and was not before it`);
+  return bad;
 }
 
 /** Whether a case is new since `base`, or its text changed: a case that stood there before proves no repair. */
@@ -474,7 +532,8 @@ function writtenSince(base, file, title) {
 /**
  * The review is complete, and every finding is answered. The repairs are three steps (REPAIRS):
  * TS6BS14 answers a finding or hands it to a later one, and a later one answers, or hands on, all
- * that were handed to it. `findings review` looks at the form of the review alone (stop B). A point
+ * that were handed to it. Several points can be one finding, so each accepted point (A…, C…) has an
+ * answer of its own too, from the step of its row (POINTS) on, and a case no other point names. `findings review` looks at the form of the review alone (stop B). A point
  * that ends as FINDINGS says whose cause it is: one of this track's own code is a finding here.
  */
 function findings(step) {
@@ -497,26 +556,36 @@ function findings(step) {
   const named = new Set([...review.matchAll(/^[-*]?\s*(F\d+) \|/gm)].map((m) => m[1]));
   if (named.size !== found.length) bad.push(`${SECURITY}: a finding has no severity, or an id stands twice`);
   if (found.length === 0 && !/Findings:\s*\n*\s*none\b/i.test(review)) bad.push(`${SECURITY} has neither a finding nor "none" under "Findings:"`);
+  const points = [];
   for (const id of OPEN_POINTS) {
     const verdict = new RegExp(`^[-*]?\\s*${id} \\| *(accepted as (F\\d+)|no defect|FINDINGS|HUMAN_TODO)\\b(.*)$`, 'm').exec(review);
     if (!verdict) bad.push(`${SECURITY}, "Open points:", has no verdict on ${id}`);
     else if (verdict[2] && !named.has(verdict[2])) bad.push(`${SECURITY}: ${id} is accepted as ${verdict[2]}, which is no finding`);
     else if (verdict[1] === 'FINDINGS' && !/^ *\| *not this track's: *\S.{9,}/.test(verdict[3])) bad.push(`${SECURITY}: ${id} ends as FINDINGS without "not this track's: <whose code, and what the line says>"; a cause in this track's own code is accepted as a finding`);
+    const severity = found.find((f) => f.id === verdict?.[2])?.severity;
+    const first = Math.max(REPAIRS.findIndex((s) => POINTS[s]?.includes(id)), 0);
+    if (severity || ALWAYS.includes(id)) points.push({ id, severity: severity ?? 'high', first });
   }
   if (formOnly) return finish(bad, `the review has its parts; ${found.length} finding(s), ${OPEN_POINTS.length} open points judged`);
   const ANSWERS = `(repaired|wrong|left|not reproduced|${[...REPAIRS].reverse().join('|')})`;
   const answerOf = (body, id) => new RegExp(`^[-*]?\\s*${id}: ${ANSWERS}\\b(.*)$`, 'm').exec(body);
   let handed = 0;
   const base = baseOf(step);
-  for (const { id, severity } of found) {
-    const report = `autobuild/reports/${step}.md`;
+  const report = `autobuild/reports/${step}.md`;
+  const caseOf = new Map();
+  for (const { id, severity, first } of [...found.map((f) => ({ ...f, first: 0 })), ...points]) {
     let answer = answerOf(own, id);
-    // Handed to this step by the last earlier one that answered it; the first step has them all.
+    // Handed to this step by the last earlier one that answered it; the step of its row has it anyway.
     const before = earlier.map((r) => answerOf(r, id)).filter(Boolean).at(-1);
     if (before && before[1] !== step) continue;
+    if (!before && !answer && place < first) continue;
     if (answer && REPAIRS.includes(answer[1])) {
       if (REPAIRS.indexOf(answer[1]) > place) {
         handed += 1;
+        // The half that was repaired here is held to a case like a whole one.
+        const here = /\| *here: *([^,|]*)(?:,(.*))?$/.exec(answer[2]);
+        const why = here && noProof(step, base, here[1].trim().replace(/`/g, ''), (here[2] ?? '').trim().replace(/^[`"]|[`"]$/g, ''));
+        if (why) bad.push(`${id} is handed on with a half repaired here, but ${why}`);
         continue;
       }
       answer = null;
@@ -525,15 +594,21 @@ function findings(step) {
       bad.push(`${report} does not answer ${id}`);
       continue;
     }
+    if (ALWAYS.includes(id) && answer[1] !== 'repaired') bad.push(`${id} is repaired whatever the review says of it`);
     if (['left', 'not reproduced'].includes(answer[1]) && ['critical', 'high'].includes(severity)) bad.push(`${id} is ${severity}: it is repaired, or called wrong with the lines that show it`);
     if (answer[1] === 'repaired') {
       const [, , test = '', title = ''] = answer[2].split('|').map((p) => p.trim().replace(/^[`"]|[`"]$/g, ''));
-      if (severity === 'low' && /^no test: /.test(test)) continue;
-      if (!/\.test\.ts$/.test(test) || title.length < 10 || !(text(test) ?? '').includes(title)) bad.push(`${id} is called repaired, but "${title}" is not a case of "${test}"`);
-      else if (!writtenSince(base, test, title)) bad.push(`${id} is called repaired, but the case "${title}" of ${test} stood there, word for word, before this step began`);
+      if (severity === 'low' && !ALWAYS.includes(id) && /^no test: /.test(test)) continue;
+      const why = noProof(step, base, test, title);
+      if (why) bad.push(`${id} is called repaired, but ${why}`);
+      if (id.startsWith('F')) continue;
+      const other = caseOf.get(`${test}\n${title}`);
+      if (other) bad.push(`${id} and ${other} name the same case "${title}": each point has a case of its own`);
+      caseOf.set(`${test}\n${title}`, id);
     }
   }
-  finish(bad, `${found.length} finding(s), each answered${handed ? `, ${handed} of them handed on` : ''}; ${OPEN_POINTS.length} open points judged`);
+  if (step === 'TS6BS14a') bad.push(...stackProblems(own));
+  finish(bad, `${found.length} finding(s), each answered${handed ? `, ${handed} answer(s) handed on` : ''}; ${OPEN_POINTS.length} open points judged, ${points.length} to repair`);
 }
 
 /** The record of the full pnpm verify the builder ran as its last command, newer than the last commit. */
