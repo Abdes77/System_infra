@@ -50,3 +50,7 @@ Deploy lines so far:
 - Repairs 3 (sign-in: codes, J-3, Google with tenant migration 1221) comes after bundle 2 if it is not ready in time.
 - Hosting token: the secret is called RELEASE_VERCEL_TOKEN once repairs 18 is in main; nobody adds one called VERCEL_TOKEN.
 - 11:10 UTC. Fable only for the one required review per change (orders 871, 874, 877). Repairs 21 (branch claude/chain-f-repairs-21, from bundle 2: deletion of a closed workspace that stops half way, the button "test connection", notices to more than 200 administrators) is being built. Repairs 22, to be built after bundle 2 is in main: after a restore of the platform database a workspace deleted since the backup stands there again and its certificate is gone; code or at least a step in RUNBOOK (order of 11:10).
+- 11:35 UTC. TS7E waits for the OWNER: the corrected plan can take over only if the unused issue of TS7ES02a is taken back in autobuild/state.json; the permission check of that session refused it, so nobody does it, in no form, before the owner allows it in that session.
+- Repairs 22 also: the readiness check says "ready" when a production client has no mail key (RESEND_API_KEY), although no sign-in code reaches anybody.
+- Repairs 14 land WITHOUT 232 (chain D away until 29 December): branch claude/chain-f-repairs-14c; the join with 232 is kept on claude/chain-f-repairs-14b.
+- Bundle 2 holds main f91b68c121 (head 8aec027340, not pushed yet). To join: 12, 14c, 20, 21, each after its review.
