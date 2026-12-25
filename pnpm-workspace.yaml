@@ -43,6 +43,8 @@ catalog:
   "csv-parse": 7.0.3
   "dependency-cruiser": 18.9.0
   "fflate": 0.8.4
+  # The GraphQL reference implementation, for the test-only schema of the Jobber fake (TIMPVJS02; MIT).
+  graphql: 16.15.0
   "file-type": 22.3.0
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11

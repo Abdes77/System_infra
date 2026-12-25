@@ -83,6 +83,7 @@
     "@types/react-dom": "catalog:",
     "fast-check": "catalog:",
     "fflate": "catalog:",
+    "graphql": "catalog:",
     "drizzle-orm": "catalog:",
     "typescript": "catalog:",
     "imapkit": "catalog:",

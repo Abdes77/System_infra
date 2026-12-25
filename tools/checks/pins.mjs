@@ -49,6 +49,8 @@ const allowedMajor = {
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
+  // Checks the documents sent to Jobber against a schema, in tests only (TIMPVJS02; MIT, development only).
+  graphql: '16',
   '@puckeditor/core': '0.24',
   ai: '7',
   // The Anthropic provider of `ai` 7 for the AI chat (S096, docs/DECISIONS.md; Apache-2.0).

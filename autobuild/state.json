@@ -4,7 +4,16 @@
   "started_at": "2026-12-24T23:50:39Z",
   "runner": "016RdqYkCvU4aqRLmuq55XiW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVJS02",
+    "phase": "review",
+    "attempt": 1,
+    "base": "2e545bd06721d5786406b83d7a667cc8e0d1b95b",
+    "issued": false,
+    "issued_at": "2026-12-25T00:07:44Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPVJS01": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TIMPVJS02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPVJS03": {
       "status": "todo",

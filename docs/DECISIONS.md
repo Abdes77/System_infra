@@ -11224,3 +11224,6 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVJ plan: `intake.jobber` is granted to no workspace before TIMPVH and TIMPVGS10a are in main, and there is no app and no live check before the terms are answered.
 - TIMPVJ plan: screens owed go to the closing report, not to `autobuild/UI_DEFERRED.md` (CHAIN_D.md, difference 5).
 - TIMPVJS01: the columns `salesperson` (quotes) and `sortOrder` (quote lines) are not built: their only source is one third party's code that `autobuild/JOBBER_FACTS.md` does not mark as live, and one unknown name refuses the whole document.
+- TIMPVJS02: our cost of a document counts `pageInfo` with everything in it as 0, `totalCount` once per `first`, and every fragment of a custom value (16 points a row, although a value is of one kind). It overstates rather than understates; Jobber's own figure is read only by the live check.
+- TIMPVJS02: the test schema declares statuses and kinds as text, not as enums, so that the fake can answer a value nobody lists, and only one connection (clients) has `edges`, since no document asks for them.
+- TIMPVJS02: the definitions of custom fields ask `id name unit dropdownOptions` only; the other members of F31 are not used by the columns, and one unknown name refuses the whole document.
