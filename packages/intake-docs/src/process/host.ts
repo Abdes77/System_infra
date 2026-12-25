@@ -11,7 +11,9 @@
 //   does not see what opens files by itself. Of that, SQLite and the flags of V8 (which can name a
 //   log file) are closed by flags of their own. Native code is allowed, because the canvas is
 //   native; the runtime holds none of it. A link that lies in a folder the child may read is
-//   followed wherever it leads; JavaScript cannot make one.
+//   followed wherever it leads; JavaScript cannot make one. So of the package's own `node_modules`,
+//   where the links of the development packages lie too, the child may read only the entries of the
+//   packages it needs (`readablePaths`), not the folder.
 // - `eval` and `new Function` are refused; Node's own module for running text as code is not.
 // - The entry closes the ways to connect, to signal another process, the functions of the canvas
 //   that open files by path, and the loading of other native code (a compiler on the disk quoted
@@ -36,8 +38,8 @@ import type { ReaderProcess, ReaderRunner } from '../types.ts';
 
 const ENTRY = new URL('./entry.ts', import.meta.url);
 const PACKAGE = realpathSync(fileURLToPath(new URL('../..', import.meta.url)));
-/** What of the package's own folder the child reads. */
-const OWN = ['src', 'package.json', 'node_modules'];
+/** What of the package's own folder the child reads, beside the packages it needs. */
+const OWN = ['src', 'package.json'];
 const MB = 1_048_576;
 /** The most heap: under the 512 MB of the default `maxMemory`. */
 const HEAP_MB = 384;
@@ -55,35 +57,59 @@ interface Manifest {
   peerDependencies?: Record<string, string>;
 }
 
-/** The folder a package's import of `name` finds, as Node looks for it: upwards, by real path. */
+/** Where a package's import of `name` finds it, as Node looks for it: upwards. With links this is
+ * the link, not where it leads. */
 function findPackage(from: string, name: string): string | null {
   for (let dir = from; ; dir = dirname(dir)) {
     const at = join(dir, 'node_modules', name);
-    if (existsSync(join(at, 'package.json'))) return realpathSync(at);
+    if (existsSync(join(at, 'package.json'))) return at;
     if (dir === dirname(dir)) return null;
   }
 }
 
-/** What the package needs of its own folder, and the `node_modules` folder around each package that
- * it or one of its dependencies needs. */
-function readablePaths(): string[] {
-  const paths = new Set(OWN.map((name) => join(PACKAGE, name)));
+/**
+ * What the child may read, for the package in the folder `own` (another one only in the tests):
+ * - `OWN`;
+ * - the entry of each package it needs itself, by the path where its import finds it: the link
+ *   `node_modules/<name>` or `node_modules/<scope>/<name>`. Never the folder these lie in, nor a
+ *   scope's folder: the links of the development packages lie there too, and Node follows them;
+ * - for each package that it or one of its dependencies needs, the `node_modules` folder around it in
+ *   the store, which holds that package and the links to what it needs.
+ *
+ * In an install without links a package is a real folder in the `node_modules` of `own`, or of a
+ * folder above it, together with everybody else's. Then only the package's own folder is added, and
+ * that of each package it needs: the same packages as with links.
+ *
+ * Node takes the path of a folder, or of a link to one, for that entry and all below it, and the path
+ * of a file for that file alone. A neighbour whose name begins the same is not allowed by it.
+ */
+export function readablePaths(own = PACKAGE): string[] {
+  const paths = new Set(OWN.map((name) => join(own, name)));
   const seen = new Set<string>();
-  const queue = [PACKAGE];
-  for (let at = queue.pop(); at !== undefined; at = queue.pop()) {
-    if (seen.has(at)) continue;
-    seen.add(at);
-    const manifest = JSON.parse(readFileSync(join(at, 'package.json'), 'utf8')) as Manifest;
+  const queue = [own];
+  for (let from = queue.pop(); from !== undefined; from = queue.pop()) {
+    if (seen.has(from)) continue;
+    seen.add(from);
+    const manifest = JSON.parse(readFileSync(join(from, 'package.json'), 'utf8')) as Manifest;
     const needs = { ...manifest.peerDependencies, ...manifest.optionalDependencies };
     for (const name of Object.keys({ ...needs, ...manifest.dependencies })) {
-      const found = findPackage(at, name);
+      const at = findPackage(from, name);
       // Left out on purpose (`tesseract.js`, pnpm-workspace.yaml), or optional.
-      if (found === null) continue;
-      paths.add(found.slice(0, -name.length - 1));
+      if (at === null) continue;
+      if (from === own) paths.add(at);
+      const found = realpathSync(at);
+      const around = found.match(/^(.*\/node_modules)\/(?:@[^/]+\/)?[^/]+$/)?.[1];
+      paths.add(around === undefined || isShared(around, own) ? found : around);
       queue.push(found);
     }
   }
   return [...paths];
+}
+
+/** Whether this `node_modules` lies in `own` or in a folder above it, so that it is not the folder
+ * of one package and what that needs. */
+function isShared(around: string, own: string): boolean {
+  return join(own, '/').startsWith(join(dirname(around), '/'));
 }
 
 let readable: string[] | undefined;

@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "016RdqYk7t7NTR2h1juE6eRR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU2S08D",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e5f84fdccad4b4d3eaabe9603649cc0065a7c46f",
+    "issued": false,
+    "issued_at": "2026-12-25T15:44:04Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU2S01": {
       "status": "done",
@@ -90,7 +99,7 @@
     },
     "TIMPU2S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPU2S02a": {
       "status": "done",
@@ -113,6 +122,18 @@
       "review_changed_protected": [
         "docs/ARCHITECTURE.md"
       ]
+    },
+    "TIMPU2S08D": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TIMPU2S08C": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPU2S09a": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -132,12 +153,12 @@
   "watchdog": "trig_013egVjTqk3cdVCswtLtZUhX",
   "runner_started_at": "2026-12-23T13:20:47Z",
   "last_failure": {
-    "id": "TIMPU2S08B",
+    "id": "TIMPU2S09",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU2S08B.md) says:\nThe step cannot be finished as the brief and its checks have it. Both edits are made and in the working tree, but the line `\"@erp/intake\": \"workspace:*\"` under `dependencies` of `packages/intake-docs/package.json` breaks one test of that package, and the file that would have to change (`packages/intake-docs/src/process/host.ts`) is under \"Do not change\". The full `pnpm verify` was not run: it cannot exit 0 while that test fails.\n\n## What is wrong\n\n`readablePaths()` in `host.ts` walks the `dependencies` of `package.json` and lets the reading process read the folder around each package (`found.slice(0, -name.length - 1)`). It takes every package to lie in a `node_modules` folder. A workspace package is a link to `packages/intake`, so:\n\n- the folder is cut off wrongly: `/home/user/System_infra/pac`;\n- the dependencies of `@erp/intake` are followed, and seven more folders become readable to the process: `@date-fns/tz`, `@date-fns/utc`, `@noble/hashes`, `date-fns`, `leven`, `libphonenumber-js`, `zod` (26 paths before, 34 now, counted with a copy of the function).\n\n`packages/intake-docs/test/host.test.ts`, \"gives a process the same command line, folder and empty environment for any docum",
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TIMPU2S09.md. They were restored. What they held is saved in commit 6f30141653d96aef94bec000de35081ec315ca70 (git show 6f30141653d96aef94bec000de35081ec315ca70:<file>). Do the work without editing them.",
     "log": null,
-    "at": "2026-12-25T07:06:09Z"
+    "at": "2026-12-25T15:43:24Z"
   },
   "taken_over_at": "2026-12-25T15:25:59Z"
 }

@@ -1,9 +1,9 @@
 // Tasks for process.test.ts, in place of the package's own: the entry of a process whose `read`
 // does what its input asks for. A PDF is opened and drawn, a Word file is parsed; any other input
-// is the name of something a document must not be able to do, or `doors` and `reach` with the
-// addresses and files of host.test.ts. Like the entry it uses the global `process`: `node:process` would be
+// is the name of something a document must not be able to do, or `doors`, `reach` and `files` with
+// the addresses and files of host.test.ts. Like the entry it uses the global `process`: `node:process` would be
 // loaded before the entry has closed anything.
-import { existsSync, readFile, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFile, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type Emit, type Outcome, serve } from '../src/process/entry.ts';
@@ -393,6 +393,20 @@ async function reach(where: Reach): Promise<string[]> {
   return [...out, ...(await sendOut(where))];
 }
 
+/** Paths that are given to Node as they are, to read as a file or to list as a folder. */
+export interface Files {
+  read: string[];
+  list: string[];
+}
+
+/** `done` or the kind of the error for each path, first of `read`, then of `list`. */
+async function files({ read, list }: Files): Promise<string[]> {
+  const said: string[] = [];
+  for (const path of read) said.push(await attempt(() => readFileSync(path)));
+  for (const path of list) said.push(await attempt(() => readdirSync(path)));
+  return said;
+}
+
 /** Tells V8 to write what it compiles to a file, and gives it something to compile; the flag is
  * frozen, so it ends the process (host.test.ts). */
 async function v8File(path: string): Promise<string> {
@@ -411,6 +425,8 @@ const held: unknown[] = [];
 const DOORS = 'doors ';
 /** Before the made-up paths of `reach`, in JSON. */
 const REACH = 'reach ';
+/** Before the paths of `files`, in JSON. */
+const FILES = 'files ';
 
 async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
   const start = new TextDecoder('latin1').decode(bytes.subarray(0, 100));
@@ -421,6 +437,10 @@ async function read({ bytes }: ReadTaskInput, emit: Emit): Promise<Outcome> {
   if (start.startsWith(REACH)) {
     const where = JSON.parse(new TextDecoder().decode(bytes.subarray(REACH.length))) as Reach;
     return lines(emit, await reach(where));
+  }
+  if (start.startsWith(FILES)) {
+    const given = JSON.parse(new TextDecoder().decode(bytes.subarray(FILES.length))) as Files;
+    return lines(emit, await files(given));
   }
   const [, v8 = ''] = /^v8 (\/.+)$/.exec(start) ?? [];
   if (v8) return lines(emit, [await v8File(v8)]);
