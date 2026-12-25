@@ -140,3 +140,4 @@ Deploy lines so far:
 - **272 (T15D S5a and the two cards)**: b215738620, S5a and cards APPROVED, full verify runs there; merges main after 269, one push, then ready. Deploy: platform 1517, tenant 1518. After it: TAS1 may connect runAction, TWS9-F1 joins.
 - **Repairs 27**: claude/chain-f-repairs-27, first commit repairs the chance red of packages/posts/test/read-doc.test.ts (seed -1159276522). Still to come: R28 S1, S2, L1, L6. If that test is red on GitHub in 269 or 272: one re-run.
 - 271 (TS9C): also repairs tools/db/replica.mjs (TS9C-M3: synchronous_commit=off in tools/db/throwaway.mjs makes a copy count as caught up too early; test tool only).
+- TWS9-F1 joining onto S5a (22:05 UTC): the tests count the lifecycle alerts and phases (23 alerts with 272); git joins two equal new counts silently, so count them again after the join.
