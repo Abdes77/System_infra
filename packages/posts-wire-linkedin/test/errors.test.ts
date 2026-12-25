@@ -246,7 +246,7 @@ describe('the rules before the table', () => {
     ['a JSON list', (status) => `[{"status":${status},"message":"words"}]`],
     ['{}', () => '{}'],
     ['null', () => 'null'],
-    ['another status', () => '{"status":400,"message":"words"}'],
+    ['another status', (status) => `{"status":${status === 400 ? 401 : 400},"message":"words"}`],
     ['a status as text', (status) => `{"status":"${status}","message":"words"}`],
     ['no message', (status) => `{"status":${status},"code":"NOT_FOUND"}`],
     ['a message that is no text', (status) => `{"status":${status},"message":{"a":1}}`],
@@ -261,6 +261,25 @@ describe('the rules before the table', () => {
     const r = answer(status, body, { 'retry-after': '60' });
     expect(isReadable(r)).toBe(false);
     for (const about of [...ABOUTS, null]) expect(classify(r, about)).toStrictEqual(error(UNCLEAR));
+  });
+
+  it('no 4xx counts without a readable body, the rows of the table and all others', () => {
+    for (let status = 400; status < 500; status += 1) {
+      for (const [, body] of unreadable) {
+        const r = answer(status, body(status), { 'retry-after': '60' });
+        for (const about of [...ABOUTS, null]) {
+          expect(classify(r, about), `${status} to ${about}`).toStrictEqual(error(UNCLEAR));
+        }
+      }
+    }
+  });
+
+  it('no status of 500 or more is anything but unclear', () => {
+    for (let status = 500; status < 600; status += 1) {
+      for (const about of [...ABOUTS, null]) {
+        expect(classify(told(status), about), `${status}`).toStrictEqual(error(UNCLEAR));
+      }
+    }
   });
 
   it('a body that is no UTF-8 is not readable', () => {
@@ -386,6 +405,42 @@ describe('aboutOf', () => {
   ])('a request to %s is taken as a post', (url) => {
     const request: WireRequest = { method: 'GET', url, headers: {}, secrets: [] };
     expect(aboutOf(request)).toBe('post');
+  });
+
+  // One mark is another one, or there twice: `remove`, `edit` and `look` give a 404 another meaning.
+  it.each<[About, WireRequest['method'], string]>([
+    ['post', 'PUT', 'rest/posts/x'],
+    ['post', 'PATCH', 'rest/posts/x'],
+    ['post', 'DELETE', 'rest/posts'],
+    ['post', 'DELETE', 'v2/posts/x'],
+    ['post', 'DELETE', 'rest/posts/x/y'],
+    ['post', 'DELETE', 'rest/posts/'],
+    ['post', 'POST', 'rest/posts/'],
+    ['post', 'DELETE', 'rest/posts/x#y'],
+    ['read', 'GET', 'rest/posts/'],
+    ['read', 'GET', 'v2/posts/x'],
+    ['read', 'GET', 'rest/posts?author=x'],
+    ['read', 'GET', 'rest/posts?q=author&q=other'],
+    ['read', 'GET', 'rest/posts?q=authors'],
+    ['post', 'PUT', 'rest/images?action=initializeUpload'],
+    ['read', 'GET', 'rest/videos?action=finalizeUpload'],
+    ['post', 'POST', 'rest/videos?action=initializeUpload&action=finalizeUpload'],
+    ['post', 'POST', 'rest/videos/x?action=finalizeUpload'],
+    ['post', 'PUT', 'rest/socialActions/x/comments'],
+    ['post', 'DELETE', 'rest/socialActions/x/comments'],
+    ['read', 'GET', 'rest/socialActions/x/comments/'],
+    ['read', 'GET', 'rest/socialActions/x/comments/1/likes'],
+    ['read', 'GET', 'rest/socialActions/x'],
+    ['post', 'POST', 'rest/organizationsLookup?ids=List(1000001)'],
+  ])('%s: %s %s', (about, method, path) => {
+    const request: WireRequest = {
+      method,
+      url: `https://api.linkedin.com/${path}`,
+      headers: { 'x-restli-method': method === 'POST' ? 'CREATE' : 'PARTIAL_UPDATE' },
+      secrets: [],
+      account,
+    };
+    expect(aboutOf(request)).toBe(about);
   });
 
   it('errorOf takes the kind from the request it answers', () => {
