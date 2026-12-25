@@ -792,10 +792,16 @@ Residual risks of the portal's fair use, accepted:
 - The limits count per process and in memory: several API processes admit that many times the limit,
   a restart forgets the counts, and the portal's process has a bucket for the tenant beside the
   member API's.
-- A stranger can use up the tenant's bucket on the portal and so slow its visitors: there is no limit
-  per client address (the spec leaves it out). The member API keeps its own bucket.
-- A stranger who knows a portal user's address can use up that person's 5 codes of the hour, and with
-  40 addresses the tenant's 200; those people then wait for the hour to pass. Nobody is let in by it.
+- With enforcement on, a stranger who keeps sending more than `rate.tenant` (6,000 a minute, about 100 a
+  second) to one portal process locks that tenant's portal out for as long as it lasts: every visitor and
+  the sign-in then get `429 RATE_LIMITED`. There is no limit per client address (the spec leaves it out).
+  What bounds it: only that tenant's portal, not another tenant and not its member app, which has its own
+  process and bucket; refused requests do not prolong it, so it ends within a minute of the flood; what
+  the host stops before our process; staff can raise `rate.tenant` for the tenant. In observe nobody is
+  refused.
+- A stranger who knows a portal user's address can use up that person's 5 codes of the hour (T20C-F10,
+  open, not accepted: the row above), and with 40 addresses the tenant's 200; those people then wait for
+  the hour to pass. Nobody is let in by it.
 - A visitor's refused requests still draw on `rate.tenant`, and each costs a session read.
 - A signed-in visitor's bootstrap, logo and unknown paths count for the tenant only, because no
   session is read there. The sign-in routes and the sign-out count for the tenant only as well.
