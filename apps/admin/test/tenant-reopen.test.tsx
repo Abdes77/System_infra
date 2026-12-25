@@ -222,8 +222,8 @@ describe('a closed tenant', () => {
   });
 
   it.each([
-    [refusal('CONFLICT', { reason: 'reopened' }), 'delete.reopened'],
-    [new TypeError('Failed to fetch'), 'delete.failed'],
+    [refusal('CONFLICT', { reason: 'not_closed' }), 'delete.refused.not_closed'],
+    [new TypeError('Failed to fetch'), 'delete.unsure'],
   ])(
     'a deletion that is refused or fails says so, and the tenant is read anew: %s',
     async (error, words) => {

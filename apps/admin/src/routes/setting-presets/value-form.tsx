@@ -9,6 +9,7 @@ import { SettingField, type SettingProblem } from '@erp/ui/setting-field';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, errorCode, issuesOf, meQuery } from '../../api';
+import { sameSession } from '../../staff-session';
 import { FormDrawer, issueKeys, issueText, REFUSALS } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
 import { currencyDigits, fieldOf, shownAs, useFieldTexts } from './field';
@@ -84,6 +85,7 @@ export function ValueForm({
 
   const save = async () => {
     const sent = value;
+    const isMine = sameSession();
     const at = { module, key: setting.key };
     // As typed; the read that follows says when, who and what the server made of it.
     let written: SettingPresetRow = { preset, ...at, value: sent, updatedAt: '', updatedBy: null };
@@ -119,7 +121,7 @@ export function ValueForm({
       }
       written = stored;
     }
-    await storeChange(client, preset, at, written);
+    if (isMine()) await storeChange(client, preset, at, written);
     onSaved();
   };
 

@@ -9,6 +9,7 @@ import { Button, Checkbox, Input, Textarea } from '@erp/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   ChoiceRow,
   changedFields,
@@ -88,8 +89,9 @@ export function PlanForm({
       await sameStaff();
       return api.plans.save(input);
     },
-    onSuccess: (saved) => {
-      storePlan(queryClient, saved);
+    onMutate: sameSession,
+    onSuccess: (saved, _input, isMine) => {
+      if (isMine()) storePlan(queryClient, saved);
       onSaved(saved);
     },
     onError: async (error, input) => {

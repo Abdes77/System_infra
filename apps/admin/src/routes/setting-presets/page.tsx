@@ -9,6 +9,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { api, errorCode, meQuery } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   ConfirmDialog,
   Field,
@@ -335,6 +336,7 @@ function Values({
   const remove = async (q: Removal) => {
     setRemoval({ ...q, problem: undefined });
     const at = { module: q.module, key: q.key };
+    const isMine = sameSession();
     const refuse = (keys: string[] | null) =>
       setRemoval({ ...q, problem: keys ? t(keys) : undefined });
     try {
@@ -355,7 +357,7 @@ function Values({
         return refuse(issueKeys(NS, 'unknown'));
       }
     }
-    await storeChange(client, q.preset, at, null);
+    if (isMine()) await storeChange(client, q.preset, at, null);
     setRemoval({ ...q, open: false });
     setSaid({ row: `${q.module}/${q.key}`, key: 'removed' });
   };

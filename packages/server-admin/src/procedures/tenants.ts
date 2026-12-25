@@ -14,6 +14,7 @@ import { neverPaid } from '../auth/tenant-data.ts';
 import type { HealthReasonCode } from '../fleet/rules.ts';
 import { impl } from './base.ts';
 import { effectiveDays } from './overrides.ts';
+import { removalBegun } from './reopen.ts';
 import { workspaceOrigin } from './support.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -226,14 +227,13 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       plan_name: string;
       created_at: Date;
       closed_at: Date | null;
-      removal_started_at: Date | null;
       had_trial: boolean;
       grace_days: number | null;
       shut_days: number | null;
     }
   >(
     `select t.id::text as id, t.name, t.subdomain, t.status, t.plan_key, p.name as plan_name,
-            t.created_at, t.closed_at, t.removal_started_at, o.grace_days, o.shut_days,
+            t.created_at, t.closed_at, o.grace_days, o.shut_days,
             exists (select 1 from platform.tenant_billing b
                      where b.tenant_id = t.id and b.trial_ends_at is not null) as had_trial
        from platform.tenants t
@@ -272,7 +272,7 @@ export const tenantsGet = impl.tenants.get.handler(async ({ input, errors }) => 
       row.status === 'closed'
         ? {
             needsUntil: row.had_trial && (await neverPaid(db, id)),
-            deletionStarted: row.removal_started_at !== null,
+            deletionStarted: await removalBegun(db, id),
           }
         : null,
     hostnames: domains.map((d) => ({ ...d, url: workspaceOrigin(d.hostname) })),

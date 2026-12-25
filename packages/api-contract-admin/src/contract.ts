@@ -58,7 +58,7 @@ export const tenantDetailSchema = tenantSummarySchema.extend({
     .object({
       /** A trial without a card: its new end must be given. */
       needsUntil: z.boolean(),
-      /** `tenants.delete` has begun to remove its data: it can only be deleted. */
+      /** A deletion has begun to remove its data: it can only be deleted. */
       deletionStarted: z.boolean(),
     })
     .nullable(),
@@ -345,7 +345,8 @@ const tenants = {
    * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
    * `closedAt` of `tenants.get` the person saw. `until` (ISO, in the future): the new end of a trial
    * without a card, `required` when `reopen.needsUntil` says so and `not_allowed` otherwise.
-   * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`.
+   * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
+   * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
    */
   reopen: adminProcedure('tenants.write')
     .input(

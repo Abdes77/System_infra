@@ -87,9 +87,11 @@ describe('platform_api.closed_tenants_of', () => {
       expect(await closedOf(c, invited)).toEqual([]);
       expect(await closedOf(c, uuid())).toEqual([]);
       // While its data is being deleted its member reads the same, until his membership is gone too.
-      await c.query('update platform.tenants set removal_started_at = now() where id = $1::uuid', [
-        shut,
-      ]);
+      await c.query(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values ($1::uuid, $2::uuid, 'delete', 'running', '{"phase": "purge"}')`,
+        [uuid(), shut],
+      );
       expect(await closedOf(c, me)).toMatchObject([{ tenant_id: shut, reason: 'closed' }]);
       await c.query('delete from auth.member where organization_id = $1::uuid', [shut]);
       expect(await closedOf(c, me)).toEqual([]);

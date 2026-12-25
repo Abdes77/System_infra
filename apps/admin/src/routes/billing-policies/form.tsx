@@ -10,6 +10,7 @@ import { Button, Checkbox, Input } from '@erp/ui';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   ChoiceRow,
   changedFields,
@@ -89,8 +90,9 @@ export function PolicyForm({
       await sameStaff();
       return api.billingPolicies.save(input);
     },
-    onSuccess: (saved) => {
-      storePolicy(queryClient, saved);
+    onMutate: sameSession,
+    onSuccess: (saved, _input, isMine) => {
+      if (isMine()) storePolicy(queryClient, saved);
       onSaved(saved);
     },
     onError: async (error, input) => {

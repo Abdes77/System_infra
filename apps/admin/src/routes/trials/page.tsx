@@ -19,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearch } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
 import { api } from '../../api';
+import { sameSession } from '../../staff-session';
 import {
   ConfirmDialog,
   issueText,
@@ -184,8 +185,9 @@ function EndQuestion({
       await sameStaff();
       return api.trials.offers.end({ id: offer.id });
     },
-    onSuccess: (answer) => {
-      storeOffer(queryClient, answer);
+    onMutate: sameSession,
+    onSuccess: (answer, _input, isMine) => {
+      if (isMine()) storeOffer(queryClient, answer);
       onEnded(who);
     },
   });
