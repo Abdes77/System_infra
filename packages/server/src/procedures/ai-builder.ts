@@ -11,7 +11,13 @@
 // The call is metered like `ai.ask`: the same daily allowance (`countDaily` of `../ai-limit.ts`,
 // `limits.aiRequests`), one `ai_requests` and each model step's tokens as
 // `ai_tokens.builder.propose`. Nothing is counted for a call refused before the model is asked.
-import { configLimitsOf, effectiveConfig, materialize, TENANT_KEY_PREFIX } from '@erp/config';
+import {
+  configLimitsOf,
+  effectiveConfig,
+  limitOr,
+  materialize,
+  TENANT_KEY_PREFIX,
+} from '@erp/config';
 import { getPublished } from '@erp/config/server';
 import { ModelUnavailableError, type ModelUsage } from '../adapters/model.ts';
 import { allowedKindsOf, FOCUS_KINDS, proposeDraftOps } from '../ai/builder-help.ts';
@@ -81,7 +87,7 @@ export const aiBuilder = {
       }
     }
 
-    const limit = t.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+    const limit = limitOr(t.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
     if (!(await countDaily(t.tenant.id, limit))) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } });
     }

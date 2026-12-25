@@ -7,6 +7,7 @@
 // quotes the model's own lines, escaped as well. The request has no tool.
 //
 // Like every model call it takes seconds and holds no lock: never call it inside a transaction.
+import { limitOr } from '@erp/config';
 import type { Actor, TenantDb } from '@erp/db';
 import {
   APICallError,
@@ -242,7 +243,7 @@ export async function writeAdTexts(
   if (!state?.features.includes('advertising.text')) return refusedAs('ai_off');
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') return refusedAs('ai_off');
-  const limit = state.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+  const limit = limitOr(state.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
   if (!(await countDaily(tenantId, limit, at))) return refusedAs('allowance');
 
   const counters = new UsageCounters();

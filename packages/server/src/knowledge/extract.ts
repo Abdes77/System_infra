@@ -27,6 +27,7 @@
 // Adapted from packages/knowledge/src/crawl/store.ts (`websiteKey`, `storeWebsiteFacts`,
 // `MAX_WEBSITE_FACTS`) and the page loop of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md).
+import { limitOr } from '@erp/config';
 import {
   type Change,
   commitChange,
@@ -512,7 +513,7 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
       return;
     }
     const known = await knownFacts(ctx.db);
-    const limit = state.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+    const limit = limitOr(state.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
     if (!(await countDaily(ctx.tenantId, limit))) {
       await commit(markPage(ctx, page, EXTRACT_AI_LIMIT));
       return;

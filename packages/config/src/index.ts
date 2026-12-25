@@ -49,6 +49,7 @@ export {
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
   isLimitValue,
+  limitOr,
 } from './limits.ts';
 export {
   applyPatch,

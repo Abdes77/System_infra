@@ -23,6 +23,7 @@
 // lock. The caller (the reply job) reads what it needs, commits, calls the model, then writes the
 // outcome in a new transaction.
 
+import { limitOr } from '@erp/config';
 import type { ToolSet } from 'ai';
 import {
   type AiRoute,
@@ -91,7 +92,7 @@ export interface InboxModelTurnInput {
 async function tenantAi(tenantId: string) {
   const runtime = await inboxModelHooks.runtime.get(tenantId);
   return {
-    limit: runtime?.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS,
+    limit: limitOr(runtime?.limits.aiRequests, DEFAULT_DAILY_REQUESTS),
     route: routeOf(runtime?.features),
   };
 }

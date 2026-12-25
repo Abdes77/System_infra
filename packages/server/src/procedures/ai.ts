@@ -26,6 +26,7 @@
 // given out goes through `showParts`, which makes the part of a proposal from its row as it is now.
 // `ai.actionConfirm` and `ai.actionDismiss` (T13BS03B) call `confirmProposal` and `dismissProposal` of
 // `../ai/actions.ts`, which hold every check; the handlers only map a refusal (`refusalError`).
+import { limitOr } from '@erp/config';
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
@@ -156,7 +157,7 @@ export const ai = {
     if (input.messages[input.messages.length - 1]?.role !== 'user') {
       throw errors.VALIDATION({ data: { issues: [{ path: 'messages', code: 'last_not_user' }] } });
     }
-    const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+    const limit = limitOr(ctx.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
     if (!(await countDaily(ctx.tenant.id, limit))) {
       throw errors.VALIDATION({ data: { issues: [{ path: 'aiRequests', code: 'daily_limit' }] } });
     }
@@ -233,7 +234,7 @@ export const ai = {
     if (conversation && conversation.messageCount + 2 > MAX_CONVERSATION_MESSAGES) {
       throw refuse('conversationId', 'conversation_full');
     }
-    const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+    const limit = limitOr(ctx.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
     if (!(await countDaily(ctx.tenant.id, limit))) throw refuse('aiRequests', 'daily_limit');
 
     // Only what `ai.conversationGet` would show: no withheld answer, nor the question it answered.

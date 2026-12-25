@@ -18,6 +18,7 @@
 //      `ai_unavailable_route`; any other error is thrown (the job retries; the last attempt ends
 //      `retries_exhausted`).
 // The step writes nothing itself: what it produces goes on through the steps that check rights.
+import { limitOr } from '@erp/config';
 import { AI_STEP_LIMITS, type Step } from '@erp/workflow';
 import { ModelUnavailableError } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
@@ -60,7 +61,7 @@ defineStepRunner('ai', async (ctx) => {
 
   const tenantId = ctx.job.tenantId;
   const at = aiStepHooks.now();
-  const limit = ctx.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS;
+  const limit = limitOr(ctx.limits.aiRequests, DEFAULT_DAILY_REQUESTS);
   if (!(await countDaily(tenantId, limit, at))) return { kind: 'fail', code: 'ai_daily_limit' };
 
   const counters = new UsageCounters();
