@@ -13,7 +13,8 @@
 // - `outbox`: the unprocessed events made after the restore point (point.ts) that the swap sets
 //   aside (topic not `job.staff.*`): `setAside`, `byTopic`, up to 10,000 `ids`;
 // - `access.tenantRolesChanged`: user ids whose rows of `user_roles`, `user_group_members` or
-//   `user_org_units` differ; and the lists of the sign-in plan (access.ts, TRST1S07):
+//   `user_org_units` differ; `access.roleDefinitionsChanged`: the roles the restore gives back
+//   otherwise than they are now, with the API keys and portal users bound to each (roles.ts); and the lists of the sign-in plan (access.ts, TRST1S07):
 //   `membersRemoved`, `membersNotRestored` (`membersGone`: those no option gives back),
 //   `membersRestored`, `rolesLowered`, `rolesRaised`, `rolesKeptLive`, `invitationsRemoved` (ids) and `sessionsEnded`, nothing written;
 // - `objects`: `stat` of every restored, not deleted `file_objects` row of the snapshot (`missing`,
@@ -44,6 +45,7 @@ import type { PhaseContext, RestorePhase } from './engine.ts';
 import { RestoreRefusal } from './errors.ts';
 import { afterPoint, eventsAtPoint } from './point.ts';
 import { layoutRefusals, recordLayoutOf } from './replay.ts';
+import { accessToReview, roleDefinitionsChanged } from './roles.ts';
 
 /** Keys per page of the counting phase. */
 export const COUNT_PAGE_KEYS = 500;
@@ -254,7 +256,7 @@ function emptyCount(): JsonObject {
     records: {},
     keepLive: {},
     outbox: { setAside: 0, byTopic: {}, ids: [] },
-    access: { tenantRolesChanged: [] },
+    access: { tenantRolesChanged: [], roleDefinitionsChanged: [] },
     objects: { checked: false, missing: 0, missingIds: [], newerKept: 0, newerIds: [] },
     schema: { migrationsSince: [], onlineStepsSince: [] },
   };
@@ -521,6 +523,7 @@ async function accessStep(ctx: PhaseContext): Promise<StepResult> {
   setPart(ctx, 'access', {
     ...part(ctx, 'access'),
     tenantRolesChanged: [...changed].sort(),
+    roleDefinitionsChanged: await roleDefinitionsChanged(live(ctx), await ctx.snapshotTenant()),
     ...accessLists(await accessPlan(ctx)),
   });
   return { used: 0, cursor: { step: 'objects', after: null } };
@@ -645,30 +648,29 @@ async function runStep(ctx: PhaseContext, cursor: Cursor, budget: number): Promi
 }
 
 /**
- * A real run's access review (design 2.7; TRST1S12): `tenantRestore.start` asked
- * `confirmAccessChanges` for the users its dry run listed in `access.tenantRolesChanged`, so
- * that review covers those users only. The real run counts again; when its own list names a user
- * the dry run's did not (a role row changed between the dry run and the start), or it names any
- * user and the run was started without `confirmAccessChanges`, the run is refused
- * `access_review_required` before anything is staged: no tenant role row is given back unseen.
+ * A real run's access review (design 2.7; TRST1S12, KR3-26): `tenantRestore.start` asked
+ * `confirmAccessChanges` for the users and roles its dry run listed (`accessToReview`), so that
+ * review covers those only. The real run counts again; when its own lists name a user or a role
+ * the dry run's did not (a role row or a role changed between the dry run and the start), or they
+ * name any and the run was started without `confirmAccessChanges`, the run is refused
+ * `access_review_required` before anything is staged: nothing of the kind is given back unseen.
  */
 async function checkAccessReviewed(ctx: PhaseContext): Promise<void> {
   const run = ctx.run;
   if (run.dryRun) return;
-  const changed = strings(part(ctx, 'access').tenantRolesChanged).map((u) => u.toLowerCase());
+  const changed = accessToReview(part(ctx, 'access'));
   if (changed.length === 0) return;
   const reviewed = new Set<string>();
   if (run.previewId !== null) {
     const [row] = await authDb('admin').query(
-      `select report -> 'access' -> 'tenantRolesChanged' as changed
-         from platform.tenant_restore_runs
+      `select report -> 'access' as access from platform.tenant_restore_runs
         where id = $1::uuid and tenant_id = $2::uuid and dry_run`,
       [run.previewId, run.tenantId],
     );
-    const value = typeof row?.changed === 'string' ? JSON.parse(row.changed) : row?.changed;
-    for (const u of strings(value as Json | undefined)) reviewed.add(u.toLowerCase());
+    const value = typeof row?.access === 'string' ? JSON.parse(row.access) : row?.access;
+    for (const one of accessToReview(asObject(value as Json | undefined))) reviewed.add(one);
   }
-  if (run.options.confirmAccessChanges !== true || changed.some((u) => !reviewed.has(u))) {
+  if (run.options.confirmAccessChanges !== true || changed.some((one) => !reviewed.has(one))) {
     throw new RestoreRefusal('access_review_required');
   }
 }
