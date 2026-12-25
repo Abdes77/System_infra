@@ -105,6 +105,8 @@ function fieldsSeen(ctx: WireContext, input: { identityId: string }): readonly s
     !isObject(seen) ||
     seen.known !== true ||
     seen.identityId !== input.identityId ||
+    // Null is no id either, and `idOf` answers it with itself.
+    seen.appId === null ||
     idOf(seen.appId) !== seen.appId ||
     !Array.isArray(seen.fields) ||
     !seen.fields.every(isField) ||

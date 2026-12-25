@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S04h",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0e1a005fcd8113a53dbedc34d49b7a0393648f98",
-    "issued": false,
-    "issued_at": "2026-12-25T03:05:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
       "status": "done",
@@ -192,8 +183,12 @@
       "attempts": 0
     },
     "TADF2S04h": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:53:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADF2S09c": {
       "status": "todo",
@@ -238,5 +233,6 @@
     "TADF2S21"
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
-  "runner_started_at": "2026-12-23T01:24:36Z"
+  "runner_started_at": "2026-12-23T01:24:36Z",
+  "reason": "replan: S04d after the door step"
 }

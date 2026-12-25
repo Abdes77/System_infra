@@ -161,6 +161,16 @@ describe('what an answer says', () => {
     ]);
   });
 
+  it.each(['', 'app', '0', '07001'])(
+    'page-fields: with %j for the id of our app nothing is asked, and no answer says "nothing"',
+    (appId) => {
+      const wrong = { ...page, appId };
+      expect(() => readPageFields.build(ctx, wrong)).toThrow(TypeError);
+      const answer = readPageFields.parse(ctx, wrong, respond({ data: [ours] }));
+      expect(errorOf(answer)).toMatchObject(unreadable);
+    },
+  );
+
   it('page-fields: 1,000 made answers, and a known one never lacks a field of ours', () => {
     const pick = seeded(7);
     const one = <T>(list: readonly T[]) => list[pick(list.length)] as T;
@@ -225,6 +235,7 @@ describe('what is sent', () => {
     for (const wrong of [undefined, null, {}, [], 'feed', true]) throwsFor(wrong);
     for (const more of [
       ...[{ identityId: '3002' }, { identityId: undefined }, { appId: '' }, { appId: undefined }],
+      ...[{ appId: null }, { appId: 7001 }, { appId: 'app' }],
       ...[{ known: false }, { known: 'true' }, { fields: undefined }, { fields: 'feed' }],
       ...[{ fields: ['feed', 'a,b'] }, { fields: ['feed', ''] }, { fields: ['feed', null] }],
     ]) {
