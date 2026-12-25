@@ -78,11 +78,14 @@ import {
   feedPolling,
   followOwner,
   followPolling,
+  followRefusals,
   gateFeedPolling,
   isWithheld,
   leaveTo,
   markFresh,
+  namesForgotten,
   type OwnCache,
+  onNamesForgotten,
   onOtherUser,
   onOwner,
   ownCache,
@@ -479,9 +482,10 @@ interface ReadResult {
 }
 
 /**
- * What a read shows of its query. With offline use, data of this device is not shown once the
- * window has closed, nor data the server refused (`withheld`); and `OFFLINE` beside data that may
- * be shown only says that there is no more of it here.
+ * What a read shows of its query. What the server refused is no longer in the cache
+ * (`followRefusals`). With offline use, data of this device is not shown once the window has closed
+ * (`withheld`); and `OFFLINE` beside data that may be shown only says that there is no more of it
+ * here.
  */
 function shownOf(
   q: ReadResult,
@@ -800,6 +804,9 @@ function usePeopleImpl(query: string): PeopleState {
 function useNamesImpl(ids: readonly string[]): Record<string, string> {
   const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
+  // The remembered names have no observer: this hook is told when a refusal took them.
+  const subscribe = useCallback((l: () => void) => onNamesForgotten(client, l), [client]);
+  useSyncExternalStore(subscribe, () => namesForgotten(client));
   const wanted = [...new Set(ids)].sort();
   // `null`: asked, and not a member; `undefined`: never asked.
   const known = (id: string) => client.getQueryData<string | null>(personKey(tenantId, id));
@@ -1231,6 +1238,7 @@ export function RuntimeDataProvider({
     // Before anything else listens to the client, so nobody sees another user's `me` beside the
     // data of the one before.
     followOwner(client);
+    followRefusals(client);
     // Before the first render, so the first page is drawn from the confirmed copy.
     device?.hydrate(client);
     return client;

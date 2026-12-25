@@ -12,4 +12,4 @@ State: built, waits for its independent review.
 
 ## Item 2: the last answer after a refused read (order 528)
 
-State: not begun.
+State: half done. In place: `followRefusals` in `packages/runtime/src/data/cache.ts` (what the server refuses leaves the query cache in that tick, with what was read about the same thing), its tests `packages/runtime/test/data/after-refusal.test.tsx` (54 of 86 red on main). Open: two cases of `totals-stored.test.tsx`, blocks and search on screen, K6, the independent review, the checks.

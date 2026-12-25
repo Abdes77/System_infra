@@ -2,6 +2,7 @@
 // that one prefix reaches every cached query of a type, and a tenant switch never reads the
 // previous tenant's entries.
 import type { RecordsQuery, TotalsQuery } from '@erp/blocks';
+import type { QueryKey } from '@tanstack/react-query';
 
 export const ME_KEY = ['me'] as const;
 
@@ -131,3 +132,38 @@ export const dataSourceKey = (
         .map((name) => [name, params[name] ?? null]),
     ),
   ] as const;
+
+// ---------- what belongs together ----------
+
+/** The search box of the app shell: `['records.search', term]`, hits of every type. */
+const SEARCH_KEY = 'records.search';
+
+/** The record type a key reads, under any of the roots that read one. */
+function typeIdOf([root, , a, b]: QueryKey): unknown {
+  if (root === 'records' || root === 'timeline') return a;
+  return root === 'formulas' && a === 'computed' ? b : undefined;
+}
+
+/**
+ * Which other keys may hold the same thing as `key`, once the server refused it: every read of the
+ * same record type (lists, records, totals, labels, timelines, computed values), the hits of the
+ * search, and the printed views of a refused record; the names of people for one read of people.
+ * Null when `key` stands alone.
+ */
+export function sameSubject(key: QueryKey): ((other: QueryKey) => boolean) | null {
+  const [root, tenantId, , kind, id] = key;
+  if (root === SEARCH_KEY) return ([other]) => other === SEARCH_KEY;
+  if (root === 'people') return (other) => other[0] === root && other[1] === tenantId;
+  const typeId = typeIdOf(key);
+  if (typeId === undefined) return null;
+  const recordId = root === 'records' && kind === 'record' ? id : undefined;
+  return (other) => {
+    if (other[0] === SEARCH_KEY) return true;
+    if (other[1] !== tenantId) return false;
+    if (other[0] === 'print') {
+      const input = other[3] as { recordId?: unknown } | undefined;
+      return recordId !== undefined && input?.recordId === recordId;
+    }
+    return typeIdOf(other) === typeId;
+  };
+}
