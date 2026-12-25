@@ -92,8 +92,8 @@ export const jobs: readonly CronJob[] = [
   domainRecheckJob(),
   emailDailyJob(),
   billingAdvanceJob(),
-  doorCleanJob(),
   meterReportJob(),
+  doorCleanJob(),
   feedExpireJob(),
   adsManagersJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).

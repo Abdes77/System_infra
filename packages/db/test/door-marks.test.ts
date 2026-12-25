@@ -369,6 +369,8 @@ describe('what a commit waits for', () => {
     const client = db.connect('client');
     const setting = async (sql: postgres.Sql | postgres.TransactionSql) =>
       (await sql`show synchronous_commit`)[0]?.synchronous_commit;
+    // The test server's own setting may be `off` (tools/db/throwaway.mjs), which would show nothing.
+    await client`set synchronous_commit = on`;
     const before = await setting(client);
     expect(before).toBe('on');
     for (const call of [
