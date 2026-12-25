@@ -334,6 +334,21 @@ afterAll(async () => {
 });
 
 describe('KO1 code flow: callback on the app host, finish on the tenant host', () => {
+  it('a sign-in keeps nothing of the client secret, in whatever form the vendor repeats it', async () => {
+    const id = await connectionOf();
+    const { clientId, clientSecret } = fake;
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    fake.mode.scope = `me.read ${clientSecret} token:${basic}`;
+    const started = await start(id);
+    const fin = await finishAt(await forwarded(started, codeFor(started.challenge)));
+    expect(fin.location).toBe(OK);
+    const { scopes } = await statusOf(id);
+    // The gate writes `[secret]` for the header it sent, the reading takes the rest out.
+    expect(scopes).toEqual(['me.read', 'token:[secret]']);
+    const trail = await trailText(ws.tenantId);
+    for (const value of [clientSecret, basic]) expect(trail).not.toContain(value);
+  });
+
   it('connects: callback, finish with the owner, status connected, the token reaches /api/me', async () => {
     const id = await connectionOf();
     const started = await start(id);

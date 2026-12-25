@@ -33,6 +33,7 @@ import {
   type AdsTenant,
   adsTenant,
   alarmsOf,
+  basicOf,
   discoveryFor,
   inputFor,
   MANAGERS,
@@ -1034,7 +1035,7 @@ describe('with a row of our manager', () => {
     ];
     it.each(PLATFORMS)('%s: no value of the call comes back in any form', async (platform) => {
       const { access, refresh } = await putManager(platform);
-      const values = [access, refresh, app.appSecret];
+      const values = [access, refresh, app.appSecret, basicOf(app)];
       if (platform === 'meta')
         values.push(createHmac('sha256', app.appSecret).update(access).digest('hex'));
       if (platform === 'microsoft') values.push(app.developerToken);

@@ -953,7 +953,10 @@ export async function readSlice(
         return refusedWith(from, code, now, timedOut && code === 'unavailable', leastMs);
       }
       if (size <= 1) return stoppedWith(read, code);
-      read = { ...read, size: half(size), notBefore: notBefore(paceMs) };
+      const waited = waitedWith(read, askedMs);
+      if ((waited.waitedMs ?? 0) > WAITS_MS) return stoppedWith(read, 'quota_spent');
+      const until = notBefore(Math.max(paceMs, askedMs));
+      read = { ...read, size: half(size), notBefore: until, ...waited };
       continue;
     }
 

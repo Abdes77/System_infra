@@ -143,13 +143,23 @@ const isTransientStatus = (status: number): boolean => status === 429 || status 
 
 const MAX_RETRY_AFTER_SECONDS = 86_400;
 
-/** The seconds a `Retry-After` header asks to wait, a number or an HTTP date; undefined when none. */
+/** The three forms of an HTTP date (RFC 9110 5.6.7); the last one names no zone and is UTC too. */
+const HTTP_DATES = [
+  /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{2,5}day, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT$/,
+  /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/,
+];
+
+/**
+ * The seconds a `Retry-After` header asks to wait, a number or an HTTP date; undefined when it is
+ * neither, or when none are left.
+ */
 function retryAfterOf(value: string | undefined): number | undefined {
   const text = value?.trim() ?? '';
   let seconds = 0;
   if (/^\d{1,12}(\.\d{1,9})?$/.test(text)) seconds = Number(text);
-  // The three forms of an HTTP date begin with the day of the week.
-  else if (/^[A-Z][a-z]{2}/.test(text)) seconds = (Date.parse(text) - Date.now()) / 1000;
+  else if (HTTP_DATES.some((form) => form.test(text)))
+    seconds = (Date.parse(text.endsWith('GMT') ? text : `${text} GMT`) - Date.now()) / 1000;
   return seconds > 0 ? Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS) : undefined;
 }
 

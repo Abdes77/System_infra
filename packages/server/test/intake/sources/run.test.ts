@@ -1185,6 +1185,32 @@ describe('readSlice', () => {
       expect(asked).toHaveLength(1);
     });
 
+    it('also when the source finds the page too large: the smaller one waits', async () => {
+      const tooLarge = () =>
+        opened({
+          pace: { minIntervalMs: 0, pageSize: 8, maxCalls: 1, timeoutMs: 2_000 },
+          async read(ctx, q) {
+            asked.push(q);
+            const result = { ok: false, code: 'http_429', status: 429, ms: 1, transient: true };
+            calling.mockResolvedValueOnce({
+              ...result,
+              retryAfterSeconds: HOUR,
+            } as ConnectorCallResult);
+            await ctx.call('import_account', {});
+            return { ok: false, code: 'too_large' };
+          },
+        });
+      const read = { size: 4, waitedMs: HOUR * 1_000 };
+      expect(await run(await tooLarge())).toMatchObject({
+        state: 'again',
+        afterSeconds: HOUR,
+        read,
+      });
+      expect(asked).toHaveLength(1);
+      const answer = await run(await tooLarge(), { ...start, waitedMs: 7 * DAY - 1_000 });
+      expect(answer).toMatchObject({ state: 'stopped', code: 'quota_spent' });
+    });
+
     it('a read that would wait more than a week in all stops', async () => {
       const waitedMs = 7 * DAY - 1_000;
       const open = await refusedWith({ retryAfterSeconds: HOUR });

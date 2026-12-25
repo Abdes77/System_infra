@@ -601,6 +601,11 @@ describe('callConnector: calls through the gate', () => {
     [429, '0', undefined],
     [429, '1e3', undefined],
     [429, '2030', 2030],
+    // A text the language would read as a date is none.
+    [429, 'Try 2030', undefined],
+    [429, 'May 2027', undefined],
+    [429, 'Mon, 1 Jan 2035', undefined],
+    [429, 'Mon, 01 Jan 2035 00:00:00 +0200', undefined],
     [404, '120', undefined],
   ])('gives the wait of a %i with Retry-After %j as seconds', async (status, value, seconds) => {
     retryAfter = value;
@@ -620,6 +625,31 @@ describe('callConnector: calls through the gate', () => {
     expect(ahead.retryAfterSeconds).toBeGreaterThan(480);
     expect(ahead.retryAfterSeconds).toBeLessThanOrEqual(600);
     expect(await after(-600_000)).not.toHaveProperty('retryAfterSeconds');
+  });
+
+  it('reads the two older forms of a date too, in UTC whatever the zone of the server', async () => {
+    const id = await httpConnection(API);
+    // Friday, 25 Dec 2026 12:34:56 GMT, as `toUTCString` writes its parts.
+    const [, day, month, year, time] = new Date(Date.now() + 600_000).toUTCString().split(' ');
+    const { TZ } = process.env;
+    for (const zone of ['UTC', 'Asia/Tokyo']) {
+      process.env.TZ = zone;
+      try {
+        for (const value of [
+          `Fri ${month} ${day} ${time} ${year}`,
+          `Friday, ${day}-${month}-${year?.slice(2)} ${time} GMT`,
+        ]) {
+          retryAfter = value;
+          const result = await call(id, { input: { method: 'GET', path: '/status/429' } });
+          const { retryAfterSeconds } = result as { retryAfterSeconds?: number };
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeGreaterThan(480);
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeLessThanOrEqual(600);
+        }
+      } finally {
+        if (TZ === undefined) delete process.env.TZ;
+        else process.env.TZ = TZ;
+      }
+    }
   });
 
   it('marks a timeout transient (the operation policy is merged)', async () => {

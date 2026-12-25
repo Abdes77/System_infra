@@ -421,7 +421,10 @@ function scopesOf(texts: readonly string[], secrets: readonly string[]): string[
 
 /** What the caller of `readTokenAnswer` knows beside the answer. */
 export interface TokenAnswerContext {
-  /** What was sent to the vendor and must not come back in a scope: refresh token, client secret. */
+  /**
+   * What was sent to the vendor and must not come back in a scope or as an error: the code or the
+   * refresh token, and what stands for the client's secret (`clientSecretValues`).
+   */
   sent?: readonly string[];
   /**
    * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
@@ -452,7 +455,10 @@ export function readTokenAnswer(
   const answer = body as Record<string, unknown>;
   if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
-    return { ok: false, code: vendorErrorCode(answer.error) };
+    const code = vendorErrorCode(answer.error);
+    // A code is stored and shown: one that repeats what was sent is no code.
+    const repeats = sent.some((value) => value.length >= MIN_SECRET && code.includes(value));
+    return { ok: false, code: repeats ? vendorErrorCode(null) : code };
   }
   if (res.status < 200 || res.status > 299) return BAD;
   const type = answer.token_type;

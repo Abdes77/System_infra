@@ -33,7 +33,13 @@ import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
 import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
 import { oauthDialect } from './dialects.ts';
-import { oauthClient, readTokenAnswer, tokenRequest, vendorErrorCode } from './flow.ts';
+import {
+  clientSecretValues,
+  oauthClient,
+  readTokenAnswer,
+  tokenRequest,
+  vendorErrorCode,
+} from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
 import { oauthStateOwner } from './start.ts';
@@ -308,7 +314,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   try {
     const res = await egress().request({ ...request, secrets }, policy);
     answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
-      sent: [code, client.secret],
+      sent: [code, ...clientSecretValues(def)],
     });
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);
