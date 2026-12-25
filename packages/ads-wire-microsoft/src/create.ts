@@ -178,6 +178,18 @@ export const createAdGroup: WireOperations['createAdGroup'] = {
   parse: (_ctx, _input, response) => createdId(response, 'AdGroupIds'),
 };
 
+/**
+ * Not `URL.canParse`: that of our Node (22.24.0) says no to every host with an umlaut, for good, after
+ * some 5,000 calls in one process.
+ */
+function isAddress(text: string): boolean {
+  try {
+    return new URL(text).href !== '';
+  } catch {
+    return false;
+  }
+}
+
 export const createAd: WireOperations['createAd'] = {
   effect: 'change',
   build(ctx, input) {
@@ -186,7 +198,7 @@ export const createAd: WireOperations['createAd'] = {
     // A host begins with a letter or a digit: `https://?m=…` has none. A URL parser drops some control
     // characters without a word, so none is let through. What it cannot read is no address. It is only
     // asked: the address goes out as it was given.
-    if (!/^https?:\/\/[\p{L}\p{N}][^\s\p{Cc}]*$/u.test(finalUrl) || !URL.canParse(finalUrl)) {
+    if (!/^https?:\/\/[\p{L}\p{N}][^\s\p{Cc}]*$/u.test(finalUrl) || !isAddress(finalUrl)) {
       refuse('bad_url', 'finalUrl', 'The address must be a whole http:// or https:// address.');
     }
     checkMarked(finalUrl, input.marker, 'finalUrl');

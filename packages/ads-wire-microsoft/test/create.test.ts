@@ -302,6 +302,14 @@ describe('an ad', () => {
     expect(adOf({ finalUrl }).FinalUrls).toEqual([finalUrl]);
   });
 
+  it('takes an address with an umlaut in its host for the ten thousandth time too', () => {
+    // `URL.canParse` of our Node says no to it for good after some 5,000 calls.
+    const finalUrl = `https://m\u00fcller.example/?m=${MARKER}`;
+    let count = 0;
+    for (let i = 0; i < 10_000; i++) count += adOf({ finalUrl }).FinalUrls.length;
+    expect(count).toBe(10_000);
+  });
+
   it('has a note that says which characters of an address nobody looks at', () => {
     expect(CREATE_NOTES.createAd?.note).toMatch(/no URL parser reads.*soft hyphen.*not looked at/);
   });

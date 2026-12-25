@@ -143,3 +143,7 @@ now), and `createKeywords.parse`, which threw for a hole in the list it was aske
 An independent read of `d7a39dcfd` found that the repair of the hole dropped what Microsoft said at that place.
 Repaired: both keyword builds refuse a hole and an entry without a text (`missing_field`), and `parse` keeps such an
 entry with its id or error and an empty text. Two tests, both red before.
+
+Order 679: `URL.canParse` of Node 22.24.0 answers false for good for a host with an umlaut after some 5,000 calls in
+one process (run again here: first at call 5,253). `createAd` asks `new URL` in a `try` instead; a test with 10,000
+calls was red before. The other line of this package, `request.ts`, is older and is repaired in main by chain F.
