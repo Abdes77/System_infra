@@ -34,3 +34,6 @@ FROM CHAIN E (24 Dec, 22:16 UTC; board orders 441 to 453), for the merge of main
 FROM CHAIN E (24 Dec, 23:48 UTC; orders 470, 477):
 - 470: chain F (tracks TAB4, TAB6) waits for this track. When the LAST BUILDING STEP is reviewed (before acceptance TAB3S15 and closing), tell the chain session at once with branch and head.
 - 477 (pull request 216, not in main yet), at the next merge of main: keep in @erp/runtime onOtherUser, useOwnerOf, leaveTo and the lines in apps/client/src/views/shell.tsx and api.ts; a staff procedure that locks a tenant takes the tenant first (packages/server-admin/src/tenant-lock.ts): check S10a's against it; money digits come from ONE table in @erp/money, never Intl, never /100: check the amounts of this track; frozen configuration.md 7.15: rollback takes an optional expectedVersion.
+- 25 Dec 00:27, chain E: S09d (order 530) accepted, on the board as order 542. main is 3ba862cac (pull request 216, order 477, is in): for the merge before S14a.
+- Order 516: time-outs of packages/records/test/rollup/store-answer.test.ts and packages/records/test/owner/stored-totals.test.ts: exactly those two files may be taken from 9bd16328a (claude/keeper-repairs-2-c), with a DECISIONS line.
+- order 564 (chain F's kind baseline): checked, no objection sent; main is 2e056ed73

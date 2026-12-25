@@ -13,7 +13,7 @@ You did not see steps TAB3S08a to S14a being built.
   - `chooseVersion` in packages/experiment-rules/src/guard.ts and `pageArm` in packages/experiments/src/page.ts, which TAB3S09b changed
   - packages/server/src/experiments/{arm,tenant-arm,guard-run,kept,open,policy,touch}.ts and steps/recheck.ts; packages/server-admin/src/experiments/{policy,alerts}.ts and steps/{recheck,upkeep}.ts
   - the procedures of TAB3S10a in packages/server-admin/src/procedures/experiments.ts, `limits.save` and `kinds.setMode` first (who may write a hard limit), then the way into a tenant (`opened`, which is `staffTenantDb`, and `lookInto`); their entries in packages/api-contract-admin/src/contract.ts and lines in packages/server-admin/src/audit.ts
-  - packages/db/migrations 4320, 4321, 4323, and 4329 when it is there
+  - packages/db/migrations 4320, 4321, 4323, and 4380 on when they are there
   - **the merges**: `git log --merges --oneline e5b29f59a^..HEAD` names them, autobuild/reports/TAB3-merge-TAB2.md and autobuild/reports/TAB3-merge-main.md list what was resolved by hand and why; of each file named there and of the lists TAB3-after-tab1.md names, only the resolved places (`git show <merge> -- <file>` shows what differs from both sides; never the whole of a merge, it is 300 KB, that of `main` several MB). First of all the rule of TAB1S12b in kept.ts, the order of the steps in both ticks, and the text of both stores
 - tools/kpi/experiments-times-child.ts and the part of tools/kpi/experiments.mjs for KTB 8 and KTB 9
 - the lines `Settled details:`, `Deviations:`, `Findings:`, `Repaired:`, `Found:` of autobuild/reports/TAB3S09b.md, TAB3S1{0a,0b,2,3}.md; `For TAB3S14b:` of TAB3S14a.md and TAB3S14a.review.md; "Open findings" of TAB3S07.review.md

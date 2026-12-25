@@ -39,7 +39,8 @@
       "TAB3S14b": "the package",
       "TAB3S15": "the package",
       "TAB3S16": "the package",
-      "TAB3S09c": "the package"
+      "TAB3S09c": "the package",
+      "TAB3S09d": "the package"
     },
     "needs_tab1": {
       "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb; TAB1S09a and S09 came with 5e7165d3, TAB1S10 with 09d8a15a6, TAB1S11 and S12 with 854f2429d, TAB1S12b with 936058acf. TAB1S13 and TAB1's closing came with main dcf8366bc: nothing of TAB1 is still to come.",
@@ -200,6 +201,13 @@
           "TAB1S11"
         ],
         "uses": "the tick, its walk and mend-index"
+      },
+      "TAB3S09d": {
+        "steps": [
+          "TAB1S08c",
+          "TAB1S09"
+        ],
+        "uses": "gates.ts and both starts"
       }
     },
     "needs_tab2": {
@@ -213,11 +221,13 @@
       "TAB3S14b": "the merge resolutions and the locks of the slices, the totals and the verdicts beside those of this track",
       "TAB3S15": "the final code of the merged tree; KTB2-results, and KTB4-tick, which TAB2S11 built",
       "TAB3S16": "the figures in the documents of this track: where the verdict comes from",
-      "TAB3S09c": "pace.ts, walk.ts and the part tick of KTB 4 (TAB2S11b)"
+      "TAB3S09c": "pace.ts, walk.ts and the part tick of KTB 4 (TAB2S11b)",
+      "TAB3S09d": "the forecast before a start"
     },
     "session_file": "autobuild/steps/TAB3-session.md: the pauses, the switch of the two required reviews and what to do when they fail, for every check-in. The check-in prompt names it beside COORDINATION.md and CHAIN.md.",
     "required_reviews": {
       "guard": "TAB3S07",
+      "money": "TAB3S09d",
       "whole": [
         "TAB3S14a",
         "TAB3S14b"
@@ -415,7 +425,7 @@
       "TAB3S03b": "Attempt 1 failed because the track session itself committed a change of a brief while the step was issued, which the gate counted as the builder's; the builder made no fault. TAB3-session.md says how to avoid it."
     },
     "rules_open": "Every builder of TAB3S05, S06a, S06b and of TAB3S08a to S10b, and TAB3S13, may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. TAB3S09b also opens src/guard.ts, src/contract.ts, test/guard.test.ts, test/cases-run.ts, test/cases/guard.json and test/histories.json for the one line it adds to chooseVersion; tab3-checks.mjs added-only shows that no existing case changed. The steps and reviews TAB3S07, TAB3S14a and TAB3S14b may repair the whole package. In S11, S12, S15 and S16 it is closed. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript.",
-    "migrations": "4320 to 4328 are taken. Each SQL repair of TAB3S11 to S14b is a new file: 4329 first, then 4380 to 4389, the reserve of this track in part 43 (TAB3-common.md, Rules). An applied migration is never edited."
+    "migrations": "4320 to 4329 are taken. Each SQL repair of TAB3S11 to S14b is a new file: 4380 to 4389, the reserve of this track in part 43 (TAB3-common.md, Rules). An applied migration is never edited."
   },
   "requirements": {
     "Q43.301": "Tables of modes, limits with history, applies and touches, return_wanted on both experiments tables; the client role reads only through experiment_policy and reports through experiment_touch",
@@ -2439,6 +2449,143 @@
       "skip_verify": true
     },
     {
+      "id": "TAB3S09d",
+      "title": "What staff confirmed is always compared, and a fact of the wrong type refuses",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two holes in the guard: a gate that decides whether a test of prices starts, and the check of the hard limits (orders 530 and 610): money and concurrency, so opus at high, with the independent review that COORDINATION.md section 13, points 2 and 3, asks for.",
+      "depends_on": [
+        "TAB3S09c"
+      ],
+      "covers": [
+        "Q43.304"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S09d",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs told platform list,start,arm,touch,apply,watch packages/server-admin/test/experiments/platform-guard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/experiment-rules packages/experiments tools/kpi/test/experiment-rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/kinds.ts'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs review-f TAB3S09d",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs tab2-files TAB3S09d",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S09d",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S09d 'Red first:' 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab3-checks.mjs",
+        "autobuild/steps/tab3-verify.sh",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
+        "packages/db/migrations/platform/4320_experiment_policy.sql",
+        "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
+        "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
+        "packages/db/migrations/platform/4323_experiment_touch.sql",
+        "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/db/migrations/platform/4325_experiment_applies_checks.sql",
+        "packages/db/migrations/platform/4326_experiment_applies_refused_idx.sql",
+        "packages/db/migrations/platform/4327_experiment_applies_list_idx.sql",
+        "packages/db/migrations/tenant/4328_tenant_experiment_applies_checks.sql",
+        "packages/server-admin/test/experiments/guard",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAB3S10b",
       "title": "Seven alert rules",
       "milestone": "M4",
@@ -2447,7 +2594,7 @@
       "effort": "medium",
       "why": "Seven rules after a how-to and five examples, each one statement with its tests named, so sonnet at medium; opus reviews at high whether an alert can miss its case. Built before the procedures, because it needs nothing of TAB1S09.",
       "depends_on": [
-        "TAB3S09c"
+        "TAB3S09d"
       ],
       "covers": [
         "Q43.311"
@@ -2585,7 +2732,7 @@
       "effort": "high",
       "why": "Procedures over two packages and two homes that hold the permission on the hard limits: \"across packages\" is opus at high in COORDINATION.md section 13, which stands above the outline's sonnet; an opus agent that did not see it reviews it at high, and the required review of TAB3S14b reads it again.",
       "depends_on": [
-        "TAB3S09c"
+        "TAB3S09d"
       ],
       "covers": [
         "Q43.311",
@@ -2725,7 +2872,7 @@
       "effort": "high",
       "why": "A judge that knows after a kill what may and may not be true, and faults that prove it, is judgment on concurrency, so opus at high; the next independent agent (TAB3S14a) and the required review both read it, so it has no review of its own.",
       "depends_on": [
-        "TAB3S09c"
+        "TAB3S09d"
       ],
       "covers": [
         "Q43.308",
@@ -3148,6 +3295,7 @@
         "TAB3S09a",
         "TAB3S09b",
         "TAB3S09c",
+        "TAB3S09d",
         "TAB3S10a",
         "TAB3S10b",
         "TAB3S11",

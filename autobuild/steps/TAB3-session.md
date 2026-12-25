@@ -21,7 +21,7 @@ Then the gate as usual. **Gate failed while paused**: `ab resume`, start the nex
 
 **3. A sonnet step** (TAB3S03a, S10b, S15, S16): pause while its builder works, then the gate. Passed: `ab resume`. Failed: `t3 opus <step>`, commit autobuild/plan.json, `ab resume`.
 
-**4. The required reviews** (TAB3S07 for `guard`; TAB3S14a and TAB3S14b together for `whole`; no way to the merge without all three):
+**4. The required reviews** (TAB3S07 for `guard`; TAB3S09d for `money`; TAB3S14a and TAB3S14b together for `whole`; no way to the merge without all four):
 - pause while the **builder** works; its gate; read the week's Fable usage
 - under 70 %: `t3 fable on <step> <usage>`. 70 % or more: `t3 fable skip <step> <usage>`; not readable: `t3 fable skip <step> unreadable` (Opus reviews and writes the line in FABLE_OWED.md). Commit autobuild/plan.json, `ab resume`
 - a Fable call is refused for usage: `ab pause`, `t3 fable skip <step> <usage or unreadable>`, commit only autobuild/plan.json, `ab resume`; the review runs on Opus. Do not try Fable three times
