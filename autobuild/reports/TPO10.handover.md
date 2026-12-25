@@ -15,3 +15,10 @@ Chain session: `session_016RdqYhGuzd8qWTWriut11c`. Rules: `autobuild/CHAIN_F.md`
 - One full `pnpm verify` takes 40 to 45 minutes here; plan a build step with its review at about 75 minutes.
 - S08b is reviewed on Fable at high (tenant isolation) while the account's weekly Fable usage is under 70 %; else on Opus at high, with a line in `autobuild/FABLE_OWED.md`.
 - The briefs of S08 to S15 were read several times against the code and Meta's pages (`autobuild/PLAN_REVIEW.md`, the later sections). The most important live question is `ig_publish_twice`.
+
+**To put into S08b's brief when S08 closes** (`pause` before S08's last gate; S08 was issued already when a reader found these, so its brief stays as issued; exact wording in `autobuild/reports/TPO10.briefs-after-S08.patch`). Drop what S08 did by itself:
+- S08b, "Every request the wires really write": but for `accounts`, `granted` and `fb.reel.upload`, which stay null (as written the line cannot be met). Its old test of a body of bytes sends `content-type` too.
+- `keepingDraft` of `src/instagram/post.ts` goes; a `refused` in answer to a publishing stays `refused` with `sentAt` too. `upload_failed` stays `refused`, like `failed`.
+- The look at a Reel without a `draftId` asks for `t.externalId` when it is of digits; without either a `TypeError`, and a line for TPO2.
+- `lookOnce` of the histories in `test/facebook/reel.test.ts` asks by the real `look` and `readLook`.
+- Floors in `tpo10-checks.mjs`: `facebook/post` 72, `facebook/reel` 232, `accounts` 44, `errors` 166.
