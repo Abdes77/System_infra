@@ -4,6 +4,7 @@ export { type By, byOfActor } from './by.ts';
 export { ExperimentError } from './errors.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
 export { resendIndexRows } from './index-row.ts';
+export { textInUse } from './kinds/text-in-use.ts';
 export {
   BUILT_IN_REF,
   builtInSum,

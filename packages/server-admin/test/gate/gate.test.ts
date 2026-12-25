@@ -189,6 +189,8 @@ describe('the gate', () => {
       'experiments.start',
       'experiments.stop',
       'experiments.switch',
+      'experiments.texts.check',
+      'experiments.texts.groups',
       'finder.catalogue.activate',
       'finder.catalogue.list',
       'finder.changes.list',

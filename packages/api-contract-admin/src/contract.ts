@@ -2131,11 +2131,48 @@ export const experimentSwitchSchema = z.object({
   setBy: z.string(),
   at: z.string(),
 });
+/** The content of a version of the kind `text`: key -> language -> text; no key is the built-in words. */
+export const experimentTextContentSchema = z.object({
+  group: z.string(),
+  texts: z.record(z.string(), z.record(z.string(), z.string())),
+  /** The check sum of the group's built-in words. */
+  builtIn: z.string().optional(),
+});
+/** What `versions` of `experiments.create` takes. */
+export const experimentTextVersionSchema = z.object({
+  ref: z.string(),
+  content: experimentTextContentSchema,
+});
+/** The texts of one mail that are tested together. */
+export const experimentTextGroupSchema = z.object({
+  key: z.string(),
+  inUse: experimentTextVersionSchema,
+  /** A key `inUse` does not name is sent in the words `builtIn` (English). */
+  keys: z.array(
+    z.object({
+      key: z.string(),
+      /** The last piece of the key: `subject`, `heading`. */
+      part: z.string(),
+      builtIn: z.string(),
+      /** The names of the marks every wording must keep, sorted, repeats kept. */
+      marks: z.array(z.string()),
+    }),
+  ),
+});
+/** Why a wording may not be sent; without a key it is said of the whole. */
+export const experimentTextFaultSchema = z.object({
+  key: z.string().nullable(),
+  lang: z.string().nullable(),
+  code: z.string(),
+});
 export type ExperimentRow = z.infer<typeof experimentRowSchema>;
 export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
 export type ExperimentDetail = z.infer<typeof experimentSchema>;
 export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
 export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+export type ExperimentTextVersion = z.infer<typeof experimentTextVersionSchema>;
+export type ExperimentTextGroup = z.infer<typeof experimentTextGroupSchema>;
+export type ExperimentTextFault = z.infer<typeof experimentTextFaultSchema>;
 
 const experimentPage = {
   cursor: z.string().optional(),
@@ -2209,6 +2246,26 @@ const experiments = {
   switch: adminProcedure('experiments.manage')
     .input(z.object({ scope: z.string(), off: z.boolean(), reason: z.string() }))
     .output(experimentSwitchSchema),
+  /** The wordings of the platform's own mails. Both write nothing. */
+  texts: {
+    /** Every group with its words in use. */
+    groups: adminProcedure('experiments.read').output(
+      z.object({ groups: z.array(experimentTextGroupSchema) }),
+    ),
+    /**
+     * Whether `texts` (key -> language -> text) may be sent as a wording of `group`: its faults, or
+     * without any the version as `create` takes it. The limits of the staff are asked at the start
+     * of a test, not here.
+     */
+    check: adminProcedure('experiments.read')
+      .input(z.object({ group: z.string(), texts: z.unknown() }))
+      .output(
+        z.object({
+          faults: z.array(experimentTextFaultSchema),
+          version: experimentTextVersionSchema.nullable(),
+        }),
+      ),
+  },
 };
 
 export const adminContract = {

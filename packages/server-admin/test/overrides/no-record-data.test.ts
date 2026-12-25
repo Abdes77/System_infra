@@ -370,6 +370,9 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // The words of the platform's own mails; both write nothing.
+      'experiments.texts.groups': {},
+      'experiments.texts.check': { group: 'mail.trial_ending', texts: {} },
       // Lead finding: public data and changes of the platform; both writes are refused (no release
       // of that day, no change of that id), so the catalogue every file shares stays as it is.
       'finder.catalogue.list': {},
@@ -485,6 +488,9 @@ describe('no record data in a staff answer', () => {
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
     expect(succeeded).toContain('experiments.list');
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['experiments.texts.groups', 'experiments.texts.check']),
+    );
     for (const name of ['get', 'events', 'start', 'setShares', 'stop']) {
       expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
     }

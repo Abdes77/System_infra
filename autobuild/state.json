@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "TAB6S05a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:57:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB6S09a": {
       "status": "todo",
@@ -112,5 +116,5 @@
   ],
   "watchdog": "trig_017dVrPtYyp25ZjMKJYjRDo2",
   "runner_started_at": "2026-12-25T00:31:33Z",
-  "reason": "after TAB6S02's review: start its Fable reading (usage under 70 % after the reset) or its FABLE_OWED line, then resume"
+  "reason": "after TAB6S05a: merge main, S11 gets the reading of S02"
 }

@@ -604,6 +604,11 @@ export const ALONE_FILES: Record<string, string> = {
   // (docs/DECISIONS.md, TIMPD1S04).
   'packages/server/test/intake/decide/speed.test.ts':
     'a speed measurement close to its target, kept from the load of a full run',
+  // Commits words in use of the platform's own mails: two transactions must see each other's rows.
+  // Every test that sends a billing mail reads them, and the groups are the same for all files
+  // (docs/DECISIONS.md, TAB6S05a).
+  'packages/server-admin/test/experiments/texts-race.test.ts':
+    'commits the words in use of the mails, which other files read',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 

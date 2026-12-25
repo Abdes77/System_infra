@@ -70,6 +70,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.list',
   'experiments.get',
   'experiments.events',
+  'experiments.texts.groups',
+  'experiments.texts.check',
   'finder.catalogue.list',
   'finder.changes.list',
   'finder.removals.list',

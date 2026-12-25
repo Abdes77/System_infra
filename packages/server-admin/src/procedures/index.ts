@@ -43,6 +43,7 @@ import {
   experimentsStop,
   experimentsSwitch,
 } from './experiments.ts';
+import { experimentsTextsCheck, experimentsTextsGroups } from './experiments-texts.ts';
 import { tenantsExport } from './export.ts';
 import {
   finderCatalogueActivate,
@@ -316,6 +317,7 @@ export const implemented: Tree = {
     setShares: experimentsSetShares,
     stop: experimentsStop,
     switch: experimentsSwitch,
+    texts: { groups: experimentsTextsGroups, check: experimentsTextsCheck },
   },
   advertisingManagers: {
     list: advertisingManagersList,

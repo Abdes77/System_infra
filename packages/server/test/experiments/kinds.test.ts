@@ -247,6 +247,7 @@ describe('@erp/server/experiments', () => {
       'testRowOf',
       'textFacts',
       'textGroup',
+      'textInUse',
       'textVersion',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
