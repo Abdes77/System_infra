@@ -60,7 +60,10 @@ between it and the simulated Business Center.
 - **Tax** (`docs/research/advertising-wire-tiktok.md`, "Fees and taxes on top of a budget"): one case where TikTok takes 8 % tax from the balance by
   the day while `spend` stays without it. Expected: nothing is counted as spending of a stranger, no money without a row, and no deposit above the
   tenant's limit makes up for it. When TADM's merged rules answer it otherwise, name it under `For the chain session:`; do not change them. Contract 5.26: when the funds hold nothing back
-  for tax and TADM and TADY have not settled who bears it: `STATUS: BLOCKED` with the exact need.
+  for tax and TADM and TADY have not settled who bears it: `STATUS: BLOCKED` with the exact need. The default of contract 5.26 (our cost, `absorbed`)
+  counts as settled when TADY's merged code books it so.
+- **Places** (contract 5.27): one managed history whose plan names Canada beside the United States: 0 creates, 0 starts, no deposit for it.
+- Read `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message", points 8, 12, 15, 19, 20, 21 and 24, before the cases are written.
 
 ## Done when
 

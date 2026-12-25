@@ -250,6 +250,18 @@ No other pair: every later step uses the database, or needs the one before. At m
 26. **Tax** (order 502). Our binding treats tax as outside what is spent, and reads the balance's part `tax` and `tax_amount` where the wire gives them.
     In the managed way the advertiser is our company, so the tax follows our address. Who bears it, and whether a tenant's limit counts it, is asked of
     TADM and TADY. TADT2S13 ends `STATUS: BLOCKED` when the funds hold nothing back for it.
+    Default until the owner answers (orders 513, 515 and 517): prepaid money bears no surcharge and no platform tax. They are our cost; TADY books what
+    prepaid money does not cover as `absorbed`, never as a debt of the customer.
+27. **A managed campaign names places in the United States only**, until TADS holds a table of rates (orders 513, 515 and 517; for every platform).
+    For a managed row our binding refuses before the first request, in `create_campaign`, `create_ad_group`, `create_ad` and a `set_status` to active,
+    when any place of any ad group of the campaign has a `country` other than exactly `US`, or has none, or when there is no place:
+    `refuse('place_not_allowed')`. Pausing, removing and lowering always pass. A connected row is not touched. `index.ts` does not register the wire
+    without this rule: a test takes the rule out and the start fails. TADT2S09 builds it, TADT2S13 proves it with the money.
+28. **What the spend guard asks of us** (TADK, `autobuild/archive/TADK/reports/TADKS19.md`, "Ready message"). Point 8 names TADT2: amounts in HUF,
+    IDR and TWD. TikTok takes no decimals there; TWD has 2 digits with us, so an amount with cents is refused by the wire and never rounded. TADS asks
+    `watchSpend` once more with the raise in `inFlight` before it sends one; a change leaves within 60 minutes of its verdict or is judged
+    anew, and our waits (a video, an approval) can be longer: the raising step is judged after the wait, not before it. Over a limit even a cut can be
+    refused; then the campaign is paused.
 
 ## 6. Names and shapes
 

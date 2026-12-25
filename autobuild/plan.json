@@ -879,7 +879,7 @@
      "timeout_s": 180
     },
     {
-     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/steps.test.ts packages/server/test/advertising/platforms/tiktok/steps-ad.test.ts packages/server/test/advertising/platforms/tiktok/starts.test.ts",
+     "cmd": "node autobuild/steps/tadt2-checks.mjs tests packages/server/test/advertising/platforms/tiktok/steps.test.ts packages/server/test/advertising/platforms/tiktok/steps-ad.test.ts packages/server/test/advertising/platforms/tiktok/places.test.ts packages/server/test/advertising/platforms/tiktok/starts.test.ts",
      "timeout_s": 1800
     },
     {

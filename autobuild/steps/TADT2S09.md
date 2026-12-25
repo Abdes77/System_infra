@@ -22,7 +22,7 @@ campaign is paused, has its budget and its end.
 ## Owns
 
 - `packages/server/src/advertising/platforms/tiktok/{steps,media,checks,index}.ts`
-- `packages/server/test/advertising/platforms/tiktok/{steps,steps-ad,starts}.test.ts`
+- `packages/server/test/advertising/platforms/tiktok/{steps,steps-ad,starts,places}.test.ts`
 - `packages/server/test/advertising/platforms/tiktok/order/change.json` (one added case, named below)
 
 ## Do not change
@@ -63,6 +63,9 @@ campaign is paused, has its budget and its end.
   `removed`: one step, no read in front. `set_end_day`: every ad group that is **now** not removed, ours or added by a person, one request each, our
   id in the key. `set_bid`: one request, the ad group with the lowest id.
 - Four kinds TikTok cannot do: `refuse('not_supported')`, before any read.
+- **Managed: places in the United States only** (contract 5.27), as a pure function `placesAllowed` in `steps.ts`, asked before the first step. Whether
+  the account is managed comes from the facts, by the name the report of TADT2S05 gives; when the facts do not say it, or do not hold the places of
+  every ad group for a start: `STATUS: BLOCKED` with the exact need, never a guess.
 
 ## Done when
 
@@ -72,10 +75,13 @@ campaign is paused, has its budget and its end.
 - `steps-ad.test.ts`: the whole of a create with two videos, stopped after each step and gone on with; 60 waits; the end of each wait
 - `starts.test.ts`: every way a check can fail, one by one; a budget that raises itself: 0 `setBudget` requests over 500 generated states with a
   raising, a missing and an unknown strategy; a stop has nothing in front of it
+- `places.test.ts`: a managed row with US, with CA, with US and CA in one group, with CA in the second ad group, `PR`, `us`, no country, no place: only
+  the first passes, the others with 0 requests; a stop, a removal and a cut pass for each; a connected row with CA passes; with the rule taken out
+  `startAdsBindings()` fails
 - `assertOrder` of the core accepts every sequence; the planted `createAd`, a raise in the middle and a step without `raises` are each found
 - these pass: `node autobuild/steps/tadt2-checks.mjs needs tads tadh tadk tadm tadr`, `node autobuild/steps/tadt2-checks.mjs contract`, `node
   autobuild/steps/tadt2-checks.mjs types`, `node autobuild/steps/tadt2-checks.mjs tests
-  packages/server/test/advertising/platforms/tiktok/steps.test.ts packages/server/test/advertising/platforms/tiktok/steps-ad.test.ts
+  packages/server/test/advertising/platforms/tiktok/steps.test.ts packages/server/test/advertising/platforms/tiktok/steps-ad.test.ts packages/server/test/advertising/platforms/tiktok/places.test.ts
   packages/server/test/advertising/platforms/tiktok/starts.test.ts`, `node autobuild/steps/tadt2-checks.mjs cases --step TADT2S09`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadt2-checks.mjs scope TADT2S09` exit 0; last,
   **builder only**, `node autobuild/steps/tadt2-checks.mjs save TADT2S09` ends with exit 0, and the report has its line `Verify: exit 0 in <s> s` and
