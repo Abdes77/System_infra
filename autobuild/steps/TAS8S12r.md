@@ -4,8 +4,15 @@
 
 The track's numbers are measured once on the finished code, with `main` merged in, and its documents are written. No code of the track changes here.
 
+**What changed since this brief was written** (TAS8S11r, 25 December 2026; the code and the last lines of `docs/DECISIONS.md` win over design D6 and over the lists below):
+- The permit reads **closed sentence forms only** (`packages/server/src/assistant/permit-forms.ts`; one order per message, free text and new names in quotation marks, en, sv, de, ar); every other message asks. ARCHITECTURE, THREAT_MODEL and the note in `023-ai-layer.md` say so and never that "every message that holds the words" saves.
+- `takeCovered` in `decide.ts` checks an entry and uses it up in one step; `busyRefusal` answers `TENANT_BUSY` at both doors; the reaction `access` asks who may read or act on a record; `assistantSwitch.set` takes an optional `expected`; `assistant.autosave` is needed for "do not ask"; a failed read of the mode is reported.
+- `ai.ask`, `ai.converse`, `ai.actionConfirm` and `assistantFiles.*` do not ask the switch: an open proposal can still be confirmed after a stop. The runbook says this plainly, with what staff do instead.
+- `kpi:k1:selftest --whole` ran in TAS8S11r (exit 0 in 2,001 s) before the last repairs and merges; it runs again here.
+- A full `pnpm verify` red only on a time limit outside the track: the brief's rule stands (a line `For the chain session:`), and one more run is allowed with nothing beside it.
+
 **1. Acceptance.** `pg_ctlcluster 16 main start` first, then once `pnpm exec tsx tools/db/prune-test-tenants.mjs --all` (it only deletes closed test tenants of earlier runs; no case changes). Run each command in the background with output in `.tmp/`, and wait (one at a time; single waiting commands of at most 9 minutes; nothing else runs on the machine beside any of them). Together about 2.5 to 3 hours.
-1. one full `pnpm verify` to its end (17 to 45 minutes; output in `.tmp/verify-TAS8S12r.log`, print only its last lines); the report holds, at the start of a line, `Verify: exit <code> in <seconds> s` with the real exit code. It is not run again until green: a red one goes into the report with its failing cases
+1. one full `pnpm verify` to its end (17 to 45 minutes; output in `.tmp/verify-TAS8S12r.log`, print only its last lines); the report holds, at the start of a line, `Verify: exit <code> in <seconds> s` with the real exit code. It is not run until green: a red one goes into the report with its failing cases (one exception above)
 2. `K4_STEP=TAS8S12r pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k1:selftest,kpi:k4 --strict`
 3. for `kpi:k1` and `kpi:k2`, only where the suite missed on time alone: the direct run (next paragraph)
 4. `pnpm kpi:k1:selftest --whole`, always, once, directly to its end (20 to 40 minutes): the track adds the file `packages/server/test/isolation/assistant.test.ts` (`docs/HOWTO.md`, the row of `pnpm kpi:k1:selftest`)

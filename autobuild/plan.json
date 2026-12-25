@@ -4,12 +4,11 @@
   "branch": "claude/final-build-tas8-f",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
-  "max_attempts": 2,
+  "max_attempts": 4,
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjSRo2FkdS5eJXyPPu",
   "requirements": {
@@ -1189,7 +1188,7 @@
         "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S11r.md"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [

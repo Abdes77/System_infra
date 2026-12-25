@@ -65,3 +65,5 @@ Tried on 23 December 2026 with `ab.mjs` in a scratch repository, three steps, bo
 report and in one line here), then step 5.
 
 While Fable is in `models`: never `ab.mjs retry` (it builds on the strongest model). A TAS8S11r that fails twice goes to rescue; the way out is `replan` with an opus/high step, written by an opus/high agent. A third review try would also run on Fable; that is within the rule.
+
+The way back was taken on 25 December 2026: the review of TAS8S11r ran on Fable at high (chain F, usage under 70 %).
