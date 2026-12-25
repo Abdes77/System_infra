@@ -3,7 +3,7 @@
 // reads: the text of an input, an id, `{ var }`, or a list of these.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, cn, Input } from '@erp/ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { selectClass } from '../forms/parts.tsx';
 import type { ConditionField, ConditionLookups, ConditionVariable } from './types.ts';
 
@@ -15,7 +15,19 @@ const ID_TYPES: Readonly<Record<string, string>> = {
   attachment: 'condition.fileId',
   user: 'condition.personId',
   orgUnit: 'condition.unitId',
+  legalEntity: 'condition.legalEntityId',
 };
+
+/** A control with a label of its own, read but not seen: a title alone does not name it. */
+export function Named({ title, children }: { title: string | undefined; children: ReactNode }) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: the control is the child
+    <label className="contents">
+      <span className="sr-only">{title}</span>
+      {children}
+    </label>
+  );
+}
 
 export const isVar = (x: unknown): x is { var: string } =>
   typeof x === 'object' && x !== null && typeof (x as { var?: unknown }).var === 'string';
@@ -143,8 +155,13 @@ function PeopleCombo({ people, chosen, onPick, className }: PeopleProps) {
 
   return (
     <span ref={box} className="relative flex min-w-0 flex-col" data-slot="condition-people">
+      {/* Not around the box: a click on an option would then be a click on the input too. */}
+      <label htmlFor={`${id}-input`} className="sr-only">
+        {t('condition.person')}
+      </label>
       <Input
         ref={input}
+        id={`${id}-input`}
         type="search"
         role="combobox"
         aria-label={t('condition.person')}
@@ -298,33 +315,37 @@ function Single(props: ValueProps & { label: string }) {
 
   if (field.type === 'boolean') {
     return (
-      <select
-        aria-label={label}
-        className={select}
-        value={String(value ?? '')}
-        onChange={(e) => onValue(e.target.value === '' ? '' : e.target.value === 'true')}
-      >
-        <option value="">{t('condition.choose')}</option>
-        <option value="true">{t('condition.value.yes')}</option>
-        <option value="false">{t('condition.value.no')}</option>
-      </select>
+      <Named title={label}>
+        <select
+          aria-label={label}
+          className={select}
+          value={String(value ?? '')}
+          onChange={(e) => onValue(e.target.value === '' ? '' : e.target.value === 'true')}
+        >
+          <option value="">{t('condition.choose')}</option>
+          <option value="true">{t('condition.value.yes')}</option>
+          <option value="false">{t('condition.value.no')}</option>
+        </select>
+      </Named>
     );
   }
   if (field.type === 'choice') {
     return (
-      <select
-        aria-label={label}
-        className={select}
-        value={raw}
-        onChange={(e) => onValue(e.target.value)}
-      >
-        <option value="">{t('condition.choose')}</option>
-        {(field.options ?? []).map((o) => (
-          <option key={o.id} value={o.id}>
-            {(o.label && pickText(o.label, i18n.language)) || o.id}
-          </option>
-        ))}
-      </select>
+      <Named title={label}>
+        <select
+          aria-label={label}
+          className={select}
+          value={raw}
+          onChange={(e) => onValue(e.target.value)}
+        >
+          <option value="">{t('condition.choose')}</option>
+          {(field.options ?? []).map((o) => (
+            <option key={o.id} value={o.id}>
+              {(o.label && pickText(o.label, i18n.language)) || o.id}
+            </option>
+          ))}
+        </select>
+      </Named>
     );
   }
   if (field.type === 'user' && lookups.people) {
@@ -349,16 +370,18 @@ function Single(props: ValueProps & { label: string }) {
   const isRecord = field.type === 'reference' && lookups.recordLabels;
   return (
     <span className="flex min-w-0 flex-col gap-1">
-      <Input
-        type={kind}
-        aria-label={label}
-        aria-describedby={idKind ? hint : undefined}
-        className={cn('h-9 w-auto max-w-full', className)}
-        {...(field.type === 'money' ? { placeholder: t('condition.moneyExample') } : {})}
-        {...(kind === 'number' ? { step: 'any' } : {})}
-        value={field.type === 'dateTime' ? localOf(raw) : raw}
-        onChange={(e) => onValue(e.target.value)}
-      />
+      <Named title={label}>
+        <Input
+          type={kind}
+          aria-label={label}
+          aria-describedby={idKind ? hint : undefined}
+          className={cn('h-9 w-auto max-w-full', className)}
+          {...(field.type === 'money' ? { placeholder: t('condition.moneyExample') } : {})}
+          {...(kind === 'number' ? { step: 'any' } : {})}
+          value={field.type === 'dateTime' ? localOf(raw) : raw}
+          onChange={(e) => onValue(e.target.value)}
+        />
+      </Named>
       {idKind ? (
         <span id={hint} className="text-xs text-muted-foreground">
           {t(idKind)}
@@ -471,23 +494,25 @@ function Several(props: ValueProps) {
         ) : lookups.units?.length === 0 ? (
           <span className="text-sm text-muted-foreground">{t('condition.noUnits')}</span>
         ) : (
-          <select
-            aria-label={t('condition.addUnit')}
-            className={cn(selectClass, 'w-auto max-w-full', className)}
-            value=""
-            onChange={(e) => {
-              if (e.target.value !== '') set([...entries, e.target.value]);
-            }}
-          >
-            <option value="">{t('condition.addUnit')}</option>
-            {(lookups.units ?? [])
-              .filter((u) => !u.archived && !literals.includes(u.id))
-              .map((u) => (
-                <option key={u.id} value={u.id}>
-                  {'\u00a0\u00a0'.repeat(u.depth) + u.label}
-                </option>
-              ))}
-          </select>
+          <Named title={t('condition.addUnit')}>
+            <select
+              aria-label={t('condition.addUnit')}
+              className={cn(selectClass, 'w-auto max-w-full', className)}
+              value=""
+              onChange={(e) => {
+                if (e.target.value !== '') set([...entries, e.target.value]);
+              }}
+            >
+              <option value="">{t('condition.addUnit')}</option>
+              {(lookups.units ?? [])
+                .filter((u) => !u.archived && !literals.includes(u.id))
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {'\u00a0\u00a0'.repeat(u.depth) + u.label}
+                  </option>
+                ))}
+            </select>
+          </Named>
         )}
       </>
     );
@@ -495,15 +520,17 @@ function Several(props: ValueProps) {
     const shown = field.type === 'reference' || field.type === 'multiReference';
     control = (
       <span className="flex min-w-0 flex-col gap-1">
-        <Input
-          aria-label={tr('list.editor.value')}
-          aria-describedby={hint}
-          className={cn('h-9', className)}
-          value={literals.join(',')}
-          onChange={(e) =>
-            set([...(e.target.value === '' ? [] : e.target.value.split(',')), ...named])
-          }
-        />
+        <Named title={tr('list.editor.value')}>
+          <Input
+            aria-label={tr('list.editor.value')}
+            aria-describedby={hint}
+            className={cn('h-9', className)}
+            value={literals.join(',')}
+            onChange={(e) =>
+              set([...(e.target.value === '' ? [] : e.target.value.split(',')), ...named])
+            }
+          />
+        </Named>
         <span id={hint} className="text-xs text-muted-foreground">
           {`${t(ID_TYPES[field.type] as string)}. ${t('condition.severalHint')}`}
         </span>
@@ -576,23 +603,25 @@ export function ValueControl(props: ValueProps) {
     const selected = typeof value === 'string' ? value : '';
     return (
       <span className="flex min-w-0 flex-col gap-1">
-        <select
-          aria-label={label}
-          className={cn(selectClass, 'w-auto max-w-full', className)}
-          value={named || selected}
-          onChange={(e) => {
-            const next = e.target.value;
-            onValue(variables.some((v) => v.name === next) ? { var: next } : next);
-          }}
-        >
-          <option value="">{t('condition.chooseUnit')}</option>
-          {variables.map((v) => (
-            <option key={v.name} value={v.name}>
-              {v.label}
-            </option>
-          ))}
-          <UnitOptions lookups={lookups} selected={selected} />
-        </select>
+        <Named title={label}>
+          <select
+            aria-label={label}
+            className={cn(selectClass, 'w-auto max-w-full', className)}
+            value={named || selected}
+            onChange={(e) => {
+              const next = e.target.value;
+              onValue(variables.some((v) => v.name === next) ? { var: next } : next);
+            }}
+          >
+            <option value="">{t('condition.chooseUnit')}</option>
+            {variables.map((v) => (
+              <option key={v.name} value={v.name}>
+                {v.label}
+              </option>
+            ))}
+            <UnitOptions lookups={lookups} selected={selected} />
+          </select>
+        </Named>
         {lookups.units.length === 0 ? (
           <span className="text-sm text-muted-foreground">{t('condition.noUnits')}</span>
         ) : null}
@@ -602,19 +631,21 @@ export function ValueControl(props: ValueProps) {
   if (variables.length === 0) return <Single {...props} label={label} />;
   return (
     <span className="flex min-w-0 flex-col gap-2 sm:flex-row">
-      <select
-        aria-label={t('condition.compareWith')}
-        className={cn(selectClass, 'w-auto max-w-full')}
-        value={named}
-        onChange={(e) => onValue(e.target.value === '' ? '' : { var: e.target.value })}
-      >
-        <option value="">{t('condition.fixed')}</option>
-        {variables.map((v) => (
-          <option key={v.name} value={v.name}>
-            {v.label}
-          </option>
-        ))}
-      </select>
+      <Named title={t('condition.compareWith')}>
+        <select
+          aria-label={t('condition.compareWith')}
+          className={cn(selectClass, 'w-auto max-w-full')}
+          value={named}
+          onChange={(e) => onValue(e.target.value === '' ? '' : { var: e.target.value })}
+        >
+          <option value="">{t('condition.fixed')}</option>
+          {variables.map((v) => (
+            <option key={v.name} value={v.name}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </Named>
       {named === '' ? <Single {...props} label={label} /> : null}
     </span>
   );

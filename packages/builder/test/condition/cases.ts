@@ -29,6 +29,7 @@ export const WEBSITE = id(0x1f);
 export const CONTACTS = id(0x20);
 export const FILES = id(0x21);
 export const BRANCH = id(0x22);
+export const SELLER = id(0x23);
 /** A field that is no longer in the record type. */
 export const GONE = id(0x2f);
 
@@ -48,6 +49,8 @@ export const COMPANY_B = id(0xc2);
 export const CONTACT_A = id(0xd1);
 export const CONTACT_B = id(0xd2);
 export const FILE_A = id(0xe1);
+export const ENTITY_A = id(0xe8);
+export const ENTITY_B = id(0xe9);
 export const RECORD_A = id(0xf1);
 /** 201 more units: one more than a list may hold (records.md §4.1). */
 export const MANY_UNITS: readonly string[] = Array.from({ length: 201 }, (_, i) => id(0x1000 + i));
@@ -88,6 +91,7 @@ export const FIELDS: ConditionField[] = [
   { id: CONTACTS, type: 'multiReference', name: { en: 'Contacts' }, targetTypeId: CONTACT_TYPE },
   { id: FILES, type: 'attachment', name: { en: 'Files' } },
   { id: BRANCH, type: 'orgUnit', name: { en: 'Branch' } },
+  { id: SELLER, type: 'legalEntity', name: { en: 'Selling company' } },
   { id: 'id', type: 'reference', name: 'Record', targetTypeId: TYPE_ID },
   { id: 'ownerId', type: 'user', name: 'Owner' },
   { id: 'createdAt', type: 'dateTime', name: 'Created' },
@@ -125,6 +129,7 @@ const BELOW = v('user.orgUnitsBelow');
 const PRIMARY = v('user.primaryOrgUnit');
 const COLLEAGUES = v('user.colleagues');
 const GROUPS = v('user.groups');
+const PORTAL = v('user.portalRecord');
 const ME = v('user.id');
 const NOW = v('now');
 
@@ -224,6 +229,10 @@ export const KEPT_CASES: KeptCase[] = [
   shownAsLines('web address contains', cmp('contains', WEBSITE, val('.test/'))),
   shownAsLines('unit is', cmp('eq', BRANCH, val(UNIT_A))),
   shownAsLines('unit is not', cmp('ne', BRANCH, val(UNIT_A))),
+  shownAsLines('legal entity is', cmp('eq', SELLER, val(ENTITY_A))),
+  shownAsLines('legal entity is not', cmp('ne', SELLER, val(ENTITY_A))),
+  shownAsLines('legal entity is one of', list('in', SELLER, [val(ENTITY_B), val(ENTITY_A)])),
+  shownAsLines('legal entity is not empty', not(empty(SELLER))),
   shownAsLines('is empty', empty(COMPANY)),
   shownAsLines('is not empty', not(empty(FILES))),
 
@@ -252,6 +261,12 @@ export const KEPT_CASES: KeptCase[] = [
     right: [COLLEAGUES, ME, val(PERSON_A)],
   }),
   shownAsLines('led by somebody else', cmp('ne', LEAD, ME)),
+  shownAsLines('the record of the portal user', cmp('eq', 'id', PORTAL)),
+  shownAsLines('of the record of the portal user', cmp('eq', COMPANY, PORTAL)),
+  shownAsLines(
+    'the record of the portal user among others',
+    list('in', COMPANY, [val(COMPANY_A), PORTAL]),
+  ),
 
   // Groups.
   shownAsLines('all of', and(isOpen, isLarge, inMyUnits)),
@@ -265,6 +280,10 @@ export const KEPT_CASES: KeptCase[] = [
   shownAsLines('a negated group over my units', not(or(list('in', BRANCH, [UNITS]), isOpen))),
   shownAsLines('not in my units', not(list('in', BRANCH, [UNITS]))),
   shownAsLines('not my primary unit, as a negated line', not(cmp('eq', BRANCH, PRIMARY))),
+  shownAsLines(
+    'not the record of the portal user, as a negated line',
+    not(cmp('eq', 'id', PORTAL)),
+  ),
   {
     name: 'members in another order',
     fields: FIELDS,
@@ -301,6 +320,13 @@ export const KEPT_CASES: KeptCase[] = [
     right: [val(UNIT_A), val(UNIT_B)],
   }),
   keptAsIs('I have no primary unit', { op: 'empty', arg: PRIMARY }),
+  keptAsIs('record is not the record of the portal user', cmp('ne', 'id', PORTAL)),
+  keptAsIs('the record of the portal user on the left', { op: 'eq', left: PORTAL, right: f('id') }),
+  keptAsIs('nobody stands for a record', { op: 'empty', arg: PORTAL }),
+  keptAsIs('the record of the portal user among several', list('hasAny', CONTACTS, [PORTAL])),
+  keptAsIs('the record of the portal user in a person field', cmp('eq', LEAD, PORTAL)),
+  keptAsIs('the record of the portal user in a legal entity field', cmp('eq', SELLER, PORTAL)),
+  keptAsIs('units in a legal entity field', list('in', SELLER, [UNITS])),
   keptAsIs('I am the owner, written the other way round', {
     op: 'eq',
     left: ME,
@@ -342,6 +368,8 @@ export const KEPT_CASES: KeptCase[] = [
   keptAsIs('an empty text', cmp('eq', TITLE, val(''))),
   keptAsIs('a mail address in capitals', cmp('eq', EMAIL, val('Info@Nordic.test'))),
   keptAsIs('an id in capitals', cmp('eq', BRANCH, val(UNIT_A.toUpperCase()))),
+  keptAsIs('a legal entity by its name', cmp('eq', SELLER, val('Nordic Bygg AB'))),
+  keptAsIs('the id of a legal entity in capitals', cmp('eq', SELLER, val(ENTITY_A.toUpperCase()))),
   keptAsIs('a day that does not exist', cmp('eq', DUE, val('2026-02-30'))),
   keptAsIs('an instant without thousandths', cmp('lt', VISIT, val('2026-03-01T09:30:00Z'))),
 
@@ -368,6 +396,14 @@ export const KEPT_RULES: { name: string; rule: unknown }[] = [
   },
   { name: 'records of my units', rule: { allow: true, when: doc(list('in', BRANCH, [UNITS])) } },
   { name: 'records of my units and below', rule: { allow: true, when: doc(inMyUnits) } },
+  {
+    name: 'the record of the portal user',
+    rule: { allow: true, when: doc(cmp('eq', 'id', PORTAL)) },
+  },
+  {
+    name: 'records of a legal entity',
+    rule: { allow: true, when: doc(cmp('eq', SELLER, val(ENTITY_A))) },
+  },
   { name: 'records linked through a field', rule: { allow: true, via: via(COMPANY) } },
   {
     name: 'records linked through one field or another',
@@ -459,6 +495,8 @@ export const OPEN_CASES: OpenCase[] = [
   one('a name typed where a record is chosen', COMPANY, 'eq', 'Nordic Bygg'),
   one('no person chosen', LEAD, 'eq', ''),
   one('no unit chosen', BRANCH, 'eq', ''),
+  one('no legal entity chosen', SELLER, 'eq', ''),
+  one('a name typed where a legal entity is chosen', SELLER, 'eq', 'Nordic Bygg AB'),
 
   // Lists.
   one('a list without entries', BRANCH, 'in', []),
@@ -468,6 +506,7 @@ export const OPEN_CASES: OpenCase[] = [
     { var: 'user.orgUnits' },
     'North',
   ]),
+  one('a list with one legal entity by its name', SELLER, 'in', [ENTITY_A, 'Nordic Bygg AB']),
   one('a list of numbers with a word', QUANTITY, 'in', ['1', 'two', '3']),
   one('201 entries in one list', BRANCH, 'in', [...MANY_UNITS]),
   one('no option of several', TAGS, 'hasAny', []),
@@ -479,6 +518,15 @@ export const OPEN_CASES: OpenCase[] = [
   one('an operator of the field before', TITLE, 'gt', '5'),
   one('a field that is gone', GONE, 'eq', 'x'),
   one('is not, with my primary unit', BRANCH, 'ne', { var: 'user.primaryOrgUnit' }),
+  one('is not, with the record of the portal user', 'id', 'ne', { var: 'user.portalRecord' }),
+  one('the record of the portal user in a person field', LEAD, 'eq', { var: 'user.portalRecord' }),
+  one('the record of the portal user in a legal entity field', SELLER, 'in', [
+    { var: 'user.portalRecord' },
+  ]),
+  one('the record of the portal user in has any of', CONTACTS, 'hasAny', [
+    { var: 'user.portalRecord' },
+  ]),
+  one('an operator a legal entity does not have', SELLER, 'gt', ENTITY_A),
   one('a list variable in a comparison', BRANCH, 'eq', { var: 'user.orgUnits' }),
   one('a list variable in has any of', CONTACTS, 'hasAny', [{ var: 'user.groups' }]),
   one('a unit variable in a person field', 'ownerId', 'in', [{ var: 'user.orgUnits' }]),
@@ -545,6 +593,10 @@ export const REFUSED_CASES: { name: string; when: unknown }[] = [
   {
     name: 'unknown user name in a list',
     when: doc(and(isOpen, list('in', LEAD, [v('user.team')]))),
+  },
+  {
+    name: 'a user name beside the record of the portal user',
+    when: doc(or(cmp('eq', 'id', PORTAL), cmp('eq', 'id', v('user.portalrecord')))),
   },
   { name: 'unknown name', when: doc(cmp('eq', LEAD, v('record.owner'))) },
   // Size.

@@ -81,7 +81,7 @@ const OPTION_LABELS: Record<string, string> = {
 async function typeGroup(group: Element, lines: Lines, fields: readonly ConditionField[]) {
   if (lines.combinator === 'or') {
     await setValue(
-      group.querySelector(':scope > .ruleGroup-header > .ruleGroup-combinators'),
+      group.querySelector(':scope > .ruleGroup-header > label > .ruleGroup-combinators'),
       'or',
     );
   }

@@ -4,7 +4,7 @@ import { useTranslation } from '@erp/i18n';
 import { createContext, useContext } from 'react';
 import { roleVariables } from './model.ts';
 import type { ConditionNames, ConditionVariable, WordsNode } from './types.ts';
-import { mayReachAll, sentenceOf } from './words.ts';
+import { reachAllBy, sentenceOf } from './words.ts';
 
 export interface ConditionWordsProps {
   node: WordsNode;
@@ -77,6 +77,24 @@ function Node({
   return <span>{say(node)}</span>;
 }
 
+/** Who reaches every record with this condition, because a variable of theirs is empty. */
+export function ReachAll({
+  node,
+  variables,
+}: {
+  node: WordsNode;
+  variables: readonly ConditionVariable[];
+}) {
+  const { t } = useTranslation('builder');
+  const { unit, portal } = reachAllBy(node, variables);
+  return (
+    <>
+      {unit ? <p data-slot="condition-reach-all">{t('condition.reachAll')}</p> : null}
+      {portal ? <p data-slot="condition-reach-all">{t('condition.reachAllPortal')}</p> : null}
+    </>
+  );
+}
+
 export function ConditionWords({ node, names, mark }: ConditionWordsProps) {
   const { t } = useTranslation('builder');
   const given = useContext(WordsVariables);
@@ -85,9 +103,7 @@ export function ConditionWords({ node, names, mark }: ConditionWordsProps) {
   return (
     <div data-slot="condition-words" className="flex min-w-0 flex-col gap-2 text-sm break-words">
       <Node node={node} say={say} mark={mark} />
-      {mayReachAll(node, variables) ? (
-        <p data-slot="condition-reach-all">{t('condition.reachAll')}</p>
-      ) : null}
+      <ReachAll node={node} variables={variables} />
     </div>
   );
 }

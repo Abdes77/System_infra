@@ -9,7 +9,7 @@ import { Button, Textarea } from '@erp/ui';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ErrorList } from '../forms/parts.tsx';
 import { ConditionLines, LineOptions, wordsOfLines } from './ConditionLines.tsx';
-import { ConditionWords, WordsVariables } from './ConditionWords.tsx';
+import { ConditionWords, ReachAll, WordsVariables } from './ConditionWords.tsx';
 import { fromLines, toLines } from './model.ts';
 import type {
   ConditionChange,
@@ -20,7 +20,7 @@ import type {
   Lines,
   WordsNode,
 } from './types.ts';
-import { mayReachAll, treeOf } from './words.ts';
+import { treeOf } from './words.ts';
 
 export interface ConditionEditorProps {
   value: Expr | undefined;
@@ -160,11 +160,8 @@ export function ConditionEditor({
     </WordsVariables.Provider>
   );
 
-  /** The note about people without a unit, where the condition reaches every record for them. */
-  const reach = (node: WordsNode) =>
-    mayReachAll(node, variables) ? (
-      <p data-slot="condition-reach-all">{t('condition.reachAll')}</p>
-    ) : null;
+  /** The note about people the condition reaches every record for. */
+  const reach = (node: WordsNode) => <ReachAll node={node} variables={variables} />;
 
   let body: React.ReactNode;
   if (readOnly) {

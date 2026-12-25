@@ -14,7 +14,7 @@ export interface ConditionVariable {
   name: string; // 'user.orgUnitsBelow', 'user.id', 'now', or a name the caller's own server knows
   kind: 'value' | 'list'; // 'list' stands only as an entry of the right side of `in`; 'value' wherever a value may
   label: string; // in the reader's language
-  mayBeEmpty: boolean; // true for the units, the units below, the primary unit and the groups of a person
+  mayBeEmpty: boolean; // true for the units, the units below, the primary unit, the groups and the portal record of a person
   fits(field: ConditionField): boolean;
 }
 export interface ConditionLookups {
@@ -70,7 +70,7 @@ export interface ConditionNames {
   variables: Readonly<Record<string, string>>; // variable name to its words
   units?: Readonly<Record<string, string>>;
   people?: Readonly<Record<string, string>>;
-  records?: Readonly<Record<string, string>>; // record id to its label, all types together
+  records?: Readonly<Record<string, string>>; // record id to its label, all types together; a file's or a legal entity's too
 }
 /** What to look up for a condition before it is shown. */
 export interface ConditionIds {

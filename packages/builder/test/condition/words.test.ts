@@ -12,7 +12,14 @@ import type {
   WordsNode,
   WordsValue,
 } from '../../src/condition/types.ts';
-import { idsIn, mayReachAll, sentenceOf, treeOf, treeOfLines } from '../../src/condition/words.ts';
+import {
+  idsIn,
+  mayReachAll,
+  reachAllBy,
+  sentenceOf,
+  treeOf,
+  treeOfLines,
+} from '../../src/condition/words.ts';
 import { i18n } from '../forms/helpers.tsx';
 import {
   BRANCH,
@@ -25,6 +32,7 @@ import {
   CONTACT_TYPE,
   CONTACTS,
   DUE,
+  ENTITY_A,
   FIELDS,
   FILE_A,
   FILES,
@@ -42,6 +50,7 @@ import {
   RECORD_A,
   REFUSED_CASES,
   RUSH,
+  SELLER,
   STATUS,
   TAGS,
   TITLE,
@@ -88,6 +97,7 @@ const VARIABLE_WORDS: Record<string, string> = {
   'user.primaryOrgUnit': 'my main unit',
   'user.colleagues': 'my colleagues',
   'user.groups': 'my groups',
+  'user.portalRecord': 'the portal user’s own record',
   'page.company': 'the company of the page',
 };
 const NAMED_FIELDS: ConditionNames['fields'] = Object.fromEntries(
@@ -359,6 +369,9 @@ describe('idsIn', () => {
   it('leaves out a file', () => {
     holds(cmp('hasAny', FILES, [val(FILE_A)]), {});
   });
+  it('leaves out a legal entity', () => {
+    holds(cmp('in', SELLER, [val(ENTITY_A)]), {});
+  });
   it('leaves out a text that is an id', () => {
     holds(cmp('eq', TITLE, val(UNIT_A)), {});
   });
@@ -406,6 +419,7 @@ describe('idsIn', () => {
 
 describe('mayReachAll', () => {
   const primary = v('user.primaryOrgUnit');
+  const portal = v('user.portalRecord');
   const isPrimary = cmp('eq', BRANCH, primary);
   const variables = (): ConditionVariable[] => roleVariables(t);
 
@@ -453,6 +467,38 @@ describe('mayReachAll', () => {
     expect(may({ op: 'empty', arg: primary })).toBe(true);
   });
 
+  it('is true: is not the record of the portal user', () => {
+    expect(may(cmp('ne', 'id', portal))).toBe(true);
+  });
+  it('is true: not the record of the portal user', () => {
+    expect(may(not(cmp('eq', 'id', portal)))).toBe(true);
+  });
+  it('is true: not among the record of the portal user and others', () => {
+    expect(may(not(cmp('in', COMPANY, [val(COMPANY_A), portal])))).toBe(true);
+  });
+  it('is true: the portal user stands for no record', () => {
+    expect(may({ op: 'empty', arg: portal })).toBe(true);
+  });
+  it('is true: not the record of the portal user, though the caller does not offer it', () => {
+    expect(mayReachAll(treeOf(doc(not(cmp('eq', 'id', portal)))), [])).toBe(true);
+  });
+
+  it('says who: people without a unit, without a portal record, or both', () => {
+    const by = (root: Json) => reachAllBy(treeOf(doc(root)), variables());
+    const noPortal = not(cmp('eq', 'id', portal));
+    expect(by(not(inUnits))).toEqual({ unit: true, portal: false });
+    expect(by(not(cmp('in', 'id', [v('user.groups')])))).toEqual({ unit: true, portal: false });
+    expect(by(noPortal)).toEqual({ unit: false, portal: true });
+    expect(by(or(noPortal, not(inUnits)))).toEqual({ unit: true, portal: true });
+    expect(by(or(cmp('eq', 'id', portal), inUnits))).toEqual({ unit: false, portal: false });
+  });
+
+  it('is false: the record of the portal user', () => {
+    expect(may(cmp('eq', 'id', portal))).toBe(false);
+  });
+  it('is false: is not a legal entity by its id', () => {
+    expect(may(cmp('ne', SELLER, val(ENTITY_A)))).toBe(false);
+  });
   it('is false: my units', () => {
     expect(may(inUnits)).toBe(false);
   });
@@ -503,7 +549,9 @@ describe('mayReachAll', () => {
 function expectWords(sentence: string, what: string): void {
   expect(sentence.trim(), what).not.toBe('');
   expect(sentence, what).not.toMatch(UUID);
-  expect(sentence, what).not.toMatch(/user\.(orgUnits|primaryOrgUnit|colleagues|groups)|page\./);
+  expect(sentence, what).not.toMatch(
+    /user\.(orgUnits|primaryOrgUnit|colleagues|groups|portalRecord)|page\./,
+  );
   expect(sentence, what).not.toMatch(/condition\.|list\.op|\{\{|undefined|\bnull\b|\[object/);
 }
 
@@ -557,6 +605,14 @@ describe('sentenceOf', () => {
       'Branch is one of my units and the units below',
     );
     expect(say(inUnits, { ...FULL, variables })).toBe('Branch is one of my units');
+  });
+
+  it('says the record of the portal user as the variable is offered', () => {
+    const variables = Object.fromEntries(roleVariables(t).map((x) => [x.name, x.label]));
+    const names = { ...FULL, variables };
+    const portal = v('user.portalRecord');
+    expect(say(cmp('eq', 'id', portal), names)).toBe("Record is the portal user's own record");
+    expect(say(cmp('eq', COMPANY, portal), names)).toBe("Company is the portal user's own record");
   });
 
   // The field, the operator of the catalog (`records:list.op.*`) and the value.
@@ -620,6 +676,8 @@ describe('sentenceOf', () => {
     expect(named('ownerId', 'in', PERSON_A)).toContain('a person who is not here any more');
     expect(named(COMPANY, 'eq', COMPANY_A)).toContain('a record that cannot be named');
     expect(named(CONTACTS, 'hasAny', CONTACT_A)).toContain('a record that cannot be named');
+    expect(named(SELLER, 'eq', ENTITY_A)).toContain('a legal entity that cannot be named');
+    expect(named(SELLER, 'in', 'Nordic')).toContain('a legal entity that cannot be named');
     expect(named('id', 'eq', RECORD_A)).toContain('a record that cannot be named');
     expect(named(GONE, 'eq', 'x')).toContain('a field that is not here any more');
   });

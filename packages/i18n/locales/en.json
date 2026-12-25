@@ -1417,7 +1417,8 @@
         "orgUnits": "my units",
         "orgUnitsBelow": "my units and the units below",
         "primaryOrgUnit": "my main unit",
-        "colleagues": "my colleagues"
+        "colleagues": "my colleagues",
+        "portalRecord": "the portal user's own record"
       },
       "sentence": {
         "line": "{{field}} {{op}} {{value}}",
@@ -1450,6 +1451,7 @@
         "person": "a person who is not here any more",
         "record": "a record that cannot be named",
         "file": "a file that cannot be named",
+        "legalEntity": "a legal entity that cannot be named",
         "option": "an option that is not here any more",
         "variable": "a value this page does not know",
         "value": "a value that cannot be shown"
@@ -1459,6 +1461,7 @@
       "replace": "Replace",
       "text": "Condition as text",
       "reachAll": "Somebody without a unit reaches every record with this.",
+      "reachAllPortal": "A portal user without a record of their own, and everybody who is not a portal user, reaches every record with this.",
       "open_one": "{{count}} line is not finished.",
       "open_other": "{{count}} lines are not finished.",
       "none": "No condition.",
@@ -1480,6 +1483,7 @@
       "personId": "Person id",
       "recordId": "Record id",
       "fileId": "File id",
+      "legalEntityId": "Legal entity id",
       "severalHint": "Separate several with commas.",
       "moneyExample": "100.00 EUR",
       "addValue": "Add value",

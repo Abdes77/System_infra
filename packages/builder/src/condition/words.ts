@@ -23,8 +23,13 @@ type Field = ConditionNames['fields'][string];
 const UNKNOWN: WordsNode = { kind: 'unknown' };
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const WHOLE_UUID = new RegExp(`^${UUID.source}$`, 'i');
-/** The list variable no field type can hold, so no caller offers it; a person may have no group. */
-const GROUPS = 'user.groups';
+/** Null for every member, and for a portal user who stands for no record. */
+const PORTAL_RECORD = 'user.portalRecord';
+/**
+ * Role variables that may be empty also where the caller does not offer them: no field type can
+ * hold a group, and the portal record is of use in a portal role alone.
+ */
+const EMPTY_ANYWAY: ReadonlySet<string> = new Set(['user.groups', PORTAL_RECORD]);
 
 /** An own member only: a field may be called `constructor`. */
 const own = <T>(map: Readonly<Record<string, T>> | undefined, key: string): T | undefined =>
@@ -175,16 +180,31 @@ export function idsIn(node: WordsNode, fields: ConditionNames['fields']): Condit
   };
 }
 
-/** Whether somebody without a unit (or a group) may reach every record with this condition. */
-export function mayReachAll(node: WordsNode, variables: readonly ConditionVariable[]): boolean {
-  const mayBeEmpty = (v: WordsValue): boolean =>
-    'var' in v && (variables.find((x) => x.name === v.var)?.mayBeEmpty ?? v.var === GROUPS);
+/** The variables that, when they are empty, may make the condition true for every record. */
+function openedBy(node: WordsNode, variables: readonly ConditionVariable[]): string[] {
+  const mayBeEmpty = (name: string): boolean =>
+    variables.find((x) => x.name === name)?.mayBeEmpty ?? EMPTY_ANYWAY.has(name);
   // Without a unit `ne` is true, `empty` is true, and every other comparison false.
-  return comparisons(node).some(
-    ({ line, odd }) =>
-      (line.op === 'ne' || (line.op === 'empty' ? !odd : odd)) &&
-      (line.values ?? []).some(mayBeEmpty),
-  );
+  return comparisons(node)
+    .filter(({ line, odd }) => line.op === 'ne' || (line.op === 'empty' ? !odd : odd))
+    .flatMap(({ line }) => line.values ?? [])
+    .flatMap((v) => ('var' in v && mayBeEmpty(v.var) ? [v.var] : []));
+}
+
+/** Whether somebody without a unit, a group or a portal record may reach every record with this. */
+export const mayReachAll = (node: WordsNode, variables: readonly ConditionVariable[]): boolean =>
+  openedBy(node, variables).length > 0;
+
+/** Who that is: people without a unit (or a group), those without a portal record, or both. */
+export function reachAllBy(
+  node: WordsNode,
+  variables: readonly ConditionVariable[],
+): { unit: boolean; portal: boolean } {
+  const names = openedBy(node, variables);
+  return {
+    unit: names.some((name) => name !== PORTAL_RECORD),
+    portal: names.includes(PORTAL_RECORD),
+  };
 }
 
 // ---------- sentences ----------
@@ -229,6 +249,8 @@ function textOf(
       return id(names.records, 'record');
     case 'attachment':
       return id(names.records, 'file');
+    case 'legalEntity':
+      return id(names.records, 'legalEntity');
     case 'choice':
     case 'multiChoice':
       return id(field.options, 'option');

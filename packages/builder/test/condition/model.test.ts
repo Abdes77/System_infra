@@ -30,6 +30,7 @@ import {
   QUANTITY,
   REFUSED_CASES,
   RUSH,
+  SELLER,
   STATUS,
   TAGS,
   TITLE,
@@ -76,11 +77,13 @@ describe('roleVariables', () => {
     expect(given.sort()).toEqual(expected.sort());
   });
 
-  it('says which may be empty: the units, the units below and the primary unit', () => {
+  it('says which may be empty: the units, the units below, the primary unit, the portal record', () => {
     const may = variables().filter((v) => v.mayBeEmpty);
     expect(may.map((v) => v.name).sort()).toEqual([
       'user.orgUnits',
       'user.orgUnitsBelow',
+      // Null for every member and for a portal user without a record (vars.ts).
+      'user.portalRecord',
       'user.primaryOrgUnit',
     ]);
   });
@@ -106,13 +109,21 @@ describe('roleVariables', () => {
   it('user.colleagues fits a person', () => {
     expect(fitting('user.colleagues')).toEqual(people);
   });
+  it('user.portalRecord fits a record and a link to one', () => {
+    expect(fitting('user.portalRecord')).toEqual([COMPANY, 'id']);
+  });
+  it('no variable fits a legal entity', () => {
+    const seller = FIELDS.find((x) => x.id === SELLER);
+    if (!seller) throw new Error('no field of that type');
+    expect(variables().filter((v) => v.fits(seller))).toEqual([]);
+  });
   it('now fits a date and time', () => {
     expect(fitting('now')).toEqual([VISIT, 'createdAt', 'updatedAt']);
   });
 
   it('names each in words of its own', () => {
     const labels = variables().map((v) => v.label);
-    expect(new Set(labels).size).toBe(6);
+    expect(new Set(labels).size).toBe(7);
     for (const label of labels) expect(label).toMatch(/^[^._:{}]+$/);
   });
 });

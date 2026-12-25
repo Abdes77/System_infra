@@ -57,6 +57,19 @@ describe('conditions as words', () => {
     expect((await render(units)).textContent).not.toContain(note);
   });
 
+  it('says both notes where both kinds of people reach everything', async () => {
+    const units = { op: 'in', left: { field: BRANCH }, right: [{ var: 'user.orgUnits' }] };
+    const portal = { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } };
+    const notes = (host: Element) =>
+      all(host, '[data-slot="condition-reach-all"]').map((x) => x.textContent);
+    const both = notes(await render({ op: 'not', arg: { op: 'or', args: [units, portal] } }));
+    expect(both).toHaveLength(2);
+    expect(both[0]).toBe(note);
+    expect(both[1]).toContain('everybody who is not a portal user');
+    view.unmount();
+    expect(notes(await render({ op: 'or', args: [units, portal] }))).toEqual([]);
+  });
+
   it('says so for a condition nobody can read, and for one that is never true', async () => {
     expect((await render({ op: 'nope' })).textContent).toBe('a condition this page does not know');
     view.unmount();

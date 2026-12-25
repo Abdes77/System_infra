@@ -318,6 +318,8 @@ const OFFERED: Readonly<Record<string, { key: string; fits: FieldTypeKey; mayBeE
     'user.orgUnitsBelow': { key: 'orgUnitsBelow', fits: 'orgUnit', mayBeEmpty: true },
     'user.colleagues': { key: 'colleagues', fits: 'user', mayBeEmpty: false },
     'user.primaryOrgUnit': { key: 'primaryOrgUnit', fits: 'orgUnit', mayBeEmpty: true },
+    // The record a portal user stands for, of whatever type; null for every member.
+    'user.portalRecord': { key: 'portalRecord', fits: 'reference', mayBeEmpty: true },
   };
 
 /** The variables of a role condition: `user.id`, `now` and the role variables a field can hold. */

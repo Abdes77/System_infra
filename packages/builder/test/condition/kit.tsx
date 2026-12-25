@@ -33,6 +33,7 @@ export const names: ConditionNames = {
     'user.orgUnits': 'my units',
     'user.orgUnitsBelow': 'my units and the units below',
     'user.primaryOrgUnit': 'my main unit',
+    'user.portalRecord': 'the portal user’s own record',
   },
   units: { [UNIT_A]: 'North', [UNIT_B]: 'South' },
   people: { [PERSON_A]: 'Anna', [PERSON_B]: 'Bo' },

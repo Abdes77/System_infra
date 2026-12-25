@@ -13,6 +13,8 @@ import {
   QueryBuilder,
   type RuleGroupType,
   type ValueEditorProps,
+  ValueSelector,
+  type ValueSelectorProps,
 } from 'react-querybuilder';
 import { selectClass } from '../forms/parts.tsx';
 import { fromLines } from './model.ts';
@@ -26,7 +28,7 @@ import type {
   WordsNode,
   WordsValue,
 } from './types.ts';
-import { isVar, type Loaded, useLoaded, useNameOf, ValueControl } from './values.tsx';
+import { isVar, type Loaded, Named, useLoaded, useNameOf, ValueControl } from './values.tsx';
 import { idsIn, sentenceOf } from './words.ts';
 
 export interface ConditionLinesProps {
@@ -138,33 +140,58 @@ function LineValue(props: ValueEditorProps) {
   );
 }
 
-function Remove({ className, label, handleOnClick }: ActionProps & { label: unknown }) {
+/** The library names its selects with a `title` alone, which not every screen reader reads. */
+function NamedSelector(props: ValueSelectorProps) {
+  return (
+    <Named title={props.title}>
+      <ValueSelector {...props} />
+    </Named>
+  );
+}
+
+/**
+ * A button that shows a cross. Its text for a screen reader is what it does (`text`); its name,
+ * where there is more to say, also what it takes away (`label`).
+ */
+function Remove({
+  className,
+  label,
+  text,
+  handleOnClick,
+}: ActionProps & { label: string; text: string }) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="icon"
       className={cn('ms-auto', className)}
-      aria-label={String(label)}
-      title={String(label)}
+      aria-label={label}
+      title={label}
       onClick={(e) => handleOnClick(e)}
     >
-      ×
+      <span aria-hidden="true">×</span>
+      <span className="sr-only">{text}</span>
     </Button>
   );
 }
 
 function RemoveLine(props: ActionProps) {
+  const { t } = useTranslation('records');
   const context = props.context as Context;
-  return <Remove {...props} label={context.removeLabel(props.ruleOrGroup as Line)} />;
+  const label = context.removeLabel(props.ruleOrGroup as Line);
+  return <Remove {...props} label={label} text={t('list.editor.removeRule')} />;
 }
 
 function RemoveGroup(props: ActionProps) {
   const { t } = useTranslation('records');
-  return <Remove {...props} label={t('list.editor.removeGroup')} />;
+  const label = t('list.editor.removeGroup');
+  return <Remove {...props} label={label} text={label} />;
 }
 
 const CONTROLS = {
+  combinatorSelector: NamedSelector,
+  fieldSelector: NamedSelector,
+  operatorSelector: NamedSelector,
   valueEditor: LineValue,
   removeRuleAction: RemoveLine,
   removeGroupAction: RemoveGroup,

@@ -13,6 +13,8 @@ import {
   CONTACT_B,
   CONTACTS,
   DUE,
+  ENTITY_A,
+  ENTITY_B,
   FIELDS,
   LEAD,
   MINIMUM,
@@ -21,6 +23,7 @@ import {
   PERSON_B,
   PRICE,
   QUANTITY,
+  SELLER,
   STATUS,
   TITLE,
   UNIT_A,
@@ -239,6 +242,53 @@ describe('values', () => {
     expect(shown.view.host.querySelector('[data-slot="condition-reach-all"]')).toBeNull();
   });
 
+  it('the record of the portal user is compared with, but not by "is not"', async () => {
+    await line(COMPANY, 'eq');
+    const compare = 'select[aria-label="Compare with"]';
+    expect(optionsOf(compare)).toEqual(['', 'user.portalRecord']);
+    await choose(shown.view.host, compare, 'user.portalRecord');
+    const right = { var: 'user.portalRecord' as never };
+    expect(last()).toEqual(complete({ v: 1, root: { op: 'eq', left: { field: COMPANY }, right } }));
+    expect(shown.view.host.querySelector('[data-slot="condition-reach-all"]')).toBeNull();
+    // Null for every member, so "is not" would reach every record: the choice is dropped.
+    await choose(shown.view.host, '.rule-operators', 'ne');
+    expect(last()).toEqual({ status: 'incomplete', open: 1 });
+    expect(shown.view.host.querySelector(compare)).toBeNull();
+    await choose(shown.view.host, '.rule-operators', 'in');
+    await check(shown.view.host, "the portal user's own record");
+    await setValue(q('input.rule-value'), COMPANY_A);
+    expect(last()).toEqual(
+      complete({
+        v: 1,
+        root: { op: 'in', left: { field: COMPANY }, right: [{ value: COMPANY_A }, right] },
+      }),
+    );
+    // A field of several records takes no variable in the lines, and a legal entity none at all.
+    await choose(shown.view.host, '.rule-fields', CONTACTS);
+    await choose(shown.view.host, '.rule-operators', 'hasAny');
+    expect(shown.view.host.textContent).not.toContain('the portal user');
+    await choose(shown.view.host, '.rule-fields', SELLER);
+    expect(shown.view.host.querySelector(compare)).toBeNull();
+  });
+
+  it('a negated line over the record of the portal user says who it reaches', async () => {
+    const value = {
+      v: 1,
+      root: {
+        op: 'not',
+        arg: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+      },
+    } as unknown as Expr;
+    shown = await show({ value });
+    const notes = () =>
+      all(shown.view.host, '[data-slot="condition-reach-all"]').map((x) => x.textContent);
+    const note =
+      'A portal user without a record of their own, and everybody who is not a portal user, reaches every record with this.';
+    expect(notes()).toEqual([note]);
+    await shown.again({ readOnly: true });
+    expect(notes()).toEqual([note]);
+  });
+
   it('a unit variable left behind by "is empty" says nothing about who is reached', async () => {
     await line(BRANCH, 'eq', { units: UNITS });
     await choose(shown.view.host, 'select[aria-label="Value"]', 'user.primaryOrgUnit');
@@ -416,6 +466,37 @@ describe('lookups', () => {
     expect(box.getAttribute('aria-expanded')).toBe('false');
   });
 
+  it('a legal entity is an id typed as text, said to be one and never taken for a name', async () => {
+    await line(SELLER, 'eq');
+    expect(optionsOf('.rule-operators')).toEqual(['eq', 'ne', 'in', 'empty', 'notEmpty']);
+    const input = q<HTMLInputElement>('input.rule-value');
+    expect(document.getElementById(input.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Legal entity id',
+    );
+    await setValue(input, 'Nordic Bygg AB');
+    expect(last()).toEqual({ status: 'incomplete', open: 1 });
+    await setValue(input, ` ${ENTITY_A.toUpperCase()}`);
+    expect(last()).toEqual(complete(eq(SELLER, ENTITY_A)));
+    expect(q('.rule-remove').getAttribute('aria-label')).toBe(
+      'Remove: Selling company is a legal entity that cannot be named',
+    );
+    await choose(shown.view.host, '.rule-operators', 'in');
+    expect(shown.view.host.textContent).toContain('Legal entity id. Separate several with commas.');
+    await setValue(q('input.rule-value'), `${ENTITY_A},${ENTITY_B}`);
+    expect(last()).toEqual(
+      complete({
+        v: 1,
+        root: {
+          op: 'in',
+          left: { field: SELLER },
+          right: [{ value: ENTITY_A }, { value: ENTITY_B }],
+        },
+      }),
+    );
+    await shown.again({ readOnly: true });
+    expect(shown.view.host.textContent).not.toContain(ENTITY_A);
+  });
+
   it('without lookups an id is text, and the editor says which kind', async () => {
     await line(CONTACTS, 'hasAny');
     await setValue(q('input[aria-label="Value"]'), `${CONTACT_A},${CONTACT_B}`);
@@ -467,6 +548,91 @@ describe('keyboard, names and layout', () => {
     expect(byText(shown.view.host, 'Add condition')).not.toBeNull();
     expect(byText(shown.view.host, 'Add group')).not.toBeNull();
     expect(shown.view.host.querySelector('fieldset > legend')?.textContent).toBe('Condition');
+  });
+
+  /** What a screen reader says of a control: its own name, else its label or text, never a title. */
+  const spoken = (el: Element): string => {
+    const own = el.getAttribute('aria-label');
+    if (own !== null) return own;
+    const from = (el as HTMLInputElement).labels?.[0] ?? el;
+    const copy = from.cloneNode(true) as Element;
+    for (const x of copy.querySelectorAll('[aria-hidden="true"], select')) x.remove();
+    return (copy.textContent ?? '').trim();
+  };
+  const named = (tags: string, name: string) =>
+    all(shown.view.host, tags).filter((el) => spoken(el) === name);
+  /** The text of the label that belongs to a control. */
+  const labelOf = (el: Element | undefined) =>
+    (el as HTMLInputElement | undefined)?.labels?.[0]?.querySelector('span')?.textContent;
+
+  it('the selects and the value have a label, not a title alone', async () => {
+    shown = await show({ value: three });
+    expect(named('select', 'Combine with')).toEqual(all(shown.view.host, '.ruleGroup-combinators'));
+    for (const [name, selector] of [
+      ['Field', '.rule-fields'],
+      ['Operator', '.rule-operators'],
+      ['Value', '.rule-value'],
+    ] as const) {
+      const found = named('select, input', name);
+      expect(found, name).toHaveLength(3);
+      expect(found, name).toEqual(all(shown.view.host, selector));
+      expect(found.map(labelOf), name).toEqual([name, name, name]);
+    }
+  });
+
+  it('the value has its label whatever the type of the field, and leaves none without a control', async () => {
+    const people = { search: async () => [], names: async () => ({}) };
+    await line(TITLE, 'eq', { units: UNITS, people });
+    const expected: [string, string, string[]][] = [
+      [TITLE, 'eq', ['Value']],
+      [STATUS, 'eq', ['Value']],
+      [URGENT, 'eq', ['Value']],
+      [BRANCH, 'eq', ['Value']],
+      [BRANCH, 'in', ['Add a unit']],
+      [COMPANY, 'eq', ['Compare with', 'Value']],
+      [CONTACTS, 'hasAny', ['Value']],
+      [SELLER, 'in', ['Value']],
+      [LEAD, 'eq', ['Compare with']],
+      [TITLE, 'empty', []],
+    ];
+    for (const [field, op, want] of expected) {
+      await choose(shown.view.host, '.rule-fields', field);
+      await choose(shown.view.host, '.rule-operators', op);
+      const spans = all(q('.rule'), 'label > .sr-only').map((x) => x.textContent);
+      expect(spans, `${field} ${op}`).toEqual(['Field', 'Operator', ...want]);
+      for (const l of all<HTMLLabelElement>(shown.view.host, 'label')) {
+        expect(l.control, `${field} ${op}: ${l.textContent}`).not.toBeNull();
+      }
+    }
+    await choose(shown.view.host, '.rule-operators', 'eq');
+    await choose(shown.view.host, '.rule-fields', LEAD);
+    const box = q<HTMLInputElement>('[role="combobox"]');
+    expect(box.labels?.[0]?.textContent).toBe('Person');
+  });
+
+  it('the remove buttons say what they take away, and their cross is not read', async () => {
+    const value = { v: 1, root: { op: 'and', args: [three.root, eq(STATUS, OPEN).root] } } as Expr;
+    shown = await show({ value });
+    const group = named('button', 'Remove group');
+    expect(group).toEqual(all(shown.view.host, '.ruleGroup-remove'));
+    expect(group).toHaveLength(1);
+    for (const letter of ['a', 'b', 'c']) {
+      expect(named('button', `Remove: Title is “${letter}”`)).toHaveLength(1);
+    }
+    expect(named('button', 'Remove: Status is Open')).toHaveLength(1);
+    const crosses = [...removes(), ...group];
+    expect(crosses).toHaveLength(5);
+    for (const b of crosses) {
+      expect(b.querySelector('[aria-hidden="true"]')?.textContent).toBe('×');
+      const words = b.querySelector('.sr-only')?.textContent;
+      expect(words).toBe(group.includes(b) ? 'Remove group' : 'Remove condition');
+      // Nothing else is written in the button, so without its name it is not a bare cross either.
+      expect(b.textContent).toBe(`×${words}`);
+    }
+    await click(named('button', 'Remove: Title is “b”')[0] as HTMLElement);
+    expect(named('button', 'Remove: Title is “b”')).toEqual([]);
+    await click(group[0] as HTMLElement);
+    expect(removes()).toHaveLength(1);
   });
 
   it('a new line takes the focus', async () => {
