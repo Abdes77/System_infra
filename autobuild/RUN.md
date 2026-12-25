@@ -1,19 +1,20 @@
-# TS10B: hand-over of 24 December 2026, 07:55 UTC
+# TS10B: hand-over of 25 December 2026
 
-The account pauses from about 08:30 UTC on 24 December to 29 December 16:00 UTC (chain A, the owner's 80 % rule). Nothing
-failed. The board says who holds the track; if another chain took it over, that session goes on, not this one.
+Nothing failed. The board says who holds the track; if another chain took it over, that session goes on, not this one.
 
-**Where it stands.** 15 of 42 steps are done, reviewed and pushed (01 to 05, 06a, 07a, 08, 09, 09a, 10, 11, 12, 12a, 13).
-Nothing is issued, nothing is unreviewed, no unfinished work exists. The run is paused; the next step is TS10BS13a.
+**Where it stands.** 16 of 42 steps are done and reviewed (01 to 05, 06a, 07a, 08, 09, 09a, 10, 11, 12, 12a, 13, 13a).
+Nothing is issued. The run is paused for the merge of `main` f4948a84c, which is made (`reports/TS10B.merge3.md`) and
+waits for its review. It holds the keeper's repairs 5, for which TS10BS14 had waited (board orders 448, 450, 455, 458).
+The next step is TS10BS14, whose full `pnpm verify` is the first one on this merge.
 
 **To go on:**
 
 1. `git pull`; in a new container also `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`,
    `pnpm db:migrate --target test`, `--target moved --no-generated`. In a new session `node autobuild/ab.mjs takeover`.
-2. Switch the check-in `trig_01XGAMALkeciT2pgLJJo4RUY` on (a new session makes its own).
-3. `main` is merged (`60cd040ec`, `b069e2035`; `reports/TS10B.merge2.md`, its review `TS10B.merge2.review.md`): no migration was
-   needed, and `legalEntity` has its row in `packages/records/test/move/columns.test.ts`.
-4. The plan is corrected (`PLAN_REVIEW.md`, rounds nine and ten): new step TS10BS13a before TS10BS14. Run `validate`, then `replan`.
+2. Switch the check-in of this session on (`watchdog` in `state.json`; a new session makes its own).
+3. Have the merge reviewed. No migration was needed.
+4. The briefs TS10BS14 and TS10BS15 and their titles in `plan.json` were corrected with the merge: run
+   `node autobuild/ab.mjs validate`, then `replan`.
 5. `node autobuild/ab.mjs resume`, then `next`.
 
 **Traps:**
@@ -28,9 +29,3 @@ Nothing is issued, nothing is unreviewed, no unfinished work exists. The run is 
 
 **Told to chain A:** board order 240 is closed by 3814 (step `25ceee8d2`, review `f885ee6f7`). On `main` it works only
 together with 3811, 3812 and 3813, byte for byte; nobody has tried that yet.
-
-## Hold before TS10BS14 (board orders 448, 450, 455, 458)
-
-TS10BS13a runs first. TS10BS14 does not start before the keeper's repairs 5 (time format and cursor comparison of the
-record store, one exported helper each) is in `main` and merged here, unless the chain session of chain E writes
-otherwise. After the gate of TS10BS13a: `node autobuild/ab.mjs pause "waits for the keeper's repairs 5"`.
