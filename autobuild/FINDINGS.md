@@ -346,7 +346,7 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-24 (track TINB4, finding F-TINB4-mergeMain-review-1): `pnpm kpi:k1 --gate` took 226 s of the 240 s of its suite (as F-TINB4-mergeMain-3); the next isolation cases of any track may pass it.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-1): `packages/server/test/schedule/calendars-flow.test.ts`, the two cases "after hours", red on weekdays from 15:00 to 24:00 UTC. They are this track's own (merge f5f1912d7), not in main; repaired by TINB4S08h.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-2): `packages/db/test/snapshot.test.ts`, the whole file, red in 1 of 2 full runs: `pg_dump` met a `pgboss_t_...` schema that was dropped meanwhile. Passes alone.
-- 2026-12-25 (track TINB4, finding F-TINB4-S08d-3): workflows, email step; medium; open, owner to be named by the chain session (details went by message).
+- 2026-12-25 (track TINB4, finding F-TINB4-S08d-3): workflows; medium; open, chain E after TINB4 is in main.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08d-4): inbox, name of a lead after a run that was cut off; low; open, track TINB4.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08e-1): inbox, send job; medium; open, repaired by this track (a later step).
 - 2026-12-25 (track TINB4, finding F-TINB4-S08e-2): inbox, reply job; low; open, track TINB4.
@@ -357,3 +357,6 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-25 (track TINB4, finding F-TINB4-S08f-2): `packages/server/test/inbox/ai/stranger-in-thread.test.ts` took 8.6 s in one full run and 4.8 s in another; the three new files of TINB4S08f together 17.5 s of their 20 s.
 - 2026-12-25 (track TINB4, findings F-TINB4-S08f-3 to -5): inbox reply job, reply context, visitor bookings; low; open, repaired by TINB4S08i.
 - 2026-12-25 (track TINB4, finding F-TINB4-S08f-6): inbox, wording of a notice; low; open: an existing test pins the text.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08i-1): `packages/db/test/isolation-probe.test.ts`, clean-up hook `dropScratch`: `role "isoprobe_erp_test_owner" cannot be dropped because some objects depend on it`, in 1 of 3 full runs; no test of the file failed, passes alone. For the keeper.
+- 2026-12-25 (track TINB4, findings F-TINB4-S08i-2, -3 and -5): inbox (reply context; notices of meetings); low; open, track TINB4.
+- 2026-12-25 (track TINB4, finding F-TINB4-S08i-4): inbox sweep; low to medium; open, track TINB4.

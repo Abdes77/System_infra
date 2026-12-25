@@ -1,0 +1,593 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index a5553d505..2043a14e4 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -7562,14 +7562,14 @@ They call the module as the turn's lead and put its answer into words; no bookin
+ - A take-back that fails is told to staff. When that cannot be written either, the run fails and is repeated.
+ - `openMeetings` works all this out from what is stored (the AI's holds of the lead of the last day, the times offered in its conversations, the turn rows with their messages, the notices), so a run that was cut off and is repeated ends the same way, also when no turn may start any more (`leftOver`). While the lease of the cut-off attempt is live it comes back when that ends.
+ - Which meetings a text tells of is kept on its message (TINB4S08i, migration 3638): `inbox_messages.names_bookings` and `names_cancelled`, ids only, written with the turn, empty when it names none. So a text in another conversation of the lead tells of a meeting only when it names it. A message from before 3638 has null in both; for it the older rule holds (a text after the booking, in a conversation the time was offered in).
+-- Who holds the conversation's lease decides about its meetings (TINB4S08i). `leftOver` takes the lease before it takes a meeting back (`holdLease` of `reply/claim.ts`). A turn that outlived its lease leaves the meetings to the next holder (`settleMeetings`), and its own text is not written when it tells of one and the lease is another's by then (`TurnLost` `overtaken`): that meeting may just have been taken back.
++- Who holds the conversation's lease decides about its meetings (TINB4S08i). `leftOver` takes the lease before it takes a meeting back (`holdLease` of `reply/claim.ts`). A turn that outlived its lease leaves the meetings to the next holder (`settleMeetings`), and its own text is not written when it tells of one and the lease is another's by then (`TurnLost` `overtaken`): that meeting may just have been taken back. Its run then comes back, because the holder may have been the sweep, which answers nobody; it ends at its gates when another turn answered.
+ - A booking a member changed since is theirs: it is not taken back.
+ - The notice is `inbox.handoff` with `subject.meeting` (`stands` with `bookingId`, `cancelled` with `cancelledBookingId`), once per booking and state, never capped, also while the lead is held: to the recipients of a handover and to the member who holds the lead. Its text names the time through the reader's own store.
+ 
+ **A meeting whose message never arrived, or whose run died** (TINB4S08i).
+-- When a message that names a meeting ends without reaching the customer, the members get that same notice: the meeting stands, or is off, when it is, and that the answer was not sent; one notice for a meeting that was moved, with both times. The booking stays: only a member cancels it. `tellUnsentMeetings` of `inbox/ai/reply/unsent.ts` does it, called by `inbox.send` right after it withheld or failed a message (in a change of its own; what fails there is the sweep's), and by `inbox.sweep` for all of the last day: a message the provider said later it did not deliver, a draft that was discarded or replaced, one whose send job died, and a draft or a message of a paused channel that waits for more than an hour (`UNSENT_AFTER_MINUTES`).
++- When a message that names a meeting ends without reaching the customer, the members get that same notice: the meeting stands, or is off, when it is, and that the answer was not sent; one notice for a meeting that was moved, with both times. The booking stays: only a member cancels it. `tellUnsentMeetings` of `inbox/ai/reply/unsent.ts` does it, called by `inbox.send` right after it withheld or failed a message (in a change of its own; what fails there is the sweep's), and by `inbox.sweep` for all of the last day: a message the provider said later it did not deliver, a draft that was discarded or replaced, one whose send job died, and a draft or a message of a paused channel that waits for more than an hour (`UNSENT_AFTER_MINUTES`), or for ten minutes when the meeting starts within the hour (`UNSENT_SOON_MINUTES`). A notice that fails keeps no other from being raised.
+ - Nobody is told of a meeting that is over, that was cancelled or taken up again since (its record is asked), or that another message of the conversation told the customer of or still may.
+-- `inbox.sweep` also sees to a meeting whose run died in its last attempt. `leftConversations` of `reply/meeting.ts` names conversations with a booking or a cancel of the AI that is ten minutes to a day old and that neither a text nor a notice followed, without a younger one of the lead; `leftOver`, the reply job's own, decides and acts, and leaves a turn under way alone. At most `SWEEP_MEETINGS` (25) messages and as many conversations a run, drawn anew each time, so those that stay (a member's own cancel) keep no other waiting. With 200 such conversations a sweep takes about half a second.
++- `inbox.sweep` also sees to a meeting whose run died in its last attempt. `leftConversations` of `reply/meeting.ts` names conversations with a booking or a cancel of the AI that is ten minutes to a day old and that neither a text nor a notice followed, without a younger one of the lead (a booking where its time was offered, a cancelled one where somebody was told of the meeting, however long ago that was); `leftOver`, the reply job's own, decides and acts, and leaves a turn under way alone. At most `SWEEP_MEETINGS` (25) messages and as many conversations a run, drawn anew each time, so those that stay (a member's own cancel) keep no other waiting. With 200 such conversations a sweep takes about half a second.
+ 
+ **A handover with a live booking** (`inbox/ai/reply/meeting.ts`). Whatever ends a turn in a handover, `runReply` reads the lead's live booking then, through `liveBooking`, after the cancel above. In `auto` mode a handover that sends the customer a text adds a sentence with the meeting's time. One that sends them nothing (a draft, the last failed attempt, the reply limit) puts the booking's id into the subject of the notification `inbox.handoff`, beside the conversation's id: the notification stores no time, and its body names the meeting when it is read, through the reader's own record store (`bodyDetail` of the kind, `packages/server/src/notifications/render.ts`). A reader who may not read the booking or its status sees the body as before. A booking whose time is not known is mentioned without one. What cannot be read, for example with the schedule unbound, is not mentioned, and the handover goes on.
+ 
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index dbacf662f..885d3844c 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -9825,3 +9825,6 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
+ - TINB4S08i: a turn whose lease is another's by the time it commits is refused only when its text tells of a meeting. Every other turn is already kept single by `handled_through_seq`, and refusing it would cost the customer an answer that is right.
+ - TINB4S08i: when a hundred later mails push the customer's waiting one off the page, it is read by its place in the thread. Not advancing, the other way, would leave the conversation waiting for ever when a counted message has no record any more.
+ - TINB4S08i: a booking that a member changed since is not taken back, by the sweep or a repeated run: they know of it.
++- TINB4S08i, review: a turn refused as `overtaken` comes back after a second instead of ending. Who held the conversation may have been the sweep, which takes the meeting back and answers nobody, so the customer's message stood without an answer and without a run.
++- TINB4S08i, review: a draft or a held message that tells of a meeting which starts within the hour is told of after ten minutes (`UNSENT_SOON_MINUTES`), not after the hour: by then the meeting would be over and nobody would hear of it. Ten minutes are longer than the attempts of a send, so a message on its way raises none.
++- TINB4S08i, review: the sweep looks for a cancelled meeting where somebody was told of it, not where its time was offered: an offer lives seven days, a meeting can be booked longer ahead.
+diff --git a/packages/server/src/inbox/ai/reply/job.ts b/packages/server/src/inbox/ai/reply/job.ts
+index a706e4f5e..3ef421436 100644
+--- a/packages/server/src/inbox/ai/reply/job.ts
++++ b/packages/server/src/inbox/ai/reply/job.ts
+@@ -384,7 +384,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
+       // The other turn, or the sweep, sees to what this one booked; what it cancelled it alone knows.
+       if (emergency) await emergencyNow(ctx, records, claim, features);
+       await cancelledNow(ctx, records, conversationId, cancelled);
+-      return leftOver(ctx, conversationId, features);
++      // The sweep answers nobody: the run comes back, and ends at its gates when a turn answered.
++      return (await leftOver(ctx, conversationId, features)) ?? { again: { afterSeconds: 1 } };
+     }
+     if (error instanceof TurnLost) {
+       // Lost the race (a member paused it, the customer opted out, another turn answered):
+diff --git a/packages/server/src/inbox/ai/reply/meeting.ts b/packages/server/src/inbox/ai/reply/meeting.ts
+index 9340989f6..b3238f9a0 100644
+--- a/packages/server/src/inbox/ai/reply/meeting.ts
++++ b/packages/server/src/inbox/ai/reply/meeting.ts
+@@ -268,7 +268,8 @@ const LEFT_AFTER = '10 minutes';
+ /**
+  * The conversations in which `openMeetings` may find something that no run sees to any more, at most
+  * `limit`: a booking or a cancel of the AI of the last day, older than `LEFT_AFTER`, after which no text
+- * of a turn was written there and no notice of it raised; of a cancelled one, somebody must have known.
++ * of a turn was written there and no notice of it raised. A booking is looked for where its time was
++ * offered, a cancelled one where somebody was told of it: its offer may have run out long ago.
+  * Not while the lead has a younger one. Which of them have something is for `openMeetings` to say, and
+  * whether a turn is under way for `leftOver` of `./job.ts`.
+  */
+@@ -286,11 +287,12 @@ export async function leftConversations(db: TenantDb, limit: number): Promise<st
+          from recent h
+          join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.lead_id = h.lead_id
+          join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
+-        where exists (select 1 from tenant.schedule_offers o
+-                       where o.tenant_id = $1::uuid and o.caller_kind = 'inbox_lead'
+-                         and o.caller_key = t.conversation_id::text
+-                         and o.slot_id = to_char(h.starts_at at time zone 'utc',
+-                                                 'YYYY-MM-DD"T"HH24:MI"Z"'))
++        where (h.off
++               or exists (select 1 from tenant.schedule_offers o
++                           where o.tenant_id = $1::uuid and o.caller_kind = 'inbox_lead'
++                             and o.caller_key = t.conversation_id::text
++                             and o.slot_id = to_char(h.starts_at at time zone 'utc',
++                                                     'YYYY-MM-DD"T"HH24:MI"Z"')))
+           and not exists (select 1 from recent young
+                            where young.lead_id = h.lead_id
+                              and young.changed_at > now() - $3::interval)
+@@ -307,7 +309,7 @@ export async function leftConversations(db: TenantDb, limit: number): Promise<st
+                            where m.tenant_id = $1::uuid and m.conversation_id = t.conversation_id
+                              and h.booking_id = any(m.names_bookings))
+                or exists (select 1 from tenant.notifications n
+-                           where n.tenant_id = $1::uuid
++                           where n.tenant_id = $1::uuid and n.record_id = t.conversation_id
+                              and n.subject->>'bookingId' = h.booking_id::text))
+         group by t.conversation_id
+         -- Those that stay (a member's own cancel) never hold the places of the others for long.
+diff --git a/packages/server/src/inbox/ai/reply/unsent.ts b/packages/server/src/inbox/ai/reply/unsent.ts
+index bfcb68dda..0a45f9d9a 100644
+--- a/packages/server/src/inbox/ai/reply/unsent.ts
++++ b/packages/server/src/inbox/ai/reply/unsent.ts
+@@ -21,11 +21,15 @@ import type { MeetingNews } from './handoff.ts';
+  * member, one of a channel that is paused or over its hourly limit. A send tried again is over by then.
+  */
+ export const UNSENT_AFTER_MINUTES = 60;
++/** The same when the meeting `h` starts before that hour is over: staff have to hear of it in time. */
++export const UNSENT_SOON_MINUTES = 10;
+ 
+-/** An SQL condition: the outbound message `m` still waits, and for less than `UNSENT_AFTER_MINUTES`. */
++/** An SQL condition: the outbound message `m` still waits, and not for so long yet (`h`: the meeting's hold). */
+ const mayArrive = (m: string): string => `(${m}.state in ('draft', 'queued', 'sending')
+             and coalesce(${m}.queued_at, ${m}.created_at)
+-                > now() - make_interval(mins => ${UNSENT_AFTER_MINUTES}))`;
++                > now() - make_interval(mins =>
++                    case when h.starts_at <= now() + interval '${UNSENT_AFTER_MINUTES} minutes'
++                         then ${UNSENT_SOON_MINUTES} else ${UNSENT_AFTER_MINUTES} end))`;
+ 
+ /** What one undelivered message told of. */
+ export interface UnsentMessage {
+@@ -85,7 +89,7 @@ export async function unsentMessages(
+ /**
+  * Tells the members of the meetings of such messages: of `messageId`, or of at most `limit`. What the
+  * bookings are now is read from their records: nobody is told of one that is over, or that a member
+- * cancelled or took up again since.
++ * cancelled or took up again since. One notice that fails keeps no other from being raised.
+  */
+ export async function tellUnsentMeetings(
+   ctx: JobContext,
+@@ -111,7 +115,8 @@ export async function tellUnsentMeetings(
+     return still;
+   };
+   const inbox = await records();
+-  for (const { conversationId, ...told } of unsent) {
++  let failure: unknown;
++  const tell = async ({ conversationId, ...told }: UnsentMessage) => {
+     const live = await asSaid(told.names, false);
+     const [was, ...others] = await asSaid(told.off, true);
+     // A meeting that was moved is one notice: what stands, and what it took the place of.
+@@ -123,5 +128,14 @@ export async function tellUnsentMeetings(
+     if (live.length === 0 && was !== undefined) news.push({ bookingId: was, state: 'cancelled' });
+     for (const bookingId of others) news.push({ bookingId, state: 'cancelled' });
+     for (const item of news) await tellNews(ctx, inbox, conversationId, item);
++  };
++  for (const message of unsent) {
++    if (ctx.signal.aborted) break;
++    try {
++      await tell(message);
++    } catch (error) {
++      failure ??= error;
++    }
+   }
++  if (failure !== undefined) throw failure;
+ }
+diff --git a/packages/server/src/inbox/sweep.ts b/packages/server/src/inbox/sweep.ts
+index 07654591b..7d4f26117 100644
+--- a/packages/server/src/inbox/sweep.ts
++++ b/packages/server/src/inbox/sweep.ts
+@@ -157,25 +157,26 @@ async function sweepMeetings(ctx: JobContext, options: SweepOptions): Promise<vo
+       requestId: ctx.idempotencyKey,
+       ...(schemaOf ? { schemaOf } : {}),
+     });
++  // One that can be neither taken back nor told of keeps no other from being seen to.
++  let failure: unknown;
+   try {
+     await tellUnsentMeetings(ctx, records, { limit: SWEEP_MEETINGS });
+   } catch (error) {
+     // Without the inbox's own binding no conversation can be read.
+-    if (!(error instanceof InboxBindingError)) throw error;
+-    return;
++    if (error instanceof InboxBindingError) return;
++    failure = error;
+   }
+   const left = await leftConversations(ctx.db, SWEEP_MEETINGS);
+-  if (left.length === 0) return;
+-  const features = await options.featuresOf?.(ctx.tenantId);
+-  if (features === undefined) return;
+-  let failure: unknown;
+-  for (const conversationId of left) {
+-    if (ctx.signal.aborted) break;
+-    try {
+-      await leftOver(ctx, conversationId, features);
+-    } catch (error) {
+-      // One that can be neither taken back nor told of keeps no other from being seen to.
+-      failure ??= error;
++  const features = left.length > 0 ? await options.featuresOf?.(ctx.tenantId) : undefined;
++  if (features !== undefined) {
++    for (const conversationId of left) {
++      if (ctx.signal.aborted) break;
++      try {
++        await leftOver(ctx, conversationId, features);
++      } catch (error) {
++        if (error instanceof InboxBindingError) break;
++        failure ??= error;
++      }
+     }
+   }
+   if (failure !== undefined) throw failure;
+diff --git a/packages/server/test/inbox/ai/lost-turn.test.ts b/packages/server/test/inbox/ai/lost-turn.test.ts
+index 12b9e170f..3bec34525 100644
+--- a/packages/server/test/inbox/ai/lost-turn.test.ts
++++ b/packages/server/test/inbox/ai/lost-turn.test.ts
+@@ -15,14 +15,15 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+ import { modelHooks } from '../../../src/adapters/model.ts';
+ import { publishedSchema } from '../../../src/binding/by-keys.ts';
+ import { InboxAiLimitError, inboxModelHooks } from '../../../src/inbox/ai/model.ts';
+-import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
+-import { commitTurn } from '../../../src/inbox/ai/reply/commit.ts';
++import { holdLease, replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
++import { commitTurn, tellMeeting } from '../../../src/inbox/ai/reply/commit.ts';
+ import { plainDecision } from '../../../src/inbox/ai/reply/generate.ts';
+ import { INBOX_REPLY_JOB, leftOver, runReply } from '../../../src/inbox/ai/reply/job.ts';
+ import { bindInbox } from '../../../src/inbox/binding.ts';
+ import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
+ import { inboxRecords } from '../../../src/inbox/records.ts';
+ import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
++import { sweepInbox } from '../../../src/inbox/sweep.ts';
+ import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+ import { recipientAccess } from '../../../src/notifications/recipient.ts';
+ import { type RenderRow, renderMany } from '../../../src/notifications/render.ts';
+@@ -776,6 +777,25 @@ it.concurrent('a turn that outlived its lease does not tell of the meeting the n
+   expect(await bookings(c)).toEqual(['cancelled']);
+ });
+ 
++it.concurrent('a turn that outlived its lease, whose meeting the sweep has just taken back: the run comes back and answers', async () => {
++  const c = await customer();
++  await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
++  const run = await reply(c, [
++    offer(),
++    async () => {
++      await lease(c, `now() - interval '1 second'`);
++      await leftOver(jobContext(t, newId()), c.conversationId, ['schedule.core', 'inbox.ai.reply']);
++      return say('Your meeting is booked.');
++    },
++  ]);
++  expect(await bookings(c)).toEqual(['cancelled']);
++  expect(await turns(c)).toEqual([]);
++  // No other turn answers the customer, whose message still waits.
++  expect(run).toEqual({ again: { afterSeconds: expect.any(Number) } });
++  await reply(c, [hello]);
++  expect(await turns(c)).toEqual(['replied']);
++});
++
+ it.concurrent('a turn that outlived its lease leaves alone what the turn under way has booked', async () => {
+   const c = await customer();
+   let third: Promise<unknown> = Promise.resolve();
+@@ -868,3 +888,91 @@ it('the AI cannot answer and the notice that names the meeting is held back: the
+   expect(await told(c)).toEqual([]);
+   expect(await bookings(c)).toEqual(['cancelled']);
+ });
++
++it('one meeting that can be neither taken back nor told of keeps no other from the sweep', async () => {
++  const cutOff = async () => {
++    const c = await customer();
++    await expect(reply(c, booking({ label: '' }, cut))).rejects.toThrow('cut off');
++    return { c, id: (await live(c))[0]?.booking_id ?? '' };
++  };
++  const [one, two] = await Promise.all([cutOff(), cutOff()]);
++  await inChange(ws.db, (tx) =>
++    tx.query(
++      `update tenant.schedule_holds
++          set created_at = created_at - interval '11 minutes', updated_at = updated_at - interval '11 minutes'
++        where tenant_id = $1::uuid and booking_id = any($2::uuid[])`,
++      [tx.tenantId, [one.id, two.id]],
++    ),
++  );
++  const sweep = (signal = new AbortController().signal) =>
++    sweepInbox(
++      { ...jobContext(t, newId()), signal },
++      { featuresOf: async () => ['schedule.core', 'inbox.ai.reply'] },
++    );
++  // Without the inbox's binding no conversation can be read: that is no failure of the sweep.
++  const bound = (value: string) =>
++    inChange(ws.db, (tx) =>
++      tx.query(`update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid`, [
++        tx.tenantId,
++        value,
++      ]),
++    );
++  await bound('{}');
++  try {
++    await sweep();
++  } finally {
++    await bound(JSON.stringify(t.bindings));
++  }
++  // Both are tried in one sweep.
++  for (const { c, id } of [one, two]) {
++    lost.cancels.add(id);
++    lost.notices.add(c.conversationId);
++  }
++  await expect(sweep()).rejects.toThrow('connection lost');
++  expect([lost.cancels.size, lost.notices.size]).toEqual([0, 0]);
++
++  // Two messages told of the first meeting, and neither arrived.
++  await inChange(ws.db, (tx) =>
++    tx.query(
++      `insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id, channel_id,
++              direction, state, command_id, names_bookings, names_cancelled)
++       select $1::uuid, gen_random_uuid(), $2::uuid, $3::uuid, $4::uuid, 'out', 'failed',
++              gen_random_uuid(), array[$5::uuid], '{}' from generate_series(1, 2)`,
++      [tx.tenantId, t.bindings.inbox_message.typeId, one.c.conversationId, channel.id, one.id],
++    ),
++  );
++  await inChange(ws.db, (tx) =>
++    tx.query(
++      `insert into tenant.inbox_ai_turns (tenant_id, id, conversation_id, seq, task, outcome, message_id)
++       select tenant_id, gen_random_uuid(), conversation_id, 1, 'inbox.reply', 'replied', message_id
++         from tenant.inbox_messages where tenant_id = $1::uuid and $2::uuid = any(names_bookings)`,
++      [tx.tenantId, one.id],
++    ),
++  );
++  // The time of the run is over: nothing more is begun.
++  await sweep(AbortSignal.abort());
++  expect([await told(one.c), await bookings(two.c)]).toEqual([[], ['confirmed']]);
++  // The notice of one message fails: that of the other goes out, and the second meeting is seen to.
++  lost.notices.add(one.c.conversationId);
++  await expect(sweep()).rejects.toThrow('connection lost');
++  expect(await told(one.c)).toHaveLength(1);
++  expect([await bookings(one.c), await bookings(two.c)]).toEqual([['confirmed'], ['cancelled']]);
++});
++
++it('who holds a conversation is not disturbed, and a notice nobody can get leaves no trace', async () => {
++  const c = await customer();
++  const context = jobContext(t, newId());
++  const held = await holdLease(context, c.conversationId);
++  expect(held).not.toBeNull();
++  expect(await holdLease(context, c.conversationId)).toBeNull();
++  const notice = { typeId: t.bindings.inbox_conversation.typeId, userIds: [] };
++  const news = { bookingId: newId(), state: 'stands' } as const;
++  expect(await tellMeeting(context, c.conversationId, news, notice)).toBe(false);
++  const written = await rows(
++    t,
++    `select 1 from tenant.audit_log
++      where tenant_id = $1::uuid and action = 'inbox.reply.meeting' and object_id = $2`,
++    [c.conversationId],
++  );
++  expect(written).toEqual([]);
++});
+diff --git a/packages/server/test/inbox/ai/stranger-in-thread.test.ts b/packages/server/test/inbox/ai/stranger-in-thread.test.ts
+index c467f90ff..8d608ac79 100644
+--- a/packages/server/test/inbox/ai/stranger-in-thread.test.ts
++++ b/packages/server/test/inbox/ai/stranger-in-thread.test.ts
+@@ -541,7 +541,8 @@ const waitingIn = (asked: readonly { prompt: string }[]) =>
+ it('a hundred mails of a stranger that say they are later do not hide the waiting one of the customer', async () => {
+   const v = await customer();
+   await mail({ ...v.own, text: 'Do you work on Fridays? OWN-WORDS' });
+-  // As the poll and the ingest store them, without the mails themselves: a hundred take too long.
++  // As the poll and the ingest store them, without the mails themselves: a hundred take too long. As many
++  // again have no record (yet): they too are in the way of whoever reads the waiting ones by their place.
+   const { store, bindings } = await inboxRecords(t.tenantId);
+   const { typeId, fields } = bindings.inbox_message;
+   const at = new Date(Date.now() + 60_000).toISOString();
+@@ -564,12 +565,13 @@ it('a hundred mails of a stranger that say they are later do not hide the waitin
+               direction, state, command_id, received_at, sender_proven, other_sender, seq)
+        select $1::uuid, m.id, $2::uuid, $3::uuid, $4::uuid, 'in', 'stored', gen_random_uuid(), now(),
+               false, true, th.message_seq + m.n
+-         from unnest($5::uuid[]) with ordinality m(id, n)
++         from (select id, n from unnest($5::uuid[]) with ordinality u(id, n)
++               union all select gen_random_uuid(), n from generate_series(101, 200) n) m
+          join tenant.inbox_threads th on th.tenant_id = $1::uuid and th.conversation_id = $3::uuid`,
+       [tx.tenantId, typeId, v.conversationId, gmail.id, ids],
+     );
+     await tx.query(
+-      `update tenant.inbox_threads set message_seq = message_seq + 100
++      `update tenant.inbox_threads set message_seq = message_seq + 200
+         where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+       [tx.tenantId, v.conversationId],
+     );
+@@ -580,6 +582,15 @@ it('a hundred mails of a stranger that say they are later do not hide the waitin
+   expect(asked[0]?.prompt).not.toContain('PLANTED-WORDS');
+   expect((await sent(v.conversationId)).at(-1)).toContain('Yes, we do.');
+   expect(await threadOf(v.conversationId)).toEqual(UNTOUCHED);
++  // One that is hidden and one that is not: the turn is asked about both, once each.
++  await mail({ ...v.own, text: 'And on Mondays? HIDDEN-WORDS' });
++  const { id } = await mail({ ...v.own, text: 'And on Tuesdays? SHOWN-WORDS' });
++  const expectedVersion = (await store.get(typeId, id))?.version ?? 0;
++  const values = { [fields.sent_at]: new Date(Date.now() + 120_000).toISOString() };
++  await store.update(typeId, id, { expectedVersion, values });
++  const [both] = await reply(v, [say('Yes, we do.')]);
++  expect(waitingIn(both ? [both] : [])).toMatch(/HIDDEN-WORDS.*SHOWN-WORDS/);
++  expect(both?.prompt.split('SHOWN-WORDS')).toHaveLength(2);
+ });
+ 
+ it('a flood of strangers holds back their own notices, and no notice of a customer', async () => {
+diff --git a/packages/server/test/inbox/unsent-meeting.test.ts b/packages/server/test/inbox/unsent-meeting.test.ts
+index 8896fb63f..26a70d3ad 100644
+--- a/packages/server/test/inbox/unsent-meeting.test.ts
++++ b/packages/server/test/inbox/unsent-meeting.test.ts
+@@ -17,6 +17,8 @@ import { publishedSchema } from '../../src/binding/by-keys.ts';
+ import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
+ import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
+ import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
++import { leftConversations } from '../../src/inbox/ai/reply/meeting.ts';
++import { unsentMessages } from '../../src/inbox/ai/reply/unsent.ts';
+ import { bindInbox } from '../../src/inbox/binding.ts';
+ import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
+ import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
+@@ -379,6 +381,34 @@ it.concurrent('another message told the customer of the meeting: that one is los
+   expect(await told(c)).toEqual([]);
+ });
+ 
++it.concurrent('while another message may still tell the customer of the meeting nobody is told, also not by a notice that names it only', async () => {
++  const c = await customer();
++  const slot = takeSlot();
++  const first = await reply(c, booking(slot));
++  await writes(c, 'One more thing.');
++  const second = await reply(c, [offer(), say('Yes, it is still on.')]);
++  // A handover's notice: it says that there is a meeting, not that the customer was told nothing.
++  await write(
++    `insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
++     values ($1::uuid, gen_random_uuid(), $2::uuid, 'inbox.handoff', $3::uuid, $4::uuid,
++             jsonb_build_object('conversationId', $4::text, 'bookingId', $5::text))`,
++    [
++      ws.members.admin.userId,
++      t.bindings.inbox_conversation.typeId,
++      c.conversationId,
++      await bookingAt(slot),
++    ],
++  );
++  failing.set(c.conversationId, false);
++  await send(first);
++  await sweep();
++  expect([await stateOf(first), (await told(c)).length]).toEqual(['failed', 1]);
++  failing.set(c.conversationId, false);
++  await send(second);
++  await sweep();
++  expect(await told(c)).toEqual([expect.not.stringContaining('not sent'), stands(slot)]);
++});
++
+ // ---------- what no send job sees ----------
+ 
+ it.concurrent('the provider says later that it did not deliver the message, or the send job died before the notice: the sweep tells staff', async () => {
+@@ -485,6 +515,29 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
+   expect(await told(c)).toHaveLength(1);
+ });
+ 
++it.concurrent('a meeting that starts within the hour: staff are told of the waiting message after ten minutes', async () => {
++  const c = await customer();
++  const slot = takeSlot();
++  const messageId = await reply(c, booking(slot));
++  await write(
++    `update tenant.schedule_holds set starts_at = now() + interval '40 minutes', ends_at = now() + interval '50 minutes'
++      where tenant_id = $1::uuid and starts_at = $2::timestamptz`,
++    [slot.startsAt],
++  );
++  const waited = (minutes: number) =>
++    write(
++      `update tenant.inbox_messages set queued_at = now() - make_interval(mins => $3)
++        where tenant_id = $1::uuid and message_id = $2::uuid`,
++      [messageId, minutes],
++    );
++  await waited(9);
++  await sweep();
++  expect(await told(c)).toEqual([]);
++  await waited(11);
++  await sweep();
++  expect(await told(c)).toEqual([stands(slot)]);
++});
++
+ // ---------- a run that died for good ----------
+ 
+ /** Moves what became of the time's hold into the past, as if the run had been over for so long. */
+@@ -533,6 +586,10 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
+ 
+ it.concurrent('a run died after the cancel and none follows: the sweep tells staff that the meeting is off, once', async () => {
+   const { c, slot } = await withMeeting();
++  // It was booked so long ago that its time is offered no more.
++  await write('delete from tenant.schedule_offers where tenant_id = $1::uuid and caller_key = $2', [
++    c.conversationId,
++  ]);
+   await expect(reply(c, [cancel(), cut])).rejects.toThrow('cut off');
+   // As if that attempt had died before it told them.
+   await write(
+@@ -647,3 +704,129 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
+   expect(told.filter((h) => h.state === 'confirmed')).toHaveLength(175);
+   expect(each).toBeLessThan(2_000);
+ });
++
++// ---------- what the sweep looks for ----------
++
++interface Case {
++  /** The hold's columns, as SQL. */
++  state?: string;
++  changed?: string;
++  ends?: string;
++  offered?: boolean;
++  /** A message of the conversation names the booking. */
++  named?: boolean;
++  /** That message is the text of a turn after the booking or the cancel. */
++  turn?: boolean;
++  /** The key under which a notice names it. */
++  notice?: 'bookingId' | 'cancelledBookingId';
++}
++/** A conversation whose lead has one booking of the AI; its id. */
++async function left(of: Case, channelId: string): Promise<string> {
++  const [conversationId, booking, identity, lead] = [newId(), newId(), newId(), newId()];
++  await write(
++    `with identity as (
++       insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id, lead_id, lead_type_id)
++       values ($1::uuid, $14::uuid, $9::uuid, $14::text, $15::uuid, $3::uuid)),
++     thread as (
++       insert into tenant.inbox_threads (tenant_id, conversation_id, type_id, channel_id, identity_id)
++       values ($1::uuid, $7::uuid, $3::uuid, $9::uuid, $14::uuid)),
++     hold as (
++       insert into tenant.schedule_holds (tenant_id, booking_id, type_id, starts_at, ends_at, state, source,
++              caller_kind, caller_key, created_at, updated_at)
++       select $1::uuid, $2::uuid, $3::uuid, e.at - interval '30 minutes', e.at, $4, 'ai', 'inbox_lead',
++              $15::text, now() - $5::interval, now() - $5::interval
++         from (select date_trunc('minute', now()) + $6::interval as at) e
++       returning starts_at),
++     offers as (
++       insert into tenant.schedule_offers (tenant_id, caller_kind, caller_key, slot_id, expires_at)
++       select $1::uuid, 'inbox_lead', $7::text,
++              to_char(starts_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI"Z"'), now() + interval '1 day'
++         from hold where $8),
++     message as (
++       insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id, channel_id,
++              direction, state, command_id, names_bookings, names_cancelled)
++       select $1::uuid, gen_random_uuid(), $3::uuid, $7::uuid, $9::uuid, 'out', 'sent',
++              gen_random_uuid(), array[$2::uuid], '{}' where $10
++       returning message_id),
++     turn as (
++       insert into tenant.inbox_ai_turns (tenant_id, id, conversation_id, seq, task, outcome, message_id)
++       select $1::uuid, gen_random_uuid(), $7::uuid, 1, 'inbox.reply', 'replied', message_id
++         from message where $13)
++     insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
++     select $1::uuid, gen_random_uuid(), $11::uuid, 'inbox.handoff', $3::uuid, $7::uuid,
++            jsonb_build_object($12::text, $2::text) where $12::text is not null`,
++    [
++      booking,
++      t.bindings.lead.typeId,
++      of.state ?? 'confirmed',
++      of.changed ?? '1 hour',
++      of.ends ?? '600 hours',
++      conversationId,
++      of.offered ?? true,
++      channelId,
++      of.named ?? false,
++      ws.members.admin.userId,
++      of.notice ?? null,
++      of.turn ?? false,
++      identity,
++      lead,
++    ],
++  );
++  return conversationId;
++}
++
++it('the sweep looks at the conversations in which nobody was told, and at no other', async () => {
++  const cases: [string, boolean, Case][] = [
++    ['a booking nobody was told of', true, {}],
++    ['whose time was offered elsewhere', false, { offered: false }],
++    ['staff were told of', false, { notice: 'bookingId' }],
++    ['a turn told the customer of', false, { named: true, turn: true }],
++    ['that is over', false, { ends: '-1 hour' }],
++    ['of two days ago', false, { changed: '2 days' }],
++    ['of a moment ago', false, { changed: '1 minute' }],
++    ['cancelled, the customer knew of it', true, { state: 'cancelled', named: true }],
++    ['cancelled, staff knew of it', true, { state: 'cancelled', notice: 'bookingId' }],
++    ['cancelled, nobody knew of it', false, { state: 'cancelled' }],
++    [
++      'cancelled, and staff were told so',
++      false,
++      { state: 'cancelled', named: true, notice: 'cancelledBookingId' },
++    ],
++  ];
++  const ids: string[] = [];
++  const { id } = await addChannel(t, 'test');
++  for (const [, , of] of cases) ids.push(await left(of, id));
++  const found = await leftConversations(ws.db, 100_000);
++  expect(cases.map(([name], i) => [name, found.includes(ids[i] ?? '')])).toEqual(
++    cases.map(([name, looked]) => [name, looked]),
++  );
++});
++
++it('a sweep takes at most so many messages and conversations, drawn anew each time, and none of days ago', async () => {
++  // The messages of the 200 conversations above, as if none had arrived.
++  const failed = (when: string) =>
++    write(
++      `update tenant.inbox_messages set state = 'failed', updated_at = now() - $2::interval
++        where tenant_id = $1::uuid and conversation_id in (
++          select th.conversation_id from tenant.inbox_threads th
++            join tenant.inbox_identities i on i.tenant_id = th.tenant_id and i.id = th.identity_id
++           where th.tenant_id = $1::uuid and i.external_id like 'many-%')`,
++      [when],
++    );
++  const unsent = async (limit: number) =>
++    (await unsentMessages(ws.db, { limit })).map((m) => m.conversationId);
++  await failed('25 hours');
++  const others = (await unsent(100_000)).length;
++  await failed('1 minute');
++  expect((await unsent(100_000)).length - others).toBe(200);
++  const [messages, conversations] = [await unsent(10), await leftConversations(ws.db, 10)];
++  expect([messages.length, conversations.length]).toEqual([10, 10]);
++  // The draw is another one with each second.
++  await vi.waitFor(
++    async () => {
++      expect(await unsent(10)).not.toEqual(messages);
++      expect(await leftConversations(ws.db, 10)).not.toEqual(conversations);
++    },
++    { timeout: 5_000 },
++  );
++});

@@ -1,0 +1,10 @@
+import fs from 'fs';
+const f='autobuild/plan.json',p=JSON.parse(fs.readFileSync(f)),i=p.steps.findIndex(s=>s.id==='TINB4S08g'),g=p.steps[i];
+const T='packages/server/test/procedures/inbox-unconfirmed-rights.test.ts';
+const s=JSON.parse(JSON.stringify(g).replaceAll('TINB4S08g','TINB4S08j').replaceAll('packages/server/test/inbox/inbound-storage.test.ts',T).replaceAll('packages/server/test/inbox/inbound-storage',T.replace('.test.ts','')));
+s.title='"Not confirmed" is told only to whom the messages are told';
+s.why='TEVL2-merge2-5 (chain E, 25 December 2026): one answer of the API and its contract; opus at high, because it decides what a caller may see; the review is of the first kind of COORDINATION.md section 13 (permissions): fable at high, on opus with a FABLE_OWED line while the account is over 70 percent.';
+s.depends_on=['TINB4S08g'];s.review={model:'fable',effort:'high'};
+s.protect.push('packages/server/test/inbox/inbound-storage.test.ts');
+p.steps.splice(i+1,0,s);p.steps.find(x=>x.id==='TINB4S09').depends_on=['TINB4S08j'];
+fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n');console.log(p.steps.slice(-6).map(x=>x.id+'<-'+x.depends_on).join(' '));console.log(s.checks.slice(0,2).map(c=>(c.cmd||c).match(/inbox-unconfirmed[^ ]*/g)));
