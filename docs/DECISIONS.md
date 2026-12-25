@@ -9651,3 +9651,4 @@ For the chain session: 2026-12-23 track TSI0: design 5.4, one tenant with 60 fai
 - TWS5S16: `ai.sends` has no preset: only the tenant decides what leaves it.
 - TWS5S16: beside TSI1, which rewrites `extract.ts`, the track keeps its rule there small: the handler of the job stands in front of it (`extract-gate.ts`), and inside it only public facts are sent or outrank the website, and the quote of an internal fact is not stored again (TWS5S07, TWS5S14).
 - TWS5S16: a tenant restore keeps the stricter side of a fact's audience and of `ai.sends`.
+- TWS5S16 (review): the three rows of TWS5 in `autobuild/UI_DEFERRED.md` stay, although builder rule 16 (owner, 23 December 2026) says that no new row goes there: the track was planned without screens, and the step's brief and its gate ask for the rows. The chain session decides which track builds these screens (part 59 holds those put off before the rule).

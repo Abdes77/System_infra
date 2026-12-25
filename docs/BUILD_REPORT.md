@@ -6154,6 +6154,8 @@ Track TWS5 (design part 45, section 6) built one way to read the knowledge base,
 
 **Readings of TWS5S15b** (24 and 25 December 2026, idle 4-core machine; `docs/KPI_LOG.md`):
 
+The gate ran KWS14, KWS15, K4 and the browser suite once more after the step, with the same verdicts, so `autobuild/kpi.json` and `docs/acceptance/suites.json` hold that run where it differs from the table: K4 0 failed of 5,109, browser suite 191 passed in 2,170.6 s.
+
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
 | KWS14 who gets what | 0 (70 cases) | 0 | met |

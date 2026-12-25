@@ -7675,9 +7675,13 @@ A stored value that is none of the three is `off`, with a warning in the log: wh
 
 **Queries.** One read transaction with at most three statements: the state, always first (the setting, the counts and digests, the profile and the website; it also brings the pages when they are asked for); the facts, when facts are asked for; the pictures, when asked for. A change between two statements leaves an old revision beside newer facts, so a caller reads again.
 
+While a website is read again its pages stand at `queued`: until the source is `ready`, `pages` holds only what this crawl has read so far and `revision` moves with each slice. A caller that needs the whole list waits for `ready` (TWS5-05-1 in `autobuild/FINDINGS.md`).
+
 **`revision` and `withheld`.** `revision` changes when something the reader could see changes and does not depend on the ask. For a public reader it is made of public facts only, so a change to an internal fact does not move it. `withheld` is the number of facts left out by audience or setting, the same for every question; it never says which, and it never goes into a text for the public.
 
 **Profile and pictures.** `tenant.knowledge_profile` is one row per tenant, each field `{ value, from, url, at }`; `tenant.knowledge_images` holds what a picture is and where its file lies. `saveProfile(db, actor, fields)` is the only writer of the profile and keeps the order of origins: `person` replaces anything; `answer` replaces anything but `person`; `website` and `public` replace only each other. A field a person cleared stays empty. Audit rows and events carry field names and origins, never a value. Procedures: `knowledge.profile.get` and `.update` (feature `knowledge.core`, grant `customize`); `knowledge.items.create` and `.update` take `audience`.
+
+Precisely: the audit row of a profile change holds the names of the changed and the kept fields with their origins; its event `knowledge.profile.changed` holds `{ version }` only. No procedure lists or takes a picture yet, so `logoId` can be set only by who knows the id.
 
 **Extraction.** The handler of `knowledge.extract` is `runKnowledgeExtractIfAllowed` (`extract-gate.ts`): at `off` the page is marked `ai_off`, no model is called and no request is counted, and a website read at `off` ends `ready` with the code `ai_off`. The titles sent as already known are those of public facts only. A proposed fact whose quote overlaps the quote of an internal fact of the same site is not stored, and an internal website fact is left alone.
 
