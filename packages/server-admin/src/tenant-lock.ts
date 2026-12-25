@@ -2,7 +2,10 @@
 //
 //   1. the tenant's row in `platform.tenants` (`lockTenant`),
 //   2. then everything that names the tenant: `tenant_billing`, `tenant_overrides`,
-//      `tenant_retention`, `tenant_operations`, its domains, routes and sign-in rows.
+//      `tenant_retention`, `tenant_operations`, its domains, routes and sign-in rows,
+//   3. then the lock of the shelf of import profiles (`platform.intake_profiles_lock`), and under it
+//      offers and profiles. The deletion of a tenant and `platform_api.intake_profile_withdraw` take
+//      it after the row; the staff changes of the shelf take it alone and lock no tenant.
 //
 // A new staff transaction that writes a row of the second kind calls `lockTenant` first, so two of
 // them for one tenant go one after the other and never wait for each other in a ring. That holds

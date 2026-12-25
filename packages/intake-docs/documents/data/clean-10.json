@@ -1,0 +1,128 @@
+{
+  "id": "clean-10",
+  "group": "clean",
+  "language": "sv",
+  "format": "html",
+  "features": ["some empty cells", "a header row without header cells"],
+  "style": {
+    "look": "striped",
+    "size": "11pt",
+    "plainHeader": true
+  },
+  "content": [
+    {
+      "title": "Medlemslista"
+    },
+    {
+      "text": "Föreningen Lillänges Odlare, medlemmar som betalat årsavgiften."
+    },
+    {
+      "table": {
+        "name": "Medlemslista",
+        "columns": [
+          {
+            "name": "Namn",
+            "width": "24%"
+          },
+          {
+            "name": "Adress",
+            "width": "18%"
+          },
+          {
+            "name": "Postnr",
+            "width": "10%"
+          },
+          {
+            "name": "Ort",
+            "width": "12%"
+          },
+          {
+            "name": "Telefon",
+            "width": "16%"
+          },
+          {
+            "name": "E-post",
+            "width": "20%"
+          }
+        ],
+        "rows": [
+          [
+            "Bengt Alström",
+            "Hasselvägen 3",
+            "345 76",
+            "Lillänge",
+            "070-174 06 11",
+            "bengt.alstrom@example.com"
+          ],
+          ["Frisör Saxen", "Torget 9", "345 70", "Lillänge", "08-465 004 02", null],
+          [
+            "Ingrid Mårtensson",
+            "Ekbacken 12",
+            "112 08",
+            "Ekstaviken",
+            "070-174 06 13",
+            "ingrid.martensson@example.com"
+          ],
+          [
+            "Sörhults Bygdegård",
+            "Kyrkvägen 1",
+            "346 90",
+            "Sörhult",
+            null,
+            "info@sorhultsbygdegard.example"
+          ],
+          [
+            "Jonas Öhrström",
+            "Fyrvägen 27",
+            "112 41",
+            "Ekstaviken",
+            "070-174 06 25",
+            "jonas.ohrstrom@example.com"
+          ],
+          [
+            "Amina Hassan",
+            "Rönnstigen 6",
+            "112 06",
+            "Ekstaviken",
+            "070-174 06 64",
+            "amina.hassan@example.com"
+          ],
+          [
+            "Tandläkare Rosén",
+            "Storgatan 18",
+            "345 71",
+            "Lillänge",
+            "08-465 004 18",
+            "info@tandlakarerosen.example"
+          ],
+          ["Lars-Göran Pihl", "Åkervägen 44", "346 93", "Sörhult", null, null],
+          [
+            "Keramikverkstan Lera & Glöd",
+            "Hantverkargatan 11",
+            "112 09",
+            "Ekstaviken",
+            "08-465 004 16",
+            "info@keramikverkstanleraglod.example"
+          ],
+          [
+            "Sofia Bäckman",
+            "Linnégränd 5",
+            "112 03",
+            "Ekstaviken",
+            "070-174 06 17",
+            "sofia.backman@example.com"
+          ],
+          [
+            "Vandrarhemmet Fyren",
+            "Kajen 17",
+            "112 40",
+            "Ekstaviken",
+            "08-465 004 68",
+            "info@vandrarhemmetfyren.example"
+          ],
+          ["Nils Hedlund", "Ängsvägen 2", "345 74", "Lillänge", "070-174 06 32", null]
+        ]
+      }
+    }
+  ]
+}

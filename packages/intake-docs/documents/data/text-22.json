@@ -1,0 +1,77 @@
+{
+  "id": "text-22",
+  "group": "text",
+  "language": "sv",
+  "format": "text",
+  "features": [
+    "pasted notes about customers, no two lines alike",
+    "values of a row on different lines",
+    "a telephone number in the middle of a sentence"
+  ],
+  "style": {
+    "crlf": true
+  },
+  "tables": [
+    {
+      "name": "Kunder kattpensionatet",
+      "columns": {
+        "name": "Kund",
+        "cat": "Katt",
+        "phone": "Telefon",
+        "mail": "E-post",
+        "food": "Foder"
+      },
+      "chosen": ["Telefon", "E-post"],
+      "rule": "En rad för varje kund, alltså ägaren; katten är en egen kolumn, två katter är ett värde som det står. Foder är orden för maten. Den gamla kunden Rut som har flyttat är med eftersom hon har namn och katt; hennes nummer gäller inte och står inte i texten."
+    }
+  ],
+  "content": [
+    {
+      "text": "Kunder kattpensionatet (från anteckningsboken, inte sorterat)"
+    },
+    {
+      "text": [
+        "{+name|Maria Ek} - katt {cat|Sotis} - {phone|070-174 06 41}",
+        "foder: {food|torrfoder}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Johan Brännström}, {cat|Findus och Pettson}",
+        "{mail|johan.b@example.com}",
+        "äter bara {food|kyckling}, annars blir det tvärstopp"
+      ]
+    },
+    {
+      "text": [
+        "{phone#3|070-174 06 43} {+name|Lisbeth} (hon har aldrig sagt vad hon heter mer)",
+        "katten {cat|Fröken Snus}, {food|våtfoder} två gånger om dagen"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Familjen Cederlöf}",
+        "ring mamman på {phone|070-174 06 44} om {cat|Tiger} kräks, det gör han första dagen",
+        "{mail|cederlof@example.com}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Omar Farah} / {cat|Doris}",
+        "{food|seniorfoder}, tar med eget",
+        "mejl {mail|omar@farahbygg.example}"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Rut Hellgren} hade {cat|Murre} här varje jul men har flyttat, stryk henne inte än"
+      ]
+    },
+    {
+      "text": [
+        "{+name|Agneta von Platen} - katt {cat|Kejsaren} - {phone|070-174 06 47}",
+        "{food|kokt torsk} (jo, det är sant)"
+      ]
+    }
+  ]
+}

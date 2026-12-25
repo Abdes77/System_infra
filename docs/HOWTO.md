@@ -1889,6 +1889,14 @@ A company gets the pack of its country only when `money.packs.apply` runs for it
   `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
   `usePackAppliersForTests`. Put the real ones back with `null`.
 
+**The tax part** (track T15K, `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)"; feature `finance.tax`).
+
+- A pack's `tax` section gives a company its codes, rates, defaults, exemptions and registration schemes. The applier `packs/tax.ts` installs the defaults. It keeps `known_codes`, so a new code of a later version joins a company's offered codes and a code it left out stays out.
+- A new rate is a new dated row with its `validFrom`. Codes are read live, so it needs no apply.
+- A code that a new version drops is left out of the answers and named in `dropped`. The stored choice is kept.
+- Read codes with `packCodesAt` for every calculation and every posted line. Use `taxFind` for the code a sale gets. `taxCodesAt` answers only the offered codes: use it for forms only.
+- Read a company's registrations for a calculation with `registrationsOn(db, entityId, day)`, never with the whole list.
+
 ## Read an exchange rate or a legal entity
 
 Track T14E (design `docs/design/part-14.md` section 10).
@@ -3039,3 +3047,27 @@ The first history of each property is made smaller first (`isShrunk: true`); of 
 
 A failure of the independent proof is played again with
 `node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Add a kind of document
+
+A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`, "Reading documents (track TIMPU1)").
+
+1. **The kind.** Add it to `DocFormat` (`src/types.ts`) and say in `src/kind.ts` how it is told from its bytes. A
+   name or a hint from the sender never decides alone.
+2. **The reader's contract** (`src/reader.ts`): it gets the bytes, the limits and `emit`, gives lines, tables and
+   notices through a `Collector` (`src/collect.ts`), answers nothing when done or the code that says why there is no
+   document; whatever it throws is `corrupt`. Time and memory are the parent's. A wrong cell is worse than a missed
+   table: when unsure, give lines. Every value needs a place.
+3. **One entry** in the table `READERS` of `src/core.ts`, loading the reader with its first document. A large parser
+   is imported when first used. Nothing outside the reading process calls a reader, and `src/index.ts` does not
+   export one.
+4. **Tests run in one reading process** with `readMany` (`test/read-many.ts`), never by calling the reader.
+5. **Hidden text.** Say what of the format a person cannot see (D8). Leave out what is certainly hidden
+   (`hidden_text`), mark what is not certain (`maybeHidden`, `hidden_unsure`), and pass text through `src/signs.ts`.
+6. **Limits.** Check `DOC_LIMITS` before the parser does the work (size, unpacked size, elements, pixels); if a
+   library cannot be bounded, the process's clocks and memory are the last resort, not the first.
+7. **A made-up document**: data in `documents/data/`, the writer in `tools/documents/`, then
+   `node packages/intake-docs/tools/make-documents.mjs` (and `--check`). Invented people and firms only.
+8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
+   and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
+   in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
