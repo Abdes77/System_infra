@@ -23,7 +23,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 
 | Tenant | Host | Users (role) |
 | --- | --- | --- |
-| acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
+| acme (CRM, logo and colours; has `inbox.core`, `inbox.test`, `inbox.ai.reply`, `schedule.core` and `calendar.view`, with made-up leads and two coming meetings: `tools/seed/inbox-demo.mjs`) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes); all but the administrator have a made-up name (`PEOPLE` in `tools/seed/index.mjs`), no other user has one |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
 | basic (CRM, plan `basic`) | `basic.ws.localhost:3000` | `admin@basic.test`, `sales@basic.test`, `viewer@basic.test` |
 | gallery (CRM + `item`, 30 items, has `calendar.view`, `settings.module` and `design.packs`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
@@ -33,5 +33,6 @@ acme and globex have the features `builder.role_preview` ("View as" in the build
 
 basic is on a plan of its own, `basic`, with exactly `builder`, `core` and `org.units`: not public, so no sign-up and no workspace is offered it, and no override. The staff form "Create tenant" does offer it, and starts on it (the first plan by key): a test that creates a tenant there chooses its plan. The plan is there because the server keeps a workspace's plan for up to 30 s: a test that moves a workspace to another plan (`withPlan` in `e2e/plan.ts`) waits for that twice, there and back, up to a minute. A test that needs a workspace without a feature, or with `org.units`, signs in on basic instead, and first expects `me.get` to list exactly the three features, so a change of the plan or an override turns it red. (`e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` still move globex: track TUI02 changes them.) `settings.module` and `design.packs` are on in the gallery by override for the same reason: `navigation.spec.ts` and `design-pickers.spec.ts` need them on and put back the values they set, never the features. Never change basic's plan, features or overrides in a test, and add no feature to its plan. `withPlan` is for a test that needs the change itself or another set of features.
 
-Ten records per record type in acme, globex and basic. The gallery has one page per file in
+Ten records per record type in acme, globex and basic; acme's leads, conversations, messages and
+bookings are those of its inbox demo only. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.
