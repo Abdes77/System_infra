@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T00:01:53Z",
   "runner": "016RdqYjBNAxwpNLWdnXk4Ne",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPVAS04a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "f520248cbe4bb3165176774e258a5c14085f6417",
+    "issued": true,
+    "issued_at": "2026-12-25T05:26:22Z"
+  },
   "steps": {
     "TIMPVAS01": {
       "status": "done",
@@ -48,7 +55,7 @@
     },
     "TIMPVAS04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPVAS04": {
       "status": "todo",
