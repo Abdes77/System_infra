@@ -1,6 +1,7 @@
 // The step tree of one workflow: what is drawn, how steps are added, moved and removed, what is
 // refused and said, and where the focus goes.
 import type { WorkflowBody } from '@erp/config';
+import { useTranslation } from '@erp/i18n';
 import { type Step, treeIssues } from '@erp/workflow';
 import {
   type WorkflowTreeLane,
@@ -9,7 +10,8 @@ import {
 } from '@erp/workflow/editor';
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { catalog, click, type Mounted, setValue } from '../forms/helpers.tsx';
+import { type StepLookups, stepWords } from '../../src/workflow-editor/step-words.ts';
+import { catalog, click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
 import {
   ALL_FEATURES,
   DEAL,
@@ -23,6 +25,7 @@ import {
   press,
   SALES,
   type Source,
+  STAGE,
   settle,
   setWidth,
   TITLE,
@@ -236,6 +239,115 @@ describe('what the tree draws', () => {
     expect(part(s(4), 'step-words').textContent).toBe('Asks 1 role');
   });
 
+  it('has words for a comparison the formula language has, and for every type of step', async () => {
+    const lookups: StepLookups = {
+      recordTypes: [
+        {
+          id: DEAL,
+          name: { en: 'Deal' },
+          fields: [
+            { id: TITLE, type: 'text', name: { en: 'Title' } },
+            {
+              id: STAGE,
+              type: 'choice',
+              name: { en: 'Stage' },
+              options: [{ id: 'won', label: { en: 'Won', sv: 'Vunnen' } }],
+            },
+          ],
+        },
+      ],
+      pages: [],
+      fieldKeys: new Map([
+        [TITLE, 'title'],
+        [STAGE, 'stage'],
+      ]),
+    };
+    const one = { id: s(1) };
+    const when = (formula: string): Step => ({ ...one, type: 'condition', when: { formula } });
+    const cases: [Step, string][] = [
+      [when('title = "Big"'), 'If Title is Big'],
+      [when('title <> "Big"'), 'If Title is not Big'],
+      [when('title = "19"" rack"'), 'If Title is 19" rack'],
+      // An option is named by its id or by its label in any language.
+      [when('stage = "won"'), 'If Stage is Won'],
+      [when('stage = "Vunnen"'), 'If Stage is Won'],
+      // No words: nothing to name, a name that is no field, and what is no formula at all.
+      [when('title = ""'), 'title = ""'],
+      [when('gone = "Big"'), 'gone = "Big"'],
+      [when('title != "Big"'), 'title != "Big"'],
+      [when('title == "Big"'), 'title == "Big"'],
+      [when("title = 'Big'"), "title = 'Big'"],
+      [when('Title = "Big"'), 'Title = "Big"'],
+      [when('title = "a" & "b"'), 'title = "a" & "b"'],
+      [{ ...one, type: 'createRecord', typeId: DEAL, values: {} }, 'Creates a record of Deal'],
+      [
+        { ...one, type: 'createRecord', typeId: id(99), values: {} },
+        'Creates a record of a removed type',
+      ],
+      [
+        { ...one, type: 'updateRecord', target: { kind: 'trigger' }, values: {} },
+        'Changes the record that started it',
+      ],
+      [
+        { ...one, type: 'updateRecord', target: { kind: 'var', name: 'made' }, values: {} },
+        'Changes the record made',
+      ],
+      [
+        {
+          ...one,
+          type: 'updateRecord',
+          target: { kind: 'formula', typeId: DEAL, id: { formula: '' } },
+          values: {},
+        },
+        'Changes a record of Deal',
+      ],
+      [
+        { ...one, type: 'email', to: [], subject: { en: 'x' }, body: { en: 'x' } },
+        'Nobody is chosen yet',
+      ],
+      [
+        { ...one, type: 'email', to: [{ formula: 'x' }], subject: { en: 'x' }, body: { en: 'x' } },
+        'To 1 person',
+      ],
+      [
+        {
+          ...one,
+          type: 'notify',
+          to: { users: [id(1)], userFields: [{ formula: 'owner' }], roles: [SALES] },
+          title: { en: 'x' },
+        },
+        'To 2 people and 1 role',
+      ],
+      [
+        { ...one, type: 'approval', approvers: {}, mode: 'any', title: { en: 'x' } },
+        'Nobody is chosen yet',
+      ],
+      [{ ...one, type: 'wait', hours: 24 }, 'Waits 24 hours'],
+      [{ ...one, type: 'wait', until: { formula: 'due' } }, 'Waits until due'],
+      [
+        { ...one, type: 'callConnector', connectionId: id(5), operation: 'request', input: {} },
+        'Calls request',
+      ],
+      [
+        { ...one, type: 'ai', instruction: { en: 'x' }, output: { kind: 'number' }, saveAs: 'n' },
+        'Asks the AI for a number',
+      ],
+    ];
+    function Words() {
+      const { t } = useTranslation('workflowEditor');
+      return cases.map(([step, expected]) => (
+        <p key={JSON.stringify(step)} data-expected={expected}>
+          {stepWords(t, step, onButton([]), lookups)}
+        </p>
+      ));
+    }
+    view = mount();
+    await view.render(<Words />);
+    const lines = [...view.host.querySelectorAll('p')];
+    expect(lines).toHaveLength(cases.length);
+    expect(lines.map((p) => p.textContent)).toEqual(cases.map(([, expected]) => expected));
+  });
+
   it("puts a step's problems on its card", async () => {
     const source = memorySource({
       workflows: [{ id: ON_DEAL, key: 'w', body: onButton([condition(1)]) }],
@@ -405,6 +517,19 @@ describe('adding', () => {
     expectDrawn(draft(source));
   });
 
+  it('gives the focus back to the place when a step that asked first is refused', async () => {
+    const { source } = await open(onButton([]));
+    await add('Add step at the start', 'createRecord');
+    const ask = document.body.querySelector<HTMLElement>('[data-slot="add-step-ask"]')!;
+    await setValue(ask.querySelector('select'), DEAL);
+    source.refuse = Object.assign(new Error('server words'), { code: 'FORBIDDEN' });
+    await click(ask.querySelector('[type="submit"]'));
+    await rest();
+    expect(document.body.querySelector('[data-slot="add-step-ask"]')).toBeNull();
+    expect(draft(source).steps).toEqual([]);
+    expect(focused()).toBe(addButton('Add step at the start'));
+  });
+
   it('stops at the most steps a workflow holds and says why', async () => {
     const many = Array.from({ length: 100 }, (_, i) => wait(i + 1, i < 99 ? i + 2 : undefined));
     const { source } = await open(onButton(many));
@@ -491,12 +616,12 @@ describe('moving and removing', () => {
     expect(reason(action('down'))).toBe('A step that splits into paths stays last.');
     // The step below uses what the one above saves.
     expect(reason(action('up'))).toBe(
-      'It cannot be done: Fill it in uses what this would take away.',
+      'It cannot be done: what this would take away is used by Fill it in.',
     );
     await closeMenu();
     await menu(s(2));
     expect(reason(action('remove'))).toBe(
-      'It cannot be done: Fill it in uses what this would take away.',
+      'It cannot be done: what this would take away is used by Fill it in.',
     );
     await press(action('remove'), 'Enter');
     expect(document.body.querySelector('[data-slot="step-remove"]')).toBeNull();
@@ -577,6 +702,68 @@ describe('the drawer of a step', () => {
     expect(focused()).toBe(part(s(1), 'step-open'));
     expect(part(s(1), 'step-open').textContent).toBe('Wait');
   });
+
+  const save = () => drawer()!.querySelector<HTMLElement>('[data-slot="drawer-save"]');
+  const box = () => drawer()!.querySelector<HTMLInputElement>('[data-slot="localized-row"] input');
+  /** Somebody else's change: the next save is refused and the draft is loaded again. */
+  async function changedBy(source: Source, body: WorkflowBody) {
+    await source.apply(await source.load(), [{ op: 'update', id: ON_DEAL, body }]);
+    source.refuse = Object.assign(new Error('server words'), {
+      code: 'CONFLICT',
+      data: { reason: 'draft_rev' },
+    });
+    await click(save());
+    await rest();
+    source.refuse = null;
+  }
+
+  it('keeps the place somebody else gave the step meanwhile', async () => {
+    const { source } = await open(onButton([wait(1, 2), wait(2)]));
+    await press(part(s(1), 'step-open'), 'Enter');
+    await rest();
+    await setValue(box(), 'Pause');
+    await changedBy(source, onButton([wait(1, 3), wait(3, 2), wait(2)]));
+    expect(drawer()).not.toBeNull();
+    expect(box()?.value).toBe('Pause');
+    await click(save());
+    await rest();
+    expect(drawer()).toBeNull();
+    expect(draft(source)).toEqual(
+      onButton([{ ...wait(1, 3), name: { en: 'Pause' } }, wait(3, 2), wait(2)]),
+    );
+    expect(treeIssues(draft(source))).toEqual([]);
+  });
+
+  it('closes, says so and keeps the focus in the tree when somebody else removed the step', async () => {
+    const { source } = await open(onButton([wait(1, 2), wait(2)]));
+    await press(part(s(2), 'step-open'), 'Enter');
+    await rest();
+    await setValue(box(), 'Pause');
+    await changedBy(source, onButton([wait(1)]));
+    expect(drawer()).toBeNull();
+    expect(status()).toBe('This step is not there any more.');
+    expect(focused().tagName).toBe('H3');
+    expectDrawn(onButton([wait(1)]));
+  });
+
+  it('says at the name what a name needs, and takes blanks for no name', async () => {
+    const { source } = await open(onButton([wait(1)]));
+    await press(part(s(1), 'step-open'), 'Enter');
+    await rest();
+    const words = 'Give it a name in English of at most 200 characters.';
+    expect(drawer()!.textContent).not.toContain(words);
+    await setValue(box(), 'x'.repeat(201));
+    expect(drawer()!.textContent).toContain(words);
+    expect(save()!.getAttribute('aria-disabled')).toBe('true');
+    await click(save());
+    expect(source.calls).toEqual([]);
+    await setValue(box(), '   ');
+    expect(drawer()!.textContent).not.toContain(words);
+    await click(save());
+    await rest();
+    expect(draft(source)).toEqual(onButton([wait(1)]));
+    expect(part(s(1), 'step-open').textContent).toBe('Wait');
+  });
 });
 
 describe('a function that is off', () => {
@@ -625,6 +812,52 @@ describe('a function that is off', () => {
     await closeMenu();
     await press(part(s(1), 'step-open'), 'Enter');
     expect(drawer()).toBeNull();
+    expect(source.calls).toEqual([]);
+  });
+});
+
+describe('a lock that comes while something is open', () => {
+  /** Opens a workflow whose approval turns out to be switched off once the check has answered. */
+  async function lockedLater() {
+    const { source } = await open(
+      onButton([
+        wait(1, 2),
+        { id: s(2), type: 'approval', approvers: {}, mode: 'any', title: { en: 'x' } },
+      ]),
+      { off: ['workflows.approvals'] },
+    );
+    const locks = () =>
+      vi.waitFor(async () => {
+        await settle();
+        expect(part(s(1), 'step-open').getAttribute('aria-disabled')).toBe('true');
+      });
+    return { source, locks };
+  }
+  const WHY = 'Nothing in this workflow can be saved until';
+
+  it('says why nothing is removed', async () => {
+    const { source, locks } = await lockedLater();
+    await choose(s(1), 'remove');
+    const confirm = document.body.querySelector('[data-slot="step-remove-confirm"]');
+    expect(confirm).not.toBeNull();
+    await locks();
+    await click(confirm);
+    await rest();
+    expect(status()).toContain(WHY);
+    expect(focused()).toBe(part(s(1), 'step-open'));
+    expect(source.calls).toEqual([]);
+  });
+
+  it('says why nothing is added or moved', async () => {
+    const { source, locks } = await lockedLater();
+    await add('Add step at the start', 'createRecord');
+    const ask = document.body.querySelector<HTMLElement>('[data-slot="add-step-ask"]')!;
+    await setValue(ask.querySelector('select'), DEAL);
+    await locks();
+    await click(ask.querySelector('[type="submit"]'));
+    await rest();
+    expect(status()).toContain(WHY);
+    expect(focused()).toBe(addButton('Add step at the start'));
     expect(source.calls).toEqual([]);
   });
 });

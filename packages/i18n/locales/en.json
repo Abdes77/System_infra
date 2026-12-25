@@ -4252,7 +4252,7 @@
         "invalid_step": "This step cannot be made as it is.",
         "name_taken": "The name it saves under is already in use.",
         "unknown_name": "The record it would use is not known at this place.",
-        "name_in_use": "It cannot be done: {{steps}} uses what this would take away.",
+        "name_in_use": "It cannot be done: what this would take away is used by {{steps}}.",
         "at_edge": "There is no step there to change places with.",
         "branch_last": "A step that splits into paths stays last."
       },

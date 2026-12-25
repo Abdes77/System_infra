@@ -15,8 +15,11 @@ export const STEP_WORDS_MAX = 80;
 
 const K = 'workflowEditor:tree.words';
 
-/** A comparison of one field with one written text: the only condition that has words. */
-const COMPARISON = /^\s*([a-z_][a-z0-9_]*)\s*(!=|==?)\s*(?:"([^"\\]*)"|'([^'\\]*)')\s*$/i;
+/**
+ * A comparison of one field with one written text, as the formula language writes it (`=`, `<>`,
+ * `""` for a quote inside the text): the only condition that has words.
+ */
+const COMPARISON = /^\s*([a-z_][a-z0-9_]*)\s*(<>|=)\s*"((?:[^"]|"")+)"\s*$/;
 
 const cut = (words: string): string => {
   const all = [...words];
@@ -93,14 +96,17 @@ function comparisonWords(
   const match = COMPARISON.exec(formula);
   const trigger = body.trigger;
   if (!match || !('typeId' in trigger) || trigger.typeId === undefined) return undefined;
-  const [, key, operator, double, single] = match;
+  const [, key, operator, quoted = ''] = match;
   const field = lookups.recordTypes
     .find((r) => r.id === trigger.typeId)
     ?.fields.find((f) => lookups.fieldKeys?.get(f.id) === key);
   if (!field) return undefined;
-  const written = double ?? single ?? '';
-  const option = field.options?.find((o) => o.id === written);
-  return t(`${K}.${operator === '!=' ? 'ifNot' : 'if'}`, {
+  const written = quoted.replaceAll('""', '"');
+  // A formula names an option by its id or by its label in any language.
+  const option = field.options?.find(
+    (o) => o.id === written || Object.values(o.label ?? {}).includes(written),
+  );
+  return t(`${K}.${operator === '<>' ? 'ifNot' : 'if'}`, {
     field: text(field.name, lang) || key,
     value: text(option?.label, lang) || written,
   });

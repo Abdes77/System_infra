@@ -3,11 +3,13 @@
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
 import { canonicalJson, type Step, type WorkflowBody, workflowBodySchema } from '@erp/workflow';
+import type { WorkflowTreeLaneMember } from '@erp/workflow/editor';
 import { type ComponentType, Suspense, useState } from 'react';
 import { type FormLookups, FormLookupsProvider, LocalizedTextEditor } from '../forms/index.ts';
 import { DrawerCheck, DrawerCheckNote } from './DrawerCheck.tsx';
 import { EditorDrawer } from './EditorDrawer.tsx';
 import { coveredText, issueText } from './issue-text.ts';
+import { workflowNameOk } from './NewWorkflow.tsx';
 import { stepForms } from './steps/index.ts';
 import type { StepFormProps } from './steps/types.ts';
 import { useCheck } from './use-workflow-check.ts';
@@ -15,10 +17,33 @@ import { useWorkflowEditor } from './WorkflowEditor.tsx';
 
 const LIST = { paddingInlineStart: 16 } as const;
 
+/** Whether nothing but blanks was written, in any language. */
+const isBlank = (name: Record<string, string>) => Object.values(name).every((v) => !v.trim());
+
 /** The step with `name`; with no text in any language it has none. */
 function named(step: Step, name: Record<string, string>): Step {
   const { name: _old, ...rest } = step;
-  return Object.values(name).every((v) => v === '') ? rest : { ...rest, name };
+  return isBlank(name) ? rest : { ...rest, name };
+}
+
+/** The members that say which step follows: the tree's, never a form's. */
+const LINKS: Record<'next' | Exclude<WorkflowTreeLaneMember, 'start'>, true> = {
+  next: true,
+  // biome-ignore lint/suspicious/noThenProperty: `then` is the condition's lane member of the format
+  then: true,
+  else: true,
+  approved: true,
+  rejected: true,
+};
+
+/**
+ * The copy at the place the body gives the step now: after a refused save the body is loaded
+ * again, and somebody else may have put other steps around this one.
+ */
+function placed(copy: Step, stored: Step): Step {
+  const own = Object.entries(copy).filter(([member]) => !(member in LINKS));
+  const links = Object.entries(stored).filter(([member]) => member in LINKS);
+  return Object.fromEntries([...own, ...links]) as unknown as Step;
 }
 
 export interface StepDrawerProps {
@@ -45,14 +70,16 @@ function Open({
 }: Omit<StepDrawerProps, 'stepId'> & { stored: Step }) {
   const { t } = useTranslation('workflowEditor');
   const { id, body, locked, save } = useWorkflowEditor();
-  const [draft, setDraft] = useState<Step>(stored);
+  const [copy, setCopy] = useState<Step>(stored);
+  const draft = placed(copy, stored);
   // What was typed for the name, also while every text of it is empty.
   const [name, setName] = useState<Record<string, string>>(() => ({ ...stored.name }));
   const next: WorkflowBody = {
     ...body,
     steps: body.steps.map((s) => (s.id === draft.id ? draft : s)),
   };
-  const valid = workflowBodySchema.safeParse(next).success;
+  const nameOk = isBlank(name) || workflowNameOk(name);
+  const valid = nameOk && workflowBodySchema.safeParse(next).success;
   const Form = stepForms[draft.type] as unknown as ComponentType<StepFormProps>;
   return (
     <DrawerCheck id={id} body={next}>
@@ -73,11 +100,12 @@ function Open({
             value={name}
             onChange={(written) => {
               setName(written);
-              setDraft((d) => named(d, written));
+              setCopy((c) => named(c, written));
             }}
+            errors={nameOk ? [] : [t('new.problem.name')]}
           />
           <Suspense fallback={<Skeleton className="h-5" />}>
-            <Form key={draft.type} step={draft} onChange={setDraft} body={next} />
+            <Form key={draft.type} step={draft} onChange={setCopy} body={next} />
           </Suspense>
         </FormLookupsProvider>
       </EditorDrawer>

@@ -85,7 +85,7 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
   );
   const byId = new Map(body.steps.map((s) => [s.id, s]));
   const drawn = idsOf(top);
-  const nameOf = (step: Step) => text(step.name, lang) || t(`steps.${step.type}.name`);
+  const nameOf = (step: Step) => text(step.name, lang).trim() || t(`steps.${step.type}.name`);
   // Two cards of one name are told apart by a number.
   const labels = new Map<string, string>();
   const seen = new Map<string, number>();
@@ -106,6 +106,15 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
     if (after.open) setEditing(after.focus);
     setAfter(null);
   }, [after, body]);
+
+  // The step of the open drawer was removed by somebody else: the drawer goes with it.
+  const gone = editing !== null && !byId.has(editing);
+  useEffect(() => {
+    if (!gone) return;
+    setEditing(null);
+    setSaid(t('tree.refused.unknown_step'));
+    heading.current?.focus();
+  }, [gone, t]);
 
   /** Said again when it was said before. */
   function say(words: string) {
@@ -138,25 +147,44 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
     }
   }
 
+  /** The lock may come while a menu or a dialog is open: what was chosen there is answered. */
+  function refusedByLock(): boolean {
+    if (locked) say(lockedText());
+    return locked;
+  }
+
   function pick(at: WorkflowTreePosition, type: Step['type'], opener: HTMLElement) {
-    if (locked) return;
+    if (refusedByLock()) return;
     const step = freshStep(type);
     if (step) void insert(at, step);
     else setAsking({ type, at, opener });
   }
 
+  /** Closes the question; the focus is back at its opener before anything else happens. */
+  function closeAsking(then?: () => void) {
+    if (!asking) return;
+    const { opener } = asking;
+    setAsking(null);
+    // After the dialog gave up its hold on the focus.
+    setTimeout(() => {
+      opener.focus();
+      then?.();
+    });
+  }
+
   function answer(typeId: string) {
     if (!asking) return;
-    const step = freshStep(asking.type, typeId);
-    setAsking(null);
-    asking.opener.focus();
-    if (locked) return;
-    if (step) void insert(asking.at, step);
-    else say(refusal('invalid_step'));
+    const { type, at } = asking;
+    closeAsking(() => {
+      if (refusedByLock()) return;
+      const step = freshStep(type, typeId);
+      if (step) void insert(at, step);
+      else say(refusal('invalid_step'));
+    });
   }
 
   async function move(id: string, direction: 'up' | 'down') {
-    if (locked) return;
+    if (refusedByLock()) return;
     const result = workflowTreeMove(body, id, direction);
     if (!result.ok) {
       say(refusal(result.reason, result.steps));
@@ -183,7 +211,7 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
   async function remove(id: string) {
     // The dialog gives the focus back to the card, where it stays if nothing is removed.
     setRemoving(null);
-    if (locked) return;
+    if (refusedByLock()) return;
     const result = workflowTreeRemove(body, id);
     if (!result.ok) {
       say(refusal(result.reason, result.steps));
@@ -374,12 +402,7 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
           type={asking.type}
           recordTypes={lookups.recordTypes}
           onAdd={answer}
-          onClose={() => {
-            const { opener } = asking;
-            setAsking(null);
-            // After the dialog gave up its hold on the focus.
-            setTimeout(() => opener.focus());
-          }}
+          onClose={() => closeAsking()}
         />
       ) : null}
       {removing !== null && removal?.ok ? (
