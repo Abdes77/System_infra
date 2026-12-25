@@ -10,8 +10,10 @@ import { type ExperimentPolicyRow, platformApiIn, type Row, type SqlRunner } fro
 import {
   checkFacts,
   ENGINE_LIMITS,
+  type Facts,
   type FactValue,
   heldTo,
+  type LimitSpec,
   type Mode,
   missingCodes,
   type StaffLimits,
@@ -255,6 +257,22 @@ async function versionsInUse(
   return found;
 }
 
+/** The acts of a version of the kind; those of the engine's own limits are about a whole test. */
+function actsOf(kind: TestKind): string[] {
+  const engineActs = new Set(ENGINE_LIMITS.map(({ act }) => act));
+  // Also an act the kind does not list but a limit names, `use` first of all: a value stops it too.
+  const named = new Set([...kind.acts, ...kind.limits.map(({ act }) => act)]);
+  return [...named].filter((act) => !engineActs.has(act));
+}
+
+/** Nothing is known of an act whose facts cannot be read, and then no limit lets it through. */
+const factsOf = (
+  kind: TestKind,
+  read: Reader,
+  version: InUse['version'],
+  act: string,
+): Promise<Facts> => (async () => kind.facts(read, version, act, null))().catch(() => ({}));
+
 /** The versions that a list with `values` stops in an act of the kind, each once. */
 async function broken(
   tx: SqlRunner,
@@ -263,23 +281,50 @@ async function broken(
   values: Values,
 ): Promise<{ subject: string; ref: string; code: string }[]> {
   const read = readerOn(tx);
-  const engineActs = new Set(ENGINE_LIMITS.map(({ act }) => act));
-  // Also an act the kind does not list but a limit names, `use` first of all: a value stops it too.
-  const named = new Set([...kind.acts, ...kind.limits.map(({ act }) => act)]);
-  const acts = [...named].filter((act) => !engineActs.has(act));
+  const acts = actsOf(kind);
   const breaks = new Map<string, { subject: string; ref: string; code: string }>();
   for (const { subject, version } of inUse) {
     const name = JSON.stringify([subject, version.ref]);
     for (const act of acts) {
       if (breaks.has(name)) break;
-      // Nothing is known of an act whose facts cannot be read, and then no limit lets it through.
-      const facts = await (async () => kind.facts(read, version, act, null))().catch(() => ({}));
+      const facts = await factsOf(kind, read, version, act);
       const limits = { rev: 0, values, complete: true };
       const answer = checkFacts(limitsOf(kind), limits, act, facts, 'skip');
       if (!answer.ok) breaks.set(name, { subject, ref: version.ref, code: answer.code });
     }
   }
   return [...breaks.values()];
+}
+
+/**
+ * The codes of all limits that stop what is in use for a subject now, by the list as it is now; none
+ * when nothing is in use. What cannot be read is not known to keep a limit. `read`: over the platform
+ * or over the tenant whose own thing it is. It is asked outside a transaction and changes nothing.
+ */
+export async function brokenInUse(
+  conn: SqlRunner,
+  read: Reader,
+  { kind: key, subject }: { kind: string; subject: string },
+): Promise<string[]> {
+  const kind = testKind(key);
+  if (!kind) return [];
+  const [row] = await conn.query<StoredRow>(
+    `select ${COLUMNS} from platform.experiment_kinds where kind = $1`,
+    [key],
+  );
+  const { limits } = policyFrom(key, row ? [row] : [], []);
+  const version = await (async () => kind.current(read, subject))().catch(() => undefined);
+  if (version === null) return [];
+  const codes = new Set<string>();
+  for (const act of actsOf(kind)) {
+    const facts = version === undefined ? {} : await factsOf(kind, read, version, act);
+    // Asked one by one, because of several limits the check names the first.
+    for (const spec of kind.limits.filter((limit) => limit.act === act)) {
+      const answer = checkFacts([spec], limits, act, facts, heldTo(null, 'a'));
+      if (!answer.ok) codes.add(answer.code);
+    }
+  }
+  return [...codes];
 }
 
 /**
@@ -371,6 +416,7 @@ export interface KindPolicyRow {
   kind: string;
   family: Family;
   scope: Scope;
+  watchedBy: TestKind['watchedBy'];
   mode: Mode;
   /** The mode stored for the kind itself. `saveLimits` compares the same `rev`. */
   own: StoredMode;
@@ -387,9 +433,9 @@ export interface KindPolicyRow {
   suggested: Values;
 }
 
-/** The suggested values of a kind, under the codes `saveLimits` takes them. */
-function suggestedOf(kind: TestKind, currencies: readonly string[]): Values {
-  const pairs = limitsOf(kind).flatMap((spec) => {
+/** The suggested values of these limits, under the codes `saveLimits` takes them. */
+function suggestedOf(specs: readonly LimitSpec[], currencies: readonly string[]): Values {
+  const pairs = specs.flatMap((spec) => {
     if (!('staff' in spec.value) || spec.value.suggested === undefined) return [];
     const { suggested } = spec.value;
     return missingCodes([spec], {}, currencies)
@@ -399,16 +445,30 @@ function suggestedOf(kind: TestKind, currencies: readonly string[]): Values {
   return Object.fromEntries(pairs);
 }
 
+/** The stored mode of a kind or family in `rows`. */
+function storedModeOf(rows: readonly StoredRow[], key: string): StoredMode {
+  const row = rows.find((one) => one.kind === key);
+  return { stored: row?.mode ?? null, rev: row?.rev ?? 0 };
+}
+
+/** The six families with their stored mode, also one that no registered kind is of. */
+export async function listFamilies(
+  conn: SqlRunner,
+): Promise<readonly (StoredMode & { family: Family })[]> {
+  const rows = await conn.query<StoredRow>(
+    `select ${COLUMNS} from platform.experiment_kinds where kind = any($1::text[])`,
+    [FAMILIES.map(familyKey)],
+  );
+  return FAMILIES.map((family) => ({ family, ...storedModeOf(rows, familyKey(family)) }));
+}
+
 /** Every registered kind, in the order of definition. */
 export async function listKinds(conn: SqlRunner): Promise<KindPolicyRow[]> {
   const rows = await conn.query<StoredRow>(`select ${COLUMNS} from platform.experiment_kinds`);
-  const storedOf = (key: string): StoredMode => {
-    const row = rows.find((one) => one.kind === key);
-    return { stored: row?.mode ?? null, rev: row?.rev ?? 0 };
-  };
+  const storedOf = (key: string) => storedModeOf(rows, key);
   const list: KindPolicyRow[] = [];
   for (const kind of testKinds()) {
-    const { key, scope } = kind;
+    const { key, scope, watchedBy } = kind;
     const currencies = await currenciesOf(conn, key);
     const { mode, limits } = policyFrom(key, rows, currencies);
     const from = modeKeyOf(key);
@@ -416,6 +476,7 @@ export async function listKinds(conn: SqlRunner): Promise<KindPolicyRow[]> {
       kind: key,
       family: familyOf(key) ?? kind.family,
       scope,
+      watchedBy,
       mode,
       own: storedOf(key),
       follows: from && from.key !== key ? { kind: from.key, ...storedOf(from.key) } : null,
@@ -424,10 +485,76 @@ export async function listKinds(conn: SqlRunner): Promise<KindPolicyRow[]> {
       values: limits.values,
       complete: limits.complete,
       missing: missingCodes(limitsOf(kind), limits.values, currencies),
-      suggested: suggestedOf(kind, currencies),
+      suggested: suggestedOf(limitsOf(kind), currencies),
     });
   }
   return list;
+}
+
+/** One limit of a kind as staff see it. */
+export interface KindLimitRow extends Pick<LimitSpec, 'kind' | 'act' | 'fact' | 'op'> {
+  /** What `saveLimits` takes a value under: of a limit per currency `<code>:<currency>`. */
+  code: string;
+  /** Null for a limit that is fixed in code. */
+  type: 'number' | 'switch' | 'list' | null;
+  min: number | null;
+  max: number | null;
+  per: 'currency' | null;
+  fixed: FactValue | null;
+  /** What staff saved. */
+  value: FactValue | null;
+  suggested: FactValue | null;
+}
+
+/** The limits of a kind with what staff saved, and who confirmed the list last. */
+export interface KindLimits {
+  kind: string;
+  limits: readonly KindLimitRow[];
+  limitsRev: number;
+  /** What `saveLimits` and `setMode` compare. */
+  rev: number;
+  /** ISO, UTC. */
+  confirmedAt: string | null;
+  confirmedBy: string | null;
+}
+
+/**
+ * Every limit of a kind, the engine's two among them. A limit per currency has a row for each currency
+ * in use or with a value; while there is none, one under its bare code, which takes no value.
+ */
+export async function kindLimits(conn: SqlRunner, key: string): Promise<KindLimits> {
+  const kind = testKind(key);
+  if (!kind) throw new ExperimentError('unknown_kind');
+  const [row] = await conn.query<StoredRow & { at: Date | null; by: string | null }>(
+    `select ${COLUMNS}, confirmed_at as at, confirmed_by::text as by
+       from platform.experiment_kinds where kind = $1`,
+    [key],
+  );
+  const values = (row?.limits ?? {}) as Values;
+  const inUse = await currenciesOf(conn, key);
+  const limits = limitsOf(kind).flatMap((spec): KindLimitRow[] => {
+    const { act, fact, op, value } = spec;
+    const about = { kind: spec.kind, act, fact, op };
+    if ('fixed' in value) {
+      const none = { type: null, min: null, max: null, per: null, value: null, suggested: null };
+      return [{ code: spec.code, ...about, ...none, fixed: value.fixed }];
+    }
+    const { type, min = null, max = null, per = null } = value;
+    const saved = Object.keys(values).filter((code) => code.startsWith(`${spec.code}:`));
+    const currencies = [...inUse, ...saved.map((code) => code.slice(spec.code.length + 1))];
+    const suggested = suggestedOf([spec], currencies);
+    // Without any value each code of the limit is a missing one.
+    return missingCodes([spec], {}, currencies).map((code) => ({
+      ...{ code, ...about, type, min, max, per, fixed: null },
+      value: values[code] ?? null,
+      suggested: suggested[code] ?? null,
+    }));
+  });
+  return {
+    ...{ kind: key, limits, limitsRev: row?.limitsRev ?? 0, rev: row?.rev ?? 0 },
+    confirmedAt: row?.at?.toISOString() ?? null,
+    confirmedBy: row?.by ?? null,
+  };
 }
 
 /** One saved list. */

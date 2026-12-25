@@ -9,11 +9,13 @@ import {
   contractToJson,
   STAFF_PERMISSIONS,
 } from '@erp/api-contract-admin';
-import { setDbRole } from '@erp/db';
+import { type SqlRunner, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
+import { type ApplyFns, registerTenantApply } from '@erp/server/experiments';
 import { seedTenant, testApp } from '@erp/server/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { tenantApplies } from '../../../server/src/experiments/tenant-applies.ts';
 import {
   asTenantOwner,
   deleteIndexRows,
@@ -23,7 +25,9 @@ import {
   deletePlatformTests,
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
+import { forgetPricedKinds, pricedKind } from '../../../server/test/experiments/priced-kinds.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
+import { platformApplies, registerPlatformApply } from '../../src/experiments/applies.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp, staffApp } from '../../src/testing.ts';
 import { recordFaults } from './faulty-record.ts';
@@ -53,8 +57,15 @@ const MARK = `mark${RUN}`;
 const KINDS = { platform: standIns().platform.key, tenant: standIns().tenant.key };
 const SHARES = { a: 6000, b: 4000 };
 
-const READS = ['list', 'get', 'events', 'report', 'forecast'];
-const MOVES = ['create', 'start', 'setShares', 'stop', 'switch'];
+/** The reads that show the tests of a tenant when one is named. */
+const LOOKS = ['list', 'get', 'events', 'report', 'forecast', 'applies.list'];
+const READS = [...LOOKS, 'kinds.list', 'limits.get', 'limits.history'];
+const MOVES = [
+  ...['create', 'start', 'setShares', 'stop', 'decide', 'undo', 'switch'],
+  'kinds.setMode',
+];
+const LIMITS = ['limits.save'];
+const ALL = [...READS, ...MOVES, ...LIMITS];
 /** The roles as rows of `staff.roles`; `support` is the row the migrations seeded. */
 const ROLES = {
   manage: ['experiments.read', 'experiments.manage'],
@@ -83,25 +94,58 @@ let email = '';
 let ownerId = '';
 const made: string[] = [];
 
-/** A draft and a running test of `home`, each with the mark in its words, and what names them. */
-async function targets(home: Home) {
-  const words = { kind: KINDS[home], name: `${MARK} name`, subject: `${MARK} ${newId()}` };
-  const asDraft = { state: 'draft', startedAt: null, intakeUntil: null, rev: 1 } as const;
-  if (home === 'tenant') {
-    const t = { tenantId, target: 'tenant' as const };
-    const draft = await plantTest(t, { ...words, ...asDraft });
-    const running = await plantTest(t, { ...words, subject: `${MARK} ${newId()}` });
-    return { at: { tenantId }, draft, running };
+/** What an apply of the stand-in kinds does: nothing is in use anywhere, so an undo is always done. */
+const FNS: ApplyFns<SqlRunner> = {
+  apply: async () => ({ before: null, after: null }),
+  undo: async () => 'done',
+};
+/** What staff put into use without a test, stored in the home; its content has the mark. */
+async function plantApply(home: Home): Promise<string> {
+  const id = newId();
+  const row = [id, KINDS[home], `${MARK} ${newId()}`, JSON.stringify({ was: MARK }), newId()];
+  const columns = 'id, kind, subject, before, staff_id, version, after, by, reason';
+  const values = `$1::uuid, $2, $3, $4::text::jsonb, $5::uuid, 'ref', 'null', 'staff', '${MARK} why'`;
+  if (home === 'platform') {
+    await sql(`insert into platform.experiment_applies (${columns}) values (${values})`, row);
+  } else {
+    await asTenantOwner(
+      { tenantId, target: 'tenant' },
+      `insert into tenant.experiment_applies (${columns}, tenant_id) values (${values}, $6::uuid)`,
+      [...row, tenantId],
+    );
   }
-  const draft = newId();
-  await storedPlatformTest({ ...words, ...asDraft, id: draft });
-  const { id: running } = await storedPlatformTest({ ...words, subject: `${MARK} ${newId()}` });
-  return { at: {}, draft, running };
+  return id;
+}
+
+/**
+ * A draft, a running and a waiting test of `home` and an apply, each with the mark in its words, what
+ * names them, and a kind of its own whose mode and limits nobody has set.
+ */
+async function targets(home: Home) {
+  const words = () => ({ kind: KINDS[home], name: `${MARK} name`, subject: `${MARK} ${newId()}` });
+  const asDraft = { state: 'draft', startedAt: null, intakeUntil: null, rev: 1 } as const;
+  const plant = async (over: Parameters<typeof plantTest>[1]): Promise<string> => {
+    const test = { ...words(), ...over, id: newId() };
+    if (home === 'tenant') return plantTest({ tenantId, target: 'tenant' }, test);
+    await storedPlatformTest(test);
+    return test.id;
+  };
+  return {
+    at: home === 'tenant' ? { tenantId } : {},
+    draft: await plant(asDraft),
+    running: await plant({}),
+    waiting: await plant({ state: 'waits', winner: 'b' }),
+    applyId: await plantApply(home),
+    kind: pricedKind(home, { key: `k1.${RUN}.${newId().slice(-12)}` }),
+  };
 }
 type Targets = Awaited<ReturnType<typeof targets>>;
 
 /** A valid input of every procedure: what it is refused for is the permission alone. */
-function inputs(home: Home, { at, draft, running }: Targets): Record<string, Json> {
+function inputs(
+  home: Home,
+  { at, draft, running, waiting, applyId, kind }: Targets,
+): Record<string, Json> {
   const { goals: _, ...test } = testInput(KINDS[home], { name: `${MARK} new` });
   return {
     list: at,
@@ -114,10 +158,18 @@ function inputs(home: Home, { at, draft, running }: Targets): Record<string, Jso
     setShares: { ...at, testId: running, shares: SHARES },
     stop: { ...at, testId: running, reason: 'an attack' },
     switch: { scope: `kind:k1.${RUN}`, off: true, reason: 'an attack' },
+    decide: { ...at, testId: waiting, rev: 2, use: 'keep', reason: 'an attack' },
+    undo: { ...at, applyId, reason: 'an attack' },
+    'applies.list': at,
+    'kinds.list': {},
+    'kinds.setMode': { target: kind, mode: 'ai_applies', expectedRev: 0 },
+    'limits.get': { kind },
+    'limits.history': { kind },
+    'limits.save': { kind, values: { price_floor: 5 }, expectedRev: 0, reason: 'an attack' },
   };
 }
 
-/** The tests of both homes and the switches, as they are stored. */
+/** The tests and applies of both homes, the switches, the modes and the limits, as they are stored. */
 async function stored(): Promise<string> {
   const tests = await asTenantOwner(
     { tenantId, target: 'tenant' },
@@ -129,11 +181,23 @@ async function stored(): Promise<string> {
       where name like $1 or subject like $1 order by id`,
     [`%${MARK}%`],
   );
-  const switches = await sql(
-    'select to_jsonb(x) as x from platform.experiment_switches x where scope like $1',
-    [`%${RUN}%`],
+  const applied = await asTenantOwner(
+    { tenantId, target: 'tenant' },
+    'select to_jsonb(x) as x from tenant.experiment_applies x where tenant_id = $1::uuid order by id',
+    [tenantId],
   );
-  return JSON.stringify([tests, platform, switches]);
+  const like = (table: string, column: string) =>
+    sql(
+      `select to_jsonb(x) as x from platform.${table} x where ${column} like $1 order by x::text`,
+      [`%${RUN}%`],
+    );
+  const others = [
+    await like('experiment_switches', 'scope'),
+    await like('experiment_applies', 'subject'),
+    await like('experiment_kinds', 'kind'),
+    await like('experiment_limit_history', 'kind'),
+  ];
+  return JSON.stringify([tests, platform, applied, others]);
 }
 
 const auditOf = (staffId: string) => auditIn(tenantId, staffId);
@@ -169,6 +233,8 @@ async function allAnswered(role: string, names: readonly string[]) {
 
 beforeAll(async () => {
   undoKinds = useStandInKinds();
+  registerPlatformApply(KINDS.platform, FNS);
+  registerTenantApply(KINDS.tenant, FNS);
   email = `owner.k1exp${RUN}@example.test`;
   const seeded = await seedTenant({ subdomain: `k1exp${RUN}`, plan: 'standard', users: [email] });
   ({ tenantId, host } = seeded);
@@ -191,6 +257,11 @@ afterEach(() => {
 afterAll(async () => {
   setDbRole('client');
   undoKinds();
+  platformApplies.removeForTests(KINDS.platform);
+  tenantApplies.removeForTests(KINDS.tenant);
+  await forgetPricedKinds();
+  await sql('delete from platform.experiment_limit_history where kind like $1', [`k1.${RUN}.%`]);
+  await sql('delete from platform.experiment_applies where subject like $1', [`${MARK}%`]);
   await deleteTests(made);
   await deletePlatformTests();
   await deleteIndexRows([tenantId]);
@@ -201,12 +272,13 @@ afterAll(async () => {
 });
 
 describe('attack 9, the staff', () => {
-  it('TAB1 attack 9: the ten procedures are known here, and each names one of the two permissions', () => {
+  it('TAB1 attack 9: the eighteen procedures are known here, and each names one of the three permissions', () => {
     const own = procedures.filter((p) => p.path.startsWith('experiments.'));
     expect(Object.fromEntries(own.map((p) => [p.path, p.permission]))).toEqual(
       Object.fromEntries([
         ...READS.map((name) => [`experiments.${name}`, 'experiments.read']),
         ...MOVES.map((name) => [`experiments.${name}`, 'experiments.manage']),
+        ...LIMITS.map((name) => [`experiments.${name}`, 'experiments.limits']),
       ]),
     );
   });
@@ -224,19 +296,20 @@ describe('attack 9, the staff', () => {
       expect(await auditOf(who.staffId), home).toEqual(
         // The row of each request, and after the first one the record of the day.
         home === 'tenant'
-          ? { staff: [LOOK], tenant: [OPENED, LOOK, ...READS.slice(1).map(() => OPENED)] }
+          ? { staff: [LOOK], tenant: [OPENED, LOOK, ...LOOKS.slice(1).map(() => OPENED)] }
           : NOTHING,
       );
       expect(await stored()).toBe(before);
     }
   });
 
-  it('TAB1 attack 9: support is refused create, start, setShares, stop and switch, with no audit row', async () => {
-    await allRefused('support', MOVES);
+  it('TAB1 attack 9: support is refused every move, every mode and every list of limits, with no audit row', async () => {
+    await allRefused('support', [...MOVES, ...LIMITS]);
   });
 
   it('TAB1 attack 9: manage without limits moves a test, and no procedure that needs limits lets it in', async () => {
-    await allAnswered('manage', ['create', 'start', 'setShares', 'stop', 'switch', ...READS]);
+    await allAnswered('manage', [...MOVES, ...READS]);
+    await allRefused('manage', LIMITS);
     // Generated from the contract, so a procedure of track TAB3 is attacked as soon as it is there.
     const who = adminTestApp({
       session: { staffId: newId(), roleKey: keyOf('manage'), secondFactor: true },
@@ -251,12 +324,16 @@ describe('attack 9, the staff', () => {
 
   it('TAB1 attack 9: manage without read moves a test and reads none', async () => {
     await allRefused('manageOnly', READS);
-    await allAnswered('manageOnly', ['start', 'setShares', 'stop']);
+    await allAnswered(
+      'manageOnly',
+      MOVES.filter((name) => name !== 'create'),
+    );
   });
 
-  it('TAB1 attack 9: limits alone, and every permission but the three, open none of the eight', async () => {
+  it('TAB1 attack 9: limits alone saves a list and opens nothing else, and every permission but the three opens none of the eighteen', async () => {
+    await allAnswered('limitsOnly', LIMITS);
     await allRefused('limitsOnly', [...READS, ...MOVES]);
-    await allRefused('neither', [...READS, ...MOVES]);
+    await allRefused('neither', ALL);
   });
 
   it('TAB1 attack 9: a role whose row lost the permission is refused as soon as the row is read again', async () => {
@@ -266,7 +343,7 @@ describe('attack 9, the staff', () => {
     clearStaffRoleCache();
     try {
       const who = member('manage');
-      for (const name of [...READS, ...MOVES]) {
+      for (const name of ALL) {
         const { status } = await who.call(name, inputs('tenant', target)[name]);
         expect(status, name).toBe(403);
       }
@@ -282,7 +359,7 @@ describe('attack 9, the staff', () => {
 
   // What the refused reads, two of each, leave in the tenant: nothing without the row of the request;
   // with it, the row of each request, and the record of the day once its tenant's half can be written.
-  const THE_OTHERS = [...READS, ...READS].slice(1).map(() => OPENED);
+  const THE_OTHERS = [...LOOKS, ...LOOKS].slice(1).map(() => OPENED);
   const HALVES: readonly (readonly [keyof typeof recordFaults, readonly string[]])[] = [
     ['access', []],
     ['tenant', [OPENED, ...THE_OTHERS]],
@@ -294,11 +371,11 @@ describe('attack 9, the staff', () => {
       const target = await targets('tenant');
       const who = member('support');
       recordFaults[half] = true;
-      for (const name of READS) {
+      for (const name of LOOKS) {
         for (let again = 0; again < 2; again += 1) {
           const { status, data } = await who.call(name, inputs('tenant', target)[name]);
           expect(status, name).toBe(500);
-          for (const secret of [MARK, target.running, target.draft, KINDS.tenant, 'away']) {
+          for (const secret of [MARK, target.running, target.applyId, KINDS.tenant, 'away']) {
             expect(JSON.stringify(data), name).not.toContain(secret);
           }
         }
@@ -344,7 +421,7 @@ describe('attack 9, the staff', () => {
     const movers = Array.from({ length: 8 }, () => member('manage'));
     const answers = await Promise.all([
       ...readers.map((who, i) => {
-        const name = READS[i % READS.length] as string;
+        const name = LOOKS[i % LOOKS.length] as string;
         return who.call(name, input[name]);
       }),
       ...movers.map((who) =>
@@ -376,7 +453,7 @@ describe('attack 9, the staff', () => {
         const me = await app.as({ cookie }, host).call('me.get');
         expect(me.status, who).toBe(200);
       }
-      for (const name of [...READS, ...MOVES]) {
+      for (const name of ALL) {
         const path = `experiments.${name}`;
         const res = await staff.call(path, input[name], cookie);
         expect(res.status, `${who}: ${path}`).toBe(401);
@@ -396,7 +473,7 @@ describe('attack 9, the staff', () => {
       session: { staffId: newId(), roleKey: 'owner', secondFactor: false as never },
       rolePermissions: tableRolePermissions(),
     });
-    for (const name of [...READS, ...MOVES]) {
+    for (const name of ALL) {
       const res = await app.call(`experiments.${name}`, inputs('platform', target)[name]);
       expect(res.status, name).toBe(401);
     }

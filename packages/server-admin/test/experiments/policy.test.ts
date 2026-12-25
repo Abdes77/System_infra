@@ -733,7 +733,7 @@ describe('what is read', () => {
     expect(await listKinds(db)).toEqual([
       {
         ...{ kind: leader, family: 'price', scope: 'platform', mode: 'staff_first' },
-        ...{ own: { stored: 'ai_applies', rev: 3 }, follows: null, byFamily },
+        ...{ watchedBy: 'kind', own: { stored: 'ai_applies', rev: 3 }, follows: null, byFamily },
         ...{ limitsRev: 0, values: {}, complete: false },
         missing: ['floor', 'words', 'each'],
         // No currency is in use, so no code of `each` could be saved.
@@ -741,7 +741,7 @@ describe('what is read', () => {
       },
       {
         ...{ kind, family: 'offer', scope: 'platform', mode: 'staff_first' },
-        own: { stored: 'ai_applies', rev: 2 },
+        ...{ watchedBy: 'engine', own: { stored: 'ai_applies', rev: 2 } },
         follows: { kind: leader, stored: 'ai_applies', rev: 3 },
         byFamily,
         ...{ limitsRev: 1, values: { floor: 700, 'each:EUR': 800 }, complete: false },

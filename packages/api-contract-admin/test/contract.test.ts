@@ -128,7 +128,7 @@ describe('staff contract', () => {
     });
   });
 
-  it('the experiments procedures: five need experiments.read, five experiments.manage', () => {
+  it('the experiments procedures: nine need experiments.read, eight experiments.manage, one experiments.limits', () => {
     const permissionOf = Object.fromEntries(
       contractToJson(adminContract)
         .procedures.filter((p) => p.path.startsWith('experiments.'))
@@ -144,7 +144,15 @@ describe('staff contract', () => {
       'experiments.start': 'experiments.manage',
       'experiments.setShares': 'experiments.manage',
       'experiments.stop': 'experiments.manage',
+      'experiments.decide': 'experiments.manage',
+      'experiments.undo': 'experiments.manage',
       'experiments.switch': 'experiments.manage',
+      'experiments.kinds.list': 'experiments.read',
+      'experiments.kinds.setMode': 'experiments.manage',
+      'experiments.limits.get': 'experiments.read',
+      'experiments.limits.save': 'experiments.limits',
+      'experiments.limits.history': 'experiments.read',
+      'experiments.applies.list': 'experiments.read',
     });
     expect(STAFF_ROLES.support).not.toContain('experiments.manage');
     expect(STAFF_ROLES.support).not.toContain('experiments.limits');

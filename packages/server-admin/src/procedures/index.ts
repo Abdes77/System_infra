@@ -34,16 +34,24 @@ import { tenantsDelete } from './delete.ts';
 import { designPlatformGet, designPlatformSet } from './design.ts';
 import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from './email.ts';
 import {
+  experimentsAppliesList,
   experimentsCreate,
+  experimentsDecide,
   experimentsEvents,
   experimentsForecast,
   experimentsGet,
+  experimentsKindsList,
+  experimentsKindsSetMode,
+  experimentsLimitsGet,
+  experimentsLimitsHistory,
+  experimentsLimitsSave,
   experimentsList,
   experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
   experimentsSwitch,
+  experimentsUndo,
 } from './experiments.ts';
 import { tenantsExport } from './export.ts';
 import {
@@ -319,7 +327,16 @@ export const implemented: Tree = {
     start: experimentsStart,
     setShares: experimentsSetShares,
     stop: experimentsStop,
+    decide: experimentsDecide,
+    undo: experimentsUndo,
     switch: experimentsSwitch,
+    kinds: { list: experimentsKindsList, setMode: experimentsKindsSetMode },
+    limits: {
+      get: experimentsLimitsGet,
+      save: experimentsLimitsSave,
+      history: experimentsLimitsHistory,
+    },
+    applies: { list: experimentsAppliesList },
   },
   advertisingManagers: {
     list: advertisingManagersList,

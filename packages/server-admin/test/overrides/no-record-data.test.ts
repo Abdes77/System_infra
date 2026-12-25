@@ -372,6 +372,30 @@ describe('no record data in a staff answer', () => {
       'experiments.setShares': { testId: newId(), tenantId, shares: {} },
       'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
       'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
+      // What a test put into use is its own content too. No kind, no apply and no test of these names.
+      'experiments.decide': {
+        testId: newId(),
+        tenantId,
+        rev: 1,
+        use: 'keep',
+        reason: 'sentinel test',
+      },
+      'experiments.undo': { applyId: newId(), tenantId, reason: 'sentinel test' },
+      'experiments.kinds.list': undefined,
+      'experiments.kinds.setMode': {
+        target: 'sentinel.none',
+        mode: 'staff_first',
+        expectedRev: 0,
+      },
+      'experiments.limits.get': { kind: 'sentinel.none' },
+      'experiments.limits.save': {
+        kind: 'sentinel.none',
+        values: {},
+        expectedRev: 0,
+        reason: 'sentinel test',
+      },
+      'experiments.limits.history': { kind: 'sentinel.none' },
+      'experiments.applies.list': { tenantId },
       // Lead finding: public data and changes of the platform; both writes are refused (no release
       // of that day, no change of that id), so the catalogue every file shares stays as it is.
       'finder.catalogue.list': {},
@@ -486,9 +510,25 @@ describe('no record data in a staff answer', () => {
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
-    expect(succeeded).toContain('experiments.list');
-    for (const name of ['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop']) {
+    expect(succeeded).toEqual(
+      expect.arrayContaining([
+        'experiments.list',
+        'experiments.kinds.list',
+        'experiments.limits.history',
+        'experiments.applies.list',
+      ]),
+    );
+    for (const name of [
+      ...['get', 'events', 'report', 'forecast', 'start', 'setShares', 'stop'],
+      ...['decide', 'undo'],
+    ]) {
       expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
+    }
+    for (const name of ['kinds.setMode', 'limits.get', 'limits.save']) {
+      expect(refusal(`experiments.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('kind', 'unknown_kind'),
+      });
     }
     expect(refusal('experiments.create')).toMatchObject({
       status: 422,

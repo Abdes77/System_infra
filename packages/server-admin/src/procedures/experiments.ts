@@ -1,14 +1,16 @@
 // `experiments.*` of the staff API (design part 43): the tests with real visitors, companies or
-// cases, those of the platform and those of one tenant, and the switch that turns testing off. Thin
-// handlers over the two homes (`../experiments/store.ts`, `@erp/server/experiments`). Reading needs
-// `experiments.read`, everything else `experiments.manage`.
+// cases, those of the platform and those of one tenant, the modes and hard limits of their kinds, and
+// the switch that turns testing off. Thin handlers over the two homes (`../experiments/store.ts` and
+// `apply.ts`, `@erp/server/experiments`) and `../experiments/policy.ts`. Reading needs
+// `experiments.read`, a save of limits `experiments.limits`, everything else `experiments.manage`.
 //
 // Every handler checks its ids and its cursor first (`VALIDATION`), before anything is looked up or
 // written. Every tenant database is opened through `staffTenantDb`, which writes the tenant's log row
 // of the request first (`staff_access.tests_read`, `staff_access.tests_write`): nothing of the
 // tenant is read or written before it, the record of a look included. Staff see a tenant's own test
 // only after `noteStaffRead` has then written the record of the look: when either throws, the answer
-// is an error and nothing of the test. The list over all tenants is read from
+// is an error and nothing of the test. To decide a test and to undo an apply shows it too, so both
+// write the record before they move anything. The list over all tenants is read from
 // `platform.experiment_index`, which holds codes only, so it needs no record.
 //
 // A move of a platform test and its `platform.staff_audit` row are one transaction. A move of a
@@ -16,12 +18,16 @@
 // row follows it. The content of a version is in neither, and the words of a test (name, subject, key)
 // are not in the staff audit (`REDACTED_INPUT`).
 import { type Actor, authDb, platformApi, type Row, type SqlRunner, type TenantDb } from '@erp/db';
-import type { Goal, TestInput } from '@erp/experiments';
+import type { Goal, TestInput, VersionKey } from '@erp/experiments';
 import {
+  type ApplyInput,
+  applyTenantVersion,
   type By,
   createTenantTest,
+  declineTenantTest,
   draftForecast,
   ExperimentError,
+  type Reader,
   readTenantTest,
   type StoredForecast,
   setTenantShares,
@@ -31,8 +37,22 @@ import {
   tenantBaselineOf,
   tenantReportAndFigures,
   testKind,
+  UNDO_BLOCKED,
+  undoTenantApply,
 } from '@erp/server/experiments';
+import { storableText } from '../audit.ts';
+import { applyVersion, declineWinner, undoApply } from '../experiments/apply.ts';
 import { baselineOf } from '../experiments/baseline.ts';
+import {
+  brokenInUse,
+  kindLimits,
+  limitHistory,
+  listFamilies,
+  listKinds,
+  readerOn,
+  saveLimits,
+  setMode,
+} from '../experiments/policy.ts';
 import { reasonOf } from '../experiments/reason.ts';
 import { reportAndFigures } from '../experiments/report.ts';
 import { noteStaffRead } from '../experiments/staff-read.ts';
@@ -56,10 +76,13 @@ const DEFAULT_LIMIT = 50;
 const FEATURE = 'experiments.core';
 /** How a staff member ends a test; the reason stands in the staff audit, never in the event. */
 const STOPPED = { outcome: 'stopped', code: 'by_staff' } as const;
+/** The same for one whose new versions they do not want. */
+const DECLINED = { outcome: 'declined', code: 'by_staff' } as const;
 const KIND = /^[a-z][a-z0-9_.:]{0,79}$/;
 const TENANT_SCOPE = 'tenant:';
+const INT_MAX = 2_147_483_647;
 
-type Raise = Record<string, () => Error>;
+type Raise = Record<string, (options?: { data: unknown }) => Error>;
 interface Ref {
   testId: string;
   tenantId?: string | undefined;
@@ -71,6 +94,19 @@ const notFound = (errors: unknown): Error => (errors as Raise).NOT_FOUND?.() as 
 function refOf(errors: unknown, { testId, tenantId }: Ref, more: Issue[] = []): Ref {
   refuse(errors, [...idIssues(testId, 'testId'), ...idIssues(tenantId, 'tenantId'), ...more]);
   return { testId: testId.toLowerCase(), tenantId: tenantId?.toLowerCase() };
+}
+
+const kindIssues = (kind: string | undefined): Issue[] =>
+  kind === undefined || KIND.test(kind) ? [] : [{ path: 'kind', code: 'format' }];
+
+/**
+ * What a refusal says beside its code. The contract of a procedure names what of it goes out; for a
+ * tenant's test that is the key of a version at most.
+ */
+function detailOf({ code, detail, issues }: ExperimentError): object {
+  if (code === 'in_use_breaks') return { breaks: detail };
+  if (issues) return { codes: issues.map(({ path }) => path) };
+  return typeof detail === 'object' && detail !== null ? detail : {};
 }
 
 /** Runs `work` and answers a refusal of the engine as the contract says it. */
@@ -90,7 +126,8 @@ async function answered<T>(errors: unknown, work: () => Promise<T>): Promise<T> 
       case 'not_found':
         throw notFound(errors);
     }
-    return conflict(errors, error.code);
+    const data = { ...detailOf(error), reason: error.code };
+    throw (errors as Raise).CONFLICT?.({ data });
   }
 }
 
@@ -125,13 +162,32 @@ const opened = (
  * then the record of the look. The row comes first: `noteStaffRead` opens the tenant itself, reads
  * its configuration and roles for the notification, and writes nothing on a later look of the day.
  */
-async function lookInto(errors: unknown, context: AdminContext, tenantId: string) {
+async function lookInto(
+  errors: unknown,
+  context: AdminContext,
+  tenantId: string,
+  access: 'tests_read' | 'tests_write' = 'tests_read',
+): Promise<TenantDb> {
   await featuresOf(errors, tenantId);
-  const db = await opened(context, tenantId, 'tests_read');
+  const db = await opened(context, tenantId, access);
   const { staff, requestId } = context;
   await noteStaffRead(tenantId, { staffId: staff.staffId, requestId });
   return db;
 }
+
+type AuditRow = { target: string; detail?: Record<string, unknown> };
+
+/** One change on the platform with its audit row, which `row` says, in one transaction. */
+const changePlatform = <T>(
+  context: AdminContext,
+  change: (tx: SqlRunner) => Promise<T>,
+  row: (changed: T) => AuditRow,
+): Promise<T> =>
+  authDb('admin').transaction(async (tx) => {
+    const changed = await change(tx);
+    await context.audit.record(tx, row(changed));
+    return changed;
+  });
 
 /** One move of a platform test with its audit row, in one transaction. */
 const movePlatform = <T extends { testId: string }>(
@@ -139,14 +195,18 @@ const movePlatform = <T extends { testId: string }>(
   move: (tx: SqlRunner) => Promise<T>,
   detail?: Record<string, unknown>,
 ): Promise<T> =>
-  authDb('admin').transaction(async (tx) => {
-    const moved = await move(tx);
-    await context.audit.record(tx, {
-      target: `experiment:${moved.testId}`,
-      ...(detail ? { detail } : {}),
-    });
-    return moved;
-  });
+  changePlatform(context, move, ({ testId }) => ({
+    target: `experiment:${testId}`,
+    ...(detail ? { detail } : {}),
+  }));
+
+/** The staff audit row of a move in a tenant. `detail`: ids and codes, and the words of staff alone. */
+const recordInTenant = (
+  context: AdminContext,
+  tenantId: string,
+  detail: Record<string, unknown>,
+): Promise<void> =>
+  context.audit.record(undefined, { target: `${TENANT_SCOPE}${tenantId}`, detail });
 
 /** The staff audit row of a move that a tenant's test has made. */
 const recordTenantMove = (
@@ -154,11 +214,7 @@ const recordTenantMove = (
   tenantId: string,
   testId: string,
   detail: Record<string, unknown> = {},
-): Promise<void> =>
-  context.audit.record(undefined, {
-    target: `${TENANT_SCOPE}${tenantId}`,
-    detail: { testId, ...detail },
-  });
+): Promise<void> => recordInTenant(context, tenantId, { testId, ...detail });
 
 /** The stored test after a move of it. */
 function existing(row: TestRow | null): TestRow {
@@ -169,7 +225,7 @@ function existing(row: TestRow | null): TestRow {
 // ---- pages ----
 
 /** Which list a cursor belongs to: another list refuses it. */
-type Shape = 'platform' | 'tenant' | 'index' | 'events';
+type Shape = 'platform' | 'tenant' | 'index' | 'events' | 'applies';
 type Cursor = { c: string; i: string };
 
 const isOf = (shape: Shape, cursor: string): boolean => decodeCursor(cursor)?.s === shape;
@@ -184,6 +240,9 @@ function cursorOf(
   return { after, issues: after ? [] : [{ path: 'cursor', code: 'invalid_cursor' }] };
 }
 
+/** The columns that must have a value, with their type. */
+type Equal = Readonly<Record<string, readonly [value: string | undefined, type: 'uuid' | 'text']>>;
+
 /**
  * A page of `from`, the latest `time` first. `equal` names the columns that must have a value, with
  * their type; an undefined value asks nothing. Every name here is written in this file.
@@ -196,7 +255,7 @@ async function pageOf<T>(
     from: string;
     time: string;
     id: string;
-    equal: Readonly<Record<string, readonly [value: string | undefined, type: 'uuid' | 'text']>>;
+    equal: Equal;
     after: Cursor | null;
     limit: number | undefined;
     row: (row: Row) => T;
@@ -282,6 +341,8 @@ const eventRow = (row: Row) => ({
   staffId: row.staff_id as string | null,
   at: iso(row.at),
 });
+type Origin = ReturnType<typeof eventRow>['origin'];
+
 const EVENTS = {
   shape: 'events' as const,
   columns: 'id::text as id, event, detail, origin, staff_id::text as staff_id, at',
@@ -289,6 +350,55 @@ const EVENTS = {
   id: 'id',
   row: eventRow,
 };
+
+const applyRow = (row: Row) => ({
+  id: row.id as string,
+  testId: row.test_id as string | null,
+  kind: row.kind as string,
+  subject: row.subject as string,
+  version: row.version as string,
+  before: row.before,
+  after: row.after,
+  by: row.by as Origin,
+  staffId: row.staff_id as string | null,
+  reason: row.reason as string,
+  at: iso(row.at),
+  undoneAt: isoOrNull(row.undone_at),
+  undoneBy: row.undone_by as Origin | null,
+  undoneStaffId: row.undone_staff_id as string | null,
+  undoRefusedAt: isoOrNull(row.undo_refused_at),
+  undoCode: row.undo_code as string | null,
+  undoReason: row.undo_reason as string | null,
+});
+type AppliedRow = ReturnType<typeof applyRow>;
+const APPLIES = {
+  shape: 'applies' as const,
+  columns: `id::text as id, test_id::text as test_id, kind, subject, version, before, after, by,
+            staff_id::text as staff_id, reason, at, undone_at, undone_by,
+            undone_staff_id::text as undone_staff_id, undo_refused_at, undo_code, undo_reason`,
+  time: 'at',
+  id: 'id',
+  row: applyRow,
+};
+/** Where the applies of one home are. */
+const appliesOf = (tenantId?: string): { from: string; equal: Equal } =>
+  tenantId === undefined
+    ? { from: 'platform.experiment_applies', equal: {} }
+    : { from: 'tenant.experiment_applies', equal: { tenant_id: [tenantId, 'uuid'] } };
+
+/** One apply of the home; `not_found` without it. */
+async function applyIn(conn: SqlRunner, applyId: string, tenantId?: string): Promise<AppliedRow> {
+  const { from, equal } = appliesOf(tenantId);
+  const { rows } = await pageOf(conn, {
+    ...APPLIES,
+    from,
+    equal: { ...equal, id: [applyId, 'uuid'] },
+    after: null,
+    limit: 1,
+  });
+  if (!rows[0]) throw new ExperimentError('not_found');
+  return rows[0];
+}
 
 // ---- reads ----
 
@@ -302,7 +412,7 @@ export const experimentsList = impl.experiments.list.handler(async ({ input, err
     ...(tenantId !== undefined && scope === 'platform'
       ? [{ path: 'scope', code: 'wrong_home' }]
       : []),
-    ...(kind === undefined || KIND.test(kind) ? [] : [{ path: 'kind', code: 'format' }]),
+    ...kindIssues(kind),
     ...issues,
   ]);
   const equal = { kind: [kind, 'text'], state: [state, 'text'] } as const;
@@ -434,6 +544,142 @@ export const experimentsForecast = impl.experiments.forecast.handler(
   },
 );
 
+export const experimentsAppliesList = impl.experiments.applies.list.handler(
+  async ({ input, errors, context }) => {
+    const { kind, subject } = input;
+    const [testId, tenantId] = [input.testId?.toLowerCase(), input.tenantId?.toLowerCase()];
+    const { after, issues } = cursorOf('applies', input.cursor);
+    refuse(errors, [
+      ...idIssues(testId, 'testId'),
+      ...idIssues(tenantId, 'tenantId'),
+      ...kindIssues(kind),
+      // The database refuses such a text; no subject has one.
+      ...(subject === undefined || storableText(subject) === subject
+        ? []
+        : [{ path: 'subject', code: 'characters' }]),
+      ...issues,
+    ]);
+    const { from, equal } = appliesOf(tenantId);
+    const page = (conn: SqlRunner) =>
+      pageOf(conn, {
+        ...APPLIES,
+        from,
+        equal: {
+          ...equal,
+          kind: [kind, 'text'],
+          subject: [subject, 'text'],
+          test_id: [testId, 'uuid'],
+        },
+        after,
+        limit: undefined,
+      });
+    if (tenantId === undefined) return page(authDb('admin'));
+    return (await lookInto(errors, context, tenantId)).read(page);
+  },
+);
+
+// ---- modes and limits ----
+
+export const experimentsKindsList = impl.experiments.kinds.list.handler(async () => {
+  const db = authDb('admin');
+  const [kinds, families] = await Promise.all([listKinds(db), listFamilies(db)]);
+  return {
+    // The values stand in `limits.get`.
+    kinds: kinds.map(({ values: _, missing, suggested, ...kind }) => ({
+      ...kind,
+      missing: [...missing],
+      suggested: valuesOf(suggested),
+    })),
+    families: [...families],
+  };
+});
+
+type Values = Awaited<ReturnType<typeof limitHistory>>[number]['limits'];
+type Fact = Values[string];
+const factOf = (fact: Fact) => (typeof fact === 'object' ? [...fact] : fact);
+const factOrNull = (fact: Fact | null) => (fact === null ? null : factOf(fact));
+const valuesOf = (values: Values) =>
+  Object.fromEntries(Object.entries(values).map(([code, fact]) => [code, factOf(fact)]));
+
+export const experimentsKindsSetMode = impl.experiments.kinds.setMode.handler(
+  ({ input, errors, context }) =>
+    answered(errors, () =>
+      changePlatform(
+        context,
+        (tx) => setMode(tx, input, byStaff(context)),
+        () => ({ target: `experiment_kind:${input.target}` }),
+      ),
+    ),
+);
+
+export const experimentsLimitsGet = impl.experiments.limits.get.handler(({ input, errors }) =>
+  answered(errors, async () => {
+    const { limits, ...list } = await kindLimits(authDb('admin'), input.kind);
+    return {
+      ...list,
+      limits: limits.map(({ fixed, value, suggested, ...limit }) => ({
+        ...limit,
+        fixed: factOrNull(fixed),
+        value: factOrNull(value),
+        suggested: factOrNull(suggested),
+      })),
+    };
+  }),
+);
+
+export const experimentsLimitsSave = impl.experiments.limits.save.handler(
+  async ({ input, errors, context }) => {
+    const { reason, issues } = reasonOf(input.reason);
+    refuse(errors, issues);
+    const { kind, values } = input;
+    return answered(errors, () =>
+      changePlatform(
+        context,
+        (tx) => saveLimits(tx, input, byStaff(context)),
+        // Whole: the summary of the input says of an object that there was one.
+        () => ({ target: `experiment_limits:${kind}`, detail: { reason, values } }),
+      ),
+    );
+  },
+);
+
+/** The revision before which a page of the history of `kind` begins; a cursor of another one is an issue. */
+function historyCursor(
+  kind: string,
+  cursor: string | undefined,
+): { before: number | undefined; issues: Issue[] } {
+  if (cursor === undefined) return { before: undefined, issues: [] };
+  const { s, k, r } = decodeCursor(cursor) ?? {};
+  const isOwn = s === 'history' && k === kind && Number.isSafeInteger(r);
+  const before =
+    isOwn && (r as number) >= 1 && (r as number) <= INT_MAX ? (r as number) : undefined;
+  return {
+    before,
+    issues: before === undefined ? [{ path: 'cursor', code: 'invalid_cursor' }] : [],
+  };
+}
+
+export const experimentsLimitsHistory = impl.experiments.limits.history.handler(
+  async ({ input, errors }) => {
+    const { kind } = input;
+    const { before, issues } = historyCursor(kind, input.cursor);
+    refuse(errors, [...kindIssues(kind), ...issues]);
+    const rows = await limitHistory(authDb('admin'), kind, {
+      ...(before === undefined ? {} : { before }),
+      limit: DEFAULT_LIMIT + 1,
+    });
+    const page = rows.slice(0, DEFAULT_LIMIT);
+    const last = page.at(-1);
+    return {
+      rows: page.map((row) => ({ ...row, limits: valuesOf(row.limits) })),
+      nextCursor:
+        rows.length > DEFAULT_LIMIT && last
+          ? encodeCursor({ s: 'history', k: kind, r: last.limitsRev })
+          : null,
+    };
+  },
+);
+
 // ---- moves ----
 
 /** The goals its kind sets for a subject. */
@@ -469,11 +715,16 @@ export const experimentsCreate = impl.experiments.create.handler(
 
 export const experimentsStart = impl.experiments.start.handler(
   async ({ input, errors, context }) => {
-    const { testId, tenantId } = refOf(errors, input);
     const { rev } = input;
+    const sent = input.confirm;
+    const { testId, tenantId } = refOf(errors, input, [
+      ...(sent && sent.rev !== rev ? [{ path: 'confirm.rev', code: 'other_rev' }] : []),
+      // No kind of a tenant confirms amounts.
+      ...(sent && input.tenantId !== undefined ? [{ path: 'confirm', code: 'wrong_home' }] : []),
+    ]);
     return answered(errors, async () => {
       if (tenantId === undefined) {
-        const [now, confirm] = [new Date(), { codes: [], rev }];
+        const [now, confirm] = [new Date(), sent ?? { codes: [], rev }];
         const forecast = await forecastAhead(testId, confirm, now);
         await movePlatform(context, async (tx) => {
           await startPlatformTest(tx, testId, byStaff(context), confirm, now, forecast);
@@ -523,6 +774,10 @@ export const experimentsSetShares = impl.experiments.setShares.handler(
   },
 );
 
+/** Whether the winner that a stop found in use was taken back; nothing when none was. */
+const undoneBy = ({ watchFrom, outcomeCode }: TestRow): { undone?: boolean } =>
+  watchFrom === null ? {} : { undone: outcomeCode !== UNDO_BLOCKED.code };
+
 export const experimentsStop = impl.experiments.stop.handler(async ({ input, errors, context }) => {
   const { reason, issues } = reasonOf(input.reason);
   const { testId, tenantId } = refOf(errors, input, issues);
@@ -533,7 +788,8 @@ export const experimentsStop = impl.experiments.stop.handler(async ({ input, err
         context,
         async (tx) => {
           await stopPlatformTest(tx, testId, STOPPED, byStaff(context), new Date(), rev);
-          return { testId, rev: existing(await readPlatformTest(tx, testId)).rev };
+          const ended = existing(await readPlatformTest(tx, testId));
+          return { testId, rev: ended.rev, ...undoneBy(ended) };
         },
         // Whole: the summary of the input cuts a long text.
         { reason },
@@ -544,7 +800,128 @@ export const experimentsStop = impl.experiments.stop.handler(async ({ input, err
     await stopTenantTest(db, actorOf(context), testId, STOPPED, rev === undefined ? {} : { rev });
     await recordTenantMove(context, tenantId, testId, { reason });
     // Nothing moves a test that has ended.
-    return { rev: existing(await readTenantTest(db, testId)).rev };
+    const ended = existing(await readTenantTest(db, testId));
+    return { rev: ended.rev, ...undoneBy(ended) };
+  });
+});
+
+/** How one home does what staff decided; each of the three takes the locks and compares `rev`. */
+interface DecideHome {
+  read(): Promise<TestRow | null>;
+  apply(input: ApplyInput): Promise<unknown>;
+  stop(): Promise<void>;
+  decline(): Promise<void>;
+}
+
+/** Puts version `use` into use, or ends the test with `a` in use; answers the test as it is then. */
+async function decideIn(
+  home: DecideHome,
+  { use, rev, reason }: { use: VersionKey | 'keep'; rev: number; reason: string },
+) {
+  const test = existing(await home.read());
+  // Which way it ends hangs on the state, so that has to be the one staff decided on: a stop of a test
+  // that is watched by now would take its winner back.
+  if (test.rev !== rev) throw new ExperimentError('changed_since');
+  const { id: testId, kind, subject } = test;
+  if (use !== 'keep') await home.apply({ kind, subject, testId, version: use, reason, rev });
+  else if (test.state === 'running') await home.stop();
+  else await home.decline();
+  const decided = existing(await home.read());
+  return { testId, state: decided.state, rev: decided.rev };
+}
+
+export const experimentsDecide = impl.experiments.decide.handler(
+  async ({ input, errors, context }) => {
+    const { reason, issues } = reasonOf(input.reason);
+    const { rev, use } = input;
+    const { testId, tenantId } = refOf(errors, input, [
+      // `a` is in use already: that is `keep`.
+      ...(use === 'a' ? [{ path: 'use', code: 'challenger' }] : []),
+      ...issues,
+    ]);
+    const decision = { use, rev, reason };
+    return answered(errors, async () => {
+      if (tenantId === undefined) {
+        const by = byStaff(context);
+        return movePlatform(
+          context,
+          (tx) =>
+            decideIn(
+              {
+                read: () => readPlatformTest(tx, testId),
+                apply: (asked) => applyVersion(tx, asked, by),
+                stop: () => stopPlatformTest(tx, testId, DECLINED, by, new Date(), rev),
+                decline: () => declineWinner(tx, testId, by, new Date(), rev),
+              },
+              decision,
+            ),
+          { reason },
+        );
+      }
+      const db = await lookInto(errors, context, tenantId, 'tests_write');
+      const actor = actorOf(context);
+      const decided = await decideIn(
+        {
+          read: () => readTenantTest(db, testId),
+          apply: (asked) => applyTenantVersion(db, actor, asked),
+          stop: () => stopTenantTest(db, actor, testId, DECLINED, { rev }),
+          decline: () => declineTenantTest(db, actor, testId, { rev }),
+        },
+        decision,
+      );
+      await recordTenantMove(context, tenantId, testId, { reason });
+      return decided;
+    });
+  },
+);
+
+/** What an undo left: the limits that what is in use again breaks, unless an open test held it to them. */
+async function afterUndo(
+  read: Reader,
+  { result, apply }: { result: 'done' | 'changed_since'; apply: AppliedRow },
+  testOf: (testId: string) => Promise<TestRow | null>,
+) {
+  const test = apply.testId === null ? null : await testOf(apply.testId);
+  // The undo of a winner that was watched ends its test as `returned`.
+  const isUnchecked = result === 'done' && test?.outcome !== 'returned';
+  return { result, breaks: isUnchecked ? await brokenInUse(authDb('admin'), read, apply) : [] };
+}
+
+export const experimentsUndo = impl.experiments.undo.handler(async ({ input, errors, context }) => {
+  const { reason, issues } = reasonOf(input.reason);
+  refuse(errors, [
+    ...idIssues(input.applyId, 'applyId'),
+    ...idIssues(input.tenantId, 'tenantId'),
+    ...issues,
+  ]);
+  const [applyId, tenantId] = [input.applyId.toLowerCase(), input.tenantId?.toLowerCase()];
+  return answered(errors, async () => {
+    if (tenantId === undefined) {
+      const db = authDb('admin');
+      const undone = await changePlatform(
+        context,
+        async (tx) => {
+          const apply = await applyIn(tx, applyId);
+          return { apply, result: await undoApply(tx, applyId, reason, byStaff(context)) };
+        },
+        ({ apply: { testId }, result }) => ({
+          target: testId === null ? `experiment_apply:${applyId}` : `experiment:${testId}`,
+          detail: { applyId, result, reason },
+        }),
+      );
+      return afterUndo(readerOn(db), undone, (testId) => readPlatformTest(db, testId));
+    }
+    const db = await lookInto(errors, context, tenantId, 'tests_write');
+    const apply = await db.read((tx) => applyIn(tx, applyId, tenantId));
+    const result = await undoTenantApply(db, actorOf(context), applyId, reason);
+    const { testId } = apply;
+    await recordInTenant(context, tenantId, {
+      ...(testId === null ? {} : { testId }),
+      ...{ applyId, result, reason },
+    });
+    return afterUndo({ scope: 'tenant', tenantId, db }, { apply, result }, (id) =>
+      readTenantTest(db, id),
+    );
   });
 });
 
