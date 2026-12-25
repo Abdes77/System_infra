@@ -253,26 +253,21 @@ jobs:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    # One database whose lock another run holds costs 20 minutes (ALL_LOCK_WAIT_MS).
+    timeout-minutes: 90
     outputs:
       ran: ${{ steps.gate.outputs.run }}
     # One release at a time: a migration and a deployment of two pushes never interleave.
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false
-    env:
-      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-      DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
-      # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
-      # then exactly db:migrate, here with --all; once set, the standbys are migrated before their
-      # primaries, and the rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS
-      # tells which). A registry database without a standby then stops the run before it begins.
-      STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
-      STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
-      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
+    # Each step has the secrets it reads and no other has one: the installation runs the scripts of
+    # packages, and DATABASE_SECRET_KEYS opens the stored credential of every database.
     steps:
       - name: Check the secret
         id: gate
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
         run: |
           if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: migration skipped"; fi
 
@@ -297,10 +292,25 @@ jobs:
 
       - name: Migrate the hosted database
         if: steps.gate.outputs.run == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+          # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
+          # then exactly db:migrate, here with --all; once set, the standbys are migrated before their
+          # primaries, and the rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS
+          # tells which). A registry database without a standby then stops the run before it begins.
+          STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
+          STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+          STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
         run: pnpm standby:migrate --all
 
       - name: Every database has this build's migrations
         if: steps.gate.outputs.run == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
         run: pnpm db:versions --gate
 
   # Main branch only, after the migration, and only when the owner has set the Vercel secrets
@@ -309,6 +319,7 @@ jobs:
     needs: [verify, e2e, migrate]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     concurrency:
       group: release-${{ github.ref }}
       cancel-in-progress: false

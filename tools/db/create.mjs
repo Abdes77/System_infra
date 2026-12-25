@@ -20,7 +20,12 @@ import {
 import { connect } from '../../packages/db/src/migrate.ts';
 import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { loadSecretKeys } from '../../packages/db/src/seal.ts';
-import { passwordsOf, scrubUrlText, URL_CREDENTIALS } from '../../packages/db/src/url-scrub.ts';
+import {
+  holdsCredentials,
+  passwordsOf,
+  scrubUrlText,
+  URL_CREDENTIALS,
+} from '../../packages/db/src/url-scrub.ts';
 import { readStdin } from './databases.mjs';
 
 const REGION = /^[a-z][a-z0-9-]{1,15}$/;
@@ -89,6 +94,8 @@ export function parseCreateArgs(argv) {
   const { target } = values;
   // The one value a later message repeats (`unknown target "…"`); a URL can come without its scheme.
   if (target !== undefined && /[:@]/.test(target)) throw new CreateArgsError(URL_GIVEN);
+  // Stored in the registry and shown to staff.
+  if (holdsCredentials(values.note ?? '')) throw new CreateArgsError(URL_GIVEN);
   const removing = values.remove !== undefined;
   const allowed = removing
     ? ['remove', 'confirm', 'target']

@@ -20,7 +20,7 @@ import { migratorDatabaseIds, ownerTargets } from '../../src/migrate-targets.ts'
 import { loadSteps, runOnline } from '../../src/online.ts';
 import { recordStorageStatus } from '../../src/records-split.ts';
 import { resetRegistryCaches } from '../../src/registry.ts';
-import { DatabasesError } from '../../src/registry-write.ts';
+import { DatabasesError, setCredential } from '../../src/registry-write.ts';
 import { idAt } from '../dated/parts-support.ts';
 import { psql } from '../dated/scratch.ts';
 import { createScratch, dropScratch, SCRATCH_TIMEOUT_MS } from '../registry/scratch.ts';
@@ -220,6 +220,8 @@ beforeAll(async () => {
     owners.set(name, postgres(migratorUrlOf(name), { max: 1, onnotice: () => {} }));
   }
   psql(`insert into platform.plans (key, name) values ('ts6b_owner_lists', 'Testing')`, first);
+  // Copies of the template, which holds the id of `main`: as a release leaves it, `second` has its own.
+  psql(`update hosting.settings set value = 'second' where key = 'database_id'`, second);
 }, SCRATCH_TIMEOUT_MS);
 
 beforeAll(async () => {
@@ -552,6 +554,58 @@ describe('pnpm db:parts', () => {
       expect(await stateOf('locked', -17)).toMatchObject({ state: 'copied', free: true });
       expect(await stateOf('second', -17)).toMatchObject({ state: 'done' });
       expect(hasPart(second, -17)).toBe(false);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'an archive run does not end `done` in another database than its own, whose credential was replaced (F13)',
+    async () => {
+      const b = await tenant('second');
+      await oldMonth(second, -19, b, 4);
+      await copied('second', -19, { [b]: 4 });
+      const run = () => finishArchiveRuns({ env: env() });
+      const about = { databaseId: 'second', part: partOf(-19) };
+      const credential = (url: string) =>
+        setCredential(on(first), { id: 'second', role: 'migrator' }, url, RING.keys);
+      // The mark `dropping` is written before the connection, so it stays when that fails.
+      const closed = new URL(migratorUrlOf(second));
+      closed.hostname = '127.0.0.1';
+      closed.port = '1';
+      await credential(closed.toString());
+      expect(await run()).toEqual([
+        { ...about, outcome: 'error', message: 'the run could not be finished (ECONNREFUSED)' },
+      ]);
+      const marked = { state: 'copied', free: true, cursor: { dropping: true } };
+      expect(await stateOf('second', -19)).toEqual(marked);
+
+      // A migrated database without the month: with the id of another one, then with none.
+      expect(hasPart(spare, -19)).toBe(false);
+      await credential(migratorUrlOf(spare));
+      const wrong = (holds: string) => [
+        { ...about, outcome: 'error', message: `the database its URL reaches holds ${holds}` },
+      ];
+      expect(await run()).toEqual(wrong('the id of another database'));
+      expect(await stateOf('second', -19)).toEqual(marked);
+      psql(`delete from hosting.settings where key = 'database_id'`, spare);
+      try {
+        const { code, err } = await command(partsCommand);
+        expect(code).toBe(1);
+        expect(err).toContain(
+          `db:parts: database second: archive ${partOf(-19)}: the database its URL reaches holds no id of its own`,
+        );
+        expect(await stateOf('second', -19)).toEqual(marked);
+      } finally {
+        psql(`insert into hosting.settings (key, value) values ('database_id', 'main')`, spare);
+      }
+      expect(hasPart(second, -19)).toBe(true);
+      expect(planted(second, 'audit_log_v2', b)).toBe(4);
+
+      // With its own database again the month is dropped, once.
+      await credential(migratorUrlOf(second));
+      expect(await run()).toEqual([{ ...about, outcome: 'dropped', rows: 4 }]);
+      expect(await stateOf('second', -19)).toMatchObject({ state: 'done' });
+      expect(hasPart(second, -19)).toBe(false);
     },
     RUN_MS,
   );

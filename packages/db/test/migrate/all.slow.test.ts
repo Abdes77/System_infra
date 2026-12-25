@@ -5,7 +5,7 @@
 // (ERP_SLOW_TESTS=1): the platform database and every tenant database are the file's own. The
 // cases run in order: the databases that KDB3 migrated are what the later cases look at.
 import { spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,6 +15,7 @@ import { main as versionsCommand } from '../../../../tools/db/versions.mjs';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import {
+  ALL_LOCK_WAIT_MS,
   defaultMigrationsDir,
   filesDigest,
   type MigrateOptions,
@@ -200,6 +201,9 @@ beforeAll(async () => {
   dropStale();
   fixtures = mkdtempSync(join(tmpdir(), 'erp-migrate-all-'));
   scratch = await createScratch('erp_ts6a_all_');
+  // The template of the scratch database can be of an earlier day: its dated tables then lack the
+  // part of the newest day, which the next run makes and says (TS6B-F10).
+  await migrate({ env: migratorEnv(scratch), generated: 'skip', log: () => {} });
   owner = postgres(migratorUrlOf(scratch), { max: 1, onnotice: () => {} });
   for (const id of IDS) {
     await register(owner, id, { url: migratorUrlOf(database(id)), keys: RING.keys });
@@ -562,6 +566,171 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
     },
     RUN_MS,
   );
+});
+
+describe('a database that was migrated before and holds no id of its own now', () => {
+  /** What of a migration stands in the database: its schemas and its bookkeeping. */
+  const untouched = (name: string) =>
+    on(name, async (db) => {
+      const [row] = await db.unsafe(
+        `select to_regnamespace('hosting') is null and to_regnamespace('meta') is null as empty`,
+      );
+      return row?.empty === true;
+    });
+  const NO_ID =
+    'the database its URL reaches holds no id of its own, although this one was migrated before';
+
+  it(
+    'is refused before its first file, so a credential of an empty database is not taken for it (F15)',
+    async () => {
+      const key = { id: 'x', role: 'migrator' };
+      const right = database('x');
+      await register(sql(), 'x', { url: migratorUrlOf(right), keys: RING.keys });
+      // Registered `active` on an empty database: its first run gives it everything.
+      expect((await run({ all: true })).result.failed).toEqual([]);
+      expect((await versions()).x).toEqual(COMPLETE);
+      expect((await on(right, readDatabaseIdentity)).databaseId).toBe('x');
+
+      const path = join(fixtures, '9999_ts6b_wrong.sql');
+      writeFileSync(path, 'create table if not exists public.ts6b_wrong (id int);');
+      const extraFiles = [{ kind: 'tenant' as const, path }];
+      const wrong = database('x_wrong');
+      await setCredential(sql(), key, migratorUrlOf(wrong), RING.keys);
+      // It serves a tenant, so it is refused while it is `draining` too.
+      const tenantId = newId();
+      await sql().unsafe(
+        `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+      );
+      await sql().unsafe(`update platform.databases set accepts_new = true where id = 'x'`);
+      await sql().unsafe(
+        `insert into platform.tenants (id, name, subdomain, status, database_id, plan_key, created_at)
+         values ($1, 'Served', $2, 'active', 'x', 'standard', now())`,
+        [tenantId, `ts6b-${tenantId.slice(-12)}`],
+      );
+      try {
+        for (const state of ['active', 'draining']) {
+          await sql().unsafe(`update platform.databases set state = $1 where id = 'x'`, [state]);
+          for (const which of [{ all: true }, { databaseId: 'x' }]) {
+            const { result } = await run({ ...which, extraFiles });
+            expect(result.failed, state).toEqual([{ databaseId: 'x', message: NO_ID }]);
+            expect(await untouched(wrong), state).toBe(true);
+          }
+        }
+        // What the registry says of it is what the right database has.
+        expect((await versions()).x).toEqual(COMPLETE);
+      } finally {
+        await sql().unsafe('delete from platform.tenants where id = $1', [tenantId]);
+        await setCredential(sql(), key, migratorUrlOf(right), RING.keys);
+      }
+      const { result } = await run({ all: true, extraFiles });
+      expect(result.failed).toEqual([]);
+      expect(result.applied).toEqual([
+        { database: right, kind: 'tenant', name: '9999_ts6b_wrong.sql' },
+      ]);
+      expect((await versions()).x).toMatchObject({ applied: FILES.length + 1 });
+    },
+    RUN_MS,
+  );
+
+  it(
+    'is migrated all the same when the environment names it, or when it serves nobody',
+    async () => {
+      // Being made, and one that was lost and made anew: `draining` without a tenant.
+      for (const [id, state] of [
+        ['named', 'preparing'],
+        ['anew', 'draining'],
+      ] as const) {
+        const url = migratorUrlOf(database(id));
+        await register(sql(), id, { state, url, keys: RING.keys });
+        await sql().unsafe(
+          `insert into platform.database_versions (database_id, applied, latest, files_sha256)
+           values ($1, 1, 'x', 'x')`,
+          [id],
+        );
+        expect((await run({ databaseId: id })).result.failed, id).toEqual([]);
+      }
+
+      const again = migratorUrlOf(database('named_again'));
+      await sql().unsafe(`update platform.databases set state = 'active' where id = 'named'`);
+      const vars = env({ MIGRATOR_TENANT_DATABASE_URL_NAMED: again });
+      expect((await run({ databaseId: 'named', env: vars })).result.failed).toEqual([]);
+      expect((await on(nameOf('named_again'), readDatabaseIdentity)).databaseId).toBe('named');
+    },
+    RUN_MS,
+  );
+});
+
+describe('a migration lock another session holds', () => {
+  const HELD_MS = 60_000;
+  const HELD = 'another run held its migration lock too long';
+
+  it(
+    '--all gives up one database after its limit and names it, and does the others',
+    async () => {
+      const dir = folder('held', { 'tenant/0001_held.sql': 'create table public.ts6b_held ();' });
+      const schema = 'meta_ts6b_held';
+      const there = (id: string) =>
+        on(nameOf(id), async (db) => {
+          const [row] = await db.unsafe(
+            `select to_regclass('public.ts6b_held') is not null as yes`,
+          );
+          return row?.yes;
+        });
+      await on(nameOf('kdb02'), async (holder) => {
+        await holder.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [
+          `erp:migrate:${schema}`,
+        ]);
+        const started = Date.now();
+        const { result, lines } = await run({
+          all: true,
+          // One lane: the databases behind it are reached all the same.
+          parallel: 1,
+          migrationsDir: dir,
+          schema,
+          lockWaitMs: 500,
+        });
+        expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+        expect(result.failed).toEqual([{ databaseId: 'kdb02', message: HELD }]);
+        expect(lines).toContain(
+          'migrate: kdb02: another run holds the migration lock; waiting for it',
+        );
+      });
+      expect([await there('kdb01'), await there('kdb02'), await there('kdb03')]).toEqual([
+        true,
+        false,
+        true,
+      ]);
+    },
+    HELD_MS,
+  );
+
+  it(
+    '--all ends and says so when it is the lock of the platform database',
+    async () => {
+      const dir = folder('held_platform', { 'tenant/0001_x.sql': 'select 1;' });
+      const schema = 'meta_ts6b_held_platform';
+      await on(scratch, async (holder) => {
+        await holder.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [
+          `erp:migrate:${schema}`,
+        ]);
+        const options = { all: true, migrationsDir: dir, schema, lockWaitMs: 300 };
+        expect(await refusal(() => run(options))).toBe(
+          `the platform database failed, so no tenant database was migrated: ${HELD}`,
+        );
+      });
+    },
+    HELD_MS,
+  );
+
+  it('the limit is longer than the hourly job may hold a lock, and goes with --all only', async () => {
+    const hourly = readFileSync(join(ROOT, '.github/workflows/generated-migrations.yml'), 'utf8');
+    const minutes = Number(/^ {4}timeout-minutes: (\d+)$/m.exec(hourly)?.[1]);
+    expect(ALL_LOCK_WAIT_MS).toBe(20 * 60_000);
+    expect(ALL_LOCK_WAIT_MS).toBeGreaterThan(minutes * 60_000);
+    expect(await refusal(() => migrate({ lockWaitMs: 1 }))).toBe(
+      'a limit for the lock goes only with --all',
+    );
+  });
 });
 
 describe('pnpm db:migrate --database <id>', () => {
