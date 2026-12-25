@@ -32,3 +32,5 @@
 - test:e2e RUN WHOLE by the track session on the merged tree: 213 of 213, 0 flaky, 2,149.5 s of 2,400 (06:09 UTC). Floor raised 191 -> 213 by the tool. (`--floor` was red on main itself: 190 recorded, 191 asked.)
 - Next merge of main: pull request 226 brings TUI17's 199 passed and floor 199: keep main's lines in both suites.json, then our reading = at least main's count + our own new browser tests.
 - Second full verify started after the commit of these readings (that commit touches tools/accept/suites.json, and the gate wants the verify younger than the last commit under tools).
+- S16a PASSED (25 Dec, about 07:19 UTC): second full verify on the final tree exit 0 in 2,943.3 s (111,457 passed); last gate K1 329 s of 240 and K2 107 s of 100, both met in content, NOT MET ON TIME; K6, a11y 369.3 s, csv.spec, own specs, frozen, e2e-gate, floor pass.
+- In work: S17a (documents). Next: its review, then the closing (HANDOVER.md).
