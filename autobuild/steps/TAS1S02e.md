@@ -34,6 +34,7 @@ export function runCall(ctx: TenantContext, of: { lease: Lease; row: TurnRow; me
 - `countModelUsage(ctx.usage, 'assistant', turn)` for every step, also after a lost lease and for a `ModelUnavailableError` that carries usage.
 
 - **Thirty tool calls a turn, the 31st is refused** and runs nothing: the tool answers with the code `limit_calls` and is not counted. The turn is not over by that alone: the model may answer with what it has, and the limit of steps ends it if it goes on asking (`overLimit` is true only past 30).
+- **From TAS1S02d**: a call to a tool that is not in the list, or an input that is no JSON, never reaches our wrapper: the SDK answers it (only tool names and what the model wrote). It is therefore not in `run.waiting`: count it, as one of the thirty, from the `toolCalls` of the finished step. Empty `waiting` and `shown` together after a write and put the row written in `held.row`, or the six components are counted wrongly.
 - **Names of S02c**: `commitTurn` is the `commitChange` for the write between two steps; `TurnFullError` from `releaseTurn` means that nothing was written and the lease is still held: the outcome is then `stopped`, `calls_full`, with `last`. `cutSteps` is a value, counters are differences.
 
 ## Read

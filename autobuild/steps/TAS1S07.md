@@ -6,6 +6,10 @@ Covers Q46.31. Build: opus, high. Needs: TAS1S04c.
 Test: `cd packages/server/src/assistant && ls decide.ts run.ts card.ts && grep -q runAction index.ts`. What is said here of TAS8 was read at its commit c3279f492, before its final
 review. Where the merged code differs, the code is right: follow it and name it under `Deviations:`.
 
+## Not free to build yet
+
+TAS8 changes `permit.ts` to closed sentence forms (its step TAS8S11r). The chain session sends the commit when it is reviewed; this brief is then planned again against it. Said by TAS8 already (25 December, 08:14 UTC): call `readPermit` **once a turn** and store the result (each call gives fresh, unused entries); use `takeCovered`, not `permitCovers` plus a mark of our own; the permit holds ids, so it does not see a rename before the save: the comparison of names right before the write (TAS1S08) is ours.
+
 ## Outcome
 
 `packages/server/src/assistant/turns/permit.ts`: the changes this message allows, asked for at most once a turn and only when a save needs it. It is the **second line of defence** behind TAS8's `readPermit`.
