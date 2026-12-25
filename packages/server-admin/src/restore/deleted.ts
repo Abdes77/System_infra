@@ -58,6 +58,9 @@ const texts = (value: Json | undefined): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 const count = (value: Json | undefined): number => (typeof value === 'number' ? value : 0);
 
+/** The tenant's own database; the comparison runs in a job phase of the restore only. */
+const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');
+
 const reading = <T>(db: TenantDb, fn: (q: Query) => Promise<T>): Promise<T> =>
   db.read(async (tx) => {
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
@@ -78,7 +81,7 @@ export async function countDeleted(
   limit: number,
 ): Promise<{ used: number; after: string | null }> {
   const { tenantId } = ctx.run;
-  const live = getTenantDb(tenantId, 'admin');
+  const live = liveOf(ctx);
   const then = await reading(await ctx.snapshotTenant(), (q) =>
     q(
       `select r.id::text as id, r.version from tenant.${table} r
@@ -154,7 +157,7 @@ const TAKEN_TABLE = { comments: 'comments', files: 'file_objects' } as const;
 /** Fills `report.deleted.comments` and `report.deleted.files`, once the records are counted. */
 export async function countTaken(ctx: PhaseContext, table: RecordTable): Promise<void> {
   const { tenantId, at } = ctx.run;
-  const live = getTenantDb(tenantId, 'admin');
+  const live = liveOf(ctx);
   const snapshot = await ctx.snapshotTenant();
   const part: JsonObject = { ...asObject(ctx.run.report.deleted) };
   for (const kind of ['comments', 'files'] as const) {

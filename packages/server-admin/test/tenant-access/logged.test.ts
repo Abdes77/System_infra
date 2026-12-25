@@ -264,6 +264,18 @@ const ENTRIES: readonly Entry[] = [
     reason: `excludedUsers of the access phase: ${PHASE}`,
   },
   {
+    file: 'restore/deleted.ts',
+    expression: "const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `countDeleted and countTaken, called by countingPhase only (ids and versions): ${PHASE}`,
+  },
+  {
+    file: 'restore/deleted.ts',
+    expression: 'const db = getTenantDb(run.tenantId);',
+    kind: 'own-change',
+    reason: `dropDeletedIndex of the finishing phase, its one change logs itself with the staff id of the run: ${PHASE}`,
+  },
+  {
     file: 'restore/count.ts',
     expression: "const live = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');",
     kind: 'exempt',
