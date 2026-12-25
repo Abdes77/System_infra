@@ -3135,7 +3135,10 @@ of modules on a record's page"). Adding one changes no page.
 
    `Component` is a loader, not a component. The component gets `typeId` and `recordId`. It reads and
    writes only through the hooks of `@erp/blocks`, takes its texts from the catalog, and has its
-   loading, empty, error and no-permission states.
+   loading, empty, error and no-permission states. A panel somebody may see but that has nothing to
+   show keeps its tab and says so in its own empty state: the tab follows the right, never the
+   content. An error message of a panel holds no record value (React prints it in the person's
+   console).
 2. **Register it** with one line in `registerStandardBlocks`, `packages/blocks/src/standard.ts`:
    `registerRecordPanel(overviewPanel);`.
 3. **The procedure checks for itself.** Its feature key, grant and hidden fields are checked on the

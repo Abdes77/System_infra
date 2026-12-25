@@ -13090,4 +13090,4 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
 - TIP14: the strip of `module_panels` and the one of the `tabs` block are to be unified after TUI09.
 - TIP14: a company whose page of `crm` is stored as a whole body (storage 1) keeps it without the block at the upgrade and adds the block by hand; one stored as a patch gets it.
 - TIP14: printing does not ask `shown`; a block with both `print` and `shown` needs that change first.
-
+- TIP14S05b: the brief asks for a line in `autobuild/FINDINGS.md`; it is not written, because a step may write no file under `autobuild/` but its report and `kpi.json`. The finding is in docs/BUILD_REPORT.md and the step's report.

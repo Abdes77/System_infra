@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TIP14S05b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "bf2c0c1372cb6b52b19b626024d911bba6ffcd7f",
     "issued": false,
-    "issued_at": "2026-12-25T11:47:08Z"
+    "issued_at": "2026-12-25T11:49:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIP14S01": {
@@ -73,7 +75,7 @@
     "TIP14S05a",
     "TIP14S05b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01SqNs3QtvNKyvCMRJpXkKKG",
   "runner_started_at": "2026-12-24T23:34:56Z",
   "taken_over_at": "2026-12-25T11:47:14Z",
   "last_failure": {

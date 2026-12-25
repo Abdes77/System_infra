@@ -12162,9 +12162,9 @@ to a record's page"; the block: docs/BLOCKS.md, "Panels of a record". No module 
 - **Block** `module_panels` (`packages/blocks/src/blocks/module_panels/`, feature `core`). Settings
   `on`, `typeId`, `recordId`, and optional `order` and `hidden`. One tab per panel the person is
   given; only the open panel is mounted, and its code is loaded when its tab is first opened. A failed
-  load or an error while drawing stays in its tab, with "Try again". The pages `company_detail`,
-  `contact_detail` (both place `customer`) and `deal_detail` (place `sale`) of `templates/crm` carry
-  one block each, directly after the detail block.
+  load or an error while drawing stays in its tab, with "Try again". The pages `company_detail`
+  (place `customer`), `contact_detail` (place `person`) and `deal_detail` (place `sale`) of
+  `templates/crm` carry one block each, directly after the detail block.
 - **Absent blocks.** `BlockDefinition.shown(settings, view)` answers false when this person has
   nothing to see; `blockShown` (`packages/blocks/src/Boundary.tsx`) is the one place that asks it,
   answers true when it cannot tell, and never throws. Three places that load blocks ask it:
