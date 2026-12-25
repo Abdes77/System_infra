@@ -11,7 +11,8 @@
 // of the registered `inbox.reply` returns; TINB3S10 review: the end of `runJobsUntilIdle` charged
 // every conversation with the harness's one-at-a-time run of the later reply runs and of the
 // `workflows.trigger` runs that follow), plus the seconds that run asked to wait, plus the second
-// run's time to the queued reply. The product asks for the rest of the wait only, so the time a
+// run's time to the queued reply (when a batch lasts longer than the wait, that run came due in the
+// harness itself and is read there). The product asks for the rest of the wait only, so the time a
 // message stood in the harness's queue is part of its wait and is not counted beside it.
 //
 // The harness runs one job after another. On a busy machine a message's first run can come after its
@@ -62,9 +63,13 @@ let t: InboxTenant;
 let channel: StageChannel;
 /**
  * Stored event id -> its first `inbox.reply` run: when it returned, the seconds it asked to wait
- * (null when it ended), and whether any run of the event ended (`done`).
+ * (null when it ended), the milliseconds its later runs in the harness took and asked to wait, and
+ * whether any run of the event ended (`done`).
  */
-const firstRuns = new Map<string, { at: number; wait: number | null; ended: boolean }>();
+const firstRuns = new Map<
+  string,
+  { at: number; wait: number | null; later: number; ended: boolean }
+>();
 
 beforeAll(async () => {
   resetJobs();
@@ -73,14 +78,19 @@ beforeAll(async () => {
   if (!reply) throw new Error(`${INBOX_REPLY_JOB} is not registered`);
   const handler = reply.handler;
   reply.handler = async (ctx) => {
+    const began = Date.now();
     const result = await handler(ctx);
     if (ctx.event) {
       const again = result !== undefined && 'again' in result ? result.again : null;
       // Without seconds the queue would run it at once.
       const wait = again && (again.afterSeconds ?? 0);
       const first = firstRuns.get(ctx.event.id);
-      if (!first) firstRuns.set(ctx.event.id, { at: Date.now(), wait, ended: wait === null });
-      else if (wait === null) first.ended = true;
+      if (!first) {
+        firstRuns.set(ctx.event.id, { at: Date.now(), wait, later: 0, ended: wait === null });
+      } else if (!first.ended) {
+        first.later += Date.now() - began + (wait ?? 0) * 1000;
+        first.ended = wait === null;
+      }
     }
     return result;
   };
@@ -243,9 +253,11 @@ describe(`KINB9 (${FULL ? '200' : '20'} conversations)`, () => {
           lost.push(messageId);
           continue;
         }
+        // The run that answers: this one, unless the delayed run came due in the harness and did.
+        const answered = first.ended;
         const started = performance.now();
         expect(await runReply(rerunContext(event))).toBeUndefined();
-        const turn = performance.now() - started;
+        const turn = first.later + (answered ? 0 : performance.now() - started);
         const out = await replied();
         const queuedAt = out[0]?.queued_at;
         if (!queuedAt) {

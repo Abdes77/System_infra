@@ -101,3 +101,14 @@ First by reading, then with planted faults on b2e7f8f84. No must; each finding w
   author), `keeper-budget-table.md`.
 
 NOT RUN by the reviewer: the whole K1, `pnpm verify`, the browser suites.
+
+## KINB9's reading (ac6c3ae1f): fair, one hole found and closed
+
+The reviewer ran a real worker beside the test (figures in `keeper-repairs-2.kinb9.md`) and called the new formula fair and nearer to
+the truth than the old one. Planted, old against new: ingest standing still 3 s (both green, rightly) and 7 s (both red), answers 2 s slower
+(old red, new green at 7,603 ms: slightly lenient at the border) and 3 s slower (both red), lost answers (both red), a second wait of 60 s and
+slow answers on a busy machine (both green, wrongly). The last two are red since the repair the reviewer had tried itself.
+
+- **Left:** a delayed run that the queue loses is not seen by this test, before or now.
+- **Not proven:** the count of double replies; the planted second reply ended the test in another way.
+- **Not judged:** the form with 200 conversations.

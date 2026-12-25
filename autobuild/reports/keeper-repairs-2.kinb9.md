@@ -150,5 +150,32 @@ A first run that comes after the 5 s is read as before, to `queued_at`. The jump
 
 **What it gives up.** The reading alone is about 0.8 s lower, so the room to 8 s is 2.2 s instead of 1.4 s: an answer that becomes 2 s
 slower was red before and would be green now, at about 7.8 s. Nothing of the target was moved for it; the old room was the test's queue.
-As before, the seconds the product asks for are taken from its answer and not waited, so a queue that brings a delayed run late does not show.
+As before, the seconds the product asks for are taken from its answer and not waited, so a queue that brings a delayed run late, or never, does not
+show here; `packages/jobs/test/run.test.ts` ("again with afterSeconds delays the continuation") holds the second for jobs in general.
 
+**After the review (04:03 to 04:12 UTC).** The reviewer measured a real worker with the same model: p95 6,064 ms for one message every 0.7 s, 6,537 ms for 20 at
+once. The new reading is 0.1 to 0.6 s below that (a real worker looks for a delayed run every 0.5 s), the old one was above the first. It also found a hole that both
+readings had: when a batch lasts longer than 5 s, the delayed runs come due in the harness and answer there, and their time was not read. It is read now.
+
+| | Before this | Now |
+| --- | --- | --- |
+| alone, three runs | 5,824 to 5,831 ms | 6,114, 6,110, 5,442 ms |
+| fault: every answer 3 s slower, 8 busy processes | 5,224 ms, green (old formula 7,107, green) | 8,645 ms, red |
+| the same, nothing beside it | 8,664 to 8,988 ms, red | 9,039 ms, red |
+| fault: the run after the wait asks for 60 s more | 5,774 ms, green (old file 7,873, green) | 65,764 ms, red |
+
+## No reply job is lost in the queue (KR6-F5 of keeper's repairs 6)
+
+They saw 6 of 10 first runs answer `again` and 450 jobs in a batch that has 454, and asked whether four jobs never left the queue. They did, late: a first run that
+comes after the customer's 5 s answers at once (`done`), and so has no delayed second run. Each late one makes the batch one job shorter. Their dump by this
+count: replies 6 + 4 + 6 + 10 of the batch before = 26, of them 20 `done`, sends 10 + 10 = 20, jobs 454 - 4 = 450: each figure as they saw it.
+Shown here with the old test and the queue of the second batch started late:
+
+| Second batch started late by | `again` | ended at once | Jobs in the batch | Sends | Pointers left |
+| --- | --- | --- | --- | --- | --- |
+| 0, 1.6 and 2.0 s | 10 | 0 | 313 | 10 | 0 |
+| 3.3 s | 3 | 7 | 306 | 10 | 0 |
+| 3.6 and 6 s | 0 | 10 | 303 | 10 | 0 |
+
+So it is the cause repaired in 66ed8d51b, not a lost job: no pointer was left, every conversation had its reply. Why their queue was late with nothing beside it is
+not known; they ran 200 conversations, which was not repeated here.
