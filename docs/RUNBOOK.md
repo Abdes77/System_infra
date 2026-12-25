@@ -2984,7 +2984,7 @@ The money is the tenant's: it goes to the tenant's own Stripe account and Stripe
 | Code | Means | Do |
 | --- | --- | --- |
 | `session_mismatch` | Stripe shows a page for this payment that is not ours (another page, sum or name) | Nothing was changed. Compare in Stripe; somebody with access to the account may have made a page with our id |
-| `session_refused` | Stripe will never make the page; the payer got a sentence and the way back | The customer orders again. If many: check the platform's key and the tenant's account |
+| `session_refused` | Stripe will never make the page; the payer got a sentence and the way back | The customer orders again. If many: check the tenant's account, and that the platform's key may act on it |
 | `amount_mismatch` | a paid page later shows another sum | Nothing was changed. Compare in Stripe |
 | `payment_stuck` | no end is known after 14 days; the look job stops | See in Stripe what happened and tell the tenant. An event of it that was never worked off (Stripe lists failed deliveries; send it again) causes a look; one we have stored does nothing when repeated |
 | `refund_stuck` | for 7 days nobody could find out whether a refund was made; it is tried once a day | Look for the refund in Stripe. Fix what stops the call (key, account, outage) |
@@ -2994,6 +2994,8 @@ The money is the tenant's: it goes to the tenant's own Stripe account and Stripe
 | `account_taken` | Stripe gave an account id that another tenant holds | Do not change rows by hand. Stop and look: this should be impossible |
 | `mail_not_configured` | the admins could not be told: the worker cannot send mail | Set `RESEND_API_KEY` and `EMAIL_FROM` in the worker, and tell the tenant yourself |
 | `no_admin` | the tenant has no admin who can be told | Find a person of the tenant |
+
+A key that Stripe does not know (mistyped, replaced or expired) raises **no** alarm: every payer without a page reads that the payment page cannot be reached (503), and looks and refunds are tried again later. The log says why: `/api/pay/:token: request <id>: ... payment provider: openCheckout: http_401`, and `payments look: ... http_401` in the worker. Set the right key in the client app and the worker.
 
 **Notices to the tenant's admins** (in the notification centre with `notifications.inbox`, else by mail):
 
@@ -3011,8 +3013,8 @@ The money is the tenant's: it goes to the tenant's own Stripe account and Stripe
 **Switch off.**
 
 - One tenant: set the override `payments.tenant` to off ("Turn a feature on or off for one customer").
-- All tenants: override the tenants that have it, or remove `STRIPE_CONNECT_SECRET_KEY` from the client app and the worker. Removing the key also stops the event address (404) and every look.
-- What happens to running payments. With the feature off: no new payment starts and a pay address that has no page yet shows a sentence; a page made before can still be paid, and events and looks work as before. Without the key: a page made before can still be paid at Stripe, but we do not hear of it until the key is back. Stripe sends a refused event again for some days, and the daily run compares only the last three days, payments refunded in the last 30 days and refunds under way. Anything older has to be checked in Stripe.
+- All tenants: override the tenants that have it, or remove `STRIPE_CONNECT_SECRET_KEY` from the client app and the worker. Removing the key also stops the event address (404) and every look. It does not stop new orders: `preparePayment` asks for the feature and the stored account, not for the key, so an order still begins, its payer reads that the payment cannot be made at the moment, and the payment ends unpaid after 65 minutes. To stop orders too, use the override.
+- What happens to running payments. With the feature off: no new payment starts and a pay address that has no page yet shows a sentence; a page made before can still be paid, and events and looks work as before. Without the key: a page made before can still be paid at Stripe, but we do not hear of it until the key is back. A payment that is still open here (`started` or `waiting`) is then looked at within six hours, however old it is. For one that was paid before, a refund or dispute made meanwhile can be missed: Stripe sends a refused event again for some days only, and the daily run compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. Anything older has to be checked in Stripe.
 - Refunds then. `payments.refund` works while the feature is off, and while the workspace is read-only or shut for not paying us. Without the key, or when the tenant took the platform's access away (`account_closed`), give money back in Stripe's dashboard. In the first case the events bring those refunds here once the key is back, with the limits above.
 
 **A tenant removed the platform at Stripe.** The account becomes `closed`; open payments end as `expired` a day later, at the next look. A refund is refused with `account_closed`; Stripe's dashboard is the way.

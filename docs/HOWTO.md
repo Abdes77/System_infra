@@ -2597,6 +2597,7 @@ export async function buyTicket(
 **`preparePayment`** writes the payment in your change and calls nobody. Rules:
 
 - Prices include tax. `unitMinor` and the sum are whole minor units, `currency` is in upper case and is one of `MINIMUM_MINOR` (`amounts.ts`). A line has `kind` `item` or `delivery`.
+- `commandId` is a UUID in lower case, as `newId()` makes it.
 - `referenceId` is an id (letters, digits, `.`, `_`, `:`, `-`, at most 100), never a name or an address: it is kept in audit rows.
 - `successUrl` and `cancelUrl` are https addresses of the tenant's own sites, else it throws `not_own_address`.
 - A refusal (`ok: false`) has written nothing of the payment: `account_not_ready`, `tenant_restricted`, `pay_key_missing`. Show a sentence, and take your own writes back as above.
@@ -2608,13 +2609,14 @@ export async function buyTicket(
 - They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
 - The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
 - `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.
-- `refunded` gets the change of the total in `receivedCurrency`. It is **negative** when a bank returned a refund.
+- `refunded` gets the change of the total in `receivedCurrency`. It is **negative** when a bank returned a refund. It can come without a `paid` before it: a sum that `differs` was given back.
+- They run while the payment's row is locked. A change of yours that touches an order **and** its existing payment has to touch the payment first; the other order can end in a deadlock with an event.
 - `differs`: money came that is not our sum (`p.receivedMinor`, `p.receivedCurrency`). Deliver nothing.
 - `disputed`: read `p.dispute` (`open`, `won`, `lost`).
 
-**A person is erased:** call `forgetPayer(tx, { purpose: 'tickets.sale', referenceId })` (`prepare.ts`) for each order of the person, in the same change. It empties the payer's e-mail address.
+**A person is erased:** call `forgetPayer(tx, { purpose: 'tickets.sale', referenceId })` (`prepare.ts`) for each order of the person, in the same change and before the change writes to the orders (it locks the payments, see above). It empties the payer's e-mail address.
 
-**Giving back and accepting.** The procedure `payments.refund` exists already. To offer either from your own procedure, give it the grant `customize`, call `assertMoneyActor(tenantContext(context))` first (no support session, a sign-in of the last 15 minutes), then `refundPayment(db, actor, { paymentId, amountMinor, commandId })` or `acceptPayment(db, actor, { paymentId, commandId })` (from `differs` to `paid`, with your `paid`). Both are in `tenant-payments/index.ts`. Both work while the feature is off. A sum in another currency cannot be accepted, only given back.
+**Giving back and accepting.** The procedure `payments.refund` exists already. To offer either from your own procedure, give it the grant `customize`, call `assertMoneyActor(tenantContext(context))` first (no support session, a sign-in of the last 15 minutes), then `refundPayment(db, actor, { paymentId, amountMinor, commandId })` or `acceptPayment(db, actor, { paymentId, commandId })` (from `differs` to `paid`; your `paid` runs, and what came in is `p.receivedMinor`, not `p.amountMinor`). Both are in `tenant-payments/index.ts`. Both work while the feature is off. A sum in another currency cannot be accepted, only given back.
 
 **A test** uses `packages/server/test/tenant-payments/payments-rig.ts`: the stand-in for Stripe and the whole client app. Define your purpose by importing its file, and make the order row your handlers expect.
 
