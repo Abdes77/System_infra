@@ -23,11 +23,14 @@ const WRITE = 'packages/records/src/store/write.ts';
  * Every file that names `owner_id`. `records-split.ts` copies the column with the whole row to the
  * new layout; `generated/render.ts` declares and indexes it in a generated table; `perf/csv.ts`
  * inserts copies of a row with its owner; in `sources/pipedrive.ts` it is a field of Pipedrive's API,
- * not the column; the other files read it, declare it or insert it with a new row.
+ * not the column; in `4640_shared_screens.sql` and `share/store.ts` it is a column of
+ * `tenant.shared_screens`, who shared a screen, and of no record; the other files read it, declare it
+ * or insert it with a new row.
  */
 const NAMES_OWNER_ID: readonly string[] = [
   'packages/db/migrations/tenant/0004_records.sql',
   'packages/db/migrations/tenant/0251_records_v2.sql',
+  'packages/db/migrations/tenant/4640_shared_screens.sql',
   'packages/db/src/generated/render.ts',
   'packages/db/src/records-split.ts',
   'packages/db/src/schema/tenant.ts',
@@ -37,6 +40,7 @@ const NAMES_OWNER_ID: readonly string[] = [
   WRITE,
   'packages/records/src/testing.ts',
   'packages/server/src/intake/sources/pipedrive.ts',
+  'packages/server/src/share/store.ts',
   'tools/perf/csv.ts',
   'tools/perf/seed.ts',
   'tools/rehearse/tenant-restore.ts',

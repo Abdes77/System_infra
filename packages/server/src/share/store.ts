@@ -12,6 +12,8 @@
 //   change under the row's lock (`takeRecipient`, `recordRecipient`, `releaseRecipient`,
 //   `giveUpRecipient`), and `endShare` is the one end of a mailed share. A share whose sending
 //   never came to that end is ended by the daily `expireShares`, in the same way.
+// - A statement compares the `owner_id` of a share with the value first: the records scan of who
+//   assigns a record's owner reads the other order as an assignment.
 import {
   type Actor,
   type Change,
@@ -181,11 +183,11 @@ async function changeOrAnswer<T>(to: TenantDb | CommitShare, change: Change<T>):
 
 // ---------- create ----------
 
-const FIRST = `select id::text as id, kind, state, owner_id = $3::uuid as mine
+const FIRST = `select id::text as id, kind, state, $3::uuid = owner_id as mine
   from tenant.shared_screens where tenant_id = $1::uuid and command_id = $2::uuid`;
 type FirstShare = { id: string; kind: ShareKind; state: ShareState; mine: boolean };
 const COUNT_DAY = `select count(*)::int as n from tenant.shared_screens
-  where tenant_id = $1::uuid and owner_id = $2::uuid and created_at >= $3::timestamptz`;
+  where tenant_id = $1::uuid and $2::uuid = owner_id and created_at >= $3::timestamptz`;
 const INSERT = `insert into tenant.shared_screens
   (tenant_id, id, owner_id, kind, title, note, screen, permissions_version, lang, time_zone,
    state, recipients, command_id, created_at, expires_at)
@@ -468,7 +470,7 @@ export async function listShares(
       `select ${COLUMNS},
               to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp
          from tenant.shared_screens
-        where tenant_id = $1::uuid and owner_id = $2::uuid
+        where tenant_id = $1::uuid and $2::uuid = owner_id
           ${
             position
               ? `and (created_at < $4::timestamptz
@@ -516,7 +518,7 @@ export function revokeShare(
       // either begun before this or cancelled by it.
       const [row] = await tx.query<Pick<StoredShare, 'recipients' | 'revoked_at'>>(
         `select recipients, revoked_at from tenant.shared_screens
-          where tenant_id = $1::uuid and id = $2::uuid and owner_id = $3::uuid for update`,
+          where tenant_id = $1::uuid and id = $2::uuid and $3::uuid = owner_id for update`,
         [tx.tenantId, id, ownerId],
       );
       if (!row) throw new Answered(null);
