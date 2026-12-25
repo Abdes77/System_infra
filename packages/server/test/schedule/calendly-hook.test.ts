@@ -440,7 +440,7 @@ describe('a proven delivery', () => {
     expect(memberHold?.state).toBe('confirmed');
   });
 
-  it('invitee.canceled cancels the record and the hold once; an unknown invitee changes nothing', async () => {
+  it('invitee.canceled cancels the record and the hold once; an unknown invitee is remembered, and its late created event books nothing', async () => {
     const d = delivery({
       start: '2031-03-06T16:00:00.000000Z',
       end: '2031-03-06T16:30:00.000000Z',
@@ -464,8 +464,18 @@ describe('a proven delivery', () => {
     // An invitee the tenant never had.
     const unknown = delivery({ start: '2031-03-06T16:00:00Z', end: '2031-03-06T16:30:00Z' });
     expect((await post(a, cancelOf(unknown.input))).status).toBe(204);
-    expect(await snapshot(a.t)).toEqual(after);
-    expect(await holdsOfInvitee(a.t, unknown.uri)).toEqual([]);
+    const remembered = [
+      expect.objectContaining({ state: 'cancelled', source: 'calendly', command_id: null }),
+    ];
+    expect(await holdsOfInvitee(a.t, unknown.uri)).toEqual(remembered);
+    // The cancel again, and the created event Calendly could not deliver before it.
+    const known = await snapshot(a.t);
+    expect((await post(a, cancelOf(unknown.input))).status).toBe(204);
+    expect((await post(a, unknown.body)).status).toBe(204);
+    expect(await snapshot(a.t)).toEqual(known);
+    expect(await holdsOfInvitee(a.t, unknown.uri)).toEqual(remembered);
+    const [late] = await holdsOfInvitee(a.t, unknown.uri);
+    expect(await recordOf(a.t, late?.booking_id as string)).toBeNull();
   });
 
   it('an ignored event writes nothing; an unreadable body is 400', async () => {
