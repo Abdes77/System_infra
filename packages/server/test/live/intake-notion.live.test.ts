@@ -241,15 +241,18 @@ class Seen {
 
   /** The values of one property of a row, from the property endpoint. */
   private values(body: Obj, asked: string): void {
-    const property = body.object === 'property_item' ? body : body.property_item;
+    // An answer that is no list is the property itself: its id says nothing about the items.
+    if (body.object !== 'list') return;
+    const property = body.property_item;
     if (!isObj(property) || property.type !== 'rollup') return;
-    const items = body.object === 'property_item' ? [body] : listed(body.results);
-    for (const item of items.filter(isObj)) {
+    for (const item of listed(body.results).filter(isObj)) {
       this.tally.add(
         item.id === asked ? 'rollup items with its id' : 'rollup items with another id',
       );
-      if (Array.isArray(item.rich_text)) this.tally.add('rollup text items: a whole text');
-      else if (isObj(item.rich_text)) this.tally.add('rollup text items: one piece');
+      // A title is a text too, and what most rollups show.
+      const text = item.type === 'title' ? item.title : item.rich_text;
+      if (Array.isArray(text)) this.tally.add('rollup text items: a whole text');
+      else if (isObj(text)) this.tally.add('rollup text items: one piece');
     }
   }
 
@@ -330,6 +333,14 @@ interface Table {
   rows: number;
 }
 
+/** Takes the connection with the sealed token away; also after a run that its time limit ended. */
+let removeLeft: (() => Promise<void>) | null = null;
+async function removeToken(): Promise<void> {
+  const remove = removeLeft;
+  removeLeft = null;
+  await remove?.();
+}
+
 async function readNotion(token: string, run: Run): Promise<string[]> {
   const source = getIntakeSource('notion');
   if (source === undefined) throw new Stopped('the source notion is not registered');
@@ -362,6 +373,7 @@ async function readNotion(token: string, run: Run): Promise<string[]> {
     },
     { features },
   );
+  removeLeft = () => removeConnection(db, actor, connectionId);
 
   const failures: string[] = [];
   const failed = (what: string, code: string) => {
@@ -569,10 +581,13 @@ async function readNotion(token: string, run: Run): Promise<string[]> {
       const answers = [await query(wide, one, 100), await query(wide, two, 100)];
       const [first, second] = answers.map((answer) => (answer?.rows ?? []).map((row) => row.id));
       const minutes = (answers[0]?.rows ?? []).map((row) => row.created_time);
+      // Two refusals, or two empty tables, are no order.
+      const same = first?.length ? JSON.stringify(first) === JSON.stringify(second) : false;
       say(
-        `order: rows ${first?.length ?? 0} and ${second?.length ?? 0}, ` +
+        `order: statuses ${answers.map(statusOf).join(' and ')}, ` +
+          `rows ${first?.length ?? 0} and ${second?.length ?? 0}, ` +
           `rows sharing a minute ${minutes.filter((m) => minutes.indexOf(m) !== minutes.lastIndexOf(m)).length}, ` +
-          `same order ${Number(JSON.stringify(first) === JSON.stringify(second))}`,
+          `same order ${Number(same)}`,
       );
     }
 
@@ -607,7 +622,7 @@ async function readNotion(token: string, run: Run): Promise<string[]> {
     say(`characters of cursors not taken: ${[...seen.cursorChars].sort().join(' ') || 'none'}`);
     return failures;
   } finally {
-    await removeConnection(db, actor, connectionId);
+    await removeToken();
   }
 }
 
@@ -687,7 +702,13 @@ describe('live intake-notion: the locks', () => {
 });
 
 describe.skipIf(lock !== null)('live intake-notion', () => {
-  afterAll(() => setEgressForTests(null));
+  afterAll(async () => {
+    try {
+      await removeToken();
+    } finally {
+      setEgressForTests(null);
+    }
+  });
 
   it('reads tables, fields, a page of each and the users, and asks what no page states', async () => {
     const gate = egressFromEnv(process.env);

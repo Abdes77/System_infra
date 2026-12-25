@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:48:33Z",
   "runner": "016RdqYiMY5urEvFjpAgqhoc",
   "lean": true,
-  "current": {
-    "id": "TIMPVNS09",
-    "phase": "review",
-    "attempt": 2,
-    "base": "47a13af15c0014e7c198ba23a0390666c86d4d9f",
-    "issued": false,
-    "issued_at": "2026-12-25T10:00:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVNS01": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TIMPVNS09": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-25T10:18:22Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPVNS10": {
       "status": "todo",
@@ -120,12 +115,5 @@
   ],
   "watchdog": "trig_019F9obLw5RTvPaqJhcqztHu",
   "runner_started_at": "2026-12-24T23:48:36Z",
-  "last_failure": {
-    "id": "TIMPVNS09",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/live/intake-notion.live.test.ts\"]}' > .tmp/notion-ts-TIMPVNS09.json && pnpm exec tsc --noEmit -p .tmp/notion-ts-TIMPVNS09.json\" exited with code 1 (twice in a row). Last output:\npackages/server/test/live/intake-notion.live.test.ts(227,26): error TS2488: Type 'never' must have a '[Symbol.iterator]()' method that returns an iterator.",
-    "log": "autobuild/logs/TIMPVNS09.build.1.log",
-    "at": "2026-12-25T10:00:56Z"
-  }
+  "reason": "briefs"
 }

@@ -10,6 +10,8 @@ The gate's type check of the live test failed (TS2488, line 227): `isPropertyId`
 
 `packages/server/test/live/intake-notion.live.test.ts` **changed after the full run** (this repair, nothing else). As the track session asked, the full run, K6 and the other acceptance commands of attempt 1 were not run again, and no second set of rows went into `docs/KPI_LOG.md`. The hashes noted by the full run differ for this file only.
 
+The review changed `packages/server/test/live/intake-notion.live.test.ts` once more after the full run (what it notes of rollups and of the order, and the removal of the connection when the time limit ends a run): see `autobuild/reports/TIMPVNS09.review.md`.
+
 The full run of attempt 1 is `node autobuild/steps/gate.mjs full TIMPVNS09 --fresh` (test database made new, alone on the machine): 97,754 tests, 97,690 passed, 64 skipped, 0 failed; 2,409 test files, none failed. It covers TIMPVNS08 too.
 
 The suite `verify` of `pnpm accept:run` was not used: it stops at 1,000 s and the run above took 3435 s. No limit was raised (DECISIONS line).
