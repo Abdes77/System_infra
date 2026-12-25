@@ -2633,3 +2633,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-24 | TUI17S20 | KU17.4 | p95 58.4 ms with 200 templates and 1,000 other tenants (50 calls), no sequential scan | target met; INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts |
 | 2026-12-24 | TUI17S20 | KE2E | 3 new tests; together 44.3 s on a dev server just started, then 37.0, 36.1 and 36.9 s (TUI17S19: 36.3 and 35.7 s); whole e2e suite 1960.8 s of 2,400 (199 passed) | target met (at most 40 s) in five of six readings; pnpm test:e2e e2e/inbox.spec.ts e2e/a11y/inbox.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 123.1 ms; shell 323.35 kB gzip | target met; visited p95 123.1 ms, hovered p95 108.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 65.5 ms; shell 323.35 kB gzip | target met; visited p95 65.5 ms, hovered p95 46.4 ms; browser test e2e/perf/navigation.spec.ts |
