@@ -12145,3 +12145,190 @@ hidden page or block, or for a feature that is off.
 The name `inbox` loads only the code of the data layer and reads nothing. Opening a page makes the same call
 (`loadPage`), on every device: where a hover starts nothing, these reads begin with the tap. An answer younger
 than 10 s is not asked for again.
+
+## Reading from monday.com (track TIMPVD)
+
+The second vendor behind the interface of `## Reading from a connected platform (track TIMPV1)`: the source, the
+runner, `ReadState`, the codes and the limits are described there and not again here. monday.com speaks GraphQL, so
+this section says what is its own. Feature `intake.monday`, off. Nothing in the app starts a read, there is no
+migration, procedure, job or screen, and **no request was ever sent to monday.com**: every statement rests on the
+vendor's public documentation and a made-up vendor (`autobuild/VENDOR_FACTS.md`,
+`packages/server/test/intake/sources/fakes/monday.ts`).
+
+| File (`packages/server/src/`) | Holds |
+| --- | --- |
+| `connectors/types/monday.ts` | connector `monday`: host `api.monday.com`, secret `token` (a personal token, sent bare in `authorization`), `API-Version` `2026-10`, `POST /v2`, a timeout of 10 s and at most 4,194,304 bytes an answer |
+| `intake/sources/monday.ts` | the source: objects, lists by page number, boards and their cursor, users, account |
+| `intake/sources/monday-cells.ts` | pure: columns as fields, values as cells, notice codes |
+| `intake/sources/monday-long.ts` | pure: rows that move, long boards, the refusal |
+| `intake/sources/monday-subitems.ts` | the object `<parent>.<child>` |
+
+### Documents and operations
+
+The token can write, so the promise only to read is kept in the connector: every query is one of 13 constant texts,
+`DOCUMENTS` (`objects`, `objects_next`, `fields`, `fields_child`, `page`, `page_levels`, `page_group`, `children`,
+`children_group`, `items`, `users`, `users_next`, `account`), none of which changes anything. A value from an input
+goes into `variables`, never into a text, and `{{` is refused in a cursor or group id.
+
+Operations: `import_objects` (at most 100 boards a page), `import_fields`, `import_page` (at most 500 items; with
+`all_levels` or `group`, not both), `import_children` (at most 100 parents), `import_items` (1 to 100 ids),
+`import_users` (at most 1,000), `import_account`, and `current_user` for the connection test.
+
+### What the connector judges, and what the source judges
+
+The connector reads one answer and nothing else (it keeps nothing between `build` and `read`):
+
+- Errors come inside a 200, also beside good data, also in an older form (`error_code`, `error_message`). An answer
+  with an error gives our own code and no row. No word of the vendor leaves the connector.
+- `data.me` of `null` is `signed_out`; a board that is not in the answer is `not_found`; more than one board, a list
+  holding `null` or a page without a `cursor` member is `bad_answer`. Only `cursor: null` is the end. A group that is
+  gone is said as `group_gone`.
+- An empty body is `{ empty }`; the source decides what it means.
+- From the `RateLimit` and `RateLimit-Policy` headers: `waitMs` (at most 60 s, beside the rows) when less than a
+  tenth of a minute's calls or points is left, fewer than 3 calls, or fewer points than the page just read cost.
+
+The source judges what needs the question: the board's id and state and that it is an ordinary board, the board of
+every row, the group asked for against the group answered, no more rows than asked, a cursor other than the one just
+used, the hierarchy and the saved columns' types against the saved fields, the last id of the page before, and for
+subitems that the parent's column of subtasks names the child board. It makes one call a page (`maxCalls` 1,
+250 ms between calls).
+
+| What the vendor says (inside a 200) | Code |
+| --- | --- |
+| `Unauthorized`, "Not Authenticated" | `signed_out` |
+| `UserUnauthorizedException`, `USER_ACCESS_DENIED`, `missingRequiredPermissions`, "Your ip is restricted" | `not_allowed` |
+| `DAILY_LIMIT_EXCEEDED` | `quota_spent` |
+| the limits of minute, concurrency and address, `API_TEMPORARILY_BLOCKED`, `COMPLEXITY_BUDGET_EXHAUSTED` | `rate_limited` |
+| `COMPLEXITY_BUDGET_EXHAUSTED` while the same answer's header shows the budget at least nine tenths full; `REQUEST_MAX_COMPLEXITY_EXCEEDED`, `maxComplexityExceeded` | `too_large` |
+| `CursorExpiredError` | `cursor_expired` |
+| `ResourceNotFoundException` | `not_found` |
+| `InvalidArgumentException`, `CursorException`, `API_VERSION_REQUIRED`, "Bad request" | `refused` |
+| `FIELD_LIMIT_EXCEEDED`, as the only error | the source asks for fewer rows (`too_large`); at one row `rate_limited` |
+| anything else | `bad_answer` |
+
+Of several errors the first of this order counts: `signed_out`, `not_allowed`, `quota_spent`, `rate_limited`,
+`too_large`, `cursor_expired`, `not_found`, `refused`, `bad_answer`. With an HTTP status of 400 or more the runner
+goes by the status alone.
+
+### Boards, subitems and levels as objects
+
+- Every active board of type `board` is an object, keyed by its id. Documents and custom objects are counted in
+  `boards_left_out`. Boards are asked for with `state: active`.
+- The subitems of a classic board stand on a hidden board. They are the object `<parent>.<child>`, named by the
+  parent's column of subtasks, with a field `parent_item`. Two columns that name one board make one object.
+- A multi-level board holds its lower levels itself: one object, every level a row, with `parent_item`.
+- Fields: `item.id`, `item.name`, `item.created_at`, `item.updated_at`, `item.group` (not for subitems; the groups as
+  options), `item.parent_item`, then one for each column that is not archived. Mirror, formula, progress, auto number,
+  button, last updated, creation log, item id, subtasks, file and doc columns are not asked for and are counted. A
+  link, e-mail, timeline or week column has a second field. At most 500 fields.
+- A cell the vendor calculated from lower levels (a column with a rollup, `is_leaf` false) is empty and counted.
+  Links are the vendor's ids joined by `|`.
+
+### A list the vendor cut
+
+A page of subitems is a page of parents with their subitems nested. Each parent also gives `subitems_ids`. Ids without
+a row wait in the cursor, and the next pages ask for them with `import_items` before the next parents: 100 at once,
+after `too_large` 50, 25, 5 and 1, and never more than the parents the budget pays for. A page hands on at most 1,000
+subitems and at most 2,000 ids wait; beyond that the object stops with `too_large`. An id that does not come back is
+`subitems_not_given`; a parent that names no ids at all is `subitems_not_compared`.
+
+### The cursor, long boards and rows that move
+
+The cursor of this source is ours. It holds the object, the vendor's cursor, the time of its first request, the
+largest page the budget pays (from the cost of the first page: eight tenths of the budget of a minute, which counts
+for at most 5,000,000 points, and for 1,000,000 where the answer names none), a digest of the saved columns' types and what was counted. It holds no text of
+the customer's. It is refused without a request (`cursor_expired`) under another object, and 60 minutes after its
+first request (the vendor's cursor lives that long); a change of a saved column's type or of the hierarchy is
+`cursor_expired` too.
+
+A board is **long** when it needs more than 100 calls, or more than 48 pages for each page a minute's budget pays. A
+long classic board is read group by group, each group with its own cursor; a dead cursor then costs that group alone,
+and it begins anew once. A board that cannot be read so (a multi-level board, no groups, a group id that cannot be
+asked for, about as many groups as calls) is read as one and also begins anew once. It is **refused**, with the notice
+`board_too_long` and then `too_large`, when a board read as one would take, or one group has taken, more than 1,500
+calls, when the vendor counts over 250,000 items on a board, or when a long board's cursor dies twice. A board that is not long and whose cursor dies is `cursor_expired`.
+
+Rows can move while they are read, and no page of the vendor says that a cursor freezes its list. So the vendor's
+`items_count` from the first answer is held against the rows handed on that are older than the read and were not on
+the page before. What is short is `rows_moved` ("at most so many are missing"); where the comparison cannot be made it
+is `rows_not_compared`. This holds for a read of one answer too. For subitems the parents are counted.
+
+### Lists by page number
+
+Boards (100 a page) and users (500 a page) are read by number, and such a list moves when an entry comes or goes. Each
+later page also asks for the ids of the page before; if its last one is not the last one handed on, the list is
+`cursor_expired`. A list ends at an empty page. After `too_large` the page is made smaller (500, 100, 50, 25, 5, 1)
+from the same place. An empty body is `bad_answer` for a list.
+
+### Changes are read in full
+
+Every object says `full`: no page of the vendor confirms a whole-day filter on the last update. Each row still has
+its `updated_at`, so a caller can compare. A read of changes therefore costs a whole read.
+
+### The calls a read takes
+
+- The account: one. The list of boards: one for each 100 boards and one for the empty page; users the same with 500.
+- A board: one for its fields, one for a first page of 100 rows, then one for each 500 rows or fewer. The first page
+  is small because it shows what a row costs before a large page is asked for.
+- Subitems: one for each 100 parents or fewer, and one for each 100 subitems the vendor cut from its nested lists.
+- `objects` gives `calls_needed` when the pages of rows alone are over 100. A dear row lowers the page and a
+  `too_large` halves it for the rest of the object, so a read can take more.
+- The vendor limits calls a day by plan (by its pages: Free 200, Standard and Basic 1,000, Pro and Trial 10,000,
+  Enterprise 25,000) and no header shows what is left.
+
+### Notices
+
+A notice is `{ code, object?, column?, count }`, never a cell's text; the sentence is
+`connectors:importNotices.<code>`. What a person should do about each is in `autobuild/handoff/TIMPVD/NOTICES.md`.
+
+| Code | Meaning |
+| --- | --- |
+| `boards_left_out` | documents and custom objects in the list of boards |
+| `calls_needed` | the calls a large object takes, said before it is read |
+| `columns_calculated`, `columns_held_elsewhere`, `columns_with_files` | columns that are not read, by the reason |
+| `column_type_unknown` | read as text |
+| `links_to_several_boards` | the column has no single target object |
+| `number_unit` | the column has a currency or unit that is not carried over |
+| `settings_unreadable` | a column's settings (choices, links, the board of subitems) or the groups cannot be read |
+| `too_many_fields` | fields beyond 500 |
+| `option_unknown` | cells with a choice the saved fields do not have |
+| `cells_calculated` | cells left empty because the vendor calculated them |
+| `cell_unreadable` | cells left empty because the value is missing, of another type or unreadable |
+| `teams_left_out` | teams and agents in a people cell |
+| `ids_cut` | links, people or tags that did not fit in a cell |
+| `rows_moved` | at most this many rows (for subitems: parents) may be missing |
+| `rows_not_compared` | rows (parents) that could be held against no number; 1 for an empty answer |
+| `board_too_long` | the object is refused; the number is the calls it would take |
+| `subitems_not_given` | ids that were asked for and did not come back as subitems of this board |
+| `subitems_not_compared` | parents for which the vendor named no ids |
+| `subitems_without_parent` | subitems that name no parent |
+
+### Known limits
+
+- Archived boards, and deleted and archived items, are neither read nor counted.
+- Whether `updated_at` moves with a change of group or place, a link, a comment or a subitem is not known. A move
+  that leaves it alone can be missed, and so can a shift of more than a whole page between two calls, or a cursor
+  that stands for just the row that is moved.
+- What `items_count` counts is not known. If it counts archived items, or is missing for small boards, or if the
+  vendor leaves out empty values, notices appear on boards that lost nothing. If it names top rows only, a loss on a
+  multi-level board can be told too small or not at all.
+- If the vendor's cursor counted in pages of its limit, a smaller page would lose rows; `rows_moved` says so, with a
+  number that can be too small.
+- A spent day answered with HTTP 429 is `rate_limited` to the runner, and `quota_spent` after an hour of waiting.
+- One item with over 3,000 subitems, or with over 2,000 that the vendor cut off, stops its object with `too_large`.
+- An error in the value of one column refuses the page, so one such cell can stop a board.
+- One address for accounts of every region, the largest page of boards, the code of an expired cursor and that
+  `boards(ids:)` answers for a board of subitems are not confirmed.
+- The version `2026-10` leaves "current" on 15 January 2027. From `2027-04` the API takes OAuth 2.1 tokens only, and
+  no page says whether a pasted token still works then.
+- Before the key is granted to anyone: a token sent back in JSON `\u` escapes reaches a page until the `call.ts` of
+  TIMPVG is in `main`, and a workflow step can call the `import_*` operations until `ConnectorOperation.sources`
+  (TIMPVH) is in `main` and these operations name it.
+- For TIMPVW: nothing is to be deleted because a lookup or read says `not_found` alone (a plain HTTP 404 from anything
+  in front of the vendor gives that too). A list of boards may end `cursor_expired` again on a new start, when the
+  vendor gives fewer a page than asked and then answers `too_large`.
+- Points of other tracks, open: **F8** (`intake/sources/run.ts`) a query dearer than the budget, refused with HTTP
+  429, is waited for and not made smaller, except where the header shows the budget full. **F9**
+  (`procedures/connections.ts`) the button that tests a connection judges by the HTTP status first, and monday.com
+  refuses a token inside a 200, so by reading the code it would show "OK" for a refused token. The read itself says
+  `signed_out`.
