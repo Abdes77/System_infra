@@ -463,3 +463,20 @@ the bundle's). Deploy line: one migration (the index), no variable; nothing star
 **For T15D itself, whichever of the two is second in main:** its new tables and columns need their lines in
 `packages/server-admin/src/lifecycle/export-columns.ts` (HOWTO "Add a tenant table", point 5), else `export-secrets.test.ts` is red and invoices
 would be missing from a customer's export.
+
+## Hand-over of the `kpi:lifecycle` run (written 25 December, 09:35 UTC)
+
+**Why:** S1, S2 and the export changed what these two readings measure, and nobody has measured them since. The last readings (23 December, before
+this work): KL3 list p95 61.1 ms, longest deletion transaction 67.9 ms; KL4 passed in 150 s, slices up to about 12.6 s.
+**When:** once, on the head of bundle 2, or on main after it. It does not wait for S4 or T15D (S4 adds one read per look: run KL3 again after it).
+**How:** on a machine with PostgreSQL started and nothing else running:
+1. `pnpm kpi:k3` when `node tools/kpi/k3-ready.mjs` fails: it makes the 2,000,000 records in `erp_perf`. There is no such database in this
+   session's container, so nothing was run here. Local only; never against a hosted database.
+2. `pnpm kpi:lifecycle --only KL3 --gate`, then `pnpm kpi:lifecycle --only KL4 --gate`. KL5 (`rehearse:archive`) is not touched by this work.
+   It cleans up after itself and writes `autobuild/kpi.json` and a row of `docs/KPI_LOG.md`: commit both.
+**Limits** (`tools/kpi/lifecycle.mjs`): KL3 list p95 at most 300 ms, no deletion transaction over 2 s; KL4 no slice over 15 s, counts equal, at most
+256 MB a slice. The time limits of the acceptance entries are 50 s and 265 s (`tools/accept/suites.json`).
+**What to look at:** KL4's slices. Every column is named now and staff ids are replaced: the reviewer read 200,000 staff audit rows in 2.2 s against
+1.1 s before, rows without a staff id cost nothing extra. A slice ends by its budget, so more work should mean more slices, not longer ones.
+KL4 compares with the lists `DERIVED_TABLES` and `PLATFORM_TABLES`; a difference in the counts would be a real fault, not a reason to change the limit.
+**Files:** `tools/kpi/lifecycle.mjs`, `tools/perf/lifecycle-run.ts`; code measured: `packages/server-admin/src/lifecycle/{export,export-columns,delete}.ts`.
