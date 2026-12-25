@@ -604,6 +604,47 @@ describe('what an event names', () => {
   });
 });
 
+describe('a subscription that Stripe says does not exist', () => {
+  const claimOf = async (event: string) =>
+    (
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select tries::int, claimed_at from platform.billing_event_claims where event_id = $1',
+          [event],
+        ),
+      )
+    )[0];
+
+  it('fails the event each time, open and to be seen, and it is done once the subscription is there', async () => {
+    const { sub } = await paidSignup();
+    const paid = await rig.hold(() => rig.mock.renew(sub, 'paid'));
+    for (const type of ['invoice.paid', 'invoice.payment_failed', 'invoice.voided']) {
+      const missing = `sub_${crypto.randomUUID().replaceAll('-', '')}`;
+      const event = buildEvent(type, {
+        ...structuredClone(rig.mock.state.invoices.get(paid.id)),
+        parent: { type: 'subscription_details', subscription_details: { subscription: missing } },
+      });
+      for (const tries of [1, 2, 3]) {
+        expect((await rig.post(event)).status, type).toBe(500);
+        expect(await claimOf(event.id), type).toEqual({ tries, claimed_at: null });
+      }
+      const rows = await withConn('migrator', 'platform', (c) =>
+        c.query('select 1 from platform.revenue_entries where source_id = $1', [paid.id]),
+      );
+      expect(rows, type).toEqual([]);
+      const there = {
+        ...structuredClone(held(sub)),
+        id: missing,
+        metadata: {},
+        status: 'canceled',
+      };
+      rig.mock.state.subscriptions.set(missing, there);
+      await done(event);
+      expect(await claimOf(event.id), type).toBeUndefined();
+    }
+  });
+});
+
 describe('a run that was taken over', () => {
   it('is not answered as processed: the event is the other run’s, and the sender comes again', async () => {
     const { tenantId, sub } = await paidSignup();

@@ -2675,9 +2675,12 @@ after a failure. For each row:
 2. Find the cause in the server's log at the times of its deliveries (the 500 answers of
    `/api/auth/stripe/webhook`). Possible causes: the database or Stripe did not answer for a while
    (then the next delivery ends it, and there is nothing to do), the Stripe key of the server
-   cannot read the subscription (wrong mode or account), the workspace's address was taken.
+   cannot read the subscription (wrong mode or account; the log then says `No such
+   subscription`), the workspace's address was taken.
 3. When the cause is repaired, resend the event from the dashboard. Answer 200: it is done and
-   leaves the list.
+   leaves the list. Stripe resends an event for 15 days from the dashboard and for 30 days with
+   its command line. After that, change something harmless on the subscription at Stripe (its
+   metadata, say): the new event does the work, and the old one is removed as in step 4.
 4. An event that must never be applied (it is of a test, or of something sold at Stripe that is
    not ours): `delete from platform.billing_event_claims where event_id = '<evt id>';` with the
    migrator's connection, with a line in the incident note. Stripe's later deliveries of it would

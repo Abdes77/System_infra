@@ -695,7 +695,8 @@ describe('the money stories, sent as events', () => {
   const stories = MONEY_STORIES.map(own);
 
   beforeAll(async () => {
-    // Every one, also where the story has no row: Stripe knows the subscription of each invoice.
+    // The company's row of every subscription, also where the story ends without a revenue row: the
+    // company is known then, and the webhook need not ask the stand-in, which has none of them.
     const subscriptions = stories.map((s) => subscriptionOfInvoice(s.invoice) as string);
     await subscribe(...new Set(subscriptions));
   });
