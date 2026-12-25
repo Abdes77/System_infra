@@ -12,6 +12,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { patchedObject } from '../format/stack.ts';
 import {
   applyOps,
   ConfigConflictError,
@@ -20,10 +21,14 @@ import {
   ConfigFormatError,
   type ConfigIssue,
   type ConfigLayer,
+  type ConfigObject,
   type ConfigStack,
   changeIssues,
   ID_PATTERN,
+  isPatchEntry,
+  type LiveObject,
   NOTE_MAX,
+  type PatchEntry,
   PINS_MAX,
   type Pin,
   parseConfigDoc,
@@ -31,6 +36,7 @@ import {
   stackIssues,
   type VersionSource,
 } from '../index.ts';
+import { liveBelow } from '../ops.ts';
 import type {
   ApplyDraftOpsInput,
   CommitVersionInput,
@@ -43,7 +49,7 @@ import type {
   RollbackInput,
   VersionInfo,
 } from './contract.ts';
-import { ConfigStorageMoved, readVersionDoc, type TenantTx } from './version-doc.ts';
+import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
 
 // ---------- rows ----------
 
@@ -246,6 +252,138 @@ function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]
 }
 
 /**
+ * `lastHeld` of a draft check (§7.12; TUI02-F1): per id the object as the newest version that has
+ * it has it. Versions are never deleted and each is read in the form it was written in: the
+ * documents of storage 1, and the rows of storage 2 in the versions stored as rows that each row
+ * is the entry of. A version has an object by its own entry with a body, or, without an entry of
+ * its own, live in a layer it pinned; a version whose own entry is a removal does not have it.
+ * One statement finds the versions, one the pins; a version's document is read only for an id
+ * that was found. Every query names the tenant of `tx`.
+ */
+function lastHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<Map<string, LiveObject>> {
+  return async (ids) => {
+    const held = new Map<string, LiveObject>();
+    const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
+    if (asked.length === 0) return held;
+    // Per id the newest version whose own entry has a body, and the versions whose own entry is
+    // a removal.
+    const own = await tx.query(
+      `with docs as (
+         select o ->> 'id' as id, v.version, (o -> 'removed') = 'true'::jsonb as gone
+           from tenant.config_versions v
+          cross join lateral jsonb_array_elements(
+            case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
+                 else '[]'::jsonb end) as o
+          where v.tenant_id = $1::uuid and o ->> 'id' = any($2::text[])
+       ), revs as (
+         select object_id::text as id, from_version, entry,
+                lead(from_version) over (partition by object_id order by from_version) as until
+           from tenant.config_object_revs
+          where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])
+       ), stored as (
+         select r.id, v.version, (r.entry -> 'removed') = 'true'::jsonb as gone
+           from revs r
+           join tenant.config_versions v
+             on v.tenant_id = $1::uuid and v.version >= r.from_version
+            and (r.until is null or v.version < r.until) and v.doc = $3::jsonb
+          where r.entry is not null
+       )
+       select id, max(version) filter (where gone is not true) as version,
+              coalesce(array_agg(version) filter (where gone is true), '{}') as gone
+         from (select * from docs union all select * from stored) h
+        group by id`,
+      [tx.tenantId, asked, JSON.stringify(ROWS_MARKER)],
+    );
+    const ownVersion = new Map<string, number>();
+    const goneIn = new Map<string, number[]>();
+    for (const row of own) {
+      if (row.version != null) ownVersion.set(String(row.id), Number(row.version));
+      const gone = (row.gone as unknown[]).map(Number);
+      if (gone.length > 0) goneIn.set(String(row.id), gone);
+    }
+    // What the layers of each set of pins have live, from the newest version that pinned it and
+    // has not removed the object. A layer is parsed only when its document names one of the ids.
+    const pinned = await tx.query(
+      `select pins, max(version) as version from tenant.config_versions
+        where tenant_id = $1::uuid group by pins`,
+      [tx.tenantId],
+    );
+    const wanted = new Set(asked);
+    const names = (doc: unknown): boolean => {
+      const objects = (doc as { objects?: unknown } | null)?.objects;
+      return (
+        Array.isArray(objects) && objects.some((o) => wanted.has((o as { id?: string })?.id ?? ''))
+      );
+    };
+    const layered = new Map<string, { version: number; object: LiveObject }>();
+    for (const row of pinned) {
+      const layers = await layersOf(json<Pin[]>(row.pins));
+      if (!layers.some((layer) => names(layer.doc))) continue;
+      const live = liveBelow(layers);
+      for (const id of asked) {
+        const object = live.get(id)?.object;
+        if (!object) continue;
+        const gone = goneIn.get(id);
+        let version: number | null = Number(row.version);
+        if (gone?.includes(version)) {
+          const rows = await tx.query(
+            `select max(version) as version from tenant.config_versions
+              where tenant_id = $1::uuid and pins = $2::jsonb and version <> all($3::int[])`,
+            [tx.tenantId, JSON.stringify(json<Pin[]>(row.pins)), gone],
+          );
+          version = rows[0]?.version == null ? null : Number(rows[0].version);
+        }
+        if (version !== null && version > (layered.get(id)?.version ?? 0)) {
+          layered.set(id, { version, object });
+        }
+      }
+    }
+    const versions = new Map<number, { pins: Pin[]; doc: ConfigDoc }>();
+    /** The pins and the document of a version of the tenant, read once. */
+    const versionOf = async (at: number): Promise<{ pins: Pin[]; doc: ConfigDoc }> => {
+      const known = versions.get(at);
+      if (known) return known;
+      const rows = await tx.query(
+        `select pins from tenant.config_versions where tenant_id = $1::uuid and version = $2`,
+        [tx.tenantId, at],
+      );
+      const doc = await readVersionDoc(tx, at);
+      if (!rows[0] || !doc) throw new Error(`config version ${at} is missing`);
+      const read = { pins: json<Pin[]>(rows[0].pins), doc };
+      versions.set(at, read);
+      return read;
+    };
+    for (const id of asked) {
+      const below = layered.get(id);
+      const at = ownVersion.get(id);
+      if (at === undefined || (below !== undefined && below.version > at)) {
+        if (below) held.set(id, below.object);
+        continue;
+      }
+      const version = await versionOf(at);
+      const entry = version.doc.objects.find((o) => o.id === id) as
+        | ConfigObject
+        | PatchEntry
+        | undefined;
+      if (!entry || entry.removed === true) {
+        throw new Error(`config version ${at} does not hold the object ${id}`);
+      }
+      if (!isPatchEntry(entry)) {
+        held.set(id, entry);
+        continue;
+      }
+      // A change stored as a patch, whole as `wholeDoc` of storage 2 shows it: applied to the
+      // object the version's layers had; one that does not apply leaves that object as it is.
+      const under = liveBelow(await layersOf(version.pins)).get(id)?.object;
+      const whole = patchedObject(entry, under) ?? (under?.kind === entry.kind ? under : undefined);
+      if (whole) held.set(id, whole);
+      else if (below) held.set(id, below.object);
+    }
+    return held;
+  };
+}
+
+/**
  * Runs the caller's check of a publish or a rollback (§7.3, §7.14, §7.15), if it gave one: last,
  * under the lock, in the write's transaction; what it throws refuses the write.
  */
@@ -399,7 +537,9 @@ const published = (version: number, source: VersionSource) => [
 /**
  * configuration.md §7.12. `check`, when given, sees the draft the operations are applied to,
  * under the lock and after `expectedRev` matched, and refuses them by throwing (the caller's
- * per-operation permission check); what it throws reaches the caller unchanged.
+ * per-operation permission check); what it throws reaches the caller unchanged. The write waits
+ * for a check that answers with a promise; `published` and `lastHeld` of what it sees are read in
+ * the same transaction, under the same lock.
  */
 export function applyDraftOps(
   db: TenantDb,
@@ -420,7 +560,10 @@ export function applyDraftOps(
       if (input.expectedRev !== state.draftRev) throw conflict('draft_rev');
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
-      check?.({ doc: shown.doc, layers }, input.ops);
+      await check?.(
+        { doc: shown.doc, layers, published: current.published.doc, lastHeld: lastHeldIn(tx) },
+        input.ops,
+      );
       try {
         const doc = applyOps(
           {
@@ -713,6 +856,7 @@ export {
   infoOf,
   invalid,
   issuesOf,
+  lastHeldIn,
   layerOf,
   loadVersion,
   noAuthorize,

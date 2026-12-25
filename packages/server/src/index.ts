@@ -170,3 +170,23 @@ export {
 
 /** The Stripe client of the product (`@erp/server-admin` uses this type: it has no `stripe` dependency). */
 export type StripeClient = ReturnType<typeof stripeClient>;
+export {
+  BOOLEAN_PAIRS,
+  type BooleanPair,
+  bodyBytes,
+  DATE_FORMATS,
+  DATE_TIME_FORMATS,
+  type DateFormat,
+  type DateTimeFormat,
+  type HeaderIssue,
+  headerIssue,
+  headerSchema,
+  type LearnedBody,
+  type LearnedField,
+  type LearnedIssue,
+  type LearnedTable,
+  type LearnedTransform,
+  learnedBodySchema,
+  readLearnedBody,
+  unfamiliarHeaders,
+} from './intake/learned/format.ts';

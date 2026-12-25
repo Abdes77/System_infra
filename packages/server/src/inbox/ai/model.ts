@@ -3,10 +3,11 @@
 // turn's tools and at most `INBOX_MAX_STEPS` steps. Nothing here loops over model calls (owner,
 // 14 December 2026: no own AI harness).
 //
-// Before the model is asked, the turn is counted against the tenant's daily AI allowance:
-// `limits.aiRequests` (default 200) of the platform runtime, on the same counter as `ai.ask`
-// (`countDaily`, `ai-requests:<tenant id>:<UTC day>`). Past it the turn throws `InboxAiLimitError`
-// and the model is not asked. Each turn that reached the model writes one `ai_requests` and its
+// Before the model is asked, the tenant's AI allowance is (`refuseAiCall`, the one question of every
+// job that asks a model): the tokens of the month (the quota `ai.tokens_month`), then the requests of
+// the day, `limits.aiRequests` (default 200) of the platform runtime, on the same counter as `ai.ask`
+// (`ai-requests:<tenant id>:<UTC day>`). Past either the turn throws `InboxAiLimitError`, the model is
+// not asked and no usage is written. Each turn that reached the model writes one `ai_requests` and its
 // tokens as `ai_tokens`, also when the model failed.
 //
 // A turn in a website chat, which anyone may open, is first counted against the website chats' own
@@ -30,10 +31,10 @@ import {
   runModelSteps,
   type StepsMessage,
 } from '../../adapters/model.ts';
+import { dailyRequestsOf, refuseAiCall, writeAiUsage } from '../../ai/allowance.ts';
 import { routeOf } from '../../ai/route.ts';
-import { countDaily, countDailyKey, DEFAULT_DAILY_REQUESTS } from '../../ai-limit.ts';
 import { type RuntimeReader, runtimeReader } from '../../middleware/tenant-state.ts';
-import { defaultUsageWriter, UsageCounters, type UsageWriter, writeUsage } from '../../usage.ts';
+import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../../usage.ts';
 import type { ChannelKind } from '../channels/contract.ts';
 import { WIDGET_AI_SHARE } from '../limits.ts';
 
@@ -44,15 +45,20 @@ export const INBOX_MAX_STEPS = 6;
 export const INBOX_AI_TASKS = ['inbox.reply', 'inbox.leads'] as const;
 export type InboxAiTask = (typeof INBOX_AI_TASKS)[number];
 
-/** The tenant used up its AI requests of the UTC day; the model was not asked. */
+/** The tenant used up its AI requests of the UTC day or its AI tokens of the UTC month; the model was not asked. */
 export class InboxAiLimitError extends Error {
   readonly code = 'ai_limit';
   override readonly name = 'InboxAiLimitError';
   constructor(
     readonly tenantId: string,
     readonly limit: number,
+    readonly period: 'day' | 'month' = 'day',
   ) {
-    super(`inbox ai: the daily limit of ${limit} AI requests is used up`);
+    super(
+      period === 'month'
+        ? `inbox ai: the month's limit of ${limit} AI tokens is used up`
+        : `inbox ai: the daily limit of ${limit} AI requests is used up`,
+    );
   }
 }
 
@@ -87,11 +93,11 @@ export interface InboxModelTurnInput {
   route?: AiRoute;
 }
 
-/** The tenant's daily AI allowance and its route, from the platform runtime. */
+/** The tenant's limits and its route, from the platform runtime. */
 async function tenantAi(tenantId: string) {
   const runtime = await inboxModelHooks.runtime.get(tenantId);
   return {
-    limit: runtime?.limits.aiRequests ?? DEFAULT_DAILY_REQUESTS,
+    limits: runtime?.limits ?? {},
     route: routeOf(runtime?.features),
   };
 }
@@ -100,20 +106,28 @@ async function tenantAi(tenantId: string) {
 export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelStepsResult> {
   const at = inboxModelHooks.now();
   const tenant = await tenantAi(input.tenantId);
-  const { limit } = tenant;
+  const { limits } = tenant;
   const route = input.route ?? tenant.route;
-  const chats = Math.ceil(limit * WIDGET_AI_SHARE);
-  if (
-    input.channelKind === 'widget' &&
-    !(await countDailyKey(`inbox-widget-ai:${input.tenantId}`, chats, at))
-  ) {
-    throw new InboxAiLimitError(input.tenantId, chats);
-  }
-  if (!(await countDaily(input.tenantId, limit, at))) {
-    throw new InboxAiLimitError(input.tenantId, limit);
+  const counters = new UsageCounters();
+  const refused = await refuseAiCall({
+    tenantId: input.tenantId,
+    limits,
+    at,
+    counters,
+    ...(input.channelKind === 'widget'
+      ? {
+          own: {
+            key: `inbox-widget-ai:${input.tenantId}`,
+            limit: Math.ceil(dailyRequestsOf(limits) * WIDGET_AI_SHARE),
+          },
+        }
+      : {}),
+  });
+  if (refused) {
+    const period = refused.period === 'month' ? 'month' : 'day';
+    throw new InboxAiLimitError(input.tenantId, refused.limit, period);
   }
   // `task` goes to the adapter once it takes one (T13C); the call is counted either way.
-  const counters = new UsageCounters();
   counters.add('ai_requests', 1);
   const spent = { tokens: 0 };
   try {
@@ -128,6 +142,6 @@ export async function inboxModelTurn(input: InboxModelTurnInput): Promise<ModelS
     });
   } finally {
     if (spent.tokens > 0) counters.add('ai_tokens', spent.tokens);
-    await writeUsage(inboxModelHooks.writeUsage, input.tenantId, counters, at);
+    await writeAiUsage(inboxModelHooks.writeUsage, input.tenantId, counters, at);
   }
 }

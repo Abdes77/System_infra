@@ -5,6 +5,7 @@
 // audience of a role, which an operation keeps whole (`portalRoleIssue`, part 20, 4.4). Moved
 // unchanged from `procedures/builder.ts` (T13ES02), which imports and re-exports them, so
 // `builder.draftApply` and the builder help (`ai/builder-help.ts`) judge an operation the same way.
+// The governed parts of an object are compared with the last body known under its id (TUI02-F1).
 import { isDeepStrictEqual } from 'node:util';
 import {
   accessRuleUnits,
@@ -135,6 +136,8 @@ export const ACCESS_RULES_FEATURE = 'access.rules';
 export const PORTAL_FEATURE = 'portal';
 
 type Before = { kind: string; body: unknown };
+/** The last body known under an id, from the versions of the tenant (`DraftOpsTarget.lastHeld`). */
+export type HeldBodies = ReadonlyMap<string, { kind: string; body: unknown }>;
 
 const isRecord = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -233,14 +236,20 @@ function patchedBody(
  * other operation when its id is a theme in the draft, live below, or added as a theme by an
  * earlier `add` of the call.
  *
- * Without `builder.role_apps` an operation may not give its object other `roleAppUnits` than the
- * object had before the call: its entry in the draft (a tombstone has no body), else the object
- * live in the layers below. Every operation is compared with that state before the call, never
- * with what an earlier operation of the same call wrote, so a change cannot be split over two
- * operations; an `add`, and an `update` of an id an earlier `add` of the call added, are compared
- * with nothing. `remove` passes, and so does `restore`: it only deletes the tenant's own entry, so
- * what comes back is the body of the layers below as they wrote it. An `update` of an id nobody
- * knows is left to the store, which refuses it.
+ * Without `builder.role_apps` an operation may leave the `roleAppUnits` of its object only as they
+ * were in the last body known under its id. That body is the one the draft has before the call:
+ * the one of its entry or, without an entry, the one live in the layers below, which the draft
+ * then shows. When the draft has none, it is the one of its entry in the published version
+ * (`target.published`); else the body live in the layers below; else the one the newest version of
+ * the tenant had under the id (`history`, which the caller reads with `target.lastHeld`:
+ * `featureIssueWithHistory`). Every body an operation writes is compared with that body, in either
+ * direction: units it had may not be dropped, units it lacked may not be given. An id none of them
+ * knows is new and compared with nothing. Every operation is compared with that state before the
+ * call, never with what an earlier operation of the same call wrote, so a change cannot be split
+ * over operations. Where the object known under the id is of another kind than the one written,
+ * neither may have units. `remove` passes, and so does `restore`: it only deletes the tenant's own
+ * entry, so what comes back is the body of the layers below as they wrote it. An `update` of an id
+ * nobody knows is left to the store, which refuses it.
  *
  * An operation that touches a `workflow` object needs `workflows.core`. The kind is read as for
  * themes: an `add` touches a workflow when it adds one, or when its id is a workflow in the draft,
@@ -270,19 +279,33 @@ function patchedBody(
  * never needs it, nor does removing a member. Publishing and evaluation never look at the key.
  *
  * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
- * `accessRuleUnits` than the object had before the call: a role's action rules that name a role
- * variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. They are compared
- * exactly as the units of `builder.role_apps` are: with the state before the call (an `add`, and an
- * `update` of an id an earlier `add` of the call added, with nothing), so an unchanged link rule
- * next to an edited name passes and no change can be split over two operations; `remove` and
- * `restore` pass. With `portal` on, a role whose new body has the audience `portal` may use them
- * without this key (design part 20, 2.11). An operation that turns a portal role into a member role
- * is compared with nothing: what the portal role was allowed does not carry over.
+ * `accessRuleUnits` than the last body known under its id had: a role's action rules that name a
+ * role variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. What an
+ * operation writes is compared as for `builder.role_apps`, so an unchanged link rule next to an
+ * edited name passes and no change can be split over operations; `remove` passes. This key governs
+ * access, so two things are stricter than for `builder.role_apps` (`ACCESS_FEATURES`). A `restore`
+ * is judged too: the body it shows again, the one live below, must have every unit the last body
+ * known has, as it is; units that body lacks may come with the template's body, and with nothing
+ * below a restore is a removal and passes. And the last body known is the tenant's own first: the
+ * one of the entry in the draft; else the one of the entry in the published version, whatever the
+ * draft shows from below; else, where the published version has removed the object, the one the
+ * newest version of the tenant had (`history`) and then the body live below; else the body live
+ * below, and then `history`. With `portal` on, a role whose new body has the audience `portal` may
+ * use them without this key (design part 20, 2.11). An operation that turns a portal role into a
+ * member role is compared with nothing: what the portal role was allowed does not carry over.
+ * And the units of a member role stay with its id: where the last body known under an id is a
+ * member role's and has such units, no body with the audience `portal` is written under it
+ * without the key, with `portal` on or off (TUI02-F1). So do those of a portal role where
+ * `portal` is off too: no body of another audience, and no object of another kind, is written
+ * under its id then.
+ *
+ * With both keys on nothing of the published version or of `history` is read.
  */
 export function featureIssue(
   target: DraftOpsTarget,
   ops: readonly DraftOp[],
   features: readonly string[],
+  history?: HeldBodies,
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
   const accessRules = features.includes(ACCESS_RULES_FEATURE);
@@ -291,7 +314,6 @@ export function featureIssue(
   const on = (key: string): boolean => features.includes(key);
   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
   // covers what is below it. `belowKinds` and `entryKinds` keep the kind of each side apart.
-  const before = new Map<string, Before>();
   const belowKinds = new Map<string, string>();
   /** The body live below each id: what a `restore` shows again. */
   const belowBodies = new Map<string, unknown>();
@@ -299,11 +321,9 @@ export function featureIssue(
     for (const o of objectsOf(layer.doc)) {
       if (typeof o.id !== 'string') continue;
       if (o.removed === true) {
-        before.delete(o.id);
         belowKinds.delete(o.id);
         belowBodies.delete(o.id);
       } else if (typeof o.kind === 'string') {
-        before.set(o.id, { kind: o.kind, body: o.body });
         belowKinds.set(o.id, o.kind);
         belowBodies.set(o.id, o.body);
       }
@@ -311,10 +331,45 @@ export function featureIssue(
   }
   const entryKinds = new Map<string, string>();
   for (const o of objectsOf(target.doc)) {
-    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
-    before.set(o.id, { kind: o.kind, body: o.removed === true ? undefined : o.body });
-    entryKinds.set(o.id, o.kind);
+    if (typeof o.id === 'string' && typeof o.kind === 'string') entryKinds.set(o.id, o.kind);
   }
+  /** The draft's entries that have a body; the published version's are read when first needed. */
+  let drafted: Map<string, Before> | undefined;
+  let published: { bodies: Map<string, Before>; removed: Set<string> } | undefined;
+  const publishedEntries = () => {
+    published ??= { bodies: bodiesOf(target.published), removed: removedIn(target.published) };
+    return published;
+  };
+  const liveBelowOf = (id: string): Before | undefined => {
+    const live = belowKinds.get(id);
+    return live === undefined ? undefined : { kind: live, body: belowBodies.get(id) };
+  };
+  /**
+   * The last body known under an id before the call, as `builder.role_apps` measures it: the
+   * draft's, which without an entry is the one below; else the published, below, held.
+   */
+  const shown = (id: string): Before | undefined => {
+    drafted ??= bodiesOf(target.doc);
+    const mine = drafted.get(id);
+    if (mine !== undefined) return mine;
+    const below = liveBelowOf(id);
+    // Without an entry the draft shows the object below as its template has it.
+    if (below !== undefined && !entryKinds.has(id)) return below;
+    return publishedEntries().bodies.get(id) ?? below ?? history?.get(id);
+  };
+  /**
+   * The last body known under an id before the call, as the keys of `ACCESS_FEATURES` measure
+   * it: the tenant's own entry in the draft, else in the published version, else in the newest
+   * version that had it when the published version has removed it.
+   */
+  const kept = (id: string): Before | undefined => {
+    drafted ??= bodiesOf(target.doc);
+    const mine = drafted.get(id) ?? publishedEntries().bodies.get(id);
+    if (mine !== undefined) return mine;
+    return publishedEntries().removed.has(id)
+      ? (history?.get(id) ?? liveBelowOf(id))
+      : (liveBelowOf(id) ?? history?.get(id));
+  };
   /** The kinds of the ids an `add` of this call added. */
   const added = new Map<string, string>();
   /**
@@ -341,14 +396,57 @@ export function featureIssue(
   const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
     if (accessRules) return false;
     const toPortal = kind === 'role' && isPortalBody(to);
+    const fromPortal = kind === 'role' && isPortalBody(from);
+    // The units of a role stay with its id, whatever the audience of the body written: those of
+    // a member role always, those of a portal role where `portal` does not stand in for the key.
+    if (toPortal !== fromPortal && hasAccessRuleUnits(kind, from) && !(fromPortal && portal)) {
+      return true;
+    }
     if (toPortal && portal) return false;
-    const was = kind === 'role' && isPortalBody(from) && !toPortal ? undefined : from;
+    const was = fromPortal && !toPortal ? undefined : from;
     return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
   };
-  /** Whether the units the features off govern differ between two bodies of a kind. */
-  const changes = (kind: string, from: unknown, to: unknown): boolean =>
-    (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
-    accessRulesOff(kind, from, to);
+  type Differs = (kind: string, from: unknown, to: unknown) => boolean;
+  /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
+  const layoutDiffers: Differs = (kind, from, to) =>
+    !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to));
+  /** One per key of `ACCESS_FEATURES`: whether its units differ, false with the key on. */
+  const accessDiffers: Differs[] = [accessRulesOff];
+  /**
+   * Whether `body`, as an object of `kind`, has other governed units than `was`, the last body
+   * known under its id; under an object of another kind, whether either has any.
+   */
+  const differsFrom = (differs: Differs, was: Before | undefined, kind: string, body: unknown) =>
+    was === undefined || was.kind === kind
+      ? differs(kind, was?.body, body)
+      : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
+  const accessOff = !accessRules;
+  /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
+  const moves = (id: string, kind: string, body: unknown): boolean => {
+    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
+    if (!accessOff) return false;
+    const was = kept(id);
+    return accessDiffers.some((differs) => differsFrom(differs, was, kind, body));
+  };
+  /**
+   * Whether the body a `restore` of `id` shows again, the one live below, lacks a unit that a key
+   * of `ACCESS_FEATURES` that is off governs and the last body known under the id has, or has it
+   * otherwise (`covers`). Units the last body lacks may come with the template's body.
+   * `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
+   */
+  const restoreMoves = (id: string): boolean => {
+    const below = accessOff ? liveBelowOf(id) : undefined;
+    if (below === undefined) return false;
+    const was = kept(id);
+    if (was === undefined) return false;
+    const { kind, body } = was;
+    // An object of another kind below has none of the units of this one.
+    const back = below.kind === kind ? below.body : undefined;
+    return (
+      accessRulesOff(kind, body, back) &&
+      !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, back))
+    );
+  };
   const formulas = on(FORMULAS_FEATURE);
   // The formula rule reads the objects as the store lays them, patch entries applied.
   const liveBefore = formulas
@@ -376,15 +474,124 @@ export function featureIssue(
     if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return index;
     if (formulaOff(op)) return index;
     if (op.op === 'add') {
-      if (changes(op.object.kind, undefined, op.object.body)) return index;
+      if (moves(op.object.id, op.object.kind, op.object.body)) return index;
       added.set(op.object.id, op.object.kind);
     } else if (op.op === 'update') {
-      const fresh = added.get(op.id);
-      const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
-      if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
+      // The kind the update writes: the one an `add` of the call gave the id, else the one of
+      // its entry in the draft, else the one live below.
+      const kind = added.get(op.id) ?? entryKinds.get(op.id) ?? belowKinds.get(op.id);
+      if (kind !== undefined && moves(op.id, kind, op.body)) return index;
+    } else if (op.op === 'restore' && restoreMoves(op.id)) {
+      return index;
     }
   }
   return null;
+}
+
+/** Whether a body of `kind` has a unit `access.rules` governs. */
+const hasAccessRuleUnits = (kind: string, body: unknown): boolean =>
+  !isDeepStrictEqual(accessRuleUnits(kind, body), accessRuleUnits(kind, undefined));
+
+/** The entries of a document that have a body, by id: neither a removal nor an absent document. */
+function bodiesOf(doc: unknown): Map<string, Before> {
+  const bodies = new Map<string, Before>();
+  for (const o of objectsOf(doc)) {
+    if (typeof o.id !== 'string' || typeof o.kind !== 'string') continue;
+    if (o.removed !== true && o.body !== undefined) {
+      bodies.set(o.id, { kind: o.kind, body: o.body });
+    }
+  }
+  return bodies;
+}
+
+/**
+ * Whether the units `b` have everything the units `a` have, as `a` have it: of a map each member,
+ * of a list each entry whole, any other value itself. What `b` have besides is not looked at.
+ */
+function covers(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a)) {
+    return Array.isArray(b) && a.every((x) => b.some((y) => isDeepStrictEqual(x, y)));
+  }
+  if (isRecord(a)) {
+    return (
+      isRecord(b) &&
+      Object.keys(a).every((key) => a[key] === undefined || covers(a[key], memberOf(b, key)))
+    );
+  }
+  return isDeepStrictEqual(a, b);
+}
+
+/** The ids a document has removed: its entries that are removals. */
+function removedIn(doc: unknown): Set<string> {
+  const removed = new Set<string>();
+  for (const o of objectsOf(doc)) {
+    if (typeof o.id === 'string' && o.removed === true) removed.add(o.id);
+  }
+  return removed;
+}
+
+/**
+ * The keys that govern access, of those whose units are compared with the last body known. The
+ * one place that tells them from `builder.role_apps`, which governs layout, not access: under
+ * these what a `restore` shows again is judged too, and the published body comes before what the
+ * draft shows from below; under `builder.role_apps` a restore passes (TUI02-F1).
+ */
+const ACCESS_FEATURES = [ACCESS_RULES_FEATURE];
+const GOVERNING_FEATURES = [ROLE_APPS_FEATURE, ...ACCESS_FEATURES];
+
+/**
+ * The ids whose last body `featureIssue` needs from the versions of the tenant: of those the
+ * operations write, the ones that have a body neither in the draft, nor in the published version,
+ * nor live in the layers below; none when `builder.role_apps` and `access.rules` are both on. And,
+ * with a key of `ACCESS_FEATURES` off, those the published version has removed and the draft has no
+ * body of. The published version is read only when an id is left to ask about.
+ */
+export function historyIds(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  features: readonly string[],
+): string[] {
+  if (GOVERNING_FEATURES.every((key) => features.includes(key))) return [];
+  const drafted = bodiesOf(target.doc);
+  const ids = new Set(ops.flatMap((op) => (op.op === 'add' ? [op.object.id] : [])));
+  for (const id of drafted.keys()) ids.delete(id);
+  if (ids.size > 0) {
+    const below = new Set<string>();
+    for (const layer of target.layers) {
+      for (const o of objectsOf(layer.doc)) {
+        if (typeof o.id !== 'string') continue;
+        if (o.removed === true) below.delete(o.id);
+        else if (typeof o.kind === 'string') below.add(o.id);
+      }
+    }
+    for (const id of below) ids.delete(id);
+  }
+  if (ids.size > 0) for (const id of bodiesOf(target.published).keys()) ids.delete(id);
+  if (ACCESS_FEATURES.every((key) => features.includes(key))) return [...ids];
+  const back = ops.flatMap((op) =>
+    (op.op === 'restore' || op.op === 'update') && !drafted.has(op.id) ? [op.id] : [],
+  );
+  if (back.length > 0) {
+    const removed = removedIn(target.published);
+    for (const id of back) if (removed.has(id)) ids.add(id);
+  }
+  return [...ids];
+}
+
+/**
+ * `featureIssue` of a write (TUI02-F1): what `historyIds` names is first asked of
+ * `target.lastHeld`, which the store reads in the transaction of the write, under its lock, so
+ * the last body is of the same state as the draft that is judged. A target without `lastHeld` (no
+ * store made it) has no history. With both keys on, or without such an id, nothing is read.
+ */
+export async function featureIssueWithHistory(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  features: readonly string[],
+): Promise<number | null> {
+  const ids = historyIds(target, ops, features);
+  const history = ids.length > 0 ? await target.lastHeld?.(ids) : undefined;
+  return featureIssue(target, ops, features, history);
 }
 
 /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */

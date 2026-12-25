@@ -13,6 +13,7 @@ const expected = {
     'experiments',
     'ui',
     'i18n',
+    'intake-docs',
     'db',
     'jobs',
     'records',

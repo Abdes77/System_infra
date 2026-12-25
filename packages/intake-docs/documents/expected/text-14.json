@@ -1,0 +1,113 @@
+{
+  "id": "text-14",
+  "group": "text",
+  "language": "sv",
+  "file": "files/text-14.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Kundregister sotning",
+        "columns": ["Namn", "Adress", "Telefon", "E-post", "Eldstad"],
+        "rows": [
+          ["Ingvar Molander", "Åsvägen 14, 417 05 Norrviken", "070-174 06 31", null, "kakelugn"],
+          [
+            "Brf Kastanjen",
+            "Torggatan 2, 417 01 Norrviken",
+            "08-465 004 51",
+            "styrelsen@brfkastanjen.example",
+            "öppen spis"
+          ],
+          ["Sofia Wikander", "Båtsmansgränd 7, 452 10 Sandhamra", "070-174 06 33", null, "vedspis"],
+          [
+            "Åke och Berit Sjödin",
+            "Lingonstigen 3, 452 12 Sandhamra",
+            "070-174 06 34",
+            null,
+            "kamin"
+          ],
+          [
+            "Hembygdsgården",
+            "Kyrkbacken, 438 90 Lillvik",
+            null,
+            "bokning@lillvikshembygd.example",
+            "bakugn"
+          ],
+          [
+            "Tove Älgmark",
+            "Åsvägen 31, 417 05 Norrviken",
+            "070-174 06 36",
+            "tove.algmark@example.com",
+            "kamin"
+          ],
+          [
+            "Pizzeria Vesuvio",
+            "Hamnplan 1, 452 10 Sandhamra",
+            "08-465 004 57",
+            null,
+            "vedeldad ugn"
+          ],
+          ["Nils-Erik Forsgren", "Skogstorpet, 438 92 Lillvik", null, null, "kakelugn"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 3, "from": 0, "to": 15 },
+          { "page": 1, "line": 4, "from": 0, "to": 28 },
+          { "page": 1, "line": 5, "from": 9, "to": 22 },
+          null,
+          { "page": 1, "line": 6, "from": 9, "to": 17 }
+        ],
+        [
+          { "page": 1, "line": 7, "from": 0, "to": 13 },
+          { "page": 1, "line": 8, "from": 0, "to": 29 },
+          { "page": 1, "line": 10, "from": 5, "to": 18 },
+          { "page": 1, "line": 9, "from": 8, "to": 38 },
+          { "page": 1, "line": 11, "from": 9, "to": 19 }
+        ],
+        [
+          { "page": 1, "line": 12, "from": 0, "to": 14 },
+          { "page": 1, "line": 13, "from": 0, "to": 16 },
+          { "page": 1, "line": 12, "from": 20, "to": 33 },
+          null,
+          { "page": 1, "line": 15, "from": 8, "to": 15 }
+        ],
+        [
+          { "page": 1, "line": 16, "from": 0, "to": 20 },
+          { "page": 1, "line": 17, "from": 0, "to": 32 },
+          { "page": 1, "line": 19, "from": 9, "to": 22 },
+          null,
+          { "page": 1, "line": 18, "from": 9, "to": 14 }
+        ],
+        [
+          { "page": 1, "line": 21, "from": 0, "to": 14 },
+          { "page": 1, "line": 22, "from": 0, "to": 26 },
+          null,
+          { "page": 1, "line": 23, "from": 5, "to": 36 },
+          { "page": 1, "line": 24, "from": 9, "to": 15 }
+        ],
+        [
+          { "page": 1, "line": 25, "from": 0, "to": 12 },
+          { "page": 1, "line": 28, "from": 0, "to": 28 },
+          { "page": 1, "line": 26, "from": 9, "to": 22 },
+          { "page": 1, "line": 27, "from": 8, "to": 32 },
+          { "page": 1, "line": 29, "from": 9, "to": 14 }
+        ],
+        [
+          { "page": 1, "line": 30, "from": 0, "to": 16 },
+          { "page": 1, "line": 31, "from": 0, "to": 28 },
+          { "page": 1, "line": 32, "from": 4, "to": 17 },
+          null,
+          { "page": 1, "line": 33, "from": 0, "to": 12 }
+        ],
+        [
+          { "page": 1, "line": 34, "from": 0, "to": 18 },
+          { "page": 1, "line": 35, "from": 0, "to": 27 },
+          null,
+          null,
+          { "page": 1, "line": 36, "from": 28, "to": 36 }
+        ]
+      ]
+    }
+  ]
+}
