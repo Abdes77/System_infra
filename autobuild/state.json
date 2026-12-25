@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01LiNex4G8vra4gAcnGafEcB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADQS03b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a5de8a8e296e1d4a4f1aac15d3e5233372410062",
+    "issued": false,
+    "issued_at": "2026-12-25T07:39:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADQS01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TADQS03b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADQS04": {
       "status": "todo",
@@ -102,5 +111,12 @@
     "TADQS15"
   ],
   "watchdog": "trig_018KL9CpXbTmffkXhB7KNGCE",
-  "reason": "handover is written"
+  "last_failure": {
+    "id": "TADQS03b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tadq-checks.mjs report TADQS03b 'Rule 14:' 'Provides:' 'Verify: exit 0'\" exited with code 1 (twice in a row). Last output:\ntadq-checks report: FAILED\n- autobuild/reports/TADQS03b.md has no line \"Provides: ...\" with an answer",
+    "log": "autobuild/logs/TADQS03b.build.1.log",
+    "at": "2026-12-25T07:39:00Z"
+  }
 }

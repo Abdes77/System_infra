@@ -459,6 +459,11 @@ export const FEATURES = [
     description:
       "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
   },
+  {
+    key: 'advertising.business_profile',
+    description:
+      'Facts for advertising read from the Google Business Profile, with a sign-in of its own; needs connectors.core and connectors.oauth, and no other key of advertising; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

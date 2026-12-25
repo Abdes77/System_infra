@@ -106,7 +106,12 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
   const runtime = await platformApi().tenant_runtime(ctx.tenantId);
   const features = runtime?.features ?? [];
   const usable = connectorTypes().filter(
-    (def) => def.oauth !== undefined && oauthFlowUsable(def, features) && oauthClient(def) !== null,
+    (def) =>
+      def.oauth !== undefined &&
+      // Used about once a week, and `callConnector` renews it then: not 48 times a day for nothing.
+      def.key !== 'google_business' &&
+      oauthFlowUsable(def, features) &&
+      oauthClient(def) !== null,
   );
   if (usable.length === 0) return;
   const due = await dueConnections(

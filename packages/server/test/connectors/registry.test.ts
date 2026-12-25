@@ -33,6 +33,7 @@ const KEYS = [
   'microsoft_calendar',
   'pipedrive',
   ...ADS,
+  'google_business',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
@@ -40,6 +41,7 @@ const KEYS_WITH_OAUTH: readonly string[] = [
   'google_calendar',
   'microsoft_calendar',
   ...ADS,
+  'google_business',
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {
@@ -290,6 +292,7 @@ describe('registry', () => {
       'types/microsoft-ads.ts',
       'types/tiktok-ads.ts',
       'types/linkedin-ads.ts',
+      'types/google-business.ts',
       'registry.ts',
       'text.ts',
     ]) {

@@ -2652,6 +2652,26 @@
     "linkedin_ads": {
       "name": "LinkedIn Ads"
     },
+    "google_business": {
+      "name": "Google Business Profile",
+      "removeAtGoogle": "Removing this connection deletes the sign-in we stored. It does not remove our app from the Google Account. To do that, the person who signed in opens myaccount.google.com/linkedapps, chooses \"Access to your Google Account\", selects our app, then \"See details\" and \"Remove access\". This also ends every other connection of that person with us, for example Google Ads.",
+      "operations": {
+        "list_accounts": {
+          "label": "Read the list of accounts"
+        },
+        "list_locations": {
+          "label": "Read the locations of an account"
+        },
+        "get_location": {
+          "label": "Read a location"
+        },
+        "fields": {
+          "account": "Account id",
+          "location": "Location id",
+          "pageToken": "Next page mark"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

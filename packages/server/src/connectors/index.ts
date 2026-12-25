@@ -93,6 +93,7 @@ export { connectorText } from './text.ts';
 export { dayExists, instantMs, MAX_TITLE } from './types/calendar-inputs.ts';
 export { CALENDLY_HOST, CALENDLY_WEBHOOK_EVENTS, calendly } from './types/calendly.ts';
 export { googleAds } from './types/google-ads.ts';
+export { googleBusiness } from './types/google-business.ts';
 export { GOOGLE_CALENDAR_HOST, googleCalendar } from './types/google-calendar.ts';
 export {
   buildUrl,

@@ -1,0 +1,26 @@
+{
+ "step": "TADQS03b",
+ "at": "2026-12-25T06:47:15.604Z",
+ "exit": 0,
+ "seconds": 3011,
+ "files": 2494,
+ "tests": 106373,
+ "failed": 0,
+ "head": "a5de8a8e296e1d4a4f1aac15d3e5233372410062",
+ "code": {
+  ".env.example": "195c1a7424a5a63a698b4e0ef657d7014b2a04a9a48c028719b7f269963240b3",
+  "packages/api-contract/test/contract.test.ts": "5fe9c47331f11c56ab0f55d92a5b3830c57c1d5b843eea40807c2f668e7d150b",
+  "packages/config/src/features.ts": "91040c31df6db33be6d52da5ace90db6856d096f8943b5858ad5e9fc230ff6ee",
+  "packages/i18n/locales/ar-XB.json": "24c0ebf64fda1dd108d787ac392fd0526f64fb3d92fd333439504fbd06d74727",
+  "packages/i18n/locales/en.json": "ba848e229d95729e0333293c328846c2161e673f85435462b7f5de5345160d09",
+  "packages/server/src/connectors/index.ts": "4f50c3e95d45ece775f230aded5a2088fc64901c03acf9907b2bd30183fccb31",
+  "packages/server/src/connectors/types/google-business.ts": "85cb374d8f34933dd5aaa00cf5dee6523ee7c339c5faac192b9bf10556449554",
+  "packages/server/src/connectors/types/index.ts": "9e7ae9f44ee76be8e19eaf433d3057b605c0cc70e1d26260798ba3ccf0847045",
+  "packages/server/src/jobs/connections-oauth-refresh.ts": "c841ee47b83147ca790298a9c1068029a59ed7f8ba0edf4708651f29464b631b",
+  "packages/server/test/advertising/business-profile/fake-google.test.ts": "ab699586cfa475cd24209e4b8536f702415995d523821e2940b1b560a738d730",
+  "packages/server/test/advertising/business-profile/fake-google.ts": "6281697cd6ff73e9a991739baafe5ecf4aab6d0b3a95a54764772d7fe8d70ec3",
+  "packages/server/test/connectors/ads-connectors.test.ts": "562cb7571ac3676f0cfa34eed7c797f524764cf7123fc6e69d277ee254b107d1",
+  "packages/server/test/connectors/google-business.test.ts": "6d9bc4919fc5649aa8536ccb67d6d2f0f4389b1e88f4f9c1a8d8a5e20c0a368e",
+  "packages/server/test/connectors/registry.test.ts": "cb6d0d637e46651d0cdef625634f8d445203dc94d6651679f2aa3826fa7191f9"
+ }
+}
