@@ -28,7 +28,7 @@ Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone 
   S17: 21801b14e a068dd05c
   S18: b98459325 and the commit "TUI18S18: review"
 
-- **Next: S18A, "Room in the chat script"** (added 25 December), then S19.
+- **In work: the review of S18A, "Room in the chat script"** (built and pushed, full verify exit 0). While no commit "TUI18S18A: review" exists, run it again whole. Then S19.
 - Main 1a4435b2d is merged (dc1d476d0). No migration, procedure, feature key or variable so far.
 - Never run on this branch: `pnpm test:e2e` as a whole, `pnpm test:a11y`, the KPIs.
 
