@@ -62,6 +62,7 @@
   { "model": "verification", "operation": "deleteMany", "key": "identifier" },
   { "model": "verification", "operation": "findMany", "key": "identifier" },
   { "model": "verification", "operation": "forgetCount", "key": "id" },
+  { "model": "verification", "operation": "signInWithoutAddress", "key": "id" },
   { "model": "verification", "operation": "signupCode", "key": "id" },
   { "model": "verification", "operation": "signupCode", "key": "identifier" },
   { "model": "verification", "operation": "sweepExpired", "key": "expires_at" }

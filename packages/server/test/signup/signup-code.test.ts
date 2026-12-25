@@ -108,7 +108,7 @@ describe('the count of codes per address', () => {
     limitCodeRequests(
       {
         path,
-        body: { email },
+        body: path === SEND_CODE_PATH ? { email, type: 'sign-in' } : { email },
         headers: new Headers({ 'x-forwarded-for': `198.18.${Math.floor(Math.random() * 250)}.9` }),
       },
       authDb(),
