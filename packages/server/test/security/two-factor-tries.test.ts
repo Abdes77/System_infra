@@ -2,6 +2,8 @@
 // 588's step): the library counts codes only at a sign-in, and passwords at the authenticator's
 // routes not at all. A stranger's tries at the sign-in form are another count, so they keep nobody
 // from their authenticator.
+import { base32 } from '@better-auth/utils/base32';
+import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   Jar,
@@ -10,7 +12,7 @@ import {
   totpCodes,
   userIdOf,
 } from '../auth/second-factor-support.ts';
-import { unique } from '../auth/support.ts';
+import { sql, unique } from '../auth/support.ts';
 
 const PASSWORD = 'correct horse battery';
 const TOO_MANY = 429;
@@ -109,6 +111,32 @@ describe('wrong second-step codes inside a session', () => {
     expect((await s.signInByCode(next, email)).status).toBe(200);
     const code = (await totpCodes(secret)).right;
     expect((await s.send(next, '/two-factor/verify-totp', { code })).status).toBe(200);
+  });
+
+  it('codes and passwords are two counts, and a session the guards refuse adds to neither', async () => {
+    const s = secondFactorSetup();
+    const { email, jar } = await withPassword(s);
+    const userId = await userIdOf(email);
+    const wrongPassword = () => s.send(jar, '/two-factor/enable', { password: 'wrong' });
+    // Staff acting as the person: refused before anything is counted.
+    const staff = (id: string | null) =>
+      sql('update auth.session set support_staff_id = $2::uuid where user_id = $1::uuid', [
+        userId,
+        id,
+      ]);
+    await staff(newId());
+    expect(await statuses(11, wrongPassword)).toEqual(Array(11).fill(403));
+    const code = () => s.send(jar, '/two-factor/verify-totp', { code: '000000' });
+    expect(await statuses(11, code)).toEqual(Array(11).fill(403));
+    await staff(null);
+    const enabled = await s.send(jar, '/two-factor/enable', { password: PASSWORD });
+    expect(enabled.status).toBe(200);
+    expect(await statuses(11, wrongPassword)).toEqual([...Array(10).fill(400), TOO_MANY]);
+    // The passwords are used up; the code of the enrolment under way still counts by itself.
+    const { totpURI } = (await enabled.json()) as { totpURI: string };
+    const secret = base32.decode(new URL(totpURI).searchParams.get('secret') as string);
+    const { right } = await totpCodes(secret as Uint8Array);
+    expect((await s.send(jar, '/two-factor/verify-totp', { code: right })).status).toBe(200);
   });
 
   it('the right code starts the count anew', async () => {

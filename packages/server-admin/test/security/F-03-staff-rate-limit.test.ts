@@ -6,6 +6,7 @@ import { withConn } from '@erp/db/testing';
 import { keyUuid } from '@erp/server/auth/adapter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStaffAuth, STAFF_AUTH_BASE_PATH, staffAuthRouter } from '../../src/auth/index.ts';
+import { staffInstanceOf } from '../../src/auth/instance.ts';
 import { ADMIN_TEST_HOST, createStaffUser } from '../../src/testing.ts';
 
 const delivered: { email: string; code: string }[] = [];
@@ -131,6 +132,26 @@ describe('F-03: staff sign-in codes are rate limited across instances', () => {
       expect((await routerA.fetch(sendTo(email, freshAddress()))).status).toBe(200);
     }
     expect(codesFor([email])).toBe(5);
+  });
+
+  it('C-2: a navigation from another site is refused and uses up none of the codes', async () => {
+    const auth = createStaffAuth({ sendCode });
+    // The library leaves this check out in a software test; a deployment has it.
+    const context = (await staffInstanceOf(auth).$context) as unknown as {
+      skipOriginCheck: boolean;
+    };
+    context.skipOriginCheck = false;
+    const router = staffAuthRouter(auth);
+    const [email = ''] = await staffEmails(1);
+    for (let i = 0; i < 6; i++) {
+      const request = sendTo(email, freshAddress());
+      request.headers.delete('origin');
+      request.headers.set('sec-fetch-site', 'cross-site');
+      request.headers.set('sec-fetch-mode', 'navigate');
+      expect((await router.fetch(request)).status).toBe(403);
+    }
+    expect((await router.fetch(sendTo(email, freshAddress()))).status).toBe(200);
+    expect(codesFor([email])).toBe(1);
   });
 
   it('C-1: in production staff requests without a client address share one count', async () => {
