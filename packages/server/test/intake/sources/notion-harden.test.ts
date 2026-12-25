@@ -2292,13 +2292,16 @@ describe('H12 refusals and time', () => {
   });
 
   it.each([
-    ['-5', 'rate_limited'],
-    ['1e9', 'rate_limited'],
-    ['Fri, 31 Dec 2099 23:59:59 GMT', 'rate_limited'],
-    ['', 'rate_limited'],
+    ['-5', 'rate_limited', 30, 33],
+    ['1e9', 'rate_limited', 30, 33],
+    ['7', 'rate_limited', 30, 33],
+    // The vendor's own wait counts when it is the longer one, and never for more than a day.
+    ['600', 'rate_limited', 600, 600],
+    ['Fri, 31 Dec 2099 23:59:59 GMT', 'rate_limited', 86_400, 86_400],
+    ['', 'rate_limited', 30, 33],
     // Headers of this length break the connection before anyone reads them.
-    ['9'.repeat(100_000), 'unavailable'],
-  ])('a 429 that says to wait %.20s waits as long as the runner says', async (wait, code) => {
+    ['9'.repeat(100_000), 'unavailable', 30, 33],
+  ])('a 429 that says to wait %.20s: %s, %i to %i seconds', async (wait, code, least, most) => {
     const s = await start(table);
     const fields = await s.fields(TABLE);
     s.once = {
@@ -2311,8 +2314,8 @@ describe('H12 refusals and time', () => {
       [code],
     ]);
     const [refusal] = d.refusals;
-    expect(refusal?.afterSeconds).toBeGreaterThanOrEqual(30);
-    expect(refusal?.afterSeconds).toBeLessThanOrEqual(33);
+    expect(refusal?.afterSeconds).toBeGreaterThanOrEqual(least);
+    expect(refusal?.afterSeconds).toBeLessThanOrEqual(most);
   });
 
   it.each<[number, SourceErrorCode]>([

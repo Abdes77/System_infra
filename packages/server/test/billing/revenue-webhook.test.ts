@@ -19,6 +19,7 @@ import {
   putInvoiceRevenue,
   REVENUE_EVENTS,
   revenueOfEvent,
+  subscriptionOfInvoice,
 } from '../../src/billing/index.ts';
 import { MONEY_STORIES } from './revenue-stories/invoices.ts';
 import type { MoneyStory } from './revenue-stories/shapes.ts';
@@ -694,7 +695,10 @@ describe('the money stories, sent as events', () => {
   const stories = MONEY_STORIES.map(own);
 
   beforeAll(async () => {
-    await subscribe(...new Set(stories.flatMap((s) => s.rows.map((r) => r.subscription))));
+    // The company's row of every subscription, also where the story ends without a revenue row: the
+    // company is known then, and the webhook need not ask the stand-in, which has none of them.
+    const subscriptions = stories.map((s) => subscriptionOfInvoice(s.invoice) as string);
+    await subscribe(...new Set(subscriptions));
   });
 
   it.each(stories.map((story, i) => ({ ...story, i })))('$id: $title', async (story) => {

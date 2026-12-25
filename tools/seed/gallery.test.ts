@@ -77,6 +77,7 @@ describe('seed gallery features', () => {
       'connectors.http',
       'datasources.core',
       'design.packs',
+      'email.domains',
       'imports.scheduled',
       'money.currencies',
       'money.entities',
