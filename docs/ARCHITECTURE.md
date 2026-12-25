@@ -42,6 +42,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 | `packages/experiments` | the pure engine of tests with real visitors, companies or cases: contract, `checkTest`, the draw `drawArm`, `nextState` (track TAB1, "Tests of everything" below) | pure (browser, server, a hosting provider's edge) |
 | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
+| `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -59,6 +60,7 @@ ads-signals   -> (none)
 ads-text      -> (none)
 automations   -> (none)
 experiment-rules -> ads-signals
+ads           -> money, workflow (canonical only)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
@@ -183,6 +185,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/ads-wire-microsoft` imports no workspace package; no package imports it yet, and none may, only
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADB; TADB2 lets `server`
   import it); its runtime dependencies are `@noble/hashes`, `csv-parse`, `fflate` and `libphonenumber-js`.
+- `packages/ads` imports only `@erp/money` and `@erp/workflow/canonical` of the workspace (beside `zod`, `@noble/hashes`
+  and `get-east-asian-width`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of
+  `.dependency-cruiser.cjs` (track TADK); like purchasing it may import `@erp/script-sdk` types through the loop, and
+  `packages/ads/test/imports.test.ts` keeps `src` to these; the server core (TADS) lets `server` import it.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -11409,6 +11415,121 @@ enforces them.
 **Files.** `packages/ads-text/**`, `packages/server/src/ai/ads-text/{index,types,input,prompt,repair}.ts`,
 `packages/server/test/ai-eval/{cases/ads.text,ads-text}/**`, `packages/server/test/ai-eval/ads-text*.test.ts`,
 `tools/kpi/ads-text.mjs`.
+
+## The kernel of advertising (track TADK)
+
+`packages/ads` (`@erp/ads`; design part 41, 14.4 and 14.5; autobuild/SPEC.md Q41.101 to Q41.134) decides whether real
+money can be spent past a limit. It is arithmetic and data only: no clock, no randomness, no input or output, no
+database and no connection; `now` is a member of the input. No app or package imports it yet; the server core (TADS) is
+the first that will. Money is in minor units with a currency; a day is a local day of the account's zone.
+
+**What the package holds.** The plan format and its checks (`checkPlan`, `planHash`, `CAPABILITIES`), the difference
+between a plan and what runs (`planChanges`, `planVersionProblems`), change keys, markers and landing addresses
+(`changeKey`, `objectMarker`, `parseLanding`, `landingUrl`), the spending guard (`guardChanges`), the watchdog
+(`watchSpend`), the cost and budget functions (`worstCase`, `itemAfter`, `largestDaily`, `largestBudget`,
+`largestMovableDaily`, `fundedUntil`) and, under `@erp/ads/simulate`, a simulated platform **for tests only**
+(`src/index.ts` does not reach it, and a test keeps it so).
+
+**What the guard adds up.** For each account and for the tenant, for this month and the next:
+
+- per item (a campaign; at LinkedIn its ad group holds budget and end day): settled days with the figures read, open
+  days with what the platform's published rules still allow (the day factor times the highest budget of the day, under
+  the cap of the week or the month where there is one, and at most what is left of a lifetime budget; `src/spend.ts`);
+- everything in flight and every change allowed earlier in the same list, each as worked and as not worked, and a
+  change as taken by the platform now and 60 minutes later;
+- then the account against its limit (`month_cap`, `next_month_cap`), the accounts converted at the given rates,
+  rounded up and added against the tenant's budget (`total_cap`, `next_total_cap`), and for a managed account all that
+  managed accounts ever spent plus what may still be spent up to the end days against the money received (`funds`).
+
+A raise is refused with every reason that applies, and nobody can lift a refusal for money. Broken data refuse every
+raise and never hold back a pause. `worstCase` is the same sum for the real next month, and it is exported.
+
+**Why a lower budget can cost more.** Google and Microsoft allow the rest of the month anew after every budget change
+(the new budget times the days left, whatever was spent before), Meta the rest of the week (plus 25 % of the budget);
+TikTok, LinkedIn and Amazon publish no limit for the rest. At Google a moved end day does the same, nearer or later. A campaign that spent early may so spend more after a small cut. Example (case E4):
+Google, 1,000 a day, 16,000 read for the 1st to the 8th, cut to 950 on the 10th: the month can cost 40,900, without the
+cut 30,400. Such a change is judged like a raise. While nobody knows when the last change worked (a campaign "in
+doubt", `isInDoubt` in `src/guard.ts`), every change that starts a week or a month anew is judged by the caps; at
+Google that holds for the rest of a month in which an end day was moved. Then a harmless cut can be refused at a full
+limit, and over a limit (as after a tenant lowers it) no cut is small enough: every cut is refused, `largestBudget` is
+0, and the caller pauses. A pause is never refused.
+
+**How the total is summed at a month end, and why a raise waits then.** The total of a month is the sum of every
+account's own month. Between the first and the last midnight of the tenant's accounts they stand in two months. For the
+later month each account gives its figure of that month. For the older one, what the accounts that have left it spent
+there is not in the input, so that total is not known (unless none of them ever spent anything), and a raise or start
+that can cost something in it in an account still there is refused with `total_cap` and `worstCase` null. It ends by itself
+at that account's midnight, at most 26 hours after the first one. The watchdog keeps adding each account's own present
+month, so nobody is paused only because a month turns.
+
+**Why a campaign without an end day counts next month as the dearest.** The guard looks at this month and the next, but
+a campaign that runs on costs 28 budgets in one month and 31 in another. So in `next` an item that may run, has a daily
+budget and has no end day, or one more than 35 days ahead, counts at least as in the dearest month there can be: 30.4
+budgets at Google, 31 at Microsoft and Amazon, 35 at Meta (36.25 with an end day), 33.5 at TikTok, 35 at LinkedIn (62
+with an end day). That touches people's campaigns in connected accounts, not the ones the kernel starts. A verdict's
+`worstCase.accountNextMinor` shows this figure; the exported `worstCase` shows the real next month.
+
+**Four functions beside the design.** `itemAfter` (the item after a change; the only writer of `since`),
+`largestBudget` (the largest budget an item can be given now, with an optional `endDay`), `largestMovableDaily` and
+`planVersionProblems` (what a next version of a plan changes that `planChanges` cannot see). **At Google a budget is
+planned with `largestMovableDaily`, not `largestDaily`**: with `largestDaily` the guard refuses every later move of the
+end day in a month of 30 or 31 days. With `moveBy: 3` it is 87 % of `largestDaily` (Google, a limit of 60,000) and holds whatever was spent, for a
+campaign alone in its account whose budget is not changed in that month and whose end day is moved once a month, on one
+of its days 1 to `moveBy`, early enough on that day to work on it (60 minutes on the way counted). With `moveBy: 3` an
+end day planned 35 days ahead is then moved in time. It looks at the account limit only, not at the total or the funds. A running campaign whose move is refused: ask
+`largestBudget` with that `endDay`, send the cut, and once it is confirmed the move, on the same local day.
+
+**What the caller of the guard and the watchdog owes** (Q41.110 and the reviews). The functions cannot see what is left
+out or wrong:
+
+- `days` holds, for each local day since `from`, the highest budget of all changes sent, each worked or lost (not one
+  applied after the other); while a change is in flight these are the `days` of
+  `itemAfter(item, action, { sentAt, confirmedAt: now, … })`. `since` is written by `itemAfter` alone, kept with
+  `endDayMoved`, and never set to null before its week and its month are over.
+- An item stays in the input, with its rows, until its last day is settled, a removed one too; a campaign seen for the
+  first time gets a row for every day since `from` on which it may have run; `figuresReadAt` is set only after a
+  complete read. An ad, ad group or keyword that is switched on is an item with `dailyMinor` 0 and
+  `lifetimeLeftMinor` 0 beside its campaign, and `parentId` is filled in the live state.
+- `from` should reach back to the first day of the platform's week in which the month begins (Meta, LinkedIn), else a
+  raise can be refused and the watchdog answer `near` in the first days of a month (nothing is overspent).
+- A change is sent at once and reaches the platform at most 60 minutes after its verdict; one not sent by then is
+  judged anew. A change sent again after a lost answer is **one** change for `itemAfter`: `sentAt` of the first attempt
+  that may have worked, `confirmedAt` the last instant of the last. A refused second attempt is read back 60 seconds
+  later at the earliest.
+- **Ask `watchSpend` once more, with the raise in `inFlight`, before a raise is sent**, and do not send it when an
+  account gets `pause`: at a platform that does not keep its month or week only this holds the limit.
+- Exchange rates: per currency the highest rate already fixed for a month an account stands in or a later one, plus
+  10 %, rounded up. Beyond that margin only the watchdog holds the total.
+- A connected account is read once, completely, before anything is raised for the tenant (until then every raise has
+  `no_figures`), and the watchdog is asked after that reading.
+- A malformed account makes the watchdog pause all accounts of the tenant, because the total cannot be shown to hold.
+  Check the input before the call (whole amounts in their bounds, days that exist, one row per item and day, one entry
+  per id, IANA zone names) and alarm staff when an account is not computable (Q41.116).
+- At LinkedIn neither budget nor end day is changed while the ad group of a campaign is still to be made. A campaign
+  whose budget was lowered while it was paused is started only on a day after `since.day`. End days are moved to
+  earlier days first (`fundedUntil`).
+
+**What the caller of `planChanges` and `planVersionProblems` owes.** `planVersionProblems` is run against **every saved
+version** before a new one is saved. Its problem `dates` at the `startDay` of a campaign that already runs with that day
+is passed over. A last day that is over is not sent: the caller pauses the campaign. At Google a nearer end day can be
+refused by the guard: then the campaign is paused on the plan's last day. A new ad group in a running campaign gets the
+earliest of the plan's, the account's and the campaign's present end day, so each later move of the end day must reach
+every ad group. `account_unknown` from `planChanges` names an object of a platform that is none of the six: stop it by
+hand and tell staff. A list of problems can be very long: cut it before showing it.
+
+**How it is proven.** Fixed cases written before the code (`test/fixtures`), a second plain writing of the cost
+(`test/reference`), and KAD1 (`node tools/kpi/ads-kernel.mjs`): 100,000 generated histories in which a stand-in of the
+server (`test/kad1/pipeline.ts`) plays on the simulated platform, checked against what the platform really spent
+(account and month, total and month, funds, stop, a dead system, same answer, no doubles), with the watchdog dead in
+about half of them; eleven planted faults that each must be found; 2,000 histories of the watchdog alone; and an
+independent proof with its own days, constants and platforms (`test/independent`). How to read a failure:
+`docs/HOWTO.md`, "Read a failing KAD1 history".
+
+**What they cannot prove** (design 4.10). A platform that breaks its own published rule (Microsoft says "usually";
+figures can be corrected later): the watchdog bounds the harm, and the difference is our loss, not the tenant's debt. A
+rule read wrong or changed since: KAD1's simulator takes the day factor and the delays from `CAPABILITIES`, so a wrong
+number there is invisible to it. A value with `confirmed: false`. A rate that rises by more than the margin. A person
+who starts a campaign in a connected account after its last reading: no guard can see it before the next one.
 
 ## Inbox, conversation and meetings screens (track TUI17)
 
