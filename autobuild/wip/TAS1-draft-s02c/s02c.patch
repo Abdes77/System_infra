@@ -1,16 +1,17 @@
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index eb08b7901..696c4d8ee 100644
+index eb08b7901..145f1c000 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -11220,3 +11220,9 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+@@ -11220,3 +11220,10 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
  - TAS1S02a: a step whose tool runs past the limit did reach `onStep` (the SDK waits for the tool and ends the step first), so `onCutStep` is not called for it: its tokens are counted already. Later steps must not read a time-out as "a step was cut" without `onCutStep`.
  - TAS1S01b: `tenant.assistant_turns` is `transient`, not `keep`: it is kept for one day and holds what a user typed, so it is in no archive and `erp_admin` has no right on it at all (S26). Nothing is lost: a restore leaves its rows live exactly as with `keep`, and the conversation keeps the question and the answer.
  - TAS1S01b: 4610 and 4611 were changed in place (they are in no `main` and on no hosted database) and 4613 validates the checks of 4611 in a transaction of its own. A local database that ran the old files stops with `MigrationChangedError`: when `tenant.assistant_turns` is empty and no row of `tenant.ai_proposals` uses a column of 4611 or lacks a conversation, run the statements under "Local repair" of `autobuild/reports/TAS1S01b.md` in it as the superuser, in one transaction, then `pnpm db:migrate`.
-+- TAS1S02c: a cancelled turn is found for its end by one condition, `owesEnd` (a proposal of the turn is `proposed`, `running`, `unknown` or `confirmed` and stands in no conversation), and it is always asked in a statement of its own after the turn is locked. In the statement that waits for the lock it would not see a proposal the other call stored meanwhile, the text would be emptied, and a save would never be told.
++- TAS1S02c: a cancelled turn owes its end by one condition, `owesEnd` (a proposal of the turn is `proposed`, `running`, `unknown` or `confirmed` and stands in no conversation), and it is always asked in a statement of its own after the turn is locked. In the statement that waits for the lock it would not see a proposal the other call stored meanwhile, the text would be emptied, and a save would never be told. When the proposal is dismissed before the end came, the turn owes nothing but still holds its text: `leftTurns` and `lockLeft` take it too, and its end only empties it (S26). `owesEnd` alone guards the deletion.
 +- TAS1S02c: the times of a call are earlier than those of Q46.22, never later: no new step from second 13 on (14), no save from second 22 on, everything cut at second 25 (28), because the last write needs up to 2 seconds for a database place and 5 for its transaction, and the host stops the function at 30.
-+- TAS1S02c: the 200,000 tokens of a turn count the whole input of every step, the part read from the cache too, so a turn has room for about five steps of large reads. A limit counts as used up when it is reached, not only when it is passed: `overLimit` is asked before a next step, which would pass it. A model without a price costs what the dearest model of `MODEL_PRICES` would.
-+- TAS1S02c: `calls` and `parts` are measured by the database before each write (`octet_length` of the joined value), and both answer `calls_full`. U+0000 and half a surrogate pair in what a model wrote become U+FFFD, because `jsonb` refuses them and the turn would fail for one bad character. An error of the database on a turn is replaced by `TurnNotStoredError` (SQLSTATE and constraint only): its own detail quotes the row.
-+- TAS1S02c: a turn that somebody cancelled stays `cancelled` whatever state its end asks for, and is found by `leftTurns` at once, not after the 2 minutes that a turn left alone waits.
++- TAS1S02c: the 200,000 tokens of a turn count the whole input of every step, the part read from the cache too, so a turn has room for about five steps of large reads. Steps, tokens and cost count as used up when the limit is reached, because `overLimit` is asked before a next step, which would pass it. Tool calls count only past 30: a turn with exactly 30 still gets the step that answers from them, and the 31st call is refused. A model without a price costs what the dearest model of `MODEL_PRICES` would.
++- TAS1S02c: `calls` and `parts` are measured by the database before each write (`octet_length` of the joined value), and both answer `calls_full`. U+0000 and half a surrogate pair in what a model wrote become U+FFFD, because `jsonb` refuses them and the turn would fail for one bad character. A refusal of the data (SQLSTATE class 22 or 23) is replaced by `TurnNotStoredError` (SQLSTATE and constraint only), because its own text quotes a value or the row. Any other error of the database (lost connection, deadlock, time limit) stays the same error without its parameters, so that busy can be told from broken.
++- TAS1S02c: a turn that somebody cancelled stays `cancelled` whatever state its end asks for, and is found by `leftTurns` at once, not after the 2 minutes that a turn left alone waits. For a working turn found there the age is looked at again under the lock (`freeForMs`), because a call may have used it since.
++- TAS1S02c: a cancel makes no room at once: a turn cancelled less than `STEP_MS` (20 seconds) ago counts among the 3 of its user like a live lease, because its model call may still run. `updated_at` of a cancelled turn therefore stays the time of the cancel; its end does not move it, or ending old turns would take the places again. A call that asks for a lease never waits for the row of the turn while it holds the lock of the user: a row that is being written answers `held`.
 +- TAS1S02c: "in no archive" of the turns (4610, TAS1S01b) is true of the export of a tenant only. A backup of the whole database holds the turns of its moment, with what users typed, for as long as the backup is kept; accepted, as for every other table.
 diff --git a/docs/HOWTO.md b/docs/HOWTO.md
 index 307475201..2eed85081 100644
@@ -114,10 +115,10 @@ index 48f041e55..1f46eec18 100644
    // guard, one transient.
 diff --git a/packages/server/src/assistant/turns/budget.ts b/packages/server/src/assistant/turns/budget.ts
 new file mode 100644
-index 000000000..b8f3132b2
+index 000000000..ff1470441
 --- /dev/null
 +++ b/packages/server/src/assistant/turns/budget.ts
-@@ -0,0 +1,89 @@
+@@ -0,0 +1,91 @@
 +// The time and the limits of the assistant's turns (docs/design/part-46.md D10, Q46.22, Q46.33;
 +// track TAS1). Pure: the caller gives the clock's start and the counters.
 +//
@@ -186,11 +187,13 @@ index 000000000..b8f3132b2
 +
 +/**
 + * The first limit the turn has used up; null while it may go on. It is asked before a next step, so
-+ * a turn that stands exactly at a limit has reached it: another step would pass it.
++ * a turn that stands exactly at its steps, tokens or cost has reached the limit: another step would
++ * pass it. Tool calls are different: all 30 may run, and the turn then still gets the step that
++ * answers from them; only more than 30 is over. Refusing the 31st call is the loop's work.
 + */
 +export function overLimit(row: Counters): LimitCode | null {
 +  if (row.steps >= TURN_LIMITS.steps) return 'limit_steps';
-+  if (row.toolCalls >= TURN_LIMITS.toolCalls) return 'limit_calls';
++  if (row.toolCalls > TURN_LIMITS.toolCalls) return 'limit_calls';
 +  if (row.tokens >= TURN_LIMITS.tokens) return 'limit_tokens';
 +  if (row.costMicroUsd >= TURN_LIMITS.costMicroUsd) return 'limit_cost';
 +  return null;
@@ -209,10 +212,10 @@ index 000000000..b8f3132b2
 +}
 diff --git a/packages/server/src/assistant/turns/store.ts b/packages/server/src/assistant/turns/store.ts
 new file mode 100644
-index 000000000..a6c06b6af
+index 000000000..7c1d59008
 --- /dev/null
 +++ b/packages/server/src/assistant/turns/store.ts
-@@ -0,0 +1,828 @@
+@@ -0,0 +1,912 @@
 +// The stored turns of the assistant (`tenant.assistant_turns`, migration 4610; docs/design/part-46.md
 +// D10, Q46.22, Q46.23; track TAS1): every read and write of the table. No model here.
 +//
@@ -226,12 +229,15 @@ index 000000000..a6c06b6af
 +// The one exception is the end of a turn that no call holds (`lockLeft`). `cancelTurn` asks for no
 +// lease. The clock is always the database's.
 +//
++// While the lock on tenant and user is held nothing waits for a turn: one slow write would make every
++// `send` of that user wait (`takeLease`).
++//
 +// What a decision needs from another table (`owesEnd`, the count of leases) is asked in a statement
 +// of its own after the lock: the statement that waited for the lock still sees what was committed
 +// before it began to wait.
 +//
-+// Audit rows and events hold ids, state, code and numbers, never a text, an input or a part, and no
-+// error of the database that could quote them leaves this file.
++// Audit rows and events hold ids, state, code and numbers, never a text, an input or a part. Every
++// statement goes through `send`, so no error of the database leaves this file with a value in it.
 +import {
 +  type Actor,
 +  commitChange,
@@ -247,7 +253,7 @@ index 000000000..a6c06b6af
 +import { groundsWithHistory } from '../../ai/conversations.ts';
 +import type { Grounds } from '../../ai/grounds.ts';
 +import type { StoredPart } from '../../ai/parts.ts';
-+import type { Counters } from './budget.ts';
++import { type Counters, STEP_MS } from './budget.ts';
 +
 +/** How long a call holds a turn: longer than any hosted function runs. */
 +export const LEASE_SECONDS = 40;
@@ -257,7 +263,7 @@ index 000000000..a6c06b6af
 +export const CALLS_MAX_BYTES = 262_144;
 +/** The most calls that ask the model for one turn: `send` and 6 times going on. */
 +export const MODEL_CALLS = 7;
-+/** The most turns of one user that calls work on at the same time. */
++/** The most turns of one user that calls work on at the same time (`lockUser` says what counts). */
 +export const TURNS_AT_ONCE = 3;
 +
 +export type TurnState = 'working' | 'done' | 'stopped' | 'cancelled' | 'failed';
@@ -333,11 +339,16 @@ index 000000000..a6c06b6af
 +  leaseId: string;
 +}
 +
-+/** A turn that no call holds: cancelled and owing its end, left alone, or never given a lease. */
++/** A turn that no call holds: cancelled and not ended yet, left alone, or never given a lease. */
 +export interface LeftTurn {
 +  turnId: string;
 +  userId: string;
 +  leaseId: null;
++  /**
++   * For a turn found by `leftTurns`: its `olderThanMs`. `lockLeft` then looks at the age of a working
++   * turn again, because a call may have used it since. Left out by a caller that ends its own turn.
++   */
++  freeForMs?: number;
 +}
 +
 +/** The caller may not write the turn (any more); nothing of its transaction is kept. */
@@ -357,15 +368,16 @@ index 000000000..a6c06b6af
 +  }
 +}
 +
-+const SQLSTATE = /^[0-9A-Z]{5}$/;
++const DATA_REFUSED = /^2[23][0-9A-Z]{3}$/;
 +const CONSTRAINT = /^[a-z0-9_]{1,63}$/;
 +
 +/**
-+ * The database refused a statement on a turn. Its own error is not passed on: it carries the
-+ * parameters and may quote the row, and those are what the user typed and what a tool was asked.
++ * The database refused the data of a statement on a turn (SQLSTATE class 22 or 23). Its own error is
++ * not passed on: its text may quote a value or the row, which are what the user typed and what a
++ * tool was asked.
 + */
 +export class TurnNotStoredError extends Error {
-+  /** The constraint that refused the row; null for another failure. */
++  /** The constraint that refused the row; null when none did. */
 +  readonly constraint: string | null;
 +  constructor(
 +    /** The SQLSTATE of the database's error. */
@@ -383,7 +395,11 @@ index 000000000..a6c06b6af
 +/** The actor of a change that a user makes to their own turn. */
 +export type TurnActor = Actor & { userId: string };
 +
-+/** One statement that is given text, inputs or parts of a turn. */
++/**
++ * Every statement of this file. A refusal of the data becomes `TurnNotStoredError`. Any other failure
++ * (a lost connection, a deadlock, a time limit) stays the error it is, so that a caller can tell
++ * busy from broken, but without the parameters that the driver puts on it.
++ */
 +async function send<R extends Record<string, unknown>>(
 +  tx: Runner,
 +  sql: string,
@@ -392,10 +408,13 @@ index 000000000..a6c06b6af
 +  try {
 +    return await tx.query<R>(sql, params);
 +  } catch (failure) {
-+    const { code, constraint_name } = (failure ?? {}) as Record<string, unknown>;
-+    // Anything without an SQLSTATE (the time limit, a lost connection) says nothing of the values.
-+    if (typeof code !== 'string' || !SQLSTATE.test(code)) throw failure;
-+    throw new TurnNotStoredError(code, constraint_name);
++    if (typeof failure !== 'object' || failure === null) throw failure;
++    const { code, constraint_name } = failure as Record<string, unknown>;
++    if (typeof code === 'string' && DATA_REFUSED.test(code)) {
++      throw new TurnNotStoredError(code, constraint_name);
++    }
++    for (const key of ['parameters', 'args']) Reflect.deleteProperty(failure, key);
++    throw failure;
 +  }
 +}
 +
@@ -499,17 +518,21 @@ index 000000000..a6c06b6af
 +  pastExpiry: r.past_expiry,
 +});
 +
-+/** The turn of this user, locked to the end of the transaction with `lock`; null without one. */
++/**
++ * The turn of this user, locked to the end of the transaction with a `lock`; null without one. With
++ * `skip locked` also null when another transaction holds the row.
++ */
 +async function findTurn(
 +  tx: Runner,
 +  userId: string,
 +  turnId: string,
-+  lock = false,
++  lock?: 'for update' | 'for update skip locked',
 +): Promise<TurnRow | null> {
-+  const [raw] = await tx.query<RawTurn>(
++  const [raw] = await send<RawTurn>(
++    tx,
 +    `select ${COLUMNS} from tenant.assistant_turns t
 +      where t.tenant_id = $1::uuid and t.id = $2::uuid and t.user_id = $3::uuid
-+      ${lock ? 'for update' : ''}`,
++      ${lock ?? ''}`,
 +    [tx.tenantId, turnId, userId],
 +  );
 +  return raw ? rowOf(raw) : null;
@@ -533,13 +556,33 @@ index 000000000..a6c06b6af
 +   where p.tenant_id = ${turn}.tenant_id and p.turn_id = ${turn}.id and p.conversation_id is null
 +     and p.state in ('proposed', 'running', 'unknown', 'confirmed'))`;
 +
-+async function owes(tx: Runner, turnId: string): Promise<boolean> {
-+  const [row] = await tx.query<{ owes: boolean }>(
-+    `select ${owesEnd('t')} as owes from tenant.assistant_turns t
++/**
++ * The condition that a cancelled turn is not ended yet: it owes its end, or it did (a proposal was
++ * dismissed meanwhile) and still holds something of `EMPTIED`, which its end only takes out (S26).
++ */
++const notEnded = (turn: string): string => `(${owesEnd(turn)} or ${turn}.text <> ''
++  or ${turn}.calls <> '[]' or ${turn}.parts <> '[]' or ${turn}.permit is not null
++  or ${turn}.typed is not null or ${turn}.place is not null)`;
++
++/** The condition that a working turn has been free, or its lease over, for `ms` (a parameter). */
++const freeFor = (turn: string, ms: string): string =>
++  `coalesce(${turn}.lease_until, ${turn}.updated_at)
++     <= now() - make_interval(secs => ${ms}::float8 / 1000)`;
++
++/** Whether a condition (on the alias `t`, its parameters from `$3` on) is true of the turn now. */
++async function isTrue(
++  tx: Runner,
++  turnId: string,
++  condition: string,
++  params: readonly unknown[] = [],
++): Promise<boolean> {
++  const [row] = await send<{ found: boolean }>(
++    tx,
++    `select ${condition} as found from tenant.assistant_turns t
 +      where t.tenant_id = $1::uuid and t.id = $2::uuid`,
-+    [tx.tenantId, turnId],
++    [tx.tenantId, turnId, ...params],
 +  );
-+  return row?.owes === true;
++  return row?.found === true;
 +}
 +
 +// ---------- one change ----------
@@ -608,19 +651,26 @@ index 000000000..a6c06b6af
 + * Takes the lock under which leases of this user are given, to the end of the transaction, and
 + * answers whether one more may be given. Without it, calls at the same moment would all count the
 + * same leases. Called before any lock on a turn, never after one.
++ *
++ * A turn cancelled less than `STEP_MS` ago counts like a live lease: the model call that was running
++ * for it may still run that long, so cancelling makes no room at once.
 + */
 +async function lockUser(tx: TenantWriteTx, userId: string): Promise<boolean> {
-+  await tx.query(
++  await send(
++    tx,
 +    `select pg_advisory_xact_lock(hashtextextended(
 +       'assistant.turns:' || ($1::uuid)::text || ':' || ($2::uuid)::text, 0))`,
 +    [tx.tenantId, userId],
 +  );
 +  // A statement of its own: it sees the leases of those that held the lock before.
-+  const [row] = await tx.query<{ n: number }>(
++  const [row] = await send<{ n: number }>(
++    tx,
 +    `select count(*)::int as n from tenant.assistant_turns t
 +      where t.tenant_id = $1::uuid and t.user_id = $2::uuid
-+        and t.state = 'working' and t.lease_until > now()`,
-+    [tx.tenantId, userId],
++        and ((t.state = 'working' and t.lease_until > now())
++             or (t.state = 'cancelled'
++                 and t.updated_at > now() - make_interval(secs => $3::float8 / 1000)))`,
++    [tx.tenantId, userId, STEP_MS],
 +  );
 +  return Number(row?.n ?? 0) < TURNS_AT_ONCE;
 +}
@@ -629,6 +679,7 @@ index 000000000..a6c06b6af
 +export interface NewTurn {
 +  /** Made by the browser; becomes the message id of the question. */
 +  id: string;
++  /** Stored as given: the caller has checked that the conversation is the actor's. */
 +  conversationId?: string | null;
 +  text: string;
 +  files?: readonly string[];
@@ -651,7 +702,8 @@ index 000000000..a6c06b6af
 + * Stores a turn of the actor with its first lease, or without one when `TURNS_AT_ONCE` of their
 + * turns are being worked on. An id that is stored already is left as it is and answered with
 + * `created: false` and no lease; the id comes from the browser, so another user's is
-+ * `NotFoundError`, as an unknown one.
++ * `NotFoundError`, as an unknown one. Whose the `conversationId` is is not looked at here: the
++ * caller has checked it. First `calls` that are too large are `TurnFullError`.
 + */
 +export async function insertTurn(
 +  db: TenantDb,
@@ -659,7 +711,9 @@ index 000000000..a6c06b6af
 +  turn: NewTurn,
 +): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }> {
 +  const { userId } = actor;
++  const calls = numbered(turn.calls ?? [], 0);
 +  const row = await commitTurn(db, actor, 'start', turn.id, async (tx) => {
++    if (!(await fits(tx, null, calls, []))) throw new TurnFullError();
 +    const leaseId = (await lockUser(tx, userId)) ? newId() : null;
 +    const [raw] = await send<RawTurn>(
 +      tx,
@@ -682,7 +736,7 @@ index 000000000..a6c06b6af
 +        turn.files ?? [],
 +        jsonOrNull(turn.typed),
 +        jsonOrNull(turn.place),
-+        jsonText(numbered(turn.calls ?? [], 0)),
++        jsonText(calls),
 +        turn.accessDigest,
 +        leaseId,
 +        LEASE_SECONDS,
@@ -704,8 +758,9 @@ index 000000000..a6c06b6af
 +/**
 + * Takes the lease of the actor's turn when it is working, not past its day and held by no call, and
 + * raises `attempts`. Otherwise says why there is none: `ended` (or past its day), `held` by another
-+ * call, or `room`: calls work on `TURNS_AT_ONCE` other turns of this user. An id that is not the
-+ * actor's is `NotFoundError`.
++ * call, or `room`: `TURNS_AT_ONCE` other turns of this user count (`lockUser`). A turn whose row
++ * another transaction is writing is `held`: this one does not wait for it, because it holds the
++ * lock of the user. An id that is not the actor's is `NotFoundError`.
 + */
 +export async function takeLease(
 +  db: TenantDb,
@@ -716,8 +771,15 @@ index 000000000..a6c06b6af
 +  let none: 'held' | 'room' | 'ended' = 'held';
 +  const row = await commitTurn(db, actor, 'lease', turnId, async (tx) => {
 +    const room = await lockUser(tx, userId);
-+    if (room) {
-+      const [raw] = await tx.query<RawTurn>(
++    const mine = await findTurn(tx, userId, turnId, 'for update skip locked');
++    const now = mine ?? (await findTurn(tx, userId, turnId));
++    if (!now) throw unknownTurn();
++    if (now.state !== 'working' || now.pastExpiry) none = 'ended';
++    else if (!mine || now.leaseLeftMs > 0) none = 'held';
++    else if (!room) none = 'room';
++    else {
++      const [raw] = await send<RawTurn>(
++        tx,
 +        `update tenant.assistant_turns t
 +            set lease_id = $4::uuid, lease_until = now() + make_interval(secs => $5::int),
 +                attempts = t.attempts + 1, updated_at = now()
@@ -729,10 +791,6 @@ index 000000000..a6c06b6af
 +      );
 +      if (raw) return rowOf(raw);
 +    }
-+    const now = await findTurn(tx, userId, turnId);
-+    if (!now) throw unknownTurn();
-+    if (now.state !== 'working' || now.pastExpiry) none = 'ended';
-+    else none = room || now.leaseLeftMs > 0 ? 'held' : 'room';
 +    return null;
 +  });
 +  const lease = row && leaseOf(row);
@@ -741,7 +799,7 @@ index 000000000..a6c06b6af
 +
 +/** Locks the turn a call works on; throws `TurnLostError` when it is not its own any more. */
 +export async function lockTurn(tx: TenantWriteTx, lease: Lease): Promise<TurnRow> {
-+  const row = await findTurn(tx, lease.userId, lease.turnId, true);
++  const row = await findTurn(tx, lease.userId, lease.turnId, 'for update');
 +  if (row?.state === 'cancelled') throw new TurnLostError('cancelled');
 +  if (row?.state !== 'working') throw new TurnLostError('ended');
 +  if (row.leaseId !== lease.leaseId) throw new TurnLostError('lease');
@@ -749,17 +807,23 @@ index 000000000..a6c06b6af
 +}
 +
 +/**
-+ * Locks a turn that no call holds, to write its end: it is working without a live lease, or
-+ * cancelled and owes its end. Otherwise `TurnLostError`, so of two that end one turn at once one
-+ * does. For the end only.
++ * Locks a turn that no call holds, to write its end: it is working without a live lease (and, with
++ * `freeForMs`, for that long or past its day), or cancelled and not ended yet. Otherwise
++ * `TurnLostError`, so of two that end one turn at once one does. For the end only. A cancelled turn
++ * that owes nothing any more has no proposal to tell of: its end only writes `EMPTIED`.
 + */
 +export async function lockLeft(tx: TenantWriteTx, left: LeftTurn): Promise<TurnRow> {
-+  const row = await findTurn(tx, left.userId, left.turnId, true);
++  const row = await findTurn(tx, left.userId, left.turnId, 'for update');
 +  if (row?.state === 'working') {
-+    if (row.leaseLeftMs > 0) throw new TurnLostError('lease');
++    const { freeForMs } = left;
++    const young =
++      freeForMs !== undefined &&
++      !row.pastExpiry &&
++      !(await isTrue(tx, row.id, freeFor('t', '$3'), [freeForMs]));
++    if (row.leaseLeftMs > 0 || young) throw new TurnLostError('lease');
 +    return row;
 +  }
-+  if (row?.state === 'cancelled' && (await owes(tx, row.id))) return row;
++  if (row?.state === 'cancelled' && (await isTrue(tx, row.id, notEnded('t')))) return row;
 +  throw new TurnLostError('ended');
 +}
 +
@@ -833,7 +897,9 @@ index 000000000..a6c06b6af
 +): Promise<TurnRow> {
 +  const params: unknown[] = [tx.tenantId, row.id, row.userId, row.state, row.leaseId];
 +  const param = (value: unknown, type: string) => `$${params.push(value)}::${type}`;
-+  const sets = ['updated_at = now()'];
++  // A cancelled turn keeps the time of its cancel, which `lockUser` counts from: its end, minutes
++  // later perhaps, takes no place.
++  const sets = [`updated_at = ${row.state === 'cancelled' ? 't.updated_at' : 'now()'}`];
 +  for (const key of Object.keys(PATCHED) as (keyof TurnPatch)[]) {
 +    const value = patch[key];
 +    if (value === undefined) continue;
@@ -866,20 +932,25 @@ index 000000000..a6c06b6af
 + * Writes `patch` into the turn, inside a `commitChange` of the caller; locks it first (`lockTurn`,
 + * or `lockLeft` for a turn nobody holds). A state other than `working` empties the lease; a
 + * cancelled turn stays `cancelled` whatever the patch says. By `LeftTurn` only an end is written,
-+ * and before the turn's proposals get their conversation: afterwards a cancelled turn owes nothing
-+ * and is refused.
++ * and before the turn's proposals get their conversation: afterwards a cancelled turn that is
++ * emptied owes nothing and is refused. `calls` and `parts` take the place of the stored ones;
++ * `TurnFullError` when they are too large.
 + */
 +export async function saveTurn(
 +  tx: TenantWriteTx,
 +  by: Lease | LeftTurn,
 +  patch: TurnPatch,
 +): Promise<TurnRow> {
-+  if (by.leaseId !== null) return update(tx, await lockTurn(tx, by), patch);
++  const write = async (row: TurnRow, set: TurnPatch) => {
++    if (!(await fits(tx, null, set.calls ?? [], set.parts ?? []))) throw new TurnFullError();
++    return update(tx, row, set);
++  };
++  if (by.leaseId !== null) return write(await lockTurn(tx, by), patch);
 +  if (patch.state === undefined || patch.state === 'working') {
 +    throw new TypeError('saveTurn: a turn that no call holds can only be ended');
 +  }
 +  const row = await lockLeft(tx, by);
-+  return update(tx, row, row.state === 'cancelled' ? { ...patch, state: 'cancelled' } : patch);
++  return write(row, row.state === 'cancelled' ? { ...patch, state: 'cancelled' } : patch);
 +}
 +
 +/** What a call used since its last write; added to the row's own counters. */
@@ -913,25 +984,40 @@ index 000000000..a6c06b6af
 +}
 +
 +/**
-+ * Whether the turn has room for these entries and parts, measured by the database as the checks of
-+ * the table do: `jsonb` writes spaces and numbers another way than `JSON.stringify`. A caller
-+ * that is about to save something asks this before the save.
++ * Whether these entries and parts, behind those of the turn or alone (`null`), keep to
++ * `CALLS_MAX_BYTES`, measured by the database as the checks of the table do: `jsonb` writes spaces
++ * and numbers another way than `JSON.stringify`.
 + */
-+export async function hasRoom(
++async function fits(
++  tx: Runner,
++  turnId: string | null,
++  calls: readonly TurnCall[],
++  parts: readonly TurnPart[],
++): Promise<boolean> {
++  if (calls.length === 0 && parts.length === 0) return true;
++  const [row] = await send<{ calls: number; parts: number }>(
++    tx,
++    `select octet_length((coalesce(t.calls, '[]') || $3::jsonb)::text) as calls,
++            octet_length((coalesce(t.parts, '[]') || $4::jsonb)::text) as parts
++       from (select $2::uuid as id) asked
++       left join tenant.assistant_turns t on t.tenant_id = $1::uuid and t.id = asked.id
++      where asked.id is null or t.id is not null`,
++    [tx.tenantId, turnId, jsonText(calls), jsonText(parts)],
++  );
++  return row !== undefined && Math.max(row.calls, row.parts) <= CALLS_MAX_BYTES;
++}
++
++/**
++ * Whether the turn has room for these entries and parts. A caller that is about to save something
++ * asks this before the save.
++ */
++export function hasRoom(
 +  tx: Runner,
 +  turn: Pick<TurnRow, 'id' | 'calls'>,
 +  calls: readonly NewCall[],
 +  parts: readonly TurnPart[] = [],
 +): Promise<boolean> {
-+  if (calls.length === 0 && parts.length === 0) return true;
-+  const [row] = await send<{ calls: number; parts: number }>(
-+    tx,
-+    `select octet_length((t.calls || $3::jsonb)::text) as calls,
-+            octet_length((t.parts || $4::jsonb)::text) as parts
-+       from tenant.assistant_turns t where t.tenant_id = $1::uuid and t.id = $2::uuid`,
-+    [tx.tenantId, turn.id, jsonText(numbered(calls, turn.calls.length)), jsonText(parts)],
-+  );
-+  return row !== undefined && Math.max(row.calls, row.parts) <= CALLS_MAX_BYTES;
++  return fits(tx, turn.id, numbered(calls, turn.calls.length), parts);
 +}
 +
 +/** The locked row with what a call adds to it. */
@@ -1009,9 +1095,9 @@ index 000000000..a6c06b6af
 +): Promise<TurnRow | null> {
 +  let found: TurnRow | null = null;
 +  const cancelled = await commitTurn(db, actor, 'cancel', turnId, async (tx) => {
-+    found = await findTurn(tx, actor.userId, turnId, true);
++    found = await findTurn(tx, actor.userId, turnId, 'for update');
 +    if (found?.state !== 'working') return null;
-+    const emptied = (await owes(tx, turnId)) ? {} : EMPTIED;
++    const emptied = (await isTrue(tx, turnId, owesEnd('t'))) ? {} : EMPTIED;
 +    return update(tx, found, { state: 'cancelled', code: null, ...emptied });
 +  });
 +  return cancelled ?? found;
@@ -1019,8 +1105,9 @@ index 000000000..a6c06b6af
 +
 +/**
 + * The user's turns that were left alone, the oldest first: working, and for `olderThanMs` free or
-+ * with a lease that is over; or cancelled and still owing their end, whatever their age. Nothing is
-+ * locked: `lockLeft` decides again.
++ * with a lease that is over; or cancelled and not ended yet, whatever their age (still owing their
++ * end, or no more and not emptied). Nothing is locked: `lockLeft` decides again, about the age when
++ * it is given `olderThanMs` as `freeForMs`.
 + */
 +export async function leftTurns(
 +  db: TenantDb,
@@ -1028,12 +1115,12 @@ index 000000000..a6c06b6af
 +  o: { olderThanMs: number; limit: number },
 +): Promise<TurnRow[]> {
 +  const rows = await db.read((tx) =>
-+    tx.query<RawTurn>(
++    send<RawTurn>(
++      tx,
 +      `select ${COLUMNS} from tenant.assistant_turns t
 +        where t.tenant_id = $1::uuid and t.user_id = $2::uuid
-+          and ((t.state = 'working' and coalesce(t.lease_until, t.updated_at)
-+                  <= now() - make_interval(secs => $3::float8 / 1000))
-+               or (t.state = 'cancelled' and ${owesEnd('t')}))
++          and ((t.state = 'working' and ${freeFor('t', '$3')})
++               or (t.state = 'cancelled' and ${notEnded('t')}))
 +        order by t.created_at, t.id
 +        limit $4::int`,
 +      [tx.tenantId, userId, o.olderThanMs, o.limit],
@@ -1043,10 +1130,10 @@ index 000000000..a6c06b6af
 +}
 diff --git a/packages/server/test/assistant/turn-budget.test.ts b/packages/server/test/assistant/turn-budget.test.ts
 new file mode 100644
-index 000000000..19b5743cf
+index 000000000..658411328
 --- /dev/null
 +++ b/packages/server/test/assistant/turn-budget.test.ts
-@@ -0,0 +1,153 @@
+@@ -0,0 +1,158 @@
 +// The time and the limits of the assistant's turns (TAS1S02c): every edge, with a clock of its own.
 +import { describe, expect, it } from 'vitest';
 +import type { ModelUsage } from '../../src/adapters/model.ts';
@@ -1142,7 +1229,6 @@ index 000000000..19b5743cf
 +
 +  it.each([
 +    ['steps', 'limit_steps'],
-+    ['toolCalls', 'limit_calls'],
 +    ['tokens', 'limit_tokens'],
 +    ['costMicroUsd', 'limit_cost'],
 +  ] as const)('%s: free before the limit, used up at it and past it', (key, code) => {
@@ -1152,9 +1238,15 @@ index 000000000..19b5743cf
 +    expect(overLimit(used({ [key]: limit + 1 }))).toBe(code);
 +  });
 +
++  it('toolCalls: the 30th is allowed and answered from, the 31st is not', () => {
++    expect(overLimit(used({ toolCalls: 29 }))).toBeNull();
++    expect(overLimit(used({ toolCalls: 30 }))).toBeNull();
++    expect(overLimit(used({ toolCalls: 31 }))).toBe('limit_calls');
++  });
++
 +  it('names the first one when several are used up', () => {
 +    expect(overLimit(used())).toBeNull();
-+    expect(overLimit(used({ steps: 12, toolCalls: 30, tokens: 1e6 }))).toBe('limit_steps');
++    expect(overLimit(used({ steps: 12, toolCalls: 31, tokens: 1e6 }))).toBe('limit_steps');
 +    expect(overLimit(used({ tokens: 1e6, costMicroUsd: 1e6 }))).toBe('limit_tokens');
 +  });
 +});
@@ -1202,10 +1294,10 @@ index 000000000..19b5743cf
 +});
 diff --git a/packages/server/test/assistant/turn-store.test.ts b/packages/server/test/assistant/turn-store.test.ts
 new file mode 100644
-index 000000000..667894c2d
+index 000000000..9f2596e8f
 --- /dev/null
 +++ b/packages/server/test/assistant/turn-store.test.ts
-@@ -0,0 +1,974 @@
+@@ -0,0 +1,1259 @@
 +// The stored turn (TAS1S02c): the lease, the writes that need it, cancelling, giving it back, turns
 +// left alone, and what audit rows and events hold. Where two calls meet, one is held open inside
 +// its transaction while the other runs on another connection.
@@ -1214,6 +1306,7 @@ index 000000000..667894c2d
 +import { NotFoundError } from '@erp/records';
 +import { beforeAll, describe, expect, it } from 'vitest';
 +import { MAX_GROUNDS } from '../../src/ai/history.ts';
++import { STEP_MS } from '../../src/assistant/turns/budget.ts';
 +import {
 +  addCalls,
 +  CALLS_MAX_BYTES,
@@ -1242,8 +1335,10 @@ index 000000000..667894c2d
 +} from '../../src/assistant/turns/store.ts';
 +import {
 +  asOwner,
++  cancelledBefore,
 +  changeRow,
 +  DIGEST,
++  dismissedOf,
 +  INSERT_PROPOSAL,
 +  leasedTurn,
 +  leaseOver,
@@ -1421,6 +1516,90 @@ index 000000000..667894c2d
 +      expect(all.join('\n')).not.toContain('SECRET-7');
 +    }
 +  });
++
++  it('and first entries that are too large are `calls_full`, with nothing stored', async () => {
++    const user = someone();
++    // Below the limit for JSON.stringify, past it for `jsonb`.
++    const input = Array.from({ length: 1_000 }, () => 1e300);
++    const turn = newTurn({ calls: [{ ...read, input }] });
++    expect(await refusal(insertTurn(user.db, user.actor, turn))).toMatchObject({
++      name: 'TurnFullError',
++      code: 'calls_full',
++    });
++    expect(await readTurn(user.db, user.userId, turn.id)).toBeNull();
++  });
++});
++
++describe('an error of the database', () => {
++  const marker = 'SECRET-8';
++  /** Everything the error holds, the members a console would not show too. */
++  const heldBy = (error: unknown) =>
++    Object.getOwnPropertyNames(error)
++      .map((key) => JSON.stringify(Reflect.get(error as object, key)))
++      .join('\n');
++
++  it('that refuses the data says nothing of it, whichever call it came from', async () => {
++    const user = someone();
++    const { lease } = await leasedTurn(user);
++    const of = { calls: [], id: marker };
++    const calls: [string, () => Promise<unknown>][] = [
++      ['readTurn', () => readTurn(user.db, user.userId, marker)],
++      ['takeLease', () => takeLease(user.db, user.actor, marker)],
++      ['takeLease, user', () => takeLease(user.db, { ...user.actor, userId: marker }, newId())],
++      ['cancelTurn', () => cancelTurn(user.db, user.actor, marker)],
++      ['addCalls', () => add(user, { ...lease, turnId: marker })],
++      ['saveTurn', () => save(user, lease, { yesProposalId: marker })],
++      ['lockLeft', () => save(user, left(user, marker), { state: 'failed' })],
++      ['leftTurns', () => leftTurns(user.db, marker, { olderThanMs: 0, limit: 1 })],
++      ['hasRoom', () => user.db.read((tx) => hasRoom(tx, of, [read]))],
++    ];
++    for (const [name, call] of calls) {
++      const error = await refusal(call());
++      expect(error, name).toBeInstanceOf(TurnNotStoredError);
++      expect(error, name).toMatchObject({ code: '22P02', constraint: null });
++      expect(heldBy(error), name).not.toContain(marker);
++    }
++  });
++
++  it('that says "busy" stays what it is, without the parameters', async () => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user);
++    const slow = heldOpen(user, row.id, (tx) => addCalls(tx, lease, [read], {}));
++    await slow.ready;
++    for (const [setting, code] of [
++      ['lock_timeout', '55P03'],
++      ['statement_timeout', '57014'],
++    ]) {
++      const waiting = commitTurn(user.db, user.actor, 'calls', row.id, async (tx) => {
++        await tx.query(`set local ${setting} = '50ms'`);
++        return addCalls(tx, lease, [read], {});
++      });
++      const error = await refusal(waiting);
++      expect(error).toMatchObject({ name: 'PostgresError', code });
++      expect(error).not.toHaveProperty('parameters');
++      expect(error).not.toHaveProperty('args');
++      expect(heldBy(error)).not.toContain(row.id);
++    }
++    slow.finish();
++    await slow.done;
++  });
++
++  it.each(['40P01', '40001', '57P01', 'CONNECTION_CLOSED', undefined])(
++    'with the code %s is passed on as the same error',
++    async (code) => {
++      const user = someone();
++      const { row, lease } = await leasedTurn(user);
++      const failure = Object.assign(new Error('lost'), { code });
++      for (const key of ['parameters', 'args']) {
++        Object.defineProperty(failure, key, { value: [marker], configurable: true });
++      }
++      const change = commitTurn(user.db, user.actor, 'calls', row.id, (tx) =>
++        addCalls({ ...tx, query: () => Promise.reject(failure) }, lease, [read], {}),
++      );
++      expect(await refusal(change)).toBe(failure);
++      expect(heldBy(failure)).not.toContain(marker);
++    },
++  );
 +});
 +
 +describe('the lease', () => {
@@ -1482,6 +1661,58 @@ index 000000000..667894c2d
 +    // One whose time is over frees its place too.
 +    await leaseOver(user, got[1]?.turnId as string);
 +    expect(await insertTurn(user.db, user.actor, newTurn())).toHaveProperty('lease.leaseId');
++  });
++
++  it('is not given again at once for turns that were cancelled: their model may still run', async () => {
++    const user = someone();
++    const three = await Promise.all([1, 2, 3].map(() => leasedTurn(user)));
++    const { row: waiting } = await insertTurn(user.db, user.actor, newTurn());
++    for (const { row } of three) await cancelTurn(user.db, user.actor, row.id);
++    expect(await insertTurn(user.db, user.actor, newTurn())).toMatchObject({ lease: null });
++    expect(await takeLease(user.db, user.actor, waiting.id)).toEqual({ none: 'room' });
++    const [first] = three.map(({ row }) => row.id) as [string];
++    await changeRow(user, first, `updated_at = now() - interval '${STEP_MS - 2_000} ms'`);
++    expect(await insertTurn(user.db, user.actor, newTurn())).toMatchObject({ lease: null });
++    await cancelledBefore(user, first);
++    expect(await insertTurn(user.db, user.actor, newTurn())).toHaveProperty('lease.leaseId');
++    // One place was free, not three.
++    expect(await insertTurn(user.db, user.actor, newTurn())).toMatchObject({ lease: null });
++  });
++
++  it('is not kept from others by the end of a turn cancelled long ago', async () => {
++    const user = someone();
++    for (let n = 0; n < TURNS_AT_ONCE; n += 1) {
++      const { row } = await leasedTurn(user);
++      await proposalOf(user, row.id);
++      await cancelTurn(user.db, user.actor, row.id);
++      await cancelledBefore(user, row.id);
++      await save(user, left(user, row.id), { state: 'cancelled', ...EMPTIED });
++    }
++    expect(await insertTurn(user.db, user.actor, newTurn())).toHaveProperty('lease.leaseId');
++  });
++
++  it('does not wait for a slow write of a turn, nor makes the user’s other turns wait', async () => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user);
++    const other = await leasedTurn(user);
++    await releaseTurn(user.db, user.actor, other.lease, nothingLeft());
++    // Its lease is over, so a take that did not skip the row would wait for the write.
++    await leaseOver(user, row.id);
++    const slow = heldOpen(user, row.id, (tx) => addCalls(tx, lease, [read], {}));
++    await slow.ready;
++    let writing = true;
++    const written = slow.done.finally(() => {
++      writing = false;
++    });
++    const late = setTimeout(slow.finish, 2_000);
++    const taking = takeLease(user.db, user.actor, row.id);
++    expect(await takeLease(user.db, user.actor, other.row.id)).toHaveProperty('lease');
++    expect(await insertTurn(user.db, user.actor, newTurn())).toHaveProperty('lease.leaseId');
++    expect(await taking).toEqual({ none: 'held' });
++    expect(writing).toBe(true);
++    clearTimeout(late);
++    slow.finish();
++    await written;
 +  });
 +
 +  it('counts what a transaction that is still open has given', async () => {
@@ -1660,12 +1891,38 @@ index 000000000..667894c2d
 +    await leaseOver(user, row.id);
 +    const slow = heldOpen(user, row.id, (tx) => addCalls(tx, lease, [read], {}));
 +    await slow.ready;
-+    const taking = takeLease(user.db, user.actor, row.id);
-+    await pause(100);
++    // The other does not wait for it: the turn is held, and free once the write is done.
++    expect(await takeLease(user.db, user.actor, row.id)).toEqual({ none: 'held' });
 +    slow.finish();
 +    await slow.done;
-+    expect(await taking).toMatchObject({ row: { attempts: 2, calls: [{ n: 1 }] } });
++    expect(await takeLease(user.db, user.actor, row.id)).toMatchObject({
++      row: { attempts: 2, calls: [{ n: 1 }] },
++    });
 +    expect(await why(add(user, lease))).toBe('lease');
++  });
++
++  it.each([
++    ['state', `state = 'done'`],
++    ['lease', `lease_id = '${newId()}'`],
++  ])('cannot write past a changed %s, even if the lock were missing', async (_, sets) => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user);
++    const before = await storedRow(user, row.id);
++    const change = commitTurn(user.db, user.actor, 'calls', row.id, (tx) => {
++      // Between the look under the lock and the update; what another call would have done.
++      const query: TenantWriteTx['query'] = async (sql, params) => {
++        if (sql.startsWith('update tenant.assistant_turns')) {
++          await tx.query(
++            `update tenant.assistant_turns set ${sets} where tenant_id = $1 and id = $2`,
++            [tx.tenantId, row.id],
++          );
++        }
++        return tx.query(sql, params);
++      };
++      return addCalls({ ...tx, query }, lease, [read], {});
++    });
++    expect(await why(change)).toBe('lease');
++    expect(await storedRow(user, row.id)).toEqual(before);
 +  });
 +});
 +
@@ -1797,6 +2054,23 @@ index 000000000..667894c2d
 +    expect(await refusal(add(user, lease, [], { parts: [part] }))).toMatchObject({
 +      code: 'calls_full',
 +    });
++  });
++
++  it('are refused as `calls_full` too when a write takes the place of the stored ones', async () => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user);
++    const before = await storedRow(user, row.id);
++    const calls = [{ n: 1, ...read, input: Array.from({ length: 1_000 }, () => 1e300) }];
++    const parts = [{ kind: 'proposal' as const, proposalId: 'p'.repeat(CALLS_MAX_BYTES) }];
++    for (const patch of [{ calls }, { parts }]) {
++      const error = await refusal(save(user, lease, patch));
++      expect(error).toMatchObject({ name: 'TurnFullError', code: 'calls_full' });
++    }
++    expect(await storedRow(user, row.id)).toEqual(before);
++    // The new value alone counts, not what it takes the place of.
++    const most = [{ ...read, n: 1, input: 'x'.repeat(200_000) }];
++    await save(user, lease, { calls: most });
++    expect(await save(user, lease, { calls: most })).toMatchObject({ calls: most });
 +  });
 +
 +  it('take what a model may write and `jsonb` refuses', async () => {
@@ -1957,6 +2231,72 @@ index 000000000..667894c2d
 +    }
 +  });
 +
++  it('that owed its end and no longer does is still found, and only emptied', async () => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user, full);
++    await proposalOf(user, row.id);
++    await cancelTurn(user.db, user.actor, row.id);
++    await dismissedOf(user, row.id);
++    const found = () => leftTurns(user.db, user.userId, { olderThanMs: 120_000, limit: 5 });
++    expect(await found()).toMatchObject([{ id: row.id, text: full.text }]);
++    // The call that lost it cannot write it for that.
++    expect(await why(add(user, lease))).toBe('cancelled');
++    const ended = await save(user, left(user, row.id), { state: 'cancelled', ...EMPTIED });
++    expect(ended).toMatchObject({ state: 'cancelled', ...EMPTIED });
++    expect(await found()).toEqual([]);
++    expect(await why(save(user, left(user, row.id), { state: 'cancelled' }))).toBe('ended');
++  });
++
++  it.each([
++    ['text', `'x'`],
++    ['calls', `'[{}]'`],
++    ['parts', `'[{}]'`],
++    ['permit', `'{}'`],
++    ['typed', `'[]'`],
++    ['place', `'{}'`],
++  ])('that still holds its %s is found, though it owes nothing', async (column, value) => {
++    const user = someone();
++    const { row } = await leasedTurn(user);
++    await cancelTurn(user.db, user.actor, row.id);
++    const found = () => leftTurns(user.db, user.userId, { olderThanMs: 0, limit: 5 });
++    expect(await found()).toEqual([]);
++    await changeRow(user, row.id, `${column} = ${value}`);
++    expect((await found()).map((r) => r.id)).toEqual([row.id]);
++    await save(user, left(user, row.id), { state: 'cancelled', ...EMPTIED });
++    expect(await found()).toEqual([]);
++  });
++
++  it('that owes its end gets one, when a second one waits for the first', async () => {
++    const user = someone();
++    const { row } = await leasedTurn(user, full);
++    await proposalOf(user, row.id);
++    await cancelTurn(user.db, user.actor, row.id);
++    const end = async (tx: TenantWriteTx) => {
++      const ended = await saveTurn(tx, left(user, row.id), { state: 'cancelled', ...EMPTIED });
++      await tx.query(
++        `update tenant.ai_proposals set conversation_id = $3::uuid, message_seq = 2
++          where tenant_id = $1::uuid and turn_id = $2::uuid`,
++        [tx.tenantId, row.id, conversationId],
++      );
++      return ended;
++    };
++    const conversationId = newId();
++    await asOwner(
++      user.tenantId,
++      `insert into tenant.ai_conversations (tenant_id, id, user_id, title, access_digest, expires_at)
++       values ($1::uuid, $2::uuid, $3::uuid, 'Deals', $4, now() + interval '1 day')`,
++      [conversationId, user.userId, DIGEST],
++    );
++    const first = heldOpen(user, row.id, end);
++    await first.ready;
++    const second = why(commitTurn(user.db, user.actor, 'calls', row.id, end));
++    await pause(150);
++    first.finish();
++    await first.done;
++    expect(await second).toBe('ended');
++    expect((await trailOf(user, row.id)).audit).toHaveLength(3);
++  });
++
 +  it('keeps its text for a proposal that is being stored while the cancel waits', async () => {
 +    const user = someone();
 +    const { row, lease } = await leasedTurn(user, full);
@@ -2005,6 +2345,43 @@ index 000000000..667894c2d
 +    expect(await lock(other, old.id)).toMatchObject({ id: old.id, pastExpiry: true });
 +  });
 +
++  it('is refused when it was used again since it was found, unless it is past its day', async () => {
++    const user = someone();
++    const { row, lease } = await leasedTurn(user);
++    await releaseTurn(user.db, user.actor, lease, nothingLeft());
++    const later = (of: TurnUser, turnId: string, freeForMs?: number) =>
++      commitTurn(of.db, of.actor, 'calls', turnId, (tx) =>
++        lockLeft(tx, { ...left(of, turnId), ...(freeForMs === undefined ? {} : { freeForMs }) }),
++      );
++    await changeRow(user, row.id, `updated_at = now() - interval '3 min'`);
++    const o = { olderThanMs: 120_000, limit: 5 };
++    expect(await leftTurns(user.db, user.userId, o)).toHaveLength(1);
++    expect(await later(user, row.id, o.olderThanMs)).toMatchObject({ id: row.id });
++    // The browser takes it and gives it back before its end comes.
++    const taken = (await takeLease(user.db, user.actor, row.id)) as { lease: Lease };
++    await releaseTurn(user.db, user.actor, taken.lease, nothingLeft());
++    expect(await why(later(user, row.id, o.olderThanMs))).toBe('lease');
++    // The caller that ends its own turn asks for no age.
++    expect(await later(user, row.id)).toMatchObject({ id: row.id });
++    // A lease that has just run out is young as well.
++    await takeLease(user.db, user.actor, row.id);
++    await leaseOver(user, row.id, 60);
++    expect(await why(later(user, row.id, o.olderThanMs))).toBe('lease');
++    await leaseOver(user, row.id, 121);
++    expect(await later(user, row.id, o.olderThanMs)).toMatchObject({ id: row.id });
++    await changeRow(
++      user,
++      row.id,
++      "lease_id = null, lease_until = null, created_at = now() - interval '1 day', expires_at = now()",
++    );
++    expect(await later(user, row.id, o.olderThanMs)).toMatchObject({ pastExpiry: true });
++    // A cancelled one is ended at any age.
++    const { row: gone } = await leasedTurn(user);
++    await proposalOf(user, gone.id);
++    await cancelTurn(user.db, user.actor, gone.id);
++    expect(await later(user, gone.id, o.olderThanMs)).toMatchObject({ id: gone.id });
++  });
++
 +  it('is refused once it ended, is a colleague’s, or is not there', async () => {
 +    const user = someone();
 +    const { row, lease } = await leasedTurn(user);
@@ -2037,12 +2414,11 @@ index 000000000..667894c2d
 +      saveTurn(tx, left(user, row.id), { state: 'stopped', ...EMPTIED }),
 +    );
 +    await ending.ready;
-+    const taking = takeLease(user.db, user.actor, row.id);
 +    const writing = why(add(user, lease));
-+    await pause(100);
++    expect(await takeLease(user.db, user.actor, row.id)).toEqual({ none: 'held' });
 +    ending.finish();
 +    await ending.done;
-+    expect(await taking).toEqual({ none: 'ended' });
++    expect(await takeLease(user.db, user.actor, row.id)).toEqual({ none: 'ended' });
 +    expect(await writing).toBe('ended');
 +    const second = await leasedTurn(user);
 +    await leaseOver(user, second.row.id);
@@ -2075,6 +2451,7 @@ index 000000000..667894c2d
 +      const owed = await leftTurns(user.db, user.userId, { olderThanMs: 0, limit: 5 });
 +      if (owed.length === 0) expect(now).toMatchObject(EMPTIED);
 +      await toldOf(user, row.id);
++      await cancelledBefore(user, row.id);
 +    }
 +  });
 +
@@ -2182,16 +2559,17 @@ index 000000000..667894c2d
 +});
 diff --git a/packages/server/test/assistant/turns-support.ts b/packages/server/test/assistant/turns-support.ts
 new file mode 100644
-index 000000000..1fa816fd3
+index 000000000..d589e9c28
 --- /dev/null
 +++ b/packages/server/test/assistant/turns-support.ts
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,182 @@
 +// What the tests of the assistant's turns share (track TAS1): a tenant with users, turns as `send`
 +// stores them, proposals of a turn, and rows read or changed as the table owner, so that a test can
 +// move a lease or a day into the past and look at what no application role may read.
 +import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 +import { newId } from '@erp/db/id';
 +import { createTestTenant, withConn } from '@erp/db/testing';
++import { STEP_MS } from '../../src/assistant/turns/budget.ts';
 +import {
 +  insertTurn,
 +  type LastWrite,
@@ -2287,6 +2665,10 @@ index 000000000..1fa816fd3
 +export const leaseOver = (user: TurnUser, turnId: string, seconds = 1): Promise<void> =>
 +  changeRow(user, turnId, `lease_until = now() - interval '${seconds} seconds'`);
 +
++/** The turn was cancelled long enough ago to take none of the user's places any more. */
++export const cancelledBefore = (user: TurnUser, turnId: string): Promise<void> =>
++  changeRow(user, turnId, `updated_at = now() - interval '${STEP_MS} ms'`);
++
 +/** The whole row as stored, for "nothing changed". */
 +export async function storedRow(user: TurnUser, turnId: string): Promise<unknown> {
 +  const [row] = await asOwner<{ row: unknown }>(
@@ -2317,6 +2699,16 @@ index 000000000..1fa816fd3
 +  const params = proposalParams(user, turnId, state);
 +  await asOwner(user.tenantId, INSERT_PROPOSAL, params);
 +  return String(params[0]);
++}
++
++/** The user dismisses the open proposals of the turn. */
++export async function dismissedOf(user: TurnUser, turnId: string): Promise<void> {
++  await asOwner(
++    user.tenantId,
++    `update tenant.ai_proposals set state = 'dismissed'
++      where tenant_id = $1::uuid and turn_id = $2::uuid`,
++    [turnId],
++  );
 +}
 +
 +/** Puts the proposals of the turn into a conversation, as its end does. */

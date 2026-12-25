@@ -59,7 +59,7 @@ The spec's limits are "no new step after 14 seconds, a step at most 20, never pa
 
 ## A draft to start from, and what a hostile reading found in it
 
-`autobuild/wip/TAS1-draft-s02c/` holds a patch (made at commit 6262b36fa; `git apply --3way`) and `NOTES.md`, by an agent that did not see S02b. It passed its own 140 tests, not `pnpm verify`. Read every line before you take it: you answer for it. Delete the folder at the end. **Where it differs from this list, the list is right:**
+`autobuild/wip/TAS1-draft-s02c/` holds a patch (made at commit 6262b36fa; `git apply --3way`) and `NOTES.md`, by an agent that did not see S02b. The nine points below have since been put in by another agent (`NOTES.md` names the test of each); 163 tests pass, `pnpm verify` was not run: check each point. Read every line before you take it: you answer for it. Delete the folder at the end. **Where it differs from this list, the list is right:**
 
 1. **30 tool calls are allowed, the 31st is not.** `overLimit` says `limit_calls` only for **more** than 30 (a turn with exactly 30 still gets its step to answer); steps, tokens and cost stay "at the limit". The refusal of the 31st is S02e's.
 2. **A cancel does not make room at once**: its model call may run for up to 20 seconds more. The count of rule 1 is live leases **plus** the user's `cancelled` turns whose `updated_at` is less than `STEP_MS` ago. Test: three leased, all cancelled, a fourth insert gets no lease; after that time it does.
