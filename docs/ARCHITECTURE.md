@@ -12261,10 +12261,11 @@ last part of the post's id; a post of another place throws a `TypeError`.
   more: not that a post may go there, not that the stored account is still right (none stands in the address), and it is
   the same for an unverified place. A 404 (`not_found`) says "not there now, for this project", not that the place is
   gone: call it missing only when the whole list of its account, read to its end, does not name it either.
-- **A post** (`publish`): one `POST`, `STANDARD`, `OFFER` or `EVENT`, with a button (`learn_more`, `book`, `call`), at
-  most one picture by address, and whole days for an offer or event. Google has no draft and no request id, so `prepare`
-  returns null and only throws what `publish` would throw. `readPublish`: a public state is `published`; every other
-  named post is `accepted` with its id; a readable 404 is `refused`, `place_gone`.
+- **A post** (`publish`): one `POST`, `STANDARD`, `OFFER` or `EVENT`, with a button (`learn_more`, `book`, `call`; none
+  on an offer; a link without a chosen button gets `learn_more`), at most one picture by address, and whole days for an
+  offer or event. Google has no draft and no request id, so `prepare` returns null and only throws what `publish` would
+  throw. `readPublish`: a public state is `published`; every other named post is `accepted` with its id; a readable 404
+  is `refused`, `place_gone`.
 - **A look** (`look`, `readLook`): by id once it is known, else page by page through the list of the place (100 a page),
   to its end, for no page names the order. By id only the post asked for, with a known state, is an answer.
 - **A change** (`edit`): `PATCH` with `updateMask=summary`; only the text. **A removal** (`remove`): `DELETE`. Both have
@@ -12282,7 +12283,7 @@ when its body is JSON that repeats the status in `error.code` and names a word o
 | --- | --- |
 | 401 `UNAUTHENTICATED` | `sign_in`, `signed_out` (also a token that has merely run out) |
 | 403 `PERMISSION_DENIED` | `refused`, `no_right` |
-| 403 or 429 with one of the two words and `quota_limit_value` `"0"` in the details | `refused`, `not_approved` (an assumption: no page shows that member) |
+| 403 or 429 with `PERMISSION_DENIED` or `RESOURCE_EXHAUSTED`, and `quota_limit_value` `"0"` in the details | `refused`, `not_approved` (an assumption: no page shows that member) |
 | 404 `NOT_FOUND` | `not_found`, `gone` (`refused`, `place_gone` from `readPublish`) |
 | 429 `RESOURCE_EXHAUSTED` | `later`, `rate`; a header `retry-after` of 1 s to 24 h is taken (our choice) |
 | 400 `INVALID_ARGUMENT`, `FAILED_PRECONDITION` | `refused`, `invalid` |
@@ -12292,32 +12293,36 @@ member or a broken body. So little is believed because Google knows no key again
 was done" leads to a second post, and one read as "done" or "gone" leaves a post standing that nobody looks for. No
 message or other text of Google or of the customer goes into an error. In answer to a look, `refused` and `not_found`
 say nothing about the sending before it. A 404 to a removal is booked as removed only after a look by the list of the
-place answered to its end without the post. A `sent` that is no request of the wire is never done and never
-`not_found`.
+place (a plan with `externalId` null) answered to its end without the post. A `sent` that is no request of the wire is
+never done and never `not_found`.
 
 **Whose place** (`accountOf`): `locations/<id>` read from the address alone, compared as raw text; null for the two
-lists of accounts and places, for an upload and for any other address; a `TypeError` when `account` of the request names
-another place. **The account in an address is compared by nobody.** A wrong account beside the right place passes, so
-`parentExternalId` is stored from Google's own list and never taken from a caller.
+lists of accounts and places, for an upload and for any other address or method; a `TypeError` when `account` of the
+request names another place. **The account in an address is compared by nobody.** A wrong account beside the right place
+passes, so `parentExternalId` is stored from Google's own list and never taken from a caller.
 
-**What the wire refuses to build** (a `TypeError` with fixed words; nothing was sent): an unknown or blank option, or one
-that does not belong to the topic; the button `call` with a link; `learn_more` or `book` without a link; an offer with a
-link or a button; an offer or event without heading and both days, with a last day before the first, or that is over
-everywhere (36 hours after the last day began in UTC); more than one picture, a video, a lost picture; an address that
-is no plain `https` address or is too long (link and `redeem_at` 2,048, picture 8,000); missing text or language; an
-account without a place and its account; a look, change or removal of a post of another place; a page token that is no
-step.
+**What the wire refuses to build** (a `TypeError` with fixed words; nothing was sent): an unknown or blank option, or
+one that does not belong to the topic; the button `call` with a link; `learn_more` or `book` without a link; an offer
+with a link or a button; an offer or event without heading and both days, with a last day before the first, or that is
+over everywhere (36 hours after the last day began in UTC); more than one picture, a video, a lost picture; an address
+that is no plain `https` address or is too long (link and `redeem_at` 2,048, picture 8,000); missing text or language;
+an account without a place and its account; a day that does not exist; half a character (a cut emoji); a body over
+262,144 bytes; a look, change or removal of a post of another place; a page token that is no step.
 
 **What the caller must do himself.**
 
-- Put the link code of an offer into the option `redeem_at` (an offer has no `link`); without it only the text finds the
-  post.
-- Treat a `TypeError` of `prepare` or `publish` as "refused, nothing sent". `publish` can throw where `prepare` did not,
+- Put the address that carries the link code of an offer into the option `redeem_at` (an offer has no `link`; the bare
+  code is no address and is refused). A post without an address is found by its text alone.
+- Treat a `TypeError` of `prepare` or `publish` as "this call sent nothing". `publish` can throw where `prepare` did not,
   because `now` moved on.
 - After a 401 renew the token once before the sign-in counts as lost; after `later` without a wait use an own pause.
 - Never send again while the post may stand: a candidate that is `working` or `refused` and holds our code is ours.
-  `{}` to a look is `unclear`, also from a place without a post: tell a person.
-- Stop the walk of accounts and the list of posts after a fixed number of steps (tokens can go round in a ring).
+  `{}` to a look is `unclear`, also if a place without a post should answer so (no page says): tell a person.
+- After *send it again* look before every single try, also after a 429 or a new sign-in, and send only when that look was
+  read to its end and shows nothing of ours. A refusal, a `TypeError` or the end of these tries leaves the target
+  `unsure`, never `refused` or `waiting`: the first post may stand.
+- Stop the walk of accounts and the list of posts after a fixed number of steps (tokens can go round in a ring). A place
+  reached through two accounts comes twice: keep the first.
 - Look after a change. Compare posts by place and last id: a place can move, and then one post has two names.
 
 **Recorded answers.** For each of the 11 forms (`accounts`, `places`, `place`, `post.standard`, `post.call`,
