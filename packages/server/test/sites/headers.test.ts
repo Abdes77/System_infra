@@ -356,6 +356,10 @@ describe('the addresses every site has (S08a2), word for word', () => {
       expect(JSON.stringify(headersOf(answer)), name).not.toContain(rest);
       expect(answer.headers.get('referrer-policy'), name).toBe('no-referrer');
       expect(answer.headers.has('location'), name).toBe(false);
+      // Found, not found or an error of ours: kept by nobody, for its address would be kept with it.
+      expect(answer.headers.get('cache-control'), name).toBe('no-store');
+      expect(answer.headers.has('vercel-cdn-cache-control'), name).toBe(false);
+      expect(answer.headers.get('x-robots-tag'), name).toBe('noindex, nofollow');
       if (answer.status !== 200) expect(await answer.text(), name).not.toContain(rest);
     }
     expect(reported.map(({ error }) => error.message)).toEqual(

@@ -118,7 +118,9 @@ export function keptAnswer(
  * The answer as it leaves the app, with the headers every one carries. Its own content policy and
  * its own words on keeping stay; without any it is `no-store`. An answer the network keeps goes to
  * everybody and so never sets a cookie. `secretAddress`: the address itself opens something (a
- * private link), so a browser never names it to the next page, one of the same site included.
+ * private link), so a browser never names it to the next page, one of the same site included, and
+ * whatever is answered there, a 404 too, is kept by nobody (the network keeps an answer under its
+ * address) and not for search engines.
  */
 export function sealAnswer(
   answer: Response,
@@ -135,6 +137,11 @@ export function sealAnswer(
   const ours = sites !== '' && domainOf(hostname).endsWith(`.${sites}`);
   // What else lies under a tenant's own domain is not ours to decide.
   headers.set('Strict-Transport-Security', `max-age=31536000${ours ? '; includeSubDomains' : ''}`);
+  if (secretAddress) {
+    headers.delete(NETWORK_CACHE);
+    headers.set('Cache-Control', 'no-store');
+    headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
   const kept = headers.has(NETWORK_CACHE);
   if (!headers.has('Cache-Control')) headers.set('Cache-Control', kept ? ASK_AGAIN : 'no-store');
   if (kept) headers.delete('Set-Cookie');

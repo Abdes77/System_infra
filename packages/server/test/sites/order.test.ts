@@ -146,21 +146,29 @@ const asks = (
   one: (typeof ROUTES)[number] | typeof PAGE,
 ) => ask(app, `https://${host}${one.address}`, { method: one.route?.method ?? 'GET' });
 
-/** The plain 404, the same whatever the reason: its bytes, its status and every header. */
+/**
+ * The plain 404, the same whatever the reason: its bytes, its status and every header. `name` holds
+ * the address: a private link's holds its token, so what is answered there is kept by nobody.
+ */
 async function isPlain404(answer: Response, name: string): Promise<void> {
+  const secret = name.includes(PREVIEW_PATH);
   expect(answer.status, name).toBe(404);
   expect(await answer.text(), name).toBe('404');
   const headers = headersOf(answer);
-  expect(headers['vercel-cdn-cache-control'], name).toBe('max-age=60');
-  expect(headers['cache-control'], name).toBe('public, max-age=0, must-revalidate');
+  expect(headers['vercel-cdn-cache-control'], name).toBe(secret ? undefined : 'max-age=60');
+  expect(headers['cache-control'], name).toBe(
+    secret ? 'no-store' : 'public, max-age=0, must-revalidate',
+  );
+  expect(headers['x-robots-tag'], name).toBe(secret ? 'noindex, nofollow' : undefined);
   expect(Object.keys(headers).sort(), name).toEqual([
     'cache-control',
     'content-security-policy',
     'content-type',
     'referrer-policy',
     'strict-transport-security',
-    'vercel-cdn-cache-control',
+    ...(secret ? [] : ['vercel-cdn-cache-control']),
     'x-content-type-options',
+    ...(secret ? ['x-robots-tag'] : []),
   ]);
 }
 
