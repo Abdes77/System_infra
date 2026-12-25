@@ -308,6 +308,55 @@ describe('the hourly part autoDeletions', () => {
     expect(report.detail).toMatchObject({ created: 1, noticesSent: 1 });
   });
 
+  it('says each hour how many workspaces of another region stay past their day, without an id (TS7B-F4)', async () => {
+    const [far, second, held] = [
+      await tenant(at(-30 * DAY)),
+      await tenant(at(-40 * DAY)),
+      await tenant(at(-40 * DAY)),
+    ];
+    const keyless = await tenant(at(-40 * DAY));
+    const all = [far.id, second.id, held.id, keyless.id];
+    // Staff hold this one: that is their word, not a silence.
+    await run(T0, [held.id]);
+    const [op] = await ops(held.id);
+    await cancelOperation(op?.id as string, 'staff_hold');
+    await setAutoDelete(keyless.id, false);
+    await sql(`update platform.tenants set region = 'na' where id = any($1::uuid[])`, [all]);
+    await sql(`update platform.tenants set region = 'ca' where id = $1::uuid`, [second.id]);
+    const said: string[] = [];
+    const error = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      said.push(args.map(String).join(' '));
+    });
+    try {
+      // Before the day of the first one only the second's has passed.
+      await run(at(-1), all);
+      expect(said).toEqual(['lifecycle: auto_deletion.other_region 1']);
+      said.length = 0;
+      const report = await run(T0, all);
+      expect(report.detail).toMatchObject({ created: 0, noticesSent: 0 });
+      expect(said).toEqual(['lifecycle: auto_deletion.other_region 2']);
+      expect(await ops(far.id)).toEqual([]);
+      expect(await ops(second.id)).toEqual([]);
+      // Also when nothing could be made for want of a store.
+      said.length = 0;
+      await createAutoDeletions({ store: () => null })({
+        now: T0,
+        left: () => 60_000,
+        databaseNow: async () => T0,
+        cursorPrefix: 't11fs06',
+        tenantIds: all,
+      });
+      expect(said).toEqual(['lifecycle: auto_deletion.other_region 2']);
+      // None is left in another region: silence.
+      await sql(`update platform.tenants set region = 'eu' where id = any($1::uuid[])`, [all]);
+      said.length = 0;
+      await run(T0, all);
+      expect(said).toEqual([]);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
   it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
     const t = await tenant(at(-25 * DAY));
     const undated = await tenant(null);
