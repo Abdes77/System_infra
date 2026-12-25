@@ -69,10 +69,10 @@ import { stubStores } from '../lifecycle/delete-support.ts';
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
-const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch)\b/;
+const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -127,6 +127,18 @@ const ENTRIES: readonly Entry[] = [
     expression: 'const n = await purgeTenantBatch(tenantId, table, batchSize);',
     kind: 'exempt',
     reason: `the purge in batches: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'if ((await tenantRowsLeft(tenantId, p.tables)).length > 0) {',
+    kind: 'exempt',
+    reason: `the look for late rows after the batches, names of tables only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'const left = await tenantRowsLeft(tenantId);',
+    kind: 'exempt',
+    reason: `the proof that no row is left, names of tables only: ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',
