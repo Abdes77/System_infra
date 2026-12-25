@@ -24,7 +24,7 @@ vi.mock('@erp/db', async (orig) => {
   };
 });
 
-import { registerFormulaRecalcJob } from '../../src/jobs/formula-recalc.ts';
+import { FORMULA_RECALC_JOB, registerFormulaRecalcJob } from '../../src/jobs/formula-recalc.ts';
 import {
   FORMULA_RECONCILE_JOB,
   reconcileFormulas,
@@ -86,8 +86,10 @@ it('G3: a recalculation that failed for good before its handler sets the field f
   outage.on = true;
   const ran = await runJobsUntilIdle({ tenantIds: [k.tenant.tenantId] });
   outage.on = false;
-  expect(ran.length).toBeGreaterThan(0);
-  expect(ran.every((r) => r.outcome === 'failed')).toBe(true);
+  // The handler never started: every run of the job failed while the platform was away.
+  const recalcs = ran.filter((r) => r.job === FORMULA_RECALC_JOB).map((r) => r.outcome);
+  expect(recalcs.length).toBeGreaterThan(0);
+  expect(recalcs.every((o) => o === 'failed')).toBe(true);
   expect((await statesOf(k)).get(k.ids.a)).toMatchObject({ state: 'failed' });
 }, 90_000);
 
