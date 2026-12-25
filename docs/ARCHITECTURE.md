@@ -1016,6 +1016,8 @@ while first. That is more than some of them promise (finding TS6C-L2-2). Five ha
   given (today `main` only);
 - a staff member who opens a tenant's data (the log row above), or the list of failed jobs:
   `jobs.failures` asks every database, also a sleeping one, and touches none;
+- a staff call of `reporting.status` (track TS9C): it connects to every database that has a reporting
+  copy configured;
 - a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
   standby is never really suspended by its host (read in the code, not tried);
 - three features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
