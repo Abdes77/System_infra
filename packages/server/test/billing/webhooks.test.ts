@@ -763,7 +763,7 @@ describe('an event whose work failed or is still running', () => {
     expect(await pastDueOf(tenantId)).toEqual(new Date(failed.created * 1000));
   });
 
-  it('an invoice that is paid, void, uncollectible or not attempted starts no clock, nor one of a cancelled subscription', async () => {
+  it('an invoice that is paid, void, uncollectible or not attempted starts no clock, nor one after the workspace came back on another subscription', async () => {
     const { tenantId, sub } = await paidSignup(2);
     for (const [status, attempted] of [
       ['paid', true],
@@ -775,9 +775,20 @@ describe('an event whose work failed or is still running', () => {
       expect((await rig.post(event)).status, status).toBe(200);
       expect(await pastDueOf(tenantId), status).toBeNull();
     }
-    // A cancelled subscription owes nothing more, whatever its last invoice says.
-    const held = rig.mock.state.subscriptions.get(sub);
-    if (held) held.status = 'canceled';
+    // A cancelled subscription whose invoice is still owed, read after the workspace came back.
+    await rig.mock.cancel(sub);
+    const back = await rig.stripe.checkout.sessions.create({
+      mode: 'subscription',
+      line_items: [
+        { price: rig.mock.state.subscriptions.get(sub)?.items.data[0]?.price.id, quantity: 2 },
+      ],
+      customer: rig.mock.state.subscriptions.get(sub)?.customer as string,
+      success_url: urls.successUrl,
+      metadata: { tenantId },
+      subscription_data: { metadata: { tenantId } },
+    });
+    await rig.mock.pay(back.id);
+    expect(await subscriptionsOf(tenantId)).toHaveLength(2);
     const after = invoiceEventOf('invoice.payment_failed', sub, 'open');
     expect((await rig.post(after)).status).toBe(200);
     expect(await pastDueOf(tenantId)).toBeNull();
@@ -1029,12 +1040,13 @@ describe('an event whose work failed or is still running', () => {
 
     // The look after the write gets no answer: the clock is put back, and the repeat judges anew.
     const two = await paidDebt();
+    // One look asks for the open invoices once, and for the written-off ones beside them.
     let lists = 0;
     const invoices = new Proxy(rig.stripe.invoices, {
       get: (t, k) =>
         k === 'list'
           ? async (...args: Parameters<typeof t.list>) => {
-              lists += 1;
+              if (args[0]?.status === 'open') lists += 1;
               if (lists === 2) throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
               return t.list(...args);
             }

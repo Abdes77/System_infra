@@ -401,3 +401,88 @@ describe('an invoice that failed', () => {
     expect((await control('/mock/invoices/in_unknown/pay', {})).status).toBe(404);
   });
 });
+
+describe('an invoice that nobody pays', () => {
+  const statusOf = async (id: string) => (await stripe.subscriptions.retrieve(id)).status;
+
+  it('void: only an open or uncollectible one, for good; the invoice before it decides the status', async () => {
+    const { sub } = await subscribe(2);
+    const failed = await mock.renew(sub.id, 'failed');
+    expect(await statusOf(sub.id)).toBe('past_due');
+    const from = sent.length;
+    expect((await control(`/mock/invoices/${failed.id}/void`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'invoice.voided',
+      'customer.subscription.updated',
+    ]);
+    expect(since(from)[0]?.data.object).toMatchObject({ id: failed.id, status: 'void' });
+    expect(await statusOf(sub.id)).toBe('active');
+    for (const next of ['void', 'pay', 'uncollectible']) {
+      expect((await control(`/mock/invoices/${failed.id}/${next}`, {})).status, next).toBe(400);
+    }
+  });
+
+  it('uncollectible with its reason: forgiven by hand settles, a write-off by Stripe leaves the status', async () => {
+    const { sub } = await subscribe(2);
+    const failed = await mock.renew(sub.id, 'failed');
+    const off = await control(`/mock/invoices/${failed.id}/uncollectible`, {
+      reason: 'max_payment_attempts',
+    });
+    expect(off.status).toBe(200);
+    expect(sent.at(-1)?.type).toBe('invoice.marked_uncollectible');
+    const read = await stripe.invoices.retrieve(failed.id);
+    expect(read.status).toBe('uncollectible');
+    expect(read.status_details?.uncollectible?.reason).toBe('max_payment_attempts');
+    expect(await statusOf(sub.id)).toBe('past_due');
+    // It can still be paid.
+    expect((await control(`/mock/invoices/${failed.id}/pay`, {})).status).toBe(200);
+    expect(await statusOf(sub.id)).toBe('active');
+
+    const second = await mock.renew(sub.id, 'failed');
+    expect(
+      (await control(`/mock/invoices/${second.id}/uncollectible`, { reason: 'bored' })).status,
+    ).toBe(400);
+    expect((await control(`/mock/invoices/${second.id}/uncollectible`, {})).status).toBe(200);
+    const forgiven = await stripe.invoices.retrieve(second.id);
+    expect(forgiven.status_details?.uncollectible?.reason).toBe('user_forgiven');
+    expect(await statusOf(sub.id)).toBe('active');
+  });
+
+  it('a declined first payment: `incomplete` with an open, attempted invoice, then expired and void', async () => {
+    const session = async () =>
+      stripe.checkout.sessions.create({
+        mode: 'subscription',
+        line_items: [{ price: (await standardPrice()).id, quantity: 2 }],
+        customer_email: 'owner@example.test',
+        success_url: 'https://app.erp.test/done',
+      });
+    const left = await session();
+    let from = sent.length;
+    expect((await control(`/mock/sessions/${left.id}/decline`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'customer.subscription.created',
+      'invoice.payment_failed',
+    ]);
+    const invoice = since(from)[1]?.data.object as unknown as Stripe.Invoice;
+    expect(invoice).toMatchObject({ status: 'open', attempted: true });
+    const id = invoice.parent?.subscription_details?.subscription as string;
+    expect(await statusOf(id)).toBe('incomplete');
+    // The session is over: paying it would make a second subscription.
+    await expect(mock.pay(left.id)).rejects.toMatchObject({ status: 400 });
+
+    from = sent.length;
+    expect((await control(`/mock/subscriptions/${id}/expire`, {})).status).toBe(200);
+    expect(since(from).map((e) => e.type)).toEqual([
+      'customer.subscription.updated',
+      'invoice.voided',
+    ]);
+    expect(await statusOf(id)).toBe('incomplete_expired');
+    expect((await stripe.invoices.retrieve(invoice.id as string)).status).toBe('void');
+    expect((await control(`/mock/subscriptions/${id}/expire`, {})).status).toBe(400);
+
+    // Paid within the 23 hours instead: active.
+    const other = await mock.decline((await session()).id);
+    await mock.payInvoice(other.invoice.id);
+    expect(await statusOf(other.subscription.id)).toBe('active');
+  });
+});
