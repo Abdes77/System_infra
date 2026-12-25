@@ -138,6 +138,67 @@ describe('the last running ad', () => {
   });
 });
 
+describe('the places and the order of a day', () => {
+  const ids = ['1', '2', '3', '4', '5', '6', '7'];
+  /** Four wasteful groups in one campaign, seven wasteful keywords in another; each has one that stays. */
+  const many = (rules: DayPatch['rules'] = {}) =>
+    decide(
+      dayInput({
+        rules,
+        campaigns: [
+          {
+            id: 'c1',
+            groups: [
+              ...ids
+                .slice(0, 4)
+                .map((n) => ({ id: `g${n}`, figures: spent(15_000), keywords: [] })),
+              { id: 'stays' },
+            ],
+          },
+          {
+            id: 'c2',
+            groups: [
+              {
+                id: 'g9',
+                figures: [],
+                keywords: [
+                  ...ids.map((n) => ({ id: `k${n}`, figures: spent(15_000) })),
+                  { id: 'k-stays' },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    ).map((d) => `${d.subjectId} ${d.outcome}`);
+
+  it('each rule has places of its own: three groups and five keywords', () => {
+    const taken = ['g1', 'g2', 'g3', 'k1', 'k2', 'k3', 'k4', 'k5'];
+    expect(many()).toEqual(taken.map((id) => `${id} change`));
+  });
+
+  it('the places of a tenant hold, each for its own rule', () => {
+    const rules = {
+      stop_waste: { params: { maxPerDay: 1 } },
+      stop_wasteful_keywords: { params: { maxPerDay: 2 } },
+    };
+    expect(many(rules)).toEqual(['g1 change', 'k1 change', 'k2 change']);
+  });
+
+  it('what is not paused stands last, by rule and id, whatever is more certain', () => {
+    const only = (id: string, spendMinor: number): CampaignPatch => ({
+      id: `c-${id}`,
+      groups: [
+        { id, figures: spent(spendMinor), keywords: [{ id: `${id}-k`, figures: spent(45_000) }] },
+      ],
+    });
+    const input = dayInput({ campaigns: [only('g2', 20_000), only('g1', 15_000)] });
+    expect(short(decide(input))).toEqual(
+      ['g1', 'g2', 'g1-k', 'g2-k'].map((id) => `${id} last_ad rule_last_ad`),
+    );
+  });
+});
+
 /** A fixed stream of numbers: the trees are the same at each run. */
 function stream(seed: number): () => number {
   let state = seed;
