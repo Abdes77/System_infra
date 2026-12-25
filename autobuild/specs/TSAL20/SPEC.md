@@ -3,7 +3,7 @@
 Part 52 (`docs/design/part-52.md`, sections 4, 4.5, 6.10 "Marketplaces", 6.12, 7, 13 (attack 24), 16 (screen 26), 18). Somebody asks about a listing on an outside marketplace. The question comes into the same inbox as every other, with the listing and the unit, once, and the answer goes back to where it came from (build report 02.02, 08.05).
 
 Step ids are `TSAL20S01` and so on; requirement ids `Q52.20<nn>`. Migrations 5285 to 5287. Feature key `inbox.marketplaces`. Branch `claude/final-build-tsal20`.
-Needs: TLST6 and TUI01 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TSAL0 and TLST6 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
@@ -13,6 +13,7 @@ Needs: TLST6 and TUI01 in `main`. This page quotes what the track needs from oth
 - `senderProven(email, imapHost)` (`sender-proof.ts`) believes only the header of a known receiving server; `failedDmarc` marks a forged sender.
 - Sending: `packages/server/src/inbox/send/job.ts` with the adapter of the channel; `resolveThread` in `poll.ts` finds a conversation by the Message-ID that an answer refers to, within one channel.
 - TLST6 (part 51) is not designed yet. Its first cut in `autobuild/tracks/part-51.json` is publishing a listing behind adapters with a stand-in. The first step checks what it really gives.
+- Made by TSAL0 (new; not in `main` today): `defineNightly({ key, feature, run })` in `packages/server/src/follow/`, with the job `sales.nightly` that runs each part for its own feature; `registerPersonEraser` in `packages/server/src/privacy/erasers.ts`; `tenant.redactions` with `redactLater`; `packages/server/src/jobs/after-restore.ts`, a list with one line per job; the empty frame `tools/kpi/sales.mjs`. This track adds its lines and makes none of them.
 
 ## Rules that hold for every step
 
@@ -45,7 +46,7 @@ Needs: TLST6 and TUI01 in `main`. This page quotes what the track needs from oth
 - **Q52.2003 `MarketplaceEnquiries`**, the port to TLST6 in `packages/server/src/enquiries/marketplaces/ports.ts` (new): `list(db)` → `[{ key, name, connected, canReply }]`, `pull(db, key, cursor)` → `{ enquiries, cursor }` (at most 100), `reply(db, key, { replyRef, text, key })` → sent, or a code with `retryable`, `listingOf(db, key, listingRef)` → `{ listingId, unitId }` or null. The stand-in has one invented marketplace and passes the same test as the real side.
 - **Q52.2004 `takeEnquiry(db, { marketplace, externalId, how, listingRef?, listingId?, unitId?, name?, email?, phone?, address?, text, replyRef?, receivedAt })`** in `packages/server/src/enquiries/marketplaces/take.ts` (new): one change with `stageInbound` and the row. A second time: `{ repeated: true }`, nothing written. `externalMessageId` and `externalThreadId` are `<marketplace>:<external id>`: **each enquiry is its own conversation**, so each can be shared out. The person is known by e-mail, else phone, else the enquiry itself. Text is cut at the limit of the inbox; without a text the entry says "asks about <listing>". **Our own market (part 56)** calls it with `how: 'module'` and the key `market`. Its channel is not made by `.save` and `market` is not in `.list`: switching the market on calls `ensureMarketplaceChannel(tx, 'market')`. The later of this track and TSHO6 writes that call and its test. Without the channel, or with `inbox.marketplaces` off, the answer is `{ taken: false, reason: 'no_channel' | 'off' }` and nothing is written.
 - **Q52.2005 Who the person is.** `marketplace` proves nothing (`UNPROVEN_KEY_CHANNELS`): an address typed at a marketplace may bring the enquiry to a known lead for members to see, and the assistant does not cross over.
-- **Q52.2006 By API.** The job `enquiries.marketplaces.pull` runs for a marketplace that is on and `connected`, when TLST6's adapter says that something waits, and once a night for what was missed, registered with `defineNightly({ key, feature, run })` of `packages/server/src/follow/` (new; design 6.11; made by the first of TSAL8, TSAL11 and TSAL6; when none of them is in `main`, by this track in the same form), for the feature `inbox.marketplaces` alone. The cursor moves in the change of the last row.
+- **Q52.2006 By API.** The job `enquiries.marketplaces.pull` runs for a marketplace that is on and `connected`, when TLST6's adapter says that something waits, and once a night for what was missed, registered with `defineNightly` (TSAL0), for the feature `inbox.marketplaces` alone. The cursor moves in the change of the last row.
 - **Q52.2007 By letter.** The mailbox is one the company connected to its inbox. `defineLetterForm({ marketplace, domains, matches(email), read(email) })` in `packages/server/src/enquiries/marketplaces/forms/` (new; pure code with recorded letters as tests; no form is typed by a company). `processEmail` asks the forms **before** `classifyEmail`. All must be true: marketplace on with `letters`; the sender's domain is one of the form's; `senderProven`; not `failedDmarc`; the form reads number, listing and a way to answer or a text. Without a number of the marketplace the external id is the hash of the Message-ID.
 - **Q52.2008 A letter no form reads, but from a domain of a marketplace that is on,** becomes an ordinary conversation of the e-mail channel, also when it looks automatic, with `automated: 'marketplace_letter'`, so the assistant does not answer it. The marketplace shows "form unknown" with the day. The same for a letter whose sender is not proven. Bounces and our own letters are skipped as before.
 - **Q52.2009 Counting.** At most 200 enquiries by letter an hour and sender's domain, and 1,000 a day and marketplace; what is above becomes an ordinary conversation. Read from the table under the channel's lock.
@@ -73,7 +74,7 @@ Needs: TLST6 and TUI01 in `main`. This page quotes what the track needs from oth
 
 ## KPIs of this track
 
-All with `node tools/kpi/sales.mjs --only <KPI> --gate` (new; made by the first track of part 52 that needs it).
+All with `node tools/kpi/sales.mjs --only <KPI> --gate` (the frame is TSAL0's).
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
@@ -112,7 +113,7 @@ Publishing listings and connecting accounts (part 51), an address of the platfor
 
 ## Early starts
 
-S01 to S05 against the stand-in of the port before TLST6 is in `main`. The facts of Q52.2010 are connected by the later of this track and TSAL18, the lines in the conversation by the later of this track and TUI17. The eraser waits in the branch notes when `packages/server/src/privacy/erasers.ts` (designed) is not there.
+S01 to S05 against the stand-in of the port before TLST6 is in `main`; S02 and S05 wait for TSAL0. The facts of Q52.2010 are connected by the later of this track and TSAL18, the lines in the conversation by the later of this track and TUI17.
 
 ## Step outline
 

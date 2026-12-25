@@ -1494,7 +1494,7 @@ None blocks the build (`docs/design/part-52.md`, section 18). Until an account e
 - **52-3 (owner). A supplier for credit and company checks, and one for checking identity**, per country. Read the terms on how long an answer may be kept.
 - **52-4 (owner). Access to an official register** where changes of owner are reported, per country and class of unit. Only for the first country you name (C52-2).
 - **52-5 (Claude, when the first company wants campaigns). A sender domain for newsletters** beside the one for ordinary mail, and a look at what the e-mail provider allows for newsletters and at which price: some want them on a separate stream or account. Confirm: a test campaign arrives, and pausing it stops no invoice.
-- **52-6 (owner, with a lawyer).** The starting texts of agreements and condition sheets, the rule for newsletters per country (C52-3), and how long papers are kept (C52-4), before `agreements.core` and `campaigns.core` are sold in a country.
+- **52-6 (owner, with a lawyer).** The starting texts of agreements and condition sheets, the rule for newsletters per country (C52-3), and how long papers are kept (C52-4), before `agreements.core` and `campaigns.core` are sold in a country. Filling in PDF forms of others (forms of a trade association, for example) stays "not connected" until D12 (`docs/OPEN_QUESTIONS.md`) is answered with yes.
 - **52-7 (anyone with the devices).** Sign one file on a real iPhone, a real Android phone and a tablet, once with a finger and once with a typed name; the file must be readable before signing.
 
 ### Part 54: service, work orders and staff time

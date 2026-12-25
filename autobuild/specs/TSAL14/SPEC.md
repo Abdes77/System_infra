@@ -7,6 +7,7 @@ Needs: TSAL5 and TIP7 in `main`. This page quotes what the track needs from othe
 
 ## Where the track starts
 
+- TSAL0 (designed, 4.4, 4.5): the register of erasers, `@erp/sales`, the frame of `tools/kpi/sales.mjs`.
 - TSAL5, TSAL8 (their specs): `deliverSale`, the events `sale.delivered` and `sale.undone` `{ saleId, unitIds, on }`, `tenant.sale_units` with `state`, the settings module `sales`, the eraser `sales`, the layer `templates/modules/sales` with the named actions of the type `sale`, the pack section `sales` (`packages/industry-packs/src/sections/sales.ts`), to which this track adds the member `registers`.
 - TIP7 (its spec, Q48.701 to Q48.706, designed): `supplier_bindings` with the choice for the branch, then for all branches; `units.suppliers.list`, `.bind`; `supplier_switches`, one supplier off for all; the list of purposes, open by one line. Its `defineUnitSupplier` and its purpose `register` **ask** about a unit; ours tells a register something.
 - TIP8 (designed): `packSection(ctx, 'sales', …)` answers the section with the layers applied.

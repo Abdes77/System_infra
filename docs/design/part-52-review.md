@@ -69,3 +69,23 @@ Two fresh reviewers side by side: A read the tracks of the sale (TSAL1, 2, 5, 8,
 | B21 to B26 | SHOULD | Calls and enquiries after a restore, answered call shown as missed, service reminder never counted, history parts without a builder, refusals of a merge not asked again, names of settings | 4, 6.10, A54-52-1, A54-52-2 and the specs |
 
 Of the notes, all were taken over. Not checked by the reviewers: laws, licences, the rules of providers and marketplaces, the figures of the KPIs. Nothing was run.
+
+## Round 3 (25 December 2026, on `d3b154189`): the one design review of the whole
+
+A fresh reviewer judged the whole: does it give what the owner asked for, is the core right, do the invariants hold across tracks, is the cut right. Verdict: **not ready to build until findings 1 to 3 are repaired and the cut is decided; the structure can stay.** 3 MUST, 6 SHOULD, 2 NOTE.
+
+| No. | Weight | Finding | Repair |
+| --- | --- | --- | --- |
+| 1 | MUST | An agreement could be signed for terms nobody accepted, or other terms than those accepted | Only from what was agreed; `terms_changed` at sending; the follower counts only an agreement with these terms (6.8, 4.4). Differently: a sale won by hand without an offer has terms too, its units with their prices |
+| 2 | MUST | Who wrote "stop" was told so and still got the next campaign | It is a refusal at once (6.10) |
+| 3 | MUST | The text of a purchase agreement showed a unit's cost to who may not see it | Every tag a value names is asked (6.8, A49-52-2, A55-52-2) |
+| 4 | SHOULD | A draft invoice changed by hand went round the limit for discounts | A notice that stays until confirmed, a refusal where posting can check (before 6.6) |
+| 5 | SHOULD | The customer never got what binds them | A letter after a yes and after the last signature (6.3, 6.8) |
+| 6 | SHOULD | Sale and offer beside deal and quote, neither asked nor bridged | C52-7, section 22, a workflow as data of the template (TSAL8) |
+| 7 | SHOULD | Three wishes without a place | A44-52-1; A56-52-11 with `askVisitInChange`; filling in PDF forms named in section 22 and in 52-6 |
+| 8 | SHOULD | "Nothing at all any more" did not reach every letter | `refusedAll`, purposes registered, no letter without TSAL15 (6.10, A00-52-4) |
+| 9 | SHOULD | Seven shared files made by "whoever is first"; TSAL2 a bottleneck; TSAL7 waits for units | TSAL0, the ground; TSAL2 without TFIN1; TSAL17 needs TSAL11; A48-52-5 asked of the chain of part 48; the order in section 15 |
+| 10 | NOTE | What the owner should know about C52-1, 4 and 6; paid by a lender | Said in the questions; beside the setting (TSAL5) |
+| 11 | NOTE | Every sale of two years after a restore; `expandMerged`; a unit sold twice by hand while the feature was off | 4.4; TSAL8. **`expandMerged` stays**: a list of invoices filtered by a customer must show the papers of the merged record too, and a panel on the customer would not do that |
+
+Not checked by the reviewer: laws, licences, rules of providers, figures of the KPIs; TSAL7, 9, 12, 14, 16, 18, 19, 20 only by search. Nothing was run.

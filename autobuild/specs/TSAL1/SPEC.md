@@ -3,7 +3,7 @@
 Part 52 (`docs/design/part-52.md`, sections 3 (D2, D3), 4, 4.1, 5.2 to 5.4, 6 (its head), 6.1, 6.11, 6.12, 7, 8, 9, 12 to 14, 16 (screen 1)). One table says for each unit who uses it from when to when: a sale, an offer, an online order, an auction, a rental, a job, a loan or a visit. Two uses that do not go together cannot both be written, whoever asks and in the same second. A use with an end time is over at that second without any job. The unit's page shows it as a line of time (build report 16.01).
 
 Step ids are `TSAL1S01` and so on; requirement ids `Q52.1<nn>`. Migrations 5200 to 5204. Feature key `units.availability`, off. Branch `claude/final-build-tsal1`.
-Needs: TIP2 and TIP14 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TSAL0, TIP2 and TIP14 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
@@ -11,7 +11,7 @@ Needs: TIP2 and TIP14 in `main`. This page quotes what the track needs from othe
 - TIP14 (designed): `registerRecordPanel({ on, key, feature, labelKey, order, needs, Component })`, block `module_panels`.
 - `packages/server/src/schedule/holds.ts` shows a lock, a look and a write in one transaction, with the reason why there is no exclusion constraint. `packages/scheduling` has pure functions for times.
 - `packages/jobs/src/enqueue.ts`: `enqueueJob(tx, job, payload, { runAt })`. The runner ends a job as done when the job's own feature is off (`packages/jobs/src/run.ts`).
-- `packages/sales` does not exist. Whichever track of part 52 is first makes it, with its lines in `tools/checks/layout.mjs` and `.dependency-cruiser.cjs`.
+- TSAL0 made the package `@erp/sales` (`packages/sales`, an empty frame registered in `tools/checks/layout.mjs` and `.dependency-cruiser.cjs`) and `tools/kpi/sales.mjs` with one file per KPI in `tools/kpi/sales/` (`defineSalesKpi`). This track adds its rules and cases and makes neither.
 - TWRK11 (part 54), TRNT1 and TRNT4 (part 55) and part 56 call this track through ports of their own; the names of Q52.106 to Q52.111 and Q52.129 are a promise to them.
 
 ## Rules that hold for every step
@@ -87,7 +87,7 @@ Needs: TIP2 and TIP14 in `main`. This page quotes what the track needs from othe
 
 ## KPIs of this track
 
-All with `node tools/kpi/sales.mjs --only <KPI> --gate` (the file is made here if no other track of part 52 made it).
+All with `node tools/kpi/sales.mjs --only <KPI> --gate` (the frame is TSAL0's; this track writes its cases).
 
 | KPI | Target | Command |
 | --- | --- | --- |
@@ -111,7 +111,7 @@ None. If the work needs one after all, record the clause and the reason in `docs
 
 ## Owns
 
-`packages/sales/src/availability.ts`, `packages/server/src/availability/{hold,claims,read,lapse,ports,index}.ts`, `packages/api-contract/src/contract/units-availability.ts`, `packages/api-contract/src/schemas/availability.ts`, `packages/blocks/src/blocks/availability/**`, `tools/checks/unit-bookings.mjs` (all new); the table `tenant.unit_bookings`; migrations 5200 to 5204 (5202 to 5204 stay free); the key `units.availability`. Shared: `packages/sales`, `tools/kpi/sales.mjs`, one line in TIP2's hook.
+`packages/sales/src/availability.ts`, `packages/server/src/availability/{hold,claims,read,lapse,ports,index}.ts`, `packages/api-contract/src/contract/units-availability.ts`, `packages/api-contract/src/schemas/availability.ts`, `packages/blocks/src/blocks/availability/**`, `tools/checks/unit-bookings.mjs` (all new); the table `tenant.unit_bookings`; migrations 5200 to 5204 (5202 to 5204 stay free); the key `units.availability`. Shared, both TSAL0's: `packages/sales`, `tools/kpi/sales/` (our KPI files and cases); one line in TIP2's hook.
 
 ## Out of scope
 
@@ -129,7 +129,7 @@ The state of a unit and every notice to a seller (TSAL8). Agreements of rental (
 
 ## Early starts
 
-S01 and S02 need nothing. S03 to S05 can be built against `createPretendedUnits` once TIP2's names stand; S06 needs TIP14. Nothing merges before the needs are in `main`.
+S01 needs TSAL0's package only, S02 nothing. S03 to S05 can be built against `createPretendedUnits` once TIP2's names stand; S06 needs TIP14. Nothing merges before the needs are in `main`.
 
 ## Step outline
 
@@ -137,7 +137,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TSAL1S01 | The rules, pure | `packages/sales`, `availability.ts` | all 64 pairs of purposes both ways round; same sale, company, contact, none; ends that touch; no end; late and not late; 100,000 random pairs against `slowJudge` | sonnet, medium | opus, high | Q52.101, Q52.102, Q52.118, Q52.122 |
+| TSAL1S01 | The rules, pure | `packages/sales/src/availability.ts` | all 64 pairs of purposes both ways round; same sale, company, contact, none; ends that touch; no end; late and not late; 100,000 random pairs against `slowJudge` | sonnet, medium | opus, high | Q52.101, Q52.102, Q52.118, Q52.122 |
 | TSAL1S02 | Table and guard | 5200, 5201, manifest, factory, extras, check `unit-bookings` | protection; each check of the table; a second live row of one source; a second live claim; an ended row changed; restore and purge pass; the check finds a planted query | opus, high | opus, high | Q52.103 to Q52.105, Q52.127 |
 | TSAL1S03 | Hold | `hold.ts`, `claims.ts`, `ports.ts` | 8 at once; the same twice; other times; an offer's hold becomes the sale's by `saleId` and by `replaces`; refused with `replaces`: the old hold stands; a planned visit gives way to a sale and not to an offer; `holdUnits` in two orders, one taken; own, consigned, customer's, stored, expected, deleted unit; a hold of part 48; a check that refuses and one that throws; the clock is read after a long wait for the lock | opus, high | opus, high | Q52.106 to Q52.109, Q52.119, Q52.120, Q52.123, Q52.124, Q52.129 |
 | TSAL1S04 | Change, out, release, lapse | `changeHold`, `markOut`, `releaseUnit`, the job, the event, `registerHoldOwner`, TIP2's line | longer into a clash; shorter always; several units, one refused; released twice; the job after an extension, twice, and never; `ended` once whoever comes first; the end taken away beside a late rental; a removed unit | opus, high | opus, high | Q52.110 to Q52.113, Q52.116, Q52.121 |

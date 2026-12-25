@@ -3,7 +3,7 @@
 Part 52 (`docs/design/part-52.md`, sections 4, 4.5, 4.6, 6.10 "Numbers and calls", 6.11, 6.12, 7, 8, 9, 12, 13 (attacks 11 and 23), 16 (screen 25), 18). A company rents phone numbers for a branch, a campaign or one unit. Calls are forwarded; who called when, and which call nobody took, stands in the inbox. Nothing is recorded (build report 02.03).
 
 Step ids are `TSAL19S01` and so on; requirement ids `Q52.19<nn>`. Migrations 5282 to 5284. Feature key `inbox.calls`. Branch `claude/final-build-tsal19`.
-Needs: TUI01 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TSAL0 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
@@ -13,6 +13,7 @@ Needs: TUI01 in `main`. This page quotes what the track needs from other documen
 - `packages/server/src/adapters/vendor-http.ts` (limits of an outside request), `tools/checks/egress-allow.json`, `packages/config/src/fair-use.ts` (limits of a plan), `libphonenumber-js` in `packages/server`.
 - The inbox writes records through `packages/server/src/inbox/records.ts`; this track writes none itself and has **no `system.ts`**.
 - Not there: a phone channel, a supplier of numbers, an account at one (`docs/HUMAN_TODO.md`, line 52-2).
+- Made by TSAL0 (new; not in `main` today): `defineNightly({ key, feature, run })` in `packages/server/src/follow/`, with the job `sales.nightly` that runs each part for its own feature; `registerPersonEraser` in `packages/server/src/privacy/erasers.ts`; `tenant.redactions` with `redactLater`; `packages/server/src/jobs/after-restore.ts`, a list with one line per job; the empty frame `tools/kpi/sales.mjs`. This track adds its lines and makes none of them.
 
 ## Rules that hold for every step
 
@@ -72,7 +73,7 @@ Needs: TUI01 in `main`. This page quotes what the track needs from other documen
 
 ## KPIs of this track
 
-All with `node tools/kpi/sales.mjs --only <KPI> --gate` (new; made by the first track of part 52 that needs it).
+All with `node tools/kpi/sales.mjs --only <KPI> --gate` (the frame is TSAL0's).
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
@@ -114,7 +115,7 @@ Calling from the app, recording, voicemail, text messages, a menu for callers, b
 
 ## Early starts
 
-All steps but the screen: nothing of parts 48 to 57 is needed. The facts of Q52.1913 are connected by the later of this track and TSAL18, the row in the conversation by the later of this track and TUI17. The eraser waits in the branch notes when `packages/server/src/privacy/erasers.ts` (designed) is not there. Units (part 48) are a record type like any other until they are in `main`.
+S01 to S05 need nothing of TSAL0; the rest waits for it. Nothing of parts 48 to 57 is needed. The facts of Q52.1913 are connected by the later of this track and TSAL18, the row in the conversation by the later of this track and TUI17. Units (part 48) are a record type like any other until they are in `main`.
 
 ## Step outline
 

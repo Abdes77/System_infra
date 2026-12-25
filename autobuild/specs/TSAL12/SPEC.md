@@ -8,11 +8,11 @@ Needs: TSAL8 and TSAL4 in `main`. This page quotes what the track needs from oth
 ## Where the track starts
 
 - TSAL1 (its spec): `holdUnit`, `changeHold`, `markOut`, `releaseUnit`, `availabilityOf`, `clashesOf`, `registerHoldOwner`; the purpose `visit`, its rules towards a claim (design 4.1): with the same party it fits, a planned one gives way to a sale, one that is out stops a sale.
-- TSAL8 (its spec): the type `sale` with `origin_type`, `origin_id`; `packages/server/src/sales/{system,ports,settings,erase}.ts`; `defineNightly` (`packages/server/src/follow/`); the page `/settings/sales`; `templates/modules/sales`; the pack section `sales`; the page `sales`; the action `deliver`.
+- TSAL8 (its spec): the type `sale` with `origin_type`, `origin_id`; `packages/server/src/sales/{system,ports,settings,erase}.ts`; the page `/settings/sales`; `templates/modules/sales`; the pack section `sales`; the page `sales`; the action `deliver`.
 - TSAL3, TSAL4, TSAL11 (their specs): `defineAgreementKind`, `agreements.create`, `.ready`, `.sign`, `cancelAgreementInChange`, `agreementsOf` with `termsHash`, the block `signatures` (a tablet, a link, paper).
 - Part 48 (designed): `lockUnits`, `unitClass`, `addUnitReading(c, { unitId, value, at, source, key })` (a lower one is kept and marked), `usage_measure` of the class (`distance`, `hours`, `count` or none).
 - In `main`: `packages/scheduling` (`freeSlots`, `overlaps`, `hoursOn`), the company's hours (`hours.weekly`, `hours.holidays`), the block of days `packages/blocks/src/blocks/calendar/`. The calendar of `docs/design/part-05.md` books people and not units; it stays as it is.
-- `packages/server/src/privacy/erasers.ts`, `tenant.redactions` with `redactLater`, and `packages/server/src/jobs/after-restore.ts` are not in `main`. The first track that needs one makes it in part 50's form (A00-52-3, design 5.4); here that is S01 (eraser) and S07 (after a restore), if TSAL8 or another has not.
+- TSAL0 (its spec, in `main` through TSAL8): `defineNightly`, `defineFollower` (`packages/server/src/follow/`), `privacy/erasers.ts`, `redactLater`, `jobs/after-restore.ts`. This track adds its lines.
 - TSAL13 (designed, no need): the check `licence` through `customerChecksOf`.
 
 ## Rules that hold for every step
@@ -42,13 +42,13 @@ Needs: TSAL8 and TSAL4 in `main`. This page quotes what the track needs from oth
 | --- | --- | --- |
 | `kind` | text | `viewing`, `trial` |
 | `unit` | uuid null | `onDelete: block`; a trial needs it |
-| `customer`, `contact` | uuid null | company, person; at least one |
+| `customer`, `contact` | uuid null | company, person; at least one, but in `asked` and what ended from there |
 | `sale` | uuid null | `onDelete: block` |
 | `branch` | orgUnit | of the sale, else of the unit, else of the host |
-| `host` | user | required |
+| `host` | user null | empty only in `asked` and what ended from there |
 | `place` | text null | ≤ 200 |
 | `from_at`, `to_at` | timestamptz | `to_at` later, at most 14 days |
-| `state` | text | `planned`, `out`, `back`, `cancelled`, `missed` |
+| `state` | text | `asked`, `planned`, `out`, `back`, `cancelled`, `missed` |
 | `agreement` | uuid null | the newest of the kind `trial` |
 | `licence_check` | uuid null | the check of TSAL13 |
 | `licence_seen_by`, `licence_seen_at` | user, timestamptz null | by hand, without TSAL13 |
@@ -56,15 +56,18 @@ Needs: TSAL8 and TSAL4 in `main`. This page quotes what the track needs from oth
 | `out_usage`, `back_usage` | numeric null | in the measure of the class |
 | `out_state`, `back_state`, `note` | text null | ≤ 1,000 each |
 | `late_told_at`, `late_branch_at` | timestamptz null | |
+| `ask_key`, `asked_name`, `asked_email`, `asked_phone`, `asked_language`, `other_times` | text null | Q52.1229; ≤ 200 each, `other_times` ≤ 500 |
 
-  Indexes `(tenant_id, from_at, id)`, `(tenant_id, host, state, from_at)`, `(tenant_id, unit, id)`, `(tenant_id, customer, id)`, `(tenant_id, contact, id)`, `(tenant_id, sale, id)`, `(tenant_id, state, to_at)`, all `where deleted_at is null`. Restore kind `restore`.
-- **Q52.1202 Guard.** `5260_sale_visit_guard.sql`: moves only `planned` to `out`, `back` (a viewing), `cancelled`, `missed`; `out` to `back`; of a `back`, `cancelled` or `missed` row only `sale` and `note` change; nothing is deleted. `erp_migrator` and the eraser (`erp.sales_erase`) pass. 5261 and 5262 stay free.
+  Indexes `(tenant_id, from_at, id)`, `(tenant_id, host, state, from_at)`, `(tenant_id, unit, id)`, `(tenant_id, customer, id)`, `(tenant_id, contact, id)`, `(tenant_id, sale, id)`, `(tenant_id, state, to_at)`, all `where deleted_at is null`; unique `(tenant_id, ask_key)` where set. Restore kind `restore`.
+- **Q52.1202 Guard.** `5260_sale_visit_guard.sql`: moves only `asked` to `planned` or `cancelled`; `planned` to `out`, `back` (a viewing), `cancelled`, `missed`; `out` to `back`; of a `back`, `cancelled` or `missed` row only `sale` and `note` change, and the `asked_…` columns to empty; nothing is deleted. `erp_migrator` and the eraser (`erp.sales_erase`) pass. 5261 and 5262 stay free.
 - **Q52.1203 Rights.** Read: the visits one hosts and those of one's branches, as the roles of the module read sales; the branch of a visit follows its sale (hook of `rt_sale`), so who reads the sale by branch reads the visit. Roles of `modules/sales`: seller (own to change, the branch's to read), sales leader (the branch's), delivery (read). `create` on the type stands for `.plan`, `update` for the others. No portal role.
-- **Q52.1204 Forgetting.** A line in the eraser `sales`: of a visit of the person `contact`, `note`, `place`, `out_state`, `back_state` are emptied, a planned one is cancelled and its hold released, one that is out refuses the erasure (`visit_out`). Times and readings stay for the figures. The agreement is TSAL3's and TSAL4's.
+- **Q52.1204 Forgetting.** A line in the eraser `sales`: of a visit of the person `contact`, `note`, `place`, `out_state`, `back_state` are emptied, a planned one is cancelled and its hold released, one that is out refuses the erasure (`visit_out`). An `asked` visit with the person's address is cancelled, and its `asked_…` columns are emptied in every state. Times and readings stay for the figures. The agreement is TSAL3's and TSAL4's.
 - **Q52.1205 Free times.** `sales.visits.free { unitId?, day, minutes, hostId?, saleId?, customer?, contact? }` → `{ starts: { from, to }[], hostBusy: { from, to }[], nextFree }`: up to 40 starts within 7 days from `day`, inside the company's hours, every `visit_step` minutes, not in the past; busy is what `availabilityOf` gives for the unit, without a claim of the same party. The host's other visits are shown beside and refuse nothing. A unit that is never free: `starts` empty and `nextFree`. Reads the unit and its `state`, else `not_found`.
 - **Q52.1206 Planning.** `sales.visits.plan { id?, expectedVersion?, kind, unitId?, customer?, contact?, saleId?, hostId?, from, to, place?, note?, commandId }` → the visit. New: `holdUnit` with purpose `visit`, `from` and `to`, the visit as source, party (sale, company, contact), `mustReturn` for a trial. Refused: `no_party`, `unit_needed`, `wrong_times`, `unknown_host` (no active member), and the reasons of `holdUnit` with the clash and the next free times. Outside the company's hours is allowed and said. With `id`: a `planned` one; other times with `changeHold`, another unit releases the old and holds the new in the same change; refused changes nothing. The host gets one notice when it is somebody else.
+- **Q52.1229 Asked by the customer** (A56-52-11). `askVisitInChange(c, { unitId, kind, wishes: { from, to }[], customer?: { typeId, id }, buyer?: { kind: 'company' | 'person', name, email, phone? }, note?, language, key })` in `packages/server/src/sales/visit-ask.ts` → `{ visitId, repeated }`. In the caller's change, no person and no right asked; exactly one of `customer` and `buyer`; 1 to 3 wishes, in the future and at most 90 days ahead (`wrong_times`); a unit of this company that is not sold, handed over or archived (`not_for_sale`); same `key`: the visit that is there. It makes a visit in the state `asked`: `from_at` and `to_at` are the first wish, the others stand in `other_times`, the branch is the unit's, no host. **It holds nothing**, refuses nothing for a clash and makes no record of the `buyer`. One notice (`sales.visit_asked`) to who may change the branch's visits. Off: `not_available`. The form, its protection and the limit of 3 open wishes an address are part 56's.
+- **Q52.1230 Confirming and declining.** Who reads the visit and may create one confirms with `.plan { id, … }`: the wish or another time, the host (else the person who confirms), and for a `buyer` the record: `customer` or `contact` that was found (proposed by address), or `newRecord: true`, made with the person's own store. Only now `holdUnit` runs, with all refusals of Q52.1206. `.cancel` with a reason declines. The address asked from gets one letter in its language, "confirmed for <time>" or "not possible" (`visit:<id>:<state>`, `packages/server/src/emails/visit.tsx`); until then every page says "asked", never "booked". Two weeks after the last wish our part of the night sets an unanswered one to `cancelled` (`not_answered` in `note`), without a letter. The `asked_…` columns are emptied 30 days after the visit was confirmed or ended.
 - **Q52.1207 The hold is taken away.** `registerHoldOwner` for the type `sale_visit`: a sale of another party replaced the hold of a planned visit. The follower `visits` of `sale_follow`, or, for a visit without a sale, the job `sales.visit_check { visitId }`, sets it to `cancelled` with the reason `unit_sold` in `note` and tells the host once.
-- **Q52.1208 The agreement of a trial.** `defineAgreementKind({ key: 'trial', module: 'sales', feature: 'sales.visits', parties: ['company', 'customer'], … })` in `packages/server/src/sales/visit-agreement.ts`: source the visit, subjects the visit and the unit, values `unit`, `party`, `from`, `to`, `place`, `host`, `usage`; `termsHash` over unit, party and the day of `to`. A starting text in the section `agreements` of the neutral pack. *Make the agreement* on the page is `agreements.create`, `.ready` and `.sign` in one flow; its id is kept in `agreement` by the hook of the event `agreement.signed` and at making.
+- **Q52.1208 The agreement of a trial.** `defineAgreementKind({ key: 'trial', module: 'sales', feature: 'sales.visits', parties: ['company', 'customer'], … })` in `packages/server/src/sales/visit-agreement.ts`: source the visit, subjects the visit and the unit, `termsNow` the same `termsHash` read again (so TSAL4 refuses to send an outdated one), values `unit`, `party`, `from`, `to`, `place`, `host`, `usage`; `termsHash` over unit, party and the day of `to`. A starting text in the section `agreements` of the neutral pack. *Make the agreement* on the page is `agreements.create`, `.ready` and `.sign` in one flow; its id is kept in `agreement` by the hook of the event `agreement.signed` and at making.
 - **Q52.1209 Out.** `sales.visits.out { id, expectedVersion, at?, usage?, state?, licenceSeen?: true, commandId }`, for a trial. In this order: lock the sale, the visit, the agreement; the unit. Refused: `not_planned`; `agreement_not_signed`; `agreement_outdated` (its `termsHash` is not that of the visit now); `licence_missing`, when the pack's `trialNeedsLicence` names the class: with `sales.checks` on the check `licence` of the contact must be `passed` (`customerChecksOf`; its answer knows only `open` and `passed`), else the host says `licenceSeen: true`, kept with who and when; `usage_missing` for a class with a measure; `not_held` (the hold is gone). Then `markOut`, `addUnitReading` with key `<visit>:out`, state `out`. `at` is not in the future and at most one day back.
 - **Q52.1210 Licence, no copy.** The app keeps that a licence was seen, by whom and when, never a number or a picture; the page says so.
 - **Q52.1211 Back.** `sales.visits.back { id, expectedVersion, at?, usage?, state?, note?, commandId }`: from `out`, or from `planned` for a viewing that has taken place. `usage` for a class with a measure and only for a trial (`usage_missing`); `at` not before `out_at` nor in the future; one lower than at going out is asked about (`lower_reading` unless `confirmLower: true`) and then kept and marked by part 48. `releaseUnit` at `at`, `addUnitReading` with key `<visit>:back`, state `back`. It works too when the feature is off.
@@ -73,7 +76,7 @@ Needs: TSAL8 and TSAL4 in `main`. This page quotes what the track needs from oth
 - **Q52.1214 A sale with one button.** *Start a sale* opens the ordinary form of a sale with customer, contact, unit, branch and seller (the host) filled and `origin_type` `visit`, `origin_id`; when it is saved the hook of `rt_sale` writes `sale` into the visit and gives the hold the sale (`changeHold { saleId }`; `not_held` is ignored here: a visit that is `back` has released it). A second time it opens the sale that is there.
 - **Q52.1215 Settings and pack.** Module `sales`: `visit_step` 30 (10 to 120), `visit_late_minutes` 60 (15 to 1,440), both in a section *Trials and viewings* of `/settings/sales` (the page of TSAL8), shown while `sales.visits` is on. Pack section `sales`: `trialNeedsLicence` (classes), `visitMinutes` (per class and kind; neutral: viewing 30, trial 60) proposes the length. The word `visit` in `packages/industry-packs/src/words/sale.ts`.
 - **Q52.1216 After a restore.** Holds and visits come back together. The line in `after-restore.ts` queues `sales.visit_late` anew for each `planned` and `out` visit. One that is `planned` again although the unit went out shows as past; the host writes it down again. Agreements: TSAL4.
-- **Q52.1217 Screens.** Screen 20: page `sales_visits` of the module: days (the parts of `BlockCalendar`) with a filter for unit, host, branch; plan with free times; out and back made for a phone; today's list on a phone. A panel `visits` on the places `sale`, `customer`, `person` and `unit`. Blocks in `packages/blocks/src/blocks/sales/visits/`.
+- **Q52.1217 Screens.** Screen 20: page `sales_visits` of the module: days (the parts of `BlockCalendar`) with a filter for unit, host, branch; plan with free times; out and back made for a phone; today's list on a phone. Asked visits stand first, with *Confirm* and *Decline*. A panel `visits` on the places `sale`, `customer`, `person` and `unit`. Blocks in `packages/blocks/src/blocks/sales/visits/`.
 
 ## Questions answered
 
@@ -87,7 +90,7 @@ Needs: TSAL8 and TSAL4 in `main`. This page quotes what the track needs from oth
 - **Q52.1225 The clock changes, or the trial goes over midnight?** Times are UTC; days and hours are those of the company's zone.
 - **Q52.1226 The host leaves the company?** Planned visits show "no longer here" to the branch; anybody who may change them names another.
 - **Q52.1227 The feature is switched off with a unit out?** No new visits; `.back` and the late notice go on (design 9).
-- **Q52.1228 A visitor books by the website?** Not here. Part 56 can call `.plan`'s core `planVisit(c, …)` in `packages/server/src/sales/visits.ts`.
+- **Q52.1228 A visitor books by the website?** It asks, and a person confirms: Q52.1229. A visitor never books by themselves.
 
 ## KPIs of this track
 
@@ -105,7 +108,7 @@ Nothing until `sales.visits` is on. Then the menu has *Trials and viewings*, and
 
 ## Independent review
 
-**Fable, high** for who reads and changes a visit and for the gate before a unit leaves: `out` with an agreement of another visit, another unit or an old day; a licence said to be seen through another's session; a visit read past its branch. **Opus, high** for holds: two uses at once, a hold left behind by a cancelled, missed or erased visit, a unit released twice, a reading written twice.
+**Fable, high** for who reads and changes a visit and for the gate before a unit leaves: `out` with an agreement of another visit, another unit or an old day; a licence said to be seen through another's session; a visit read past its branch; what a request from the website can fill, repeat or hold. **Opus, high** for holds: two uses at once, a hold left behind by a cancelled, missed or erased visit, a unit released twice, a reading written twice.
 
 ## Frozen clauses changed
 
@@ -113,17 +116,19 @@ None: the type is written through `packages/server/src/sales/system.ts`, TSAL8's
 
 ## Owns
 
-`packages/server/src/sales/{visits,visit-times,visit-agreement,visit-late}.ts`, `packages/api-contract/src/contract/sales-visits.ts` and `packages/api-contract/src/schemas/sales-visits.ts`, `packages/records/src/model/typed-tables/sales-visits.ts`, `packages/blocks/src/blocks/sales/visits/**`, the objects of the visit in `templates/modules/sales/objects/` (all new); migrations 5259 to 5262; the type `sale_visit`; the kind `trial`; the jobs `sales.visit_late`, `sales.visit_check`; the key `sales.visits`. Changed: TSAL8's `settings.ts`, `erase.ts`, `ports.ts`, the page `/settings/sales` (one section), the hook of `rt_sale`, the pack section `sales`.
+`packages/server/src/sales/{visits,visit-times,visit-ask,visit-agreement,visit-late}.ts`, `packages/server/src/emails/visit.tsx`, `packages/api-contract/src/contract/sales-visits.ts` and `packages/api-contract/src/schemas/sales-visits.ts`, `packages/records/src/model/typed-tables/sales-visits.ts`, `packages/blocks/src/blocks/sales/visits/**`, the objects of the visit in `templates/modules/sales/objects/` (all new); migrations 5259 to 5262; the type `sale_visit`; the kind `trial`; the jobs `sales.visit_late`, `sales.visit_check`; the key `sales.visits`. Changed: TSAL8's `settings.ts`, `erase.ts`, `ports.ts`, the page `/settings/sales` (one section), the hook of `rt_sale`, the pack section `sales`.
 
 ## Out of scope
 
-Booking by the customer (part 56), several units in one trial, a fee or a deposit, the check of a licence by a supplier (TSAL13), rental (part 55), a loan during a job (TWRK11), damage found at the return (TWRK1).
+The customer's form for asking and its protection (part 56), booking without a person, several units in one trial, a fee or a deposit, the check of a licence by a supplier (TSAL13), rental (part 55), a loan during a job (TWRK11), damage found at the return (TWRK1).
 
 ## Decisions taken by default
 
 - `from_at` and `to_at` for the design's `from` and `to`: words of SQL.
 - `branch` is added: section 7 lets the branch read a trial without a sale, and a role reads by field. The visit takes the branch of its sale instead of a rule `via` it, which would hide visits without a sale.
 - TSAL13 is no need, so the host's own "licence seen" stands until its check is there.
+- A request keeps name and address on the visit until a person confirms it: a form on the website must not fill the list of customers.
+- The letter "confirmed" or "not possible" is sent by this track, since only it knows when; the design does not say who writes.
 - A viewing never goes `out`: it is `planned` and then `back`, shown as "done".
 - A unit is optional for a viewing: a customer may come to see several.
 - The job `sales.visit_late` is added to the design's list: an hour late cannot wait for the night.
@@ -138,18 +143,19 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Produces | Tests the step adds | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TSAL12S01 | Table, guard, rights, forgetting | 5259, 5260, typed table, objects, roles, eraser line | registry equals migration; every move of the guard and every other; each role on own, branch's, other branch's; erased planned, out, back, after a restore | opus, high | fable, high | Q52.1201 to Q52.1204 |
-| TSAL12S02 | Free times and planning | `visit-times.ts`, `visits.ts`, `.free`, `.plan` (new ones), settings, pack | two at once; hours, holiday, change of the clock, a full week; the buyer's own; reserved for another; same command twice | opus, high | opus, high | Q52.1205, Q52.1206, Q52.1215, Q52.1218, Q52.1219, Q52.1221, Q52.1225, Q52.1228 |
+| TSAL12S01 | Table, guard, rights, forgetting | 5259, 5260, typed table, objects, roles, eraser line | registry equals migration; every move of the guard and every other; each role on own, branch's, other branch's; erased asked, planned, out, back, after a restore | opus, high | fable, high | Q52.1201 to Q52.1204 |
+| TSAL12S02 | Free times and planning | `visit-times.ts`, `visits.ts`, `.free`, `.plan` (new ones), settings, pack | two at once; hours, holiday, change of the clock, a full week; the buyer's own; reserved for another; same command twice | opus, high | opus, high | Q52.1205, Q52.1206, Q52.1215, Q52.1218, Q52.1219, Q52.1221, Q52.1225 |
 | TSAL12S03 | Moving, taking back, not come | `.plan` with `id`, `.cancel`, hold owner, `sales.visit_check` | moved into a clash: nothing changed; other unit; hold gone to a buyer: host told once; missed by the night; twice | opus, high | opus, high | Q52.1206, Q52.1207, Q52.1212, Q52.1226 |
 | TSAL12S04 | The agreement of a trial | `visit-agreement.ts`, starting text | values one may not see; moved within the day, to another day, to another unit; signed on paper; cancelled visit with a signed one | opus, high | opus, high | Q52.1208, Q52.1222 |
 | TSAL12S05 | Out | `.out` | not signed, another visit's agreement, outdated, licence with and without TSAL13, no reading, hold gone, twice; signing off | opus, high | fable, high | Q52.1209, Q52.1210, Q52.1223, Q52.1224 |
 | TSAL12S06 | Back, and a sale | `.back`, the hook of `rt_sale` | no reading, a lower one, before it went out; a viewing; feature off; a sale made twice, from a planned visit and from one that is back; a buyer waits for the return | opus, high | opus, high | Q52.1211, Q52.1214, Q52.1220, Q52.1227 |
 | TSAL12S07 | Late, and after a restore | `visit-late.ts`, notices, line in `after-restore.ts` | one hour, one day, each once; moved, back one second before; job killed and twice; restored | opus, high | opus, high | Q52.1213, Q52.1216 |
-| TSAL12S08 | Screen: days and planning | screen 20 of design section 16, first half; the section of `/settings/sales` | component tests of every state, "taken" with the next times; both settings saved, a value out of bounds, no right, feature off; `e2e/sales-visits.spec.ts` (new): plan, see it in the day | opus, high | opus, high | Q52.1215, Q52.1217 |
-| TSAL12S09 | Screen: out and back | screen 20, second half, and the panel | component tests: not signed, licence, overdue; the same browser file goes on with one flow on a phone: sign, out, back, start a sale | opus, high | opus, high | Q52.1217 |
-| TSAL12S10 | Measuring | KSAL4, KSAL13 in `tools/kpi/sales.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
-| TSAL12S11 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/sales/` | opus, high | opus, high | all |
-| TSAL12S12 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
+| TSAL12S08 | Asked by the customer | `visit-ask.ts`, `.plan` and `.cancel` on `asked`, letters, notice, our part of the night | a pretended website: same key from 8 callers: one; no hold, the unit still sold to another; 0 and 4 wishes, yesterday, a sold unit, a unit of another company, both parties; confirmed at another time, into a clash: still `asked`; new record, found record, no right to make one; declined; each letter once; unanswered for two weeks; emptied after 30 days; feature off | opus, high | fable, high | Q52.1229, Q52.1230, Q52.1228 |
+| TSAL12S09 | Screen: days and planning | screen 20 of design section 16, first half; the section of `/settings/sales` | component tests of every state, "taken" with the next times; an asked one confirmed and declined; both settings saved, a value out of bounds, no right, feature off; `e2e/sales-visits.spec.ts` (new): plan, see it in the day | opus, high | opus, high | Q52.1215, Q52.1217 |
+| TSAL12S10 | Screen: out and back | screen 20, second half, and the panel | component tests: not signed, licence, overdue; the same browser file goes on with one flow on a phone: sign, out, back, start a sale | opus, high | opus, high | Q52.1217 |
+| TSAL12S11 | Measuring | KSAL4, KSAL13 in `tools/kpi/sales.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
+| TSAL12S12 | Acceptance and documents | ARCHITECTURE, HOWTO where a pattern is new, pictures of the screens for the owner's page, the "ready" message with its Deploy line | the acceptance below as API tests in `packages/server/test/sales/` | opus, high | opus, high | all |
+| TSAL12S13 | Independent review of the track | findings repaired, written in `docs/DECISIONS.md` | a test for each finding repaired; the reviewer runs the tests, tries to break them and lists what was run and read | opus, high | fable, high | all |
 
 ## Acceptance of the track
 
@@ -158,7 +164,8 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 3. It comes back with time, state and reading; the reading stands with the unit, the unit is free again (09.02).
 4. An hour late the host knows it, a day late the branch; nobody can reserve the unit meanwhile (21.06).
 5. A sale of another customer takes the unit from a visit of tomorrow, and the host is told.
-6. All KPIs of this page pass; `pnpm verify`, `pnpm test:e2e` and `pnpm test:a11y` exit 0.
+6. A visitor's request appears as "asked", holds nothing, and becomes a visit or a refusal only by a person, with one letter.
+7. All KPIs of this page pass; `pnpm verify`, `pnpm test:e2e` and `pnpm test:a11y` exit 0.
 
 ## Deploy
 

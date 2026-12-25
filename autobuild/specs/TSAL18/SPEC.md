@@ -3,7 +3,7 @@
 Part 52 (`docs/design/part-52.md`, D25, sections 4, 6.10 "Sharing out enquiries", 6.11, 6.12, 7, 9, 12, 16 (screen 24)). A new enquiry gets a person by rule: a named one, the next in turn, or who has the fewest open. When nobody answers in time, somebody is told or the next person gets it. A page shows who has what (build report 02.02, 08.05).
 
 Step ids are `TSAL18S01` and so on; requirement ids `Q52.18<nn>`. Migrations 5278 to 5281. Feature key `inbox.sharing`. Branch `claude/final-build-tsal18`.
-Needs: TUI01 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+Needs: TSAL0 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
@@ -14,6 +14,7 @@ Needs: TUI01 in `main`. This page quotes what the track needs from other documen
 - Working hours: `businessHoursState`, `hoursOn`, `zonedInstant` in `packages/server/src/inbox/ai/hours.ts`, with the values of `readAiSettings(db)` (`packages/server/src/inbox/ai/settings.ts`). They are the company's; there are none per branch or person.
 - `jobEvent(name, payload, { runAt })` (`packages/jobs/src/enqueue.ts`), `defineSchedule`, `defineNotificationKind`, `notify`, `recipientAccess` (`packages/server/src/notifications/recipient.ts`), `handoffRecipients` (`packages/server/src/inbox/ai/reply/handoff.ts`), `tenant.org_units`, `org_unit_closure`, `user_org_units`.
 - Not there: a branch of a channel or a conversation, a leader of a branch, who is away (part 54 designs absences).
+- Made by TSAL0 (new; not in `main` today): `defineNightly({ key, feature, run })` in `packages/server/src/follow/`, with the job `sales.nightly` that runs each part for its own feature; `registerPersonEraser` in `packages/server/src/privacy/erasers.ts`; `tenant.redactions` with `redactLater`; `packages/server/src/jobs/after-restore.ts`, a list with one line per job; the empty frame `tools/kpi/sales.mjs`. This track adds its lines and makes none of them.
 
 ## Rules that hold for every step
 
@@ -56,7 +57,7 @@ Needs: TUI01 in `main`. This page quotes what the track needs from other documen
 
 - **Q52.1811 Minutes** count in working hours. `addWorkingMinutes(values, timeZone, from, minutes)` in `packages/server/src/enquiries/hours.ts` (new), pure, over days, holidays and the change of the clock. No opening within 60 days: `due_at` null, and the page says "no working hours".
 - **Q52.1812 What ends it.** The first answer of a person: a message with author `member`, a draft a person approved, or an answer in the provider's app (`answered`, `person`). A person sets `status` to `closed` or `pending` (`closed`): so a call returned by phone ends it too. A person changes or empties the `assignee` (`by_hand`). An answered call ends it too: `endEnquiryLimit(db, conversationId)` is what TSAL19 calls (`person`). An automatic answer or one of the assistant ends nothing. The job `enquiries.watch` listens to `inbox.message.sent`, `inbox.thread.human_replied` and `record.updated` of the bound conversation type; it reads, then acts.
-- **Q52.1813 Time is up.** The job `enquiries.limit` is queued with `runAt` at `due_at`, reads the row under its lock and does nothing when it has ended, or when an answer of a person is queued. `tell`: state `overdue`, event `enquiry.overdue`, notice to the owner and the leader; the owner stays. `next_person`: choose again without `before_users`, new `due_at`. `both`: the next person, and the leader is told. After three people, or when nobody is left: the leader gets it, state `overdue`. Once a night `wakeEnquiries` queues what is due and has no job, for example after a restore: registered with `defineNightly({ key, feature, run })` of `packages/server/src/follow/` (new; design 6.11; made by the first of TSAL8, TSAL11 and TSAL6; when none of them is in `main`, by this track in the same form). It runs for the feature `inbox.sharing` alone, also in a company without `sales.core`.
+- **Q52.1813 Time is up.** The job `enquiries.limit` is queued with `runAt` at `due_at`, reads the row under its lock and does nothing when it has ended, or when an answer of a person is queued. `tell`: state `overdue`, event `enquiry.overdue`, notice to the owner and the leader; the owner stays. `next_person`: choose again without `before_users`, new `due_at`. `both`: the next person, and the leader is told. After three people, or when nobody is left: the leader gets it, state `overdue`. Once a night `wakeEnquiries` queues what is due and has no job, registered with `defineNightly` (TSAL0); its line in `jobs/after-restore.ts` does the same right after a restore. It runs for the feature `inbox.sharing` alone, also in a company without `sales.core`.
 - **Q52.1814 Leader.** Module settings `enquiries` with `leaders`: list of `{ orgUnitId, userId }` (at most 500). Looked for at the conversation's branch, then upwards. None: the people of `handoffRecipients` are told and nobody gets the enquiry.
 
 ### Procedures and screen
@@ -78,7 +79,7 @@ Needs: TUI01 in `main`. This page quotes what the track needs from other documen
 
 ## KPIs of this track
 
-All with `node tools/kpi/sales.mjs --only <KPI> --gate` (new; made by the first track of part 52 that needs it).
+All with `node tools/kpi/sales.mjs --only <KPI> --gate` (the frame is TSAL0's).
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
@@ -118,7 +119,7 @@ Hours per branch or person; absences (part 54); sharing out anything but convers
 
 ## Early starts
 
-All steps but the screen: nothing of parts 48 to 57 is needed. The mark "answer until" in the conversation itself is connected by the later of this track and TUI17. The stop for all companies (`defineModuleStop`, TBUY6, designed) waits in the branch notes when it is not in `main`.
+S01 to S04 and S06 need nothing of TSAL0; the rest waits for it. Nothing of parts 48 to 57 is needed. The mark "answer until" in the conversation itself is connected by the later of this track and TUI17. The stop for all companies (`defineModuleStop`, TBUY6, designed) waits in the branch notes when it is not in `main`.
 
 ## Step outline
 
@@ -130,7 +131,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TSAL18S02 | Filter and working minutes (pure) | `filter.ts` with the type `EnquiryFacts`, `hours.ts` | table of cases; null never fits; words with accents; holiday, night, change of the clock, no hours | sonnet, medium | opus, high | Q52.1806, Q52.1811 |
 | TSAL18S03 | Facts, and who gets it | `facts.ts` with the facts read from the database, `choose.ts`, `assign.ts`, job `enquiries.assign`, notices | each fact from a real conversation, two givers of one fact; 200 at once on one rule; everybody away; closed company; owner set in between; no read right; killed after each write | opus, high | fable, high | Q52.1805, Q52.1807 to Q52.1810, Q52.1819, Q52.1820, Q52.1822, Q52.1824 |
 | TSAL18S04 | The limit ends | job `enquiries.watch` | assistant and automatic answers end nothing; approved draft, app answer, `endEnquiryLimit`, closing, handing over do | opus, high | opus, high | Q52.1812, Q52.1825 |
-| TSAL18S05 | Time is up | job `enquiries.limit`, `wakeEnquiries` | each `after_limit`; three people, then the leader; answer in the same second; rule removed; feature off and on; restore; the night in a company with only `inbox.sharing` on | opus, high | opus, high | Q52.1813, Q52.1821, Q52.1823 |
+| TSAL18S05 | Time is up | job `enquiries.limit`, `wakeEnquiries` with its lines in the night and after a restore | each `after_limit`; three people, then the leader; answer in the same second; rule removed; feature off and on; restore; the night in a company with only `inbox.sharing` on | opus, high | opus, high | Q52.1813, Q52.1821, Q52.1823 |
 | TSAL18S06 | Procedures | rules, try, board | two admins at once; try writes nothing; board leaves out what is not readable; numbers of others | opus, high | fable, high | Q52.1815 to Q52.1817 |
 | TSAL18S07 | Screen: sharing out | screen 24 of design section 16 | component tests of every state; `e2e/sales-sharing.spec.ts` (new): write a rule, a test message arrives, the board shows its owner | opus, high | opus, high | Q52.1818 |
 | TSAL18S08 | Measuring | KSAL9, KSAL4 in `tools/kpi/sales.mjs`; K1 and K2 cases; time of K1 before and after | the KPIs run in the gate, each with a planted fault it must find | opus, high | opus, high | all |
