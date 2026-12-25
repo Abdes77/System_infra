@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:47:22Z",
   "runner": "016RdqYiPTR5jn1bhv3vzDAE",
   "lean": true,
-  "current": {
-    "id": "TPO12S01b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "24257fce8eebdd69d419b94dd601d99e57227e6b",
-    "issued": false,
-    "issued_at": "2026-12-25T00:04:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TPO12S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TPO12S01b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:39:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TPO12S02": {
       "status": "todo",
@@ -77,5 +72,6 @@
     "TPO12S08"
   ],
   "watchdog": "trig_01QNN7TUn2juyvE9Nr8HRwtM",
-  "runner_started_at": "2026-12-24T23:47:24Z"
+  "runner_started_at": "2026-12-24T23:47:24Z",
+  "reason": "facts.patch goes in at the next step boundary"
 }

@@ -13,6 +13,14 @@ const CASE = 'text: answers beside the sending that say nothing';
 const DOCUMENTED = { removedIsEmpty: true } as const;
 const textOf = (r: WireResponse) => new TextDecoder().decode(r.body);
 const isEmptyObject = (r: WireResponse) => r.status === 200 && textOf(r) === '{}';
+const isJson = (r: WireResponse) => {
+  try {
+    JSON.parse(textOf(r));
+    return r.status === 200;
+  } catch {
+    return false;
+  }
+};
 
 const facebook = pretendedWire('facebook');
 const account = planOf('facebook', 'text').account;
@@ -66,6 +74,10 @@ describe('a removal that the network answers with an empty object', () => {
     expect(failure(wire)).toMatch(/^remove, status 200 with 2 bytes/);
   });
 
+  it('asks a wire without the member no more than before: a documented 204 may mean removed', () => {
+    expect(failure(believing((r) => r.status === 204))).toBeNull();
+  });
+
   it('passes every case with it, under the same names', () => {
     expect(failures(wire, DOCUMENTED)).toEqual({});
     const names = (more: Partial<Stage>) => casesOf(wire, more).map((one) => one.name);
@@ -82,6 +94,9 @@ describe('a removal that the network answers with an empty object', () => {
     ['a 204', (r: WireResponse) => r.status === 204],
     ['a 201', (r: WireResponse) => r.status === 201],
     ['half a body', (r: WireResponse) => r.status === 200 && textOf(r) === '{'],
+    ['nothing in JSON', (r: WireResponse) => r.status === 200 && textOf(r) === 'null'],
+    ['an empty list', (r: WireResponse) => r.status === 200 && textOf(r) === '[]'],
+    ['an object that says something', (r: WireResponse) => /^\{./.test(textOf(r)) && isJson(r)],
     ['a refusal of nothing', (r: WireResponse) => r.status === 503],
   ])('is all that is believed: not %s', (_, isAlso) => {
     const loose = believing((r) => isEmptyObject(r) || isAlso(r));

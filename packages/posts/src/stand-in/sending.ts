@@ -231,4 +231,7 @@ export const NEARLY_EMPTY: readonly WireResponse[] = [
   answerOf(204, ''),
   answerOf(201, '{}'),
   answerOf(200, '{'),
+  answerOf(200, 'null'),
+  answerOf(200, '[]'),
+  answerOf(200, '{"done":false}'),
 ];
