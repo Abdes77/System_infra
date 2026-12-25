@@ -17,9 +17,11 @@ Written 25 December 2026, 07:45 UTC. Branch `claude/final-build-tui06`, merge he
 - `pnpm test apps/client/test packages/i18n packages/blocks/test tools/ai tools/bundle packages/builder/test`: 2 failed of 2,583; the i18n order is repaired, the other is the next point.
 - [x] REPAIRED (was red): `tools/bundle/test/blocks-side-effects.test.ts` ("no module does anything"). Cause: main's inbox blocks bring three `memo(...)` constants and three module-level `let` in `packages/blocks/src/inbox/{opened.ts,times.tsx}` and `src/blocks/inboxConversation/{reply-context.ts,DaySeparator.tsx,MessageItem.tsx}`. If they do nothing on import, name exactly them in the test's lists (never `let` in general); a planted effect must still turn it red.
 - [x] Independent reading of the merge: SOUND after small repairs (408 files, 7,522 tests passed; typecheck, lint, check exit 0): `autobuild/archive/TUI06/reports/TUI06MERGE.review.md`.
-- [ ] OPEN, SIZE: the first load is 326.87 kB gzip; the track's own limit is main + 1 kB = 324.35 (main alone 323.38, the track before the merge 321.21; hard limit 350). Both sides had `sideEffects: false`, so the saving no longer hides what the track adds. Look first at `apps/client/src/views/settings/data-in-pages.tsx` (1.72 kB at the start). Cut by loading later, never by raising the limit; an agent is at it. Not solved: write "over the track's own size limit" in the ready message.
+- [x] SIZE, NOT MET: the first load is 325.56 kB gzip (was 326.87 right after the merge); the track's own limit is main + 1 kB = 324.35, so it is 1.21 kB over; the hard limit of 350 holds. What was tried and what is left: `autobuild/archive/TUI06/reports/TUI06SIZE.md`. No limit is raised. The ready message says "over the track's own size limit by 1.21 kB".
 
 ## Still to run on the merged tree, in this order; tick and push each
+
+A script of the track session runs this list by itself from 08:20 UTC, 25 December, and pushes each result to `RESULTS.md` beside this file. A line missing there was not run or not ended: run it. A red line is red: look at it.
 
 Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm db:migrate`. One heavy command at a time.
 
@@ -27,7 +29,7 @@ Before: `pg_ctlcluster 16 main start`; drop `erp_test`, `pnpm db:setup`, `pnpm d
 - [ ] `pnpm accept:run --only test:e2e --strict` (2,400 s; expect main's 199 plus our own new tests, so more than 213)
 - [ ] `pnpm accept:run --only test:a11y --strict`
 - [ ] `pnpm kpi:k1 --gate` and [ ] `pnpm kpi:k2 --gate`: exit 0, 0 leaks, every case; over 240 s or 100 s is written as "not met on time"
-- [ ] `pnpm accept:run --only kpi:k6 --strict` (shell at most main's reading, 323.35 kB, plus 1 kB)
+- [ ] `pnpm accept:run --only kpi:k6 --strict` (expect 325.56 kB, see SIZE above)
 - [ ] `node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor`
 - [ ] `node tools/checks/report.mjs --extras` after the rows of `docs/BUILD_REPORT.md` are corrected; `docs/BUILD_REPORT.md`, "Final build, track TUI06", gets the new figures
 

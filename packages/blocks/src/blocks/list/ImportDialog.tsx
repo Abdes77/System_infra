@@ -52,7 +52,7 @@ import {
 type Mode = 'create' | 'upsert';
 
 const SELECT_CLASS =
-  'h-9 rounded-md border border-input bg-background px-3 text-sm aria-disabled:opacity-60';
+  'h-9 rounded-md border border-input bg-background px-3 text-sm aria-disabled:opacity-50';
 
 const NO_SUBSCRIPTION = () => () => {};
 
@@ -98,7 +98,7 @@ export function ImportDialog({ csv, typeId, opener, onClose }: ImportDialogProps
       <DialogContent
         showCloseButton={false}
         data-slot="csv-import"
-        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-card"
+        className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto bg-card"
         onCloseAutoFocus={(e) => {
           e.preventDefault();
           opener.current?.focus();
@@ -331,7 +331,7 @@ function FileStep({
             type="file"
             accept=".csv,text/csv"
             data-slot="csv-file"
-            className="w-full min-w-0 aria-disabled:opacity-60"
+            className="w-full min-w-0 aria-disabled:opacity-50"
             aria-disabled={frozen}
             onClick={(e) => {
               if (frozen) e.preventDefault();
@@ -481,7 +481,7 @@ function Errors({ errors }: { errors: ImportRowError[] }) {
       aria-label={t('list.csv.errorsLabel')}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
       tabIndex={0}
-      className="min-w-0 overflow-x-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+      className="min-w-0 overflow-x-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
     >
       <Table data-slot="csv-errors" aria-label={t('list.csv.errorsLabel')}>
         <TableHeader>

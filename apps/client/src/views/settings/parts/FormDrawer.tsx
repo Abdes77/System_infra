@@ -92,7 +92,7 @@ export function FormDrawer({
         <SheetContent
           closeLabel={t('close')}
           // The last line places the sheet's own close button: 36 px, on the line of the title.
-          className="w-[min(480px,100%)] gap-0 bg-card text-card-foreground sm:max-w-none [&>button]:end-6 [&>button]:flex [&>button]:size-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md"
+          className="w-[min(480px,100%)] gap-0 bg-card text-card-foreground sm:max-w-[480px] [&>button]:end-6 [&>button]:flex [&>button]:size-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md"
           {...(description === undefined ? { 'aria-describedby': undefined } : {})}
           {...drawerFocus}
           onFocus={(event) => {

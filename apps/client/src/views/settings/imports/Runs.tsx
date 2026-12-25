@@ -54,7 +54,7 @@ function Errors({
             aria-label={t('errorsLabel')}
             // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
             tabIndex={0}
-            className="max-h-64 overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+            className="max-h-72 overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
           >
             <Table aria-label={t('errorsLabel')}>
               <TableHeader>

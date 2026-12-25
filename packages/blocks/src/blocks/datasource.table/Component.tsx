@@ -260,7 +260,7 @@ function StepButton({
       type="button"
       variant="outline"
       size="sm"
-      className="text-foreground aria-disabled:cursor-default aria-disabled:opacity-50"
+      className="text-foreground aria-disabled:opacity-50"
       aria-disabled={off || undefined}
       onClick={() => {
         if (!off) onStep();
@@ -297,7 +297,7 @@ function RowsTable({
       {...label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region has to be reachable by keyboard
       tabIndex={0}
-      className="overflow-x-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+      className="overflow-x-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
     >
       <Table {...label}>
         <TableHeader>

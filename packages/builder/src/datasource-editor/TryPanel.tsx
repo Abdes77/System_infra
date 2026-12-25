@@ -1,6 +1,6 @@
 // "Try it" (QU06.13): saves the draft and asks the preview client for the rows of the open source,
 // once for one click and never by itself. Each try counts as one call of the month.
-import { printValue, TABLE_HEAD_CLASS } from '@erp/blocks';
+import { cellText, TABLE_HEAD_CLASS } from '@erp/blocks';
 import { DATA_SOURCE_COLUMNS_MAX, type DataSourceBody, type DataSourceParam } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import {
@@ -298,10 +298,7 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
   const { t } = useTranslation('datasources');
   const { t: records } = useTranslation('records');
   const cameId = useId();
-  const context = {
-    lang,
-    t: records,
-  } as unknown as Parameters<typeof printValue>[2];
+  const words = { yes: records('field.yes'), no: records('field.no') };
   const columns = answer.columns.slice(0, DATA_SOURCE_COLUMNS_MAX);
   const shown = answer.rows.slice(0, TRY_ROWS);
   return (
@@ -315,7 +312,7 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
           aria-labelledby={cameId}
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region needs the focus.
           tabIndex={0}
-          className="overflow-x-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>[data-slot=table-container]]:overflow-visible"
+          className="overflow-x-auto outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
         >
           <Table aria-labelledby={labelledBy}>
             <TableHeader>
@@ -331,19 +328,16 @@ function Rows({ answer, lang, labelledBy }: { answer: Answer; lang: string; labe
               {shown.map((row, n) => (
                 // The rows of one answer have no ids and are never reordered.
                 <TableRow key={n}>
-                  {columns.map((c, i) => (
-                    <TableCell key={c.key}>
-                      {printValue(
-                        {
-                          id: c.key,
-                          key: c.key,
-                          type: c.type === 'datetime' ? 'dateTime' : c.type,
-                        },
-                        row[i],
-                        context,
-                      )}
-                    </TableCell>
-                  ))}
+                  {columns.map((c, i) => {
+                    const value = row[i] ?? null;
+                    return (
+                      <TableCell key={c.key}>
+                        {value === null
+                          ? records('field.empty')
+                          : cellText(c.type, value, lang, words)}
+                      </TableCell>
+                    );
+                  })}
                 </TableRow>
               ))}
             </TableBody>

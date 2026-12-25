@@ -1,5 +1,5 @@
 // `/settings/currencies` (autobuild/SPEC.md QU06.4): the currencies in use, today's rates and the
-// rates entered by hand. Who may open it stands in `data-in-pages.tsx`; everyone else gets the
+// rates entered by hand. Who may open it stands in `data-in-access.ts`; everyone else gets the
 // not-found page. Data comes from `api.money.*`; every change is a `money` mutation, so the
 // runtime's amounts follow.
 import { useTranslation } from '@erp/i18n';
@@ -12,7 +12,7 @@ import { HandRates, RateDrawer, type RateStart } from './currencies/HandRates';
 import { contextQuery, loadAll } from './currencies/queries';
 import { TodayRates } from './currencies/TodayRates';
 import { UsedCurrencies } from './currencies/UsedCurrencies';
-import { currenciesPage, pageAllowed } from './data-in-pages';
+import { currenciesPage, pageAllowed } from './data-in-access';
 import { PageFrame } from './parts/PageFrame';
 
 /** The route's data loader: the fresh lists, before the page shows, for who may open it. */

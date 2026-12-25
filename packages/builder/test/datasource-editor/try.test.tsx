@@ -112,6 +112,32 @@ describe('a builder that is gone', () => {
   });
 });
 
+describe('the cells of an answer', () => {
+  it('read as the table on a page draws them, by the type of the column', async () => {
+    const typed = (key: string, type: string) => ({ ...column(key, key), type });
+    const rows = vi.fn(async () => ({
+      ...answerOf([]),
+      columns: [typed('n', 'number'), typed('yes', 'boolean'), typed('day', 'date')],
+      rows: [
+        [1234.5, true, '2026-12-24'],
+        [null, false, null],
+        ['many', 'maybe', 'soon'],
+      ],
+    }));
+    await open({ previewApi: { dataSources: { rows } } as never });
+    await tryIt();
+    const cells = [...(panel()?.querySelectorAll('tbody tr') ?? [])].map((row) =>
+      [...row.querySelectorAll('td')].map((cell) => cell.textContent),
+    );
+    expect(cells).toEqual([
+      ['1,234.5', 'Yes', 'Dec 24, 2026'],
+      ['—', 'No', '—'],
+      // What does not fit its column's type is its own text.
+      ['many', 'maybe', 'soon'],
+    ]);
+  });
+});
+
 describe('who is offered it', () => {
   it('a holder of config.publish, with one field per parameter and a note about the calls', async () => {
     const c = client();

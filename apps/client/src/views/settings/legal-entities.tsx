@@ -1,6 +1,6 @@
 // `/settings/legal-entities` (autobuild/SPEC.md QU06.2): the companies (legal entities) of the workspace,
 // listed, added, edited, made default, archived and restored. Who may open it stands in
-// `data-in-pages.tsx`; everyone else gets the not-found page. Data comes from
+// `data-in-access.ts`; everyone else gets the not-found page. Data comes from
 // `api.money.entities.*`; every change is a `money` mutation, so the runtime's amounts follow.
 import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
@@ -31,7 +31,7 @@ import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
-import { entitiesPage, pageAllowed } from './data-in-pages';
+import { entitiesPage, pageAllowed } from './data-in-access';
 import { EntityDrawer } from './legal-entities/EntityDrawer';
 import { PackDialog } from './legal-entities/PackDialog';
 import { PackState } from './legal-entities/PackState';

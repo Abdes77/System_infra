@@ -1,6 +1,6 @@
 // `/settings/imports` (autobuild/SPEC.md QU06.14, QU06.15): the imports that run on a schedule,
 // what became of their last runs, why one stopped, and running, pausing, resuming, taking over and
-// deleting them. Who may open it stands in `data-in-pages.tsx`; everyone else gets the not-found
+// deleting them. Who may open it stands in `data-in-access.ts`; everyone else gets the not-found
 // page. A change writes with its owner's rights: whoever resumes one becomes the owner.
 import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
@@ -34,7 +34,7 @@ import {
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
-import { importsPage, pageAllowed } from './data-in-pages';
+import { importsPage, pageAllowed } from './data-in-access';
 import {
   connectionsQuery,
   namesQuery,

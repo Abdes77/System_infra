@@ -122,7 +122,7 @@ export function PackDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? undefined : close())}>
       <DialogContent
         closeLabel={t('common:close')}
-        className="max-h-[90dvh] overflow-y-auto bg-card"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card"
         {...focus}
       >
         {/* Room for the close button, which a long title would run into at phone width. */}

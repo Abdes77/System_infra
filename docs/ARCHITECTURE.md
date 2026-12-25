@@ -11966,9 +11966,10 @@ than 10 s is not asked for again.
 
 Screens for what was built before without one. No migration, no variable and no new feature key.
 
-**The pages and their conditions** (`apps/client/src/views/settings/data-in-pages.tsx`: address, menu label key, feature,
-grant and route options, in one place; `router.tsx` only takes the options; `loadData` and the page both ask
-`pageAllowed`; the app host answers not found):
+**The pages and their conditions.** `apps/client/src/views/settings/data-in-pages.tsx` has the address and route options
+(`router.tsx` only takes them; the app host answers not found). `data-in-access.ts` beside it has the menu label key,
+feature and grant; `loadData` and the page both ask its `pageAllowed`. Two files, because a module that the router and a
+page share is cut into a chunk of the first load: no page imports the first, and the router does not import the second.
 
 | Address | Label key | Feature | Grant |
 | --- | --- | --- | --- |

@@ -185,7 +185,7 @@ export function UsedCurrencies({ allowed }: { allowed: boolean }) {
     <li
       key={code}
       data-currency={code}
-      className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 last:border-b-0"
+      className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 first:border-t-0"
     >
       <span className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-bold">
         {named(code)}

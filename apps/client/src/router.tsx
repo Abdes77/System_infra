@@ -26,7 +26,11 @@ import { NotFound } from './views/not-found';
 import { TenantPicker } from './views/picker';
 import { Root } from './views/root';
 import { AcceptInvitationPage } from './views/settings/accept-invitation';
-import { currenciesPage, entitiesPage, importsPage } from './views/settings/data-in-pages';
+import {
+  currenciesRouteOptions,
+  entitiesRouteOptions,
+  importsRouteOptions,
+} from './views/settings/data-in-pages';
 import {
   DesignSettingsPage,
   DesignSettingsPending,
@@ -287,13 +291,13 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
-const entitiesRoute = createRoute({ getParentRoute: () => authRoute, ...entitiesPage.route });
+const entitiesRoute = createRoute({ getParentRoute: () => authRoute, ...entitiesRouteOptions });
 const currenciesRoute = createRoute({
   getParentRoute: () => authRoute,
-  ...currenciesPage.route,
+  ...currenciesRouteOptions,
 });
 
-const importsRoute = createRoute({ getParentRoute: () => authRoute, ...importsPage.route });
+const importsRoute = createRoute({ getParentRoute: () => authRoute, ...importsRouteOptions });
 
 // Settings, Scheduling: its pending view, its chunk and its route stand together here, so they move
 // in one piece to a file of the shell's (TUI17, SPEC section 11).
