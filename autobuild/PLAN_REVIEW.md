@@ -142,3 +142,8 @@ code was counted 4 to 5 times by the real reader on a slow device: `package/turn
 reading; the still pictures go the worker's way; what counts as wrong beside a right code), S05 (a camera that is off always has a
 way back; the language command), S07 (a hidden page is told from a found code), S08 (what callers must know). Order and checks are
 unchanged.
+
+## Round 7, 25 December 2026, after S05
+
+From a trial of S05 in Chromium and its review: S07 scans on without waiting for the dialog and measures a long button name at 360
+pixels; S10 knows that the dialog no longer fades. Order and checks are unchanged.
