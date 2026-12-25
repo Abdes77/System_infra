@@ -1,0 +1,55 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: how this finder shows an id it cannot give; the form is that of the page's sample of the batch get for administered organizations.",
+  "ctx": {},
+  "input": {
+    "ids": ["90966477", "79988552"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {
+        "79988552": {
+          "vanityName": "firstdemocompany",
+          "localizedName": "FirstDemoCompany",
+          "name": {
+            "localized": {
+              "en_US": "FirstDemoCompany"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          },
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "id": 79988552
+        }
+      },
+      "statuses": {
+        "79988552": 200,
+        "90966477": 404
+      },
+      "errors": {
+        "90966477": {
+          "message": "Organization 90966477 is inactive",
+          "status": 404
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": [
+      {
+        "id": "79988552",
+        "name": "FirstDemoCompany"
+      }
+    ]
+  }
+}

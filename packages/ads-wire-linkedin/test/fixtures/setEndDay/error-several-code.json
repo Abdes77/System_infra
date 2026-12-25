@@ -1,0 +1,44 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the status 200, and this error in a batch. The body is example 2 of the page with the page's 404, which has no details: they \"may be absent in certain cases\".",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "adGroupIds": ["140000001", "140000002"],
+    "endDay": "2027-01-10"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {},
+      "errors": {
+        "140000001": {
+          "message": "Not Found",
+          "status": 404,
+          "code": "NOT_FOUND"
+        },
+        "140000002": {
+          "message": "Not Found",
+          "status": 404,
+          "code": "NOT_FOUND"
+        }
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "notFound",
+      "code": "NOT_FOUND",
+      "message": "Not Found",
+      "retryAfterMs": null,
+      "field": "140000001",
+      "outcome": "unknown"
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the URN encoded. The page's sample of a single image writes it plain; its samples of the batch get and of the update encode it, as we do.",
+  "ctx": {},
+  "input": {
+    "imageId": "C4E10AQFn10_iWtK-xVA"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/images/urn%3Ali%3Aimage%3AC4E10AQFn10_iWtK-xVA",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

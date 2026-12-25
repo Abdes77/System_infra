@@ -1,0 +1,27 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: that the body is missing. The page has 408 with the code TIMEOUT; a machine in between answers without a body.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 408,
+    "headers": {}
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "408",
+      "message": "LinkedIn answered with status 408 and no message",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

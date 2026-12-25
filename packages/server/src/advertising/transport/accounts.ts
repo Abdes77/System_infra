@@ -162,8 +162,9 @@ class Look {
     const at = addressParts(request.url);
     if (at === null) throw new Unreadable();
     // An upload address of LinkedIn and a download address are opaque: only what stands around
-    // them is read, and an upload's bytes are no text.
+    // them is read, and of the first the picture it is for. An upload's bytes are no text.
     const opaque = isOpaque(this.platform, at);
+    if (opaque && isUpload(at)) this.add('object', pictureOf(at.path));
     if (!opaque) {
       this.path = at.path;
       this.readPath(at.path);
@@ -389,6 +390,23 @@ const lower = (name: string): string => name.trim().toLowerCase();
 
 const TIKTOK_BALANCES = '/open_api/v1.3/advertiser/balance/get/';
 const URN = /urn:[a-z]+:([a-z]+):([^,()\s[\]{}"']*)/gi;
+
+/**
+ * One picture's own address below LinkedIn's folder, in the forms it is known to have and no other:
+ * the words `sp`, `sync` and `v2`, or none; the picture; what it is (`uploaded-image`), at times a
+ * file of it, whose name ends in `-`; a number. A picture's id begins with a capital and a digit, so
+ * no word is taken for one, and no second id has a place. The wire has the same rule (`images.ts`
+ * of `@erp/ads-wire-linkedin`); `platforms/linkedin/door.test.ts` holds the two together.
+ */
+const PICTURE =
+  /^\/dms-uploads\/(?:sp\/(?:sync\/)?(?:v2\/)?)?([A-Z]\d[A-Za-z0-9_-]{8,98})\/[a-z][A-Za-z-]*(?:\/[A-Za-z0-9._]{8,16}-)?\/\d+$/;
+
+/** The picture whose bytes go to an upload address. An address that does not name one is not read. */
+function pictureOf(path: string): string {
+  const id = PICTURE.exec(path)?.[1];
+  if (id === undefined) throw new Unreadable();
+  return id;
+}
 
 const isOpaque = (platform: BuiltAdsPlatform, at: AddressParts): boolean =>
   isDownloadHost(platform, at.host) || (platform === 'linkedin' && isUpload(at));
@@ -685,6 +703,35 @@ const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: stri
 export const LINKEDIN_DRAFT =
   /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
 
+/** Whether a `DELETE` removes that one object: `?ids=` or a body could name more beside it. */
+export function isLinkedinDraft({ method, url, body }: WireRequest): boolean {
+  const at = addressParts(url);
+  return (
+    method === 'DELETE' &&
+    at?.host === 'api.linkedin.com' &&
+    at.query === null &&
+    body === undefined &&
+    LINKEDIN_DRAFT.test(at.path)
+  );
+}
+
+const LINKEDIN_TIE =
+  /^\/rest\/campaignConversions\/\(campaign:(urn%3Ali%3AsponsoredCampaign%3A\d+),conversion:(urn%3Alla%3AllaPartnerConversion%3A\d+)\)$/;
+
+/**
+ * Whether the request ties one LinkedIn campaign to one conversion rule, exactly as the wire writes
+ * it (TADL2 Q41.1586, `tieConversion`): the two members in this order, no query, and a body that says
+ * what the path says and nothing else. It is the one `PUT` at LinkedIn's API for a tenant's account.
+ * It names no account, so all that stands behind it is that both ids are vouched for; and ids have no
+ * kind here, so that the first is a LinkedIn campaign and the second a rule is for `owned` to say.
+ */
+export function isLinkedinTie({ method, url, body }: WireRequest): boolean {
+  const at = addressParts(url);
+  if (method !== 'PUT' || at?.host !== 'api.linkedin.com' || at.query !== null) return false;
+  const [, campaign, conversion] = (LINKEDIN_TIE.exec(at.path) ?? []).map(decoded);
+  return conversion !== undefined && bodyText(body) === JSON.stringify({ campaign, conversion });
+}
+
 /** TikTok's paths of a Business Center: under ours, its answers name every tenant's account. */
 const OF_BUSINESS_CENTER =
   /^business-api\.tiktok\.com\/open_api\/[^/]+\/(?:bc\/|advertiser\/balance\/)/;
@@ -813,8 +860,10 @@ function checkTenant(
   // Its path has been read, so it can be decoded, unless it is opaque and no API's.
   if (!isOpaque(platform, at)) {
     if (isManagerOnly(platform, request.method, address)) return no('manager_call');
-    if (platform === 'linkedin' && request.method === 'DELETE' && !LINKEDIN_DRAFT.test(at.path))
+    if (platform === 'linkedin' && request.method === 'DELETE' && !isLinkedinDraft(request))
       return no('manager_call');
+    if (platform === 'linkedin' && request.method === 'PUT' && !isLinkedinTie(request))
+      return no('not_listed');
     // Naming the own account beside it does not turn a listing into a request for that account.
     if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
   }
@@ -853,9 +902,7 @@ function checkTenant(
   }
 
   if (platform === 'linkedin' && isUpload(at))
-    return request.method === 'PUT' && objects !== undefined && objects.ids.length > 0
-      ? FINE
-      : no('no_account');
+    return request.method === 'PUT' && objects !== undefined ? FINE : no('no_account');
   if (rest.length > 0) return objects === undefined ? no('no_account') : FINE;
   const nothing =
     NAMES_NOTHING.has(`${request.method} ${address}`) ||

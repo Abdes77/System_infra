@@ -1,0 +1,94 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "Not the last page: the page's sample has a token. By the table a LinkedIn campaign can have one of the two budgets alone, and `runSchedule.end` is optional.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": "610000001",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "id": 140000001,
+          "name": "Roofers [cd34]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+          "type": "SPONSORED_UPDATES",
+          "status": "PAUSED",
+          "totalBudget": {
+            "amount": "180.50",
+            "currencyCode": "USD"
+          },
+          "runSchedule": {
+            "start": 1798761600000,
+            "end": 1799625600000
+          },
+          "servingStatuses": ["STOPPED"]
+        },
+        {
+          "id": 140000002,
+          "name": "Gutters [gh78]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+          "type": "SPONSORED_UPDATES",
+          "status": "ACTIVE",
+          "runSchedule": {
+            "start": 1798761600000
+          },
+          "servingStatuses": ["RUNNABLE"],
+          "dailyBudget": {
+            "amount": "18",
+            "currencyCode": "USD"
+          }
+        }
+      ],
+      "metadata": {
+        "nextPageToken": "DgExampleToken_2"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "140000001",
+          "name": "Roofers [cd34]",
+          "sharedBudgetId": null,
+          "finalUrl": null,
+          "parentId": "610000001",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": ["STOPPED"],
+          "dailyMinor": null,
+          "lifetimeMinor": 18050,
+          "endDay": "2027-01-10"
+        },
+        {
+          "kind": "ad_group",
+          "id": "140000002",
+          "name": "Gutters [gh78]",
+          "sharedBudgetId": null,
+          "finalUrl": null,
+          "parentId": "610000001",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1800,
+          "lifetimeMinor": null,
+          "endDay": null
+        }
+      ],
+      "nextCursor": "DgExampleToken_2"
+    }
+  }
+}

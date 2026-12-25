@@ -1,0 +1,32 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows the answer to this request when it is refused; the form is that of the page of errors.",
+  "ctx": {},
+  "input": {
+    "ids": ["90966477", "79988552"]
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Not enough permissions to access: organizationsLookup",
+      "status": 403,
+      "code": "ACCESS_DENIED"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied",
+      "class": "permission",
+      "code": "ACCESS_DENIED",
+      "message": "Not enough permissions to access: organizationsLookup"
+    }
+  }
+}

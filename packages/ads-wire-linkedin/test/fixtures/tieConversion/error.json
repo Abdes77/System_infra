@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: no page shows the answer to this request when it is refused; the form is that of the page of errors.",
+  "ctx": {},
+  "input": {
+    "adGroupId": "337643194",
+    "conversionId": "70203"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Not enough permissions to access: partnerConversions",
+      "status": 403,
+      "code": "ACCESS_DENIED"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied",
+      "class": "permission",
+      "code": "ACCESS_DENIED",
+      "message": "Not enough permissions to access: partnerConversions"
+    }
+  }
+}

@@ -23,6 +23,8 @@ const LEADS = `${DOC}lead-sync/leadsync${VIEW}`;
 const CONVERSIONS = `${DOC}integrations/ads-reporting/conversions-api${VIEW}`;
 const WEBHOOKS = `https://learn.microsoft.com/en-us/linkedin/shared/api-guide/webhook-validation${VIEW}`;
 const PAGE_ROLES = `${DOC}community-management/organizations/organization-access-control-by-role${VIEW}`;
+const TRACKING = `${DOC}integrations/ads-reporting/conversion-tracking${VIEW}`;
+const LOOKUP = `${DOC}community-management/organizations/organization-lookup-api${VIEW}`;
 
 export const WIRE_NOTES: Record<string, WireNote> = {
   listAccounts: {
@@ -125,7 +127,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: UPLOADS,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
+    note: 'Not confirmed: no page shows Content-Type for an image, and none promises that the path of the address holds the id of the image, so use the id that startImageUpload gave. The token goes to uploadUrl: only an address under https://www.linkedin.com/dms-uploads/ is accepted, and the call must not follow a redirect. The answer names the image of the address in the forms seen so far, sp/v2/<id> among them, which no page shows; another form is class unknown. url is not used. Errors are read by their status alone. After the answer LinkedIn can still be processing the image.',
   },
   listLeadForms: {
     page: LEADS,
@@ -185,7 +187,7 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     page: PAGE_ROLES,
     read: '2026-12-22',
     confirmed: false,
-    note: 'Not confirmed: count 500; the page names no greatest count, and LinkedIn may give fewer rows. When the page is not in an answer that has more rows behind it, the result is class unknown, code truncated, never none. Only the role DIRECT_SPONSORED_CONTENT_POSTER is read: an administrator of the page without it is none, although listIdentities shows the page. REJECTED, REVOKED and every new word are none. Both forms of the organization URN are read.',
+    note: 'Not confirmed: count 500; the page names no greatest count, and LinkedIn may give fewer rows. When the page is not in an answer that has more rows behind it, the result is class unknown, code truncated, never none. Only the role DIRECT_SPONSORED_CONTENT_POSTER is read: an administrator of the page without it is none, although listIdentities shows the page. REJECTED, REVOKED and every new word are none. Both forms of the organization URN are read. Only the rows of the member who signed in count (roleAssignee is urn:li:person:<accountId>, exact text); a row of another person is skipped, and truncated is asked of our rows alone. A row of the role whose roleAssignee is missing, encoded or no person, for whatever page, makes the whole answer class unknown.',
   },
   'manager.closeAccount': {
     page: ACCOUNTS,
@@ -198,5 +200,51 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     read: '2026-12-22',
     confirmed: true,
     note: 'One lead a notification, for an account. The same one can come twice: LinkedIn knows it by the lead and occurredAt, which read does not give. The id of a lead comes again when the same person sends the same form again, so an id already known is no reason to skip a notification: read the leads. A lead that was deleted gives an entry without lead ids. The body is not the lead: read it with listLeads. For whoever builds the answer to the challenge of LinkedIn: it is signed with the same secret, over challengeCode alone, so answer only a code that is a UUID. A code that starts with hmacsha256= would give a stranger the signature of any body.',
+  },
+};
+
+/** The same for each operation of `linkedinAds` (Q41.1586). None is tried against LinkedIn yet. */
+export const LINKEDIN_NOTES: Record<string, WireNote> = {
+  readState: {
+    page: CAMPAIGNS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: that every answer has the status and the schedule; no sample of a COMPLETED LinkedIn campaign is shown. The word is the status as LinkedIn writes it, also one that no page names. The start and the end are epoch milliseconds, the end exclusive, and null when LinkedIn gives none. A member of the schedule that is there and is no whole number above 0 makes the answer class unknown: a doubt is never read as "no end". Not found is null; LinkedIn says that some restricted interfaces of its ads answer 404 too. Only a campaign (campaign group) and an ad group (LinkedIn campaign) have a schedule; another kind throws.',
+  },
+  setRun: {
+    page: CAMPAIGNS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: the schedule without the status, which the page shows only together, to start a COMPLETED LinkedIn campaign again; and whether LinkedIn takes a start that has passed for one that runs: the page calls the start immutable, the page of errors shows DATE_TOO_EARLY and DATE_IMMUTABLE_WHEN_PASSED, a 400 with nothing changed. Send the start that readState gave, unchanged. startAgain sends the status ACTIVE and so starts a paused ad group too: only the caller knows whether COMPLETED hides a pause. Without startAgain no status is sent, but a later end alone may bring back an ad group that is ACTIVE and stopped only because its end was reached (CAMPAIGN_END_DATE_HOLD): treat each call as one that can start spending. The end is 00:00 UTC of the day after endDay; an end that is over, or not after the start, throws.',
+  },
+  setGroupTotal: {
+    page: CAMPAIGN_GROUPS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Nothing sends it but the live check (Q41.1595): no limit may count on it. Not confirmed: the schedule in an update of a campaign group; the page shows the total alone and says that the end is required when a total is set. Nor does a page say what a total below the amount already spent does, whether the end can be moved later, or what the smallest total is. In an account of type ENTERPRISE only name and status can be changed. The total covers all LinkedIn campaigns of the group, for its whole run. The end is 00:00 UTC of the day after endDay, and when it comes the whole group stops. A later end or a higher total may start a group again that stopped at the old one.',
+  },
+  deleteDraft: {
+    page: CAMPAIGNS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: the status of the answer (204) for the deletion of each kind; the pages name it below the updates and deletions together. LinkedIn deletes this way only a DRAFT campaign group or LinkedIn campaign, and a creative that is a draft, is in a draft LinkedIn campaign or is a video that failed; for anything else it is setStatus removed, and the refusal here is expected to be a 4xx with nothing changed. The header X-RestLi-Method DELETE goes with a creative alone, as the page of creatives asks. No page says whether a group with LinkedIn campaigns in it can be deleted, or what a second deletion answers.',
+  },
+  imageState: {
+    page: IMAGES,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: the URN encoded in the path, for the sample of a single image writes it plain and only the other samples of the page encode it; that every answer has a status: the schema calls it optional, and an answer without it is class unknown. AVAILABLE is ready and PROCESSING_FAILED is failed; PROCESSING, WAITING_UPLOAD and every other word are waiting, so a caller must give up after a time of its own. The member needs the role on the page that owns the image.',
+  },
+  tieConversion: {
+    page: TRACKING,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: what a second PUT of the same pair answers, which refusals there are, and whether a rule or a LinkedIn campaign of another account is refused. The key of the path and the body name the same two. No account stands in the request: the caller must know that both belong to the account it means. Only a 204 is success.',
+  },
+  pageNames: {
+    page: LOOKUP,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: the limit of ids in one request (50 is ours), and how an id that does not exist or is not active comes back; the sample shows results by id, statuses and errors, and only results is read. The page does not say whether localizedName is always there: a Page without it is left out. Its permissions table names rw_organization_admin and r_compliance, although the lookup needs no administrator: whether our permissions are enough is open.',
   },
 };

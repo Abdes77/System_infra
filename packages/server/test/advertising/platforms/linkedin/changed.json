@@ -1,0 +1,58 @@
+{
+  "findTargets": [
+    {
+      "path": "query",
+      "rule": "searchedText",
+      "reason": "LinkedIn cannot search in job functions, seniorities and firm sizes: it gives all of them, and the wire looks for the text in the answer."
+    }
+  ],
+  "readFigures": [
+    {
+      "path": "from",
+      "rule": "firstDayOfWindow",
+      "reason": "One request has the days of one window: from the cursor, or from the first day without one."
+    },
+    {
+      "path": "to",
+      "rule": "lastDayOfWindow",
+      "reason": "An answer holds 15,000 rows and does not say that more are missing, so the wire asks for 31 days of an account, 7 of groups and LinkedIn campaigns, 1 of ads."
+    },
+    {
+      "path": "cursor",
+      "rule": "noCursor",
+      "reason": "LinkedIn has no pages here. The cursor is the first day of the window and is heard as that."
+    }
+  ],
+  "sendResults": [
+    {
+      "path": "conversionId",
+      "rule": "ruleOfASentResult",
+      "reason": "The rule stands in each event. When no result can be sent, no rule is named."
+    },
+    {
+      "path": "results",
+      "rule": "resultsLinkedInTakes",
+      "reason": "Lost, older than 90 days, in the future, without anything LinkedIn knows a person by, or with an id of another form: the wire answers these itself."
+    },
+    {
+      "path": "results[].email",
+      "rule": "emailHash",
+      "reason": "Plain contact data never leaves. What is no address is not sent."
+    },
+    {
+      "path": "results[].phone",
+      "rule": "phoneHash",
+      "reason": "Plain contact data never leaves. What is no number of the form E.164 is not sent."
+    },
+    {
+      "path": "results[].valueMinor",
+      "rule": "worthInAccountCurrency",
+      "reason": "The wire knows the decimals of the account's currency only, so a value in another one is not sent."
+    },
+    {
+      "path": "results[].currency",
+      "rule": "currencyOfWorth",
+      "reason": "The currency goes with the value or not at all."
+    }
+  ]
+}

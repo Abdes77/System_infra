@@ -1,0 +1,53 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page's sample with our ids, without the members that are not read here.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "associatedEntity": "urn:li:organization:2414183",
+      "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+      "costType": "CPC",
+      "dailyBudget": {
+        "amount": "1800",
+        "currencyCode": "USD"
+      },
+      "id": 140000001,
+      "name": "Campaign Sponsored update B",
+      "test": false,
+      "runSchedule": {
+        "end": 9876543210123,
+        "start": 1234567890987
+      },
+      "servingStatuses": ["ACCOUNT_SERVING_HOLD"],
+      "status": "ACTIVE",
+      "type": "SPONSORED_UPDATES",
+      "unitCost": {
+        "amount": "15",
+        "currencyCode": "USD"
+      },
+      "version": {
+        "versionTag": "1"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "140000001",
+      "word": "ACTIVE",
+      "startAt": 1234567890987,
+      "endAt": 9876543210123
+    }
+  }
+}

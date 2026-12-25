@@ -1,0 +1,21 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversion-tracking?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "\"A successful response returns a 204 No Content HTTP status code.\"",
+  "ctx": {},
+  "input": {
+    "adGroupId": "337643194",
+    "conversionId": "70203"
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "337643194"
+    }
+  }
+}

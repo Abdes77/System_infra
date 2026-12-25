@@ -9,6 +9,8 @@ import { buildFixture, fixtureFiles, fixtureFolders } from './fixtures.ts';
 const { accountOf } = wire;
 const NONE = [
   ...['sendResults', 'uploadImage', 'findTargets', 'listIdentities', 'listAccounts'],
+  // Of LinkedIn's own operations, those whose request names no account.
+  ...['imageState', 'tieConversion', 'pageNames'],
   ...['findAccounts', 'createAccount', 'requestIdentity', 'identityState'].map(
     (m) => `manager.${m}`,
   ),

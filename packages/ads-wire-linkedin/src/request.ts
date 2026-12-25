@@ -18,11 +18,11 @@ export const MAX_RESPONSE = 8_388_608;
 export const BEARER = 'Bearer {{secret:oauthAccessToken}}';
 
 export interface RestRequest {
-  method: 'GET' | 'POST' | 'PUT';
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** The segments after `/rest/`, joined with `/`. Plain strings are our own literals. */
   path: readonly (string | Written)[];
   query?: readonly (readonly [string, Written])[];
-  restliMethod?: 'FINDER' | 'PARTIAL_UPDATE' | 'BATCH_PARTIAL_UPDATE' | 'BATCH_CREATE';
+  restliMethod?: 'FINDER' | 'PARTIAL_UPDATE' | 'BATCH_PARTIAL_UPDATE' | 'BATCH_CREATE' | 'DELETE';
   /** Written with `JSON.stringify`. */
   body?: unknown;
   maxResponseBytes?: number;

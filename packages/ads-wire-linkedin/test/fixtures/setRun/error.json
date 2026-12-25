@@ -1,0 +1,78 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page's answer to a PARTIAL_UPDATE with a schedule that is not valid, without the commas too many. The field is the first of the two.",
+  "ctx": {},
+  "input": {
+    "adGroupId": "140000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "startAgain": false
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "serviceErrorCode": 10007,
+      "message": "Multiple errors occurred during the input validation. Please see errorDetails for more information.",
+      "status": 400,
+      "code": "MULTIPLE_VALIDATIONS_FAILED",
+      "errorDetailType": "com.linkedin.common.error.BadRequest",
+      "errorDetails": {
+        "inputErrors": [
+          {
+            "input": {
+              "inputPath": {
+                "fieldPath": "/Campaign/runSchedule/start"
+              },
+              "value": {
+                "decimalValue": "1104396800000"
+              }
+            },
+            "minValue": "1580407874019",
+            "code": "DATE_TOO_EARLY",
+            "description": "/Campaign/runSchedule/start value 1104396800000 must be no earlier than 1580407874019"
+          }
+        ],
+        "conditionalInputErrors": [
+          {
+            "input": {
+              "inputPath": {
+                "fieldPath": "/Campaign/runSchedule/end"
+              },
+              "value": {
+                "decimalValue": "1104396800001"
+              }
+            },
+            "code": "DATE_IMMUTABLE_WHEN_PASSED",
+            "description": "/Campaign/runSchedule/end cannot be updated when it has already passed",
+            "relatedFields": [
+              {
+                "value": {
+                  "stringValue": "COMPLETED"
+                },
+                "inputPath": {
+                  "fieldPath": "/Campaign/status"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "MULTIPLE_VALIDATIONS_FAILED",
+      "message": "Multiple errors occurred during the input validation. Please see errorDetails for more information.",
+      "retryAfterMs": null,
+      "field": "/Campaign/runSchedule/start",
+      "outcome": "not_applied"
+    }
+  }
+}

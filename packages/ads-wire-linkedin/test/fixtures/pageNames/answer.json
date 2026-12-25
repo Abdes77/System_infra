@@ -1,0 +1,70 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page's sample, shortened. The names come in the order asked.",
+  "ctx": {},
+  "input": {
+    "ids": ["90966477", "79988552"]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "results": {
+        "79988552": {
+          "vanityName": "firstdemocompany",
+          "localizedName": "FirstDemoCompany",
+          "name": {
+            "localized": {
+              "en_US": "FirstDemoCompany"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          },
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "id": 79988552
+        },
+        "90966477": {
+          "vanityName": "devtestcocompany",
+          "localizedName": "Devtestco",
+          "name": {
+            "localized": {
+              "en_US": "Devtestco"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          },
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "id": 90966477
+        }
+      },
+      "statuses": {
+        "79988552": 200,
+        "90966477": 200
+      },
+      "errors": {}
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90966477",
+        "name": "Devtestco"
+      },
+      {
+        "id": "79988552",
+        "name": "FirstDemoCompany"
+      }
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page's sample for organizations the member does not administer.",
+  "ctx": {},
+  "input": {
+    "ids": ["90966477", "79988552"]
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/organizationsLookup?ids=List(90966477,79988552)",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}
