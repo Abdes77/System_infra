@@ -844,7 +844,7 @@
           "id": "gas",
           "label": {
             "en": "Gas (CNG, LPG)",
-            "sv": "Fordonsgas"
+            "sv": "Gas (fordonsgas, gasol)"
           }
         },
         {

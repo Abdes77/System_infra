@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "016RdqYmK5KxQ2eMupviv89j",
   "lean": true,
-  "current": {
-    "id": "TIP1S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a077f6762e5fef5c57afb37ce2366b571e102791",
-    "issued": false,
-    "issued_at": "2026-12-25T15:36:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIP1S01": {
       "status": "done",
@@ -96,8 +87,12 @@
       "review": "applied"
     },
     "TIP1S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T16:50:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIP1S10": {
       "status": "todo",
@@ -143,5 +138,6 @@
     "TIP1S14"
   ],
   "watchdog": "trig_01PLVFZt7RBRoEZWCoD2LwxL",
-  "runner_started_at": "2026-12-24T23:49:46Z"
+  "runner_started_at": "2026-12-24T23:49:46Z",
+  "reason": "corrected brief S10"
 }
