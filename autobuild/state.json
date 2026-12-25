@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNex3z1pj1x9mF5AnACX7",
   "lean": true,
-  "current": {
-    "id": "TADMS14a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "07f4c76ea0872f49a616f06ccd4427765e665930",
-    "issued": false,
-    "issued_at": "2026-12-25T16:14:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -413,8 +404,12 @@
       "attempts": 0
     },
     "TADMS14a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T17:08:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS23c": {
       "status": "todo",
@@ -544,5 +539,6 @@
   ],
   "watchdog": "trig_016kPRZFoPH1QMohLrhfW7KA",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-25T01:39:00Z"
+  "taken_over_at": "2026-12-25T01:39:00Z",
+  "reason": "parked on 25 December 2026; next is TADMS06b"
 }
