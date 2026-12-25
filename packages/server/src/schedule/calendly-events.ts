@@ -25,7 +25,19 @@
 //     meeting at all. That is remembered as a cancelled Calendly hold without a command id (every
 //     other Calendly hold has one), so a `created` event that comes later books nothing. The sweep
 //     deletes it after `CANCEL_KEPT_DAYS` (`sweep.ts`); Calendly sends again for a day.
-import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
+//
+// A cancel and a create of one invitee may also run at the same time (deliveries that piled up come
+// together). Whichever commits second sees the other: the write that makes the record asks for the
+// hold in its own transaction and is not made when the cancel took the command id (`liveHold`); the
+// cancel, which waits for that write, looks for its command and then cancels the record too.
+import {
+  type Actor,
+  commitChange,
+  getTenantDb,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { RecordStore, ValuesPatch } from '@erp/records';
 import { plainLine } from '@erp/scheduling';
@@ -164,7 +176,22 @@ interface Scope {
   db: TenantDb;
   store: RecordStore;
   bindings: ScheduleBindings;
+  /** Runs first in the transaction of the store's next write; set only by `writeRecord`. */
+  guard: { check: ((tx: TenantWriteTx) => Promise<void>) | null };
 }
+
+/** Calendly cancelled the meeting between the read of its hold and the write of its record. */
+class CancelledMeanwhile extends Error {}
+
+/** Refuses the write unless the hold still has its command id; a cancel waits until it commits. */
+const liveHold = (bookingId: string) => async (tx: TenantWriteTx) => {
+  const rows = await tx.query(
+    `select 1 from tenant.schedule_holds
+      where tenant_id = $1::uuid and booking_id = $2::uuid and command_id is not null for share`,
+    [tx.tenantId, bookingId],
+  );
+  if (rows.length === 0) throw new CancelledMeanwhile();
+};
 
 /** The hold of an invitee, by its URI. */
 async function holdOfInvitee(db: TenantDb, uri: string): Promise<HoldRow | null> {
@@ -204,24 +231,28 @@ function bookingValues(
 
 /**
  * Writes the record of a live hold with the hold's ids, unless it is there already (a repeat
- * running at the same time wrote it first). Answers whether this call wrote it.
+ * running at the same time wrote it first) or Calendly cancelled it meanwhile.
  */
 async function writeRecord(
   scope: Scope,
   invitee: CalendlyInvitee,
   hold: HoldRow,
-): Promise<boolean> {
+): Promise<'written' | 'there' | 'cancelled'> {
   const typeId = scope.bindings.schedule_booking.typeId;
+  scope.guard.check = liveHold(hold.bookingId);
   try {
     await scope.store.create(typeId, {
       id: hold.bookingId,
       values: bookingValues(scope.bindings, invitee, hold),
       ...(hold.commandId !== null ? { commandId: hold.commandId } : {}),
     });
-    return true;
+    return 'written';
   } catch (error) {
-    if ((await scope.store.get(typeId, hold.bookingId)) !== null) return false;
+    if (error instanceof CancelledMeanwhile) return 'cancelled';
+    if ((await scope.store.get(typeId, hold.bookingId)) !== null) return 'there';
     throw error;
+  } finally {
+    scope.guard.check = null;
   }
 }
 
@@ -243,32 +274,34 @@ async function repeat(
     const left = hold.state === 'cancelled' && record.values[fields.status] !== 'cancelled';
     return left && (await reviveHold(scope, hold)) ? 'finished' : 'unchanged';
   }
-  if (await recordWasWritten(scope.db, hold.commandId)) return 'unchanged';
+  const { commandId } = hold;
+  if (await scope.db.read((tx) => recordWasWritten(tx, commandId))) return 'unchanged';
   // The record first: the sweep would cancel a live hold as old as this one again without it.
   const written = await writeRecord(scope, invitee, hold);
+  if (written === 'cancelled') return 'unchanged';
   const revived = hold.state === 'cancelled' && (await reviveHold(scope, hold));
-  return written || revived ? 'finished' : 'unchanged';
+  return written === 'written' || revived ? 'finished' : 'unchanged';
 }
 
 /** Whether the booking's create was committed once: a record that is not there was deleted. */
-async function recordWasWritten(db: TenantDb, commandId: string): Promise<boolean> {
-  const rows = await db.read((tx) =>
-    tx.query(
-      `select 1 from tenant.command_log
-        where tenant_id = $1::uuid and command_id = $2::uuid limit 1`,
-      [tx.tenantId, commandId],
-    ),
+async function recordWasWritten(tx: TenantReadTx, commandId: string): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from tenant.command_log
+      where tenant_id = $1::uuid and command_id = $2::uuid limit 1`,
+    [tx.tenantId, commandId],
   );
   return rows.length > 0;
 }
 
 /**
  * Makes a hold the sweep cancelled live again, whatever stands at its time by now, as `created`
- * does. False, and nothing changed, when it is live already or Calendly cancelled it meanwhile.
+ * does. False when it is live already, or when the booking was cancelled meanwhile: a cancel that
+ * found the hold not live left it, so the record is read after the hold and has the last word.
  */
 async function reviveHold(scope: Scope, hold: HoldRow): Promise<boolean> {
   const { rules } = await readScheduleSettings(scope.db);
-  return commitChange(scope.db, {
+  const { typeId, fields } = scope.bindings.schedule_booking;
+  const revived = await commitChange(scope.db, {
     actor: ACTOR,
     action: 'schedule.book',
     object: { kind: 'schedule_booking', id: hold.bookingId },
@@ -282,8 +315,7 @@ async function reviveHold(scope: Scope, hold: HoldRow): Promise<boolean> {
       );
       const still = await tx.query(
         `select 1 from tenant.schedule_holds
-          where tenant_id = $1::uuid and booking_id = $2::uuid and state = 'cancelled'
-            and command_id is not null for update`,
+          where tenant_id = $1::uuid and booking_id = $2::uuid and state = 'cancelled' for update`,
         [tx.tenantId, hold.bookingId],
       );
       if (still.length === 0) return false;
@@ -306,6 +338,17 @@ async function reviveHold(scope: Scope, hold: HoldRow): Promise<boolean> {
       { topic: 'schedule.book', payload: { bookingId: hold.bookingId, typeId: hold.typeId } },
     ],
   });
+  if (!revived) return false;
+  const record = await scope.store.get(typeId, hold.bookingId);
+  if (record?.values[fields.status] !== 'cancelled') return true;
+  await cancelRecord(scope, hold.bookingId);
+  return false;
+}
+
+/** Cancels the booking's record, unless it is cancelled already, and then its hold. */
+async function cancelRecord(scope: Scope, bookingId: string): Promise<void> {
+  const { db, store, bindings } = scope;
+  await cancelBooking({ db, store, bindings, actor: ACTOR, bookingId });
 }
 
 /**
@@ -410,8 +453,7 @@ async function created(scope: Scope, invitee: CalendlyInvitee): Promise<Calendly
     }
     throw error;
   }
-  await writeRecord(scope, invitee, hold);
-  return 'booked';
+  return (await writeRecord(scope, invitee, hold)) === 'cancelled' ? 'unchanged' : 'booked';
 }
 
 /** `invitee.canceled`: the record `cancelled`, then its hold; one without a record is remembered. */
@@ -429,37 +471,43 @@ async function canceled(scope: Scope, invitee: CalendlyInvitee): Promise<Calendl
     if (record.values[b.fields.status] === 'cancelled' && hold.state === 'cancelled') {
       return 'unchanged';
     }
-    await cancelBooking({
-      db: scope.db,
-      store: scope.store,
-      bindings: scope.bindings,
-      actor: ACTOR,
-      bookingId: hold.bookingId,
-    });
+    await cancelRecord(scope, hold.bookingId);
     return 'cancelled';
   }
   if (hold.commandId === null) return 'unchanged';
-  const { bookingId } = hold;
+  const { bookingId, commandId } = hold;
   // A hold whose record a stop half way left out: the hold alone gives its time back, and without
   // its command id it says that Calendly cancelled it, so a late `created` does not revive it.
-  await commitChange(scope.db, {
+  const written = await commitChange(scope.db, {
     actor: ACTOR,
     action: 'schedule.cancel',
     object: { kind: 'schedule_booking', id: bookingId },
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      const row = await setHoldState(tx, bookingId, 'cancelled');
+      // Waits for a write of the record that asked for the hold first (`liveHold`).
+      await tx.query(
+        `select 1 from tenant.schedule_holds
+          where tenant_id = $1::uuid and booking_id = $2::uuid for update`,
+        [tx.tenantId, bookingId],
+      );
+      const there = await recordWasWritten(tx, commandId);
+      await setHoldState(tx, bookingId, 'cancelled');
+      if (there) return true;
       await tx.query(
         `update tenant.schedule_holds set command_id = null, updated_at = now()
           where tenant_id = $1::uuid and booking_id = $2::uuid`,
         [tx.tenantId, bookingId],
       );
-      return row;
+      return false;
     },
-    audit: (row) => ({ state: 'cancelled', changed: row !== null }),
+    audit: (there) => ({ state: 'cancelled', changed: !there }),
     events: () => [{ topic: 'schedule.cancel', payload: { bookingId, state: 'cancelled' } }],
   });
+  // The record is here after all; one deleted since has nothing left to cancel.
+  if (written && (await scope.store.get(b.typeId, bookingId)) !== null) {
+    await cancelRecord(scope, bookingId);
+  }
   return 'cancelled';
 }
 
@@ -474,8 +522,12 @@ export async function applyCalendlyDelivery(
   options: ScheduleRecordsOptions = {},
 ): Promise<CalendlyOutcome> {
   if (delivery.kind === 'ignored') return 'ignored';
-  const { store, bindings } = await scheduleRecords(tenantId, options);
-  const scope: Scope = { db: getTenantDb(tenantId), store, bindings };
+  const guard: Scope['guard'] = { check: null };
+  const { store, bindings } = await scheduleRecords(tenantId, {
+    ...options,
+    beforeWrite: async (tx) => guard.check?.(tx),
+  });
+  const scope: Scope = { db: getTenantDb(tenantId), store, bindings, guard };
   return delivery.event === 'invitee.created'
     ? created(scope, delivery.invitee)
     : canceled(scope, delivery.invitee);
