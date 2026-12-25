@@ -434,8 +434,14 @@ describe('the length of a form with its capital', () => {
 
   it('finish long: no form of a good pack has more than 40 characters', async () => {
     const start = fc.constantFrom('ß', 'ŉ', 'ΐ', 'ﬃ', 'ΰ', 'ij', 'i', '\u01c6', 'ჩ', 'և', 'ᾳ', '');
+    const sign = fc.constantFrom('a', 'i', 'ß', 'ΐ', '𝔞', '7', '-');
+    // Every second form has about as many characters as it may, where a longer capital shows.
+    const rest = fc.oneof(
+      fc.array(sign, { maxLength: 40 }),
+      fc.array(sign, { minLength: 36, maxLength: 40 }),
+    );
     const good = fc
-      .tuple(start, fc.array(fc.constantFrom('a', 'i', 'ß', 'ΐ', '𝔞', '7', '-'), { maxLength: 40 }))
+      .tuple(start, rest)
       .map(([head, tail]) => head + tail.join(''))
       .filter((text) => wordFormFault(text) === null);
     await fc.assert(

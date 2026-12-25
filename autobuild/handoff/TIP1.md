@@ -3,13 +3,14 @@
 Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
 `autobuild/state.json`; this page says what it does not.
 
-## State on 25 December 2026, 03:20 UTC
+## State on 25 December 2026, 04:15 UTC
 
 - Done and reviewed: TIP1S01, TIP1S02 (a678d6452; TIP8 and TIP2 may start from it).
 - Done and reviewed too: TIP1S15, the runner `tools/kpi/industry.mjs` (61163375c, sent to the chain
   session for TIP9, TIP10 and TIP14).
-- In work: TIP1S16, the finish of the words.
-- Then, in the order of the plan: S03, S04, S05, S06, S07 (TIP8 waits for S03 and S05 to S07), S12, S08,
+- Done and reviewed too: TIP1S16, the finish of the words.
+- In work: TIP1S04 (put before S03 because it is small; nothing it needs changed).
+- Then, in the order of the plan: S03, S05, S06, S07 (TIP8 waits for S03 and S05 to S07), S12, S08,
   S09, S10, S11, S13, S14.
 
 ## To go on
@@ -22,7 +23,7 @@ Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-ti
 
 ## What is good to know
 
-- One full verify takes 50 to 56 minutes on 4 CPUs (96,849 tests). `fsync` is off on the local test
+- One full verify takes 45 to 56 minutes on 4 CPUs (about 96,900 tests). `fsync` is off on the local test
   database (docs/DECISIONS.md).
 - The plan tool refuses changes while a step is issued, and a passed gate issues the next step at
   once. To correct briefs: `ab.mjs pause <reason>` before the last gate of a step, then the gate,
