@@ -11,10 +11,10 @@ index 0000000000..623f55642a
 +Proven: `e2e/a11y/ai-builder.spec.ts` green once (3 passed). Open: the browser time, the temporary spec, pictures, checks.
 diff --git a/e2e/a11y/ai-builder.spec.ts b/e2e/a11y/ai-builder.spec.ts
 new file mode 100644
-index 0000000000..9830996e0d
+index 0000000000..466bc3bf45
 --- /dev/null
 +++ b/e2e/a11y/ai-builder.spec.ts
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,205 @@
 +// The AI help while building, on globex, whose seed has the feature `ai.builder` (track TUI05): one
 +// journey with one sign-in, scanned as it goes (`scanState`). A person asks, reads the proposal with
 +// its page, drops it, is told that somebody else changed the draft meanwhile, asks again and applies.
@@ -63,17 +63,28 @@ index 0000000000..9830996e0d
 +const heading = () => view().getByRole('heading', { level: 2, name: 'Proposed changes' });
 +const apply = () => view().getByRole('button', { name: 'Apply to the draft' });
 +const propose = () => drawer().getByRole('button', { name: 'Propose', exact: true }).click();
++/** Asks again and waits for the new proposal: `waitFor` sees it at once, `expect` looks ever less often. */
++const proposed = async () => {
++  await propose();
++  await drawer().waitFor({ state: 'detached' });
++  await heading().waitFor();
++};
 +
 +test.beforeAll(async ({ browser }) => {
-+  other = await apiSignIn('admin@globex.test', GLOBEX);
-+  await discard();
 +  page = await (await browser.newContext()).newPage();
++  code.length = 0;
++  writes.length = 0;
 +  page.on('request', (r) => {
 +    const path = new URL(r.url()).pathname;
 +    if (/AssistPanel|ProposalView/.test(path)) code.push(path);
 +    if (/\/rpc\/builder\/(draftApply|draftDiscard|publish|rollback)$/.test(path)) writes.push(path);
 +  });
 +  await signIn(page, 'admin@globex.test', GLOBEX);
++  // A fresh server compiles the builder's code when it is first asked for: meanwhile the other
++  // session is made ready.
++  await page.goto(`http://${GLOBEX}/builder`, { waitUntil: 'commit' });
++  other = await apiSignIn('admin@globex.test', GLOBEX);
++  await discard();
 +});
 +
 +// Also after a failure: no open draft.
@@ -83,10 +94,10 @@ index 0000000000..9830996e0d
 +});
 +
 +test('QU05.95: the drawer is loaded when it is opened, and a question the AI has no change for says so', async () => {
-+  await page.goto(`http://${GLOBEX}/builder`);
-+  await expect(button()).toBeEnabled();
++  await button().waitFor();
 +  expect(code).toEqual([]);
 +  await button().click();
++  await drawer().waitFor();
 +  await expect(drawer().getByLabel('What should be made or changed?')).toBeFocused();
 +  expect(code.some((path) => path.includes('AssistPanel'))).toBe(true);
 +  expect(code.filter((path) => path.includes('ProposalView'))).toEqual([]);
@@ -95,6 +106,7 @@ index 0000000000..9830996e0d
 +  await drawer().getByLabel('What should be made or changed?').fill(WORDS);
 +  await propose();
 +  const nothing = drawer().locator('[data-slot="assist-nothing"]');
++  await nothing.waitFor();
 +  await expect(nothing).toContainText('Nothing was proposed.');
 +  await expect(nothing).toContainText('Thank you for your message.');
 +  await scanState(page, 'drawer with the refusal');
@@ -127,9 +139,8 @@ index 0000000000..9830996e0d
 +  page.on('request', (r) => {
 +    if (r.url().includes('/api/rpc/records/')) reads.push(r.headers());
 +  });
-+  await propose();
++  await proposed();
 +  await expect(heading()).toBeFocused();
-+  await expect(drawer()).toHaveCount(0);
 +  await expect(view().locator('[data-slot="assist-changes"] > li')).toHaveText([
 +    `Added: page "${title}"`,
 +  ]);
@@ -140,6 +151,7 @@ index 0000000000..9830996e0d
 +  // The page is drawn with what the server gives this person, through the read-only preview client.
 +  const { rows } = await ok('records.list', { typeId: type.id });
 +  const cells = view().locator(`[data-slot="list-block"] tbody td[data-column="${name}"]`);
++  await cells.first().waitFor();
 +  await expect(cells).toHaveCount(rows.length);
 +  expect((await cells.allInnerTexts()).sort()).toEqual(
 +    rows.map((r: { values: Record<string, string> }) => r.values[name]).sort(),
@@ -165,7 +177,7 @@ index 0000000000..9830996e0d
 +  await scanState(page, 'proposal with a problem and its page');
 +
 +  await view().getByRole('button', { name: 'Discard', exact: true }).click();
-+  await expect(view()).toHaveCount(0);
++  await view().waitFor({ state: 'detached' });
 +  await expect(button()).toBeFocused();
 +  await expect(sections.first()).toBeEnabled();
 +  expect(writes).toEqual([]);
@@ -173,16 +185,17 @@ index 0000000000..9830996e0d
 +});
 +
 +test('QU05.88 and .90: a draft somebody else changed is not written over; asked again, the proposal is applied and not published', async () => {
-+  await answerPropose(page, 'aiBuilder.propose', addPageAnswer(await stored(), title));
++  const before = await stored();
++  await answerPropose(page, 'aiBuilder.propose', addPageAnswer(before, title));
 +  await button().click();
-+  await propose();
++  await proposed();
 +  await expect(apply()).toBeEnabled();
 +
-+  const before = await stored();
 +  const theirs = addPageAnswer(before, unique('Theirs'));
 +  await ok('builder.draftApply', { expectedRev: before.rev, ops: theirs.ops });
 +  await apply().click();
 +  const stale = view().locator('[data-slot="assist-stale"]');
++  await stale.waitFor();
 +  await expect(stale).toContainText('The draft was changed after this proposal was made');
 +  await expect(apply()).toBeDisabled();
 +  const now = await stored();
@@ -194,9 +207,10 @@ index 0000000000..9830996e0d
 +  await answerPropose(page, 'aiBuilder.propose', again);
 +  await stale.getByRole('button', { name: 'Ask again' }).click();
 +  await expect(drawer().getByLabel('What should be made or changed?')).toHaveValue(WORDS);
-+  await propose();
++  await proposed();
 +  await expect(stale).toHaveCount(0);
 +  await apply().click();
++  await view().waitFor({ state: 'detached' });
 +  await expect(page.locator('[data-slot="assist-status"]')).toHaveText(
 +    'Applied to your draft. Nobody else sees it before you publish.',
 +  );
