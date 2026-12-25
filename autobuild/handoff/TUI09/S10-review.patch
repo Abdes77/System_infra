@@ -1,0 +1,321 @@
+diff --git a/autobuild/reports/TUI09S10.review.md b/autobuild/reports/TUI09S10.review.md
+new file mode 100644
+index 0000000000..8655e29660
+--- /dev/null
++++ b/autobuild/reports/TUI09S10.review.md
+@@ -0,0 +1,83 @@
++# Review of TUI09S10
++
++**The full verify is not green for the reviewed code.** Three runs were started and none passed: two ran to the end with
++exit 1, one was stopped by me once it was red. Every red is a 200 ms time limit in
++`packages/ads-text/test/hardening.test.ts`, which this step does not touch. That file is not in `KNOWN`, so
++`node autobuild/steps/tui09-checks.mjs verified TUI09S10` refuses the log and the gate will be red. See "Full verify".
++
++## Found and changed
++
++1. **Medium (access): records of a source that is refused later stayed on the screen.** `useRecords` keeps its rows when a
++   refetch answers `FORBIDDEN` or `NOT_FOUND`. The timeline showed the "could not be loaded" line and still showed the
++   titles, labels and dates; the block's comments and changes disappear in that case. `RelatedChain.tsx` now drops
++   the source's rows until a read succeeds; after any other failure they stay. Test: `related.component.test.tsx`,
++   "hides the loaded records of a source that is refused later, until it is read again". It fails without the fix, and
++   so did a scratch test on the real `RuntimeDataProvider`.
++2. **Medium: the settings form offered title fields that made the source vanish.** `titleFieldId` accepted any text, so the
++   picker offered system fields ("Created at"). They are not among a type's fields, so `visibleRelated` dropped the source
++   without a word. It is now a custom field id, as `fieldId` and `dateFieldId` are. The builder's test held the wrong
++   expectation (`titleFieldId: 'x_status'` accepted): corrected, and `createdAt` is now refused by a test.
++3. **Low: a field with several references gave a source that always fails.** The server refuses `eq` on `multiReference`.
++   The picker now offers only `reference` fields, and `visibleRelated` leaves out any other type. Two tests.
++
++Also changed: `packages/server/src/ai/block-catalogue.json` (by `pnpm ai:catalogue`), `docs/BLOCKS.md`, two
++`- TUI09S10 (review):` lines in `docs/DECISIONS.md`. No frozen contract file changed; nothing was copied from elsewhere.
++
++## Noted, not changed
++
++- Each shown related entry asks for its own label (`records.labels`): 12 entries gave 12 calls, and the client does not
++  batch. The builder recorded this choice in `docs/DECISIONS.md`.
++- A failed source counts as ended, so older entries of other feeds may show until it is read again. Also recorded there.
++- A very long `add` label does not wrap inside its button (from the classes; not checked in a browser).
++
++## Full verify
++
++`erp_test` was rebuilt before each run; nothing else ran beside them.
++
++- Run 1: exit 1 in 4830 s, 3 failed, 114376 passed: "100,000 characters within 200 ms" > "letters of another script"
++  (211 ms), "full-width letters" (234 ms), "signs for letters".
++- Run 2: stopped by me after about 3500 s, when "letters of another script" and "signs for letters" were red. Not a
++  complete run.
++- Run 3: 1 failed, 114378 passed: "letters of another script" (221 ms). Its log is `.tmp/TUI09S10-review-verify.log`:
++
++Verify: exit 1 in 4640 s
++
++- The file alone: green 2 of 2 after run 1. After run 3, beside 20 other test files: "letters of another script" red again.
++- Cause outside this step: main has the repair ("Ad texts: check a long line in about half the time", pull request 224,
++  closed 25 December 2026); this branch does not have it. `packages/ads-text` is frozen here, so I did not touch it, and
++  I changed no limit and no known-red list.
++- **Needed to close the step:** main merged into this branch (or those commits), then one full verify.
++
++## Ran:
++
++- The step's tests before my change: 13 files, 336 tests passed.
++- After it, with `packages/builder/test/forms` and `packages/runtime/test/timeline-block.test.tsx`: 21 files, 418 passed.
++  Again after run 3 (without the runtime file, with `hardening.test.ts`): the one red was the `ads-text` limit.
++- `node autobuild/steps/tui09-checks.mjs static`: typecheck, lint and check exit 0, before run 1 and after run 3.
++- `git grep` for a floating `fc.assert`: two hits in `packages/experiment-rules/test` (`guard.test.ts`, `move.test.ts`), both
++  returned by an arrow function, neither of this step. The step has no file under `e2e/`.
++
++## Tried:
++
++On the real `RuntimeDataProvider` with a faked API, in a scratch test since deleted:
++
++- 12 records in pages of 5 with cursors, beside a comment: 13 entries, none twice, the comment in its place by date.
++- A refetch answered `FORBIDDEN`, then "Try again": problem 1; the records come back after a good read.
++- A source, then the whole related type, hidden while a comment is being typed: the text stays, and in the next 65 s
++  nothing is asked for the hidden source.
++- The query through the real filter evaluator: matches a dated record that points here; not one without a date, nor one
++  that points elsewhere; `multiReference` throws "eq on multiReference" (problem 3).
++
++## Read:
++
++- The whole diff and all of `timeline/` it touches; `timeline-merge.ts`, the calendar's `query.ts`, `settings.ts` and source chain.
++- Callers and what is below: `useRecords`, `useLabels`, `useTimeline` and `shownOf` in the runtime, the settings form and
++  field pickers of `packages/builder`, `solo-settings.ts`, the filter checks of `packages/records`, the `interaction` type
++  of `templates/crm` (its reference and date fields fit these settings).
++
++Untouched save: the step adds no record form. For the block's settings, `related` and `add` have no default, so version 1
++settings gain neither when parsed or migrated (`definition.test.ts`); a missing one reads as "none". By test of the parse
++and by reading the form, not by a save in a browser.
++
++Two people in one browser: the step keeps nothing beyond the runtime's cache. The component state is keyed by the user id,
++and nothing is written to localStorage or sessionStorage. Read, not run.
+diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
+index f63840bd0b..1cf8d0e06a 100644
+--- a/docs/BLOCKS.md
++++ b/docs/BLOCKS.md
+@@ -184,7 +184,7 @@ Block `timeline` (feature `records.comments`, off unless granted; version 2) sho
+ - States: skeleton lines (`role="status"`) for a feed that loads, beside what is there; one line with "Try again" for each feed that failed, which hides nothing else; `NOT_FOUND` or `FORBIDDEN` of either feed takes everything away and says `detail.notFound` until a read succeeds; no type or no record as `detail`.
+ - Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
+ - Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
+-- Related records: `related` (at most 5) `{ typeId, fieldId, dateFieldId, titleFieldId? }`, records of another type whose `fieldId` holds the id of the shown record, at their `dateFieldId` (date or date-time; a day counts from its start in the browser's zone; a record without a date is left out, by the query too). A source whose type may not be read, or with a hidden or unsuitable field, is left out (`related.ts`). `RelatedChain.tsx` reads them, one component per visible source with one `useRecords` of `pageSize` rows, newest first; each is one more feed `related:<index>` of the merge. An entry (`data-kind="related"`) shows the title field (else the type's name), the record's label as a button that emits `openRelated { id, typeId }`, and the date. A failed source says so in one line with "Try again" and hides nothing else.
++- Related records: `related` (at most 5) `{ typeId, fieldId, dateFieldId, titleFieldId? }` (custom fields), records of another type whose reference field `fieldId` holds the id of the shown record, at their `dateFieldId` (date or date-time; a day counts from its start in the browser's zone; a record without a date is left out, by the query too). A source whose type may not be read, or with a hidden or unsuitable field, is left out (`related.ts`). `RelatedChain.tsx` reads them, one component per visible source with one `useRecords` of `pageSize` rows, newest first; each is one more feed `related:<index>` of the merge. An entry (`data-kind="related"`) shows the title field (else the type's name), the record's label as a button that emits `openRelated { id, typeId }`, and the date. A failed source says so in one line with "Try again" and hides nothing else; one that is refused (`NOT_FOUND`, `FORBIDDEN`) also takes its own loaded entries away until a read succeeds.
+ - Adding: `add` (at most 5) `{ label, typeId, value? }`, buttons in the head of the card (`AddButtons.tsx`, `data-slot="timeline-add"`), shown when the user may create records of `typeId`; a press emits `add { typeId, value }` (`value` null when the setting has none). The page's action opens the form.
+ 
+ ## Inbox and meetings (track TUI17)
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 1a0f214542..31533fd327 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12376,6 +12376,8 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
+ - TUI09S10: The record's label of a related entry is read by `useLabels` per shown entry, as a reference value is (one call for all rows would pass the 200 ids of `records.labels` after a few "Load more"); until it answers the button says "Open".
+ - TUI09S10: `add` emits `value: null` when the button names none; `fieldId` and `dateFieldId` are custom field ids, as the calendar's.
+ - TUI09S10: No browser spec of its own: the brief owns none and no page of a template or the gallery has `related` or `add` yet (TUI09S13 sets them on the CRM pages).
++- TUI09S10 (review): `related[].fieldId` is a `reference` field and `titleFieldId` a custom field: `eq` on a `multiReference` is refused by the server and a system field is not among the fields of a type, so either would only lose the source.
++- TUI09S10 (review): A related source that is refused after it was read hides its loaded entries until a read succeeds, as the comments do; `useRecords` keeps the rows.
+ 
+ ## Final build, track TIMPL1
+ 
+diff --git a/packages/blocks/src/blocks/timeline/RelatedChain.tsx b/packages/blocks/src/blocks/timeline/RelatedChain.tsx
+index 5053c85a4e..9b2121f360 100644
+--- a/packages/blocks/src/blocks/timeline/RelatedChain.tsx
++++ b/packages/blocks/src/blocks/timeline/RelatedChain.tsx
+@@ -65,9 +65,11 @@ function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelate
+   const records = useRecords(query);
+   const standing = useStanding(records.error, records.status === 'pending');
+   const failed = records.status === 'error';
++  // `useRecords` keeps its rows when a later read is refused: they are not the user's to see any more.
++  const rows = standing === 'gone' ? [] : records.rows;
+   const loaded: Source = {
+     // A failed source has no further page to wait for: it would cut off the other feeds.
+-    ...relatedFeed({ rows: records.rows, hasMore: !failed && records.hasMore }, source),
++    ...relatedFeed({ rows, hasMore: !failed && records.hasMore }, source),
+     // A related type that may not be read is one failed line: the record itself is still there.
+     standing: standing === 'gone' ? 'failed' : standing,
+     failedText: t('timeline.failed.related', {
+diff --git a/packages/blocks/src/blocks/timeline/related.ts b/packages/blocks/src/blocks/timeline/related.ts
+index 60053a8be8..d9ef30ae2e 100644
+--- a/packages/blocks/src/blocks/timeline/related.ts
++++ b/packages/blocks/src/blocks/timeline/related.ts
+@@ -16,7 +16,8 @@ export interface VisibleRelated {
+ 
+ /**
+  * The sources whose type may be read and whose reference, date (a date or date-time field) and, when
+- * named, title field the user has.
++ * named, title field the user has. A field of several references is none: the server refuses `eq` on
++ * it, so the source would only ever say that it failed.
+  */
+ export function visibleRelated(
+   settings: Pick<TimelineSettings, 'related'>,
+@@ -28,7 +29,8 @@ export function visibleRelated(
+     const fieldOf = (id: string) => type.fields.find((f) => f.id === id);
+     const date = fieldOf(source.dateFieldId);
+     const title = source.titleFieldId === undefined ? undefined : fieldOf(source.titleFieldId);
+-    if (!fieldOf(source.fieldId) || (date?.type !== 'date' && date?.type !== 'dateTime')) return [];
++    if (fieldOf(source.fieldId)?.type !== 'reference') return [];
++    if (date?.type !== 'date' && date?.type !== 'dateTime') return [];
+     if (source.titleFieldId !== undefined && !title) return [];
+     return [
+       {
+diff --git a/packages/blocks/src/blocks/timeline/settings.ts b/packages/blocks/src/blocks/timeline/settings.ts
+index a18a40cbfc..064b8fef76 100644
+--- a/packages/blocks/src/blocks/timeline/settings.ts
++++ b/packages/blocks/src/blocks/timeline/settings.ts
+@@ -3,7 +3,7 @@
+ // first and with each "Load more", the related records it also shows and its buttons to add one.
+ import { z } from 'zod';
+ import { textMap } from '../figure/settings.ts';
+-import { fieldRef, labelOf, recordOperandSchema, UUID } from '../form/settings.ts';
++import { labelOf, recordOperandSchema, UUID } from '../form/settings.ts';
+ 
+ const label = labelOf('timeline');
+ 
+@@ -16,23 +16,25 @@ const recordType = (key: string) =>
+     .regex(UUID)
+     .meta(label(key, 'Record type', { 'x-widget': 'recordType' }));
+ 
++/** A custom field id: system fields are not offered (the `UUID` pattern). */
++const customField = z.string().regex(UUID);
++
+ /** Records of another type that point at the record, shown at their date. */
+ export const relatedSource = z.object({
+   typeId: recordType('relatedTypeId'),
+-  fieldId: z
+-    .string()
+-    .regex(UUID)
+-    .meta(label('relatedFieldId', 'Field that points at the record', { 'x-widget': 'field' })),
+-  dateFieldId: z
+-    .string()
+-    .regex(UUID)
+-    .meta(
+-      label('relatedDateFieldId', 'Date (date or date-time field)', {
+-        'x-widget': 'field',
+-        'x-field-types': ['date', 'dateTime'],
+-      }),
+-    ),
+-  titleFieldId: fieldRef
++  fieldId: customField.meta(
++    label('relatedFieldId', 'Field that points at the record', {
++      'x-widget': 'field',
++      'x-field-types': ['reference'],
++    }),
++  ),
++  dateFieldId: customField.meta(
++    label('relatedDateFieldId', 'Date (date or date-time field)', {
++      'x-widget': 'field',
++      'x-field-types': ['date', 'dateTime'],
++    }),
++  ),
++  titleFieldId: customField
+     .optional()
+     .meta(label('relatedTitleFieldId', 'Title', { 'x-widget': 'field' })),
+ });
+diff --git a/packages/blocks/test/timeline/definition.test.ts b/packages/blocks/test/timeline/definition.test.ts
+index c165c600cf..d928cb3b0d 100644
+--- a/packages/blocks/test/timeline/definition.test.ts
++++ b/packages/blocks/test/timeline/definition.test.ts
+@@ -45,7 +45,7 @@ describe('timeline block definition', () => {
+       events: false,
+       compose: false,
+       pageSize: 5,
+-      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: 'x_status' }],
++      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: RECORD }],
+       add: [{ label: { en: 'Log a call' }, typeId: DEAL, value: 'call' }],
+     };
+     expect(timelineBlock.settings.parse(full)).toEqual(full);
+@@ -65,6 +65,10 @@ describe('timeline block definition', () => {
+     { related: Array(6).fill({ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD }) },
+     { related: [{ typeId: DEAL, fieldId: RECORD }] },
+     { related: [{ typeId: 'x_deal', fieldId: RECORD, dateFieldId: RECORD }] },
++    // A system field: no source could ever show it.
++    {
++      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: 'createdAt' }],
++    },
+     { add: Array(6).fill({ label: { en: 'Add' }, typeId: DEAL }) },
+     { add: [{ typeId: DEAL }] },
+   ])('refuses %j', (wrong) => {
+diff --git a/packages/blocks/test/timeline/related.component.test.tsx b/packages/blocks/test/timeline/related.component.test.tsx
+index 98514572d7..b8973df096 100644
+--- a/packages/blocks/test/timeline/related.component.test.tsx
++++ b/packages/blocks/test/timeline/related.component.test.tsx
+@@ -217,6 +217,34 @@ describe('sources', () => {
+     expect(records.refetch).toHaveBeenCalledTimes(1);
+   });
+ 
++  it('hides the loaded records of a source that is refused later, until it is read again', async () => {
++    const records = recordsFeed([callRow('rec-1', '2026-12-15T09:00:00.000Z')]);
++    const rt = timelineRuntime({
++      types: types(),
++      comments: [comment('c1', 1)],
++      records: { [CALL_DEAL]: records },
++    });
++    const related = [callSource()];
++    expect(ids(await show(rt, { related }))).toContain('related-0-rec-1');
++    // A server that is away for a moment takes nothing away.
++    records.error = refusal('INTERNAL');
++    const h = await show(rt, { related });
++    expect(ids(h)).toContain('related-0-rec-1');
++    expect(failed(h)).toHaveLength(1);
++    records.error = refusal('FORBIDDEN');
++    await show(rt, { related });
++    expect(ids(h)).toEqual(['c1']);
++    expect(failed(h)).toHaveLength(1);
++    // Another failure after the refusal does not give them back.
++    records.error = refusal('INTERNAL');
++    await show(rt, { related });
++    expect(ids(h)).toEqual(['c1']);
++    records.error = null;
++    await show(rt, { related });
++    expect(ids(h)).toContain('related-0-rec-1');
++    expect(failed(h)).toHaveLength(0);
++  });
++
+   it('loads the next page of the one feed the merge names', async () => {
+     const first = dated(CALL_DEAL, 8, 1);
+     first.page = 5;
+diff --git a/packages/blocks/test/timeline/related.test.ts b/packages/blocks/test/timeline/related.test.ts
+index 9d6656aff5..19ff85ff97 100644
+--- a/packages/blocks/test/timeline/related.test.ts
++++ b/packages/blocks/test/timeline/related.test.ts
+@@ -35,10 +35,18 @@ describe('visibleRelated', () => {
+     ['a hidden date field', { dateFieldId: HIDDEN }],
+     ['a date field that is no date', { dateFieldId: CALL_TITLE }],
+     ['a hidden title field', { titleFieldId: HIDDEN }],
++    ['a field that is no reference', { fieldId: CALL_TITLE }],
+   ])('leaves out %s', (_, over) => {
+     expect(visible([callSource(), callSource(over)]).map((s) => s.index)).toEqual([0]);
+   });
+ 
++  it('leaves out a source whose field holds several references', () => {
++    const type = callType();
++    const field = type.fields.find((f) => f.id === CALL_DEAL);
++    Object.assign(field as object, { type: 'multiReference' });
++    expect(visible([callSource()], [type])).toEqual([]);
++  });
++
+   it('leaves out a type the user may not read', () => {
+     const type = callType();
+     type.access.read = { allow: false };
+diff --git a/packages/server/src/ai/block-catalogue.json b/packages/server/src/ai/block-catalogue.json
+index b0fc3bc77f..02cb08cabc 100644
+--- a/packages/server/src/ai/block-catalogue.json
++++ b/packages/server/src/ai/block-catalogue.json
+@@ -1358,7 +1358,10 @@
+                 "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                 "title": "Field that points at the record",
+                 "x-label": "records:timeline.settings.relatedFieldId",
+-                "x-widget": "field"
++                "x-widget": "field",
++                "x-field-types": [
++                  "reference"
++                ]
+               },
+               "dateFieldId": {
+                 "type": "string",
+@@ -1376,8 +1379,7 @@
+                 "x-label": "records:timeline.settings.relatedTitleFieldId",
+                 "x-widget": "field",
+                 "type": "string",
+-                "minLength": 1,
+-                "maxLength": 64
++                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+               }
+             },
+             "required": [

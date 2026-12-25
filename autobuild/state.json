@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "01LiNex2esrz3nuuVY6Q5Ayt",
   "lean": true,
@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "ee79d025f61cb8ab1a32e8b5bdfa74d884ba3328",
-    "issued": false,
-    "issued_at": "2026-12-25T06:55:30Z",
+    "issued": true,
+    "issued_at": "2026-12-25T11:17:44Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "d6a32bc0c75adb3cbf7c1afc569c3499806b0235"
   },
   "steps": {
     "TUI09S01": {
@@ -180,5 +181,6 @@
   ],
   "watchdog": "trig_01Ju5vx2nm4BAMSSpjaw8LFx",
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-25T06:44:47Z"
+  "taken_over_at": "2026-12-25T06:44:47Z",
+  "reason": "parked until 31 December 21:00 UTC: S10 owes one full verify, see autobuild/handoff/TUI09/HANDOVER.md"
 }
