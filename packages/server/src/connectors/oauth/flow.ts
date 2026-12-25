@@ -381,6 +381,9 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
   };
 }
 
+/** The longest `scope` text taken from an answer. */
+const MAX_SCOPE_TEXT = 4096;
+
 /** A secret shorter than this is no secret, and would be found in every scope. */
 const MIN_SECRET = 8;
 
@@ -451,10 +454,19 @@ export function readTokenAnswer(
   let scopes = scopesOf(requested, secrets);
   const { scope } = answer;
   if (scope !== undefined && scope !== null) {
-    const readable = typeof scope === 'string' && (refreshing || scope.length <= 4096);
-    const named = readable ? scopesOf([scope], secrets) : null;
-    if (named?.every((s) => SCOPE_TOKEN.test(s))) scopes = named;
-    else if (!refreshing) return BAD;
+    const readable = typeof scope === 'string' && (refreshing || scope.length <= MAX_SCOPE_TEXT);
+    let named = readable ? scopesOf([scope], secrets) : null;
+    if (named?.every((s) => SCOPE_TOKEN.test(s))) {
+      // Whole scopes up to the length a sign-in may name: only a refresh gets here with more.
+      let length = 0;
+      const all = named;
+      named = all.filter((s) => {
+        length += s.length + 1;
+        return length <= MAX_SCOPE_TEXT + 1;
+      });
+      // Not one of them fits: nothing readable, the scopes held stay.
+      if (named.length > 0 || all.length === 0) scopes = named;
+    } else if (!refreshing) return BAD;
   }
   const hasRefresh = typeof refresh === 'string';
   const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);

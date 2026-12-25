@@ -472,6 +472,12 @@ describe('the scopes of a refresh answer', () => {
     ['more than 100', Array.from({ length: 1_000 }, (_, i) => `scope.${i}`).join(' '), 100],
     ['a number', 42, 1],
     ['text no scope may hold', 'a"b', 1],
+    ['one very long scope', 'x'.repeat(100_000), 1],
+    [
+      'long ones',
+      Array.from({ length: 50 }, (_, i) => `${i}${'y'.repeat(998)}`.slice(0, 999)).join(' '),
+      4,
+    ],
   ])('%s cost only scopes, never the new tokens', async (_, scope, kept) => {
     const id = await connected();
     answer = good({ scope });
@@ -480,6 +486,8 @@ describe('the scopes of a refresh answer', () => {
       oauthAccessToken: 'new-access-token',
       oauthRefreshToken: 'new-refresh-token',
     });
-    expect((await readOAuthStatus(db, id))?.scopes).toHaveLength(kept);
+    const scopes = (await readOAuthStatus(db, id))?.scopes ?? [];
+    expect(scopes).toHaveLength(kept);
+    expect(scopes.join(' ').length).toBeLessThanOrEqual(4096);
   });
 });
