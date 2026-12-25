@@ -607,7 +607,14 @@
       },
       "area": "Area",
       "through": "Closed up to and including",
-      "reason": "Reason"
+      "reason": "Reason",
+      "areaSales": "sales",
+      "areaPurchases": "purchases",
+      "areaInventory": "inventory",
+      "areaLedger": "general ledger",
+      "areaAll": "all areas",
+      "periodCloses": "Nothing dated up to that day can be posted in this area any more",
+      "periodOpens": "What is dated after that day can be posted in this area again"
     },
     "statement": {
       "create": "To be created: {{what}}.",
