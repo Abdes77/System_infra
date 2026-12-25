@@ -1,0 +1,418 @@
+// The tools of the assistant (docs/design/part-46.md 4.2, Q46.26; track TAS1): the ones that read or
+// show. Those that propose a change come in TAS1S03a and TAS1S05; their places in the order are kept.
+//
+// The reads are the chat's own (`runTool` of `ai/loop.ts`), so what the user may see, and which
+// records an answer rests on, is decided in one place for both.
+//
+// ONE WRAPPER runs every tool (`answerCall`). The SDK would give the model the text of any error a
+// tool throws, and then ask it again. So nothing is thrown out of a tool: a refusal becomes a code,
+// and everything else ends the run (`ToolRun.end`) and answers a fixed text. What a tool gives is made
+// neutral, measured, and its records are noted, before the model gets it.
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { QueryLimitError } from '@erp/records';
+import { jsonSchema, type ToolSet, tool } from 'ai';
+import { z } from 'zod';
+import { collectGrounds, type GroundsCollector } from '../../ai/grounds.ts';
+import { type Noting, runTool, TOOLS, tooManyRecords } from '../../ai/loop.ts';
+import {
+  type AnswerPart,
+  type ComponentPart,
+  checkDisplayCall,
+  DISPLAY_TOOLS,
+  failure,
+  storeFailure,
+} from '../../ai/parts.ts';
+import { neutral } from '../../knowledge/model.ts';
+import type { TenantContext } from '../../middleware/context.ts';
+import { hostingRefusal } from '../../middleware/hosting.ts';
+import type { CallClock } from './budget.ts';
+import {
+  type Lease,
+  type NewCall,
+  type TurnCall,
+  TurnFullError,
+  TurnLostError,
+  type TurnRow,
+} from './store.ts';
+
+/** The one order, for every user and turn: the prompt cache holds only while order and texts stay the same. */
+export const ASSISTANT_TOOLS = [
+  'describe_schema',
+  'list_records',
+  'totals',
+  'show_record',
+  'show_table',
+  'show_chart',
+  'propose_create',
+  'propose_update',
+  'list_workflows',
+  'propose_workflow',
+  'find_actions',
+  'use_action',
+  'open_page',
+] as const;
+type FixedName = (typeof ASSISTANT_TOOLS)[number];
+
+/** The most bytes of one result, and of all results of one step, as the JSON the model gets. */
+export const TOOL_RESULT_MAX_BYTES = 60_000;
+export const STEP_RESULTS_MAX_BYTES = 200_000;
+
+/** The answer of every tool once the run has ended; the model never reads it. */
+export const STOPPED_TEXT = 'stopped';
+
+/** What a tool shows after the answer's text: a component of the chat, or a page to open. */
+export type ShownPart = ComponentPart | Extract<AnswerPart, { kind: 'page' }>;
+
+export type ToolAnswer = {
+  output: unknown;
+  /** What `calls` keeps of it: `read`, `shown`, or the code of a refusal. Never data. */
+  outcome: string;
+  isError?: boolean;
+  part?: ShownPart;
+  /**
+   * The records whose values the answer holds; `[]` when it holds none. Left out by a successful
+   * answer it counts as `overflow`: nobody can say later whether the answer may still be shown.
+   */
+  grounds?: readonly { typeId: string; id: string }[] | 'overflow';
+};
+
+/** Why a run ends inside a tool. */
+export type EndReason = 'lost' | 'cancelled' | 'off' | 'busy' | 'limit' | 'calls_full' | 'error';
+
+/** Lives for the whole call, outside the factory of the tools: a second run of it starts from here. */
+export interface ToolRun {
+  /** `row` as last written. */
+  held: { lease: Lease; row: TurnRow };
+  clock: CallClock;
+  signal: AbortSignal;
+  ended: EndReason | null;
+  /** Sets `ended` (the first reason stays) and aborts the run. */
+  end(reason: EndReason, error?: unknown): void;
+  /** The calls answered since the last write; written, and emptied, before the next model request. */
+  waiting: { call: NewCall; answer: ToolAnswer }[];
+  /** The parts of the calls in `waiting`; written and emptied with them, `held.row` then has them. */
+  shown: ShownPart[];
+  /** Of the whole turn: the history given to the model and earlier calls included. */
+  grounds: GroundsCollector;
+  /** The turn has a proposal that is no workflow start, rows of earlier calls included. */
+  holdsValues: boolean;
+}
+
+export interface AssistantTool {
+  name: string;
+  description: string;
+  input: z.ZodType;
+  /** The tool is there only while the tenant has this feature. */
+  feature?: string;
+  kind: 'read' | 'proposal';
+  /** `input` has passed the schema. A refusal is answered with `isError`, or thrown as the store throws it. */
+  execute(ctx: TenantContext, input: unknown, run: ToolRun): Promise<ToolAnswer>;
+}
+
+// ---------- answers ----------
+
+const refusal = (code: string, message: string, issues?: unknown): ToolAnswer => ({
+  output: failure(code, message, issues),
+  outcome: code,
+  isError: true,
+});
+
+/** An error output of the chat's tools as an answer: its code is the outcome. */
+const refused = (output: unknown): ToolAnswer => ({
+  output,
+  outcome: (output as { error: string }).error,
+  isError: true,
+});
+
+/** `output` of a refused read, the same for a type the user may not read and one that does not exist. */
+function hiddenAlike(output: unknown): unknown {
+  const { error } = output as { error: string };
+  return error === 'forbidden' || error === 'not_found'
+    ? failure('forbidden', 'there is no such record type, or the user may not read it')
+    : output;
+}
+
+/**
+ * What the model gets of a value: plain JSON with every text through `text`, keys included. The one
+ * such function for the results of all tools.
+ */
+export function neutralOutput(value: unknown, text: (value: string) => string = neutral): unknown {
+  const walk = (at: unknown): unknown => {
+    if (typeof at === 'string') return text(at);
+    if (Array.isArray(at)) return at.map(walk);
+    if (typeof at !== 'object' || at === null) return at;
+    return Object.fromEntries(Object.entries(at).map(([key, v]) => [text(key), walk(v)]));
+  };
+  // Through JSON first: a date or an object with `toJSON` becomes the text the model would get.
+  return walk(JSON.parse(JSON.stringify(value) ?? 'null'));
+}
+
+// ---------- the fixed tools ----------
+
+/** A tool of the chat that reads, run by the chat's own runner with a collector of its own. */
+function chatRead(name: 'describe_schema' | 'list_records' | 'totals'): AssistantTool {
+  const { description, inputSchema } = TOOLS[name] as (typeof TOOLS)[string];
+  return {
+    name,
+    description,
+    input: inputSchema,
+    kind: 'read',
+    async execute(ctx, input) {
+      const noting: Noting = {
+        grounds: collectGrounds(),
+        stored: true,
+        // No draft, so nothing is held back here; the schema says what the user may write.
+        proposals: { all: collectGrounds(), drafts: [], max: 0, workflows: false },
+      };
+      const { output, isError } = await runTool(ctx, { id: name, name, input }, noting);
+      if (isError) return refused(hiddenAlike(output));
+      const { grounds, overflow } = noting.grounds.result();
+      const rows = Object.entries(grounds).flatMap(([typeId, ids]) =>
+        ids.map((id) => ({ typeId, id })),
+      );
+      return { output, outcome: 'read', grounds: overflow ? 'overflow' : rows };
+    },
+  };
+}
+
+/** How many components the answer has so far: those stored with the turn and those that wait. */
+const componentsOf = ({ held, shown }: ToolRun): number =>
+  [...held.row.parts, ...shown].filter((part) => part.kind !== 'proposal' && part.kind !== 'page')
+    .length;
+
+/** A tool of the chat that shows records, checked as the chat checks it. */
+function chatShow(name: 'show_record' | 'show_table' | 'show_chart'): AssistantTool {
+  const { description, inputSchema } = DISPLAY_TOOLS[name] as (typeof DISPLAY_TOOLS)[string];
+  return {
+    name,
+    description,
+    input: inputSchema,
+    kind: 'read',
+    async execute(ctx, input, run) {
+      const call = { id: name, name, input };
+      const { result, part } = await checkDisplayCall(ctx, call, componentsOf(run));
+      if (!part) return refused(result.output);
+      return { output: result.output, outcome: 'shown', part, grounds: [] };
+    },
+  };
+}
+
+const openPageInput = z.object({ pageId: z.string(), recordId: z.uuid().optional() });
+const openPage: AssistantTool = {
+  name: 'open_page',
+  description:
+    'Shows a link to a page of the workspace after your answer; the user opens it by pressing it. Input: the page id from the workspace block of your instructions and, for a page of one record, the record id.',
+  input: openPageInput,
+  kind: 'read',
+  async execute(ctx, input) {
+    const { pageId, recordId } = input as z.infer<typeof openPageInput>;
+    if (!ctx.config.pages.some((page) => page.id === pageId)) {
+      return refusal('not_found', 'there is no such page');
+    }
+    const part = { kind: 'page' as const, pageId, ...(recordId ? { recordId } : {}) };
+    return { output: { shown: true }, outcome: 'shown', part, grounds: [] };
+  },
+};
+
+/** The fixed tools there are; `ASSISTANT_TOOLS` alone gives their order. */
+const FIXED: Partial<Record<FixedName, AssistantTool>> = {
+  describe_schema: chatRead('describe_schema'),
+  list_records: chatRead('list_records'),
+  totals: chatRead('totals'),
+  show_record: chatShow('show_record'),
+  show_table: chatShow('show_table'),
+  show_chart: chatShow('show_chart'),
+  open_page: openPage,
+};
+
+// ---------- the tools of other tracks ----------
+
+const registered = new Map<string, AssistantTool>();
+
+const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
+/**
+ * Adds a tool behind the fixed ones, called when a module loads. It throws for a name that is taken,
+ * for a tool that the model's provider runs itself (its results would pass no check here), and for
+ * the kind `proposal`: such a tool may only hand an action to the one path of proposals, which
+ * TAS1S05 adds, and until then it could only save by a way of its own.
+ */
+export function registerAssistantTools(def: AssistantTool): void {
+  const { name, kind } = def;
+  if (!TOOL_NAME.test(name)) throw new Error('assistant tool: the name is not a tool name');
+  if ((ASSISTANT_TOOLS as readonly string[]).includes(name)) {
+    throw new Error(`assistant tool "${name}": the name is that of a fixed tool`);
+  }
+  if (registered.has(name)) throw new Error(`assistant tool "${name}": the name is used twice`);
+  // The SDK marks such a tool by `type`, and gives it no `execute`.
+  if (typeof def.execute !== 'function' || 'type' in def) {
+    throw new Error(`assistant tool "${name}": a tool the provider runs itself is not allowed`);
+  }
+  if (kind !== 'read') {
+    throw new Error(`assistant tool "${name}": there is no path of proposals for it`);
+  }
+  registered.set(name, def);
+}
+
+/** The tools of this user in the one order: the fixed ones, then the registered ones by name. */
+function toolsOf(ctx: TenantContext): AssistantTool[] {
+  const names = [...registered.keys()].sort();
+  return [
+    ...ASSISTANT_TOOLS.map((name) => FIXED[name]),
+    ...names.map((name) => registered.get(name)),
+  ].filter(
+    (def): def is AssistantTool =>
+      def !== undefined && (def.feature === undefined || ctx.features.includes(def.feature)),
+  );
+}
+
+// ---------- the one wrapper ----------
+
+/** The bytes the model was given in one step. */
+interface Step {
+  bytes: number;
+}
+
+/** Why an error that is no refusal ends the run. */
+function reasonOf(error: unknown): EndReason {
+  if (error instanceof TurnLostError) return error.why === 'cancelled' ? 'cancelled' : 'lost';
+  if (error instanceof TurnFullError) return 'calls_full';
+  const busy =
+    error instanceof TenantBusyError || hostingRefusal(error) !== null || isDbUnavailable(error);
+  return busy ? 'busy' : 'error';
+}
+
+/** The refusal an error stands for; undefined when it stands for none. Its own text is not given. */
+function refusalOf(error: unknown): ToolAnswer | undefined {
+  if (error instanceof QueryLimitError) {
+    return refusal('query_limit', 'there are too many records for this query: use another filter');
+  }
+  const output = storeFailure(error);
+  if (output === undefined) return undefined;
+  const { issues, ...rest } = hiddenAlike(output) as { issues?: Record<string, unknown>[] };
+  if (!issues) return refused(rest);
+  return refused({ ...rest, issues: issues.map(({ path, code }) => ({ path, code })) });
+}
+
+/** Checks the input and runs the tool; throws what is no refusal. */
+async function perform(
+  ctx: TenantContext,
+  run: ToolRun,
+  name: string,
+  input: unknown,
+): Promise<ToolAnswer> {
+  const def = toolsOf(ctx).find((offered) => offered.name === name);
+  if (!def) return refusal('unknown_tool', `there is no tool "${name}"`);
+  try {
+    const parsed = await def.input.safeParseAsync(input);
+    if (parsed.success) return await def.execute(ctx, parsed.data, run);
+    const issues = parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
+    return refusal('invalid_input', 'the input does not match the tool', issues);
+  } catch (error) {
+    const answer = refusalOf(error);
+    if (!answer) throw error;
+    return answer;
+  }
+}
+
+/** The answer as the model may have it: neutral, within the bounds, and with grounds that can be kept. */
+function settled(run: ToolRun, step: Step, given: ToolAnswer): ToolAnswer {
+  const { isError, part, ...rest } = given;
+  const output = neutralOutput(given.output);
+  const bytes = Buffer.byteLength(JSON.stringify(output));
+  // Never cut: half a list looks like a whole one.
+  if (bytes > TOOL_RESULT_MAX_BYTES || step.bytes + bytes > STEP_RESULTS_MAX_BYTES) {
+    return refusal(
+      'too_large',
+      bytes > TOOL_RESULT_MAX_BYTES
+        ? 'the result is too large: ask with a smaller limit or a filter'
+        : 'the results of this step are too large together: ask again with a smaller limit or a filter',
+    );
+  }
+  // A refusal gives no data and shows nothing.
+  if (isError) return { output, outcome: rest.outcome, isError };
+  const grounds = rest.grounds ?? 'overflow';
+  // Confirm checks the grounds again; past their bound they cannot be checked (`pastBound`).
+  const fits = grounds !== 'overflow' && (grounds.length === 0 || run.grounds.fits(grounds));
+  if (run.holdsValues && !fits) return refused(tooManyRecords());
+  return { output, outcome: rest.outcome, grounds, ...(part ? { part } : {}) };
+}
+
+/** Runs one call; see the head of this file. Null when the run has ended: the model gets no answer. */
+async function answerCall(
+  ctx: TenantContext,
+  run: ToolRun,
+  name: string,
+  input: unknown,
+  step: Step,
+): Promise<ToolAnswer | null> {
+  if (run.ended) return null;
+  let answer: ToolAnswer;
+  try {
+    const given = await perform(ctx, run, name, input);
+    // The tool, or another one beside it, may have ended the run meanwhile.
+    if (run.ended) return null;
+    answer = settled(run, step, given);
+  } catch (error) {
+    run.end(reasonOf(error), error);
+    return null;
+  }
+  step.bytes += Buffer.byteLength(JSON.stringify(answer.output));
+  if (answer.grounds === 'overflow') run.grounds.markOverflow();
+  else if (answer.grounds) run.grounds.add(answer.grounds);
+  if (answer.part) run.shown.push(answer.part);
+  run.waiting.push({ call: { name, input, outcome: answer.outcome }, answer });
+  return answer;
+}
+
+/** The tools for one run of the model. */
+export function assistantTools(ctx: TenantContext, run: ToolRun): ToolSet {
+  // The SDK gives all calls of one step the same array of messages, and those of the next another.
+  let of: unknown;
+  let step: Step = { bytes: 0 };
+  return Object.fromEntries(
+    toolsOf(ctx).map(({ name, description, input: schema }) => [
+      name,
+      tool({
+        description,
+        // Without a check of the SDK, whose refusal would be a raw text: `perform` checks.
+        inputSchema: jsonSchema<unknown>(z.toJSONSchema(schema, { io: 'input' }) as never),
+        execute: async (input, { messages }) => {
+          if (messages !== of) [of, step] = [messages, { bytes: 0 }];
+          return (await answerCall(ctx, run, name, input, step))?.output ?? STOPPED_TEXT;
+        },
+      }),
+    ]),
+  );
+}
+
+/**
+ * A `read` entry once more, with the rights of now, in a `ToolRun` of its own of which nothing is
+ * written; what would end that run is thrown. The caller notes the grounds.
+ */
+export async function readAgain(
+  ctx: TenantContext,
+  at: Pick<ToolRun, 'held' | 'clock'>,
+  call: TurnCall,
+): Promise<ToolAnswer> {
+  if (call.outcome !== 'read') throw new TypeError('readAgain: only a read may run again');
+  let thrown: unknown;
+  const run: ToolRun = {
+    held: at.held,
+    clock: at.clock,
+    signal: new AbortController().signal,
+    ended: null,
+    end(reason, error) {
+      if (run.ended) return;
+      run.ended = reason;
+      thrown = error ?? new Error(`the assistant's read ended: ${reason}`);
+    },
+    waiting: [],
+    shown: [],
+    grounds: collectGrounds(),
+    holdsValues: false,
+  };
+  const answer = await answerCall(ctx, run, call.name, call.input, { bytes: 0 });
+  if (!answer) throw thrown;
+  return answer;
+}

@@ -121,11 +121,11 @@ export const TOOLS: ModelTools = {
   },
 };
 
-const english = (text: LocalizedText | undefined): string | undefined =>
+export const english = (text: LocalizedText | undefined): string | undefined =>
   text?.en ?? Object.values(text ?? {})[0];
 
 /** `writes`: also what the user may create, change and must fill in (proposals on). */
-function describeSchema(ctx: TenantContext, writes: boolean): unknown {
+export function describeSchema(ctx: TenantContext, writes: boolean): unknown {
   return {
     recordTypes: ctx.config.recordTypes.map((t) => ({
       id: t.id,
@@ -157,7 +157,7 @@ const rowOf = (row: RecordRow) => ({
 });
 
 /** What the read tools of one answer note, and with proposals on what they may still read. */
-interface Noting {
+export interface Noting {
   /** The records the answer drew on. */
   grounds: GroundsCollector;
   /** The answer is stored: the records behind its `totals` calls are noted too. */
@@ -173,7 +173,7 @@ interface Noting {
 /** Whether confirm needs the grounds of the answer for the draft: the start of a workflow has no values. */
 const needsGrounds = ({ action }: ProposalDraft): boolean => action.kind !== 'workflow';
 
-const tooManyRecords = () =>
+export const tooManyRecords = () =>
   failure('too_many_records', 'ask about fewer records, or in a new conversation');
 
 /** Whether the rows may not be given to the model (`null`: they cannot all be noted). */
@@ -211,7 +211,7 @@ async function groundedTotals(ctx: TenantContext, query: TotalsQuery, noting: No
  * row `list_records` returns is noted in the grounds; with `stored`, the records behind a `totals`
  * call too.
  */
-async function runTool(
+export async function runTool(
   ctx: TenantContext,
   call: ModelToolCall,
   noting: Noting,
