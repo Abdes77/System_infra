@@ -11,9 +11,10 @@
   "start": "Start the chat",
   "nameAgain": "Please tell us your name again.",
   "connecting": "Connecting…",
-  "reconnecting": "Connection lost. Connecting…",
-  "down": "Cannot connect right now.",
-  "wait": "Too many. Try again in {time}.",
+  "reconnecting": "The connection was lost. Connecting again…",
+  "down": "We cannot connect right now. Please try again later.",
+  "wait": "Too many messages at once. Please try again in {time}.",
+  "waitStart": "Too many attempts to connect. Please try again in {time}.",
   "again": "Try again",
   "customer": "You",
   "member": "Team",
@@ -37,17 +38,17 @@
   "fileSent": "File sent",
   "teamFile": "The team sent a file",
   "files": {
-    "type": "Only PDF, pictures, text, tables, documents, ZIP.",
-    "size": "Over 25 MB.",
+    "type": "This file cannot be sent. Only PDF, pictures, text, tables, documents and ZIP.",
+    "size": "This file is too large. At most 25 MB.",
     "empty": "The file is empty.",
-    "name": "This name is too long.",
+    "name": "The file name is too long.",
     "page": "Files cannot be sent here.",
-    "many": "No more files can be sent in this conversation"
+    "many": "No more files can be sent in this conversation. You can still write."
   },
   "errors": {
     "text": "This cannot be sent. At most 2,000 characters.",
-    "name": "Enter your name, at most 80 characters.",
-    "email": "Check the e-mail address.",
-    "phone": "Check the phone number."
+    "name": "Please enter your name, with at most 80 characters.",
+    "email": "Please check the e-mail address.",
+    "phone": "Please check the phone number."
   }
 }

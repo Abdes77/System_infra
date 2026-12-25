@@ -7,7 +7,10 @@
 // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
 // packages/widget-embed/bundler/bundle.test.ts.
 import { execFile } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { gzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -25,7 +28,13 @@ import {
   createFakeWidgetServer,
   type FakeWidgetServer,
 } from '../../../packages/inbox-widget-client/src/testing/index.ts';
-import { bundleChat, bundleWidget, designValues, GZIP_BUDGET_BYTES } from '../widget.mjs';
+import {
+  bundleChat,
+  bundleWidget,
+  designValues,
+  GZIP_BUDGET_BYTES,
+  SHORT_NAMES,
+} from '../widget.mjs';
 
 interface Script {
   createClient(options: { baseUrl: string; key: string; nameRequired?: boolean }): WidgetClient;
@@ -591,12 +600,18 @@ describe('the chat’s script of pnpm build:widget', () => {
 
   it('chat-self-contained: one IIFE without a name, a source map, markup or code from text', () => {
     expect(chat.code).toMatch(/^"use strict";\(\(\)=>\{/);
-    expect(chat.code).toMatch(/\}\)\(\);\n$/);
+    expect(chat.code).toMatch(/\}\)\(\);$/);
     expect(chat.code).not.toMatch(/sourceMappingURL|sourcesContent/);
     expect(chat.code).not.toMatch(
       /(inner|outer)HTML|insertAdjacentHTML|setHTML|DOMParser|createContextualFragment|document\.write|\beval\b|\bFunction\(|\bimport\b|\brequire\s*\(/,
     );
     expect(chat.code).not.toContain('__CHAT_');
+  });
+
+  it('chat-ascii: it reads the same in whatever encoding the page is', () => {
+    expect(chat.code).not.toMatch(/[^\n\x20-\x7e]/);
+    // Its texts have signs that are not ASCII.
+    expect(chat.code).toContain('\\u2026');
   });
 
   it('chat-no-credentials: every call says credentials: omit', () => {
@@ -620,6 +635,74 @@ describe('the chat’s script of pnpm build:widget', () => {
       expect(value).toBeTruthy();
       expect(chat.code).toContain(`--${name}:${value}`);
     }
+  });
+});
+
+describe('short names of the chat’s script', () => {
+  const packages = fileURLToPath(new URL('../../../packages/', import.meta.url));
+  const read = (path: string) => readFileSync(`${packages}${path}`, 'utf8');
+  const words = (text: string) => new Set(text.match(/[\w$]+/g));
+  /** The sources that go into the script, without their comments. */
+  const sources = ['inbox-widget-chat', 'inbox-widget-client'].flatMap((name) =>
+    readdirSync(`${packages}${name}/src`)
+      .filter((file) => file.endsWith('.ts'))
+      .map((file) => read(`${name}/src/${file}`).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '')),
+  );
+
+  it('are members of the sources, and none is left in the script', async () => {
+    expect(SHORT_NAMES.length).toBeGreaterThan(0);
+    expect(new Set(SHORT_NAMES).size).toBe(SHORT_NAMES.length);
+    const { code: script } = await bundleChat();
+    for (const name of SHORT_NAMES) {
+      const member = new RegExp(`\\.${name}\\b`);
+      expect([name, sources.some((source) => member.test(source))]).toEqual([name, true]);
+      expect([name, words(script).has(name)]).toEqual([name, false]);
+    }
+  });
+
+  it('stand in no call, answer, stored entry or catalog, and are written nowhere as a text', () => {
+    // The bodies and answers, what is given to and read of the page, and the entry of the storage.
+    const shared = ['wire', 'ports', 'browser', 'store'].map((file) =>
+      read(`inbox-widget-client/src/${file}.ts`),
+    );
+    const outside = words(shared.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''));
+    // The rule knows what it is there for.
+    for (const name of ['messageId', 'expiresAt', 'digest', 'token', 'seen']) {
+      expect(outside).toContain(name);
+    }
+    const quoted = new Set(
+      sources.flatMap((source) =>
+        [...source.matchAll(/(['"`])([\w-]+)\1/g)].map((m) => m[2] ?? ''),
+      ),
+    );
+    expect(quoted).toContain('too_many_files');
+    const catalog = words(read('inbox-widget-chat/locales/en.json'));
+    for (const among of [outside, quoted, catalog]) {
+      expect(SHORT_NAMES.filter((name) => among.has(name))).toEqual([]);
+    }
+  });
+
+  it('are the name of nothing a browser has', async () => {
+    // Every declaration of the language and the browser that TypeScript brings.
+    const typescript = createRequire(import.meta.url).resolve('typescript/package.json');
+    const finder = join(dirname(typescript), 'lib', 'getExePath.js');
+    const { default: exePath } = await import(pathToFileURL(finder).href);
+    const lib = dirname(exePath());
+    const files = readdirSync(lib).filter((file) => /^lib\..*\.d\.ts$/.test(file));
+    const browser = words(files.map((file) => readFileSync(join(lib, file), 'utf8')).join('\n'));
+    for (const name of ['adoptedStyleSheets', 'getItem', 'retry', 'flat']) {
+      expect(browser).toContain(name);
+    }
+    expect(SHORT_NAMES.filter((name) => browser.has(name))).toEqual([]);
+  });
+
+  it('are never absent from their object, where a page’s Object.prototype would answer', () => {
+    // An optional member is written `name?:` in a type.
+    const optional = new Set(
+      sources.flatMap((source) => [...source.matchAll(/(\w+)\?:/g)].map((m) => m[1] ?? '')),
+    );
+    expect(optional).toContain('askAgain');
+    expect(SHORT_NAMES.filter((name) => optional.has(name))).toEqual([]);
   });
 });
 

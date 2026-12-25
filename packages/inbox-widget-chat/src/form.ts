@@ -1,7 +1,7 @@
 // The start form: a name, and an e-mail address and a phone number for who wants to give them.
 
 import type { WidgetProfile } from '@erp/inbox-widget-client';
-import { type Add, addFault, type ChatTexts } from './dom.ts';
+import { add, addFault, type ChatTexts } from './dom.ts';
 
 /** Each with its kind of field; `email` and `tel` are also what a browser fills in by itself. */
 const FIELDS = [
@@ -11,7 +11,6 @@ const FIELDS = [
 ] as const;
 
 export function createForm(
-  add: Add,
   parent: Node,
   texts: ChatTexts,
   start: (profile: WidgetProfile) => void,
@@ -29,20 +28,19 @@ export function createForm(
     input.autocomplete = type === 'text' ? name : type;
     input.required = type === 'text';
     label.htmlFor = name;
-    faults[name] = addFault(add, element, input, texts.errors[name]);
+    faults[name] = addFault(element, input, texts.errors[name]);
     return input;
   });
   const button = add(element, 'button', 'main', texts.start);
-  let ready = false;
   element.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!ready) return;
+    if (button.disabled) return;
     const profile: WidgetProfile = {};
-    FIELDS.forEach(([name], i) => {
-      const value = inputs[i]?.value ?? '';
+    for (const { id, value } of inputs) {
+      const name = id as keyof WidgetProfile;
       // The client refuses an empty text; only the name must be there.
       if (name === 'name' || value.trim()) profile[name] = value;
-    });
+    }
     start(profile);
   });
   return {
@@ -50,7 +48,6 @@ export function createForm(
     first: inputs[0] as HTMLInputElement,
     faults,
     draw(can: boolean): void {
-      ready = can;
       button.disabled = !can;
     },
   };

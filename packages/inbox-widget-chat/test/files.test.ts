@@ -176,6 +176,8 @@ describe('choosing', () => {
     ['type', 'setup.exe', 'x'],
     ['type', 'README', 'x'],
     ['type', '.pdf', 'x'],
+    // What the server would keep of it is `pdf`, a name without an ending.
+    ['type', '..pdf', 'x'],
     ['type', 'a.pdf.exe', 'x'],
     ['empty', 'a.txt', ''],
   ] as const)('refused at once (%s): %s', async (problem, name, content) => {
@@ -497,7 +499,7 @@ describe('it did not arrive', () => {
     expect(chosen(chat)).toBe('');
   });
 
-  it('nothing is told while the panel is closed', async () => {
+  it('while the panel is closed: nothing is told then, and it is when the panel opens', async () => {
     const chat = await talking();
     const held = holdPuts(chat);
     await pick(chat, fileOf(chat, 'a.txt'));
@@ -505,6 +507,37 @@ describe('it did not arrive', () => {
     await chat.toggle();
     held[0]?.(true);
     await world.settle();
+    expect(rows(chat)).toEqual([`a.txt||${texts.fileFailed}`]);
+    expect(chat.log()).toEqual([]);
+    await chat.toggle();
+    expect(chat.log()).toEqual([line('a.txt', texts.fileFailed)]);
+    await world.advance(30 * SECOND);
+    expect(chat.log()).toHaveLength(1);
+    // As with a text that was not sent: again at each opening, for as long as it stands there.
+    await chat.toggle();
+    expect(chat.log()).toEqual([]);
+    await chat.toggle();
+    expect(chat.log()).toEqual([line('a.txt', texts.fileFailed)]);
+    await chat.press(texts.discard);
+    await chat.toggle();
+    await chat.toggle();
+    expect(chat.log()).toEqual([]);
+  });
+
+  it('while the panel is closed, a file on its way or sent is no failure when it opens', async () => {
+    const chat = await talking();
+    await chat.write('Hello');
+    const held = holdPuts(chat);
+    await pick(chat, fileOf(chat, 'a.txt'));
+    await send(chat);
+    await chat.toggle();
+    await chat.toggle();
+    expect(chat.log()).toEqual([]);
+    await chat.toggle();
+    held[0]?.(false);
+    await world.settle();
+    await chat.toggle();
+    expect(rows(chat)).toEqual(['|Hello|', 'a.txt||']);
     expect(chat.log()).toEqual([]);
   });
 });
@@ -527,6 +560,10 @@ describe('nobody can know', () => {
     expect(told(chat, line('a.txt', texts.unknown))).toBe(1);
     expect(told(chat, line('a.txt', texts.fileFailed))).toBe(0);
     expect(chat.said()).toBe('');
+    // Closed and opened again: also this is said again.
+    await chat.toggle();
+    await chat.toggle();
+    expect(chat.log()).toEqual([line('a.txt', texts.unknown)]);
     await chat.press(texts.discard);
     expect(rows(chat)).toEqual([`|${texts.fileSent}|`]);
   });
@@ -594,6 +631,37 @@ describe('the fourth file', () => {
     // What was chosen meanwhile is not thrown out.
     expect(chosen(chat)).toContain('e.txt');
     expect(told(chat, texts.files.many)).toBe(1);
+  });
+
+  it('refused while the panel is closed: it is told when the panel opens', async () => {
+    const chat = await talking();
+    failPuts(chat);
+    for (const name of ['a.txt', 'b.txt']) {
+      await pick(chat, fileOf(chat, name));
+      await send(chat);
+    }
+    const held = holdPuts(chat);
+    await pick(chat, fileOf(chat, 'c.txt'));
+    await send(chat);
+    await pick(chat, fileOf(chat, 'd.txt'));
+    await send(chat);
+    await chat.toggle();
+    held[0]?.(true);
+    await world.settle();
+    expect(chat.log()).toEqual([]);
+    await chat.toggle();
+    expect(note(chat)).toBe(texts.files.many);
+    expect(told(chat, texts.files.many)).toBe(1);
+    expect(told(chat, line('c.txt', texts.fileFailed))).toBe(1);
+    expect(told(chat, line('d.txt', texts.fileFailed))).toBe(0);
+    // Once it has gone, it is told no more; neither is a good word about a file.
+    await pick(chat, fileOf(chat, 'e.txt'));
+    await pick(chat, fileOf(chat, 'f.txt'));
+    expect(note(chat)).toBe(texts.replaced);
+    await chat.toggle();
+    await chat.toggle();
+    expect(told(chat, texts.files.many)).toBe(0);
+    expect(told(chat, texts.replaced)).toBe(0);
   });
 
   it('a retry that would need a fourth place says so and stays', async () => {

@@ -187,10 +187,10 @@ describe('the states', () => {
       new Response('{"error":"rate_limited"}', { status: 429, headers: { 'retry-after': '60' } });
     chat.type('#name', NAME);
     await chat.press(texts.start);
-    const wait = texts.wait.replace('{time}', '1:00');
+    const wait = texts.waitStart.replace('{time}', '1:00');
     expect(chat.said()).toBe(wait);
     await world.advance(5 * SECOND);
-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:55'));
+    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:55'));
     expect(all.filter((text) => text.startsWith('Too many'))).toEqual([wait]);
     await world.advance(60 * SECOND);
     expect(chat.said()).toBe('');

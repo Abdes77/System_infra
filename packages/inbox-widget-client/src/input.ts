@@ -5,7 +5,7 @@
 // EMAIL_PATTERN is copied from Zod 4.6.7 (zod/v4/core/regexes.js, `email`), MIT License,
 // Copyright (c) 2025 Colin McDonnell.
 
-import { WidgetClientError, type WidgetErrorField } from './errors.ts';
+import { WidgetClientError, type WidgetErrorField, type WidgetFileProblem } from './errors.ts';
 import {
   EMAIL_MAX,
   KEY_PATTERN,
@@ -30,7 +30,9 @@ const TOKEN_PATTERN = /^[\w.-]+$/;
 const LONE_SURROGATE = /\p{Surrogate}/u;
 const CONTROL_NOT_SPACE = /(?!\s)\p{Cc}/u;
 
-const fault = (field: WidgetErrorField) => new WidgetClientError('invalid_input', { field });
+/** What was given for a field cannot be sent. */
+export const fault = (field: WidgetErrorField, problem?: WidgetFileProblem) =>
+  new WidgetClientError('invalid_input', { field, ...(problem && { problem }) });
 
 function storable(text: string): boolean {
   return !text.includes('\u0000') && !LONE_SURROGATE.test(text);

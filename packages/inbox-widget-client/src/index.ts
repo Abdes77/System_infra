@@ -14,7 +14,7 @@ export {
   type WidgetErrorField,
   type WidgetFileProblem,
 } from './errors.ts';
-export { FILE_TYPES } from './files.ts';
+export { FILE_TYPES, typeOf, UNSAFE_CHARS } from './files.ts';
 export type { WidgetProfile } from './input.ts';
 export type { WidgetMessage, WidgetMessageFile } from './messages.ts';
 export type {

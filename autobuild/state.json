@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": null,
+  "current": {
+    "id": "TUI18S18A",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e02d823f0c0abdf68af704577d4f47c072429920",
+    "issued": false,
+    "issued_at": "2026-12-25T05:24:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -188,6 +197,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUI18S18A": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -220,6 +233,5 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z",
-  "reason": "add step S18A: room in the chat script"
+  "runner_started_at": "2026-12-23T21:47:10Z"
 }

@@ -16,6 +16,7 @@ import { checkFile, type FileFacts } from './files.ts';
 import {
   checkProfile,
   checkText,
+  fault,
   isWidgetKey,
   lengthOf,
   parseBaseUrl,
@@ -128,7 +129,7 @@ export interface WidgetClient {
   stop(): void;
 }
 
-const NOTHING: WidgetPeek = { alive: false, unread: false };
+const nothing = (): WidgetPeek => ({ alive: false, unread: false });
 
 /** One pause of its own length, never a comparison of two readings of the clock. */
 function createTimer(clock: ClockPort) {
@@ -191,7 +192,7 @@ interface Run {
   /** Lists in a row that said there is more. */
   pages: number;
   /** The first list of a new session went out without a pause: the next check waits for it. */
-  owed?: boolean;
+  owed: boolean;
   /** Lists in a row that ended `unreachable` or `server`, and `unreachable` alone. */
   failures: number;
   unreachable: number;
@@ -200,9 +201,9 @@ interface Run {
   /** A session call is under way. */
   checking?: boolean;
   /** Sends and lists wait for a good session call. */
-  recovering?: boolean;
+  recovering: boolean;
   /** The session call stands before a poll or send that was due. */
-  renewing?: boolean;
+  renewing: boolean;
   checks: number;
   checkedAt: number;
   /** The wait after it is a `retry-after`. */
@@ -572,8 +573,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       return;
     }
     pollPause.clear();
-    if (renewDue()) renew(r);
-    else void ask(r, token as string);
+    if (ready(r)) void ask(r, token as string);
   }
 
   async function ask(r: Run, bearer: string): Promise<void> {
@@ -762,12 +762,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   async function look(signal: AbortSignal): Promise<WidgetPeek> {
     const bearer = store.read();
-    if (bearer === null) return { ...NOTHING };
+    if (bearer === null) return nothing();
     const outcome = await transport.list(bearer, store.seen() ?? '', signal);
     // A conversation that began meanwhile knows better.
     const known = remembered();
     if (known) return known;
-    if (outcome.kind !== 'ok') return { ...NOTHING };
+    if (outcome.kind !== 'ok') return nothing();
     return { alive: true, unread: outcome.value.items.some((i) => i.author !== 'customer') };
   }
 
@@ -776,7 +776,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   async function begin(given: WidgetProfile | undefined): Promise<WidgetStart> {
     const checked = checkProfile(given);
     if (run?.held && !starting && checked.name === undefined) {
-      throw new WidgetClientError('invalid_input', { field: 'name' });
+      throw fault('name');
     }
     if (!isEmpty(checked)) profile = checked;
     const mine = profile;
@@ -816,7 +816,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
         const mine = {
           abort,
           answer: look(abort.signal)
-            .catch(() => ({ ...NOTHING }))
+            .catch(nothing)
             .finally(() => {
               if (peeking === mine) peeking = null;
             }),
@@ -850,8 +850,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       const r = running();
       const { name, type, size } = checkFile(file);
       // An empty field beside the file is no text.
-      const body = `${text}`.trim() === '' ? '' : checkText(text);
-      if (!options.upload) throw new WidgetClientError('invalid_input', { field: 'file' });
+      const body = `${text}`.trim() && checkText(text);
+      if (!options.upload) throw fault('file');
       const upload = { type, read: () => file.bytes() };
       return enqueue(r, compose(body, Object.freeze({ name, size }), upload));
     },

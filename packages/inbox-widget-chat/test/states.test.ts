@@ -412,7 +412,7 @@ describe('too many', () => {
     }
     const chat = openChat(world, { address });
     await chat.begin();
-    const wait = (time: string) => texts.wait.replace('{time}', time);
+    const wait = (time: string) => texts.waitStart.replace('{time}', time);
     expect(chat.notice()).toBe(wait('58:00'));
     expect(chat.shown('.form')).toBe(true);
     expect(chat.value('#name')).toBe(NAME);
@@ -433,13 +433,13 @@ describe('too many', () => {
     await world.settle();
     chat.wire.via = answering('session', 429, 60);
     await chat.toggle();
-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '1:00'));
+    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '1:00'));
     const calls = chat.calls.length;
     await world.advance(10 * SECOND);
     await chat.toggle();
     await chat.toggle();
     expect(chat.calls).toHaveLength(calls);
-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:50'));
+    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:50'));
     expect(chat.shown('.form')).toBe(true);
 
     chat.wire.via = (_kind, go) => go();
@@ -457,13 +457,17 @@ describe('too many', () => {
     await world.advance(3 * SECOND);
     chat.wire.via = answering('session', 429, 5);
     await chat.press(texts.again, '.notice');
-    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:05'));
+    expect(chat.notice()).toBe(texts.waitStart.replace('{time}', '0:05'));
     expect(() => chat.button(texts.again)).toThrow('0 buttons');
     await world.advance(5 * SECOND);
     expect(chat.notice()).toBe(texts.down);
     chat.wire.via = (_kind, go) => go();
     await chat.press(texts.again, '.notice');
     expect(chat.notice()).toBe('');
+    // The next wait is one for messages, and says so.
+    chat.wire.via = answering('post', 429, 5);
+    await chat.write('Hello');
+    expect(chat.notice()).toBe(texts.wait.replace('{time}', '0:05'));
   });
 
   it('a second wait takes the place of the first; two never run', async () => {

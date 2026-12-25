@@ -3,7 +3,7 @@
 
 import type { WidgetFile, WidgetMessage } from '@erp/inbox-widget-client';
 import { addName, createAttach } from './attach.ts';
-import { type Add, addButton, addFault, type ChatTexts } from './dom.ts';
+import { add, addButton, addFault, type ChatTexts } from './dom.ts';
 import { composing } from './focus.ts';
 
 /** So near to its end, in px, the list follows what comes. */
@@ -18,8 +18,6 @@ export interface TalkActions {
 }
 
 export function createTalk(
-  document: Document,
-  add: Add,
   parent: HTMLElement,
   texts: ChatTexts,
   act: TalkActions,
@@ -33,7 +31,7 @@ export function createTalk(
   scroller.setAttribute('aria-label', texts.messages);
   const greeting = add(scroller, 'p', 'text greeting');
   const list = add(scroller, 'ul', 'list');
-  const newer = addButton(add, element, 'link', texts.newer, () => {
+  const newer = addButton(element, 'link', texts.newer, () => {
     toEnd();
     field.focus();
   });
@@ -45,11 +43,10 @@ export function createTalk(
   field.dir = 'auto';
   field.placeholder = texts.write;
   field.setAttribute('aria-label', texts.write);
-  const fault = addFault(add, composer, field, texts.errors.text);
-  const attach = createAttach(document, add, parent, composer, line, field, texts, say);
+  const fault = addFault(composer, field, texts.errors.text);
+  const attach = createAttach(parent, composer, line, field, texts, say);
   const button = add(composer, 'button', 'main', texts.send);
 
-  let ready = false;
   const rows = new Map<string, HTMLElement>();
   let retries: HTMLButtonElement[] = [];
 
@@ -68,10 +65,11 @@ export function createTalk(
     scroller.scrollTop = scroller.scrollHeight;
   };
 
-  const send = (): void => {
+  const send = (event: Event): void => {
+    event.preventDefault();
     const text = field.value;
     const file = attach.file();
-    if (!ready || (!file && !text.trim())) return;
+    if (button.disabled || (!file && !text.trim())) return;
     field.value = '';
     // What was said of an earlier file goes too.
     attach.put(null);
@@ -79,15 +77,9 @@ export function createTalk(
     else act.send(text);
     toEnd();
   };
-  composer.addEventListener('submit', (event) => {
-    event.preventDefault();
-    send();
-  });
+  composer.addEventListener('submit', send);
   field.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter' && !event.shiftKey && !composing(event)) {
-      event.preventDefault();
-      send();
-    }
+    if (event.key === 'Enter' && !event.shiftKey && !composing(event)) send(event);
   });
 
   /** A row never changes: with another state or time the message gets a new one. */
@@ -101,7 +93,7 @@ export function createTalk(
     // With the day: a page can stay open past midnight.
     const time = new Date(at).toLocaleString([], { timeStyle: 'short', dateStyle: 'medium' });
     add(head, 'time', 'time', time).dateTime = at;
-    if (file) addName(add, add(row, 'p', ''), file.name);
+    if (file) addName(add(row, 'p', ''), file.name);
     // The list has no sign of a file: a message without words is one.
     if (body || !file) {
       add(row, 'p', 'text', body || (author === 'customer' ? texts.fileSent : texts.teamFile));
@@ -109,7 +101,7 @@ export function createTalk(
     if (state === 'sending') {
       const foot = add(row, 'p', 'state', texts.sending);
       if (file) {
-        addButton(add, foot, 'link', texts.cancel, () => act.cancel(id));
+        addButton(foot, 'link', texts.cancel, () => act.cancel(id));
         say(`${file.name}: ${texts.sending}`);
       }
     }
@@ -119,14 +111,14 @@ export function createTalk(
       // Sent again it might arrive twice.
       if (state === 'failed') {
         retries.push(
-          addButton(add, foot, 'link', texts.again, () => {
+          addButton(foot, 'link', texts.again, () => {
             // It may make room for a file: what was said of one before goes.
             attach.put(attach.file());
             act.retry(id);
           }),
         );
       }
-      addButton(add, foot, 'link', texts.discard, () => act.discard(id));
+      addButton(foot, 'link', texts.discard, () => act.discard(id));
     }
     return row;
   };
@@ -162,7 +154,6 @@ export function createTalk(
     },
     /** After every change of the panel. */
     draw(can: boolean): void {
-      ready = can;
       for (const each of [button, ...retries]) each.disabled = !can;
       if (follow) toEnd();
     },

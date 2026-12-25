@@ -154,14 +154,13 @@ export async function within<T>(
 ): Promise<Outcome<T>> {
   if (signal?.aborted) return { kind: 'aborted' };
   const controller = new AbortController();
-  let giveUp: (outcome: Outcome<T>) => void = () => {};
+  let stop: (kind: 'aborted' | 'unreachable') => void = () => {};
   const givenUp = new Promise<Outcome<T>>((resolve) => {
-    giveUp = resolve;
+    stop = (kind) => {
+      resolve({ kind });
+      controller.abort();
+    };
   });
-  const stop = (kind: 'aborted' | 'unreachable') => {
-    giveUp({ kind });
-    controller.abort();
-  };
   const onAbort = () => stop('aborted');
   signal?.addEventListener('abort', onAbort);
   let timer: unknown;

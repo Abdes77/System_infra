@@ -2231,6 +2231,7 @@ await chat.sendFile({ name: file.name, type: file.type, size: file.size, bytes: 
 - `pnpm build:widget` prints its size as `KW3`; the limit is not raised.
 - To test it (TUI18S16): `openChat(createWorld())` in `packages/inbox-widget-chat/test/world.ts` gives a page with the chat on the fake server, whose time moves only with `world.advance`. `chat.calls` holds every call, `chat.wire.via` stands in the way of one.
 - Keyboard, screen reader and phone (TUI18S17): `openChat(world, { phone: true })` is a screen narrower than 480 px; `chat.pressKey`, `chat.log()` and `chat.said()` give a key and what is told. The script's budget of this track is tight: run `pnpm build:widget` after every change.
+- A name in `SHORT_NAMES` (`tools/build/widget.mjs`) gets a short one in the chat's script. Add only a member of an own object that is always there; `tools/build/test/widget.test.ts` ("short names") refuses a name of a call, an answer, the stored entry, the catalog or the browser. To read an error of the built script, look at esbuild's result: leave out `shrink` and `mangleProps` in `bundleChat()` for the moment.
 
 ## Add a header to the intake dictionary
 

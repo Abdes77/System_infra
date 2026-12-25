@@ -21,7 +21,7 @@ import type {
 import { createAnnouncer } from './announce.ts';
 import { themeRules } from './color.ts';
 import type { Direction } from './direction.ts';
-import { addButton, addIcon, type ChatTexts, createAdd } from './dom.ts';
+import { add, addButton, addIcon, type ChatTexts } from './dom.ts';
 import { composing, gone, trap } from './focus.ts';
 import { createForm } from './form.ts';
 import { createTalk } from './talk.ts';
@@ -72,15 +72,15 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   let starting = false;
   /** The last start from the form did not connect. */
   let failed = false;
-  /** Seconds the server wants us to wait. */
+  /** Seconds the server wants us to wait, and what there was too much of. */
   let left = 0;
+  let busy = '';
   let timer: unknown;
   /** As the client told them last. */
   let listed: readonly WidgetMessage[] = [];
 
   // --- What is drawn ---------------------------------------------------------------------------
 
-  const add = createAdd(document);
   const host = document.createElement(HOST);
   host.dir = config.dir ?? 'ltr';
   // A key pressed in the chat is none of the page's shortcuts.
@@ -89,8 +89,8 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   root.adoptedStyleSheets = [sheet];
   const chat = add(root, 'div', 'chat');
 
-  const bubble = addButton(add, chat, 'bubble', '', () => toggle(!open));
-  addIcon(document, bubble, 'M4 5h16v11h-9l-4 4v-4H4z');
+  const bubble = addButton(chat, 'bubble', '', () => toggle(!open));
+  addIcon(bubble, 'M4 5h16v11h-9l-4 4v-4H4z');
   const mark = add(bubble, 'span', 'mark');
 
   const panel = add(chat, 'section', 'panel');
@@ -103,19 +103,25 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   title.id = 't';
   panel.setAttribute('aria-labelledby', title.id);
   bubble.setAttribute('aria-controls', panel.id);
-  const close = addButton(add, header, 'close', '', () => toggle(false));
+  const close = addButton(header, 'close', '', () => toggle(false));
   close.setAttribute('aria-label', texts.close);
-  addIcon(document, close, 'M6 6l12 12M18 6L6 18');
+  addIcon(close, 'M6 6l12 12M18 6L6 18');
 
   const notice = add(panel, 'div', 'notice');
   // Made with a space so that it has its own direction, whatever it says later.
   const words = add(notice, 'p', 'words', ' ');
-  const again = addButton(add, notice, 'link', texts.again, () => void start());
-  const form = createForm(add, panel, texts, (profile) => void start(profile));
+  const again = addButton(notice, 'link', texts.again, () => void start());
+  const form = createForm(panel, texts, (profile) => void start(profile));
   const say = (line: string): void => {
     if (open) announce.say(line);
   };
-  const stateOf = (id?: string) => listed.find((message) => message.id === id);
+  const messageOf = (id?: string) => listed.find((message) => message.id === id);
+  /** Of a file that did not arrive, or of which nobody can know. */
+  const sayLost = ({ file, state }: WidgetMessage): void => {
+    if (file && (state === 'failed' || state === 'unknown')) {
+      say(`${file.name}: ${state === 'unknown' ? texts.unknown : texts.fileFailed}`);
+    }
+  };
 
   /** One attempt with a file ends: `first` is what came from the composer. */
   const follow = (
@@ -128,7 +134,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
       (error: WidgetClientError) => {
         const { code, localId, problem, field } = error;
         // Gone already where the visitor cancelled it.
-        const state = stateOf(localId)?.state;
+        const lost = messageOf(localId);
         const full = code === 'too_many_files';
         // Nothing of it stays in the list: the words go back, and what can still be sent.
         if (first && (!localId || full)) {
@@ -139,14 +145,12 @@ export function mount({ document, window, client, css, colors, texts, config }: 
         }
         const refused = !localId && field === 'file';
         if (full || refused) talk.attach.fault(full ? 'many' : (problem ?? 'page'));
-        else if (state) say(`${name}: ${state === 'unknown' ? texts.unknown : texts.fileFailed}`);
+        else if (lost) sayLost(lost);
         tell(error);
       },
     );
 
   const talk = createTalk(
-    document,
-    add,
     panel,
     texts,
     {
@@ -163,7 +167,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
         client.discard(id);
       },
       retry: (id) => {
-        const file = stateOf(id)?.file;
+        const file = messageOf(id)?.file;
         const sent = client.retry(id);
         if (file) follow(file.name, sent);
         else void sent.catch(tell);
@@ -172,7 +176,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     },
     say,
   );
-  const announce = createAnnouncer(add, panel, texts);
+  const announce = createAnnouncer(panel, texts);
 
   // --- The keyboard ------------------------------------------------------------------------------
 
@@ -236,7 +240,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     let text = '';
     if (left > 0) {
       const time = `${Math.floor(left / 60)}:${`${left % 60}`.padStart(2, '0')}`;
-      text = texts.wait.replace('{time}', time);
+      text = busy.replace('{time}', time);
     } else if (looking || starting) text = texts.connecting;
     else if (down) text = texts.down;
     else if (status === 'profile') text = texts.nameAgain;
@@ -274,8 +278,10 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   };
 
   const tell = ({ code, field, retryAfterMs = 0 }: WidgetClientError): void => {
-    if (code === 'limited') wait(Math.ceil(retryAfterMs / 1000));
-    else if (field === 'text') talk.fault();
+    if (code === 'limited') {
+      busy = starting ? texts.waitStart : texts.wait;
+      wait(Math.ceil(retryAfterMs / 1000));
+    } else if (field === 'text') talk.fault();
     // A fault of a file is said where the file is, and has no field of the form.
     else form.faults[field as keyof WidgetProfile]?.();
     draw();
@@ -333,6 +339,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
       bubble.focus();
       return;
     }
+    // What went wrong with a file while nobody listened; of a text the state says it.
+    listed.forEach(sayLost);
+    talk.attach.again();
     home().focus();
     talk.toEnd();
     // In the status `profile` the client waits for a name, whatever is stored. During the wait of a

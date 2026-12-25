@@ -5,7 +5,8 @@
 //   defines `window.VanyreWidget` with `createClient` and nothing else. No route serves it.
 // - `bundleChat()`, KW3: `packages/inbox-widget-chat/src/entry.ts`, the chat a customer's website
 //   loads, client included. It defines no global. The styles (`src/chat.css`) and the design pack's
-//   values they name go in as constants. No route serves it yet.
+//   values they name go in as constants. No route serves it yet. It is made smaller twice: by
+//   esbuild, which also shortens `SHORT_NAMES`, and by the minifier of `@swc/core` over its result.
 //
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/bundler/bundle.ts and write.ts.
@@ -14,6 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import { minify } from '@swc/core';
 import { build, transform } from 'esbuild';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -30,8 +32,42 @@ const DESIGN_PACK = join(repoRoot, 'packages', 'config', 'src', 'design', 'packs
 /** KW2 and KW3: what travels to a visitor, at most 15 KiB for each script. */
 export const GZIP_BUDGET_BYTES = 15 * 1024;
 
+/**
+ * Members of the client's and the chat's own objects that get a short name in the chat's script. Only
+ * a name that nothing outside these two packages knows: in no body or answer of a call, not in the
+ * stored entry, in no text catalog, and no member of anything a browser has
+ * (test/widget.test.ts, "short names"). And only one its object always has: an absent one would be
+ * looked for in the page's own `Object.prototype`, where a short name may stand.
+ */
+export const SHORT_NAMES = [
+  ...['answered', 'cancelFile', 'checkedAt', 'doubt', 'failures', 'fault', 'forget', 'greet'],
+  ...[
+    'hasStoredSession',
+    'jobs',
+    'onMessages',
+    'owed',
+    'peek',
+    'recovering',
+    'renewing',
+    'sendFile',
+  ],
+  ...['setVisible', 'tick', 'toEnd', 'unlisted'],
+];
+
+/** The chat's second minifier. No `unsafe` option: the script must do what its sources say. */
+async function shrink(code) {
+  const result = await minify(code, {
+    compress: { passes: 3, ecma: 2022 },
+    mangle: { toplevel: true },
+    // The script may be read in the page's own encoding.
+    format: { asciiOnly: true },
+    sourceMap: false,
+  });
+  return result.code;
+}
+
 /** One script, its sizes and what it was made of; writes nothing. */
-async function bundle(entry, options) {
+async function bundle(entry, options, finish = (code) => code) {
   const result = await build({
     absWorkingDir: repoRoot,
     entryPoints: [entry],
@@ -47,13 +83,13 @@ async function bundle(entry, options) {
     logLevel: 'silent',
     ...options,
   });
-  const code = result.outputFiles[0].text;
+  const code = await finish(result.outputFiles[0].text);
   return {
     code,
     rawBytes: Buffer.byteLength(code),
     gzipBytes: gzipSync(code, { level: 9 }).length,
     sha256: createHash('sha256').update(code).digest('hex'),
-    /** The paths in it are relative to the repository. */
+    /** Of esbuild's result. The paths in it are relative to the repository. */
     metafile: result.metafile,
   };
 }
@@ -89,10 +125,12 @@ export async function bundleChat() {
     logLevel: 'silent',
   });
   const colors = designValues(css, JSON.parse(readFileSync(DESIGN_PACK, 'utf8')));
-  return bundle(CHAT_ENTRY, {
+  const options = {
     // Texts, not objects: esbuild would list an object as an input of its own in the metafile.
     define: { __CHAT_CSS__: JSON.stringify(css.trim()), __CHAT_COLORS__: JSON.stringify(colors) },
-  });
+    mangleProps: new RegExp(`^(${SHORT_NAMES.join('|')})$`),
+  };
+  return bundle(CHAT_ENTRY, options, shrink);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

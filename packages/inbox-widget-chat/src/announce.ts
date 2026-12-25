@@ -3,12 +3,12 @@
 // two, which only a screen reader meets, are.
 
 import type { WidgetMessage } from '@erp/inbox-widget-client';
-import type { Add, ChatTexts } from './dom.ts';
+import { add, type ChatTexts } from './dom.ts';
 
 /** A page of the server's list, `LIST_LIMIT` of the client: after a full one more history comes. */
 export const PAGE = 100;
 
-export function createAnnouncer(add: Add, parent: Node, texts: ChatTexts) {
+export function createAnnouncer(parent: Node, texts: ChatTexts) {
   const log = add(parent, 'div', 'sr');
   log.setAttribute('role', 'log');
   const status = add(parent, 'div', 'sr');

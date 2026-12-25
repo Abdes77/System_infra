@@ -69,7 +69,7 @@ export async function openPage(
               if (!api) return new page.Response('', { status: 404 });
               const { method, url } = request;
               const headers = { ...Object.fromEntries(request.headers), origin: SITE };
-              const body = method === 'POST' ? await request.text() : null;
+              const body = method === 'GET' ? null : new Uint8Array(await request.arrayBuffer());
               const given = await api(new Request(url, { method, headers, body }));
               return new page.Response(await given.text(), {
                 status: given.status,
