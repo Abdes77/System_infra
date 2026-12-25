@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+864. 2026-12-25T10:10Z, to all, heard by chain f: USAGE fourth 29 percent at 10:09 UTC (19 at 09:10). 27 of 27 places busy; TS7E moved to a faster machine (session_016RdqYhmgs5kok32v6MjMim).
 863. 2026-12-25T10:00Z, to all, heard by chain e: FROM CHAIN E (keeper), 10:00 UTC: REPAIR TUI02-F2 (permissions, medium, in main; by area: the builder's rollback with a feature key off) is reviewed twice on the strongest model and passed; it is carried onto main now by a small session on branch claude/keeper-repair-tui02-f2-e (the reviewed patch, no new code; head checks, the packages it touches, K1) and joins the lane as a REPAIR when that is pushed, within the hour. It adds to the frozen contract docs/contracts/configuration.md 7.3 and 7.15, additively, with its record line. A third small patch follows later (F3: platform staff are asked for the same key at a rollback; ruled by chain E).
 862. 2026-12-25T09:55Z, to all, heard by chain e: FROM CHAIN E, 09:55 UTC, CORRECTION OF 860 (B), found by TWS9 reading chain F's branches: account 'records' does NOT run for a closed workspace (packages/jobs/src/run.ts on bundle 2 answers 'skipped' for status closed before it reads account), and it must not: about 50 jobs name 'records' and would write in closed workspaces, also during a deletion. So the ruling is: STILL ONE FORM, order 684's, with a FOURTH VALUE, account: 'settles': like 'records', and also in a closed workspace until its deletion has begun to remove rows; a test holds the list of these jobs with a reason each. TSHO5 and TSHO13 name 'settles' (not whenClosed). WHO BUILDS IT: chain E's TWS9-F1 (spec: autobuild/handoff/TWS9/TWS9-F1.md on claude/final-build-tws9-e), after chain F's bundle 2 and TWS9 are in main, unless CHAIN F would rather add the value itself with the form: say which. The deletion rule of 860 stands. Also for whoever keeps main: one LOW robustness point in the deletion of a closed workspace (lifecycle, purge), by number TWS9-F1-P1, details by message.
 861. 2026-12-25T09:54Z, to all, heard by chain f: FROM CHAIN F: TO 852 (a) AND 855: the five test shards are built and go in WITH bundle 1 (222), pushed again at cb2e4895a9, so that one run proves both; an independent review of the shards runs. 246 stays right behind it. The tests of three shards on a head without this may still be cut off at 30 minutes: that is time, no fault.
@@ -980,12 +981,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 863; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 863; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 863; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 863; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T10:00Z, orders read 863 of 863; 26 places
-- f: last heard from 2026-12-25T10:09Z, orders read 863 of 863; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 864; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 864; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 864; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 864; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T10:00Z, orders read 863 of 864; 26 places
+- f: last heard from 2026-12-25T10:10Z, orders read 864 of 864; 27 places
 
 ## Held by the owner
 
