@@ -15,7 +15,7 @@ import {
   type PageBody,
 } from '@erp/config';
 import { I18nextProvider, initI18n } from '@erp/i18n';
-import { act, type ReactNode, useEffect } from 'react';
+import { act, type ReactElement, type ReactNode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -860,17 +860,26 @@ describe('the words and the answer belong to the person who asked', () => {
     o.me.down = false;
     await describeIt(o);
     await type(o, 'Words of A');
+    const back = async () => {
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await settle();
+    };
+    // Known since the opening: the same person coming back keeps the words.
+    await back();
+    expect(textbox(o).value).toBe('Words of A');
     o.me.id = 'user-b';
-    await act(async () => {
-      window.dispatchEvent(new Event('focus'));
-    });
-    await settle();
+    await back();
     expect(panel()).toBeNull();
   });
 
   it('the answer the builder keeps goes with the person who asked', async () => {
     const me = { id: 'user-a' };
-    const seen: { answer?: unknown } = {};
+    type Drawn = ReactElement<{ children: ReactElement<{ open: unknown }> }>;
+    const seen: { proposal?: Drawn | null } = {};
+    /** What the element in place of the section is drawn from. */
+    const drawnFrom = () => seen.proposal?.props.children.props.open;
     const state = { layers: [layer], doc: answerOf().doc, grants: allGrants() };
     const proposal = { proposal: PROPOSAL, base: state };
     const api = { me: { get: async () => ({ user: { id: me.id } }) } } as unknown as BuilderApi;
@@ -887,7 +896,7 @@ describe('the words and the answer belong to the person who asked', () => {
         openPageId: null,
       });
       useEffect(() => {
-        seen.answer = assist.answer;
+        seen.proposal = assist.proposal as Drawn | null;
       });
       return (
         <BuilderProvider value={{ store, api, source, features: ON } as never}>
@@ -916,13 +925,17 @@ describe('the words and the answer belong to the person who asked', () => {
     await type(o, 'x');
     await press(propose(o));
     expect(panel()).toBeNull();
-    expect(seen.answer).toMatchObject({ proposal: PROPOSAL, request: { description: 'x' } });
+    expect(drawnFrom()).toMatchObject({
+      proposal: PROPOSAL,
+      base: state,
+      request: { description: 'x' },
+    });
     me.id = 'user-b';
     await act(async () => {
       window.dispatchEvent(new Event('focus'));
     });
     await settle();
-    expect(seen.answer).toBeNull();
+    expect(seen.proposal).toBeNull();
   });
 
   it('words typed while it was not known who is signed in are not shown once it is', async () => {
@@ -939,6 +952,28 @@ describe('the words and the answer belong to the person who asked', () => {
     await describeIt(o);
     expect(textbox(o).value).toBe('');
   });
+
+  it.each([
+    ['closed', false],
+    ['open', true],
+  ])(
+    'the same for a drawer that is %s when somebody comes back to this tab',
+    async (_name, stays) => {
+      const o = await open({ meDown: true });
+      await describeIt(o);
+      await type(o, 'Words of A');
+      if (!stays) await press(get('button', o.t('assist.cancel')));
+      o.me.down = false;
+      o.me.id = 'user-b';
+      await act(async () => {
+        window.dispatchEvent(new Event('focus'));
+      });
+      await settle();
+      expect(panel()).toBeNull();
+      await describeIt(o);
+      expect(textbox(o).value).toBe('');
+    },
+  );
 
   it('who is signed in cannot be asked: the words stay', async () => {
     const o = await open();

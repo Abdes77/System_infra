@@ -1,7 +1,7 @@
 // The problems of a proposal that the server does not report, and the group each problem is shown
 // in. What uncovers something is found on the effective objects, before and after.
 import type { ConfigDoc, DraftOp } from '@erp/config';
-import type { DraftState } from '../source.ts';
+import type { DraftIssue, DraftState } from '../source.ts';
 import {
   alikeBlocks,
   type HeldBlock,
@@ -176,4 +176,24 @@ const GROUPS: ReadonlyMap<string, IssueGroup> = new Map([
 
 export function issueGroup(code: string): IssueGroup {
   return GROUPS.get(code) ?? 'draft';
+}
+
+/**
+ * The issues with `ops.<n>` turned into the object that operation is about. The server counts in
+ * the list the model wrote: the operations it left out of `ops` are counted too, and each of them
+ * has an issue of its own at its place (group `left`), which stays as it is.
+ */
+export function atObjects(issues: readonly DraftIssue[], ops: readonly DraftOp[]): DraftIssue[] {
+  const at = ({ path }: DraftIssue): number => {
+    const n = /^ops\.(\d+)(?:\.|$)/.exec(path)?.[1];
+    return n === undefined ? -1 : Number(n);
+  };
+  const left = new Set(issues.filter((i) => issueGroup(i.code) === 'left').map(at));
+  return issues.map((issue) => {
+    const n = at(issue);
+    if (n < 0 || left.has(n)) return issue;
+    const op: unknown = ops[n - [...left].filter((l) => l >= 0 && l < n).length];
+    const id = isObject(op) ? (isObject(op.object) ? op.object.id : op.id) : undefined;
+    return typeof id === 'string' ? { ...issue, path: `objects.${id}` } : issue;
+  });
 }

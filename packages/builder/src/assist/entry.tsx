@@ -1,6 +1,6 @@
-// The way into the AI help: the header's button, the drawer's chunk (loaded when first opened) and
-// what outlives the drawer: the words a person typed and the answer. Both belong to the person who
-// asked (`me.get`): when another one is signed in, neither stays.
+// The way into the AI help: the header's button, the drawer's and the proposal view's chunks (each
+// loaded when first needed) and what outlives the drawer: the words a person typed and the answer.
+// Both belong to the person who asked (`me.get`): when another one is signed in, neither stays.
 import { useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
 import {
@@ -15,6 +15,7 @@ import {
 import type { BuilderApi, DraftSource, DraftState } from '../source.ts';
 import type { AssistPanelProps, AssistTexts, KeptRequest, OpenProposal } from './AssistPanel.tsx';
 import { focusesOf } from './focus.ts';
+import type { ProposalViewProps } from './ProposalView.tsx';
 
 /** What is drawn when the drawer's chunk cannot be loaded: the builder around it stays. */
 function NotLoaded() {
@@ -38,6 +39,30 @@ const load = () =>
   });
 let Panel = load();
 
+const loadView = () =>
+  lazy(async (): Promise<{ default: ComponentType<ProposalViewProps> }> => {
+    try {
+      return await import('./ProposalView.tsx');
+    } catch {
+      View = loadView();
+      return { default: ViewNotLoaded };
+    }
+  });
+let View = loadView();
+
+/** The builder is locked while a proposal is open: without its view it can still be dropped. */
+function ViewNotLoaded({ onDiscard }: ProposalViewProps) {
+  const { t } = useTranslation('builder');
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <NotLoaded />
+      <Button type="button" variant="outline" onClick={onDiscard}>
+        {t('assist.proposal.discard')}
+      </Button>
+    </div>
+  );
+}
+
 export interface AssistEntry {
   api: BuilderApi;
   source: DraftSource;
@@ -58,18 +83,30 @@ export function useAssist(entry: AssistEntry) {
   // The panel's component is picked when the drawer opens: it stays the same while it is open.
   const [drawer, setDrawer] = useState<{ Panel: typeof Panel } | null>(null);
   const [kept, setKept] = useState<KeptRequest | null>(null);
-  const [answer, setAnswer] = useState<OpenProposal | null>(null);
+  const [answer, setAnswer] = useState<{
+    open: OpenProposal;
+    View: typeof View;
+    /** A newer answer is another view: it starts anew. */
+    n: number;
+  } | null>(null);
+  const answers = useRef(0);
+  /** Where the focus goes when the drawer closes: nowhere when the view takes it. */
+  const returnTo = useRef<HTMLButtonElement | null>(null);
   const owner = useRef<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
 
-  /** Takes note of who is signed in; false: another one than before, and all of theirs is gone. */
+  /**
+   * Takes note of who is signed in; false: another one than before, and all of theirs is gone. What
+   * was kept while it was not known who that was goes too: it may be somebody else's.
+   */
   const see = useCallback((id: string | null): boolean => {
     if (id === null) return true;
     const before = owner.current;
     owner.current = id;
-    if (before === null || before === id) return true;
+    if (before === id) return true;
     setKept(null);
     setAnswer(null);
+    if (before === null) return true;
     setDrawer(null);
     return false;
   }, []);
@@ -94,7 +131,12 @@ export function useAssist(entry: AssistEntry) {
   useEffect(() => {
     if (!holds) return;
     const back = () => {
-      if (document.visibilityState !== 'hidden') void stillMine();
+      if (document.visibilityState === 'hidden') return;
+      const unknown = owner.current === null;
+      void stillMine().then(() => {
+        // Words in an open drawer that nobody is known to have typed.
+        if (unknown && owner.current !== null) setDrawer(null);
+      });
     };
     window.addEventListener('focus', back);
     document.addEventListener('visibilitychange', back);
@@ -107,8 +149,35 @@ export function useAssist(entry: AssistEntry) {
   const offered =
     source.propose !== undefined && state !== null && focusesOf(state.grants, features).length > 0;
 
+  const openDrawer = async () => {
+    // What was kept is shown only to the one who typed it: not when it was not known by then who
+    // that was.
+    if (kept || owner.current === null) await stillMine();
+    returnTo.current = button.current;
+    setDrawer({ Panel });
+  };
+
   return {
-    answer,
+    /** What takes the place of the open section while a proposal is open; null: none is. */
+    proposal: answer ? (
+      <Suspense
+        fallback={
+          <p role="status" className="text-sm text-muted-foreground">
+            {t('assist.loading')}
+          </p>
+        }
+      >
+        <answer.View
+          key={answer.n}
+          open={answer.open}
+          onEdit={() => void openDrawer()}
+          onDiscard={() => {
+            setAnswer(null);
+            button.current?.focus();
+          }}
+        />
+      </Suspense>
+    ) : null,
     button: offered ? (
       <Button
         ref={button}
@@ -116,14 +185,7 @@ export function useAssist(entry: AssistEntry) {
         variant="outline"
         data-slot="assist-open"
         disabled={saving}
-        onClick={async () => {
-          // What was kept is shown only to the one who typed it: not when it was not known by then
-          // who that was.
-          const unknown = owner.current === null;
-          if (kept || unknown) await stillMine();
-          if (unknown && owner.current !== null) setKept(null);
-          setDrawer({ Panel });
-        }}
+        onClick={() => void openDrawer()}
       >
         {t('assist.open')}
       </Button>
@@ -142,10 +204,12 @@ export function useAssist(entry: AssistEntry) {
           texts={texts}
           openPageId={openPageId}
           stillMine={stillMine}
-          returnTo={button}
+          returnTo={returnTo}
           onProposal={(p, keep) => {
+            returnTo.current = null;
+            answers.current += 1;
             setKept(keep);
-            setAnswer(p);
+            setAnswer({ open: p, View, n: answers.current });
             setDrawer(null);
           }}
           onClose={(keep) => {

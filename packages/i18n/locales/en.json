@@ -1677,6 +1677,7 @@
       "refused": "The proposal was not applied. {{reason}}",
       "applied": "Applied to your draft. Nobody else sees it before you publish.",
       "problemsText": "Problems with the last proposal:",
+      "unknownType": "unknown type",
       "error": {
         "off": "AI help is not switched on here any more.",
         "forbidden": "You may not change this kind of thing. Choose something else.",

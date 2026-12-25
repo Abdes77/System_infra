@@ -112,6 +112,11 @@ export function Builder({
     texts: assistTexts,
   });
 
+  // While a proposal is open nothing else of the builder is usable: an edit on its way would
+  // replace what the proposal changes on that page, and nobody publishes past what they read.
+  const proposed = assist.proposal !== null;
+  const inPreview = previewing && !proposed;
+
   if (store.status === 'loading') {
     return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
   }
@@ -155,14 +160,15 @@ export function Builder({
             {previewApi ? (
               <Button
                 type="button"
-                variant={previewing ? 'secondary' : 'outline'}
-                aria-pressed={previewing}
+                variant={inPreview ? 'secondary' : 'outline'}
+                aria-pressed={inPreview}
+                disabled={proposed}
                 onClick={async () => {
                   if (!previewing) await store.flush();
                   setPreviewing(!previewing);
                 }}
               >
-                {previewing ? t('backToEditor') : t('preview')}
+                {inPreview ? t('backToEditor') : t('preview')}
               </Button>
             ) : null}
             {publishes ? (
@@ -170,14 +176,18 @@ export function Builder({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!state.open || store.saving}
+                  disabled={proposed || !state.open || store.saving}
                   onClick={async () => {
                     if (await store.discard()) setPreviewing(false);
                   }}
                 >
                   {t('discard')}
                 </Button>
-                <Button type="button" disabled={!canPublish} onClick={() => void store.publish()}>
+                <Button
+                  type="button"
+                  disabled={proposed || !canPublish}
+                  onClick={() => void store.publish()}
+                >
                   {t('publish')}
                 </Button>
               </>
@@ -193,6 +203,7 @@ export function Builder({
                   size="sm"
                   variant={s.key === section.key ? 'secondary' : 'ghost'}
                   aria-current={s.key === section.key ? 'page' : undefined}
+                  disabled={proposed}
                   onClick={() => setSectionKey(s.key)}
                 >
                   {t(`sections.${s.key}`, { defaultValue: s.key })}
@@ -224,7 +235,9 @@ export function Builder({
             </div>
           ) : null}
 
-          {previewing && previewApi ? (
+          {proposed ? (
+            assist.proposal
+          ) : previewing && previewApi ? (
             <Preview
               api={previewApi}
               apiFor={previewApiFor}
@@ -236,8 +249,18 @@ export function Builder({
               roles={draftRoles}
               colors={themeColors}
             />
-          ) : section ? (
-            <section.Component />
+          ) : null}
+          {section && !(previewing && previewApi) ? (
+            // Out of sight and reach behind a proposal, but not gone: what is half typed in one of
+            // its forms is there again after "Discard". It keeps its width: the visual editor
+            // measures itself.
+            <div
+              data-slot="builder-section"
+              inert={proposed}
+              className={proposed ? 'invisible relative h-0 overflow-hidden' : 'contents'}
+            >
+              <section.Component />
+            </div>
           ) : null}
           {assist.drawer}
         </div>

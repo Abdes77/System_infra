@@ -1,33 +1,57 @@
 // The problems of a proposal in words: grouped as `issueGroup` says, each with the name of its
-// object. Every name, code and message comes from a model or a server: text only, never markup.
-import type { LocalizedText } from '@erp/config';
+// object, and the words for names and block types that the proposal's view shares. Every name,
+// code and message comes from a model or a server: text only, never markup.
 import { text, useTranslation } from '@erp/i18n';
+import { Fragment, type ReactNode } from 'react';
+import { useBuilder } from '../context.tsx';
 import type { DraftIssue, DraftState, Proposal } from '../source.ts';
 import { type IssueGroup, issueGroup } from './issues.ts';
-import { blocksOf, type Entry, isObject, liveObjects, textOf } from './objects.ts';
+import { blocksOf, type Entry, liveObjects, nameOf, textOf } from './objects.ts';
 
 const GROUPS: readonly IssueGroup[] = ['stops', 'confirm', 'left', 'draft'];
-/** The codes with a text of their own under `assist.issue.`; any other is `other`. */
-const KNOWN = new Set([
-  'block_settings',
-  'feature_off',
-  'tags_removed',
-  'kind_not_allowed',
-  'invalid_id',
-  'too_many_ops',
-  'roles_removed',
-  'roles_widened',
-  'stored_result',
-]);
 
-function nameOf(entry: Entry | undefined, language: string): string {
+/** The name of an object as the proposal or the draft has it, else its key; '' for neither. */
+function calledBy(entry: Entry | undefined, language: string): string {
   if (!entry) return '';
-  const { name, title, label, appName } = entry.body;
-  for (const value of [name, title, label, appName]) {
-    const said = isObject(value) ? textOf(text(value as LocalizedText, language)) : textOf(value);
-    if (said) return said;
-  }
-  return entry.key;
+  const name = nameOf(entry.body);
+  return (name ? text(name, language) : '') || entry.key;
+}
+
+const HOLE = /\uE000(\w+)\uE001/;
+
+/**
+ * A text of the catalog with each value in an element of its own, so that a name written in the
+ * other direction, or holding quotes, does not run into the sentence. The values never pass
+ * through the translation: nothing in them is read as a part of it.
+ */
+export function useSentence(): (key: string, values: Record<string, ReactNode>) => ReactNode {
+  const { t } = useTranslation('builder');
+  return (key, values) => {
+    const holes = Object.fromEntries(Object.keys(values).map((k) => [k, `\uE000${k}\uE001`]));
+    return String(t(key, holes))
+      .split(HOLE)
+      .map((piece, i) =>
+        // The pieces of one split never change their places.
+        i % 2 === 0 ? (
+          piece
+        ) : typeof values[piece] === 'string' ? (
+          <bdi key={i}>{values[piece]}</bdi>
+        ) : (
+          // Its names stand in elements of their own already.
+          <Fragment key={i}>{values[piece]}</Fragment>
+        ),
+      );
+  };
+}
+
+/**
+ * What a block type is called; one this build has no block for is named in general words.
+ */
+export function useBlockName(): (type: string) => string {
+  const { registry } = useBuilder();
+  const { t } = useTranslation('builder');
+  return (type) =>
+    registry.get(type) ? t(`pages.block.${type}`, { defaultValue: type }) : t('assist.unknownType');
 }
 
 export interface IssuesProps {
@@ -38,6 +62,8 @@ export interface IssuesProps {
 
 export function Issues({ issues, base, doc }: IssuesProps) {
   const { t, i18n } = useTranslation('builder');
+  const blockName = useBlockName();
+  const sentence = useSentence();
   if (issues.length === 0) return null;
   const before = liveObjects(base.layers, base.doc);
   const after = liveObjects(base.layers, doc as DraftState['doc']);
@@ -45,13 +71,33 @@ export function Issues({ issues, base, doc }: IssuesProps) {
     // `objects.<id>` or `objects.<page>.nodes.<node>`
     const [, id = '', , node = ''] = issue.path.split('.');
     const entry = after.get(id) ?? before.get(id);
-    return t(`assist.issue.${KNOWN.has(issue.code) ? issue.code : 'other'}`, {
-      name: nameOf(entry, i18n.language) || t('assist.kind.other'),
-      block: textOf(blocksOf(entry?.body).get(node)?.node.type),
+    const block = blocksOf(entry?.body).get(node)?.node;
+    const type = blockName(textOf(block?.type));
+    const named = (of: Entry | undefined) => calledBy(of, i18n.language) || t('assist.kind.other');
+    // A problem of one block says which: only its own sentence names it already.
+    const where =
+      block && issue.code !== 'block_settings' ? (
+        <>
+          <bdi>{named(entry)}</bdi> · {sentence('assist.part.block', { type })}
+        </>
+      ) : (
+        named(entry)
+      );
+    // The problem carries role ids; a person reads names, and the id of a role nobody has.
+    const roles =
+      'roles' in issue && Array.isArray(issue.roles) ? [...new Set(issue.roles.map(String))] : [];
+    // Every code that `issues.ts` puts into a group of its own has a text of its own.
+    const own = issueGroup(issue.code) === 'draft' ? 'other' : issue.code;
+    return sentence(`assist.issue.${own}`, {
+      name: where,
+      block: type,
       code: issue.code,
-      roles: ('roles' in issue && Array.isArray(issue.roles) ? issue.roles : [])
-        .map((id) => nameOf(after.get(id) ?? before.get(id), i18n.language) || String(id))
-        .join(', '),
+      roles: roles.map((r, i) => (
+        <Fragment key={r}>
+          {i > 0 ? ', ' : null}
+          <bdi>{calledBy(after.get(r) ?? before.get(r), i18n.language) || r}</bdi>
+        </Fragment>
+      )),
     });
   };
   return (
@@ -63,9 +109,9 @@ export function Issues({ issues, base, doc }: IssuesProps) {
         return (
           <div key={group} data-group={group}>
             <p className="m-0 text-muted-foreground">{t(`assist.group.${group}`)}</p>
-            <ul className="m-0 ps-5">
+            <ul className="m-0 list-disc ps-5">
               {own.map((issue, i) => (
-                <li key={i} className="break-words">
+                <li key={i} className="wrap-anywhere">
                   {line(issue)}
                   {issue.message ? (
                     <details>

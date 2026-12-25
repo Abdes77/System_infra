@@ -48,7 +48,7 @@ export interface ProposedChange {
   kind: ChangeKind;
   /** The name, title, label or app name; null: show `key`. */
   name: LocalizedText | null;
-  /** The name it has now, when the change gives it another one; else absent. */
+  /** The name it has in the draft now, when it has another one after the change; else absent. */
   oldName?: LocalizedText;
   key: string;
   /** Only for an update of an object that could be read before and after. */
@@ -145,6 +145,8 @@ export function changesOf(
   doc: ConfigDoc,
 ): ProposedChange[] {
   const current = liveObjects(base.layers, base.doc);
+  /** The draft as it stands: an earlier operation of the proposal changed no name in it yet. */
+  const now = new Map(current);
   const proposed = liveObjects(base.layers, doc);
   /** What a `restore` gives back: the objects of the templates. */
   const below = liveObjects(base.layers, { schemaVersion: base.doc.schemaVersion, objects: [] });
@@ -169,13 +171,14 @@ export function changesOf(
       op = 'update';
       if (before && isObject(raw.body)) after = { ...before, body: raw.body };
     } else {
-      const now = proposed.get(id);
-      op = before && !now ? 'remove' : !before && now ? 'add' : 'update';
-      if (!before || !now || !same(before.body, now.body)) after = now;
+      const then = proposed.get(id);
+      op = before && !then ? 'remove' : !before && then ? 'add' : 'update';
+      if (!before || !then || !same(before.body, then.body)) after = then;
     }
     const shown = after ?? before ?? gone.get(id) ?? proposed.get(id);
     const name = shown ? nameOf(shown.body) : null;
-    const oldName = op === 'update' && before && after ? nameOf(before.body) : null;
+    const standing = op === 'update' && before && after ? now.get(id) : undefined;
+    const oldName = standing ? nameOf(standing.body) : null;
     const parts =
       op === 'update' && before && after
         ? changedParts(before as unknown as ConfigObject, after as unknown as ConfigObject)

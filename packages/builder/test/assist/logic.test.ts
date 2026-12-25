@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { type DraftState, noGrants } from '../../src';
 import { changedParts, changesOf } from '../../src/assist/changes.ts';
 import { focusesOf } from '../../src/assist/focus.ts';
-import { issueGroup, uncovers } from '../../src/assist/issues.ts';
+import { atObjects, issueGroup, uncovers } from '../../src/assist/issues.ts';
 import { refusalKey } from '../../src/assist/refusal.ts';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -287,6 +287,25 @@ describe('QU05.78 the list of changes comes from the operations', () => {
     expect(change).toMatchObject({ name: { en: 'Lunch' }, oldName: { en: 'Open' } });
     const [other] = changesOf([update(view({ roles: [R1] }))], state(doc(view())), doc(view()));
     expect(other).not.toHaveProperty('oldName');
+  });
+
+  it('the old name is the one in the draft, whatever the operations before it say', () => {
+    const named = (en: string) => view({ name: { en } });
+    const [first, second] = changesOf(
+      [update(named('Lunch')), update(named('Dinner'))],
+      state(doc(view())),
+      doc(named('Dinner')),
+    );
+    expect(first).toMatchObject({ name: { en: 'Lunch' }, oldName: { en: 'Open' } });
+    expect(second).toMatchObject({ name: { en: 'Dinner' }, oldName: { en: 'Open' } });
+    // One the proposal itself adds has no name now.
+    const [, renamed] = changesOf(
+      [{ op: 'add', object: view() } as unknown as DraftOp, update(named('Lunch'))],
+      state(doc()),
+      doc(named('Lunch')),
+    );
+    expect(renamed).toMatchObject({ op: 'update', name: { en: 'Lunch' } });
+    expect(renamed).not.toHaveProperty('oldName');
   });
 
   it('an operation this build does not know is what it does', () => {
@@ -978,4 +997,34 @@ it('nothing these files are made of imports React', () => {
     const source = readFileSync(`packages/builder/src/assist/${name}`, 'utf8');
     expect(source, name).not.toMatch(/from 'react|import\('react|dangerouslySetInnerHTML/);
   }
+});
+
+describe('atObjects', () => {
+  const ops = [
+    { op: 'update', id: PAGE, body: {} },
+    { op: 'add', object: { id: VIEW } },
+    { op: 'remove', id: NAV },
+  ] as unknown as DraftOp[];
+  const paths = (...issues: [path: string, code: string][]) =>
+    atObjects(
+      issues.map(([path, code]) => ({ path, code })),
+      ops,
+    ).map((i) => i.path);
+
+  it('names the object of the operation, the ones left out counted and left as they are', () => {
+    expect(
+      paths(
+        ['ops.0', 'kind_not_allowed'],
+        ['ops.2', 'invalid_id'],
+        ['ops.1', 'tags_removed'],
+        ['ops.3', 'feature_off'],
+        ['ops.4.body', 'feature_off'],
+      ),
+    ).toEqual(['ops.0', 'ops.2', `objects.${PAGE}`, `objects.${VIEW}`, `objects.${NAV}`]);
+  });
+
+  it('leaves every other path as it is', () => {
+    const other = ['ops', 'ops.9', 'ops.x', '', `objects.${PAGE}.nodes.${A}`];
+    expect(paths(...other.map((path) => [path, 'x'] as [string, string]))).toEqual(other);
+  });
 });
