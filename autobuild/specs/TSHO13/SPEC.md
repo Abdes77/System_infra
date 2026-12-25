@@ -22,7 +22,7 @@ The queue with its repeats, `notify`, the panel mechanism, the audit row of `com
 - **Q56.1302 The register.** `packages/server/src/units/channels.ts`:
 
   ```ts
-  registerUnitChannel(def: { key: string; title: string /* catalog key */; keepsOn?: readonly { purpose: HoldPurpose; sourceType?: string }[];
+  registerUnitChannel(def: { key: string; title: string /* catalog key */; keepsOn?: readonly { purpose: HoldPurpose; sourceType?: string; closeLater?: true }[];
     close(c: JobContext, i: { unitId: string; ref: string }): Promise<'closed' | 'again'>;
     state(c: JobContext, i: { unitId: string; ref: string }): Promise<'open' | 'closed' | 'unknown'>;
     place?(unitId: string): string } | { key: string; title: string; live: true; isOpen(ctx, unitIds: string[]): Promise<Set<string>> }): void;
@@ -42,13 +42,13 @@ The queue with its repeats, `notify`, the panel mechanism, the audit row of `com
   | any other state than `for_sale` | `off_sale` | all |
   | a check stops it (`on_hold`) | `stopped` | all |
   | `not_ours`, `not_found` | `gone` | all |
-  | a hold `sale` or `offer` | `held` | all but a channel that names it in `keepsOn` |
+  | a hold `sale` or `offer` | `held` | all but a channel that names it in `keepsOn`; **nothing by itself when a channel names its source with `closeLater: true`** (the market's accepting, Q56.718): the platform may still refuse, and nothing here opens again; who holds calls `closeUnitChannels` |
   | a hold `auction` | `held` | the same |
   | a hold `online_order` | none | nothing by itself; Q56.1313 |
   | a hold `job`, `loan`, `rental`, `visit` | none | nothing |
 
   `keepsOn` lets the market keep what it holds itself: an auction, and an accepted offer whose deal is still being written (named by purpose and type of the source); a state `reserved` or `sold` closes it too. The list of purposes is a `Record` over TSAL1's type, so a new purpose does not compile until somebody has decided about it.
-- **Q56.1313 An online order closes when its money is here, not when somebody goes to pay or orders without paying.** The hold `online_order` begins on the payment page, and a stranger who never pays must not take the stock off every marketplace. So its event closes nothing, and TSHO5 calls `closeUnitChannels` (`why` `ordered`) in the change that moves a paid order to `waiting`; an order without payment closes nothing before the company says yes, and then the hold `sale` does. The check of Q56.1307 leaves such a unit alone and does not call it free either; TSHO5's own check calls again.
+- **Q56.1313 An online order closes when its money is here, not when somebody goes to pay or orders without paying.** The hold `online_order` begins on the payment page, and a stranger who never pays must not take the stock off every marketplace. So its event closes nothing, and TSHO5 calls `closeUnitChannels` (`why` `ordered`) in the change that moves a paid order to `waiting`; an order without payment closes nothing before the company says yes, and then the hold `sale` does. The check of Q56.1307 leaves such a unit alone and does not call it free either; TSHO5's own check calls again. The same for a hold with `closeLater`.
 - **Q56.1304 Opening.** `openUnitChannel` runs in the caller's change, takes `lockUnits` first, asks Q56.1303 under the lock and refuses with the reason; here every claim refuses, `online_order` too, except one the channel names in `keepsOn` (the market holds for its auction first and opens then). Else it writes `open`, the new `ref`, `rev + 1`, `tries` 0. An open row with another `ref` is refused (`channel_open`); the same `ref` again answers the same. So an opening and a hold at the same moment end in one of two ways: the opening is refused, or it was first and the hold's event closes it.
 - **Q56.1305 What it listens to.** Job `units.channels.look { unitId }`:
 
@@ -133,4 +133,4 @@ Order: S01, S02, S03, S04; S05 beside S04; S06, S07, S08.
 | TSHO13S05 | Screen: where it is offered | build | the panel, hook member, every state. `e2e/unit-channels.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q56.1309, Q56.1312 |
 | TSHO13S06 | Attack and failure cases, KSHO6 | test | the 5,000 histories, kills at each point, another tenant's unit and channel, a hostile supplier's answer, the scale of the check. `node tools/kpi/showroom.mjs --only KSHO6 --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | all |
 | TSHO13S07 | Independent review | review | the list above; findings repaired with a case each. `node tools/checks/findings.mjs --closed TSHO13S07` | opus, high | opus, high | all |
-| TSHO13S08 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`, KSHO6; `docs/HOWTO.md` ("Add a place where units are offered"), `docs/RUNBOOK.md` (a channel that cannot be closed), `docs/ARCHITECTURE.md` | sonnet, medium | sonnet, medium | all |
+| TSHO13S08 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,showroom,kpi:k1,kpi:k2,kpi:k4 --strict`, KSHO6; `docs/HOWTO.md` ("Add a place where units are offered"), `docs/RUNBOOK.md` (a channel that cannot be closed), `docs/ARCHITECTURE.md` | sonnet, medium | sonnet, medium | all |

@@ -51,3 +51,30 @@ Read: design 2.4, 3, 4.6 to 4.9, 5, 6, specs of TSHO6, TSHO7, TSHO14 to TSHO18, 
 | 29 to 34 NOTE | Bids that scare and then vanish; portions; a limit for enquiries per listing; words | As the reviewer proposed |
 
 Not checked by it: law and tax; whether the time targets can be reached; part 53's own page.
+
+## The design review (25 December 2026, state `f5be4322d`)
+
+On the model that section 13 of `autobuild/COORDINATION.md` names for the design of a new part, at high effort, by an agent that did not see the work. Tried on PostgreSQL 16: the trigger of D29 against every role, 6,400 transactions that write news (0 deadlocks), and finding 2. Verdict: ready to be cut into tracks after the two MUST. 2 MUST, 13 SHOULD, 12 NOTE. Of round 1 it found the repairs standing, but for five that stood in part (findings 2, 3, 11, 13, 14).
+
+| No. | Finding | Repair |
+| --- | --- | --- |
+| 1 MUST | A company could read why another one's listing ended: stopped, or closed for not paying | One word for every cause, "over" (TSHO7, Q56.728) |
+| 2 MUST | A payment that comes late, after the same buyer began a second order, would fail for ever and never go back | Refunded, under a lock of its own (TSHO5, Q56.509, Q56.510) |
+| 3 | Nothing in the code held D41 | Turning on answers `not_ready` until gates, settlement and measures are there (Q56.711) |
+| 4 | An accepting that the platform refuses closed the seller's other places for nothing | They close when the deal is made (`closeLater`) |
+| 5 | A deal had no end when the other side is silent | `no_answer` (TSHO18, Q56.1814; TSHO15, Q56.1514) |
+| 6 | Nothing cleaned up for a closed company | An hourly task of the platform (`market_clean_old`) |
+| 7 | An account opened again was back on the market without its admin | Closing turns the switches off |
+| 8 | A restore of the whole database undid an *off* | `pnpm market:after-restore` (Q56.729): what cannot be proven to be on is turned off |
+| 9 to 15 | The database did not hold what may be public; order of locks; a trigger in the wrong track; words of others in notices; news without a number; the check refused its own callers; three of the owner's ways not tried | As proposed |
+| 16, 18 to 20, 22 to 27 | Smaller points | As proposed, but 16 by a limit of 10 private requests a day for one network address |
+| 17 | A seller may cancel an auction with bids until its end | **Left as built**; a question for the lawyer (12.TSHO-2) |
+| 21 | Time that stands still in a stop could be dropped | **Left as built**: one stop by mistake would else cancel every running auction |
+
+## The check of its repairs (25 December 2026)
+
+Another agent that wrote neither read every repair against its case. First time: seven repairs closed only a part, and the one for finding 5 opened a new hole, because either side could have left a binding deal by waiting 30 days. Now *Cancel* is told to the other side, any word of theirs stops it, it needs 14 more days, and it cannot happen after a handover. It also found that auctions which ended in the time lost by a restore could be won by the wrong company.
+
+Second time, on seven of them and two additions agreed with part 52: findings 2, 5 and 16 closed; five places still open (the cancelling of those auctions would have finished them first; who deletes picture files; the stand-ins of the browser suites; a sign of a held auction; three contradictions in TSHO1's Q56.125). They were repaired with the texts it proposed. **That last repair was read by the designer only.**
+
+Not checked by anybody: law and tax; whether the time targets can be reached; the specs of TSHO2, TSHO8, TSHO9, TSHO10 and TSHO12 in depth in the design review (round 1 read them); `askVisitInChange` and `refusedAll` against part 52's branch, which did not have them yet.
