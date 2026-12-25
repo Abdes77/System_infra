@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "01LiNewz4GwoK11cghn5wqyY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI02S07a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "004969e1863e39f62a918ae9c0ba5d17e676f4a9",
+    "issued": true,
+    "issued_at": "2026-12-25T14:16:28Z"
+  },
   "steps": {
     "TUI02S01": {
       "status": "done",
@@ -69,7 +76,7 @@
     },
     "TUI02S07a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI02S07b": {
       "status": "todo",
@@ -182,5 +189,6 @@
     "log": null,
     "at": "2026-12-24T06:20:55Z"
   },
-  "taken_over_at": "2026-12-25T09:55:33Z"
+  "taken_over_at": "2026-12-25T09:55:33Z",
+  "reason": "chain E parked until its weekly reset, 31 December 2026 21:00 UTC; TUI02S07a is a patch in autobuild/handoff/TUI02"
 }

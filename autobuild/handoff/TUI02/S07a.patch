@@ -1,0 +1,2122 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index dd1a900b27..fc1a3f077d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -12715,3 +12715,9 @@ Order 443 point 1 held: the workflow step `ai`, the inbox reply and the knowledg
+ - TUI02S06: the form that changes a field stands below the field table, not inside its last cell, and the table scrolls inside itself: in the cell the form made the page 475 px wide on a 390 px phone.
+ - TUI02S06 (review): a label that is the name of a built-in tag on the screen ("Personal data") is that tag (`personal`), never a second tag `personal_data` that looks the same and that no rule for the built-in one covers.
+ - TUI02S06 (review): the form that changes a field has its name as a heading and takes the focus when it opens, since it stands below the table; the button that opened it gets the focus back. A refusal is also said at the form's buttons.
++- TUI02S07a: until TUI02S07b the condition editor in a role offers the fields the old one offered (the type's own, no system fields) and no variable, because "the choices on screen stay those of today". It is given all role variables with `fits: () => false`, so a stored condition that names one is shown in words, with the note about people without a unit, and is kept. Names of units, people and records come with TUI02S07b.
++- TUI02S07a: "a condition" starts without a line whatever the rule was before, as today; what was stored stays in force until the new condition is finished. A finished condition, and "Own records only", keep the link rules (`via`) of the rule, as today: dropping them would widen the role.
++- TUI02S07a: while a condition is being made its lines stay on screen also when it is, for a moment, the same as "Own records only"; the choice reads the rule again when the role is opened again, or when the draft gives another rule than the one sent (a refusal, a newer draft).
++- TUI02S07a: `discards` counts a discard the draft accepted. When it fails, the half-typed lines and the hold on publishing stay.
++- TUI02S07a: `publish` of the draft store answers false, with the refusal still shown, when a page save it waits for is refused. That refusal forgets every hold (`dropEdits`), so a condition begun after "Publish" was pressed could otherwise be passed over, and the draft would go out without the edit the person saw.
++- TUI02S07a: links without any field are written as an empty list, which the draft refuses, never left out: without `via` the rule would be "every record". A rule of a shape nobody here knows is `kept`, never "every record".
+diff --git a/packages/builder/src/condition/model.ts b/packages/builder/src/condition/model.ts
+index d78c144116..e058391d6c 100644
+--- a/packages/builder/src/condition/model.ts
++++ b/packages/builder/src/condition/model.ts
+@@ -274,7 +274,7 @@ function read(node: unknown, fields: Fields, depth: number): Line | Lines | null
+ }
+ 
+ /** Deep equality of two JSON values, the order of members free. */
+-function same(a: unknown, b: unknown): boolean {
++export function same(a: unknown, b: unknown): boolean {
+   if (a === b) return true;
+   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+   if (Array.isArray(a) !== Array.isArray(b)) return false;
+diff --git a/packages/builder/src/roles-editor/RolesEditor.tsx b/packages/builder/src/roles-editor/RolesEditor.tsx
+index cef1c61ed9..83b33287cf 100644
+--- a/packages/builder/src/roles-editor/RolesEditor.tsx
++++ b/packages/builder/src/roles-editor/RolesEditor.tsx
+@@ -1,28 +1,27 @@
+ // The roles editor (S062): the roles of the workspace, a new role, and for one role its name,
+ // its grants, a rule per record type (read, create, update, delete, each for every record, for
+ // own records only or under a condition) and a choice per field (visible, read-only, hidden).
+-// Every change is one `draftApply` of the whole role; the screen shows it at once.
+-import type { LiveObject, RoleBody } from '@erp/config';
++// Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
++// changed goes back as it was, and a condition that is not finished is never sent: it holds
++// publishing back until it is finished or left (`reach.ts`, `ActionRule`).
++import { type LiveObject, parseRoleCondition, type RoleBody } from '@erp/config';
+ import { newId } from '@erp/db/id';
+ import { text, useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
++import { SYSTEM_FIELDS } from '@erp/records/model';
+ import { Button, Label } from '@erp/ui';
+ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
++import { ConditionEditor } from '../condition/ConditionEditor.tsx';
++import { roleVariables, same } from '../condition/model.ts';
++import type { ConditionChange, ConditionField, ConditionNames } from '../condition/types.ts';
+ import { useBuilder, useKeyPrefix } from '../context.tsx';
+-import {
+-  ExprEditor,
+-  FormLookupsProvider,
+-  LocalizedTextEditor,
+-  TypeScopeProvider,
+-} from '../forms/index.ts';
++import { LocalizedTextEditor } from '../forms/index.ts';
+ import { selectClass } from '../forms/parts.tsx';
+-import { lookupsOf } from '../page-editor/lookups.ts';
+ import { textValid } from '../schema-editor/model.ts';
+ import { CopyRole } from './CopyRole.tsx';
+ import { batchOps } from './copy.ts';
+ import {
+   type ActionMode,
+-  actionMode,
+   addRoleOps,
+   type FieldAccess,
+   fieldAccess,
+@@ -35,19 +34,19 @@ import {
+   RULE_ACTIONS,
+   type RuleAction,
+   rolesOf,
+-  setActionMode,
+-  setActionWhen,
+   setFieldAccess,
+   setGrant,
+   updateRoleOps,
+   withHomePage,
+ } from './model.ts';
++import { type Reach, type RuleChange, reachOf, ruleAt, ruleOf, withRule } from './reach.ts';
+ 
+ interface TypeView {
+   id: string;
+   key: string;
+   name: Record<string, string>;
+-  fields: { id: string; key: string; name: Record<string, string> }[];
++  /** The fields of the type; what a condition of today may name. */
++  fields: (ConditionField & { key: string; name: Record<string, string> })[];
+ }
+ 
+ function typeViews(objects: readonly LiveObject[]): TypeView[] {
+@@ -61,7 +60,14 @@ function typeViews(objects: readonly LiveObject[]): TypeView[] {
+       fields: fields
+         .filter((f) => f.body.typeId === o.id)
+         .sort((a, b) => a.body.order - b.body.order || (a.id < b.id ? -1 : 1))
+-        .map((f) => ({ id: f.id, key: f.key, name: f.body.name })),
++        .map((f) => ({
++          id: f.id,
++          key: f.key,
++          type: f.body.type,
++          name: f.body.name,
++          options: f.body.options,
++          targetTypeId: f.body.targetTypeId,
++        })),
+     }))
+     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+ }
+@@ -72,48 +78,52 @@ export function RolesEditor() {
+   const prefix = useKeyPrefix();
+   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
+   const types = useMemo(() => typeViews(store.objects), [store.objects]);
+-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+   const [roleId, setRoleId] = useState<string | null>(null);
+   const role = roles.find((r) => r.id === roleId);
+   const nameOf = (r: RoleObject) => text(r.body.name, i18n.language) || r.key;
+ 
+   return (
+-    <FormLookupsProvider lookups={lookups}>
+-      <div data-slot="roles-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+-        <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
+-          <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
+-          {roles.map((r) => (
+-            <Button
+-              key={r.id}
+-              type="button"
+-              size="sm"
+-              variant={r.id === roleId ? 'secondary' : 'ghost'}
+-              className="justify-start"
+-              data-role-key={r.key}
+-              aria-current={r.id === roleId ? 'true' : undefined}
+-              onClick={() => setRoleId(r.id)}
+-            >
+-              {nameOf(r)}
+-            </Button>
+-          ))}
+-          <NewRole
+-            onCreate={async (name) => {
+-              const id = newId();
+-              const ok = await store.applyOps(
+-                addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
+-              );
+-              if (ok) setRoleId(id);
+-              return ok;
+-            }}
+-          />
+-        </nav>
+-        {role ? (
+-          <RoleDetail key={role.id} role={role} roles={roles} types={types} onCopied={setRoleId} />
+-        ) : (
+-          <p className="text-sm text-muted-foreground">{t('roles.choose')}</p>
+-        )}
+-      </div>
+-    </FormLookupsProvider>
++    <div data-slot="roles-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
++      <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
++        <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
++        {roles.map((r) => (
++          <Button
++            key={r.id}
++            type="button"
++            size="sm"
++            variant={r.id === roleId ? 'secondary' : 'ghost'}
++            className="justify-start"
++            data-role-key={r.key}
++            aria-current={r.id === roleId ? 'true' : undefined}
++            onClick={() => setRoleId(r.id)}
++          >
++            {nameOf(r)}
++          </Button>
++        ))}
++        <NewRole
++          onCreate={async (name) => {
++            const id = newId();
++            const ok = await store.applyOps(
++              addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
++            );
++            if (ok) setRoleId(id);
++            return ok;
++          }}
++        />
++      </nav>
++      {role ? (
++        // A discard starts the role anew: what was half typed goes, the stored rules stand there.
++        <RoleDetail
++          key={`${role.id}:${store.discards}`}
++          role={role}
++          roles={roles}
++          types={types}
++          onCopied={setRoleId}
++        />
++      ) : (
++        <p className="text-sm text-muted-foreground">{t('roles.choose')}</p>
++      )}
++    </div>
+   );
+ }
+ 
+@@ -243,6 +253,7 @@ function RoleDetail({
+       {types.map((type) => (
+         <TypeRules
+           key={type.id}
++          roleId={role.id}
+           type={type}
+           rules={body.rules}
+           onRules={(rules) => change({ ...body, rules })}
+@@ -365,11 +376,48 @@ function RoleApp({
+   );
+ }
+ 
++/** The names a condition's words use; no variable is offered yet, a stored one is said in words. */
++function useConditionNames(type: TypeView) {
++  const { t, i18n } = useTranslation('builder');
++  const lang = i18n.language;
++  return useMemo(() => {
++    const variables = roleVariables((key) => t(key)).map((v) => ({ ...v, fits: () => false }));
++    const names: ConditionNames = {
++      fields: Object.fromEntries([
++        ...Object.entries(SYSTEM_FIELDS).map(([id, field]) => [
++          id,
++          {
++            name: t(`records:list.system.${id}`),
++            type: field.type,
++            ...(id === 'id' ? { targetTypeId: type.id } : {}),
++          },
++        ]),
++        ...type.fields.map((f) => [
++          f.id,
++          {
++            name: text(f.name, lang) || t('condition.gone.field'),
++            type: f.type,
++            ...(f.targetTypeId === undefined ? {} : { targetTypeId: f.targetTypeId }),
++            options: Object.fromEntries(
++              (f.options ?? []).map((o) => [o.id, text(o.label ?? {}, lang) || o.id]),
++            ),
++          },
++        ]),
++      ]),
++      variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
++    };
++    return { variables, names };
++  }, [type, t, lang]);
++}
++type TypeWords = ReturnType<typeof useConditionNames>;
++
+ function TypeRules({
++  roleId,
+   type,
+   rules,
+   onRules,
+ }: {
++  roleId: string;
+   type: TypeView;
+   rules: RoleBody['rules'];
+   onRules(rules: RoleBody['rules']): void;
+@@ -378,100 +426,175 @@ function TypeRules({
+   const [fieldsOpen, setFieldsOpen] = useState(false);
+   const name = text(type.name, i18n.language) || type.key;
+   const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
++  const words = useConditionNames(type);
+   return (
+-    <TypeScopeProvider value={type.id}>
+-      <section
+-        data-slot="role-type"
+-        data-type-key={type.key}
+-        className="flex flex-col gap-3 rounded-md border p-3"
+-      >
+-        <h4 className="m-0 text-sm font-semibold">{name}</h4>
+-        <div className="grid gap-3 md:grid-cols-2">
+-          {RULE_ACTIONS.map((action) => (
+-            <ActionRule
+-              key={action}
+-              action={action}
+-              typeName={name}
+-              typeId={type.id}
+-              rules={rules}
+-              onRules={onRules}
+-            />
+-          ))}
+-        </div>
+-        <div>
+-          <Button
+-            type="button"
+-            size="sm"
+-            variant="outline"
+-            aria-expanded={fieldsOpen}
+-            onClick={() => setFieldsOpen(!fieldsOpen)}
+-          >
+-            {t('roles.fields', { limited: hiddenCount })}
+-          </Button>
+-        </div>
+-        {fieldsOpen ? (
+-          <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-1 p-0">
+-            {type.fields.length === 0 ? (
+-              <li className="text-sm text-muted-foreground">{t('roles.noFields')}</li>
+-            ) : null}
+-            {type.fields.map((f) => {
+-              const fieldName = text(f.name, i18n.language) || f.key;
+-              return (
+-                <li
+-                  key={f.id}
+-                  data-field-key={f.key}
+-                  className="flex items-center justify-between gap-2"
++    <section
++      data-slot="role-type"
++      data-type-key={type.key}
++      className="flex flex-col gap-3 rounded-md border p-3"
++    >
++      <h4 className="m-0 text-sm font-semibold">{name}</h4>
++      <div className="grid gap-3 md:grid-cols-2">
++        {RULE_ACTIONS.map((action) => (
++          <ActionRule
++            key={action}
++            action={action}
++            typeName={name}
++            roleId={roleId}
++            type={type}
++            words={words}
++            rule={ruleAt(rules, type.id, action)}
++            onRule={(change) => onRules(withRule(rules, type.id, action, change))}
++          />
++        ))}
++      </div>
++      <div>
++        <Button
++          type="button"
++          size="sm"
++          variant="outline"
++          aria-expanded={fieldsOpen}
++          onClick={() => setFieldsOpen(!fieldsOpen)}
++        >
++          {t('roles.fields', { limited: hiddenCount })}
++        </Button>
++      </div>
++      {fieldsOpen ? (
++        <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-1 p-0">
++          {type.fields.length === 0 ? (
++            <li className="text-sm text-muted-foreground">{t('roles.noFields')}</li>
++          ) : null}
++          {type.fields.map((f) => {
++            const fieldName = text(f.name, i18n.language) || f.key;
++            return (
++              <li
++                key={f.id}
++                data-field-key={f.key}
++                className="flex items-center justify-between gap-2"
++              >
++                <span className="text-sm">{fieldName}</span>
++                <select
++                  className={`${selectClass} w-auto`}
++                  aria-label={t('roles.fieldAccess', { field: fieldName, type: name })}
++                  value={fieldAccess(rules, type.id, f.id)}
++                  onChange={(e) =>
++                    onRules(
++                      setFieldAccess(
++                        rules,
++                        type.id,
++                        f.id,
++                        e.target.value as FieldAccess | 'visible',
++                      ),
++                    )
++                  }
+                 >
+-                  <span className="text-sm">{fieldName}</span>
+-                  <select
+-                    className={`${selectClass} w-auto`}
+-                    aria-label={t('roles.fieldAccess', { field: fieldName, type: name })}
+-                    value={fieldAccess(rules, type.id, f.id)}
+-                    onChange={(e) =>
+-                      onRules(
+-                        setFieldAccess(
+-                          rules,
+-                          type.id,
+-                          f.id,
+-                          e.target.value as FieldAccess | 'visible',
+-                        ),
+-                      )
+-                    }
+-                  >
+-                    <option value="visible">{t('roles.access.visible')}</option>
+-                    <option value="readonly">{t('roles.access.readonly')}</option>
+-                    <option value="hidden">{t('roles.access.hidden')}</option>
+-                  </select>
+-                </li>
+-              );
+-            })}
+-          </ul>
+-        ) : null}
+-      </section>
+-    </TypeScopeProvider>
++                  <option value="visible">{t('roles.access.visible')}</option>
++                  <option value="readonly">{t('roles.access.readonly')}</option>
++                  <option value="hidden">{t('roles.access.hidden')}</option>
++                </select>
++              </li>
++            );
++          })}
++        </ul>
++      ) : null}
++    </section>
+   );
+ }
+ 
++/** The choice that shows a reach: units, colleagues, links and kept rules are conditions today. */
++function modeOf(reach: Reach): ActionMode {
++  return reach.kind === 'none' || reach.kind === 'all' || reach.kind === 'own'
++    ? reach.kind
++    : 'condition';
++}
++
++const checkRoleCondition = (raw: unknown): void => {
++  // For its refusal only: its answer holds stand-in ids.
++  parseRoleCondition(raw);
++};
++
++/**
++ * The rule of one action. While a condition is being made, `editing` keeps its lines on screen
++ * whatever the rule is; `chosen` says that it began empty, and `open` that it is not finished: then
++ * nothing of the action is sent, what is stored stays, and publishing waits.
++ */
+ function ActionRule({
+   action,
+   typeName,
+-  typeId,
+-  rules,
+-  onRules,
++  roleId,
++  type,
++  words,
++  rule,
++  onRule,
+ }: {
+   action: RuleAction;
+   typeName: string;
+-  typeId: string;
+-  rules: RoleBody['rules'];
+-  onRules(rules: RoleBody['rules']): void;
++  roleId: string;
++  type: TypeView;
++  words: TypeWords;
++  rule: unknown;
++  onRule(change: RuleChange): void;
+ }) {
+   const { t } = useTranslation('builder');
+-  const rule = rules[typeId]?.[action];
+-  const mode = actionMode(rule);
+-  // "A condition" with no rule in it yet looks like "every record" in the data.
+-  const [asCondition, setAsCondition] = useState(false);
+-  const shown: ActionMode = mode === 'all' && asCondition ? 'condition' : mode;
++  const { invalid, setInvalid } = useBuilder().store;
++  const { fields } = type;
++  const stored = (rule ?? {}) as { when?: Expr; via?: unknown };
++  const reach = useMemo(() => reachOf(rule, fields, 'none'), [rule, fields]);
++  const mode = modeOf(reach);
++  const [edit, setEdit] = useState({ editing: false, chosen: false, open: false });
++  const shown: ActionMode = edit.editing ? 'condition' : mode;
+   const actionName = t(`roles.action.${action}`);
++
++  // Another rule than the one this control made (a refusal, a newer draft), or other fields: the
++  // condition editor shows what is stored again, so nothing is half made any more.
++  const shape = JSON.stringify(fields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
++  const known = useRef({ rule, shape });
++  useEffect(() => {
++    const before = known.current;
++    known.current = { rule, shape };
++    if (before.shape === shape && same(before.rule, rule)) return;
++    setEdit({ editing: false, chosen: false, open: false });
++  }, [rule, shape]);
++
++  // The hold on publishing. The store forgets it with a refused page save while the lines are still
++  // on screen: it is set again. Leaving the role takes it away with the lines.
++  const cause = `role:${roleId}:${type.id}:${action}`;
++  const held = invalid.has(cause);
++  useEffect(() => {
++    if (held !== edit.open) setInvalid(cause, edit.open);
++  }, [held, edit.open, cause, setInvalid]);
++  useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
++
++  const send = (next: unknown) => {
++    if (same(next, rule)) return;
++    known.current = { rule: next, shape };
++    onRule(next === undefined ? { remove: true } : { set: next });
++  };
++  const choose = (next: ActionMode) => {
++    if (next === 'condition') {
++      setEdit({ editing: true, chosen: true, open: true });
++      return;
++    }
++    setEdit({ editing: false, chosen: false, open: false });
++    if (next === mode) return;
++    const change = ruleOf({ kind: next }, 'none');
++    if ('remove' in change) send(undefined);
++    // Links narrow "own records" too, so they stay with it, as they always did.
++    else if (next === 'own' && stored.via !== undefined) {
++      send({ ...(change.set as object), via: stored.via });
++    } else send(change.set);
++  };
++  const onCondition = (change: ConditionChange) => {
++    if (change.status !== 'complete') {
++      setEdit((e) => ({ ...e, editing: true, open: true }));
++      return;
++    }
++    setEdit({ editing: true, chosen: false, open: false });
++    // The links of the rule stay: with the condition both must hold.
++    const links = stored.via === undefined ? {} : { via: stored.via };
++    send({ allow: true, when: change.value, ...links });
++  };
++
+   return (
+     <div data-slot="role-action" data-action={action} className="flex flex-col gap-1.5">
+       <span className="text-sm font-medium">{actionName}</span>
+@@ -479,11 +602,7 @@ function ActionRule({
+         className={selectClass}
+         aria-label={t('roles.actionLabel', { action: actionName, type: typeName })}
+         value={shown}
+-        onChange={(e) => {
+-          const next = e.target.value as ActionMode;
+-          setAsCondition(next === 'condition');
+-          onRules(setActionMode(rules, typeId, action, next));
+-        }}
++        onChange={(e) => choose(e.target.value as ActionMode)}
+       >
+         <option value="none">{t('roles.mode.none')}</option>
+         <option value="all">{t('roles.mode.all')}</option>
+@@ -491,11 +610,24 @@ function ActionRule({
+         <option value="condition">{t('roles.mode.condition')}</option>
+       </select>
+       {shown === 'condition' ? (
+-        <ExprEditor
+-          label={t('roles.condition', { action: actionName, type: typeName })}
+-          value={rule?.when as Expr | undefined}
+-          onChange={(when) => onRules(setActionWhen(rules, typeId, action, when))}
+-        />
++        <>
++          <ConditionEditor
++            label={t('roles.condition', { action: actionName, type: typeName })}
++            value={edit.chosen ? undefined : stored.when}
++            onChange={onCondition}
++            fields={fields}
++            variables={words.variables}
++            names={words.names}
++            check={checkRoleCondition}
++          />
++          <p
++            role="status"
++            data-slot="role-action-open"
++            className="m-0 text-sm text-muted-foreground"
++          >
++            {edit.open ? t('roles.notStored') : ''}
++          </p>
++        </>
+       ) : null}
+     </div>
+   );
+diff --git a/packages/builder/src/roles-editor/model.ts b/packages/builder/src/roles-editor/model.ts
+index eeeab308c2..683584f96a 100644
+--- a/packages/builder/src/roles-editor/model.ts
++++ b/packages/builder/src/roles-editor/model.ts
+@@ -59,6 +59,9 @@ function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRul
+ }
+ 
+ /**
++ * For `setActionMode` and `setActionWhen` alone; the screen changes a rule with `withRule`
++ * (`reach.ts`), which leaves everything else as it is.
++ *
+  * What is left of a type rule: only allowed actions (with their condition and links), its fields,
+  * its tag rules (`tags`, design part 12, 2.12) and its named actions (`actions`, 2.14). The editor
+  * has no control for the last two and keeps them as they are: dropping one would widen the role.
+@@ -84,6 +87,16 @@ function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
+   return kept ? { ...rest, [typeId]: kept } : rest;
+ }
+ 
++/**
++ * The rules with the rule of one type replaced as it is, in its place; an empty one, which allows
++ * and hides nothing, takes the entry away.
++ */
++export function withTypeRule(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
++  if (Object.keys(next).length > 0) return { ...rules, [typeId]: next };
++  const { [typeId]: _old, ...rest } = rules;
++  return rest;
++}
++
+ /**
+  * The rule of one action set to a mode; `condition` keeps the condition the rule has. `own` and
+  * `condition` keep the rule's link rules (`via`); `none` and `all` drop them.
+@@ -130,16 +143,19 @@ export function fieldAccess(
+   return rules[typeId]?.fields?.[fieldId] ?? 'visible';
+ }
+ 
++/** Sets one field's access; every other member of the type rule stays as it is. */
+ export function setFieldAccess(
+   rules: RoleRules,
+   typeId: string,
+   fieldId: string,
+   access: FieldAccess | 'visible',
+ ): RoleRules {
+-  const rule: TypeRule = { ...(rules[typeId] ?? {}) };
++  const rule: TypeRule = rules[typeId] ?? {};
+   const { [fieldId]: _old, ...others } = rule.fields ?? {};
+-  rule.fields = access === 'visible' ? others : { ...others, [fieldId]: access };
+-  return withType(rules, typeId, rule);
++  const fields = access === 'visible' ? others : { ...others, [fieldId]: access };
++  if (Object.keys(fields).length > 0) return withTypeRule(rules, typeId, { ...rule, fields });
++  const { fields: _none, ...rest } = rule;
++  return withTypeRule(rules, typeId, rest);
+ }
+ 
+ export function setGrant(body: RoleBody, key: GrantKey, on: boolean): RoleBody {
+diff --git a/packages/builder/src/roles-editor/reach.ts b/packages/builder/src/roles-editor/reach.ts
+new file mode 100644
+index 0000000000..c5d6e734c9
+--- /dev/null
++++ b/packages/builder/src/roles-editor/reach.ts
+@@ -0,0 +1,159 @@
++// A stored rule of one action as the reach the role editor shows, and back (TUI02S07a). Every
++// stored rule comes back as it was: what no reach stands for is kept whole. Pure. The format is
++// that of docs/contracts/permissions.md §1.3 to §1.5.
++import type { Expr } from '@erp/records/expr';
++import { roleVariables, same, toLines } from '../condition/model.ts';
++import type { ConditionField } from '../condition/types.ts';
++import { OWN_RECORDS, type RoleRules, type TypeRule, withTypeRule } from './model.ts';
++
++export type Reach =
++  /** Nothing; `stored`: the stored rule that allows nothing, kept as it is. */
++  | { kind: 'none'; stored?: unknown }
++  | { kind: 'all' }
++  | { kind: 'own' }
++  | { kind: 'colleagues' }
++  | { kind: 'units'; fieldId: string; below: boolean }
++  | { kind: 'linked'; fieldIds: string[] }
++  | { kind: 'condition'; when: Expr }
++  /** `when` with `via`, or what the lines cannot show. */
++  | { kind: 'kept'; rule: unknown }
++  /** No entry of the named action `export`: it reaches what reading reaches. */
++  | { kind: 'asRead' };
++export type RuleChange = { set: unknown } | { remove: true };
++
++type Json = Record<string, unknown>;
++const isObject = (x: unknown): x is Json =>
++  typeof x === 'object' && x !== null && !Array.isArray(x);
++
++const RULE_MEMBERS: ReadonlySet<string> = new Set(['allow', 'when', 'via']);
++/** What a role condition may name; the words of the variables do not matter here. */
++const VARIABLES = roleVariables((key) => key);
++
++/** `<field> in [<list variable>]`. */
++const inList = (field: string, name: string): Json => ({
++  v: 1,
++  root: { op: 'in', left: { field }, right: [{ var: name }] },
++});
++const COLLEAGUES = inList('ownerId', 'user.colleagues');
++const unitsWhen = (fieldId: string, below: boolean): Json =>
++  inList(fieldId, below ? 'user.orgUnitsBelow' : 'user.orgUnits');
++
++/** The fields of a well-formed `via`; `undefined` for any other. */
++function linkedFields(via: unknown): string[] | undefined {
++  if (!Array.isArray(via) || via.length === 0) return undefined;
++  const ids = via.flatMap((entry) =>
++    isObject(entry) && Object.keys(entry).length === 1 && typeof entry.field === 'string'
++      ? [entry.field]
++      : [],
++  );
++  return ids.length === via.length ? ids : undefined;
++}
++
++/**
++ * What a stored rule reaches. `absentMeans`: what no rule at all means, `read` for the named
++ * action `export` (permissions.md §2.2) and `none` for every other action.
++ */
++export function reachOf(
++  rule: unknown,
++  fields: readonly ConditionField[],
++  absentMeans: 'none' | 'read',
++): Reach {
++  if (rule === undefined) return absentMeans === 'read' ? { kind: 'asRead' } : { kind: 'none' };
++  if (isObject(rule) && rule.allow === false) return { kind: 'none', stored: rule };
++  const kept: Reach = { kind: 'kept', rule };
++  if (!isObject(rule) || rule.allow !== true) return kept;
++  if (Object.keys(rule).some((member) => !RULE_MEMBERS.has(member))) return kept;
++  const { when, via } = rule;
++  if (via !== undefined) {
++    const fieldIds = when === undefined ? linkedFields(via) : undefined;
++    return fieldIds ? { kind: 'linked', fieldIds } : kept;
++  }
++  if (when === undefined) return { kind: 'all' };
++  if (same(when, OWN_RECORDS)) return { kind: 'own' };
++  if (same(when, COLLEAGUES)) return { kind: 'colleagues' };
++  for (const field of fields) {
++    if (field.type !== 'orgUnit') continue;
++    for (const below of [false, true]) {
++      if (same(when, unitsWhen(field.id, below))) {
++        return { kind: 'units', fieldId: field.id, below };
++      }
++    }
++  }
++  return toLines(when, fields, VARIABLES) ? { kind: 'condition', when: when as Expr } : kept;
++}
++
++/**
++ * The rule a reach stands for, or that there is none. For `export` "not allowed" is always
++ * written: without an entry the action reaches what reading reaches, which is wider.
++ */
++export function ruleOf(reach: Reach, absentMeans: 'none' | 'read'): RuleChange {
++  switch (reach.kind) {
++    case 'none':
++      if (reach.stored !== undefined) return { set: reach.stored };
++      return absentMeans === 'read' ? { set: { allow: false } } : { remove: true };
++    case 'asRead':
++      return { remove: true };
++    case 'all':
++      return { set: { allow: true } };
++    case 'own':
++      return { set: { allow: true, when: OWN_RECORDS } };
++    case 'colleagues':
++      return { set: { allow: true, when: COLLEAGUES } };
++    case 'units':
++      return { set: { allow: true, when: unitsWhen(reach.fieldId, reach.below) } };
++    // No field at all stays an empty list, which the draft refuses: it never becomes "every record".
++    case 'linked':
++      return { set: { allow: true, via: reach.fieldIds.map((field) => ({ field })) } };
++    case 'condition':
++      return { set: { allow: true, when: reach.when } };
++    case 'kept':
++      return { set: reach.rule };
++  }
++}
++
++const NAMED = 'actions.';
++const own = (map: unknown, key: string): unknown =>
++  isObject(map) && Object.hasOwn(map, key) ? map[key] : undefined;
++
++/** The stored rule of an action: one of the four, or `actions.<key>` for a named one. */
++export function ruleAt(rules: RoleRules, typeId: string, action: string): unknown {
++  const type = own(rules, typeId);
++  return action.startsWith(NAMED)
++    ? own(own(type, 'actions'), action.slice(NAMED.length))
++    : own(type, action);
++}
++
++/** `map` with one member set or taken out; every other one stays as it is, in its place. */
++function withMember(map: Json, key: string, change: RuleChange): Json {
++  if ('set' in change) return { ...map, [key]: change.set };
++  const { [key]: _old, ...rest } = map;
++  return rest;
++}
++
++/**
++ * The rules with one action changed; every other member of the type rule stays as it is. A map of
++ * named actions, or a type rule, that the removal leaves empty goes with it.
++ */
++export function withRule(
++  rules: RoleRules,
++  typeId: string,
++  action: string,
++  change: RuleChange,
++): RoleRules {
++  if ('remove' in change && ruleAt(rules, typeId, action) === undefined) return rules;
++  const type = (own(rules, typeId) ?? {}) as Json;
++  if (!action.startsWith(NAMED)) {
++    return withTypeRule(rules, typeId, withMember(type, action, change) as TypeRule);
++  }
++  const named = withMember(
++    (own(type, 'actions') ?? {}) as Json,
++    action.slice(NAMED.length),
++    change,
++  );
++  const next = withMember(
++    type,
++    'actions',
++    Object.keys(named).length > 0 ? { set: named } : { remove: true },
++  );
++  return withTypeRule(rules, typeId, next as TypeRule);
++}
+diff --git a/packages/builder/src/store.ts b/packages/builder/src/store.ts
+index de791e73c0..f147528ca3 100644
+--- a/packages/builder/src/store.ts
++++ b/packages/builder/src/store.ts
+@@ -45,6 +45,11 @@ export interface DraftStore {
+   /** The pages held back because an edit of theirs is invalid. */
+   held: ReadonlySet<string>;
+   saving: boolean;
++  /**
++   * How many times the draft was discarded. An editor that keeps something half typed of its own
++   * drops it when this grows, and shows what is stored.
++   */
++  discards: number;
+   editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
+   /**
+    * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
+@@ -54,7 +59,8 @@ export interface DraftStore {
+   applyOps(ops: DraftOp[]): Promise<boolean>;
+   /**
+    * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
+-   * held back while the cause is invalid.
++   * held back while the cause is invalid. A refused page save and a discard forget every cause
++   * (`invalid` is empty then): an editor whose input is still on screen sets its own again.
+    */
+   setInvalid(source: string, invalid: boolean, pageId?: string): void;
+   flush(): Promise<void>;
+@@ -130,6 +136,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
+   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
+   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
++  const [discards, setDiscards] = useState(0);
+ 
+   const stateRef = useRef<DraftState | null>(start.state);
+   /** The page bodies of `stateRef`'s state; only `adopt` (and the start) sets it, with the state. */
+@@ -139,6 +146,8 @@ export function useDraftStore(source: DraftSource): DraftStore {
+   const invalidRef = useRef(new Set<string>());
+   /** Cause of an invalid edit -> the page it holds back. */
+   const heldRef = useRef(new Map<string, string>());
++  /** The page saves the draft refused so far. */
++  const refusedRef = useRef(0);
+   const chain = useRef<Promise<unknown>>(Promise.resolve());
+   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+   const sourceRef = useRef(source);
+@@ -215,6 +224,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+           setWorking(new Map(workingRef.current));
+         } catch (e) {
+           // What the server refused is not kept: the draft is shown as it is.
++          refusedRef.current += 1;
+           dropEdits();
+           setError(describeError(e));
+           try {
+@@ -304,9 +314,13 @@ export function useDraftStore(source: DraftSource): DraftStore {
+ 
+   const publish = useCallback(
+     async (note?: string) => {
++      const refused = refusedRef.current;
+       await flush();
+       const now = stateRef.current;
+       if (!now || invalidRef.current.size > 0) return false;
++      // A save refused on the way dropped its edits and forgot what holds publishing, so what is on
++      // screen is not what the person asked to publish: the error stays and they decide again.
++      if (refusedRef.current !== refused) return false;
+       try {
+         await sourceRef.current.publish(now, note);
+       } catch (e) {
+@@ -327,6 +341,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+     dropEdits();
+     try {
+       adopt(await sourceRef.current.discard(now));
++      setDiscards((n) => n + 1);
+       setError(null);
+       return true;
+     } catch (e) {
+@@ -362,6 +377,7 @@ export function useDraftStore(source: DraftSource): DraftStore {
+     invalid,
+     held,
+     saving,
++    discards,
+     editPage,
+     applyOps,
+     setInvalid,
+diff --git a/packages/builder/test/condition/incomplete.test.tsx b/packages/builder/test/condition/incomplete.test.tsx
+index e5354035a5..1c2b91dc2a 100644
+--- a/packages/builder/test/condition/incomplete.test.tsx
++++ b/packages/builder/test/condition/incomplete.test.tsx
+@@ -1,109 +1,13 @@
+ // KU2b: what is not finished is never handed on as finished, however it was typed.
+ import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+ import type { ConditionChange } from '../../src/condition/index.ts';
+-import { type ConditionField, type Line, type Lines, toLines } from '../../src/condition/index.ts';
+-import { BRANCH, DUE, FIELDS, OPEN, OPEN_CASES, STATUS, TITLE, UNIT_A } from './cases.ts';
+-import {
+-  all,
+-  byText,
+-  check,
+-  choose,
+-  click,
+-  rules,
+-  type Shown,
+-  setValue,
+-  show,
+-  variables,
+-} from './kit.tsx';
++import { toLines } from '../../src/condition/index.ts';
++import { BRANCH, DUE, OPEN, OPEN_CASES, STATUS, TITLE, UNIT_A } from './cases.ts';
++import { byText, choose, click, rules, type Shown, setValue, show, typeGroup } from './kit.tsx';
+ 
+ let shown: Shown;
+ afterEach(() => shown?.view.unmount());
+ 
+-/** The direct "Add condition" or "Add group" button of a group. */
+-const adder = (group: Element, name: 'Rule' | 'Group') =>
+-  group.querySelector(`:scope > .ruleGroup-header > .ruleGroup-add${name}`);
+-const childRules = (group: Element) => [
+-  ...group.querySelectorAll(
+-    ':scope > .ruleGroup-body > .rule, :scope > .ruleGroup-body > .ruleGroup',
+-  ),
+-];
+-
+-/**
+- * Puts the value of a line into whatever control takes it; what no control takes stays unset. A
+- * list naming an option the field does not have cannot be entered: none of it is.
+- */
+-async function typeValue(rule: Element, line: Line): Promise<void> {
+-  const value = line.value;
+-  if (value === undefined) return;
+-  const one = async (entry: unknown, at: number) => {
+-    if (typeof entry === 'object' && entry !== null) {
+-      const name = (entry as { var: string }).var;
+-      const label = variables().find((v) => v.name === name)?.label ?? name;
+-      if (!(await check(rule, label)))
+-        await choose(rule, 'select[aria-label="Compare with"]', name);
+-      return;
+-    }
+-    const inputs = all<HTMLInputElement>(rule, 'input.rule-value:not([type="checkbox"])');
+-    const input = inputs[at] ?? inputs.at(-1);
+-    if (input) await setValue(input, String(entry));
+-    else await choose(rule, 'select.rule-value', String(entry));
+-  };
+-  if (!Array.isArray(value)) return one(value, 0);
+-  const options = fieldOptions(line.field);
+-  if (options && value.some((e) => typeof e === 'string' && !options.includes(e))) return;
+-  const add = byText(rule, 'Add value');
+-  let at = 0;
+-  if (!add && rule.querySelector('input[aria-label="Value"]')) {
+-    const ids = value.filter((v) => typeof v === 'string');
+-    await setValue(rule.querySelector('input[aria-label="Value"]'), ids.join(','));
+-    for (const entry of value) if (typeof entry === 'object') await one(entry, 0);
+-    return;
+-  }
+-  for (const entry of value) {
+-    if (typeof entry === 'string') {
+-      if (add) {
+-        await click(add);
+-        await one(entry, at++);
+-      } else if (!(await check(rule, String(entry)))) {
+-        const field = rule.querySelector<HTMLSelectElement>('.rule-fields')?.selectedOptions[0];
+-        const option = OPTION_LABELS[`${field?.textContent}/${entry}`];
+-        if (option) await check(rule, option);
+-      }
+-    } else await one(entry, at);
+-  }
+-}
+-const fieldOptions = (id: string) => FIELDS.find((f) => f.id === id)?.options?.map((o) => o.id);
+-const OPTION_LABELS: Record<string, string> = {
+-  'Tags/opt_rush': 'Rush',
+-  'Tags/opt_export': 'Abroad',
+-};
+-
+-async function typeGroup(group: Element, lines: Lines, fields: readonly ConditionField[]) {
+-  if (lines.combinator === 'or') {
+-    await setValue(
+-      group.querySelector(':scope > .ruleGroup-header > label > .ruleGroup-combinators'),
+-      'or',
+-    );
+-  }
+-  if (lines.not) {
+-    await click(group.querySelector(':scope > .ruleGroup-header > .ruleGroup-notToggle input'));
+-  }
+-  for (const rule of lines.rules) {
+-    if ('rules' in rule) {
+-      await click(adder(group, 'Group'));
+-      await typeGroup(childRules(group).at(-1) as Element, rule, fields);
+-      continue;
+-    }
+-    await click(adder(group, 'Rule'));
+-    const row = childRules(group).at(-1) as Element;
+-    if (!fields.some((f) => f.id === rule.field)) continue;
+-    await choose(row, '.rule-fields', rule.field);
+-    // An operator the field does not have is not offered: the person gets no further.
+-    if (rule.operator !== '' && !(await choose(row, '.rule-operators', rule.operator))) continue;
+-    await typeValue(row, rule);
+-  }
+-}
+-
+ describe('unfinished conditions typed into the editor', () => {
+   it('has at least 25 cases', () => expect(OPEN_CASES.length).toBeGreaterThanOrEqual(25));
+ 
+diff --git a/packages/builder/test/condition/kit.tsx b/packages/builder/test/condition/kit.tsx
+index f2a0a3177d..f4508783bd 100644
+--- a/packages/builder/test/condition/kit.tsx
++++ b/packages/builder/test/condition/kit.tsx
+@@ -7,8 +7,11 @@ import {
+   type ConditionChange,
+   ConditionEditor,
+   type ConditionEditorProps,
++  type ConditionField,
+   type ConditionNames,
+   type ConditionVariable,
++  type Line,
++  type Lines,
+   roleVariables,
+ } from '../../src/condition/index.ts';
+ import { byLabel, click, i18n, type Mounted, mount, setValue } from '../forms/helpers.tsx';
+@@ -127,4 +130,121 @@ export const settle = async (): Promise<void> => {
+   }
+ };
+ 
++// ---------- lines typed the way a person does ----------
++
++/** The direct "Add condition" or "Add group" button of a group. */
++const adder = (group: Element, name: 'Rule' | 'Group') =>
++  group.querySelector(`:scope > .ruleGroup-header > .ruleGroup-add${name}`);
++const childRules = (group: Element) => [
++  ...group.querySelectorAll(
++    ':scope > .ruleGroup-body > .rule, :scope > .ruleGroup-body > .ruleGroup',
++  ),
++];
++
++/**
++ * Puts the value of a line into whatever control takes it; what no control takes stays unset. A
++ * list naming an option the field does not have cannot be entered: none of it is.
++ */
++async function typeValue(rule: Element, line: Line): Promise<void> {
++  const value = line.value;
++  if (value === undefined) return;
++  const one = async (entry: unknown, at: number) => {
++    if (typeof entry === 'object' && entry !== null) {
++      const name = (entry as { var: string }).var;
++      const label = variables().find((v) => v.name === name)?.label ?? name;
++      if (!(await check(rule, label)))
++        await choose(rule, 'select[aria-label="Compare with"]', name);
++      return;
++    }
++    const inputs = all<HTMLInputElement>(rule, 'input.rule-value:not([type="checkbox"])');
++    const input = inputs[at] ?? inputs.at(-1);
++    if (input) await setValue(input, String(entry));
++    else await choose(rule, 'select.rule-value', String(entry));
++  };
++  if (!Array.isArray(value)) return one(value, 0);
++  const options = fieldOptions(line.field);
++  if (options && value.some((e) => typeof e === 'string' && !options.includes(e))) return;
++  const add = byText(rule, 'Add value');
++  if (!add && rule.querySelector('input[aria-label="Value"]')) {
++    const ids = value.filter((v) => typeof v === 'string');
++    await setValue(rule.querySelector('input[aria-label="Value"]'), ids.join(','));
++    for (const entry of value) if (typeof entry === 'object') await one(entry, 0);
++    return;
++  }
++  // The places first, then what stands in them: a list is not finished on the way.
++  const texts = value.filter((entry) => typeof entry === 'string');
++  if (add) for (const _ of texts) await click(add);
++  let at = 0;
++  for (const entry of value) {
++    if (typeof entry === 'string') {
++      if (add) {
++        await one(entry, at++);
++      } else if (!(await check(rule, String(entry)))) {
++        const field = rule.querySelector<HTMLSelectElement>('.rule-fields')?.selectedOptions[0];
++        const option = OPTION_LABELS[`${field?.textContent}/${entry}`];
++        if (option) await check(rule, option);
++      }
++    } else await one(entry, at);
++  }
++}
++const fieldOptions = (id: string) => FIELDS.find((f) => f.id === id)?.options?.map((o) => o.id);
++const OPTION_LABELS: Record<string, string> = {
++  'Tags/opt_rush': 'Rush',
++  'Tags/opt_export': 'Abroad',
++};
++
++/** Types the lines into a group of the editor as far as its controls take them. */
++export async function typeGroup(group: Element, lines: Lines, fields: readonly ConditionField[]) {
++  if (lines.combinator === 'or') {
++    await setValue(
++      group.querySelector(':scope > .ruleGroup-header > label > .ruleGroup-combinators'),
++      'or',
++    );
++  }
++  if (lines.not) {
++    await click(group.querySelector(':scope > .ruleGroup-header > .ruleGroup-notToggle input'));
++  }
++  for (const rule of lines.rules) {
++    if ('rules' in rule) {
++      await click(adder(group, 'Group'));
++      await typeGroup(childRules(group).at(-1) as Element, rule, fields);
++      continue;
++    }
++    await click(adder(group, 'Rule'));
++    await typeLine(childRules(group).at(-1) as Element, rule, fields);
++  }
++}
++
++async function typeLine(row: Element, line: Line, fields: readonly ConditionField[]) {
++  if (!fields.some((f) => f.id === line.field)) return;
++  await choose(row, '.rule-fields', line.field);
++  // An operator the field does not have is not offered: the person gets no further.
++  if (line.operator !== '' && !(await choose(row, '.rule-operators', line.operator))) return;
++  await typeValue(row, line);
++}
++
++const blank = (lines: Lines): Lines => ({
++  ...lines,
++  rules: lines.rules.map((r) => ('rules' in r ? blank(r) : { field: '', operator: '' })),
++});
++
++/**
++ * As `typeGroup`, with every line and group added before the first of them is filled in: no part
++ * of the condition stands there finished on its own while it is typed.
++ */
++export async function typeGroupAtOnce(
++  group: Element,
++  lines: Lines,
++  fields: readonly ConditionField[],
++) {
++  await typeGroup(group, blank(lines), fields);
++  const fill = async (at: Element, part: Lines): Promise<void> => {
++    for (const [i, rule] of part.rules.entries()) {
++      const row = childRules(at)[i] as Element;
++      await ('rules' in rule ? fill(row, rule) : typeLine(row, rule, fields));
++    }
++  };
++  await fill(group, lines);
++}
++
+ export { byLabel, click, setValue };
+diff --git a/packages/builder/test/roles-editor/helpers.tsx b/packages/builder/test/roles-editor/helpers.tsx
+index cf56e19018..bd096bf744 100644
+--- a/packages/builder/test/roles-editor/helpers.tsx
++++ b/packages/builder/test/roles-editor/helpers.tsx
+@@ -1,10 +1,13 @@
+ // The roles and versions sections on a memory source (see ../schema-editor/helpers.tsx).
+ import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import type { DraftOp, RoleBody } from '@erp/config';
+ import { act } from 'react';
+ import { vi } from 'vitest';
+ import { Builder, type BuilderApi, type VersionEntry } from '../../src/index.tsx';
+-import { mount } from '../forms/helpers.tsx';
+-import { memorySource, settle } from '../schema-editor/helpers.tsx';
++import { type BuilderSection, defaultSections } from '../../src/sections.ts';
++import { COMPANY_TYPE, CONTACT_TYPE, FIELDS, LINK_FIELDS, TYPE_ID } from '../condition/cases.ts';
++import { click, mount, setValue } from '../forms/helpers.tsx';
++import { live, memorySource, type Source, settle } from '../schema-editor/helpers.tsx';
+ 
+ export {
+   ADMIN,
+@@ -31,22 +34,120 @@ export async function openSection(
+   section: 'Roles' | 'Versions',
+   source = memorySource(),
+   features: string[] = ['core', 'builder'],
++  sections: readonly BuilderSection[] = defaultSections,
+ ) {
+   const view = mount();
+   const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
+-  await view.render(
+-    <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
+-  );
++  /** Renders the builder again, as a caller that changed does. */
++  const again = () =>
++    view.render(
++      <Builder
++        api={api as unknown as BuilderApi}
++        registry={registry}
++        source={source}
++        sections={sections}
++      />,
++    );
++  await again();
+   await settle();
+   const tab = [...view.host.querySelectorAll('nav button')].find(
+     (b) => b.textContent === section,
+   ) as HTMLElement;
+   await act(async () => tab.click());
+   await settle();
+-  return { view, host: view.host, source };
++  return { view, host: view.host, source, again };
+ }
+ 
+ export const select = (host: ParentNode, label: string) =>
+   host.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+ export const roleButton = (host: ParentNode, key: string) =>
+   host.querySelector(`[data-slot="role-list"] [data-role-key="${key}"]`) as HTMLElement;
++
++// ---------- one role with rules on the record type of the condition cases ----------
++
++export const RULE_ROLE = '0190f302-0000-7000-8000-00000000d0c1';
++const ruleRole = { id: RULE_ROLE, key: 'x_rules', name: { en: 'Rules' } };
++/** The fields of `FIELDS` a record type has itself: all but the system fields. */
++export const OWN_FIELDS = [...FIELDS.filter((f) => typeof f.name !== 'string'), ...LINK_FIELDS];
++
++/** A draft with that record type, the types its links lead to, and a role with `rules` on it. */
++export async function ruleSource(typeRule: unknown): Promise<Source> {
++  const source = memorySource();
++  const type = (id: string, key: string, name: string): DraftOp => ({
++    op: 'add',
++    object: {
++      id,
++      kind: 'record_type',
++      key,
++      body: {
++        name: { en: name },
++        pluralName: { en: `${name}s` },
++        storage: 'json',
++        labelFieldId: OWN_FIELDS[0]?.id as string,
++      },
++    },
++  });
++  const ops: DraftOp[] = [
++    type(TYPE_ID, 'x_deal', 'Deal'),
++    type(COMPANY_TYPE, 'x_firm', 'Firm'),
++    type(CONTACT_TYPE, 'x_contact', 'Contact'),
++    ...OWN_FIELDS.map(
++      (f, i): DraftOp => ({
++        op: 'add',
++        object: {
++          id: f.id,
++          kind: 'field',
++          key: `x_field_${i}`,
++          body: {
++            typeId: TYPE_ID,
++            type: f.type,
++            name: f.name as Record<string, string>,
++            order: i,
++            ...(f.options
++              ? { options: f.options.map((o) => ({ id: o.id, label: o.label ?? {} })) }
++              : {}),
++            ...(f.targetTypeId ? { targetTypeId: f.targetTypeId } : {}),
++          },
++        } as Extract<DraftOp, { op: 'add' }>['object'],
++      }),
++    ),
++    {
++      op: 'add',
++      object: {
++        id: RULE_ROLE,
++        kind: 'role',
++        key: ruleRole.key,
++        body: { name: ruleRole.name, grants: {}, rules: { [TYPE_ID]: typeRule } } as RoleBody,
++      },
++    },
++  ];
++  await source.apply(source.state(), ops);
++  source.calls.length = 0;
++  return source;
++}
++
++/** The role as the draft holds it. */
++export const ruleRoleIn = (source: Source): RoleBody =>
++  live(source).find((o) => o.id === RULE_ROLE)?.body as RoleBody;
++
++export const openRuleRole = (host: ParentNode) => click(roleButton(host, ruleRole.key));
++
++/** The control of one action of that record type. */
++export const actionOf = (host: ParentNode, action: string) =>
++  host.querySelector(
++    `[data-slot="role-type"][data-type-key="x_deal"] [data-action="${action}"]`,
++  ) as HTMLElement;
++/** Chooses what the action reaches: `none`, `all`, `own` or `condition`. */
++export const chooseReach = (host: ParentNode, action: string, reach: string) =>
++  setValue(actionOf(host, action).querySelector('select'), reach);
++
++/** Whether the builder offers to publish. */
++export const mayPublish = (host: ParentNode): boolean => {
++  const button = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Publish');
++  if (!button) throw new Error('no Publish button');
++  return !button.disabled;
++};
++export const discardDraft = async (host: ParentNode) => {
++  await click([...host.querySelectorAll('button')].find((b) => b.textContent === 'Discard draft'));
++  await settle();
++};
+diff --git a/packages/builder/test/roles-editor/kept-rules.test.tsx b/packages/builder/test/roles-editor/kept-rules.test.tsx
+new file mode 100644
+index 0000000000..4a7209befc
+--- /dev/null
++++ b/packages/builder/test/roles-editor/kept-rules.test.tsx
+@@ -0,0 +1,107 @@
++// KU2a on the screen: a role is opened and saved after other edits, in another language and after a
++// new render, and every rule nobody touched is in every saved role exactly as it was.
++import { act } from 'react';
++import { afterEach, describe, expect, it } from 'vitest';
++import { KEPT_CASES, KEPT_RULES, TITLE, TYPE_ID } from '../condition/cases.ts';
++import { click, i18n, type Mounted, setValue } from '../forms/helpers.tsx';
++import {
++  chooseReach,
++  mayPublish,
++  openRuleRole,
++  openSection,
++  RULE_ROLE,
++  roleButton,
++  ruleRoleIn,
++  ruleSource,
++  settle,
++} from './helpers.tsx';
++
++let view: Mounted | undefined;
++afterEach(async () => {
++  view?.unmount();
++  view = undefined;
++  await act(async () => {
++    await i18n.changeLanguage('en');
++  });
++});
++
++const speak = (language: string) =>
++  act(async () => {
++    await i18n.changeLanguage(language);
++  });
++
++const RULES = [
++  ...KEPT_RULES,
++  ...KEPT_CASES.map((c) => ({
++    name: `condition: ${c.name}`,
++    rule: { allow: true, when: c.when } as unknown,
++  })),
++];
++
++describe('a rule nobody touched', () => {
++  it('is tried with every case', () => expect(RULES.length).toBeGreaterThanOrEqual(52));
++
++  for (const { name, rule } of RULES) {
++    it(`stays as it was: ${name}`, async () => {
++      // As one of the four actions, and as the two kinds of named action.
++      const untouched = { update: rule, actions: { approve: rule, export: rule } };
++      const source = await ruleSource(untouched);
++      const opened = await openSection('Roles', source);
++      view = opened.view;
++      const { host } = opened;
++      await openRuleRole(host);
++      const typeBox = () =>
++        host.querySelector('[data-slot="role-type"][data-type-key="x_deal"]') as HTMLElement;
++
++      await click(host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
++      await settle();
++      await speak('ar-XB');
++      await opened.again();
++      await chooseReach(host, 'read', 'all');
++      await settle();
++      await speak('en');
++      await click(typeBox().querySelector('button[aria-expanded]'));
++      await setValue(typeBox().querySelector('[data-slot="role-fields"] select'), 'hidden');
++      await settle();
++      // Left and opened again.
++      await click(roleButton(host, 'sales'));
++      await openRuleRole(host);
++      await chooseReach(host, 'read', 'none');
++      await settle();
++
++      expect(source.calls).toHaveLength(4);
++      for (const [op, ...more] of source.calls) {
++        expect(more).toEqual([]);
++        if (op?.op !== 'update' || op.id !== RULE_ROLE) throw new Error('not the role');
++        const { rules } = op.body as { rules: Record<string, Record<string, unknown>> };
++        const { read: _read, fields: _fields, ...rest } = rules[TYPE_ID] ?? {};
++        expect(rest).toStrictEqual(untouched);
++      }
++      expect(ruleRoleIn(source)).toStrictEqual({
++        name: { en: 'Rules' },
++        grants: { customize: true },
++        rules: { [TYPE_ID]: { ...untouched, fields: { [TITLE]: 'hidden' } } },
++      });
++      expect(mayPublish(host)).toBe(true);
++    });
++  }
++
++  it('stays as it was in all four actions at once', async () => {
++    const ruleNamed = (name: string) => RULES.find((r) => r.name === name)?.rule;
++    const type = {
++      read: ruleNamed('not allowed'),
++      create: ruleNamed('linked records of my units'),
++      update: ruleNamed('members in another order'),
++      delete: ruleNamed('not allowed, with a condition'),
++      tags: { financial: 'hidden' },
++    };
++    expect(Object.values(type)).not.toContain(undefined);
++    const source = await ruleSource(type);
++    const opened = await openSection('Roles', source);
++    view = opened.view;
++    await openRuleRole(opened.host);
++    await click(opened.host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
++    await settle();
++    expect(ruleRoleIn(source).rules).toStrictEqual({ [TYPE_ID]: type });
++  });
++});
+diff --git a/packages/builder/test/roles-editor/reach.test.ts b/packages/builder/test/roles-editor/reach.test.ts
+new file mode 100644
+index 0000000000..697830ed01
+--- /dev/null
++++ b/packages/builder/test/roles-editor/reach.test.ts
+@@ -0,0 +1,260 @@
++// KU2a, the pure half: every stored rule comes back from the reach the editor shows as it was,
++// a change of one action leaves the rest of the role alone, and nothing written is wider than what
++// was chosen.
++import { applyOps, type ConfigDoc, type RoleBody } from '@erp/config';
++import { describe, expect, it } from 'vitest';
++import type { ConditionField } from '../../src/condition/index.ts';
++import { OWN_RECORDS, type RoleRules, setFieldAccess } from '../../src/roles-editor/model.ts';
++import {
++  type Reach,
++  type RuleChange,
++  reachOf,
++  ruleAt,
++  ruleOf,
++  withRule,
++} from '../../src/roles-editor/reach.ts';
++import {
++  BRANCH,
++  COMPANY,
++  CONTACTS,
++  FIELDS,
++  KEPT_CASES,
++  KEPT_RULES,
++  LINK_FIELDS,
++  REFUSED_CASES,
++  SELLER,
++  STATUS,
++  TITLE,
++  TYPE_ID,
++} from '../condition/cases.ts';
++
++const OTHER_TYPE = '0190f302-0000-7000-8000-00000000d001';
++const ruleNamed = (name: string): unknown => {
++  const found = KEPT_RULES.find((r) => r.name === name);
++  if (!found) throw new Error(`no rule "${name}"`);
++  return found.rule;
++};
++const reach = (rule: unknown) => reachOf(rule, FIELDS, 'none');
++
++describe('a stored rule as a reach', () => {
++  it('names the reach of every rule the choices stand for', () => {
++    const expected: Record<string, Reach> = {
++      'every record': { kind: 'all' },
++      'own records': { kind: 'own' },
++      'records owned by colleagues': { kind: 'colleagues' },
++      'records of my units': { kind: 'units', fieldId: BRANCH, below: false },
++      'records of my units and below': { kind: 'units', fieldId: BRANCH, below: true },
++      'records linked through a field': { kind: 'linked', fieldIds: [COMPANY] },
++      'records linked through one field or another': {
++        kind: 'linked',
++        fieldIds: [CONTACTS, COMPANY],
++      },
++      'records linked through 20 fields': {
++        kind: 'linked',
++        fieldIds: LINK_FIELDS.map((f) => f.id),
++      },
++    };
++    for (const [name, want] of Object.entries(expected)) {
++      expect(reach(ruleNamed(name)), name).toStrictEqual(want);
++    }
++    for (const { name, rule } of KEPT_RULES) {
++      const kind = reach(rule).kind;
++      if (name.startsWith('not allowed')) {
++        expect(reach(rule), name).toStrictEqual({ kind: 'none', stored: rule });
++      } else if (expected[name] === undefined) expect(['condition', 'kept'], name).toContain(kind);
++    }
++  });
++
++  it('is a condition only where the lines show it, and kept where links stand beside it', () => {
++    for (const c of KEPT_CASES) {
++      const rule = { allow: true, when: c.when };
++      const { kind } = reachOf(rule, c.fields, 'none');
++      if (c.shown === 'kept') expect(kind, c.name).toBe('kept');
++      else expect(['condition', 'own', 'units', 'colleagues'], c.name).toContain(kind);
++    }
++    expect(reach(ruleNamed('linked records that match a condition')).kind).toBe('kept');
++    expect(reach({ allow: true, when: OWN_RECORDS, via: [{ field: COMPANY }] }).kind).toBe('kept');
++  });
++
++  it('knows units only by a unit field of the type', () => {
++    const when = (field: string) => ({
++      v: 1,
++      root: { op: 'in', left: { field }, right: [{ var: 'user.orgUnits' }] },
++    });
++    expect(reach({ allow: true, when: when(SELLER) }).kind).toBe('kept');
++    expect(reachOf({ allow: true, when: when(BRANCH) }, [], 'none').kind).toBe('kept');
++    const second: ConditionField = { id: TITLE, type: 'orgUnit', name: { en: 'Second' } };
++    expect(reachOf({ allow: true, when: when(TITLE) }, [...FIELDS, second], 'none')).toEqual({
++      kind: 'units',
++      fieldId: TITLE,
++      below: false,
++    });
++  });
++
++  it('reads no rule as nothing, and as reading where that is what it means', () => {
++    expect(reachOf(undefined, FIELDS, 'none')).toStrictEqual({ kind: 'none' });
++    expect(reachOf(undefined, FIELDS, 'read')).toStrictEqual({ kind: 'asRead' });
++  });
++
++  it('never reads a rule it does not know as every record', () => {
++    const odd: unknown[] = [
++      null,
++      'all',
++      [],
++      {},
++      { allow: 'yes' },
++      { allow: true, note: 'x' },
++      { allow: true, when: null },
++      { allow: true, when: {} },
++      { allow: true, via: [] },
++      { allow: true, via: { field: COMPANY } },
++      { allow: true, via: [{ field: COMPANY, when: null }] },
++      { allow: true, via: [COMPANY] },
++      ...REFUSED_CASES.map((c) => ({ allow: true, when: c.when })),
++    ];
++    for (const rule of odd) {
++      const read = reach(rule);
++      expect(read, JSON.stringify(rule)).toStrictEqual({ kind: 'kept', rule });
++      expect(ruleOf(read, 'none')).toStrictEqual({ set: rule });
++    }
++  });
++});
++
++describe('a reach as the rule to store', () => {
++  const rules = [
++    ...KEPT_RULES.map((r) => ({ ...r, fields: FIELDS })),
++    ...KEPT_CASES.map((c) => ({ ...c, rule: { allow: true, when: c.when } as unknown })),
++  ];
++  it('gives back every stored rule as it was', () => {
++    expect(rules.length).toBeGreaterThanOrEqual(52);
++    for (const { name, rule, fields } of rules) {
++      for (const absent of ['none', 'read'] as const) {
++        expect(ruleOf(reachOf(rule, fields, absent), absent), name).toStrictEqual({ set: rule });
++      }
++    }
++    for (const absent of ['none', 'read'] as const) {
++      expect(ruleOf(reachOf(undefined, FIELDS, absent), absent)).toStrictEqual({ remove: true });
++    }
++  });
++
++  it('gives back the reach of every new rule', () => {
++    const chosen: Reach[] = [
++      { kind: 'all' },
++      { kind: 'own' },
++      { kind: 'colleagues' },
++      { kind: 'units', fieldId: BRANCH, below: false },
++      { kind: 'units', fieldId: BRANCH, below: true },
++      { kind: 'linked', fieldIds: [COMPANY, CONTACTS] },
++    ];
++    for (const want of chosen) {
++      const change = ruleOf(want, 'none');
++      expect('set' in change && reach(change.set), want.kind).toStrictEqual(want);
++    }
++  });
++
++  it('a new "not allowed" removes the entry, and is written for `export`', () => {
++    expect(ruleOf({ kind: 'none' }, 'none')).toStrictEqual({ remove: true });
++    expect(ruleOf({ kind: 'none' }, 'read')).toStrictEqual({ set: { allow: false } });
++    expect(ruleOf({ kind: 'asRead' }, 'read')).toStrictEqual({ remove: true });
++    const stored = { allow: false, when: OWN_RECORDS };
++    expect(ruleOf({ kind: 'none', stored }, 'none')).toStrictEqual({ set: stored });
++    expect(ruleOf({ kind: 'none', stored }, 'read')).toStrictEqual({ set: stored });
++  });
++
++  it('links without a field are refused by the draft, never every record', () => {
++    const change = ruleOf({ kind: 'linked', fieldIds: [] }, 'none');
++    expect(change).toStrictEqual({ set: { allow: true, via: [] } });
++    expect(() => saved(withRule({}, TYPE_ID, 'read', change))).toThrow();
++    expect(saved(withRule({}, TYPE_ID, 'read', { set: { allow: true } }))).toBeDefined();
++  });
++});
++
++/** The rules of a role as the draft holds them after it was saved with `rules`. */
++function saved(rules: RoleRules): RoleRules {
++  const id = '0190f302-0000-7000-8000-00000000d0c1';
++  const doc = applyOps(
++    {
++      owner: 'tenant',
++      layers: [],
++      base: { schemaVersion: 1, objects: [] },
++      doc: { schemaVersion: 1, objects: [] } satisfies ConfigDoc,
++    },
++    [
++      {
++        op: 'add',
++        object: { id, kind: 'role', key: 'x_r', body: { name: { en: 'R' }, grants: {}, rules } },
++      },
++    ],
++  );
++  const [role] = doc.objects;
++  if (!role) throw new Error('the role is not in the draft');
++  return (role.body as RoleBody).rules;
++}
++
++describe('one action changed', () => {
++  const denied = { allow: false } as const;
++  const type = {
++    read: { allow: true },
++    create: denied,
++    fields: { [TITLE]: 'hidden' },
++    tags: { financial: 'readonly' },
++    actions: { export: denied, approve: { allow: true, when: OWN_RECORDS } },
++  } as RoleRules[string];
++  const rules: RoleRules = { [TYPE_ID]: type, [OTHER_TYPE]: { read: { allow: true } } };
++  const set: RuleChange = { set: { allow: true, via: [{ field: COMPANY }] } };
++
++  it('leaves every other member of the type rule, and every other type, as it is', () => {
++    const before = structuredClone(rules);
++    for (const action of ['read', 'create', 'update', 'delete']) {
++      const { [action as 'read']: _old, ...others } = type;
++      for (const change of [set, { remove: true } as const]) {
++        const next = withRule(rules, TYPE_ID, action, change);
++        const { [action as 'read']: now, ...rest } = next[TYPE_ID] ?? {};
++        expect(rest, action).toStrictEqual(others);
++        expect(now, action).toStrictEqual('set' in change ? change.set : undefined);
++        expect(next[OTHER_TYPE]).toBe(rules[OTHER_TYPE]);
++        expect(Object.keys(next)).toEqual(Object.keys(rules));
++      }
++    }
++    expect(rules).toStrictEqual(before);
++  });
++
++  it('changes a named action by `actions.<key>` and leaves the other ones', () => {
++    const next = withRule(rules, TYPE_ID, 'actions.approve', set);
++    expect(next[TYPE_ID]).toStrictEqual({
++      ...type,
++      actions: { export: denied, approve: 'set' in set ? set.set : undefined },
++    });
++    expect(ruleAt(next, TYPE_ID, 'actions.export')).toStrictEqual(denied);
++    const without = withRule(rules, TYPE_ID, 'actions.export', { remove: true });
++    expect(without[TYPE_ID]).toStrictEqual({
++      ...type,
++      actions: { approve: type?.actions?.approve },
++    });
++    // A named action may have the name of a built-in member.
++    expect(ruleAt(rules, TYPE_ID, 'actions.constructor')).toBeUndefined();
++    expect(ruleAt({}, TYPE_ID, 'actions.export')).toBeUndefined();
++  });
++
++  it('an entry that is left empty goes, and one that was not there changes nothing', () => {
++    const only: RoleRules = { [TYPE_ID]: { actions: { export: denied } } };
++    expect(withRule(only, TYPE_ID, 'actions.export', { remove: true })).toStrictEqual({});
++    expect(withRule({ [TYPE_ID]: { read: denied } }, TYPE_ID, 'read', { remove: true })).toEqual(
++      {},
++    );
++    expect(withRule(only, TYPE_ID, 'read', { remove: true })).toBe(only);
++    expect(withRule(only, OTHER_TYPE, 'actions.export', { remove: true })).toBe(only);
++    expect(withRule({}, TYPE_ID, 'actions.export', { set: denied })).toStrictEqual(only);
++  });
++
++  it('a field choice keeps every stored rule too, "not allowed" included', () => {
++    const next = setFieldAccess(rules, TYPE_ID, STATUS, 'readonly');
++    expect(next[TYPE_ID]).toStrictEqual({
++      ...type,
++      fields: { [TITLE]: 'hidden', [STATUS]: 'readonly' },
++    });
++    expect(setFieldAccess(next, TYPE_ID, STATUS, 'visible')).toStrictEqual(rules);
++    const { fields: _fields, ...rest } = type;
++    expect(setFieldAccess(rules, TYPE_ID, TITLE, 'visible')[TYPE_ID]).toStrictEqual(rest);
++  });
++});
+diff --git a/packages/builder/test/roles-editor/roles-editor.test.tsx b/packages/builder/test/roles-editor/roles-editor.test.tsx
+index 68f714dc13..b291e7b636 100644
+--- a/packages/builder/test/roles-editor/roles-editor.test.tsx
++++ b/packages/builder/test/roles-editor/roles-editor.test.tsx
+@@ -4,17 +4,24 @@ import type { DraftOp } from '@erp/config';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import { allGrants } from '../../src/index.tsx';
+ import { OWN_RECORDS, ROLE_APPS_FEATURE } from '../../src/roles-editor/model.ts';
++import { BRANCH, COMPANY as COMPANY_FIELD, TITLE, TYPE_ID } from '../condition/cases.ts';
++import { byText, choose, rules } from '../condition/kit.tsx';
+ import { click, type Mounted, setValue } from '../forms/helpers.tsx';
+ import {
+   ADMIN,
++  actionOf,
+   COMPANIES_PAGE,
+   COMPANY,
+   HOME_PAGE,
+   live,
++  mayPublish,
+   memorySource,
+   NAME_FIELD,
++  openRuleRole,
+   openSection,
+   roleButton,
++  ruleRoleIn,
++  ruleSource,
+   SALES,
+   select,
+   settle,
+@@ -96,17 +103,38 @@ describe('roles editor', () => {
+     });
+   });
+ 
+-  it('edits a condition with the expression editor and keeps the grants', async () => {
++  it('edits a condition with the condition editor and keeps the grants', async () => {
+     const { host, source } = await open();
+     await click(roleButton(host, 'sales'));
+     await setValue(select(host, 'Update: Companies'), 'condition');
+     await settle();
+-    expect(host.querySelector('[data-slot="expr-editor"]')).not.toBeNull();
++    const editor = host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
++    expect(editor).not.toBeNull();
++    // Nothing is stored before the condition is finished (it was "every record" before).
++    expect(source.calls).toHaveLength(0);
+     const grants = host.querySelectorAll('[data-slot="role-grants"] input[type="checkbox"]');
+     await click(grants[1]);
+     await settle();
+     expect(roleOf(source, SALES)).toMatchObject({
+-      body: { grants: { manageMembers: true }, rules: { [COMPANY]: { update: { allow: true } } } },
++      body: { grants: { manageMembers: true }, rules: {} },
++    });
++    expect(roleOf(source, SALES)?.body).not.toHaveProperty(['rules', COMPANY]);
++    await click(named(editor, 'Add condition'));
++    await setValue(editor.querySelector('input.rule-value'), 'Nordic');
++    await settle();
++    expect(roleOf(source, SALES)?.body).toMatchObject({
++      grants: { manageMembers: true },
++      rules: {
++        [COMPANY]: {
++          update: {
++            allow: true,
++            when: {
++              v: 1,
++              root: { op: 'eq', left: { field: NAME_FIELD }, right: { value: 'Nordic' } },
++            },
++          },
++        },
++      },
+     });
+   });
+ 
+@@ -121,6 +149,54 @@ describe('roles editor', () => {
+   });
+ });
+ 
++describe('a condition beside links, and one that is "own records"', () => {
++  /** A role with this rule for changing deals, opened. */
++  async function openRule(update: unknown) {
++    const source = await ruleSource({ update });
++    const opened = await openSection('Roles', source);
++    view = opened.view;
++    await openRuleRole(opened.host);
++    return { host: opened.host, source };
++  }
++  it('a finished condition keeps the links of its rule', async () => {
++    const via = [{ field: COMPANY_FIELD }];
++    const { host, source } = await openRule({ allow: true, via });
++    await click(byText(actionOf(host, 'update'), 'Add condition'));
++    const row = rules(actionOf(host, 'update'))[0] as HTMLElement;
++    await choose(row, '.rule-fields', TITLE);
++    await settle();
++    expect(source.calls).toEqual([]);
++    expect(mayPublish(host)).toBe(false);
++    await setValue(row.querySelector('input.rule-value'), 'Roof');
++    await settle();
++    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({
++      allow: true,
++      when: { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } },
++      via,
++    });
++  });
++
++  it('that is "own records" stays on screen as a condition while it is made', async () => {
++    const own = { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } };
++    const { host, source } = await openRule({
++      allow: true,
++      when: {
++        v: 1,
++        root: { op: 'ne', left: { field: BRANCH }, right: { var: 'user.primaryOrgUnit' } },
++      },
++    });
++    await click(byText(actionOf(host, 'update'), 'Edit as text'));
++    const area = () => actionOf(host, 'update').querySelector('textarea');
++    await setValue(area(), '{');
++    expect(mayPublish(host)).toBe(false);
++    await setValue(area(), JSON.stringify(own));
++    await settle();
++    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({ allow: true, when: own });
++    expect(area()?.value).toBe(JSON.stringify(own));
++    expect(mayPublish(host)).toBe(true);
++  });
++});
++
+ const APPS = ['core', 'builder', ROLE_APPS_FEATURE];
+ const roleKeys = (host: HTMLElement) =>
+   [...host.querySelectorAll('[data-slot="role-list"] [data-role-key]')].map((b) =>
+diff --git a/packages/builder/test/roles-editor/unfinished.test.tsx b/packages/builder/test/roles-editor/unfinished.test.tsx
+new file mode 100644
+index 0000000000..cca70d316e
+--- /dev/null
++++ b/packages/builder/test/roles-editor/unfinished.test.tsx
+@@ -0,0 +1,333 @@
++// KU2b on the screen: a condition that is not finished never reaches the draft, not even as "every
++// record", and publishing waits until it is finished or left.
++import type { DraftOp } from '@erp/config';
++import type { Expr } from '@erp/records/expr';
++import { act } from 'react';
++import { afterEach, describe, expect, it } from 'vitest';
++import type { DraftSource, DraftStore } from '../../src';
++import { useDraftStore } from '../../src';
++import { useBuilder } from '../../src/context.tsx';
++import { RolesEditor } from '../../src/roles-editor/RolesEditor.tsx';
++import { type BuilderSection, defaultSections } from '../../src/sections.ts';
++import { OPEN, OPEN_CASES, STATUS, TITLE, TYPE_ID } from '../condition/cases.ts';
++import { byText, choose, rules, typeGroup, typeGroupAtOnce } from '../condition/kit.tsx';
++import { click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
++import {
++  actionOf,
++  chooseReach,
++  discardDraft,
++  HOME_PAGE,
++  mayPublish,
++  memorySource,
++  OWN_FIELDS,
++  openRuleRole,
++  openSection,
++  RULE_ROLE,
++  roleButton,
++  ruleRoleIn,
++  ruleSource,
++  settle,
++} from './helpers.tsx';
++
++let view: Mounted | undefined;
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++const NOT_STORED = 'Not stored yet: finish the condition.';
++const isOpen: Expr = {
++  v: 1,
++  root: { op: 'eq', left: { field: STATUS }, right: { value: OPEN } },
++};
++const conditionRule = { allow: true, when: isOpen };
++
++/** The page editor's part of the store beside the roles: a page edit that waits, and its save. */
++function RolesAndPage() {
++  const { store } = useBuilder();
++  return (
++    <>
++      <RolesEditor />
++      <button
++        type="button"
++        onClick={() =>
++          store.editPage(HOME_PAGE, (b) => ({ ...b, title: { en: 'Start' } }), { delayMs: 60_000 })
++        }
++      >
++        Edit the page
++      </button>
++      <button type="button" onClick={() => void store.flush()}>
++        Save the page
++      </button>
++    </>
++  );
++}
++const sections: BuilderSection[] = defaultSections.map((s) =>
++  s.key === 'roles' ? { ...s, Component: RolesAndPage } : s,
++);
++
++async function open(typeRule: unknown = {}) {
++  const source = await ruleSource(typeRule);
++  const opened = await openSection('Roles', source, undefined, sections);
++  view = opened.view;
++  await openRuleRole(opened.host);
++  return { ...opened, source };
++}
++
++/** Every rule an operation held for `action` of the record type. */
++const sent = (calls: readonly DraftOp[][], action: string): unknown[] =>
++  calls.flat().flatMap((op) => {
++    if (op.op !== 'update' || op.id !== RULE_ROLE) return [];
++    const type = (op.body as { rules: Record<string, Record<string, unknown>> }).rules[TYPE_ID];
++    return type && action in type ? [type[action]] : [];
++  });
++const group = (host: ParentNode, action: string) =>
++  actionOf(host, action).querySelector('.queryBuilder > .ruleGroup') as Element;
++const lines = (host: ParentNode, action: string) => rules(actionOf(host, action));
++const note = (host: ParentNode, action: string) => actionOf(host, action).textContent ?? '';
++const grant = (host: ParentNode) =>
++  click(host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
++
++describe('a condition that is not finished', () => {
++  it('has at least 25 cases', () => expect(OPEN_CASES.length).toBeGreaterThanOrEqual(25));
++
++  for (const c of OPEN_CASES) {
++    it(`is never sent and holds publishing: ${c.name}`, async () => {
++      const { host, source } = await open();
++      expect(mayPublish(host)).toBe(true);
++      await chooseReach(host, 'update', 'condition');
++      expect(mayPublish(host)).toBe(false);
++      await typeGroupAtOnce(group(host, 'update'), c.lines, OWN_FIELDS);
++      await settle();
++      expect(source.calls).toEqual([]);
++      expect(mayPublish(host)).toBe(false);
++      expect(note(host, 'update')).toContain(NOT_STORED);
++
++      // Another change of the same role goes out meanwhile, without a rule for this action.
++      await grant(host);
++      await chooseReach(host, 'read', 'all');
++      await settle();
++      expect(source.calls).toHaveLength(2);
++      expect(sent(source.calls, 'update')).toEqual([]);
++      expect(ruleRoleIn(source)).toStrictEqual({
++        name: { en: 'Rules' },
++        grants: { customize: true },
++        rules: { [TYPE_ID]: { read: { allow: true } } },
++      });
++      expect(mayPublish(host)).toBe(false);
++    });
++  }
++
++  it('is sent once it is finished, and again only when it is finished again', async () => {
++    const { host, source } = await open();
++    await chooseReach(host, 'update', 'condition');
++    const line = { field: STATUS, operator: 'eq', value: OPEN };
++    await typeGroup(group(host, 'update'), { combinator: 'and', rules: [line] }, OWN_FIELDS);
++    await settle();
++    expect(ruleRoleIn(source).rules[TYPE_ID]).toStrictEqual({ update: conditionRule });
++    expect(mayPublish(host)).toBe(true);
++    expect(note(host, 'update')).not.toContain(NOT_STORED);
++
++    // A second line, not finished: the first one alone would be a wider rule than the one meant.
++    await click(byText(actionOf(host, 'update'), 'Add condition'));
++    await settle();
++    expect(lines(host, 'update')).toHaveLength(2);
++    expect(mayPublish(host)).toBe(false);
++    const row = lines(host, 'update')[1] as HTMLElement;
++    await choose(row, '.rule-fields', TITLE);
++    const before = source.calls.length;
++    expect(sent(source.calls, 'update')).toStrictEqual([conditionRule]);
++    await setValue(row.querySelector('input.rule-value'), 'Roof');
++    await settle();
++    expect(source.calls).toHaveLength(before + 1);
++    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toMatchObject({
++      allow: true,
++      when: { root: { op: 'and' } },
++    });
++    expect(mayPublish(host)).toBe(true);
++  });
++
++  it('leaves the rule before it in place: choosing "a condition" sends nothing', async () => {
++    for (const rule of [{ allow: true }, { allow: false }, undefined]) {
++      const { host, source } = await open(rule ? { update: rule } : {});
++      await chooseReach(host, 'update', 'condition');
++      await settle();
++      expect(source.calls).toEqual([]);
++      expect(lines(host, 'update')).toHaveLength(0);
++      expect(mayPublish(host)).toBe(false);
++      // Back to what is stored: nothing to send, nothing held.
++      await chooseReach(host, 'update', rule?.allow ? 'all' : 'none');
++      await settle();
++      expect(source.calls).toEqual([]);
++      expect(mayPublish(host)).toBe(true);
++      expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual(rule);
++      view?.unmount();
++      view = undefined;
++    }
++  });
++
++  it('a stored condition whose last line is removed stays stored, never every record', async () => {
++    const { host, source } = await open({ update: conditionRule });
++    expect(mayPublish(host)).toBe(true);
++    await click(lines(host, 'update')[0]?.querySelector('.rule-remove'));
++    await settle();
++    expect(lines(host, 'update')).toHaveLength(0);
++    expect(note(host, 'update')).toContain(NOT_STORED);
++    expect(mayPublish(host)).toBe(false);
++    await grant(host);
++    await settle();
++    expect(sent(source.calls, 'update')).toStrictEqual([conditionRule]);
++  });
++});
++
++/** Opens a role with a stored condition and begins a second line of it. */
++async function halfTyped() {
++  const opened = await open({ update: conditionRule });
++  await click(byText(actionOf(opened.host, 'update'), 'Add condition'));
++  expect(lines(opened.host, 'update')).toHaveLength(2);
++  expect(mayPublish(opened.host)).toBe(false);
++  return opened;
++}
++const press = async (host: ParentNode, name: string) => {
++  await click([...host.querySelectorAll('button')].find((b) => b.textContent === name));
++  await settle();
++};
++
++describe('the hold on publishing', () => {
++  it('goes when the role is left, and the stored rule stands there on return', async () => {
++    const { host, source } = await halfTyped();
++    await click(roleButton(host, 'sales'));
++    expect(mayPublish(host)).toBe(true);
++    await openRuleRole(host);
++    expect(lines(host, 'update')).toHaveLength(1);
++    expect(note(host, 'update')).not.toContain(NOT_STORED);
++    expect(mayPublish(host)).toBe(true);
++    // And when the section is left.
++    await click(byText(actionOf(host, 'update'), 'Add condition'));
++    expect(mayPublish(host)).toBe(false);
++    await press(host, 'Data');
++    expect(mayPublish(host)).toBe(true);
++    expect(source.calls).toEqual([]);
++  });
++
++  it('holds again after a refused page save, with the lines still there', async () => {
++    const { host, source } = await halfTyped();
++    await press(host, 'Edit the page');
++    source.refuse = true;
++    await press(host, 'Save the page');
++    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain('refused');
++    expect(lines(host, 'update')).toHaveLength(2);
++    expect(note(host, 'update')).toContain(NOT_STORED);
++    expect(mayPublish(host)).toBe(false);
++    source.refuse = false;
++    // The hold is still one that ends: finishing the line stores the condition.
++    const row = lines(host, 'update')[1] as HTMLElement;
++    await choose(row, '.rule-fields', TITLE);
++    await setValue(row.querySelector('input.rule-value'), 'Roof');
++    await settle();
++    expect(mayPublish(host)).toBe(true);
++    expect(sent(source.calls, 'update')).toHaveLength(1);
++  });
++
++  it('goes with the lines when the draft is discarded: the stored rule stands there', async () => {
++    const { host, source } = await halfTyped();
++    await discardDraft(host);
++    expect(source.discard).toHaveBeenCalledTimes(1);
++    expect(lines(host, 'update')).toHaveLength(1);
++    expect(note(host, 'update')).not.toContain(NOT_STORED);
++    expect(mayPublish(host)).toBe(true);
++    expect(source.calls).toEqual([]);
++
++    // A new condition on an action without a rule: "not allowed" stands there again.
++    await chooseReach(host, 'delete', 'condition');
++    expect(mayPublish(host)).toBe(false);
++    await discardDraft(host);
++    expect(actionOf(host, 'delete').querySelector('select')?.value).toBe('none');
++    expect(mayPublish(host)).toBe(true);
++  });
++
++  it('stays, with the lines, when the discard fails', async () => {
++    const { host, source } = await halfTyped();
++    source.discard = async () => {
++      throw new Error('offline');
++    };
++    await discardDraft(host);
++    expect(lines(host, 'update')).toHaveLength(2);
++    expect(mayPublish(host)).toBe(false);
++  });
++
++  it('goes when the rule itself was refused, and the stored rule stands there', async () => {
++    const { host, source } = await halfTyped();
++    const row = lines(host, 'update')[1] as HTMLElement;
++    await choose(row, '.rule-fields', TITLE);
++    // Finished and sent; the next line is begun before the draft answers.
++    let answer: () => void = () => undefined;
++    const waiting = new Promise<void>((resolve) => {
++      answer = resolve;
++    });
++    source.apply = async () => {
++      await waiting;
++      throw new Error('refused');
++    };
++    await setValue(row.querySelector('input.rule-value'), 'Roof');
++    await click(byText(actionOf(host, 'update'), 'Add condition'));
++    await settle();
++    expect(lines(host, 'update')).toHaveLength(3);
++    expect(mayPublish(host)).toBe(false);
++    await act(async () => answer());
++    await settle();
++    expect(lines(host, 'update')).toHaveLength(1);
++    expect(note(host, 'update')).not.toContain(NOT_STORED);
++    expect(mayPublish(host)).toBe(true);
++    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual(conditionRule);
++  });
++});
++
++describe('draft store', () => {
++  function Probe({ source, out }: { source: DraftSource; out: { store?: DraftStore } }) {
++    out.store = useDraftStore(source);
++    return null;
++  }
++  async function storeOf(source: DraftSource) {
++    const out: { store?: DraftStore } = {};
++    view = mount();
++    await view.render(<Probe source={source} out={out} />);
++    return () => out.store as DraftStore;
++  }
++
++  it('does not publish when a page save is refused on the way, whatever was held', async () => {
++    const source = memorySource();
++    const store = await storeOf(source);
++    source.refuse = true;
++    let published: boolean | undefined;
++    await act(async () => {
++      store().editPage(HOME_PAGE, (b) => ({ ...b, title: { en: 'Start' } }), { delayMs: 60_000 });
++      const going = store().publish();
++      // Half typed after "Publish" was pressed: the refused save forgets it.
++      store().setInvalid('role:x', true);
++      published = await going;
++    });
++    expect(published).toBe(false);
++    expect(source.publish).not.toHaveBeenCalled();
++    expect(store().error).toContain('refused');
++    source.refuse = false;
++    await act(async () => {
++      published = await store().publish();
++    });
++    expect(published).toBe(true);
++    expect(source.publish).toHaveBeenCalledTimes(1);
++  });
++
++  it('counts a discard, and not one that failed', async () => {
++    const source = memorySource();
++    const store = await storeOf(source);
++    expect(store().discards).toBe(0);
++    await act(async () => void (await store().discard()));
++    expect(store().discards).toBe(1);
++    source.discard = async () => {
++      throw new Error('offline');
++    };
++    await act(async () => void (await store().discard()));
++    expect(store().discards).toBe(1);
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 126b970450..531531075d 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1339,6 +1339,7 @@
+         "condition": "⟦Ŕéçöŕðš ţĥáţ ɱáţçĥ á çöñðíţíöñ⟧"
+       },
+       "condition": "⟦Çöñðíţíöñ ƒöŕ {{action}} öñ {{type}}⟧",
++      "notStored": "⟦Ñöţ šţöŕéð ýéţ: ƒíñíšĥ ţĥé çöñðíţíöñ.⟧",
+       "fields": "⟦Ƒíéļðš ({{limited}} ļíɱíţéð)⟧",
+       "noFields": "⟦Ţĥíš ŕéçöŕð ţýþé ĥáš ñö ƒíéļðš.⟧",
+       "fieldAccess": "⟦{{field}} íñ {{type}}⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index c44502feee..694b0e2e3f 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1339,6 +1339,7 @@
+         "condition": "Records that match a condition"
+       },
+       "condition": "Condition for {{action}} on {{type}}",
++      "notStored": "Not stored yet: finish the condition.",
+       "fields": "Fields ({{limited}} limited)",
+       "noFields": "This record type has no fields.",
+       "fieldAccess": "{{field}} in {{type}}",

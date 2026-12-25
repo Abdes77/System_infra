@@ -1,18 +1,22 @@
-# Hand-over of track TUI02 (chain E), 25 December 2026, 14:20 UTC
+# Hand-over of track TUI02 (chain E), 25 December 2026, 14:45 UTC
 
 Branch `claude/final-build-tui02-e`, chain session `session_01LiNex3EWvEKm6pVDSwp3dq`. Kept current after every closed step.
+
+**PARKED since 25 December 2026, about 14:45 UTC**, by the chain session (weekly limit of the account). It goes on when the chain session writes, after 31 December 21:00 UTC. If another chain takes the track before that, the board says so and this session pushes nothing more.
 
 ## State
 
 - Done and reviewed, 8 of 25: TUI02S01, S02a, S02b, S03, S04aa, S04b, S05, S06. `main` was merged in at 3ba862cac and 8a8fd3a7b.
-- TUI02S07a is being built since 25 December, 14:20 UTC.
+- TUI02S07a is BUILT BUT NOT DONE: `autobuild/handoff/TUI02/S07a.patch` (made on f5851ccb7f, checked: it gives the 15 files byte for byte), with `S07a.md` beside it. Green on it: `pnpm test packages/builder` (2,330 tests), the two role browser specs, typecheck, lint, check. OWED: the full `pnpm verify`, the report `autobuild/reports/TUI02S07a.md`, the gate, the review (Opus, high).
 - TUI02-F1 (pull request 243) and TUI02-F2 (248) are in `main`.
 - `main` 8a8fd3a7b is merged in. The next merge of `main` meets F1 and F2 again: keep one rule, the track's side holds `access.tags` too.
-- TUI02-F3 (ruled by the chain session): platform staff are asked for the feature key at `tenantConfig.rollback` too, and a `feature_off` names its key. Built for `main` f91b68c121 as one commit in a worktree outside the repository, in its independent review (Opus, line in `autobuild/FABLE_OWED.md` of that commit); it becomes `autobuild/handoff/TUI02/f3.patch`. If the patch is not there and the container is gone, it is built again. This branch gets F3 by its next merge of `main`.
+- TUI02-F3 (platform staff are asked for the feature key at a rollback too) is reviewed on Opus: `f3.patch`, `f3.md`. The keeper carries it into `main` with its repairs 13. Nothing more to do here; this branch gets it by its next merge of `main`.
 - No Fable agent before 31 December 21:00 UTC (orders 871, 872). The review of TUI02S17 then: `plan.json`, note "FABLE".
 
 ## To continue
 
+0. The run is paused. In this order: a new container is set up (point 1); `node autobuild/ab.mjs takeover --lean` (from another session), `node autobuild/ab.mjs resume`, `watchdog <id of the check-in>`, `start`: it issues TUI02S07a; `git apply autobuild/handoff/TUI02/S07a.patch`; start the builder with the printed prompt and tell it that the work is in the tree and that `autobuild/handoff/TUI02/S07a.md` says what is owed. Merge `main` only after the step is closed (point 2). Delete `S07a.patch` and `S07a.md` when it is.
+   The hourly check-in of the session that parked is `trig_01Lmwt8mwE59hSqVmuNFKPs1`, switched off; the same session switches it on again.
 1. A new container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`; `git fetch --unshallow origin main` before `frozen.mjs --reviewed`.
 2. After every merge of `main`: `node autobuild/ab.mjs takeover --lean`, `watchdog <id>`, `start`. Without it the issued step keeps a picture of the protected paths from before the merge and blames the builder for main's changes.
 3. The review prompt then may name a range that holds the merge: give the reviewer the head from which the step was really built.
