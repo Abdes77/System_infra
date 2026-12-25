@@ -11257,3 +11257,7 @@ Order 440: pull requests 211 (one JSON encoding), 200 (Stripe's decimals) and 20
 - TIMPVJS07a: the cursor of `quote_lines` and `client_notes` holds the object's name and `since` beside the members the brief names, as the other cursors do, so one of another object or time is `cursor_expired` without a call.
 - TIMPVJS07a: a queue of waiting parents is taken only with 4,196 characters left below 65,536, the most the cursor of its first parent can grow while it is read, so the queue can never outgrow a cursor later, where fewer parents could not be asked any more.
 - TIMPVJS07a: a parent that comes twice in one page of parents waits once, as the later one; its lines come twice in that answer and are counted `row_repeated`. A parent itself is not counted, since it is no row of the object.
+- TIMPVJS07b: a read since a time that is no time is `refused` without a call for the five objects read since, as for Pipedrive; the `full` objects only keep it in their cursor.
+- TIMPVJS07b: a list of jobs that Jobber itself ends (no next page) is still held against its sum in a read of changes; only the meant stop at an older row is not.
+- TIMPVJS07b: the time of the filter is written as Jobber writes times, without parts of a second when there are none.
+- TIMPVJS07b: in jobber.test.ts two expectations of TIMPVJS06 changed with the behaviour (`objects` names five as `since`; only `full` objects are read whole by a read of changes), and the times of its cursor test are earlier so that a read of changes still has a second page.

@@ -1,14 +1,16 @@
 // The source `jobber` (docs/design/part-40-sources.md section 4; autobuild/SPEC.md Q40.236): what a
 // Jobber account holds, as tables of text cells. The connector (connectors/types/jobber.ts) makes the
 // requests, jobber-fields.ts says what a row means; here is the order lists are read in, where a read
-// goes on and what is counted when rows may be missing. One call a page, always. Every object is
-// `full`: a read with `since` reads everything.
+// goes on, what a read of changes leaves out and what is counted when rows may be missing. One call a
+// page, always. `clients`, `requests`, `quotes`, `invoices` and `jobs` are `since`; the others are
+// `full`: a read with `since` reads all of them.
 //
 // NOTHING HERE WAS CHECKED AGAINST JOBBER. The numbers F1 to F34 are facts of the report of
 // TIMPVJS01, each with its origin. Not confirmed, and what follows when it is wrong:
 // - F12, above all: that a list without a filter holds archived rows and leads too. No filter is sent
 //   but the state of users. If Jobber leaves such rows out, THEY ARE MISSING HERE, no number says so,
 //   and only the live check can show it.
+// - F14, F16: that Jobber filters by `updatedAt` and sorts jobs by it as these words say.
 // - F13: users are activated or deactivated. One of a third state is in neither list and is missing.
 // - Every name of a field, a type or an argument: Jobber refuses the whole document (`refused`).
 // - F27: how Jobber refuses a cursor it no longer takes. `refused` to a request that carried one is
@@ -29,10 +31,27 @@
 // - a row that joins and one that goes between the same two pages: they hide each other;
 // - more rows that join before our place, between the same two pages, than the next page holds: our
 //   last row then stands behind that page, not on it. After `too_large` a page can be one row;
+// - a row already read that moves behind our place (it changed, say, and Jobber sorts by that): the
+//   row after our place is passed over although IT DID NOT CHANGE, and the moved one comes twice.
+//   The sum stays (163 clients, 163 rows handed on, 162 distinct). Its old `updatedAt` keeps the row
+//   passed over out of every read of changes; only a full read brings it;
 // - rows of one time, if they come in another order on the next page;
 // - a user whose state changes between the two lists of users: it can stand in neither, or in both.
-// A row that changes during the read may move and be passed over. It comes with the next read of
-// changes; a visit, a property or a user, which carry no time of change, with the next full read.
+// A row that changes during the read may move and be passed over. That row itself, having changed,
+// comes with the next read of changes; a visit, a property or a user, which carry no time of change,
+// with the next full read. Its unchanged neighbours are another matter (above).
+//
+// What changed. A read with `since` leaves out rows older than `since.at` and keeps those of that very
+// moment; times are compared as moments, and a row without a readable time is always kept.
+// - `clients`, `requests`, `quotes`, `invoices`: Jobber filters, asked from one second before
+//   `since.at`, since one source says its filter leaves out the very moment.
+// - `jobs` have no such filter (F14): they are asked newest first, and no page follows the first one
+//   that holds an older row. Every row of that page is judged by itself. A job without a time that
+//   Jobber sorts last is therefore not reached by a read of changes. A job that changes during the
+//   read moves to the front and comes with the next one, whose `since` lies before this one's start.
+//   The stop is meant, so the rows read are not held against the sum. A sum that falls between two
+//   pages still gives `rows_fewer`: a job deleted then may have hidden a changed one, and the next
+//   `since` is later. A job made in the same moment hides the difference, and no number shows it.
 //
 // Quote lines and client notes are lists inside a quote or a client. A page of parents gives the
 // first 20 lines (10 notes) of each; a parent with more waits in the cursor (`more`) and is read by
@@ -348,6 +367,31 @@ function idOf(row: Json): string {
   return Number.isSafeInteger(id) ? String(id) : '';
 }
 
+// ---------- a read of changes ----------
+
+/** The one list Jobber gives by the time of change instead of filtering it. */
+const NEWEST_FIRST = 'jobs';
+/** How much earlier than `since.at` the filter is asked from. */
+const EARLIER_MS = 1_000;
+
+/** What the request of a list carries to ask for the changes since `from`. */
+function changesInput(object: string, from: number): JsonObject {
+  if (object === NEWEST_FIRST) return { newest_first: true };
+  // As Jobber writes a time: no parts of a second unless there are some.
+  const earlier = new Date(from - EARLIER_MS).toISOString().replace('.000Z', 'Z');
+  return { updated_since: earlier };
+}
+
+/** The rows of a page that are not older than `from`; one without a readable time may have changed. */
+function changedSince(
+  object: string,
+  rows: ReadonlyMap<string, Row>,
+  from: number,
+): Map<string, Row> {
+  const older = (row: Row) => Date.parse(changedAtOf(object, row) ?? '') < from;
+  return new Map([...rows].filter(([, row]) => !older(row)));
+}
+
 // ---------- a page of a list ----------
 
 /** Adds a notice without a column; nothing to say is no notice. */
@@ -398,12 +442,12 @@ async function listPage(
   object: string,
   lists: readonly string[],
   at: ListPlace,
-  { veryFirst, size }: { veryFirst: boolean; size: number },
+  { veryFirst, size, extra }: { veryFirst: boolean; size: number; extra?: JsonObject },
 ): Promise<Outcome<ListPage>> {
   const { list, next: used } = at;
   const first = Math.min(size, MOST);
   const question = { used, veryFirst, most: first };
-  const answer = await ask(ctx, 'import_page', { list, first }, question);
+  const answer = await ask(ctx, 'import_page', { list, first, ...extra }, question);
   if (!answer.ok) return answer;
   const { rows, next, waitMs, old = false, empty = false } = answer.value;
   if (empty) return good({ rows: new Map(), place: null, notices: [], old });
@@ -464,9 +508,23 @@ async function read(ctx: SourceContext, q: ReadQuery): Promise<Outcome<SourcePag
   if (at.value.since !== since) return failed('cursor_expired');
 
   const veryFirst = cursor === null;
-  const page = await listPage(ctx, object, lists, at.value, { veryFirst, size });
+  /** The moment the changes are asked since; none in a full read and for a `full` object. */
+  let from: number | undefined;
+  if (since !== null && OBJECTS.get(object)?.changes === 'since') {
+    from = Date.parse(since);
+    if (Number.isNaN(from)) return failed('refused');
+  }
+  const extra = from === undefined ? {} : changesInput(object, from);
+  const page = await listPage(ctx, object, lists, at.value, { veryFirst, size, extra });
   if (!page.ok) return page;
-  const { rows, place, notices, old, waitMs } = page.value;
+  const { notices, old, waitMs } = page.value;
+  let { rows, place } = page.value;
+  if (from !== undefined) {
+    const kept = changedSince(object, rows, from);
+    // Newest first: behind an older row only older ones follow.
+    if (object === NEWEST_FIRST && kept.size < rows.size) place = null;
+    rows = kept;
+  }
   const next = cursorOf(readPlace, place && { ...place, since });
   if (!next.ok) return next;
   return good(sourcePage(q, rows, next.value, waitMs, notices, veryFirst && old));
@@ -783,7 +841,7 @@ export const jobber = defineIntakeSource({
       label: key,
       idField: 'id',
       count: null,
-      changes: 'full' as const,
+      changes: OBJECTS.get(key)?.changes ?? 'full',
     }));
     return good({ items, cursor: null });
   },

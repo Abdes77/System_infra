@@ -1,8 +1,10 @@
 // The source `jobber` against the made-up Jobber of fakes/jobber.ts: the eight plain lists, quote
-// lines and client notes, the questions `users` and `fields`, what goes wrong and what is waited for. Columns, texts of requests
-// and expected cells are written out by hand, here and in the fake.
+// lines and client notes, the questions `users` and `fields`, what goes wrong and what is waited for,
+// what a read of changes gives, and the kit's cases. Columns, texts of requests and expected cells are
+// written out by hand, here and in the fake.
 import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
+import { parse } from 'graphql';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readConnection, updateConnection } from '../../../src/connectors/index.ts';
 import {
@@ -14,6 +16,7 @@ import {
   type SourceField,
   type SourceNotice,
 } from '../../../src/intake/sources/index.ts';
+import { standardFields } from '../../../src/intake/sources/jobber-fields.ts';
 import { askSource, type SourceQuestions } from '../../../src/intake/sources/run.ts';
 import { gid, type JobberWorld, jobberFake } from './fakes/jobber.ts';
 import {
@@ -23,6 +26,7 @@ import {
   faults,
   prepareKit,
   type StartedSource,
+  sourceCases,
   startSource,
 } from './kit.ts';
 
@@ -35,11 +39,18 @@ const jobber = found;
 let s: StartedSource;
 let world: JobberWorld;
 beforeAll(prepareKit, 60_000);
-beforeEach(async () => {
+// The kit's cases start sources of their own, and the gate is one for the process.
+const ofTheKit = (suite: string | undefined) => suite === `source cases: ${jobber.key}`;
+beforeEach(async ({ task }) => {
+  if (ofTheKit(task.suite?.name)) return;
   s = await startSource(jobber, jobberFake);
   world = s.world as JobberWorld;
 });
-afterEach(() => s.close());
+afterEach(async ({ task }) => {
+  if (!ofTheKit(task.suite?.name)) await s.close();
+});
+
+sourceCases(jobber, jobberFake);
 
 // ---------- small ways to ask ----------
 
@@ -99,6 +110,9 @@ const ALL = [
     'clients properties requests quotes quote_lines jobs visits invoices users client_notes',
   ),
 ];
+
+/** The objects a read of changes asks Jobber about; the others are read whole. */
+const SINCE_OBJECTS = words('clients requests quotes jobs invoices');
 
 /** How the text of every request for an object begins; users are asked by state. */
 const BEGINS: Record<string, string[]> = {
@@ -261,7 +275,7 @@ describe('plain lists', () => {
     expect(() => defineIntakeSource({ ...jobber, key: 'other' })).toThrow(/of the source/);
   });
 
-  it('names its ten objects without a call, all read in full', async () => {
+  it('names its ten objects without a call, five read since a time', async () => {
     const objects = await ask('objects');
     expect(objects).toEqual({
       ok: true,
@@ -271,7 +285,7 @@ describe('plain lists', () => {
           label: key,
           idField: 'id',
           count: null,
-          changes: 'full',
+          changes: SINCE_OBJECTS.includes(key) ? 'since' : 'full',
         })),
         cursor: null,
       },
@@ -322,9 +336,11 @@ describe('plain lists', () => {
       // Of every request, not only of the first.
       for (const { variables } of sent(before)) expect(variables.first).toBe(size);
     }
-    // A read of changes reads everything too, in this step.
-    const since = { at: '2026-03-06T12:00:00.000Z' };
-    expect((await read(object, { fields, since })).log).toEqual(whole.log);
+    // A read of changes of a `full` object reads everything; the others are in `what changed`.
+    if (!SINCE_OBJECTS.includes(object)) {
+      const since = { at: '2026-03-06T12:00:00.000Z' };
+      expect((await read(object, { fields, since })).log).toEqual(whole.log);
+    }
 
     const begins = BEGINS[object] ?? [];
     const lists = sent(from).filter(({ query }) => !query.includes('customFieldConfigurations('));
@@ -415,6 +431,19 @@ describe('plain lists', () => {
     expect(lost(d)).toEqual([['rows_moved', 'clients', 1]]);
   });
 
+  it('sees our last row also when two rows join before our place', async () => {
+    world.shift();
+    const d = await read('clients', {
+      afterPage: after(1, () => {
+        world.insertRow('clients', 'first');
+        world.insertRow('clients', 'first');
+      }),
+    });
+    // The last row of page 1 is the second of page 2.
+    expect(d.raw[1]?.ids[1]).toBe(gid('Client', 50));
+    expect(lost(d)).toEqual([['rows_moved', 'clients', 1]]);
+  });
+
   it('says it at the end when fewer rows came than the last sum', async () => {
     // Two rows of the second page are left out without a word, the sum stands.
     s.fault = when(carries, async (_req, real) => {
@@ -434,9 +463,10 @@ describe('plain lists', () => {
     const answers: [Json[], string | null, number][] = [
       [[], 'c1', 5],
       [[row(1), row(2)], 'c2', 5],
-      [[], 'c3', 5],
-      [[row(2), row(3)], 'c4', 5],
-      [[row(4)], null, 5],
+      // The sum falls on a page without rows.
+      [[], 'c3', 4],
+      [[row(2), row(3)], 'c4', 4],
+      [[row(4)], null, 4],
     ];
     let n = 0;
     const fields = await s.fields('requests');
@@ -447,7 +477,10 @@ describe('plain lists', () => {
     };
     const d = await read('requests', { fields });
     expect(d.raw.map(({ ids }) => ids)).toEqual([[], ['r1', 'r2'], [], ['r2', 'r3'], ['r4']]);
-    expect(lost(d)).toEqual([['rows_moved', 'requests', 1]]);
+    expect(lost(d)).toEqual([
+      ['rows_fewer', 'requests', 1],
+      ['rows_moved', 'requests', 1],
+    ]);
   });
 
   it('reads the saved columns, whatever Jobber has added since', async () => {
@@ -486,7 +519,8 @@ describe('plain lists', () => {
 
   it('takes only cursors it wrote, for the same time, without a call', async () => {
     const fields = await s.fields('clients');
-    const since = { at: '2026-03-02T10:30:00.000Z' };
+    // Early enough for more than one page of changes.
+    const since = { at: '2026-03-02T08:30:00.000Z' };
     const { cursor } = await goodPage('clients', {}, fields);
     const place = JSON.parse(cursor as string);
     expect(place).toEqual({
@@ -512,7 +546,7 @@ describe('plain lists', () => {
     const expired = { ok: false, code: 'cursor_expired' };
     expect(await page('clients', { cursor, since }, fields)).toEqual(expired);
     expect(await page('clients', { cursor: timed.cursor }, fields)).toEqual(expired);
-    const other = { at: '2026-03-02T10:30:01.000Z' };
+    const other = { at: '2026-03-02T08:30:01.000Z' };
     expect(await page('clients', { cursor: timed.cursor, since: other }, fields)).toEqual(expired);
     expect(await page('jobs', { cursor }, fields)).toEqual(expired);
     const { since: _since, ...timeless } = place;
@@ -1767,5 +1801,364 @@ describe('rows lost', () => {
       users: [0, 0],
       client_notes: [0, 0],
     });
+  });
+});
+
+// ---------- reading, and reading what changed ----------
+
+/** One row of each object with its cells, typed from the fake's data by hand. */
+const EXPECTED: [string, string, Record<string, string | null>][] = [
+  [
+    'clients',
+    gid('Client', 1),
+    {
+      isCompany: 'false',
+      firstName: 'Bosse',
+      lastName: 'Brolund',
+      name: 'Bosse Brolund',
+      emails: 'client1@example.com',
+      phones: '+46 70 174 06 01',
+      billingAddress_street1: 'Hamngatan 1',
+      billingAddress_city: 'Uddevalla',
+      balance: '0',
+      createdAt: '2026-01-15T09:30:00.000Z',
+      updatedAt: '2026-03-02T08:00:00.000Z',
+      jobberWebUri: 'https://secure.getjobber.com/clients/1',
+      'Gate code': 'G1',
+    },
+  ],
+  [
+    'properties',
+    gid('Property', 2),
+    {
+      client: gid('Client', 2),
+      name: 'Yard 2',
+      address_street1: 'Hamngatan 102',
+      isBillingAddress: 'false',
+      Access: 'Side gate',
+    },
+  ],
+  [
+    'requests',
+    gid('Request', 2),
+    {
+      title: 'Request 2',
+      requestStatus: 'new',
+      client: gid('Client', 2),
+      property: gid('Property', 2),
+      contactName: 'Bosse Brolund',
+      email: 'request2@example.com',
+      updatedAt: '2026-03-03T08:01:00.000Z',
+    },
+  ],
+  [
+    'quotes',
+    gid('Quote', 2),
+    {
+      quoteNumber: 'Q-2',
+      quoteStatus: 'draft',
+      request: gid('Request', 2),
+      amounts_total: '1125',
+      discount_type: 'Percent',
+      sentAt: null,
+      updatedAt: '2026-03-04T08:01:00.000Z',
+    },
+  ],
+  [
+    'quote_lines',
+    gid('LineItem', 2),
+    {
+      quote: gid('Quote', 1),
+      name: 'Line 2',
+      description: 'Work and parts',
+      quantity: '2',
+      unitPrice: '150',
+      totalPrice: '300',
+      category: 'SERVICE',
+      taxable: 'true',
+      optional: 'false',
+    },
+  ],
+  [
+    'jobs',
+    gid('Job', 2),
+    {
+      jobNumber: '1002',
+      jobStatus: 'active',
+      jobType: 'ONE_OFF',
+      billingType: 'FIXED_PRICE',
+      quote: gid('Quote', 2),
+      total: '4500.25',
+      completedAt: null,
+      updatedAt: '2026-03-06T10:54:00.000Z',
+      Crew: 'Blue crew',
+    },
+  ],
+  [
+    'visits',
+    gid('Visit', 1),
+    {
+      title: 'Visit 1',
+      isComplete: 'true',
+      visitStatus: 'COMPLETED',
+      job: gid('Job', 1),
+      invoice: gid('Invoice', 1),
+      assignedUsers: `${gid('User', 1)}|${gid('User', 2)}`,
+    },
+  ],
+  [
+    'invoices',
+    gid('Invoice', 2),
+    {
+      invoiceNumber: 'INV-2',
+      subject: 'For services 2',
+      invoiceStatus: 'awaiting_payment',
+      dueDate: '2026-03-03T00:00:00.000Z',
+      jobs: gid('Job', 2),
+      amounts_paymentsTotal: '900',
+      amounts_invoiceBalance: '0.5',
+      'PO number': 'PO-77',
+    },
+  ],
+  [
+    'users',
+    gid('User', 1),
+    {
+      name_first: 'Alva',
+      name_full: 'Alva Aspvik',
+      email: 'user1@example.com',
+      phone: '+46 70 174 06 00',
+      status: 'ACTIVATED',
+      isAccountOwner: 'true',
+    },
+  ],
+  [
+    'client_notes',
+    gid('Note', 1),
+    { client: gid('Client', 1), message: 'Note 1: call before you come.' },
+  ],
+];
+
+/** The text of a read of changes: the filter of four lists, the sorting of jobs. */
+const FILTERED = 'filter: { updatedAt';
+const SORTED = 'sort: [{ key: UPDATED_AT';
+const isDefinitions = ({ query }: Sent) => query.includes('customFieldConfigurations(');
+
+/** Whether the document selects the field at this path below its list. */
+function selects(query: string, path: readonly string[]): boolean {
+  type Node = { name?: { value: string }; selectionSet?: { selections: readonly unknown[] } };
+  let here = (parse(query).definitions[0] ?? {}) as Node;
+  for (const name of path) {
+    const inside = (here.selectionSet?.selections ?? []) as Node[];
+    const next = inside.find((f) => f.name?.value === name);
+    if (next === undefined) return false;
+    here = next;
+  }
+  return true;
+}
+
+describe('reading', () => {
+  it.each(EXPECTED)('gives the cells of a row of %s', async (object, id, cells) => {
+    const d = await read(object);
+    for (const [column, value] of Object.entries(cells)) {
+      expect([column, cell(d, id, column)]).toEqual([column, value]);
+    }
+  });
+
+  it.each(ALL)('asks for every standard column of %s', async (object) => {
+    const fields = await s.fields(object);
+    const from = s.requests.length;
+    await goodPage(object, {}, fields);
+    const [{ query } = { query: '' }] = sent(from);
+    const inside: Record<string, string> = { quote_lines: 'lineItems', client_notes: 'notes' };
+    const parent: Record<string, string> = { quote_lines: 'quote', client_notes: 'client' };
+    // The list, under whatever name the document gives it, then the rows.
+    const root = /\) \{ (?:\w+: )?(\w+)\(/.exec(query)?.[1] ?? '';
+    const list = inside[object];
+    const rows = list === undefined ? [root, 'nodes'] : [root, 'nodes', list, 'nodes'];
+    const standard = standardFields(object).map((field) => field.column);
+    expect(standard.length).toBeGreaterThan(2);
+    for (const column of standard) {
+      // A line or note has its parent from the row around it.
+      const path =
+        column === parent[object]
+          ? [root, 'nodes', 'id']
+          : [...rows, ...column.replace(/_all$/, '').split('_')];
+      expect([column, selects(query, path)]).toEqual([column, true]);
+    }
+  });
+
+  it.each(ALL)('sends the question meant for %s, in a full read and since', async (object) => {
+    const fields = await s.fields(object);
+    let from = s.requests.length;
+    await read(object, { fields, maxPages: 300 });
+    for (const { query, variables } of sent(from).filter((q) => !isDefinitions(q))) {
+      expect(query).not.toContain(FILTERED);
+      expect(query).not.toContain(SORTED);
+      expect(variables).not.toHaveProperty('since');
+    }
+    from = s.requests.length;
+    await read(object, { fields, since: { at: '2026-03-06T12:00:00.000Z' }, maxPages: 300 });
+    const asked = sent(from).filter((q) => !isDefinitions(q));
+    expect(asked.length).toBeGreaterThan(0);
+    const filtered = ['clients', 'requests', 'quotes', 'invoices'].includes(object);
+    for (const { query, variables } of asked) {
+      expect(query.includes(FILTERED)).toBe(filtered);
+      expect(query.includes(SORTED)).toBe(object === 'jobs');
+      expect(variables.since).toBe(filtered ? '2026-03-06T11:59:59Z' : undefined);
+      if (filtered) expect(query).toContain(`{ ${object}(first: $first, after: $after, filter:`);
+      if (object === 'jobs') expect(query).toContain('{ jobs(first: $first, after: $after, sort:');
+    }
+    if (object === 'jobs') expect(asked).toHaveLength(2);
+  });
+});
+
+describe('what changed', () => {
+  const AT = '2026-03-06T12:00:00.000Z';
+  const job = (n: number) => gid('Job', n);
+  /** The job without a time, the five of the very moment and the 46 newer ones. */
+  const CHANGED_JOBS = [31, ...Array.from({ length: 51 }, (_, i) => 70 + i)].map(job);
+  const clientsFrom = (n: number) => Array.from({ length: 164 - n }, (_, i) => client(n + i));
+
+  it.each([1, 3, 26, 47, 48, 50])(
+    'keeps the jobs of the very moment on both sides of a page end (size %i)',
+    async (size) => {
+      for (const shift of [false, true]) {
+        if (shift) world.shift();
+        const d = await read('jobs', { since: { at: AT }, state: sized(size) });
+        expect(sorted(d.rows.keys())).toEqual(sorted(CHANGED_JOBS));
+        // Job 69 is 1 ms older: no page follows the one that holds it.
+        expect(d.pages).toBe(Math.floor(CHANGED_JOBS.length / size) + 1);
+        expect(lost(d)).toEqual([]);
+      }
+    },
+  );
+
+  it('keeps equal times over a page end in a filtered list, and drops 1 ms older', async () => {
+    const at = '2026-03-02T10:30:00.000Z';
+    // Client 150 is 1 ms older; three of the changed ones are put at the very moment.
+    for (const n of [152, 153, 154]) world.touch('clients', client(n), '2026-03-02T10:30:00Z');
+    for (const size of [1, 2, 3]) {
+      const d = await read('clients', { since: { at }, state: sized(size) });
+      expect(sorted(d.rows.keys())).toEqual(sorted(clientsFrom(151)));
+      expect(d.rows.has(client(150))).toBe(false);
+    }
+  });
+
+  it('gives the same rows whether the filter takes the very moment or not', async () => {
+    // Asked a second earlier, so also a client of exactly that earlier moment may come: left out.
+    world.touch('clients', client(3), '2026-03-02T10:29:59Z');
+    for (const inclusive of [false, true]) {
+      if (inclusive) world.inclusive();
+      const d = await read('clients', { since: { at: '2026-03-02T10:30:00.000Z' } });
+      expect(sorted(d.rows.keys())).toEqual(sorted(clientsFrom(151)));
+    }
+  });
+
+  it('keeps a job without a time, which ends nothing, and judges every row by itself', async () => {
+    const fields = await s.fields('jobs');
+    const of = (id: string, updatedAt: string | null) => ({ id, updatedAt });
+    const newer = '2026-03-06T13:00:00Z';
+    s.fault = (req) =>
+      listSays(req, [of('a', newer), of('b', null), of('c', 'soon'), of('d', AT)], 'c1', 9);
+    const goesOn = await goodPage('jobs', { since: { at: AT } }, fields);
+    expect(goesOn.ids).toEqual(['a', 'b', 'c', 'd']);
+    expect(goesOn.cursor).not.toBeNull();
+    // Rows behind the first older one are kept all the same; only no page follows.
+    s.fault = (req) =>
+      listSays(req, [of('a', '2026-03-06T11:00:00Z'), of('b', newer), of('c', null)], 'c1', 9);
+    const ends = await goodPage('jobs', { since: { at: AT } }, fields);
+    expect(ends.ids).toEqual(['b', 'c']);
+    expect(ends.changedAt).toEqual(['2026-03-06T13:00:00.000Z', null]);
+    expect(ends.cursor).toBeNull();
+    expect((ends.notices ?? []).filter(({ code }) => /^rows?_/.test(code))).toEqual([]);
+  });
+
+  it.each(['requests', 'clients'])('keeps a row of %s without a time', async (object) => {
+    const fields = await s.fields(object);
+    s.fault = (req) => listSays(req, [{ id: 'a', updatedAt: null }, { id: 'b' }]);
+    const got = await goodPage(object, { since: { at: AT } }, fields);
+    expect(got.ids).toEqual(['a', 'b']);
+  });
+
+  it.each(SINCE_OBJECTS)('takes `since.at` of %s with and without parts', async (object) => {
+    const fields = await s.fields(object);
+    const reads = [];
+    for (const at of ['2026-03-02T10:30:00Z', '2026-03-02T10:30:00.000Z']) {
+      const from = s.requests.length;
+      const d = await read(object, { fields, since: { at } });
+      reads.push([[...d.rows.keys()], sent(from).map(({ variables }) => variables.since)]);
+    }
+    expect(reads[0]).toEqual(reads[1]);
+  });
+
+  it('refuses a `since.at` that is no time, without a call', async () => {
+    const fields = await s.fields('clients');
+    const from = s.handed.length;
+    const got = await page('clients', { since: { at: 'yesterday' } }, fields);
+    expect(got).toEqual({ ok: false, code: 'refused' });
+    expect(s.handed).toHaveLength(from);
+  });
+
+  it.each(SINCE_OBJECTS)('says nothing of lost rows of %s without a change', async (object) => {
+    const fields = await s.fields(object);
+    for (const shift of [false, true]) {
+      if (shift) world.shift();
+      for (const size of [1, 7, 50]) {
+        for (const at of ['2026-03-02T08:30:00Z', AT, '2020-01-01T00:00:00Z']) {
+          const d = await read(object, { fields, since: { at }, state: sized(size) });
+          expect(lost(d)).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('holds the sum against the rows when the list of jobs itself ends short', async () => {
+    s.fault = when(carries, async (_req, real) => {
+      const reply = (await real()) as { body: string };
+      const body = JSON.parse(reply.body);
+      body.data.jobs.nodes.pop();
+      return { ...reply, body: JSON.stringify(body) } as TestReply;
+    });
+    const d = await read('jobs', { since: { at: '2020-01-01T00:00:00Z' } });
+    // One row is gone from each of the two answers that follow a cursor.
+    expect(d.pages).toBe(3);
+    expect(sums(d.notices).rows_fewer).toBe(2);
+  });
+
+  it('gives rows_fewer when a job goes between two pages', async () => {
+    world.shift();
+    const d = await read('jobs', {
+      since: { at: AT },
+      afterPage: after(1, () => world.deleteRow('jobs', job(100))),
+    });
+    // The first job of page 2 is passed over; without the notice nothing would say so.
+    expect(d.rows.size).toBe(CHANGED_JOBS.length - 1);
+    expect(lost(d)).toEqual([['rows_fewer', 'jobs', 1]]);
+  });
+
+  it('gives rows_fewer when a client goes after another one has joined', async () => {
+    world.shift();
+    const d = await read('clients', {
+      since: { at: '2026-03-02T08:30:00Z' },
+      afterPage: (now) => {
+        if (now.pages === 1) world.touch('clients', client(3), '2026-03-02T12:00:00Z');
+        if (now.pages === 2) world.deleteRow('clients', client(40));
+      },
+    });
+    expect(sums(d.notices).rows_fewer).toBe(1);
+  });
+
+  it('gives rows_moved when a job beyond the first page changes between two pages', async () => {
+    world.shift();
+    const d = await read('jobs', {
+      since: { at: AT },
+      afterPage: after(1, () => world.touch('jobs', job(1), '2026-03-07T00:00:00Z')),
+    });
+    // It moved to the front: the next read of changes brings it.
+    expect(d.rows.has(job(1))).toBe(false);
+    expect(lost(d)).toEqual([['rows_moved', 'jobs', 1]]);
+    const next = await read('jobs', { since: { at: '2026-03-06T23:00:00Z' } });
+    expect(next.rows.has(job(1))).toBe(true);
   });
 });
