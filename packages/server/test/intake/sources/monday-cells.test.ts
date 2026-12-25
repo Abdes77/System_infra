@@ -10,6 +10,7 @@ import {
   type Paged,
   SOURCE_LIMITS,
   type SourceField,
+  type SourceNotice,
 } from '../../../src/intake/sources/index.ts';
 import {
   askedColumns,
@@ -466,6 +467,41 @@ describe('cells', () => {
     }
   });
 
+  it('gives a telephone number the code of its country only where one reading is right', () => {
+    for (const [phone, country, cell] of [
+      ['0701740605', 'SE', '+46701740605'],
+      ['46701740605', 'SE', '+46701740605'],
+      // With a + in front it would be a Belgian number, but the country is given.
+      ['3235550123', 'US', '+13235550123'],
+      ['12025550123', 'US', '+12025550123'],
+      // +49 151 12345678, or 04915 112345678 without its 0.
+      ['4915112345678', 'DE', '4915112345678'],
+      ['015112345678', 'DE', '+4915112345678'],
+      ['5551234567', 'US', '5551234567'],
+      ['0701740605', '', '0701740605'],
+      ['0701740605 / 0701740606', 'SE', '0701740605 / 0701740606'],
+    ]) {
+      const got = cellsOf(
+        [column('c', 'phone', 'C')],
+        [{ id: 'c', type: 'phone', phone: phone as string, country_short_name: country as string }],
+      );
+      expect([got.cells, got.notices], phone).toEqual([[cell], []]);
+    }
+  });
+
+  it('counts a cell once when it cannot be read after a part of it was', () => {
+    const drop = cellsOf(
+      [column('c', 'dropdown', 'C', uk)],
+      [{ id: 'c', type: 'dropdown', values: [{ id: '9', label: 'New' }, null] }],
+    );
+    expect([drop.cells, codes(drop.notices)]).toEqual([[null], [['cell_unreadable', 1]]]);
+    const people = cellsOf(
+      [column('p', 'people', 'P')],
+      [{ id: 'p', type: 'people', persons_and_teams: [person('5', 'team'), null] }],
+    );
+    expect([people.cells, codes(people.notices)]).toEqual([[null], [['cell_unreadable', 1]]]);
+  });
+
   it('keeps the saved label after a rename, and counts an option added since', async () => {
     const world = mondayWorld();
     const { items } = await fieldsOfObject(world, BOARDS.everyType);
@@ -574,6 +610,16 @@ describe('calculated', () => {
     ]) {
       const got = of(battery);
       expect([got.cells, codes(got.notices)]).toEqual([[null], [['cell_unreadable', 1]]]);
+    }
+  });
+
+  it('believes no row of a page that does not say what is calculated', () => {
+    const fields = made(columns).items;
+    for (const unsaid of [undefined, null, {}, Array(20_001).fill({ id: 'x' })] as Json[]) {
+      expect(rowReader('7', fields, unsaid)(item(values(false)))).toEqual({
+        ok: false,
+        code: 'bad_answer',
+      });
     }
   });
 
@@ -756,6 +802,20 @@ describe('odd names', () => {
     expect(row.cells.slice(5)).toEqual(columns.map((c) => `v ${c.id}`));
   });
 
+  it('reads both fields of a column whose id is the first half of our keys', () => {
+    const got = cellsOf(
+      [column('item', 'link', 'Site')],
+      [{ id: 'item', type: 'link', url: 'https://example.com', url_text: 'Shop' }],
+    );
+    expect(got.fields.map((f) => f.key)).toEqual(['item', 'item.text']);
+    expect([got.cells, got.notices]).toEqual([['https://example.com', 'Shop'], []]);
+    const range = cellsOf(
+      [column('item', 'timeline', 'When')],
+      [{ id: 'item', type: 'timeline', from: '2026-01-01', to: '2026-01-02' }],
+    );
+    expect([range.cells, range.notices]).toEqual([['2026-01-01', '2026-01-02'], []]);
+  });
+
   it('treats the names of the prototype as names like any other', () => {
     const names = ['constructor', 'toString', '__proto__', 'hasOwnProperty'];
     const columns = names.map((id) =>
@@ -920,5 +980,51 @@ describe('options', () => {
     for (const notice of [...LIST_NOTICES.fields, ...(mondayFake.notices ?? [])]) {
       expect(NOTICE_CODES).toContain(notice.code);
     }
+  });
+
+  it('gives each code of fields and cells with the members of the table', () => {
+    const columns = [
+      column('f', 'formula', 'F'),
+      column('u', 'last_updated', 'U'),
+      column('d', 'doc', 'D'),
+      column('x', 'brand_new', 'X'),
+      column('l', 'board_relation', 'L', { boardIds: [1, 2] }),
+      column('n', 'numbers', 'N', { unit: { symbol: '$' } }),
+      column('s', 'status', 'S', 'no JSON'),
+      column('p', 'people', 'P'),
+      column('t', 'tags', 'T'),
+      ...Array.from({ length: 500 }, (_, i) => column(`c${i}`, 'text')),
+    ];
+    const { items, notices: ofFields = [] } = made(columns);
+    const row = value(
+      rowReader('7', items, [rolled('x', 'SUM')])(
+        item([
+          { id: 'x', type: 'brand_new', is_leaf: false, text: '5' },
+          { id: 'n', type: 'numbers', text: 'five' },
+          { id: 's', type: 'status', index: 1, label: 'Own' },
+          { id: 'p', type: 'people', persons_and_teams: [person('5', 'team')] },
+          { id: 't', type: 'tags', tags: [{ name: 'x'.repeat(SOURCE_LIMITS.cellChars + 1) }] },
+        ]),
+      ),
+    );
+    const members = (notices: readonly SourceNotice[]) =>
+      notices.map((n) => [n.code, n.object, n.column, n.count]);
+    expect(members(ofFields)).toEqual([
+      ['columns_calculated', '7', undefined, 1],
+      ['columns_held_elsewhere', '7', undefined, 1],
+      ['columns_with_files', '7', undefined, 1],
+      ['column_type_unknown', '7', 'X', 1],
+      ['links_to_several_boards', '7', 'L', 2],
+      ['number_unit', '7', 'N', 1],
+      ['settings_unreadable', '7', 'S', 1],
+      ['too_many_fields', '7', undefined, 11],
+    ]);
+    expect(members(row.notices)).toEqual([
+      ['cells_calculated', '7', 'X', 1],
+      ['cell_unreadable', '7', 'N', 1],
+      ['option_unknown', '7', 'S', 1],
+      ['teams_left_out', '7', 'P', 1],
+      ['ids_cut', '7', 'T', 1],
+    ]);
   });
 });

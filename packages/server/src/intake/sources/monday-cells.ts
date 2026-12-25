@@ -445,7 +445,14 @@ function phoneIn(phone: Json | undefined, country: Json | undefined): Read {
   if (typeof written !== 'string' || written.startsWith('+')) return written;
   if (typeof country !== 'string' || !isSupportedCountry(country)) return written;
   const parsed = parsePhoneNumberFromString(written, { defaultCountry: country, extract: false });
-  return parsed?.isValid() === true && parsed.ext === undefined ? parsed.number : written;
+  if (parsed?.isValid() !== true || parsed.ext !== undefined) return written;
+  // The vendor's digits may hold the code already: a German 4915... is a mobile, or a town's number.
+  const whole = parsePhoneNumberFromString(`+${written}`, { extract: false });
+  const two =
+    whole?.isValid() === true &&
+    whole.countryCallingCode === parsed.countryCallingCode &&
+    whole.number !== parsed.number;
+  return two ? written : parsed.number;
 }
 
 /** A list of the vendor's as one cell; `one` gives the text of a member, `null` to leave it out. */
@@ -638,10 +645,13 @@ function valueCell(
   }
 }
 
-/** The columns of the page whose cells on items with items below are calculated. */
-function rollupsIn(columns: Json | undefined): ReadonlySet<string> {
+/**
+ * The columns of the page whose cells on items with items below are calculated. `null`: the page does
+ * not say, and a sum would be kept as if somebody had typed it.
+ */
+function rollupsIn(columns: Json | undefined): ReadonlySet<string> | null {
+  if (!Array.isArray(columns) || columns.length > DESCRIBED) return null;
   const rollups = new Set<string>();
-  if (!Array.isArray(columns) || columns.length > DESCRIBED) return rollups;
   for (const column of columns) {
     if (!isObject(column) || typeof column.id !== 'string') continue;
     const { capabilities } = column;
@@ -681,6 +691,15 @@ function ownCell(item: JsonObject, key: string, labels: Labels, note: Note): Rea
       return UNREADABLE;
   }
 }
+/** By name, not by the point in it: a link column with the id `item` has a field `item.text`. */
+const OWN_KEYS: ReadonlySet<string> = new Set([
+  ID_FIELD,
+  'item.name',
+  'item.created_at',
+  'item.updated_at',
+  'item.group',
+  PARENT_FIELD,
+]);
 
 /**
  * The function that makes the cells of the rows of one page, one for each page, since it counts the
@@ -695,14 +714,14 @@ export function rowReader(
   const rollups = rollupsIn(columns);
   const plan = fields.map((field) => {
     const point = field.key.indexOf('.');
-    const ours = field.key.startsWith('item.');
+    const ours = OWN_KEYS.has(field.key);
     const id = ours || point < 0 ? field.key : field.key.slice(0, point);
     const labels: Labels = new Map(field.options?.map((o) => [o.value, o.label]));
     return { field, ours, id, second: !ours && point >= 0, labels };
   });
   let chars = 0;
   return (item) => {
-    if (!isObject(item) || idText(item.id) === null) return BAD;
+    if (rollups === null || !isObject(item) || idText(item.id) === null) return BAD;
     const values = item.column_values;
     if (!Array.isArray(values) || values.length > SOURCE_LIMITS.columns) return BAD;
     const byId = new Map<string, JsonObject>();
@@ -718,6 +737,7 @@ export function rowReader(
       const note: Note = (code, count = 1) => {
         notices.push({ code, object, column: field.column, count });
       };
+      const before = notices.length;
       let read: Read = null;
       if (ours) {
         read = ownCell(item, field.key, labels, note);
@@ -733,6 +753,8 @@ export function rowReader(
       }
       if (read === WRONG) return BAD;
       if (read === UNREADABLE) {
+        // The cell is empty, so nothing of it was kept or left out: it counts once.
+        notices.length = before;
         note('cell_unreadable');
         read = null;
       }
