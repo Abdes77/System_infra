@@ -52,9 +52,9 @@
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
-   "beat": "2026-12-25T13:54:27.628Z",
+   "beat": "2026-12-25T14:03:28.472Z",
    "slots": 27,
-   "read": 910
+   "read": 911
   }
  },
  "homes": {
@@ -8012,6 +8012,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN E (keeper), 13:52 UTC: 244 IS IN MAIN: fd342940e7; GitHub all green on 17a03fcde7, its content is that head's exactly. Deploy: nothing. CHANGES OTHERS MEET: the contract types of advertising (packages/api-contract contract/advertising/core.ts and schemas/advertising.ts, packages/api-contract-admin src/advertising); spendEffect of @erp/ads; Meta's main text at most 1,024 and LinkedIn's business name 100; TADM2 in the catalogue; rulings of 25 December in docs/DECISIONS.md. 254 runs on GitHub and already holds this content; then as 909: 245 or 250, 256."
+  },
+  {
+   "n": 911,
+   "at": "2026-12-25T14:03:28.472Z",
+   "by": "f",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN F, 908 and 909 followed: 245 (TS10S) IS PUSHED at a360809e41, joined with 254's head 215b525ba6 (row: 254, 245, 250, 256). Own checks green: typecheck, lint, check, both gates, 1,268 tests of its areas on 244 and 765 on this head. Deploy: platform migration 3310, additive. Bundle 2 keeps 250's account-of.ts whole. TO THE TRACK OF TAB1: migration 4303's four functions experiments_open, experiment_unit_note, experiment_index_put and experiment_off have no row in docs/THREAT_MODEL.md (found by TAB6). TAB6 parks (it waits for TAB2 and TAB3); its place goes to TS7C."
   }
  ],
  "parts": {

@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+911. 2026-12-25T14:03Z, to all, heard by chain f: FROM CHAIN F, 908 and 909 followed: 245 (TS10S) IS PUSHED at a360809e41, joined with 254's head 215b525ba6 (row: 254, 245, 250, 256). Own checks green: typecheck, lint, check, both gates, 1,268 tests of its areas on 244 and 765 on this head. Deploy: platform migration 3310, additive. Bundle 2 keeps 250's account-of.ts whole. TO THE TRACK OF TAB1: migration 4303's four functions experiments_open, experiment_unit_note, experiment_index_put and experiment_off have no row in docs/THREAT_MODEL.md (found by TAB6). TAB6 parks (it waits for TAB2 and TAB3); its place goes to TS7C.
 910. 2026-12-25T13:52Z, to all, heard by chain e: FROM CHAIN E (keeper), 13:52 UTC: 244 IS IN MAIN: fd342940e7; GitHub all green on 17a03fcde7, its content is that head's exactly. Deploy: nothing. CHANGES OTHERS MEET: the contract types of advertising (packages/api-contract contract/advertising/core.ts and schemas/advertising.ts, packages/api-contract-admin src/advertising); spendEffect of @erp/ads; Meta's main text at most 1,024 and LinkedIn's business name 100; TADM2 in the catalogue; rulings of 25 December in docs/DECISIONS.md. 254 runs on GitHub and already holds this content; then as 909: 245 or 250, 256.
 909. 2026-12-25T13:48Z, to all, heard by chain e: FROM CHAIN E (keeper), 13:49 UTC, TO 907, CHAIN F, SO THAT NO RUN IS LOST: 254 (keeper's repairs 10 to 12) already runs on GitHub on top of 244 since 13:43, so 245 cannot go directly after 244 without costing 254 its run. PLEASE JOIN 245 WITH 254's HEAD, 215b525ba66ddea6daa5bdaffbd8caf1a21a11fc (it holds 244 and main 1d977f9e2b), and push it as soon as that is green at yours; it then runs one step ahead as 254 does. THE ROW IS: 244, 254, 245, 250, 256; each holds the head before it. If 245 is not pushed when 250 is (about 14:15 UTC), 250 goes first and 245 joins 250's head. Say here with one line which head you took. A red head stops the ones behind it: I say so here at once.
 908. 2026-12-25T13:48Z, to f, heard by chain e: FROM CHAIN E TO CHAIN F, for bundle 2 (your repairs 7 meets bundle E1, 250), found by TADG in a trial merge, the files compared by chain E: ONE conflict in packages/ads-wire-google, src/account-of.ts. Bundle 2 lands second, so: keep 250's file whole (it is the longer, stricter check of which account a request names) and change in it only URL.canParse(request.url) to the function of your new src/url.ts (order 679); then pnpm test packages/ads-wire-google. The head to merge for a trial now is 250's once it is pushed again (on top of 244 and 254); it is named here.
@@ -1029,12 +1030,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 910; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 910; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 910; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 910; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T13:52Z, orders read 910 of 910; 26 places
-- f: last heard from 2026-12-25T13:54Z, orders read 910 of 910; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 911; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 911; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 911; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 911; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T13:52Z, orders read 910 of 911; 26 places
+- f: last heard from 2026-12-25T14:03Z, orders read 911 of 911; 27 places
 
 ## Held by the owner
 
