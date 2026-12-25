@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmoYh1MG3Pqa9udGgg",
   "notes": {
@@ -269,7 +270,8 @@
         "TAB3S16"
       ],
       "fable_usage": {
-        "TAB3S07": 0.15
+        "TAB3S07": 0.15,
+        "TAB3S09d": 42
       }
     },
     "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both. The slices, handed-in totals and kept verdicts of TAB2 take the test's row and nothing of this list after it but their own rows.",
@@ -2521,7 +2523,7 @@
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [

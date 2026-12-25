@@ -83,6 +83,10 @@ Every transaction takes what it needs of this list, from the top down, and never
 
 The gate looks for the lines your brief names. Write each as plain text at the very start of a line (no list mark, no bold). Besides what `autobuild/RULES.md` asks: `Rule 14:` (what was searched and used, or "nothing generic"), `Settled details:` (what the brief left open and you chose), `For later steps:` (names, signatures or behaviour that differ from the brief).
 
+## The repository is public
+
+Whatever is committed here can be read by everybody (order 685). A fault in sign-in, permissions, isolation, money or a hard limit that this step repairs is described as you need. One that stays **open** when your step ends, or that lies in code of `main`, is written into reports, FINDINGS.md, comments and tests by id, area, severity and who repairs it only, never with the steps that use it: put those into your last message to the track session.
+
 ## For every reviewer
 
 You did not see the work. Duplicates of code this repository already has are a MUST, and so is a condition of a rule outside `packages/experiment-rules`. If you changed a file, run the step's own commands and the three phases until they pass; you do not run the full `pnpm verify` (this replaces 'keep "pnpm verify" passing' of your prompt: the next step's full run covers your change). The exceptions are the reviews of TAB3S07, TAB3S14a and TAB3S14b, whose briefs say so. A repair of an applied migration goes into a new file of that reserve ("Rules").
