@@ -113,6 +113,11 @@ export interface QuotaUsageCache {
 
 /** How long a tenant's usage is kept before it is read again from the database. */
 export const QUOTA_USAGE_TTL_MS = 60_000;
+/**
+ * How long one reading may take before all who wait for it are told it failed. Without it one that
+ * never ends would hold every later question of its tenant in this process.
+ */
+export const QUOTA_READ_LIMIT_MS = 5_000;
 
 interface Entry {
   /** The UTC month (`YYYY-MM`) of the clock when the entry was read. */
@@ -147,13 +152,22 @@ function measured(entry: Entry): MeasuredUsage {
   return out;
 }
 
+/** `reading`, or an error after `ms`. */
+function withinLimit<T>(reading: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('quota: reading the usage took too long')), ms);
+  });
+  return Promise.race([reading, late]).finally(() => clearTimeout(timer));
+}
+
 /**
  * A usage cache with its own reader and clock (tests inject both). An entry is read again after
  * `ttlMs`, and at once when the UTC month of the clock is no longer the month it was read in, so a
  * month quota never counts the last month's sum in a new month.
  */
 export function quotaUsageCache(
-  options: { read?: UsageNowReader; now?: () => number; ttlMs?: number } = {},
+  options: { read?: UsageNowReader; now?: () => number; ttlMs?: number; readLimitMs?: number } = {},
 ): QuotaUsageCache {
   const read = options.read ?? ((tenantId) => platformApi().usage_now(tenantId));
   const now = options.now ?? Date.now;
@@ -167,7 +181,8 @@ export function quotaUsageCache(
     const running = readings.get(key);
     if (running) return running;
     const reading = (async () => {
-      const rows = await read(tenantId);
+      // A reading that answers after its limit is left unread: it never reaches the entries.
+      const rows = await withinLimit(read(tenantId), options.readLimitMs ?? QUOTA_READ_LIMIT_MS);
       const entry: Entry = {
         month,
         stored: new Map(rows.map((r) => [r.metric, r])),

@@ -317,6 +317,37 @@ describe('the AI tokens of the month', () => {
     expect(read).toHaveBeenCalledTimes(2);
   });
 
+  it('room for two turns lets two through: a turn counts once, and not when its write failed', async () => {
+    limits = { 'ai.tokens_month': STEP_TOKENS + 1, 'limits.enforce': 1 };
+    const tenantId = newId();
+    const store = inboxModelHooks.writeUsage;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    inboxModelHooks.writeUsage = async () => {
+      throw new Error('away');
+    };
+    // Two failed writes are worth more than the limit, had they counted.
+    await turn(tenantId);
+    await turn(tenantId);
+    inboxModelHooks.writeUsage = store;
+    await turn(tenantId);
+    await turn(tenantId);
+    await expect(turn(tenantId)).rejects.toMatchObject({ period: 'month' });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("the website chats' share is each tenant's own", async () => {
+    limit = 2;
+    const chat = (tenantId: string) =>
+      inboxModelTurn({
+        ...{ tenantId, task: 'inbox.reply', channelKind: 'widget', system: 'You answer.' },
+        ...{ messages, tools: turnTools([]) },
+      });
+    const [one, two] = [newId(), newId()];
+    await chat(one);
+    await expect(chat(one)).rejects.toMatchObject({ period: 'day', limit: 1 });
+    await expect(chat(two)).resolves.toMatchObject({ text: 'Hello.' });
+  });
+
   it('without a value no reading is made; in observe the turn runs and over.<key> is counted', async () => {
     limits = { 'limits.enforce': 1 };
     await turn(spender);

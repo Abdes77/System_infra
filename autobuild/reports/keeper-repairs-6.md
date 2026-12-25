@@ -53,3 +53,20 @@ the test).
 One more KINB9 run after the change was red before it printed its p95. The command kept no error
 text, so the case is not known; it is not claimed to be the known fault of `kpi.test.ts` lines 166
 and 215 until seen again. K2's limit is 100 s: missed on time before and after (order 327).
+
+## 4. The independent review and what came of it
+
+`keeper-repairs-6.review.md`: PASS, no must, five should, eight low; 57 plants, 50 red.
+
+| Finding | What was done |
+| --- | --- |
+| S1, S2: a quota reading that never ends holds the tenant and the job | repaired: one reading may take 5 s, then it fails for all who wait and the next question reads again |
+| S3, S4: five plants no test caught (a3, h2, h5, n2, n3) | a test for each |
+| S5: the inbox notice is thin for a stop of weeks | stands, KR6-F2; wanted before limits are enforced for such tenants |
+| L1: a limit of 0 means unlimited | older than this; KR6-F3 |
+| L5 | corrected in DECISIONS |
+| L2, L3, L4, L6, L7, L8 | stand |
+
+The reviewer's second round of neighbour tests was cut off by a usage limit; `pnpm verify` covers those files.
+
+Next: second look at this repair, `pnpm verify`, K1 with fresh databases, KINB9 once more with its full log.

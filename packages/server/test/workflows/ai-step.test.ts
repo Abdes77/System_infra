@@ -778,6 +778,16 @@ describe('the AI step runs', () => {
       expect(asked).toHaveLength(2);
     }, 30_000);
 
+    it('used up: refused on the last attempt as on any other', async () => {
+      await spend(ws.tenantId, 1);
+      const limits = { 'ai.tokens_month': 1, 'limits.enforce': 1 };
+      for (const last of [false, true]) {
+        const ctx = contextOf(new AbortController().signal, last, limits);
+        expect(await runnerOf('ai')?.(ctx)).toEqual({ kind: 'fail', code: 'ai_monthly_limit' });
+      }
+      expect(asked).toHaveLength(0);
+    });
+
     it("another tenant's tokens never count", async () => {
       const own = await spentNow();
       const other = await crmWorkspace('standard', []);
