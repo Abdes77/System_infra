@@ -9,6 +9,7 @@ const KNOWN = new Set([
   'no_guard',
   'switched_off',
   'changed_since',
+  'wrong_state',
   'subject_busy',
   'text_words_never',
 ]);

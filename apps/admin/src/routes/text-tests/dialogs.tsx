@@ -1,6 +1,7 @@
 // The two dialogs of a test's row: start it, or stop it with a reason. A refusal is said inside the
-// dialog, which stays open; after `changed_since` the list can be loaded again. Dismissing it gives the
-// focus back to the button that opened the dialog.
+// dialog, which stays open; when the test moved on meanwhile the list can be loaded again. Dismissing
+// it gives the focus back to the button that opened the dialog, or to the list when that one is gone.
+// While the call is under way the dialog cannot be dismissed: its refusal would be lost.
 import type { ExperimentRow } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -15,32 +16,41 @@ import {
   Textarea,
 } from '@erp/ui';
 import { useMutation } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { type RefObject, useRef, useState } from 'react';
 import { api } from '../../api';
 import { sameSession } from '../../staff-session';
 import { reasonOf, refusalText } from './refusal';
+
+/** The refusals that say the row on screen is an old one. */
+const STALE = new Set(['changed_since', 'wrong_state']);
 
 /** The test as the staff member saw it when they pressed the button: its `rev` goes along. */
 export type Move = { kind: 'start' | 'stop'; test: ExperimentRow; opener: HTMLElement };
 
 export function MoveDialog({
   move,
+  list,
   onClose,
   onDone,
   onReload,
 }: {
   move: Move;
+  /** Takes the focus when the button that opened the dialog is gone. */
+  list: RefObject<HTMLElement | null>;
   /** The dialog was dismissed. */
   onClose: () => void;
   onDone: (kind: Move['kind']) => Promise<void>;
-  onReload: () => Promise<void>;
+  /** Loads the list again; answers the test when this move can still be made. */
+  onReload: () => Promise<ExperimentRow | undefined>;
 }) {
   const { t } = useTranslation('admin');
-  const { kind, test } = move;
+  const { kind } = move;
+  const [test, setTest] = useState(move.test);
   const [reason, setReason] = useState('');
   const [wrong, setWrong] = useState(false);
   // After a move the page's notice takes the focus, not the button that opened the dialog.
   const done = useRef(false);
+  const gone = useRef(false);
   const change = useMutation({
     mutationFn: () => {
       const ref = { testId: test.id, rev: test.rev };
@@ -65,15 +75,31 @@ export function MoveDialog({
     }
     change.mutate();
   };
-  const stale = reasonOf(change.error) === 'changed_since';
+  const stale = STALE.has(reasonOf(change.error) ?? '');
+  const dismiss = () => {
+    if (!change.isPending) onClose();
+  };
+  const loadAgain = async () => {
+    const fresh = await onReload();
+    if (fresh && kind === 'stop') {
+      // The reason that was typed stays.
+      setTest(fresh);
+      change.reset();
+      return;
+    }
+    gone.current = !fresh;
+    onClose();
+  };
 
   return (
-    <Dialog open onOpenChange={(open) => (open ? undefined : onClose())}>
+    <Dialog open onOpenChange={(open) => (open ? undefined : dismiss())}>
       <DialogContent
         closeLabel={t('common:close')}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (!done.current && move.opener.isConnected) move.opener.focus();
+          if (done.current) return;
+          if (move.opener.isConnected && !gone.current) move.opener.focus();
+          else list.current?.focus();
         }}
       >
         <DialogHeader>
@@ -108,11 +134,11 @@ export function MoveDialog({
           </p>
         ) : null}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>
+          <Button variant="outline" aria-disabled={change.isPending || undefined} onClick={dismiss}>
             {t('common:cancel')}
           </Button>
           {stale ? (
-            <Button variant="outline" onClick={() => void onReload()}>
+            <Button variant="outline" onClick={() => void loadAgain()}>
               {t('textTests.loadAgain')}
             </Button>
           ) : null}

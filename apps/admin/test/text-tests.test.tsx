@@ -515,6 +515,36 @@ describe('a new test', () => {
     expect(document.activeElement?.id).toBe('text-test-name');
   });
 
+  it('refuses a name longer than the server takes', async () => {
+    await mountApp();
+    await openForm();
+    await type(field('heading'), 'A new heading for {{workspace}}');
+    await type(one('#text-test-name'), 'x'.repeat(201));
+    await click(save());
+    expect(api.experiments.texts.check).not.toHaveBeenCalled();
+    expect(one('#text-test-name-fault').textContent).toBe(tx('form.nameWrong'));
+    await type(one('#text-test-name'), 'x'.repeat(200));
+    await click(save());
+    expect(api.experiments.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not say that no mail was tested when the list fails after a save', async () => {
+    await mountApp();
+    await openForm();
+    await type(field('heading'), 'A new heading for {{workspace}}');
+    api.experiments.list.mockRejectedValueOnce(refusal('INTERNAL_SERVER_ERROR', null));
+    await click(save());
+    expect(text()).toContain(tx('notice.saved'));
+    expect(alerts()).toEqual([tx('failed')]);
+    expect(text()).not.toContain(tx('empty'));
+    api.experiments.list.mockImplementation(() =>
+      later({ rows: [rowOf('9', 'draft')], nextCursor: null }),
+    );
+    await click(button(tx('retry')));
+    expect(alerts()).toEqual([]);
+    expect(document.querySelectorAll('[data-test]')).toHaveLength(1);
+  });
+
   it('keeps what was typed when a call fails, and says why', async () => {
     api.experiments.texts.check.mockRejectedValueOnce(new TypeError('offline'));
     api.experiments.create.mockRejectedValueOnce(
@@ -598,7 +628,8 @@ describe('start and stop', () => {
     ['changed_since', 'refusal.changed_since'],
     ['subject_busy', 'refusal.subject_busy'],
     ['text_words_never', 'refusal.text_words_never'],
-    ['wrong_state', 'refusal.other'],
+    ['wrong_state', 'refusal.wrong_state'],
+    ['too_many', 'refusal.other'],
   ])('says the refusal %s in words', async (reason, key) => {
     rows();
     api.experiments.start.mockRejectedValue(conflict(reason));
@@ -607,7 +638,7 @@ describe('start and stop', () => {
     await click(startButton());
     await click(button(tx('start.confirm'), dialog()));
     expect(alerts()).toEqual([tx(key, { code: reason })]);
-    expect(hasButton(tx('loadAgain'))).toBe(reason === 'changed_since');
+    expect(hasButton(tx('loadAgain'))).toBe(['changed_since', 'wrong_state'].includes(reason));
     await click(button('Cancel', dialog()));
     await click(stopButton());
     await type(one('#stop-reason'), 'No longer wanted');
@@ -625,6 +656,73 @@ describe('start and stop', () => {
     expect(api.experiments.list).toHaveBeenCalledTimes(2);
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(startButton());
+  });
+
+  it('offers each move only in the states the engine takes it in', async () => {
+    const states = ['draft', 'running', 'waits', 'watching', 'ended'];
+    api.experiments.list.mockImplementation(() =>
+      later({ rows: states.map((state) => rowOf(state, state)), nextCursor: null }),
+    );
+    await mountApp();
+    const offered = (move: string) =>
+      states.filter((state) => hasButton(tx(`${move}.button`, { name: `Test ${state}` })));
+    // As `nextState` of packages/experiments/src/state.ts says: a draft cannot be stopped.
+    expect(offered('start')).toEqual(['draft']);
+    expect(offered('stop')).toEqual(['running', 'waits', 'watching']);
+  });
+
+  it('keeps the typed reason when the test is loaded again before a stop', async () => {
+    rows();
+    api.experiments.stop.mockRejectedValueOnce(conflict('changed_since'));
+    await mountApp();
+    await click(stopButton());
+    await type(one('#stop-reason'), 'No longer wanted');
+    await click(button(tx('stop.confirm'), dialog()));
+    api.experiments.list.mockImplementation(() =>
+      later({ rows: [rowOf('1', 'draft'), rowOf('2', 'running', { rev: 8 })], nextCursor: null }),
+    );
+    await click(button(tx('loadAgain'), dialog()));
+    expect(alerts()).toEqual([]);
+    expect(one<HTMLTextAreaElement>('#stop-reason').value).toBe('No longer wanted');
+    await click(button(tx('stop.confirm'), dialog()));
+    expect(api.experiments.stop).toHaveBeenLastCalledWith({
+      testId: '2',
+      rev: 8,
+      reason: 'No longer wanted',
+    });
+  });
+
+  it('gives the focus to the list when someone else made the move', async () => {
+    rows();
+    api.experiments.start.mockRejectedValue(conflict('wrong_state'));
+    await mountApp();
+    await click(startButton());
+    await click(button(tx('start.confirm'), dialog()));
+    api.experiments.list.mockImplementation(() =>
+      later({ rows: [rowOf('1', 'running'), rowOf('2', 'running')], nextCursor: null }),
+    );
+    await click(button(tx('loadAgain'), dialog()));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(hasButton(tx('start.button', { name: 'Test 1' }))).toBe(false);
+    expect(document.activeElement?.getAttribute('aria-label')).toBe(tx('listLabel'));
+  });
+
+  it('stays open while the call is under way, so its refusal is not lost', async () => {
+    rows();
+    let fail: (error: unknown) => void = () => {};
+    api.experiments.start.mockImplementation(
+      () => new Promise((_resolve, reject) => (fail = reject)),
+    );
+    await mountApp();
+    await click(startButton());
+    await click(button(tx('start.confirm'), dialog()));
+    await click(button('Cancel', dialog()));
+    await click(button('Close', dialog()));
+    await act(async () => fail(conflict('no_guard')));
+    await settle();
+    expect(alerts()).toEqual([tx('refusal.no_guard')]);
+    await click(button('Cancel', dialog()));
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('says a refused permission and a failed connection', async () => {

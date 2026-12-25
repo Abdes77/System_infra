@@ -20,6 +20,9 @@ const SELECT = 'h-9 w-full max-w-sm rounded-md border bg-transparent px-3 text-s
 /** The longest text the server takes (`experiments.texts.check`); it says so itself when over. */
 const longest = (part: string): number => (part === 'subject' ? 120 : 600);
 
+/** The longest name the server takes. */
+const LONGEST_NAME = 200;
+
 /** The words in use of a key: those of the version in use, else the built-in ones. */
 const inUseWords = (group: ExperimentTextGroup, key: string, builtIn: string): string =>
   group.inUse.content.texts[key]?.en ?? builtIn;
@@ -35,7 +38,13 @@ function changes(
   });
 }
 
-export function NewTest({ onSaved, onCancel }: { onSaved: () => void; onCancel: () => void }) {
+export function NewTest({
+  onSaved,
+  onCancel,
+}: {
+  onSaved: () => Promise<void>;
+  onCancel: () => void;
+}) {
   const { t } = useTranslation('admin');
   const groups = useQuery({ ...textGroupsQuery(), refetchOnMount: 'always' });
   const heading = useRef<HTMLHeadingElement>(null);
@@ -91,7 +100,7 @@ function Fields({
   onCancel,
 }: {
   groups: ExperimentTextGroup[];
-  onSaved: () => void;
+  onSaved: () => Promise<void>;
   onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation('admin');
@@ -139,7 +148,8 @@ function Fields({
     event.preventDefault();
     if (saving || changed.length === 0) return;
     clear();
-    if (name.trim() === '') {
+    const length = [...name.trim()].length;
+    if (length === 0 || length > LONGEST_NAME) {
       setNameWrong(true);
       setRefused((n) => n + 1);
       return;
@@ -169,7 +179,7 @@ function Fields({
         minDays: 14,
         maxDays: 90,
       });
-      if (isMine()) onSaved();
+      if (isMine()) await onSaved();
     } catch (error) {
       if (errorCode(error) === 'VALIDATION' && issuesOf(error)[0]?.path === 'name') {
         setNameWrong(true);

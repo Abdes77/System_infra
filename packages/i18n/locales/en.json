@@ -2422,7 +2422,7 @@
         "counter": "{{n}} of {{max}} characters",
         "name": "Name of the test",
         "defaultName": "{{mail}}, {{date}}",
-        "nameWrong": "Give the test a name.",
+        "nameWrong": "Give the test a name of 1 to 200 characters.",
         "save": "Save as draft",
         "saveHelp": "Change at least one field to save. Nothing is sent until you start the test."
       },
@@ -2470,6 +2470,7 @@
         "no_guard": "This test cannot start: the limits that protect these mails are not in place yet.",
         "switched_off": "This test cannot start: testing is switched off.",
         "changed_since": "The test, or the words in use, changed since this page was loaded. Load again. If it still cannot start, make a new test.",
+        "wrong_state": "This test was started or ended meanwhile. Load again.",
         "subject_busy": "Another test of this mail is running. Stop it first, or wait for it to end.",
         "text_words_never": "The new wording holds a word or phrase that staff have forbidden.",
         "other": "The server refused this (code {{code}})."
