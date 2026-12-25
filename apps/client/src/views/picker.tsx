@@ -6,6 +6,7 @@ import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, myTenantsQuery, signOut } from '../api';
 import { redeemUrl } from '../host';
+import { goTo } from '../outgoing';
 import { showSwitch } from './login';
 
 export function TenantPicker() {
@@ -20,11 +21,12 @@ export function TenantPicker() {
     setFailed(false);
     try {
       const { url } = await api.tenants.handoff({ tenantId });
-      window.location.assign(redeemUrl(url));
+      if (goTo(redeemUrl(url))) return;
     } catch {
-      setFailed(true);
-      setOpening(null);
+      // Said below, like an address the browser is not sent to.
     }
+    setFailed(true);
+    setOpening(null);
   }
 
   const workspaces = mine.data?.tenants ?? [];

@@ -270,3 +270,15 @@ expectation was lost. The fake API client of `signup-offer-link.test.tsx` is str
 - An earlier run of 11 of these files had 10 red, all in `design-switch.test.tsx`, at machine load up to 16. Alone it was 13 of 13, and it was green in the full run; I take it for the load.
 - `tsc` of `apps/client` and biome on the changed files: ok.
 - Not run: `pnpm verify`, `pnpm check`, e2e, `test:a11y`, the server's sign-in tests (no server file changed), a real browser.
+
+# Corrections after the stronger reading (25 December 2026)
+
+- **Four lines had no test, not one** (Fourth look, list 2): `forgetFetched()` at the sign-in on `/signup/done`, the drop after a 401 in `views/root.tsx`,
+  `forgetFetched()` at the sign-in on `/signup`, and the sign-in drawn before the payment button on `/signup/done`. And a `SIGNIN_REQUIRED` answer was not
+  needed for the leak: with the first two gone, a session that simply ran out showed A's payment page to B.
+- **"21 parts taken out one by one, all red" (Third reading) does not cover nine others**, which were green in all 927 tests: those four (one of them
+  also as a pair), and in the sign-in form the code sent twice, the arguments of `verifyCode` swapped, the address and code written to the storage of the
+  browser, and the button not disabled while it waits. "Same calls as `/login`" and "nothing kept" were true and held by nothing.
+- **What holds them now:** `apps/client/test/signup-accounts.test.tsx`, through the real router, root, API client and cache with two users. Each of the nine
+  was taken out again and is red there. The drop in `root.tsx` matters alone: without it B, signed in in another tab, read A's list of workspaces at `/`.
+- **Not said before:** the payment and hand-off addresses were followed unchecked. They now pass `src/outgoing.ts` (`outgoing.test.tsx`).

@@ -31,14 +31,16 @@ vi.mock('../src/api', () => ({
   signOut: stub.signOut,
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
 }));
-const app = vi.hoisted(() => ({ env: 'production' }));
+const app = vi.hoisted(() => ({ env: 'production', redeemable: true }));
 vi.mock('../src/views/login', () => ({
   get showSwitch() {
     return app.env;
   },
 }));
 vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
-vi.mock('../src/host', () => ({ redeemUrl: (url: string) => url }));
+vi.mock('../src/host', () => ({
+  redeemUrl: (url: string) => (app.redeemable ? url : null),
+}));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
 }));
@@ -100,6 +102,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   app.env = 'production';
+  app.redeemable = true;
   document.documentElement.removeAttribute('dir');
   document.documentElement.removeAttribute('lang');
   await i18n.changeLanguage('en');
@@ -319,6 +322,75 @@ describe('the four ways after the workspace step', () => {
     await click(tx('continueToPayment'));
     expect(text()).toContain(tx('termsDays', { count: 14 }));
   });
+});
+
+describe('an address of the API that the browser may not be sent to', () => {
+  const BAD = [
+    'javascript:alert(document.domain)',
+    'data:text/html,x',
+    'http://pay.example/c',
+    '/billing',
+  ];
+
+  it.each(BAD)('%s from the form: the general problem, and it can be sent again', async (bad) => {
+    stub.start.mockResolvedValueOnce({ ...paid, checkoutUrl: bad }).mockResolvedValue(paid);
+    await open();
+    await send();
+    expect(assign).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('generic')]);
+    await click(tx('continueToPayment'));
+    expect(assign.mock.calls).toEqual([[PAY]]);
+  });
+
+  it.each(BAD)('%s after the terms: back at the entries with the general problem', async (bad) => {
+    stub.start.mockResolvedValueOnce({ ...withCard, checkoutUrl: bad }).mockResolvedValue(withCard);
+    await open({ offer: 'spring' });
+    await send();
+    await click(tx('continueToPayment'));
+    expect(assign).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('generic')]);
+    expect(input('workspace-name').value).toBe('Acme Ltd');
+    expect(document.activeElement).toBe(button(tx('continueToPayment')));
+    await click(tx('continueToPayment'));
+    expect(alerts()).toEqual([]);
+    await click(tx('continueToPayment'));
+    expect(assign.mock.calls).toEqual([[PAY]]);
+  });
+
+  it('after a new code: the general problem at the code step', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    stub.start.mockResolvedValueOnce(withCode).mockResolvedValue({ ...paid, checkoutUrl: BAD[0] });
+    await open();
+    await send();
+    now += 31_000;
+    await click(tx('sendNewCode'));
+    expect(assign).not.toHaveBeenCalled();
+    expect(alerts()).toEqual([tx('generic')]);
+    expect(button(tx('startTrial')).disabled).toBe(false);
+  });
+
+  const started = { status: 'started', host: null, handoffUrl: null };
+  const provisioned = { status: 'provisioned', host: 'acme.test' };
+  it.each([
+    ...[...BAD, ''].map((bad) => ['payment page', bad, { ...started, checkoutUrl: bad }]),
+    ...[BAD[0], ''].map((bad) => ['hand-off', bad, { ...provisioned, handoffUrl: bad }]),
+  ])(
+    '/signup/done, %s "%s": said, with "Try again" and no button that leads there',
+    async (kind, _, answer) => {
+      stub.status.mockResolvedValue(answer);
+      // The hand-off is checked by `redeemUrl` itself (outgoing.test.tsx).
+      if (kind === 'hand-off') app.redeemable = false;
+      await render(<SignupDonePage signupId="s1" />);
+      expect(alerts()).toEqual([tx(kind === 'hand-off' ? 'generic' : 'statusUnanswered')]);
+      expect(host.querySelectorAll('button')).toHaveLength(1);
+      expect(host.querySelector('a')).toBeNull();
+      app.redeemable = true;
+      stub.status.mockResolvedValue({ ...provisioned, handoffUrl: 'https://acme.test/in' });
+      await click(tx('tryAgain'));
+      expect(assign.mock.calls).toEqual([['https://acme.test/in']]);
+    },
+  );
 });
 
 describe('the page around the steps', () => {

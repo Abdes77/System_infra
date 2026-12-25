@@ -6,6 +6,7 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { api, emitAppEvent } from '../../api';
+import { goTo } from '../../outgoing';
 import { showSwitch } from '../login';
 import { forgetFetched } from '../root';
 import { AccountForm } from './account-form';
@@ -23,8 +24,9 @@ import {
   subdomainProblem,
   suggestSubdomain,
 } from './rules';
+import { SignedInAs } from './signed-in-as';
 import { type Resent, TrialCode } from './trial-code';
-import { mustSignIn, sessionUser } from './who';
+import { type Account, mustSignIn, sessionAccount } from './who';
 
 type Step = 'checking' | 'unreachable' | 'signin' | 'workspace';
 /** What follows the workspace step when there is something to read or confirm first. */
@@ -163,6 +165,10 @@ export function SignupPage({
 
   /** Whose form this is: the user who was signed in when the workspace step opened. */
   const owner = useRef<string>(undefined);
+  /** The address of that user, as the session names it: read before anything is paid. */
+  const [email, setEmail] = useState<string | null>(null);
+  /** Signed out by the button on this page: the focus goes into the sign-in. */
+  const [left, setLeft] = useState(false);
   /** The newest question who is signed in: an answer to an older one says nothing any more. */
   const question = useRef(0);
   /** What the address names now; the callbacks below stay the same when it is drawn again. */
@@ -178,10 +184,14 @@ export function SignupPage({
     setSeats(String(values.seats ?? 1));
   }, []);
 
-  /** The form for `user` instead of the one before: of theirs nothing stays, the address does. */
+  /**
+   * The form for `user`, or for nobody yet, instead of the one before: of theirs nothing stays, the
+   * address does.
+   */
   const handOver = useCallback(
-    (user: string) => {
-      owner.current = user;
+    (user: Account | undefined) => {
+      owner.current = user?.id;
+      setEmail(user?.email ?? null);
       question.current += 1;
       forgetAsked();
       fill(address.current);
@@ -198,12 +208,13 @@ export function SignupPage({
    * again in the middle of the form finds the entries, anybody else an empty form.
    */
   const enter = useCallback(
-    (user: string | null | undefined) => {
-      if (typeof user !== 'string') return setStep('unreachable');
+    (user: Account | null | undefined) => {
+      if (!user) return setStep('unreachable');
       if (owner.current === undefined) {
-        owner.current = user;
-        if (!named) fill(readAsked(user));
-      } else if (owner.current !== user) {
+        owner.current = user.id;
+        setEmail(user.email);
+        if (!named) fill(readAsked(user.id));
+      } else if (owner.current !== user.id) {
         handOver(user);
         setProblem('userChanged');
       }
@@ -216,7 +227,7 @@ export function SignupPage({
   const check = useCallback(() => {
     setStep('checking');
     // Neither rejects: a failed request is "nobody can say".
-    void Promise.all([signedIn(), sessionUser()]).then(([yes, user]) => {
+    void Promise.all([signedIn(), sessionAccount()]).then(([yes, user]) => {
       if (yes) return enter(user);
       // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
       // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
@@ -232,9 +243,9 @@ export function SignupPage({
       if (document.visibilityState !== 'visible' || owner.current === undefined) return;
       question.current += 1;
       const mine = question.current;
-      const user = await sessionUser();
-      if (typeof user !== 'string' || mine !== question.current) return;
-      if (user !== owner.current) return enter(user);
+      const user = await sessionAccount();
+      if (!user || mine !== question.current) return;
+      if (user.id !== owner.current) return enter(user);
       // Signed in again in another tab, while this one asks for it: the form is back.
       if (step === 'workspace') return;
       setProblem(null);
@@ -283,7 +294,15 @@ export function SignupPage({
     returnTo.current = fields.name;
     setProblem(null);
     // What the address named stays in the form: from here on it is this user's.
-    enter(await sessionUser());
+    enter(await sessionAccount());
+  }
+
+  /** Signed out by the button: another one may be next, so nothing of the form stays. */
+  function signedOutHere() {
+    handOver(undefined);
+    setProblem(null);
+    setLeft(true);
+    setStep('signin');
   }
 
   function refuse(found: NonNullable<Problem>, bound?: string) {
@@ -307,11 +326,11 @@ export function SignupPage({
     const wanted = offer.trim();
     /** Whose entries these are; `owner` may be somebody else's by the time of an answer. */
     const mine = owner.current;
-    const user = await sessionUser();
+    const user = await sessionAccount();
     if (user === undefined) throw new Error('signup: no answer about the session');
     // The form has changed hands while the answer was awaited: whatever it says, it is too old.
     if (mine === undefined || owner.current !== mine) throw new UserChanged();
-    if (user !== null && user !== mine) {
+    if (user !== null && user.id !== mine) {
       handOver(user);
       throw new UserChanged();
     }
@@ -340,6 +359,11 @@ export function SignupPage({
     return next;
   }
 
+  /** To the payment page; an address the browser is not sent to is an answer that fits no way. */
+  function leaveFor(checkoutUrl: string) {
+    if (!goTo(checkoutUrl)) throw new Error('signup: refused address');
+  }
+
   async function submitWorkspace(event: FormEvent) {
     event.preventDefault();
     const seatCount = Number(seats);
@@ -351,7 +375,7 @@ export function SignupPage({
     setProblem(null);
     try {
       const next = await start();
-      if (next.step === 'pay') return window.location.assign(next.checkoutUrl);
+      if (next.step === 'pay') return leaveFor(next.checkoutUrl);
       setAfter(next);
     } catch (error) {
       const refusal = refusalOf(error);
@@ -364,7 +388,7 @@ export function SignupPage({
     try {
       const next = await start();
       if (next.step === 'pay') {
-        window.location.assign(next.checkoutUrl);
+        leaveFor(next.checkoutUrl);
         return 'left';
       }
       setAfter(next);
@@ -445,7 +469,12 @@ export function SignupPage({
           <Button
             type="button"
             className="max-md:h-11"
-            onClick={() => window.location.assign(checkoutUrl)}
+            onClick={() => {
+              if (goTo(checkoutUrl)) return;
+              // The entries can be sent again there, for another payment page.
+              setAfter(null);
+              refuse('generic');
+            }}
           >
             {t(
               after.step === 'terms-card'
@@ -469,6 +498,7 @@ export function SignupPage({
     return (
       <AccountForm
         notice={problem === 'signedOut' ? t('billing:signup.signedOut') : undefined}
+        takesFocus={problem === 'signedOut' || left}
         onSignedIn={signedInHere}
       />
     );
@@ -591,6 +621,11 @@ export function SignupPage({
     // The language switch is a plain select: at phone width it gets the 44 px of the other controls.
     <main className="max-md:[&_select]:min-h-11">
       <AuthLayout title={t('billing:signup.title')}>
+        {step === 'workspace' && email !== null ? (
+          <div className="mb-4">
+            <SignedInAs email={email} onSignedOut={signedOutHere} />
+          </div>
+        ) : null}
         {cancelled && step === 'workspace' && !after ? (
           <p role="alert" className="mb-4 text-sm text-destructive">
             {t('billing:signup.paymentFailed')}
