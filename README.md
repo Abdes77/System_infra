@@ -1079,6 +1079,16 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - TINT: order 5
 - TINT2: order 5
+- TLFE: order 981
+- TLFG: order 981
+- TLFL: order 981
+- TLFM: order 981
+- TLFN: order 981
+- TLFP: order 981
+- TLFS: order 981
+- TLFV: order 981
+- TLFW: order 981
+- TLFZ: order 981
 - TS7B: order 323
 - TVSP2: order 323
 - part:42: order 14
