@@ -8524,6 +8524,14 @@
    "scope": "all",
    "kind": "order",
    "text": "ANSWERS OF THE OWNER, 26 December 2026, thirteenth round. (1) GO LIVE: \"Now, customers too\": the finished core goes online now and paying customers may sign up; new parts are added as they finish; terms and privacy texts are needed first. (2) Names: \"Yes, buy all three\": vanyresites.com for customers' websites (this answers C45-1, SITES_DOMAIN), vanyremail.com for fallback e-mail, vanyrefiles.com for file downloads, 35.70 US dollars together, on the Vercel account Vanyre AI. The session that asked buys them, no other. (3) vanyre.ai is registered at Namecheap. (4) D10, the standby copy: \"Yes, but later\": prepared now, switched on at around 100 customers."
+  },
+  {
+   "n": 991,
+   "at": "2026-12-26T16:51:46.109Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "ANSWERS OF THE OWNER, 26 December 2026, fourteenth round. (1) Who sells the app: \"different company in sweden and the us\" (two selling companies, chosen by the customer's country; Vanyre Group LLC is the one in the United States, its Stripe account exists; the Swedish company is asked next; the Swedish one needs a Stripe account of its own). (2) Backups at a second provider, AWS: \"we said this part for now is built but we connect no backup now\" (built, not connected; no AWS account now; no session asks for AWS keys for it again). (3) He can still sign in to Resend, Stripe, Render, Sentry and Better Stack: \"Yes, all five\"."
   }
  ],
  "parts": {
