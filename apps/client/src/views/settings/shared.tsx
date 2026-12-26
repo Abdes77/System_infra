@@ -105,10 +105,19 @@ function useOwnShares() {
 // ---------- the take back ----------
 
 /** What the status line of the page says after a take back. */
-type Note =
-  | { kind: 'taken'; id: string; alreadySent: number }
+type Note = { id: string } & (
+  | { kind: 'taken'; alreadySent: number }
   | { kind: 'gone' }
-  | { kind: 'failed'; share: Share['kind'] };
+  | { kind: 'failed'; share: Share['kind'] }
+);
+
+/**
+ * The failures of other shares: they stay said until their own share is asked about again. One may
+ * come while the confirmation of the next share covers the page, and what comes of that one must
+ * not take it away unread: its link may still work.
+ */
+const othersFailed = (notes: readonly Note[], id: string) =>
+  notes.filter((n) => n.kind === 'failed' && n.id !== id);
 
 const takenBack = (
   data: InfiniteData<Listing> | undefined,
@@ -131,10 +140,12 @@ function useTakeBack({ onTaken }: { onTaken: (id: string, wasOpen: boolean) => v
   /** Counts the failures, so that each is said anew; 0 while there is none to say. */
   const [failures, setFailures] = useState(0);
   const [busy, setBusy] = useState<readonly string[]>([]);
-  const [note, setNote] = useState<Note | null>(null);
+  const [notes, setNotes] = useState<readonly Note[]>([]);
   /** The share whose confirmation is open now, for an answer that comes later. */
   const openFor = useRef<string | null>(null);
   const running = useRef(new Set<string>());
+
+  const say = (note: Note) => setNotes((old) => [note, ...othersFailed(old, note.id)]);
 
   function close(): void {
     openFor.current = null;
@@ -166,7 +177,7 @@ function useTakeBack({ onTaken }: { onTaken: (id: string, wasOpen: boolean) => v
         void cache.invalidateQueries({ queryKey: KEY });
         if (!ended(share.id, cache.mine())) return;
         const wasOpen = openFor.current === share.id;
-        setNote({ kind: 'taken', id: share.id, alreadySent: answer.alreadySent });
+        say({ kind: 'taken', id: share.id, alreadySent: answer.alreadySent });
         onTaken(share.id, wasOpen);
         if (wasOpen) close();
       },
@@ -179,10 +190,10 @@ function useTakeBack({ onTaken }: { onTaken: (id: string, wasOpen: boolean) => v
         if (!ended(share.id, cache?.mine() ?? false)) return;
         const wasOpen = openFor.current === share.id;
         if (gone) {
-          setNote({ kind: 'gone' });
+          say({ kind: 'gone', id: share.id });
           if (wasOpen) close();
         } else if (wasOpen) setFailures((n) => n + 1);
-        else setNote({ kind: 'failed', share: share.kind });
+        else say({ kind: 'failed', id: share.id, share: share.kind });
       },
     },
     queryClient,
@@ -192,14 +203,14 @@ function useTakeBack({ onTaken }: { onTaken: (id: string, wasOpen: boolean) => v
     asked,
     open,
     failures,
-    note,
+    notes,
     busy,
     ask(share: Share): void {
       openFor.current = share.id;
       setAsked(share);
       setOpen(true);
       setFailures(0);
-      setNote(null);
+      setNotes((old) => othersFailed(old, share.id));
     },
     close,
     confirm(): void {
@@ -207,7 +218,7 @@ function useTakeBack({ onTaken }: { onTaken: (id: string, wasOpen: boolean) => v
       running.current.add(asked.id);
       setBusy([...running.current]);
       setFailures(0);
-      setNote(null);
+      setNotes((old) => othersFailed(old, asked.id));
       call.mutate(asked);
     },
   };
@@ -260,16 +271,18 @@ export function SharedListPage() {
     } else state = { kind: 'error', onRetry: () => void listing.refetch() };
   } else if (count === 0 && !listing.hasNextPage) state = { kind: 'empty', text: t('own.empty') };
 
-  const { note, asked } = take;
-  const noted = note?.kind === 'taken' ? items.find((s) => s.id === note.id) : undefined;
-  const said: string[] = [];
-  if (note?.kind === 'taken') {
-    said.push(t('own.done'));
-    if (note.alreadySent > 0) said.push(t('own.mailsOut', { count: note.alreadySent }));
-    if (noted?.recipients.some((r) => r.state === 'unconfirmed')) said.push(t('own.unsure'));
-  } else if (note?.kind === 'gone') said.push(t('own.gone'));
-  else if (note?.kind === 'failed') {
-    said.push(t(note.share === 'link' ? 'own.failedLink' : 'own.failedCopy'));
+  const { notes, asked } = take;
+  const said = new Set<string>();
+  for (const note of notes) {
+    if (note.kind === 'gone') said.add(t('own.gone'));
+    else if (note.kind === 'failed') {
+      said.add(t(note.share === 'link' ? 'own.failedLink' : 'own.failedCopy'));
+    } else {
+      said.add(t('own.done'));
+      if (note.alreadySent > 0) said.add(t('own.mailsOut', { count: note.alreadySent }));
+      const noted = items.find((s) => s.id === note.id);
+      if (noted?.recipients.some((r) => r.state === 'unconfirmed')) said.add(t('own.unsure'));
+    }
   }
   const taking = asked !== null && take.busy.includes(asked.id);
 
@@ -277,7 +290,7 @@ export function SharedListPage() {
     <PageFrame title={t('own.title')} help={t('own.help')} state={state}>
       <div className="flex flex-col gap-4">
         <p role="status" className="min-h-5 text-sm">
-          {said.join(' ')}
+          {[...said].join(' ')}
         </p>
         <ul ref={list} aria-label={t('own.title')} className="flex flex-col gap-3">
           {items.map((share) => (
@@ -409,7 +422,10 @@ function Row({ share, onTakeBack }: { share: Share; onTakeBack: () => void }) {
         <span>{t(kind === 'link' ? 'own.link' : 'own.copy')}</span>
         <span>{t('own.when', { date: date(share.createdAt, 'short') })}</span>
         <span>
-          {t(kind === 'link' ? 'own.until' : 'own.copyUntil', { date: date(share.expiresAt) })}
+          {/* A link that was taken back cannot be opened until then. */}
+          {t(kind === 'link' && state !== 'taken_back' ? 'own.until' : 'own.copyUntil', {
+            date: date(share.expiresAt),
+          })}
         </span>
       </div>
       {recipients.length > 0 ? (

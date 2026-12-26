@@ -316,6 +316,9 @@ describe('own shares', () => {
     expect(row(app).querySelector('a') !== null).toBe(live);
     expect(button(row(app), T.copyAddress) !== undefined).toBe(live);
     expect(row(app).textContent).toContain(T.link);
+    // A link that was taken back is not said to open until some day.
+    const opens = (T.until as string).split('{{')[0] as string;
+    expect(row(app).textContent?.includes(opens)).toBe(state !== 'taken_back');
   });
 
   it('lists each address with its state in words, newest first, and names its buttons', async () => {
@@ -663,6 +666,31 @@ describe('own shares', () => {
     expect(dialog()).toBeNull();
     expect(status(app)).toBe(T.failedLink);
     expect(badge(app)).toBe(T.state.sent);
+  });
+
+  it('a failure that comes while the next share is asked about is still said after that one', async () => {
+    const [first, second] = [share({ title: 'First' }), share({ title: 'Second' })];
+    fake.pages = [[first, second]];
+    fake.revoke = 'network';
+    const app = await open();
+    const release = hold('holdRevoke');
+    await takeBack(app, 0);
+    await press(confirmButton());
+    await closeDialog();
+    await takeBack(app, 1);
+    await release();
+    // It is the first one's failure: the open confirmation says nothing of it.
+    expect(alertIn(dialog())).toBeNull();
+    fake.revoke = 0;
+    fake.pages = [[first, { ...second, state: 'taken_back' }]];
+    await press(confirmButton());
+    expect(status(app)).toBe(`${T.done} ${T.failedLink}`);
+    expect([badge(app, 0), badge(app, 1)]).toEqual([T.state.sent, T.state.taken_back]);
+    // Asked about again and taken back, there is nothing left to say of the failure.
+    fake.pages = [[first, second].map((s) => ({ ...s, state: 'taken_back' }))];
+    await takeBack(app, 0);
+    await press(confirmButton());
+    expect(status(app)).toBe(T.done);
   });
 
   it('a round begun before the take back and answered after it changes nothing', async () => {
