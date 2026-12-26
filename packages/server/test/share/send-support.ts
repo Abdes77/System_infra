@@ -489,6 +489,29 @@ export async function readOnlyWith(
   }
 }
 
+/** Runs `work` while a bill of the workspace is so many days overdue. */
+export async function overdueFor(
+  ws: PrintWorkspace,
+  days: number,
+  work: () => Promise<void>,
+): Promise<void> {
+  await setBilling(ws, { pastDueSince: new Date(Date.now() - days * DAY_MS) });
+  try {
+    await work();
+  } finally {
+    await setBilling(ws);
+  }
+}
+/** Runs `work` while the trial of the workspace is over since a day. */
+export async function trialOver(ws: PrintWorkspace, work: () => Promise<void>): Promise<void> {
+  await setBilling(ws, { trialEndsAt: new Date(Date.now() - DAY_MS) });
+  try {
+    await work();
+  } finally {
+    await setBilling(ws);
+  }
+}
+
 /** The environment of a run: a sender, a fresh fake inbox and no provider key. */
 export function mailEnv(): void {
   vi.stubEnv('RESEND_API_KEY', undefined);

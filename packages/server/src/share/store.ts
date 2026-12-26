@@ -193,9 +193,10 @@ async function changeOrAnswer<T>(to: TenantDb | CommitShare, change: Change<T>):
 
 // ---------- create ----------
 
-const FIRST = `select id::text as id, kind, state, $3::uuid = owner_id as mine
+const FIRST = `select id::text as id, kind, state, $3::uuid = owner_id as mine,
+    revoked_at is null and expires_at > $4::timestamptz as live
   from tenant.shared_screens where tenant_id = $1::uuid and command_id = $2::uuid`;
-type FirstShare = { id: string; kind: ShareKind; state: ShareState; mine: boolean };
+type FirstShare = { id: string; kind: ShareKind; state: ShareState; mine: boolean; live: boolean };
 const COUNT_DAY = `select count(*)::int as n from tenant.shared_screens
   where tenant_id = $1::uuid and $2::uuid = owner_id and created_at >= $3::timestamptz`;
 const INSERT = `insert into tenant.shared_screens
@@ -244,7 +245,8 @@ async function insertShare(tx: TenantWriteTx, params: readonly unknown[]): Promi
 /**
  * Creates one share of the person who acts and, with addresses, the job that mails it. The same
  * command again (the person, the kind, and mailed or not) answers the first share and writes
- * nothing; the command id used for anything else is `{ path: 'commandId', code: 'key_reused' }`.
+ * nothing; the command id used for anything else is `{ path: 'commandId', code: 'key_reused' }`,
+ * and so is that of a share that was taken back or has expired: nobody could open the answer.
  * More than `SHARE_LIMITS.perDay` in a UTC day is `{ path: 'screen', code: 'share_day' }`.
  */
 export async function createShare(
@@ -284,11 +286,17 @@ export async function createShare(
       });
       // The log forgets a command after 14 days and the row lives up to 90, so the row is asked
       // too: what refuses a late repeat is this, never the unique index.
-      const [first] = await tx.query<FirstShare>(FIRST, [tx.tenantId, commandId, ownerId]);
+      const [first] = await tx.query<FirstShare>(FIRST, [
+        tx.tenantId,
+        commandId,
+        ownerId,
+        now.toISOString(),
+      ]);
       if (first) {
         // `ready` is a link without mail; every other state had mail.
         const same = first.mine && first.kind === kind && (first.state !== 'ready') === mailed;
-        if (!same) throw refuse('commandId', 'key_reused');
+        // A dead share as the answer would be shown as a new one that works.
+        if (!same || !first.live) throw refuse('commandId', 'key_reused');
         throw new Answered({ id: first.id, kind: first.kind, state: first.state });
       }
       // The log knows the command and its share is gone: there is nothing left to answer.

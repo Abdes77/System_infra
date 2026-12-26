@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 118 findings, 108 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 121 findings, 111 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -484,6 +484,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-95 | low | An unasked update could change who may export a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-TAS5-14 | low | A typed title could still put a web address in the subject of our mail | closed by TAS5S14r (`packages/server/test/share/mail.test.ts`) |
+| F-TAS5-15 | low | A repeated press answered with a link that was already taken back | closed by TAS5S14r (`packages/server/test/share/store.test.ts`) |
+| F-TAS5-16 | low | The card of a share showed two addresses where one mail goes out | closed by TAS5S14r (`packages/server/test/assistant/card.test.ts`) |
 
 ## Skipped live checks
 

@@ -981,6 +981,56 @@ describe('TAS5 case 18', () => {
     expect(got.text).not.toContain(MARK);
   });
 
+  it('a value compared with no field takes its part along, beside whatever may stay', async () => {
+    const { admin, sales } = ws.members;
+    const value = (v: string) => ({ value: v });
+    const loose = [
+      { op: 'eq', left: value('Quokka'), right: value('b') },
+      { op: 'empty', arg: value('Quokka') },
+      { op: 'in', left: value('Quokka'), right: [value('a'), value('b')] },
+      { op: 'not', arg: { op: 'startsWith', left: value('Quokka'), right: value('Q') } },
+      { op: 'eq', left: value(admin.userId), right: { var: 'user.id' } },
+    ];
+    const may = where('eq', CLOSE, '2026-12-10').root;
+    for (const node of loose) {
+      const filter = { v: 1, root: { op: 'or', args: [may, node] } };
+      const id = await share(admin, screenOf(count(DEAL, { filter }), count(DEAL)));
+      // The owner has what they typed, so it was stored; an id nothing says the type of goes for all.
+      const removed = JSON.stringify(node).includes(admin.userId) ? 1 : 0;
+      expect(await opened(admin, id), JSON.stringify(node)).toMatchObject({ removed });
+      const got = await opened(sales, id);
+      expect(got.removed, JSON.stringify(node)).toBe(1);
+      expect(partsOf(got.screen)).toEqual([
+        { type: 'figure', settings: { typeId: DEAL, measure: { fn: 'count' } } },
+      ]);
+      expect(got.text).not.toContain('Quokka');
+      expect(got.text).not.toContain('"filter"');
+      expect(JSON.stringify(got.screen)).not.toContain(admin.userId);
+    }
+  });
+
+  it('a text in the place of a date, a time or a yes or no is stored by nobody', async () => {
+    const { admin } = ws.members;
+    for (const field of [CLOSE, 'createdAt']) {
+      for (const typed of ['Quokka', '2026-12-10 Quokka', '2026-12-10Quokka']) {
+        for (const root of [
+          { op: 'eq', left: { field }, right: { value: typed } },
+          { op: 'eq', left: { value: typed }, right: { field } },
+          { op: 'in', left: { field }, right: [{ value: typed }] },
+        ]) {
+          const screen = screenOf(count(DEAL, { filter: { v: 1, root } }));
+          const input = { screen, to: 'link', kind: 'link', commandId: newId() };
+          const res = await call(admin, 'screens.share', input);
+          expect(res.data, JSON.stringify(root)).toMatchObject({
+            code: 'VALIDATION',
+            data: { issues: [{ code: 'filter' }] },
+          });
+          expect(res.text).not.toContain('Quokka');
+        }
+      }
+    }
+  });
+
   it('a filter with a typed number or amount of money takes its part along', async () => {
     const { admin, sales } = ws.members;
     const number = where('gt', PROBABILITY, NUMBER);

@@ -71,6 +71,19 @@ const HIDDEN = [
   'w\u200bww.evil.test',
   'https:\u2060//evil.test',
 ];
+/** A host that ends in a dot, one of numbers, and a backslash in the place of a slash. */
+const OTHER_FORMS = [
+  'evil.test./login',
+  'evil.test.:8080',
+  '1.2.3.4/login',
+  '1.2.3.4:8080',
+  'Sign in now...1.2.3.4/login',
+  'evil.test\\a',
+  '\\\\evil.test\\share',
+  '\\\\1.2.3.4\\share',
+  'https:\\\\evil.test',
+  'evil\u3002test\u3002\uff0flogin',
+];
 const NO_ADDRESSES = [
   'Report v2.final',
   'Node.js',
@@ -78,6 +91,10 @@ const NO_ADDRESSES = [
   'ada@example.test',
   'Plans for March. and/or April?',
   'evil.test',
+  'Release 1.2.3.4',
+  'Rows 1.2.3/4',
+  'Sales etc./returns',
+  'North\\South',
 ];
 
 describe('the share mail', () => {
@@ -325,6 +342,13 @@ describe('the share mail', () => {
     expect(linesOf(m.text).filter((l) => l.startsWith('>'))).toEqual([
       `> ${typed.replaceAll('\u200b', ' ')}`,
     ]);
+  });
+
+  it.each(OTHER_FORMS)('F-TAS5-14: leaves %s out of the subject too', async (typed) => {
+    expect(holdsWebAddress(typed)).toBe(true);
+    const m = await mail({ title: typed });
+    expect(m.subject).toBe(`Ada Lovelace shared "${en.sharedScreen.defaultTitle}" with you`);
+    expect(linesOf(m.text)).toContain(`> ${typed}`);
   });
 
   it.each(NO_ADDRESSES)('takes %s for no address, as a title and as a name', async (typed) => {

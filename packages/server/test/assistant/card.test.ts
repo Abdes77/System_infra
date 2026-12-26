@@ -24,6 +24,7 @@ import { assistantText, hasAssistantText } from '../../src/assistant/text.ts';
 import { lockPeriod, periodAreas } from '../../src/finance/periods.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
@@ -578,6 +579,19 @@ describe('the card of a screen to share', () => {
     expect(labelled(card, 'screen.tab1[2].filter.root.right.value')).toBe('Acme');
     expect(shownAt(card, 'emails')).toEqual(['guest@example.test']);
     expect(shownAt(card, 'note')).toBe('Have a look');
+  });
+
+  it('F-TAS5-16: shows an address of two spellings once, as one mail goes to it', async () => {
+    const root = list(filterOn(STAGE, 'lead'));
+    const emails = [' Guest@Example.test', 'other@example.test', 'guest@example.test '];
+    const card = await cardOf(owner, 'screens.share', share({ root }, { emails }));
+    // The very list the store mails to.
+    expect({ addresses: shownAt(card, 'emails') }).toEqual(shareAddresses(emails));
+    expect(shownAt(card, 'emails')).toEqual(['Guest@Example.test', 'other@example.test']);
+    expect(rowsOf(card).filter((r) => r.labelKey === 'assistant:card.emails')).toHaveLength(1);
+    // A share by link has no row of addresses.
+    const { emails: _, ...link } = share({ root }, { to: 'link', note: undefined });
+    expect(shownAt(await cardOf(owner, 'screens.share', link), 'emails')).toBeUndefined();
   });
 
   it('leaves out the title of the screen, which no share keeps', async () => {

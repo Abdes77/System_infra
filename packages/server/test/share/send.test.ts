@@ -25,12 +25,14 @@ import {
   deal,
   dealScreen,
   dropQueued,
+  endLeases,
   holdRoles,
   logOf,
   mailEnv,
   moveToNewUnit,
   onTrialWithout,
   outsider,
+  overdueFor,
   Provider,
   publishBranchLabel,
   publishPlainExport,
@@ -51,6 +53,7 @@ import {
   statesOf,
   status,
   toldOf,
+  trialOver,
   wholeScreen,
 } from './send-support.ts';
 import { auditOf, endMembership, eventsOf, personActor } from './support.ts';
@@ -946,6 +949,59 @@ describe('asked again before each mail', () => {
     expect(pdfs()).toEqual([]);
     // Nothing is left that would go out once the bill is paid.
     expect(await runQueue(ws)).toEqual([]);
+  });
+
+  it.each([
+    ['that is shut', 'shut', (work: () => Promise<void>) => overdueFor(ws, 40, work)],
+    ['whose trial has ended', 'restricted', (work: () => Promise<void>) => trialOver(ws, work)],
+  ] as const)('sends nothing from a workspace %s', async (_name, stage, during) => {
+    const link = await shareLink(ws, [outsider()], { note: 'secret' });
+    const copy = await shareCopy(ws, newMark(), [outsider(), outsider()], { note: 'secret' });
+    await during(async () => {
+      expect((await platformApi().billing_state(ws.tenantId)).stage).toBe(stage);
+      expect(await rawFeatures()).toContain('assistant.share');
+      expect(await runQueue(ws)).toEqual(['done', 'done']);
+    });
+    await endedUnsent(link, NOT_OPEN);
+    await endedUnsent(copy, NOT_OPEN);
+    expect(pdfs()).toEqual([]);
+    expect(await runQueue(ws)).toEqual([]);
+  });
+
+  it('waits for a mail under way when the account closes, and never calls it "not sent"', async () => {
+    provider.use();
+    const id = await shareLink(ws, [outsider('a'), outsider('b')], { note: 'secret' });
+    // A run of another process has begun the first one and has not come back.
+    const at = ago(5_000);
+    await setRecipient(ws, id, 1, {
+      state: 'sending',
+      audience: 'external',
+      messageId: newId(),
+      leaseId: newId(),
+      leaseUntil: ago(-55_000),
+      claimedAt: at,
+      tries: 1,
+      at,
+    });
+    await overdueFor(ws, 40, async () => {
+      const waits = await shareSendRun(runContext(ws, id), { cut });
+      expect(waits).toEqual({ again: { afterSeconds: expect.any(Number) } });
+      const { afterSeconds } = (waits as { again: { afterSeconds: number } }).again;
+      expect(afterSeconds).toBeGreaterThan(40);
+      expect(afterSeconds).toBeLessThanOrEqual(55);
+      expect(await rowOf(ws, id)).toMatchObject({ state: 'queued', code: null, note: 'secret' });
+      expect(await statesOf(ws, id)).toEqual(['sending', 'queued']);
+      expect(await toldOf(ws, id)).toEqual([]);
+
+      await endLeases(ws, id);
+      expect(await shareSendRun(runContext(ws, id), { cut })).toBeUndefined();
+    });
+    expect(provider.arrived).toEqual([]);
+    expect(await rowOf(ws, id)).toMatchObject({ ...NOT_OPEN, note: null });
+    expect(await statesOf(ws, id)).toEqual(['unconfirmed', 'cancelled']);
+    expect(await toldOf(ws, id)).toEqual([
+      { kind: NOT_SENT, user_id: sender, subject: { shareId: id, sent: 0, notSent: 2 } },
+    ]);
   });
 
   it('stops between two addresses when the workspace becomes read-only', async () => {

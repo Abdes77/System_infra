@@ -110,6 +110,10 @@ describe('the kinds', () => {
         'Your shared copy was not sent to everyone',
       );
     }
+    // It also comes when only the set-up was published anew.
+    expect(text('rights_changed.label')).toBe(
+      'Shared copies not sent because my rights or the set-up of the workspace changed',
+    );
     expect(text('rights_changed.body')).toMatch(/a mail that had not gone out yet was not sent/);
     expect(text('rights_changed.body')).toMatch(/with those who do not have it/);
     expect(text('rights_changed.body')).not.toMatch(/the copy was not sent|nobody/i);

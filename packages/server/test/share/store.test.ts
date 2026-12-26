@@ -369,6 +369,36 @@ describe('a repeated command', () => {
   });
 });
 
+describe('a repeated command of a share that is over', () => {
+  it('F-TAS5-15: is refused once the share was taken back, with the log and without it', async () => {
+    const actor = personActor();
+    for (const share of [newShare(), newCopy()]) {
+      const { id } = await create(actor, share);
+      await revokeShare(ws.db, actor, actor.userId, id);
+      const events = await eventsOf(ws.tenantId, id);
+      expect(await issuesOf(create(actor, share))).toEqual(REUSED);
+      await forgetCommand(ws.tenantId, share.commandId);
+      expect(await issuesOf(create(actor, share))).toEqual(REUSED);
+      expect(await eventsOf(ws.tenantId, id)).toEqual(events);
+      // A new command is a new share.
+      expect((await create(actor, { ...share, commandId: newId() })).id).not.toBe(id);
+    }
+    expect(await sharesBy(actor.userId)).toHaveLength(4);
+  });
+
+  it('F-TAS5-15: is refused once the share has expired, and answered until then', async () => {
+    const actor = personActor();
+    const share = newShare();
+    const made = new Date('2026-12-10T12:00:00.000Z');
+    const first = await create(actor, share, made);
+    const after = (ms: number) =>
+      new Date(made.getTime() + SHARE_LIMITS.linkDays * 86_400_000 + ms);
+    expect(await create(actor, share, after(-1))).toEqual(first);
+    expect(await issuesOf(create(actor, share, after(0)))).toEqual(REUSED);
+    expect(await sharesBy(actor.userId)).toHaveLength(1);
+  });
+});
+
 describe('the daily limit', () => {
   const NOON = new Date('2026-12-10T12:00:00.000Z');
 

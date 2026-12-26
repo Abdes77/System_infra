@@ -62,7 +62,8 @@ export const sharedScreens = {
    * Keeps a screen as a link, or mails it as a link or as a copy (a PDF). It is judged as the
    * caller may see it now, from the published configuration, and nothing else is ever stored.
    * `path` is `/shared/<id>` for a link and null for a copy; `state` is `queued` while there is
-   * mail to send. A repeat of the command answers the first share, once the input passed again.
+   * mail to send. A repeat of the command answers the first share, once the input passed again; of
+   * one that was taken back or has expired it is `commandId` `key_reused`.
    *
    * No `publicApi`: a share is one person's, and an API key has a role and no person. The input is
    * no strict object, as in `screens.check`: a strict one would send an unknown name back. What is

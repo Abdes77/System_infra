@@ -60,8 +60,9 @@ function fakeApi(): unknown {
       case 'screens.sharedGet': {
         const { id } = input as { id: string };
         fake.asked.push(id);
-        await fake.hold;
+        // The answer is that of the moment of the call, however late it comes.
         const share = fake.shares[id] ?? 'NOT_FOUND';
+        await fake.hold;
         if (typeof share === 'string') return fail(share);
         return structuredClone(share);
       }
@@ -773,6 +774,44 @@ describe('the shared page', () => {
       await until(() => expect(app.h1()).toEqual(['Jobs of the week']));
       expect(link(app)).toBeUndefined();
     });
+  });
+
+  it('an answer that comes after somebody else signed in is not drawn: they get their own', async () => {
+    fake.shares[A] = shareOf({ mine: true, title: 'Of the owner', screen: say('Owner only.') });
+    const release = hold();
+    const app = await open(at(A));
+    await until(() => expect(fake.asked).toEqual([A]));
+
+    fake.me = { ...meOf(), user: { id: 'u9', email: 'z@b.c', name: 'Z' } };
+    fake.shares[A] = shareOf({ title: 'For the second' });
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => seen.push(document.body.innerHTML));
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    await act(async () => {
+      app.queryClient.setQueryData(['me'], fake.me);
+    });
+    await settle();
+    await release();
+    await drawn(app);
+    watch.disconnect();
+    expect(fake.asked.length).toBeGreaterThan(1);
+    expect(app.h1()).toEqual(['For the second']);
+    expect(app.main().textContent).toContain('Mia Berg');
+    for (const html of seen) expect(html).not.toMatch(/Of the owner|Owner only/);
+  });
+
+  it('what was drawn and typed is gone in the moment somebody else is signed in', async () => {
+    fake.shares[A] = shareOf({ mine: true, title: 'Of the owner', screen: say('Owner only.') });
+    const app = await open(at(A));
+    await drawn(app, 'Owner only.');
+    fake.me = { ...meOf(), user: { id: 'u9', email: 'z@b.c', name: 'Z' } };
+    fake.shares[A] = 'NOT_FOUND';
+    await act(async () => {
+      app.queryClient.setQueryData(['me'], fake.me);
+    });
+    await isRefusal(app);
+    expect(document.body.innerHTML).not.toMatch(/Of the owner|Owner only/);
+    expect(app.queryClient.getQueryData(['shared-screen', A])).toBeUndefined();
   });
 
   it('goes with the session: nothing of it stays in the cache', async () => {
