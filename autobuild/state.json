@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S13r",
-    "phase": "review",
-    "attempt": 2,
-    "base": "a19320902b13413e19d7758a0beedbd30e98475e",
-    "issued": false,
-    "issued_at": "2026-12-26T05:22:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -185,8 +176,12 @@
       "review": "applied"
     },
     "TAS5S13r": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-26T06:51:42Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S14r": {
       "status": "todo",
@@ -315,12 +310,5 @@
   "watchdog": "trig_01K5ouqBah5roK3tsKCYxYvF",
   "runner_started_at": "2026-12-23T08:18:41Z",
   "taken_over_at": "2026-12-25T02:39:28Z",
-  "last_failure": {
-    "id": "TAS5S13r",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0' autobuild/reports/TAS5S13r.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nthe report has no line \"Verify: exit 0\"",
-    "log": "autobuild/logs/TAS5S13r.build.1.log",
-    "at": "2026-12-26T05:22:45Z"
-  }
+  "reason": "TAS5S13r: points of its review for S14r"
 }
