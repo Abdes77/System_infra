@@ -5893,5 +5893,20 @@
         "csv": "CSV"
       }
     }
+  },
+  "sharing": {
+    "page": {
+      "loading": "Loading the shared screen…",
+      "by": "Shared by {{name}}",
+      "byColleague": "Shared by a colleague",
+      "mine": "You shared this screen",
+      "until": "Can be opened until {{date}}",
+      "removed_one": "{{count}} part of this screen is not shown to you.",
+      "removed_other": "{{count}} parts of this screen are not shown to you.",
+      "nothing": "Nothing on this screen can be shown to you.",
+      "refused": "This shared screen cannot be opened.",
+      "refusedHelp": "It may have been taken back or have expired, or the address is not complete.",
+      "failed": "The shared screen could not be loaded."
+    }
   }
 }

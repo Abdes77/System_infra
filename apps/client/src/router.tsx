@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`, `/shared/<id>`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -22,7 +22,13 @@ import {
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
-import { nextSearch, SECOND_FACTOR_PATH, secondFactorHref } from './next-path';
+import {
+  loginHref,
+  nextSearch,
+  SECOND_FACTOR_PATH,
+  secondFactorHref,
+  sharedNext,
+} from './next-path';
 import { isAway } from './offline-view';
 import { chunkPending, pageChunk } from './page-chunk';
 import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
@@ -139,7 +145,7 @@ const authRoute = createRoute({
       if (!needsSecondFactor(error)) throw error;
       throw redirect({ href: secondFactorHref(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ to: '/login' });
+    if (!signedIn) throw redirect({ href: loginHref(sharedNext(location.pathname)) });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
