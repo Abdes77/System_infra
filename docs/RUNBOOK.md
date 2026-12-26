@@ -1008,7 +1008,7 @@ the arithmetic; nothing in the live project changes.
 
 State on 9 December 2026: the monitors, heartbeats and status page below exist in Better Stack
 (created through its API) and are paused until go-live; the status page is
-vanyre-status.betteruptime.com (custom domain status.vanyretechnologies.com needs a DNS record).
+vanyre-status.betteruptime.com (custom domain status.vanyre.ai needs a DNS record).
 At go-live: unpause them and do step 3. Email alerts are on; phone alerts need a paid plan.
 
 Use this to measure the system from outside and to be told when it stops. The service is
@@ -1326,9 +1326,8 @@ Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are w
 values never enter the repository. Build sessions do not use these keys: every live check stays
 one the owner starts (`docs/HUMAN_TODO.md`).
 
-The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `restless-cell-39913324`),
-organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
-migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
+The Neon project exists (created 25 December 2026): `vanyre-erp` (id `rough-pine-19978355`),
+organisation VANYRE AI, region `aws-eu-central-1`, PostgreSQL 16, Scale plan. Build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
 against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
 
 ## Resume a workspace's paused email

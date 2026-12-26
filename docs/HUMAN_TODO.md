@@ -7,8 +7,8 @@ involved, `docs/REQUIREMENTS.md` section 1). The rest is the owner's own work: a
 payments and settings in a web browser. Nothing has been deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
-Words used below: `<domain>` is your main domain, `vanyretechnologies.com`, and
-`<tenant-domain>` is the domain of the customers' workspaces, `vanyreapp.com`
+Words used below: `<domain>` is your main domain, `vanyre.ai`, and
+`<tenant-domain>` is the domain of the customers' workspaces, `vanyre.app`
 (`docs/REQUIREMENTS.md` section 3). The "client project" is the hosting project of the app your
 customers use; the "admin project" is the one for your staff app at `admin.<domain>`.
 
@@ -119,7 +119,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    - Done in track T01A (T01AS08, T01AS21, T01AS13): pending requests expire after 7 days, connected domains are checked hourly, admins are warned at the first failure and the domain is disconnected with its sessions after 48 hours, and `HOSTING_CNAME_TARGET` is required in production once `HOSTING_API_TOKEN` is set; the live check of item 9.7 is still yours.
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
-   (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
+   (`acme.vanyre.app`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
    own addresses (`app.`, `admin.`) on `<domain>`, and replace the five reserved names of R31 by
    the long list of reserved subdomains of decision 015. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
    `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1, 5.2 and 8 of this list with the
@@ -163,18 +163,17 @@ order. Several items change frozen contract files: the owner gave standing conse
 
 ## 2. Accounts
 
-**State on 9 December 2026: these accounts exist and their keys are stored** (`docs/ACCOUNTS.md`
+**These accounts exist and their keys are stored** (`docs/ACCOUNTS.md`
 lists each one and where its key is kept; values never enter this repository). The items below
 are **done by Claude at go-live with the stored key**, not by you, except where an item says
-"owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
-(Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
+"owner". Owner-only items left in this section: the AWS keys (item 2.7), the domain
+`vanyre.ai` (item 4.1), and the Stripe live key when the first customer is to pay.
 
-2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
-   repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
-   every-minute scheduled job, item 5.4, needs it) and to buy the domains.
-2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, free plan, empty.
-   Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
-   before the first paying customer (**owner**: the yes to spend).
+2.1 **Hosting: Vercel**: connected (team "Vanyre AI", Pro plan; the projects `vanyre-erp-client`
+   and `vanyre-erp-admin` exist). Claude, at go-live: connect the repository and set the
+   projects up.
+2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, Scale plan.
+   Claude, at go-live: roles, migrations, first data (sections 3 and 6).
 2.3 **Payment: Stripe**: account exists (Vanyre Group LLC, US), test key stored. Claude does the
    test-mode setup. The account is already verified (charges and payouts enabled). **Owner**: the
    live secret key, only when the first real customer is to pay (item 12.1).
@@ -236,9 +235,9 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    answers "not ready" and every upload stays `scanning` (never clean).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
-2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
+2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyre.ai`), an OAuth client of type web application with the redirect address `https://app.vanyre.ai/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
    - Confirm: item 9.T05-1 passes.
-2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
+2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyre.ai/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
    - Confirm: item 9.T05-2 passes.
 2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
    018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
@@ -285,8 +284,8 @@ was promoted, the variable must be changed.
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Buy four names at a registrar (`docs/REQUIREMENTS.md` section 3): `vanyretechnologies.com`,
-   `vanyreapp.com`, and one name each for fallback email and for file downloads (your choice,
+4.1 Four names (`docs/REQUIREMENTS.md` section 3): `vanyre.app` is bought and on the Vercel
+   team; `vanyre.ai` is to be added to it; still to buy: one name each for fallback email and for file downloads (your choice,
    for example `vanyremail.com` and `vanyrefiles.com`; any free names you like). Only the first
    two are set up below; the other two wait until the work that uses them. If you want Vercel to
    manage DNS, set the nameservers of the first two at the registrar to the ones Vercel shows
@@ -765,16 +764,16 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
 9.T05-1 (from T05S13, track T05) **Live Google sign-in check.** Needs the Google OAuth client of item 2
-   (redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`). Set
+   (redirect address `https://app.vanyre.ai/api/auth/callback/google`). Set
    `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's domain is not
-   `vanyretechnologies.com`), then run `pnpm test:live signin-google`: Google must accept our authorize
+   `vanyre.ai`), then run `pnpm test:live signin-google`: Google must accept our authorize
    address, and a token request with a made-up code must be answered `invalid_grant`, not
    `invalid_client`. Skipped in the build because no Google client exists.
    - Confirm: the command passes.
 9.T05-2 (from T05S13, track T05) **Live Microsoft sign-in check.** Needs the Microsoft Entra app
-   registration of item 2 (redirect address `https://app.vanyretechnologies.com/api/auth/callback/microsoft`).
+   registration of item 2 (redirect address `https://app.vanyre.ai/api/auth/callback/microsoft`).
    Set `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's
-   domain is not `vanyretechnologies.com`), then run `pnpm test:live signin-microsoft`: Microsoft must
+   domain is not `vanyre.ai`), then run `pnpm test:live signin-microsoft`: Microsoft must
    accept our authorize address, and a token request with a made-up code must be answered
    `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
    - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
@@ -879,7 +878,7 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
    the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
    flow) with the redirect address
-   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `https://app.vanyre.ai/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
    `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
    every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
    connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
@@ -1110,13 +1109,13 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
    - Status (9 December 2026): set up in Better Stack through its API, all paused until go-live:
-     monitors `client-api-health` (https://app.vanyretechnologies.com/api/health) and
-     `admin-api-health` (https://admin.vanyretechnologies.com/api/health), every 30 seconds;
+     monitors `client-api-health` (https://app.vanyre.ai/api/health) and
+     `admin-api-health` (https://admin.vanyre.ai/api/health), every 30 seconds;
      heartbeats `nightly-copy` (24 hours, grace 3 hours) and `restore-check` (32 days); status
      page vanyre-status.betteruptime.com with both monitors. Email alerts are on; phone alerts
      need a paid plan. Left for you at go-live: unpause them; set `BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL` from Better Stack in the hosting environment (secret, never in
-     the repository); the custom domain status.vanyretechnologies.com needs a DNS record.
+     the repository); the custom domain status.vanyre.ai needs a DNS record.
 12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
    - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
 12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
@@ -1193,16 +1192,15 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 12.TRST1-1 (from TRST1, design part 38) **Restore one tenant, live on Neon.** Done by Claude at
    go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track TRST1 is
    merged and the database is live. In the admin project and the staff worker set
-   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=restless-cell-39913324` (the key is already shared
+   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=rough-pine-19978355` (the key is already shared
    there), redeploy, then run the skipped live check
-   `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
+   `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
    it makes a branch at a time ten minutes ago, opens it read only, runs a dry run of tenant number
    one, and deletes the branch. How far back a restore can go is the Neon plan's history window:
-   item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
-   refused `at_too_old`.
+   the Scale plan of item 2.2 decides it; a restore further back is refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
-   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
-12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes both. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
@@ -1544,7 +1542,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
-12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyre.ai` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
    - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
 
 ## Part 47: each user's own app
