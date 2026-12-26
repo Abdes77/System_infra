@@ -7,11 +7,13 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { jobByName } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
+import { createAttributeCache, createRoleCache } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { addOrganizationMember } from '../../src/auth/index.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
+import { notificationText } from '../../src/notifications/text.ts';
 import { defineScreensShareSend, type SendDeps, shareSendRun } from '../../src/share/send.ts';
 import { revokeShare, SCREENS_SHARE_SEND_JOB } from '../../src/share/store.ts';
 import { suppress } from '../email/tenant-support.ts';
@@ -30,6 +32,7 @@ import {
   onTrialWithout,
   outsider,
   Provider,
+  publishBranchLabel,
   publishPlainExport,
   queueAgain,
   ROLES,
@@ -355,6 +358,39 @@ describe('the send job', () => {
     expect((await warmCaches())?.access.attributesHash).toBe(before);
     expect(await runQueue(ws)).toEqual(['done']);
     await endedUnsent(copy, { state: 'rights_changed', code: 'rights_changed' }, RIGHTS_CHANGED);
+  });
+
+  it('ends a copy rights_changed after a label was published, and claims no lost right', async () => {
+    const id = await shareCopy(ws, newMark(), [outsider()], { note: 'secret' });
+    // Past the shared caches, which may still answer what an earlier case changed.
+    const rights = async () =>
+      (
+        await recipientAccess(ws.db, ws.tenantId, sender, newId(), null, {
+          roles: createRoleCache(),
+          attributes: createAttributeCache(),
+        })
+      )?.access;
+    const before = await rights();
+    await publishBranchLabel(ws, 'Office');
+    try {
+      expect(await runQueue(ws)).toEqual(['done']);
+      const after = await rights();
+      // Only the version of the set-up moved: the sender holds what they held.
+      expect(after?.config.heldRoleIds).toEqual(before?.config.heldRoleIds);
+      expect(after?.attributesHash).toBe(before?.attributesHash);
+      expect(after?.configVersion).toBe((before?.configVersion ?? 0) + 1);
+    } finally {
+      await publishPlainExport(ws);
+    }
+    await endedUnsent(id, { state: 'rights_changed', code: 'rights_changed' }, RIGHTS_CHANGED);
+    expect(pdfs()).toEqual([]);
+    const [told] = await toldOf(ws, id);
+    expect(notificationText(`${told?.kind}.body`)).toMatch(/^Your rights or the set-up of the/);
+    for (const part of ['title', 'body']) {
+      expect(notificationText(`${told?.kind}.${part}`), part).not.toMatch(
+        /you may|your access|lost|taken away/i,
+      );
+    }
   });
 
   it('stops at the next run when the rights change after two of four were sent', async () => {

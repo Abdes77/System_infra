@@ -127,6 +127,14 @@ export const holdRoles = (ws: PrintWorkspace, userId: string, roleIds: string[])
 /** Publishes `rule` as the export rule of `ROLES.plain`; none takes it away again. */
 export const publishPlainExport = (ws: PrintWorkspace, rule?: object) =>
   republish(ws, objects(rule));
+/** Publishes the objects with another label for the field `BRANCH`: no right of anybody changes. */
+export const publishBranchLabel = (ws: PrintWorkspace, label: string) =>
+  republish(
+    ws,
+    objects().map((o) =>
+      o.id === BRANCH ? ({ ...o, body: { ...o.body, name: { en: label } } } as ConfigObject) : o,
+    ),
+  );
 /** Puts a member into a new unit, whose id it gives: their attributes change, their roles do not. */
 export async function moveToNewUnit(ws: PrintWorkspace, userId: string): Promise<string> {
   const { id } = await saveOrgUnit(ws.db, seedActor, {
