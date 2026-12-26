@@ -8310,6 +8310,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE fourth 98 at 09:10 UTC (Fable 63). Main f8100f0f87 is green, deploy and migrate steps skipped. Chain F rests until Thursday 31 December 13:00 UTC."
+  },
+  {
+   "n": 973,
+   "at": "2026-12-26T13:06:51.157Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "the domain that will be used for the tenants app is vanyre.app and is already on our vercel account (THE DOMAIN OF THE CUSTOMERS' WORKSPACES IS vanyre.app: it replaces vanyreapp.com as <tenant-domain>/TENANT_DOMAIN; vanyreapp.com is not to be bought. The owner has it already on Vercel. The main domain vanyretechnologies.com is not changed by these words. The files that name vanyreapp.com follow by a pull request; a migration already in main is not edited)"
   }
  ],
  "parts": {
