@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net';
 import type { ConfigObject } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { createAttributeCache, createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
@@ -24,6 +25,7 @@ import {
 import { COMPANY, objectOf } from '../procedures/support.ts';
 import {
   AMOUNT,
+  CLOSE,
   DEAL,
   DEAL_COMPANY,
   MARK,
@@ -127,6 +129,9 @@ const companyName = dealField(COMPANY_NAME, 'x_share_company_name', {
   type: 'text',
   computed: { formula: 'company.name' },
 });
+/** The day a deal ends, for the calendars. */
+const ENDS = newId();
+const endsOn = dealField(ENDS, 'x_share_ends_on', { type: 'date' });
 /** The line of a copy whose sender may not export all they read. */
 const EXPORT_LINE =
   'Records that the sender may not export are not in this copy, and no figure counts them.';
@@ -222,7 +227,7 @@ async function renderer(status: number, body: Buffer): Promise<Server> {
 
 beforeAll(async () => {
   stubEnv();
-  ws = await printWorkspace([wonExport, noExport, noCompany, linked, companyName]);
+  ws = await printWorkspace([wonExport, noExport, noCompany, linked, companyName, endsOn]);
   await grantFeatures(ws.tenantId, ['records.csv']);
   features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
   await setUserRoles(
@@ -541,6 +546,130 @@ describe('the copy', () => {
     expect((await store.list({ typeId: DEAL, filter: mine as never })).rows).toHaveLength(1);
     expect(html).not.toContain(MARK);
     expect(html).toContain(EXPORT_LINE);
+  });
+
+  // ---------- the period of a calendar ----------
+
+  /** The day of the copies of a calendar. */
+  const now = new Date('2026-05-14T12:00:00.000Z');
+  const MAY = 'Entries from May 1, 2026 to May 31, 2026';
+  let calendars = 0;
+  /** Deals of a calendar of their own, by the last word of their name, and that calendar. */
+  async function calendarOf(deals: Record<string, Record<string, string>>) {
+    calendars += 1;
+    const mark = `Cal${MARK}x${calendars}`;
+    for (const [word, values] of Object.entries(deals)) {
+      await access.admin.store.create(DEAL, {
+        values: { [NAME]: `${mark} ${word}`, [STAGE]: 'lead', ...values },
+      });
+    }
+    const source = {
+      ...{ typeId: DEAL, startFieldId: CLOSE, endFieldId: ENDS, titleFieldId: NAME },
+      filter: { v: 1, root: { op: 'startsWith', left: { field: NAME }, right: { value: mark } } },
+    };
+    return { mark, screen: screenTree([block('calendar', { sources: [source] })]) };
+  }
+
+  it('holds the entries of a calendar whose end field the policy alone hides', async () => {
+    const { mark, screen } = await calendarOf({
+      today: { [CLOSE]: '2026-05-14', [ENDS]: '2026-05-15' },
+      before: { [CLOSE]: '2026-04-30', [ENDS]: '2026-05-02' },
+    });
+    const own = access.admin.access;
+    expect(own.config.recordTypes.find((t) => t.id === DEAL)?.fields.map((f) => f.id)).toContain(
+      ENDS,
+    );
+    const rules = own.policy.types[DEAL];
+    if (!rules) throw new Error('no rules');
+    const types = { ...own.policy.types, [DEAL]: { ...rules, hidden: [...rules.hidden, ENDS] } };
+    const { html, missing } = await copy('admin', screen, {
+      access: { ...own, policy: { ...own.policy, types } },
+      now,
+    });
+    expect(html).toContain(MAY);
+    expect(html).toContain(`${mark} today`);
+    // That this one reaches into the month is not theirs to know.
+    expect(html).not.toContain(`${mark} before`);
+    expect(html).not.toContain('May 15, 2026');
+    expect(missing).toBe(0);
+  });
+
+  it('holds the entry of today behind 1,001 entries of last year, and none of those', async () => {
+    const { mark, screen } = await calendarOf({ today: { [CLOSE]: '2026-05-14' } });
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const [layout] = await c.query<{ value: string }>(
+        `select coalesce(
+           (select value from tenant.storage_state where tenant_id = $1::uuid and key = 'records'),
+           (select value from storage.defaults where key = 'records')) as value`,
+        [ws.tenantId],
+      );
+      const table = layout?.value === 'split' ? 'tenant.records_v2' : 'tenant.records';
+      await c.query(
+        `insert into ${table} (tenant_id, id, type_id, data)
+         select $1::uuid, gen_random_uuid(), $2::uuid,
+                jsonb_build_object($3::text, $4::text || ' old ' || g, $5::text, '2025-05-14')
+           from generate_series(1, 1001) as g`,
+        [ws.tenantId, DEAL, NAME, mark, CLOSE],
+      );
+      await c.query('commit');
+    });
+    const filter = {
+      v: 1,
+      root: { op: 'startsWith', left: { field: NAME }, right: { value: mark } },
+    } as const;
+    const measures = [{ fn: 'count' as const }];
+    const { groups } = await access.admin.store.totals({ typeId: DEAL, filter, measures });
+    expect(groups[0]?.values[0]).toBe(1002);
+    const { html, missing } = await copy('admin', screen, { now });
+    expect(html).toContain(MAY);
+    expect(html).toContain(`${mark} today`);
+    expect(html).not.toContain(`${mark} old`);
+    expect(html).not.toContain('2025');
+    expect(missing).toBe(0);
+  });
+
+  it('holds an entry that began last month and reaches into this one', async () => {
+    const { mark, screen } = await calendarOf({
+      reaches: { [CLOSE]: '2026-04-20', [ENDS]: '2026-05-01' },
+      over: { [CLOSE]: '2026-04-20', [ENDS]: '2026-04-30' },
+      next: { [CLOSE]: '2026-06-01', [ENDS]: '2026-06-02' },
+    });
+    const { html } = await copy('admin', screen, { now });
+    expect(html).toContain(`${mark} reaches`);
+    expect(html).not.toContain(`${mark} over`);
+    expect(html).not.toContain(`${mark} next`);
+  });
+
+  it('prints amounts as entered where the screen converts them, and says so', async () => {
+    const mark = `Money${MARK}`;
+    for (const [currency, amount] of Object.entries({ EUR: 123400, USD: 567800 })) {
+      const values = { [NAME]: `${mark} ${currency}`, [STAGE]: 'lead' };
+      await access.admin.store.create(DEAL, {
+        values: { ...values, [AMOUNT]: { amount, currency } },
+      });
+    }
+    const screen = screenTree([
+      block('figure', {
+        typeId: DEAL,
+        filter: { v: 1, root: { op: 'startsWith', left: { field: NAME }, right: { value: mark } } },
+        measure: { fn: 'sum', field: AMOUNT },
+        convertMoney: true,
+      }),
+    ]);
+    const line = 'Amounts in this copy stand in their own currencies.';
+    const { html, missing } = await copy('admin', screen, {
+      features: [...features, 'money.currencies'],
+    });
+    expect(html).toContain('€1,234.00');
+    expect(html).toContain('$5,678.00');
+    expect(html.split(line)).toHaveLength(2);
+    expect(html.indexOf(line)).toBeGreaterThan(html.indexOf('$5,678.00'));
+    expect(missing).toBe(0);
+    // Without the feature the screen converts nothing.
+    expect(features).not.toContain('money.currencies');
+    expect((await copy('admin', screen)).html).not.toContain(line);
   });
 
   it('is not made when a board, a list on paper, cannot be read: the error comes out as it is', async () => {

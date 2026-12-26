@@ -2,7 +2,7 @@
 // send job as `registerServerJobs()` defines it, with the real cut, and what lies in the mailbox. A
 // copy holds what its sender may see and export at the moment of sending; a link holds nothing but
 // its address; and nothing but a person's own call of `screens.share` sends a share (case 13 of
-// docs/design/part-46.md, section 5.2). Every amount is in euros.
+// docs/design/part-46.md, section 5.2). Amounts are in euros, but for one chart in two currencies.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import type { ScreenDoc } from '@erp/api-contract/screen';
@@ -344,6 +344,66 @@ describe('the copy from end to end', () => {
     }
     expect(html.slice(html.indexOf('Closing soon'))).toContain(day.format(new Date(today)));
     expect(html).not.toContain(NOT_PART);
+    expect(text).not.toContain('parts of the screen');
+  });
+
+  it('mails a chart with every currency: a drawing for each, its sums right', async () => {
+    const mark = newMark();
+    await deal(ws, mark, 'one', 'won', 111100);
+    await deal(ws, mark, 'two', 'won', 222200);
+    for (const [name, stage, amount] of [
+      ['three', 'won', 100100],
+      ['four', 'won', 400400],
+      ['five', 'lead', 700700],
+    ] as const) {
+      const id = await deal(ws, mark, name, stage);
+      await setDeal(ws, id, { [AMOUNT]: { amount, currency: 'USD' } });
+    }
+    const chart = block('chart', {
+      typeId: DEAL,
+      filter: named(mark),
+      groupBy: { field: STAGE },
+      measure: { fn: 'sum', field: AMOUNT },
+      label: { en: 'By stage' },
+    });
+    const guest = outsider();
+    const id = await press(ws.members.admin, { screen: screenWith(chart), emails: [guest] });
+    const { html, text } = await sentTo(guest, id);
+    const [euros, dollars] = [html.indexOf('By stage (EUR)'), html.indexOf('By stage (USD)')];
+    expect(euros).toBeGreaterThan(-1);
+    expect(dollars).toBeGreaterThan(euros);
+    expect(html.match(/<svg/g)).toHaveLength(2);
+    expect(html.slice(euros, dollars)).toContain('€3,333.00');
+    expect(html.slice(euros, dollars)).not.toContain('$');
+    expect(html.slice(dollars)).toContain('$5,005.00');
+    expect(html.slice(dollars)).toContain('$7,007.00');
+    expect(html.slice(dollars)).not.toContain('€');
+    expect(text).not.toContain('parts of the screen');
+  });
+
+  it('mails a calendar of the month of today in the zone of the share, and names it', async () => {
+    const mark = newMark();
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE }).format(new Date());
+    const year = Number(today.slice(0, 4));
+    await setDeal(ws, await deal(ws, mark, 'today'), { [CLOSE]: today });
+    await setDeal(ws, await deal(ws, mark, 'earlier'), { [CLOSE]: `${year - 1}-06-15` });
+    await setDeal(ws, await deal(ws, mark, 'later'), { [CLOSE]: `${year + 1}-06-15` });
+    const calendar = block('calendar', {
+      label: { en: 'Closing soon' },
+      sources: [{ typeId: DEAL, startFieldId: CLOSE, titleFieldId: NAME, filter: named(mark) }],
+    });
+    const guest = outsider();
+    const screen = screenWith(calendar);
+    const id = await press(ws.members.admin, { screen, emails: [guest], timeZone: ZONE });
+    const { html, text } = await sentTo(guest, id);
+    const day = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', dateStyle: 'medium' });
+    const [first, last] = [0, 1].map((add) =>
+      day.format(Date.UTC(year, Number(today.slice(5, 7)) - 1 + add, 1 - add)),
+    );
+    expect(html).toContain(`Entries from ${first} to ${last}`);
+    expect(html).toContain(`${mark} today`);
+    expect(html).not.toContain(`${mark} earlier`);
+    expect(html).not.toContain(`${mark} later`);
     expect(text).not.toContain('parts of the screen');
   });
 

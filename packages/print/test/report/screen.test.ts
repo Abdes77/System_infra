@@ -1,23 +1,31 @@
-// The paper form of two screen blocks (`packages/print/src/report/screen.ts`): `screen.figure`, one
-// number through one exact totals need, and `screen.text`, a text read as Markdown or printed as it
-// stands. Neither is a report block: a stored report page does not know them.
+// The paper form of three screen blocks (`packages/print/src/report/screen.ts`): `screen.figure`,
+// one number through one exact totals need, `screen.chart`, a chart with a drawing for each currency,
+// and `screen.text`, a text read as Markdown or printed as it stands. None is a report block: a stored report page does not know them.
 import type { Expr } from '@erp/records/expr';
 import { describe, expect, it } from 'vitest';
 import { buildDocument } from '../../src/html/index.ts';
-import { DEFAULT_PAPER, type DocNode } from '../../src/model.ts';
+import { DEFAULT_PAPER, type DocNode, type SvgNode } from '../../src/model.ts';
 import {
   registerScreenBlocks,
+  reportChart,
   reportDefs,
+  type ScreenChartSettings,
   type ScreenFigureSettings,
   type ScreenTextSettings,
+  screenChart,
   screenDefs,
   screenFigure,
   screenText,
 } from '../../src/report/index.ts';
 import { reportBlockSettings } from '../../src/report/settings/index.ts';
-import { buildTree, collectNeeds, type PrintTotalsResult } from '../../src/walk.ts';
+import {
+  buildTree,
+  collectNeeds,
+  type PrintTotalsGroup,
+  type PrintTotalsResult,
+} from '../../src/walk.ts';
 import type { FakeOptions } from '../blocks/fake-ctx.ts';
-import { D, DEAL, node, reportCtx, reportWalk } from './fixtures.ts';
+import { D, DEAL, LOST, node, OPEN, reportCtx, reportWalk, WON } from './fixtures.ts';
 
 const own: Expr = { v: 1, root: { op: 'eq', left: { field: D.won }, right: { value: true } } };
 
@@ -42,7 +50,7 @@ function rowsOf(settings: ScreenFigureSettings, options: FakeOptions) {
 const sumOf = (field: string, more: object = {}) =>
   figure({ measure: { fn: 'sum', field }, ...more });
 
-/** A walk that knows the screen's two blocks besides the report blocks. */
+/** A walk that knows the screen's three blocks besides the report blocks. */
 function screenWalk() {
   const walk = reportWalk();
   registerScreenBlocks(walk.registry);
@@ -148,6 +156,237 @@ describe('screen.figure', () => {
     expect(ok({ measure: { fn: 'sum' } })).toBe(false);
     expect(ok({ format: 'long' })).toBe(false);
     expect(ok({ typeId: 'deal' })).toBe(false);
+  });
+});
+
+const chart = (more: object = {}): ScreenChartSettings =>
+  screenChart.settings.parse({
+    typeId: DEAL,
+    groupBy: { field: D.stage },
+    measure: { fn: 'sum', field: D.amount },
+    kind: 'bar',
+    ...more,
+  });
+const money = (amounts: Record<string, number>) =>
+  Object.entries(amounts).map(([currency, amount]) => ({ currency, amount }));
+const group = (key: string, amounts: Record<string, number>): PrintTotalsGroup => ({
+  key,
+  values: [money(amounts)],
+});
+/** `count` groups of a text field, each with an amount in `currency`. */
+const many = (count: number, currency = 'EUR', prefix = 'g'): PrintTotalsGroup[] =>
+  Array.from({ length: count }, (_, i) => group(`${prefix}${i}`, { [currency]: (i + 1) * 100 }));
+const answers = (groups: PrintTotalsGroup[] | null, more: Partial<PrintTotalsResult> = {}) => ({
+  totals: () => (groups ? { groups, truncated: false, ...more } : null),
+});
+const BY_NAME = { groupBy: { field: D.name } };
+
+type Svg = DocNode & { kind: 'svg' };
+/** What a chart prints, a drawing as `<svg>`. */
+function chartOf(settings: ScreenChartSettings, options: FakeOptions) {
+  const { children } = screenChart.print(settings, reportCtx(options), {}) as DocNode & {
+    kind: 'stack';
+  };
+  return {
+    children,
+    lines: children.map((n) => (n.kind === 'text' ? n.text : `<${n.kind}>`)),
+    svgs: children.filter((n): n is Svg => n.kind === 'svg'),
+  };
+}
+const inside = (n: SvgNode, tag: string): SvgNode[] => [
+  ...(n.tag === tag ? [n] : []),
+  ...(n.children ?? []).flatMap((c) => inside(c, tag)),
+];
+/** What each mark of a drawing says of itself: `<series>, <category>: <value>`, without the series. */
+const marks = (svg: Svg | undefined): string[] =>
+  (svg ? inside(svg.node, 'title') : [])
+    .map((t) => t.text ?? '')
+    .filter((t) => t.includes(': '))
+    .map((t) => t.slice(t.indexOf(', ') + 2));
+/** The names of the categories below an axis. */
+const names = (svg: Svg | undefined): string[] =>
+  (svg ? inside(svg.node, 'text') : [])
+    .filter((t) => t.attrs['text-anchor'] === 'middle')
+    .map((t) => t.text ?? '');
+
+describe('screen.chart', () => {
+  const two = [
+    group(OPEN, { USD: 700, EUR: 150000 }),
+    group(WON, { EUR: 250000 }),
+    group(LOST, { USD: 300 }),
+  ];
+
+  it('draws one currency, a count and an average as report.chart draws them', () => {
+    const totals = [
+      {
+        groups: [group(OPEN, { EUR: 5 }), group(WON, {})],
+        measure: { fn: 'sum', field: D.amount },
+      },
+      { groups: [{ key: OPEN, values: [3] }], measure: { fn: 'count' } },
+      { groups: [{ key: OPEN, values: [2.345] }], measure: { fn: 'avg', field: D.qty } },
+      { groups: [], measure: { fn: 'count' } },
+    ];
+    for (const { groups, measure } of totals) {
+      for (const kind of ['bar', 'line', 'pie']) {
+        for (const dir of ['ltr', 'rtl'] as const) {
+          const s = chart({ measure, kind, title: { en: 'Deals' } });
+          const computedAt = '2026-03-05T09:30:00.000Z';
+          const ctx = { ...reportCtx(answers(groups, { computedAt })), dir };
+          expect(screenChart.print(s, ctx, {})).toEqual(reportChart.print(s, ctx, {}));
+        }
+      }
+    }
+  });
+
+  it('draws two currencies apart, in code order, each named and with its own amounts', () => {
+    const { lines, svgs } = chartOf(chart({ title: { en: 'By stage' } }), answers(two));
+    expect(lines).toEqual(['By stage (EUR)', '<svg>', 'By stage (USD)', '<svg>']);
+    expect(marks(svgs[0])).toEqual(['Open: €1,500.00', 'Won: €2,500.00']);
+    expect(marks(svgs[1])).toEqual(['Open: $7.00', 'Lost: $3.00']);
+    // Each axis goes to its own highest amount.
+    const axis = (svg?: Svg) => inside(svg?.node as SvgNode, 'text').map((t) => t.text);
+    expect(axis(svgs[0])).toContain('€2,500.00');
+    expect(axis(svgs[0]).join()).not.toContain('$');
+    expect(axis(svgs[1])).toContain('$8.00');
+    expect(axis(svgs[1]).join()).not.toContain('€');
+    expect(svgs.map((s) => s.alt)).toEqual(['Sum of Amount by Stage', 'Sum of Amount by Stage']);
+  });
+
+  it('names the currency alone without a title, and the time once at the end', () => {
+    const { lines } = chartOf(chart(), answers(two, { computedAt: '2026-03-05T09:30:00.000Z' }));
+    expect(lines.slice(0, 4)).toEqual(['EUR', '<svg>', 'USD', '<svg>']);
+    expect(lines).toHaveLength(5);
+    expect(lines[4]).toMatch(/^As of /);
+  });
+
+  it('gives each currency its pie', () => {
+    const { lines, svgs } = chartOf(chart({ kind: 'pie', title: { en: 'Pie' } }), answers(two));
+    expect(lines).toEqual(['Pie (EUR)', '<svg>', 'Pie (USD)', '<svg>']);
+    const said = svgs.map((s) => JSON.stringify(s.node));
+    expect(said[0]).toContain('€2,500.00');
+    expect(said[0]).not.toContain('$');
+    expect(said[1]).toContain('$7.00');
+    expect(said[1]).not.toContain('€');
+  });
+
+  it('draws four currencies and names the others in one line', () => {
+    const five = { USD: 5, JPY: 4, GBP: 3, EUR: 2, CAD: 1 };
+    const { lines, children } = chartOf(
+      chart({ title: { en: 'T' } }),
+      answers([group(OPEN, five)]),
+    );
+    expect(lines).toEqual([
+      ...['T (CAD)', '<svg>', 'T (EUR)', '<svg>', 'T (GBP)', '<svg>', 'T (JPY)', '<svg>'],
+      'Amounts in other currencies are not drawn: USD',
+    ]);
+    expect(children.at(-1)).toMatchObject({ style: 'muted' });
+    const { USD: _, ...four } = five;
+    expect(chartOf(chart(), answers([group(OPEN, four)])).lines).toHaveLength(8);
+  });
+
+  it('says when groups are missing: not for 50, for 51 their number, for a cut answer more', () => {
+    const lines = (count: number, more: Partial<PrintTotalsResult> = {}) =>
+      chartOf(chart(BY_NAME), answers(many(count), more)).lines;
+    expect(lines(50)).toEqual(['<svg>']);
+    expect(lines(51)).toEqual(['<svg>', 'First 50 of 51 groups']);
+    expect(lines(1000, { truncated: true })).toEqual([
+      '<svg>',
+      'First 50 of more than 1,000 groups',
+    ]);
+    const { children, svgs } = chartOf(chart(BY_NAME), answers(many(51)));
+    expect(children.at(-1)).toMatchObject({ style: 'muted' });
+    expect(marks(svgs[0])).toHaveLength(50);
+    // A count too.
+    const counted = many(51).map((g) => ({ ...g, values: [1] }));
+    const count = chart({ ...BY_NAME, measure: { fn: 'count' } });
+    expect(chartOf(count, answers(counted)).lines).toEqual(['<svg>', 'First 50 of 51 groups']);
+  });
+
+  it('keeps a group without an amount in the currency as a gap', () => {
+    const { svgs } = chartOf(chart({ kind: 'line' }), answers(two));
+    expect(names(svgs[0])).toEqual(['Open', 'Won', 'Lost']);
+    expect(names(svgs[1])).toEqual(['Open', 'Won', 'Lost']);
+    expect(marks(svgs[0])).toEqual(['Open: €1,500.00', 'Won: €2,500.00']);
+    // The line of the dollars is broken at "Won": two dots and nothing between them.
+    expect(marks(svgs[1])).toEqual(['Open: $7.00', 'Lost: $3.00']);
+    expect(inside(svgs[1]?.node as SvgNode, 'polyline')).toEqual([]);
+  });
+
+  it('passes over such a group when there are more than 50', () => {
+    const groups = [...many(5, 'USD', 'u'), ...many(48)];
+    const { lines, svgs } = chartOf(chart(BY_NAME), answers(groups));
+    expect(lines).toEqual(['EUR', '<svg>', 'USD', '<svg>']);
+    expect(names(svgs[0])).toHaveLength(48);
+    expect(marks(svgs[0])).toHaveLength(48);
+    expect(marks(svgs[1]).at(-1)).toBe('u4: $5.00');
+    // The number in the line is of the groups with an amount in that currency.
+    const more = chartOf(chart(BY_NAME), answers([...many(5, 'USD', 'u'), ...many(60)]));
+    expect(more.lines).toEqual(['EUR', '<svg>', 'First 50 of 60 groups', 'USD', '<svg>']);
+  });
+
+  it('says of a cut answer that groups may be missing where fewer than 50 are left', () => {
+    const groups = [...many(5, 'USD', 'u'), ...many(995)];
+    const { lines } = chartOf(chart(BY_NAME), answers(groups, { truncated: true }));
+    expect(lines).toEqual([
+      ...['EUR', '<svg>', 'First 50 of more than 995 groups'],
+      ...['USD', '<svg>', 'There may be more groups than the chart shows'],
+    ]);
+  });
+
+  it('draws a count once and names no currency', () => {
+    const groups = [
+      { key: OPEN, values: [3] },
+      { key: WON, values: [0] },
+    ];
+    const s = chart({ measure: { fn: 'count' }, title: { en: 'Deals' } });
+    const { lines, svgs } = chartOf(s, answers(groups));
+    expect(lines).toEqual(['Deals', '<svg>']);
+    expect(marks(svgs[0])).toEqual(['Open: 3', 'Won: 0']);
+  });
+
+  it('gives a hidden measure no value and no currency, and a refused total no drawing', () => {
+    const hidden = chart({ measure: { fn: 'sum', field: D.margin }, title: { en: 'Margin' } });
+    const { lines, svgs, children } = chartOf(hidden, answers(two));
+    expect(lines).toEqual(['Margin', '<svg>']);
+    expect(marks(svgs[0])).toEqual([]);
+    expect(JSON.stringify(children)).not.toMatch(/EUR|USD|€|\$|1,500|150000/);
+    expect(chartOf(hidden, answers(null)).lines).toEqual(['Margin']);
+  });
+
+  it('asks one totals need, the one its print reads', () => {
+    const s = chart({ groupBy: { field: D.closed, period: 'month' }, filter: own });
+    const needs = collectNeeds(node('screen.chart', s), screenWalk());
+    expect(needs).toEqual([
+      {
+        source: 'records',
+        kind: 'totals',
+        report: true,
+        typeId: DEAL,
+        filter: own,
+        groupBy: { field: D.closed, period: 'month' },
+        measures: [{ fn: 'sum', field: D.amount }],
+      },
+    ]);
+    const ctx = reportCtx(answers(two));
+    screenChart.print(s, ctx, {});
+    expect(ctx.calls.totals).toEqual(needs);
+  });
+
+  it('knows no second grouping, range or height, and bar, line and pie only', () => {
+    const extra = {
+      seriesBy: { field: D.owner },
+      range: { fieldId: D.closed, fromVar: 'from', toVar: 'to' },
+      heightPx: 200,
+    };
+    expect(chart(extra)).toEqual(chart());
+    expect(collectNeeds(node('screen.chart', { ...chart(), ...extra }), screenWalk())).toEqual(
+      collectNeeds(node('screen.chart', chart()), screenWalk()),
+    );
+    const ok = (more: object) => screenChart.settings.safeParse({ ...chart(), ...more }).success;
+    for (const kind of ['bar', 'line', 'pie']) expect(ok({ kind }), kind).toBe(true);
+    expect(ok({ kind: 'stackedBar' })).toBe(false);
+    expect(ok({ measure: { fn: 'sum' } })).toBe(false);
+    expect(ok({ filter: 'all' })).toBe(false);
   });
 });
 
@@ -258,16 +497,18 @@ describe('screen.text', () => {
   });
 });
 
-describe('the two screen definitions', () => {
+describe('the three screen definitions', () => {
   it('are version 1 of reports.pages, migrated by parsing, and no report blocks', () => {
     expect(screenDefs.map((d) => [d.type, d.version, d.feature])).toEqual([
       ['screen.figure', 1, 'reports.pages'],
+      ['screen.chart', 1, 'reports.pages'],
       ['screen.text', 1, 'reports.pages'],
     ]);
     expect(screenFigure.migrate(figure(), 1)).toEqual(figure());
+    expect(screenChart.migrate(chart(), 1)).toEqual(chart());
     expect(screenText.migrate(text('a'), 1)).toEqual(text('a'));
     const offered = [...reportDefs, ...reportBlockSettings].map((d) => d.type);
     expect(offered.filter((type) => type.startsWith('screen.'))).toEqual([]);
-    expect(reportWalk().registry.get('screen.figure')).toBeUndefined();
+    for (const { type } of screenDefs) expect(reportWalk().registry.get(type)).toBeUndefined();
   });
 });

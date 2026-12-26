@@ -14,9 +14,11 @@ import type { AccessPolicy, TypePolicy } from '@erp/records/model';
 import { PdfRendererError, type PdfRendererErrorCode, renderPdf } from '../adapters/pdf.ts';
 import type { MemberAccess } from '../context.ts';
 import { MAX_ATTACHMENT_BYTES } from '../email/limits.ts';
+import { CONVERT_FEATURE } from '../money/convert-totals.ts';
 import { exportAccess } from '../print/access.ts';
-import { type BuildNotice, buildPrint } from '../print/build.ts';
+import { type BuildNotice, buildPrint, todayIn } from '../print/build.ts';
 import { PrintDeadlineError } from '../print/load.ts';
+import { hiddenFor } from '../workflows/publish-check.ts';
 import { type ScreenTree, screenPage } from './page.ts';
 import { screenTypeIds } from './screen-types.ts';
 
@@ -136,10 +138,22 @@ export async function makeScreenCopy(
     staffId: null,
     requestId: newId(),
   });
+  // One moment for the calendar and for what a condition calls today.
+  const now = input.now ?? new Date();
+  // The configuration may show a field that the policy alone hides.
+  const hidden = hiddenFor({ policy: exporting.policy });
   const { page, notPart } = screenPage(input.screen, {
     title: input.title,
     lang: input.lang,
     exportOnly: exportsLess(access, exporting.policy, input.screen),
+    today: todayIn(now, input.timeZone),
+    timeZone: input.timeZone,
+    recordTypes: access.config.recordTypes.map((type) => ({
+      ...type,
+      fields: type.fields.filter((field) => !hidden(type.id, field.id)),
+    })),
+    // The screen converts amounts only in a workspace with the feature `money.currencies`.
+    converts: input.features.includes(CONVERT_FEATURE),
   });
   try {
     const built = await buildPrint({
@@ -158,7 +172,7 @@ export async function makeScreenCopy(
       timeZone: input.timeZone,
       root: 'report',
       deadline,
-      now: input.now,
+      now,
     });
     if (!built.document) throw new Error('screen copy: no document was built');
     // Every read above has ended: the renderer runs with no transaction open, for the time left.

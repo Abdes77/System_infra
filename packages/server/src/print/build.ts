@@ -15,7 +15,7 @@
 // `buildReportSheets` (a spreadsheet). Its notices are catalog keys and counts only.
 //
 // A report page may also be given (`page`): one the server made for this build, the paper form of
-// a screen. It takes the same path; only the lookup is left out, and its registry holds the two
+// a screen. It takes the same path; only the lookup is left out, and its registry holds the three
 // blocks of `screenDefs` as well.
 import type { BlockNode, LocalizedText, ResolvedPage } from '@erp/config';
 import { pagesAsStored } from '@erp/config/server';
@@ -177,7 +177,7 @@ function reportRegistry(): PrintRegistry {
   return reports;
 }
 
-/** The registry of a given page: the report definitions and the screen's two, registered once. */
+/** The registry of a given page: the report definitions and the screen's three, registered once. */
 function givenRegistry(): PrintRegistry {
   if (!given) {
     given = createPrintRegistry();
@@ -200,7 +200,7 @@ function printRegistry(): PrintRegistry {
 }
 
 /** `YYYY-MM-DD` of `now` in `timeZone`; the UTC date when the zone is refused. */
-function todayIn(now: Date, timeZone: string): string {
+export function todayIn(now: Date, timeZone: string): string {
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone,

@@ -1,22 +1,27 @@
-// The paper form of two screen blocks no report block can print: a single number
-// (`screen.figure`) and a text (`screen.text`). The server puts them on a page it makes itself
+// The paper form of three screen blocks no report block can print as the screen shows them: a
+// single number (`screen.figure`), a chart with every currency (`screen.chart`) and a text
+// (`screen.text`). The server puts them on a page it makes itself
 // for one build (`page` of `buildPrint`). They are not offered in the builder, so they are in
 // neither `reportDefs` nor `reportBlockSettings`, and a stored page that names one leaves it out.
 import { type Inline, LANGUAGE_PATTERN, type MarkdownBlock, parseMarkdown } from '@erp/config';
 import { z } from 'zod';
 import { pickText } from '../blocks/common.ts';
 import { chars, parseWith } from '../blocks/settings/common.ts';
-import type { DocNode } from '../model.ts';
+import { type DocNode, PRINT_LIMITS } from '../model.ts';
 import { definePrint, type PrintCtx, type PrintRegistry } from '../walk.ts';
+import { categoriesOf, chartNeeds, drawingNode, scalarOf, singleSeries } from './chart.ts';
 import {
+  currenciesOf,
   type MeasureColumn,
   measureColumn,
   measureHeading,
   measureText,
   type ReportDef,
+  reportField,
 } from './common.ts';
+import { chartSettings } from './settings/chart.ts';
 import { compareSettings } from './settings/compare.ts';
-import { ctxEnv, frame, totalsBase } from './shared.ts';
+import { ctxEnv, frame, titleOf, totalsBase } from './shared.ts';
 
 // ---------- screen.figure ----------
 
@@ -82,6 +87,91 @@ export const screenFigure = definePrint<ScreenFigureSettings, ReportDef<ScreenFi
   },
 });
 
+// ---------- screen.chart ----------
+
+/** Drawings of one chart: a currency each. The other currencies are named below them. */
+const CHART_CURRENCIES = 4;
+
+/** A chart of the screen: the settings of `report.chart` without a second grouping and a range. */
+const screenChartSettings = chartSettings
+  .omit({ seriesBy: true, range: true, heightPx: true })
+  .extend({ kind: z.enum(['bar', 'line', 'pie']) });
+export type ScreenChartSettings = z.output<typeof screenChartSettings>;
+
+/**
+ * Drawn as `report.chart` draws it, but nothing is missing without a word, because the reader of a
+ * copy cannot ask again: a money measure has a drawing for each currency, each with its own axis,
+ * and a line stands below a drawing that lacks groups.
+ */
+function printChart(settings: ScreenChartSettings, ctx: PrintCtx): DocNode {
+  const need = chartNeeds(settings, ctx.scope, ctxEnv(ctx));
+  const totals = need ? ctx.totals(need) : null;
+  const groups = totals?.groups ?? [];
+  const measure = measureColumn(ctx.recordTypes, settings.typeId, settings.measure);
+  const groupField = reportField(ctx.recordTypes, settings.typeId, settings.groupBy.field);
+  const title = titleOf(settings.title, ctx);
+  const muted = (key: string, vars: Record<string, string> = {}): DocNode => ({
+    kind: 'text',
+    text: ctx.t(`reports:screen.${key}`, vars),
+    style: 'muted',
+  });
+  const number = (n: number) => ctx.format({ type: 'number' }, n);
+  const most = PRINT_LIMITS.chartCategories;
+
+  /** The drawing of one currency (of a measure without one: `undefined`) and what it lacks. */
+  const drawn = (currency: string | undefined): DocNode[] => {
+    // A group without an amount is a gap, but never takes the place of one that has an amount.
+    const own =
+      currency === undefined || groups.length <= most
+        ? groups
+        : groups.filter((g) => scalarOf(measure, currency, g.values[0]) !== null);
+    const shown = categoriesOf(own);
+    if (shown.categories.length === 0) return [];
+    const out = [
+      drawingNode(ctx, settings, {
+        measure,
+        groupField,
+        seriesField: undefined,
+        categories: shown.categories,
+        series: singleSeries(ctx, measure, shown, currency),
+        currency,
+      }),
+    ];
+    if (own.length > most) {
+      const vars = { count: number(most), total: number(own.length) };
+      out.push(muted(totals?.truncated ? 'firstGroupsOfMore' : 'firstGroups', vars));
+    } else if (totals?.truncated) {
+      out.push(muted('moreGroups'));
+    }
+    return out;
+  };
+
+  const currencies = measure.hidden ? [] : currenciesOf(groups.map((g) => g.values[0]));
+  if (currencies.length <= 1) {
+    return frame(ctx, title, drawn(currencies[0]), totals?.computedAt);
+  }
+  const content = currencies.slice(0, CHART_CURRENCIES).flatMap((currency): DocNode[] => {
+    const text = title === '' ? currency : ctx.t('reports:screen.ofCurrency', { title, currency });
+    return [{ kind: 'text', text, style: 'heading' }, ...drawn(currency)];
+  });
+  const others = currencies.slice(CHART_CURRENCIES);
+  if (others.length > 0) content.push(muted('otherCurrencies', { currencies: others.join(', ') }));
+  return frame(ctx, '', content, totals?.computedAt);
+}
+
+export const screenChart = definePrint<ScreenChartSettings, ReportDef<ScreenChartSettings>>({
+  type: 'screen.chart',
+  version: 1,
+  feature: 'reports.pages',
+  settings: screenChartSettings,
+  migrate: parseWith(screenChartSettings),
+  needs: (settings, scope, env) => {
+    const need = chartNeeds(settings, scope, env);
+    return need ? [need] : [];
+  },
+  print: printChart,
+});
+
 // ---------- screen.text ----------
 
 /** Characters of the text in one language, as the screen's text block allows. */
@@ -135,10 +225,10 @@ export const screenText = definePrint<ScreenTextSettings, ReportDef<ScreenTextSe
 
 // ---------- the entry ----------
 
-/** The two definitions, only for a page the server made. */
-export const screenDefs: readonly ReportDef<any>[] = [screenFigure, screenText];
+/** The three definitions, only for a page the server made. */
+export const screenDefs: readonly ReportDef<any>[] = [screenFigure, screenChart, screenText];
 
-/** Registers the two definitions; the report definitions are registered apart. */
+/** Registers the three definitions; the report definitions are registered apart. */
 export function registerScreenBlocks(registry: PrintRegistry): void {
   for (const def of screenDefs) registry.register(def);
 }

@@ -12,7 +12,14 @@
   "reports": {
     "screen": {
       "notPart": "A part of the screen is not in this copy: {type}",
-      "exportOnly": "Records that the sender may not export are not in this copy, and no figure counts them."
+      "exportOnly": "Records that the sender may not export are not in this copy, and no figure counts them.",
+      "ownCurrencies": "Amounts in this copy stand in their own currencies. Where the screen shows an amount converted into another currency, this copy does not.",
+      "period": "Entries from {from} to {to}",
+      "ofCurrency": "{title} ({currency})",
+      "otherCurrencies": "Amounts in other currencies are not drawn: {currencies}",
+      "firstGroups": "First {count} of {total} groups",
+      "firstGroupsOfMore": "First {count} of more than {total} groups",
+      "moreGroups": "There may be more groups than the chart shows"
     },
     "other": "Other",
     "total": "Total",
