@@ -167,3 +167,15 @@ Deploy lines so far:
 
 - **272 IN MAIN: f8100f0f87** (T15D S5a and the two cards; T15D tells TAS1). Nothing more lands before the reset. Look first at main's run on it: green, deploy and migrate steps skipped. S5b and T15D's HANDOVER after the reset. T15D's check-in is moved to 31 December too (minute 6), the chain session's runs at 09:09 and 21:09 UTC until then: put both back to hourly (6 and 9). The private test database b3 is stopped (start.sh).
 - First after the reset: hourly check-ins back, 271 (TS9C), 273 (TIMPVH merges main), TIP1, TWS9-F1 onto this main with its one money review, repairs 27.
+
+## 26 December, 21:15 UTC: what the owner's answers (orders 973 to 991) change for chain F
+
+- **988: ask the owner nothing technical, in no session.** What only the owner can answer goes on the board as "QUESTION FOR THE OWNER", with choices and a suggestion; go on with the safe default. Tell every track after the reset. So **TS7E is decided by the chain session: yes**, it restores its own track's autobuild/state.json to the last saved state (1e8676ba1, its own branch only) and takes the corrected plan. If a permission check of that session still refuses, do not go around it: say so on the board.
+- 976: the data of a cancelled, closed workspace is kept **90 days**, no longer 30 (invoices their legal period). Lifecycle: T15D after S5b, or repairs 27; REQUIREMENTS section 9 follows chain A's documents branch.
+- 974, 977: cancelling closes access at the period's end; a small free version later (modules, users, data, no AI): parts 42 and TUI08.
+- 978: open questions about how a company works become settings with the safe default: T15I, T15U, T15N, TPO1, TIP1.
+- 983: no lawyer's review is waited for; the owner decides on a clause, a risk and a suggestion.
+- 984: live import from the named vendors is paused: no app registered, keys off, TIMPVO, TIMPVS, TIMPVZ, TIMPVT not started; 273 still lands. Only file import goes on (TIMPU2). C11F-1 is not built now.
+- 981: tracks of part 39 stand still; chain F holds none. 980: look first whether a service does it at a good price; automations of reusable parts (TIP tracks).
+- 973, 979: domains vanyre.ai (sign-in app., staff admin.) and vanyre.app (workspaces).
+- 989: chain A lands the documents branches first on 29 December. 990: go live now is the coordinator's and that session's work; chain F deploys nothing and asked on the board what holds when a merge goes online by itself: read the answer before the first landing.
