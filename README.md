@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+985. 2026-12-26T13:59Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, eleventh round. (1) C52-2, countries for ready-made agreements, condition sheets and register reports: "Sweden" (Claude drafts, he approves the text). (2) C48-5, industries after the three examples: "Real estate, Machinery and equipment". (3) C49-6, bought market data: "Yes, find providers" (Claude compares providers and prices, he chooses; nothing is bought without his yes). (4) C50-3, transport: "Both": each company's own carrier contract, or one contract of the platform.
 984. 2026-12-26T13:56Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, tenth round. (1) 12.TIMP-1, live import from Airtable, monday.com, Notion, Pipedrive, Jobber, Salesforce, Zoho and ServiceTitan: "pause this for now until I figure out" (the connections stay off, no app is registered, TIMPVO, TIMPVS, TIMPVZ and TIMPVT are not started; import from an uploaded export file is not touched). (2) C11F-1, a closed account's financial documents: "this should be an option in the setting but pause the build for now" (later a setting: only the financial documents, hand over then delete, or keep all; nothing of it is built now, the default in force stays: no account deleted by itself). (3) C52-5, a copy of an identity card: "Setting, off at start", switched on by a company with a written reason. (4) C15-1, C15T-1 and C53-7, the three bookkeeping rules: "Use the suggestions" (the defaults written there).
 983. 2026-12-26T13:52Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, ninth round. (1) A RULE FOR EVERY CHAIN: "I am a lawyer so stop asking for lawyer reviews, just make your suggestions and let me decide". Wherever a design, a gate, docs/HUMAN_TODO.md or docs/OPEN_QUESTIONS.md waits for a lawyer, it waits for HIS decision instead: the session writes the clause, the risk and its suggestion in a few plain sentences, and he decides; his yes is the approval that staff enter for a country. (2) C44.5, may one customer's advertising results help another customer's advertising: "yes it can" (his decision releases it; the reading of Meta's data rule, design 41 A21, stays written beside it as the known risk to the Meta account). (3) C44.2, a customer's own past cases: "Yes, once in the contract". (4) C45-3, asking visitors outside the EU for consent too: "no" (only where the law asks). (5) C54-6, support reading private messages between a company's staff: "Only with permission" of the people in the conversation, for a limited time; to be built.
 982. 2026-12-26T13:49Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, eighth round. (1) Lead services (customers use the tool themselves; we bring them prospects; we also close the sale for a commission): "they are different offers, we will see which ui element on the website links to each of them" (three separate offers, each a plan or offer of its own; no order of building named). (2) Countries for lead finding: "Sweden, United States, United Kingdom, Rest of the EU", each only after a lawyer's approval. (3) C53-6, does the pause of exports cover accounting systems: "No, allow accounting" (Fortnox and Visma eAccounting may be connected; TINT and TINT2 stay paused). (4) C53-1, showing and passing on loans and insurance: "Not at all" (SCOPE CUT in part 53, and wherever else a loan, an insurance or a monthly cost of one is shown or passed on, parts 52 and 56 included: the home chain takes these steps out of its designs and tracks before building; C53-2 falls away).
@@ -1071,12 +1072,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 984; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 984; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 984; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 984; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 984; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T09:10Z, orders read 972 of 984; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 985; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 985; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 985; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 985; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 985; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T09:10Z, orders read 972 of 985; 27 places
 
 ## Held by the owner
 
