@@ -8342,6 +8342,14 @@
    "scope": "all",
    "kind": "order",
    "text": "ANSWERS OF THE OWNER, 26 December 2026, second round. (1) How long is the data of a cancelled and closed workspace kept: \"90 days\" (asked for a cancelled workspace; the older rule of 30 days for a closed account, REQUIREMENTS section 9, gives way for it; invoices keep their legal period). (2) D12, the document reader outside the server, and Vercel Pro at 20 US dollars a month with it: \"Yes, build and test it\" (docs/HUMAN_TODO.md 12.TIMP-11 is answered yes; the question said: reading stays off until every test has passed and it is switched on as a step of its own. The Vercel account that holds vanyre.app and the projects vanyre-erp-client and vanyre-erp-admin is the team vanyre-ai, not the team named in docs/ACCOUNTS.md). (3) D10, where the standby copy lives: \"Decide later\"."
+  },
+  {
+   "n": 977,
+   "at": "2026-12-26T13:24:04.417Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "ANSWERS OF THE OWNER, 26 December 2026, third round. (1) What limits the very limited free version, all four chosen: \"Only some modules, Number of users, Amount of data, No AI\" (the amounts are not named; they belong in the admin app like the rest of a plan). (2) C45-6, the website of a company that does not pay: \"this should be possible to change from the settings, including having them keep the website\" (so a setting of staff, with keeping the site online as one choice). (3) C45-8, selling on the website during the free trial: \"should be customizable\". (4) The sign-in address: not decided yet; he asked which way is best for security, a separate domain included."
   }
  ],
  "parts": {
