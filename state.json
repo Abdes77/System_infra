@@ -8492,6 +8492,14 @@
    "scope": "all",
    "kind": "order",
    "text": "ANSWERS OF THE OWNER, 26 December 2026, twelfth round. (1) THE VERCEL ACCOUNT IS 'Vanyre AI' (admin@vanyre.ai, team vanyre-ai) ONLY. On the older account: \"I explicitly said to delete all mentions of the abdes77 account for no confusion to happen.\" The mentions of that Vercel account leave the files by this session's branch claude/sharp-brahmagupta-a6uwo4; no session writes them again. (The GitHub address of this repository is another thing and stays.) (2) Alerts about important matters go to admin@vanyre.ai at first. (3) C56-3, checking a company before its first listing: \"Setting, off at start\". (4) CACC-1: \"Pay for a faster machine\": prices first, he approves the cost; no test removed, the budgets stay."
+  },
+  {
+   "n": 987,
+   "at": "2026-12-26T14:05:31.531Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "FACTS from the owner's conversation, 26 December 2026 (not his words): (1) branch claude/sharp-brahmagupta-a6uwo4 writes orders 973 to 986 into docs/DECISIONS.md and docs/OPEN_QUESTIONS.md, takes every mention of the earlier Vercel account and Neon project out of the files, and changes the domains to vanyre.ai (main) and vanyre.app (workspaces) in documents, the OpenAPI default and the live tests; no pull request yet. (2) The team vanyre-ai is already on the Pro plan, so order 976's 20 US dollars are no new cost. (3) The new team holds none of the keys of Resend, Stripe, Render, Sentry and Better Stack: they must be stored there before anybody deletes the earlier account's secrets (order 957). (4) vanyre.ai is not on the team's domain list yet."
   }
  ],
  "parts": {
