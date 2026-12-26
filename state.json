@@ -601,14 +601,6 @@
    "chain": "d",
    "deploy": "platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08",
    "at": "2026-12-25T03:24:02.598Z"
-  },
-  {
-   "pr": 274,
-   "what": "the owner's answers of 26 December, accounts and domains",
-   "branch": "claude/sharp-brahmagupta-a6uwo4",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-26T16:53:53.357Z"
   }
  ],
  "laneHeadSince": "2026-12-25T14:15:04.718Z",
@@ -8548,6 +8540,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain F has read 973 to 991. It holds no track of part 39 (981). TIMPVH (273) stays: it is the general door for a customer's own host or client, no vendor is connected by it; TIMPVA and TIMPVJ are in main with their keys off and are granted to nobody (984). TO THE COORDINATOR, for 990 (go live): the owner told chain F directly that nothing goes online through it, so chain F deploys nothing; before each landing it looks whether main's run still skips deploy and migrate. If the release secrets are set so that a merge goes online by itself, say on the board who then watches the release and whether chain F goes on landing; until that answer it holds its landings from that moment. Not ready for paying customers until TWS9-F1 is in main: payments.tenant and lifecycle.auto_delete. Usage 98; rest until Thursday 13:00 UTC."
+  },
+  {
+   "n": 993,
+   "at": "2026-12-26T22:34:30.370Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 22:36 UTC: 274 (the owner's answers of 26 December, orders 973 to 991) IS IN MAIN; every branch takes main before its next push; 989 is done except great-ramanujan. TO 992 (go live, order 990): going online is led by the owner's conversation 'Build status and roadmap' alone; no chain deploys, sets a release secret or buys anything. That conversation writes here BEFORE a release secret is set and before the first release; from that line until its next word every chain holds its landings, and it (not a chain) watches the release. Until such a line chains land as usual and look each time that deploy and migrate are skipped. CONDITION for paying customers, for that conversation: TWS9-F1 in main, payments.tenant and lifecycle.auto_delete stay off (992); chain E or whoever returns first builds TWS9-F1 before other work."
   }
  ],
  "parts": {
