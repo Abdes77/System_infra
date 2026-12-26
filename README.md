@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+979. 2026-12-26T13:31Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, fifth round. (1) THE PLATFORM'S MAIN DOMAIN IS vanyre.ai: the shared sign-in address app.vanyre.ai and the staff app admin.vanyre.ai (APP_DOMAIN), beside his website on vanyre.ai; customers' workspaces on vanyre.app (order 973). His word: "vanyre.ai". It replaces vanyretechnologies.com, which is not to be bought. (2) C45-4 and C56-1, a share of sales on customers' websites and of deals between companies: "Setting, starts at 0%" (per plan, in the admin app). (3) C41-1, the platforms' country fees: "The customer pays", shown as a line of its own; needs a sentence in the terms that every customer accepts anew. (4) C44.3, the monthly AI amount for improving automations: "should also be a setting on our admin pannel" (the default of 100 US dollars stays as the start, switched off).
 978. 2026-12-26T13:26Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, fourth round. (1) A RULE FOR EVERY CHAIN: the open questions about how each customer company works (approval rules, deposits, reminders, who sees costs and the like, parts 47 to 57 of docs/OPEN_QUESTIONS.md) are answered with "Yes, make them settings": each becomes a setting that starts at the safe default already written there (settings registry, no new settings table); he is asked only about money, law, privacy and what his own company does. (2) C14: "One by one, by rank": in the order of docs/research/advertising-market.md, each only once the platform gives access. (3) C58-1: "You choose the best": Claude compares services on EU processing, no training on our requests, commercial use and an AI mark in the file, and records the choice; the account and its cost still need his yes. (4) The shared sign-in address: still open; he asks how the installed app works across two domains.
 977. 2026-12-26T13:24Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, third round. (1) What limits the very limited free version, all four chosen: "Only some modules, Number of users, Amount of data, No AI" (the amounts are not named; they belong in the admin app like the rest of a plan). (2) C45-6, the website of a company that does not pay: "this should be possible to change from the settings, including having them keep the website" (so a setting of staff, with keeping the site online as one choice). (3) C45-8, selling on the website during the free trial: "should be customizable". (4) The sign-in address: not decided yet; he asked which way is best for security, a separate domain included.
 976. 2026-12-26T13:17Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, second round. (1) How long is the data of a cancelled and closed workspace kept: "90 days" (asked for a cancelled workspace; the older rule of 30 days for a closed account, REQUIREMENTS section 9, gives way for it; invoices keep their legal period). (2) D12, the document reader outside the server, and Vercel Pro at 20 US dollars a month with it: "Yes, build and test it" (docs/HUMAN_TODO.md 12.TIMP-11 is answered yes; the question said: reading stays off until every test has passed and it is switched on as a step of its own. The Vercel account that holds vanyre.app and the projects vanyre-erp-client and vanyre-erp-admin is the team vanyre-ai, not the team named in docs/ACCOUNTS.md). (3) D10, where the standby copy lives: "Decide later".
@@ -1065,12 +1066,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 978; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 978; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 978; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 978; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 978; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T09:10Z, orders read 972 of 978; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 979; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 979; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 979; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 979; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 979; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T09:10Z, orders read 972 of 979; 27 places
 
 ## Held by the owner
 
