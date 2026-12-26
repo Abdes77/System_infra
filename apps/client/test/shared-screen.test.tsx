@@ -21,8 +21,9 @@ const fake = vi.hoisted(() => ({
   shares: {} as Record<string, Record<string, unknown> | string>,
   /** While set, `screens.sharedGet` waits for it before it answers. */
   hold: null as Promise<void> | null,
-  /** Every call, and the ids `screens.sharedGet` was asked for. */
+  /** Every call, what was shared, and the ids `screens.sharedGet` was asked for. */
   calls: [] as string[],
+  shared: [] as unknown[],
   asked: [] as unknown[],
 }));
 
@@ -64,6 +65,9 @@ function fakeApi(): unknown {
         if (typeof share === 'string') return fail(share);
         return structuredClone(share);
       }
+      case 'screens.share':
+        fake.shared.push(structuredClone(input));
+        return { id: B, path: `/shared/${B}`, state: 'ready' };
       default:
         return fail('NOT_FOUND');
     }
@@ -96,6 +100,7 @@ const catalogs: Record<string, ReturnType<typeof catalogOf>> = {
 };
 const T = catalogs.en.sharing.page as Record<string, string>;
 const TRY_AGAIN: string = catalogs.en.common.tryAgain;
+const F = catalogs.en.sharing.form as Record<string, string>;
 
 const fixture = JSON.parse(
   readFileSync('packages/server/test/assistant/fixtures/screens/every-block.json', 'utf8'),
@@ -244,6 +249,7 @@ const isRefusal = (app: App) =>
 compileAppFirst(
   () => import('../src/screens/shared.$shareId.tsx'),
   () => import('../../../packages/runtime/src/render/AnswerScreen.tsx'),
+  () => import('../../../packages/runtime/src/share/ShareScreen.tsx'),
 );
 
 beforeEach(() => {
@@ -255,6 +261,7 @@ beforeEach(() => {
     shares: { [A]: shareOf() } satisfies Record<string, Shared>,
     hold: null,
     calls: [],
+    shared: [],
     asked: [],
   });
   vi.stubGlobal('__BUILD_ID__', 'test');
@@ -635,6 +642,95 @@ describe('the shared page', () => {
     focusManager.setFocused(undefined);
     expect(fake.asked).toEqual([A]);
     expect(app.h1()).toEqual(['Jobs of the week']);
+  });
+
+  describe('"Share"', () => {
+    const shareButton = (app: App) =>
+      [...app.main().querySelectorAll('button')].find((b) => b.textContent === F.share);
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    const titleField = () => dialog()?.querySelector<HTMLInputElement>('input[type="text"]');
+    const press = async (button: HTMLButtonElement | null | undefined) => {
+      if (!button) throw new Error('no button');
+      await act(async () => button.click());
+      await settle();
+    };
+    /** The form of the page opens, and a title is typed. */
+    const fillIn = async (app: App, title: string) => {
+      await until(() => expect(shareButton(app)).toBeDefined());
+      await press(shareButton(app));
+      const field = titleField();
+      expect(field?.value).toBe('');
+      await act(async () => {
+        const { set } = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') ?? {};
+        set?.call(field, title);
+        field?.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      expect(titleField()?.value).toBe(title);
+    };
+
+    it('the owner shares the screen again, and gets a new address', async () => {
+      const screen = say(WORDS);
+      fake.shares[A] = shareOf({ mine: true, screen });
+      const app = await open(at(A));
+      await drawn(app);
+      await fillIn(app, 'Again');
+      // The title of the first share is not put in.
+      expect(dialog()?.textContent).not.toContain('Jobs of the week');
+      await press(dialog()?.querySelector<HTMLButtonElement>('button[type="submit"]'));
+      expect(fake.shared).toEqual([
+        expect.objectContaining({ screen, kind: 'link', to: 'link', title: 'Again' }),
+      ]);
+      expect(titleField()?.value).toBe(`${window.location.origin}/shared/${B}`);
+      // The page behind it stays as it was, and asked nothing again.
+      expect(app.h1()).toEqual(['Jobs of the week']);
+      expect(fake.asked).toEqual([A]);
+    });
+
+    it.each<[string, () => void]>([
+      ['for a colleague', () => {}],
+      [
+        'when nothing of the screen is left',
+        () => {
+          fake.shares[A] = shareOf({ mine: true, screen: null, removed: 1 });
+        },
+      ],
+      [
+        'in a read-only workspace',
+        () => {
+          fake.shares[A] = shareOf({ mine: true });
+          fake.me = { ...meOf(), stage: 'restricted' };
+        },
+      ],
+      [
+        'in a support session',
+        () => {
+          fake.shares[A] = shareOf({ mine: true });
+          fake.me = { ...meOf(), support: { staffId: 's1', expiresAt: EXPIRES } };
+        },
+      ],
+    ])('is not there %s', async (_, set) => {
+      set();
+      const app = await open(at(A));
+      await until(() => expect(app.h1()).toEqual(['Jobs of the week']));
+      // The button is a chunk: long enough for one that should not come.
+      await settle(30);
+      expect(shareButton(app)).toBeUndefined();
+    });
+
+    it('from one share to another with the form open: the next one is closed and empty', async () => {
+      fake.shares[A] = shareOf({ mine: true });
+      fake.shares[B] = shareOf({ mine: true, title: 'Costs', screen: say('Nine costs.') });
+      const app = await open(at(A));
+      await drawn(app);
+      await fillIn(app, 'Typed for the first');
+      await app.go(at(B));
+      await drawn(app, 'Nine costs.');
+      expect(dialog()).toBeNull();
+      expect(document.body.innerHTML).not.toContain('Typed for the first');
+      // Opens the form of the second, and finds its title empty.
+      await fillIn(app, 'Typed for the second');
+      expect(fake.shared).toEqual([]);
+    });
   });
 
   it('goes with the session: nothing of it stays in the cache', async () => {

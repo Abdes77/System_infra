@@ -4,7 +4,7 @@
 // record, and calls `screens.sharedGet` once at each visit. Whatever the reason, a "no" is one
 // text, without the title or the name. Both are other people's words: plain text, never logged.
 import { useTranslation } from '@erp/i18n';
-import { AnswerScreen } from '@erp/runtime';
+import { AnswerScreen, ShareScreen } from '@erp/runtime';
 import { Alert, AlertDescription, Button, Skeleton } from '@erp/ui';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
@@ -40,7 +40,10 @@ export function SharedScreenPage() {
   if (!on) return <NotFound />;
   // The slash behind the id: one inside it (`%2F` in the address) is no id either.
   if (sharedNext(`/shared/${shareId}/`) === undefined) return <Refused />;
-  return <SharedScreen key={shareId} id={shareId} />;
+  // The server refuses to share in a read-only workspace and to a support session, where `mine` may
+  // be true all the same.
+  const mayShare = me.stage !== 'restricted' && !me.support;
+  return <SharedScreen key={shareId} id={shareId} mayShare={mayShare} />;
 }
 
 /** Its width never follows what stands in it: a wide block scrolls in its own box. */
@@ -90,7 +93,7 @@ function Refused({ heading }: Heading) {
   );
 }
 
-function SharedScreen({ id }: { id: string }) {
+function SharedScreen({ id, mayShare }: { id: string; mayShare: boolean }) {
   const { t, i18n } = useTranslation(['sharing', 'common']);
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -162,7 +165,6 @@ function SharedScreen({ id }: { id: string }) {
   return (
     <Frame titleId={titleId}>
       <div className="flex flex-col gap-1">
-        {/* The end of this row is free for the owner's buttons. */}
         <div className="flex flex-wrap items-center gap-2 md:min-h-[2.25rem]">
           <h1
             id={titleId}
@@ -172,6 +174,12 @@ function SharedScreen({ id }: { id: string }) {
           >
             <span dir="auto">{title}</span>
           </h1>
+          {/* The owner's alone: what a colleague shared on would outlive the first share. */}
+          {mine && screen && mayShare ? (
+            <Suspense fallback={null}>
+              <ShareScreen key={id} screen={screen} />
+            </Suspense>
+          ) : null}
         </div>
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <p className="min-w-0 wrap-anywhere">
