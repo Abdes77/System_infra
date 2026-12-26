@@ -7,7 +7,7 @@ import { expect, type Locator, type Page, test } from '@playwright/test';
 import { call, runCron, signIn, tenantHost, unique } from '../helpers';
 import { chooseLanguage } from '../pictures';
 import { emailedCode, messagesTo } from '../ui';
-import { scan, scanBoth } from './scan';
+import { placesOf, scan, scanBoth } from './scan';
 
 const GLOBEX = tenantHost('globex');
 const SENDER = 'sales@globex.test';
@@ -70,12 +70,16 @@ async function firstShare(page: Page, hiddenLabel: string) {
   return { path: shared.data.path as string, dealType: deal.id, amount };
 }
 
-/** The page is not wider than the window. */
+/**
+ * The page is not wider than the window. An open dialog is `position: fixed` and never widens the
+ * page, so its own place inside the width is read as well.
+ */
 async function fitsWidth(page: Page, label: string): Promise<void> {
   const over = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
   );
   expect(over, `${label}: wider than the window`).toBeLessThanOrEqual(0);
+  expect((await placesOf(page)).misses, `${label}: a dialog off its place`).toEqual([]);
 }
 
 /**
@@ -170,11 +174,13 @@ test('a shared screen: sent, opened by a colleague after sign-in, taken back', a
   expect(path).not.toBe(first.path);
 
   await dialog.getByRole('link', { name: 'What you have shared' }).click();
-  // By no text of the catalog: the row is looked at in both languages.
-  const row = page.getByRole('main').locator('li[data-share]').filter({ hasText: title });
+  // By no text of the catalog: the row is looked at in both languages. By no role either: it is
+  // also looked at behind the open confirmation, where the page is hidden from the roles.
+  const row = page.locator('li[data-share]').filter({ hasText: title });
   await expect(row.getByText(VIEWER)).toBeVisible();
   await expect(row.getByRole('link', { name: `Open “${title}”` })).toHaveAttribute('href', path);
-  await expect(row.locator('[data-slot="share-state"]')).toHaveText('Sent');
+  // The mail is in the inbox before the share is settled, and the page asks again after 5 s.
+  await expect(row.locator('[data-slot="share-state"]')).toHaveText('Sent', { timeout: 15_000 });
   await scanAndNarrow(page, "one's own shares", () => expect(row).toBeVisible());
 
   // The colleague, on a phone and not signed in, follows the link as it stands in the mail.
@@ -221,6 +227,8 @@ test('a shared screen: sent, opened by a colleague after sign-in, taken back', a
     await expect(
       confirm.getByText('It is not certain that this share was taken back. It may still work.'),
     ).toBeVisible();
+    // The row says no more than the server answered.
+    await expect(row.locator('[data-slot="share-state"]')).toHaveText('Sent');
     await page.unroute(revoke);
     await takeBack.click();
     await expect(confirm).toHaveCount(0);
