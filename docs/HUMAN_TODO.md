@@ -284,14 +284,14 @@ was promoted, the variable must be changed.
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Four names (`docs/REQUIREMENTS.md` section 3): `vanyre.app` is bought and on the Vercel
-   team; `vanyre.ai` is to be added to it; still to buy: one name each for fallback email and for file downloads (your choice,
-   for example `vanyremail.com` and `vanyrefiles.com`; any free names you like). Only the first
-   two are set up below; the other two wait until the work that uses them. If you want Vercel to
-   manage DNS, set the nameservers of the first two at the registrar to the ones Vercel shows
-   (Domains, the domain, "Nameservers"); otherwise keep your DNS provider.
-   - Confirm: `dig NS <domain>` and `dig NS <tenant-domain>` (or any online "NS lookup") show
-     the nameservers you chose.
+4.1 Five names (`docs/REQUIREMENTS.md` section 3): `vanyre.app` (workspaces) is bought and on the
+   Vercel team. `vanyre.ai` (main) is at Namecheap and carries the owner's e-mail: it is connected
+   with single records, its nameservers are never changed. The owner said yes on 26 December 2026 to
+   `vanyresites.com` (customers' websites), `vanyremail.com` (fallback e-mail) and
+   `vanyrefiles.com` (file downloads), bought on the same team.
+   - Done by Claude on 26 December 2026: `app.vanyre.ai` and `*.vanyre.app` added to the client
+     project, `admin.vanyre.ai` to the admin project; the two records at Namecheap are still to be set.
+   - Confirm: Vercel shows "Valid Configuration" for each of the three.
 4.2 (from S085) Add the addresses to the projects (Project, Settings, Domains):
    `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
    to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the

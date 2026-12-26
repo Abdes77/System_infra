@@ -21,7 +21,7 @@ rest of the setup itself. Values are never written in this repository (it is pub
 
 | Service | Stored as | State |
 | --- | --- | --- |
-| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`rough-pine-19978355`), org VANYRE AI, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, Scale plan. `console.neon.tech` answers a session of the owner's cloud environment without a key of its own. A merge into `main` does **not** migrate it (see the rules below) |
+| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`rough-pine-19978355`), org VANYRE AI, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, Scale plan. `console.neon.tech` answers a session of the cloud environment `system_infra` without a key of its own (an organization key, `org-quiet-sun-13603773`, so `GET /users/me` answers 404). The organization also holds an empty `my-neon-project`, which nothing uses. A merge into `main` does **not** migrate it (see the rules below) |
 | Resend (email) | `RESEND_API_KEY` | Full access; no sending domain yet |
 | Stripe (payments) | `STRIPE_SECRET_KEY` | Test-mode key stored. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country); already verified by Stripe (charges and payouts enabled), so no identity step is left |
 | Render (job workers, PDF renderer) | `RENDER_API_KEY` | Workspace "Vanyre Group's workspace"; nothing created yet (paid services need the owner's yes) |
@@ -34,7 +34,9 @@ rest of the setup itself. Values are never written in this repository (it is pub
 - **AWS** (nightly backup copies): access keys not given yet. When given they are stored as
   `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY`.
 - **Spending approval**: nothing is bought without the owner's yes in chat. The main domain
-  `vanyre.ai` is not on the Vercel team yet: the owner adds it, or says where it is registered.
+  `vanyre.ai` is registered at Namecheap and carries the owner's e-mail (`admin@vanyre.ai`): connect
+  it with single records, never by changing its nameservers. The owner said yes on 26 December 2026
+  to `vanyresites.com`, `vanyremail.com` and `vanyrefiles.com` (35.70 US dollars a year together).
 - **Stripe live key** (`sk_live_…`): only when the first real customer is to pay; the account is
   already verified.
 
