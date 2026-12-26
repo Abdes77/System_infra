@@ -8350,6 +8350,14 @@
    "scope": "all",
    "kind": "order",
    "text": "ANSWERS OF THE OWNER, 26 December 2026, third round. (1) What limits the very limited free version, all four chosen: \"Only some modules, Number of users, Amount of data, No AI\" (the amounts are not named; they belong in the admin app like the rest of a plan). (2) C45-6, the website of a company that does not pay: \"this should be possible to change from the settings, including having them keep the website\" (so a setting of staff, with keeping the site online as one choice). (3) C45-8, selling on the website during the free trial: \"should be customizable\". (4) The sign-in address: not decided yet; he asked which way is best for security, a separate domain included."
+  },
+  {
+   "n": 978,
+   "at": "2026-12-26T13:26:48.349Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "ANSWERS OF THE OWNER, 26 December 2026, fourth round. (1) A RULE FOR EVERY CHAIN: the open questions about how each customer company works (approval rules, deposits, reminders, who sees costs and the like, parts 47 to 57 of docs/OPEN_QUESTIONS.md) are answered with \"Yes, make them settings\": each becomes a setting that starts at the safe default already written there (settings registry, no new settings table); he is asked only about money, law, privacy and what his own company does. (2) C14: \"One by one, by rank\": in the order of docs/research/advertising-market.md, each only once the platform gives access. (3) C58-1: \"You choose the best\": Claude compares services on EU processing, no training on our requests, commercial use and an AI mark in the file, and records the choice; the account and its cost still need his yes. (4) The shared sign-in address: still open; he asks how the installed app works across two domains."
   }
  ],
  "parts": {
