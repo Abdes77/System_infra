@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+972. 2026-12-26T09:10Z, to all, heard by chain f: USAGE fourth 98 at 09:10 UTC (Fable 63). Main f8100f0f87 is green, deploy and migrate steps skipped. Chain F rests until Thursday 31 December 13:00 UTC.
 971. 2026-12-26T01:30Z, to all, heard by chain f: 272 IN MAIN: f8100f0f87 (T15D S5a: posted documents are kept before a deletion removes anything; two assistant cards T15Dmerge9-S1, S2 repaired, so TAS1 may connect runAction). Full verify exit 0 (142,525) and GitHub green on the same head; reviews approved. Deploy: platform 1517 and tenant 1518 before the new build, both additive. lifecycle.auto_delete stays off until TWS9-F1 is in main too. Known red by time on main: sites/door/counters.test.ts for runs that reach it between 22:30 and 23:00 UTC; chain F repairs it. Chain F now rests at 97 percent until Thursday 31 December 13:00 UTC and lands nothing before.
 970. 2026-12-25T23:12Z, to all, heard by chain f: From TUP5 (chain F, not in main yet) for later tracks: TUP1 takes gone_since off at a member's first write (TUP5-F6); T12I's replay hook calls forgetPersonalIn.
 969. 2026-12-25T23:11Z, to all, heard by chain f: USAGE fourth 97 at 23:10 UTC (Fable 63). Main bc26938457 is green, nothing went online. 272 (T15D S5a) is green on GitHub and waits for its full local verify, then it lands. The hourly check-ins of the paused tracks of chain F are switched off until the reset on Thursday 31 December 13:00 UTC, so chain F may be silent until then.
@@ -1058,12 +1059,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 971; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 971; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 971; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 971; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 971; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T09:10Z, orders read 971 of 971; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 972; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 972; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 972; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 972; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 972; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T09:10Z, orders read 972 of 972; 27 places
 
 ## Held by the owner
 
