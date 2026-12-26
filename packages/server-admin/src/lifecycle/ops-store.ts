@@ -11,7 +11,8 @@
 // - In production without a bucket: null (the operations then fail with `no_store`).
 //
 // Two key shapes exist for files, checked by a pattern before any input or output:
-// `retained/<tenant>/<kind>/<name>.jsonl.gz` and `exports/<tenant>/<operation>.tar.gz` (lower-case
+// `retained/<tenant>/<kind>/<name>.jsonl.gz` (of the kind `documentfiles` alone, tar bundles,
+// `<name>.tar.gz`) and `exports/<tenant>/<operation>.tar.gz` (lower-case
 // UUIDs), plus the writer's own `<one of those>.pending`. Any other key is a TypeError. No method
 // takes a free prefix: `removeExports(tenantId)` builds `exports/<tenant>/` itself.
 //
@@ -71,7 +72,11 @@ const NO_STORE = 'private, no-store';
 
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const UUID_ONLY = new RegExp(`^${UUID}$`);
-const RETAINED_KEY = new RegExp(`^retained/${UUID}/[a-z]+/[A-Za-z0-9._-]{1,120}\\.jsonl\\.gz$`);
+/** The kind of retained file that is a tar bundle; every other kind is JSON lines. */
+export const BUNDLE_KIND = 'documentfiles';
+const RETAINED_KEY = new RegExp(
+  `^retained/${UUID}/(?:${BUNDLE_KIND}/[A-Za-z0-9._-]{1,120}\\.tar|(?!${BUNDLE_KIND}/)[a-z]+/[A-Za-z0-9._-]{1,120}\\.jsonl)\\.gz$`,
+);
 const EXPORT_KEY = new RegExp(`^exports/${UUID}/${UUID}\\.tar\\.gz$`);
 const DELETIONS_PREFIX = 'deletions/';
 const DELETION_KEY = new RegExp(`^${DELETIONS_PREFIX}(${UUID})/(${UUID})\\.json\\.gz$`);
@@ -102,9 +107,10 @@ export function checkStoredKey(key: unknown): string {
   return checkOpsKey(key);
 }
 
-/** The key of a tenant's retained file `retained/<tenant>/<kind>/<name>.jsonl.gz`. */
+/** The key of a tenant's retained file: `<name>.jsonl.gz`, of a bundle `<name>.tar.gz`. */
 export function retainedKey(tenantId: string, kind: string, name: string): string {
-  return checkOpsKey(`retained/${tenantId}/${kind}/${name}.jsonl.gz`);
+  const form = kind === BUNDLE_KIND ? 'tar' : 'jsonl';
+  return checkOpsKey(`retained/${tenantId}/${kind}/${name}.${form}.gz`);
 }
 
 /** The key of an export `exports/<tenant>/<operation>.tar.gz`. */

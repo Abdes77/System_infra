@@ -110,6 +110,11 @@ export interface CardType {
     targetTypeId?: string;
     /** Set for a text the store numbers itself: a value sent for it is dropped. */
     autoNumber?: unknown;
+    /**
+     * Set for a field the system alone fills (a computed one, or a column of a document such as its
+     * status or its total): a value sent for it is dropped.
+     */
+    filled?: true;
   }[];
 }
 
@@ -135,6 +140,8 @@ export interface CardTools {
    * setting no workspace changes and for a value it does not take.
    */
   setting(module: unknown, key: unknown, change?: { value: unknown }): Promise<CardRow[]>;
+  /** The last day the books of a legal entity are locked to for an area by its own lock, or null. */
+  lockedThrough(legalEntityId: unknown, area: unknown): Promise<string | null>;
   /**
    * The rows of a screen as the caller would keep it: every setting, each id by its name. Ends the
    * card for a screen the caller may not draw as it is.
