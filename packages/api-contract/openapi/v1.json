@@ -8945,7 +8945,7 @@
       "url": "https://{workspace}/api/v1",
       "variables": {
         "workspace": {
-          "default": "example.vanyreapp.com"
+          "default": "example.vanyre.app"
         }
       }
     }
