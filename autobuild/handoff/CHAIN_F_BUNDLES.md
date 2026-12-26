@@ -165,5 +165,5 @@ Deploy lines so far:
 
 ## 26 December, 01:35 UTC
 
-- **272 IN MAIN: f8100f0f87** (T15D S5a and the two cards; T15D tells TAS1). Nothing more lands before the reset. Look first at main's run on it: green, deploy and migrate steps skipped. S5b and T15D's HANDOVER after the reset. T15D's and the chain session's check-ins are moved to 31 December too (minutes 6 and 9): put them back to hourly.
+- **272 IN MAIN: f8100f0f87** (T15D S5a and the two cards; T15D tells TAS1). Nothing more lands before the reset. Look first at main's run on it: green, deploy and migrate steps skipped. S5b and T15D's HANDOVER after the reset. T15D's check-in is moved to 31 December too (minute 6), the chain session's runs at 09:09 and 21:09 UTC until then: put both back to hourly (6 and 9). The private test database b3 is stopped (start.sh).
 - First after the reset: hourly check-ins back, 271 (TS9C), 273 (TIMPVH merges main), TIP1, TWS9-F1 onto this main with its one money review, repairs 27.
