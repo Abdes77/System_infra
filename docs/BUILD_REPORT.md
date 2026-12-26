@@ -8545,7 +8545,7 @@ has a second reading.
 
 **After the merge of `main` (67c333883b), same day.** `pnpm verify` ended with one failed test of 138,656: a proof in
 `docs/THREAT_MODEL.md` named the case list instead of a test file, which a rule new in `main` refuses; corrected, the
-test passes. K1: 0 leaks in 4,284 cases, tenant tables 140 of 140, procedures 329 of 329, jobs 74 of 74. K2: 100 %,
+second run ended with exit 0 (5,794 s, 138,572 passed, 84 skipped). `pnpm test:e2e`: exit 0, 223 passed. K1: 0 leaks in 4,284 cases, tenant tables 140 of 140, procedures 329 of 329, jobs 74 of 74. K2: 100 %,
 24,205 of 24,205. K6: navigation p95 110.6 ms, shell 347.95 kB gzip: met, but the shell is 2.05 kB under its limit.
 The track changes no file of an app or a client package, so the growth from 323.38 kB came with the merge.
 
@@ -8564,7 +8564,6 @@ Not verified:
 
 - No real vendor was called. Salesforce's name rules and revoke address, Pipedrive's rule for company domains,
   ServiceTitan's status codes and Jobber were not readable (`docs/HUMAN_TODO.md`, TIMPVH-1).
-- No browser suite was run and `main` was not merged in the acceptance step.
 
 Frozen clauses changed: none. Migrations: none.
 
@@ -8574,5 +8573,6 @@ Deploy: nothing.
 refused through a fault of ours pauses instead of marking, a read is sent once more when its token was refreshed
 meanwhile, and scopes are cut instead of refused. Both sides' behaviour stays; what was decided where they met is in
 `docs/DECISIONS.md` ("TIMPVH (merge)"), the runs in `autobuild/archive/TIMPVH/reports/merge-main.md`. The readings
-above are of the branch before the merge; on the merged code only the tests that touch connections, the type check,
-the lint and the checks ran in the merge step, no KPI, no browser suite and no full `pnpm verify`.
+of the table are of the branch before the merge; on the merged code only the tests that touch connections, the type check,
+the lint and the checks ran in the merge step, no KPI, no browser suite and no full `pnpm verify`. Those followed
+("After the merge of `main`" above).
