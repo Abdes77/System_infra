@@ -8318,6 +8318,14 @@
    "scope": "all",
    "kind": "order",
    "text": "the domain that will be used for the tenants app is vanyre.app and is already on our vercel account (THE DOMAIN OF THE CUSTOMERS' WORKSPACES IS vanyre.app: it replaces vanyreapp.com as <tenant-domain>/TENANT_DOMAIN; vanyreapp.com is not to be bought. The owner has it already on Vercel. The main domain vanyretechnologies.com is not changed by these words. The files that name vanyreapp.com follow by a pull request; a migration already in main is not edited)"
+  },
+  {
+   "n": 974,
+   "at": "2026-12-26T13:13:54.133Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "ANSWERS OF THE OWNER, 26 December 2026. C10 (price of the Standard plan): \"this should be cutomizable through the admin app, being able to create plans and test them for different modules\". C6-1 (customer cancels properly; he chose option B of three, 'close at period end: access stops completely on the last paid day, no read-only time'): \"B but we might offer a version of the app that is very limited for free, then people can upgrade to paid plans so in that case they would only have access to the free tools for everyone\". C45-1 (domain of the customers' websites): \"Decide later\". (READING: no fixed price is to be asked of him again, staff set prices and plans in the admin app, parts 42 and TUI08. C6-1 replaces the proposed read-only period; when a free version exists a cancelled workspace falls to it instead of closing. How long data is kept after closing is not answered by these words.)"
   }
  ],
  "parts": {

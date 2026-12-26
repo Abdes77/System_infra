@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+974. 2026-12-26T13:13Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026. C10 (price of the Standard plan): "this should be cutomizable through the admin app, being able to create plans and test them for different modules". C6-1 (customer cancels properly; he chose option B of three, 'close at period end: access stops completely on the last paid day, no read-only time'): "B but we might offer a version of the app that is very limited for free, then people can upgrade to paid plans so in that case they would only have access to the free tools for everyone". C45-1 (domain of the customers' websites): "Decide later". (READING: no fixed price is to be asked of him again, staff set prices and plans in the admin app, parts 42 and TUI08. C6-1 replaces the proposed read-only period; when a free version exists a cancelled workspace falls to it instead of closing. How long data is kept after closing is not answered by these words.)
 973. 2026-12-26T13:06Z, to all, heard by chain owner: the domain that will be used for the tenants app is vanyre.app and is already on our vercel account (THE DOMAIN OF THE CUSTOMERS' WORKSPACES IS vanyre.app: it replaces vanyreapp.com as <tenant-domain>/TENANT_DOMAIN; vanyreapp.com is not to be bought. The owner has it already on Vercel. The main domain vanyretechnologies.com is not changed by these words. The files that name vanyreapp.com follow by a pull request; a migration already in main is not edited)
 972. 2026-12-26T09:10Z, to all, heard by chain f: USAGE fourth 98 at 09:10 UTC (Fable 63). Main f8100f0f87 is green, deploy and migrate steps skipped. Chain F rests until Thursday 31 December 13:00 UTC.
 971. 2026-12-26T01:30Z, to all, heard by chain f: 272 IN MAIN: f8100f0f87 (T15D S5a: posted documents are kept before a deletion removes anything; two assistant cards T15Dmerge9-S1, S2 repaired, so TAS1 may connect runAction). Full verify exit 0 (142,525) and GitHub green on the same head; reviews approved. Deploy: platform 1517 and tenant 1518 before the new build, both additive. lifecycle.auto_delete stays off until TWS9-F1 is in main too. Known red by time on main: sites/door/counters.test.ts for runs that reach it between 22:30 and 23:00 UTC; chain F repairs it. Chain F now rests at 97 percent until Thursday 31 December 13:00 UTC and lands nothing before.
@@ -1060,12 +1061,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 973; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 973; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 973; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 973; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 973; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T09:10Z, orders read 972 of 973; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 974; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 974; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 974; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 974; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 974; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T09:10Z, orders read 972 of 974; 27 places
 
 ## Held by the owner
 
