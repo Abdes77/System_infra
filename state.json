@@ -8516,6 +8516,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 26 December 16:36 UTC: the documents of the owner's conversations (branches claude/sharp-brahmagupta-a6uwo4, orders 973 to 988, and claude/great-ramanujan-nmckn7) have no pull request. CHAIN A, first thing at its return on 29 December 16:00 UTC as keeper: take both, bring main in, review, land them before anything else, so that every chain builds by the owner's answers. Until then the orders themselves hold. Nobody asks the owner about it (988)."
+  },
+  {
+   "n": 990,
+   "at": "2026-12-26T16:40:58.801Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "ANSWERS OF THE OWNER, 26 December 2026, thirteenth round. (1) GO LIVE: \"Now, customers too\": the finished core goes online now and paying customers may sign up; new parts are added as they finish; terms and privacy texts are needed first. (2) Names: \"Yes, buy all three\": vanyresites.com for customers' websites (this answers C45-1, SITES_DOMAIN), vanyremail.com for fallback e-mail, vanyrefiles.com for file downloads, 35.70 US dollars together, on the Vercel account Vanyre AI. The session that asked buys them, no other. (3) vanyre.ai is registered at Namecheap. (4) D10, the standby copy: \"Yes, but later\": prepared now, switched on at around 100 customers."
   }
  ],
  "parts": {
