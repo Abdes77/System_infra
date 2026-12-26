@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S25",
-    "phase": "review",
-    "attempt": 1,
-    "base": "64d66af23f3300a78937d18b3434688157238916",
-    "issued": false,
-    "issued_at": "2026-12-26T18:15:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -261,8 +252,12 @@
       "review": "applied"
     },
     "TAS5S25": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T19:43:09Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS5S11m": {
       "status": "done",
@@ -334,5 +329,6 @@
   ],
   "watchdog": "trig_01K5ouqBah5roK3tsKCYxYvF",
   "runner_started_at": "2026-12-23T08:18:41Z",
-  "taken_over_at": "2026-12-25T02:39:28Z"
+  "taken_over_at": "2026-12-25T02:39:28Z",
+  "reason": "merge of main before TAS5S14r"
 }
