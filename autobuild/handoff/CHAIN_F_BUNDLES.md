@@ -162,3 +162,8 @@ Deploy lines so far:
 
 - **TIMPVH finished on its branch: pull request 273 (draft), d596e8a9bc**, 12 of 12, all own proofs green on main 67c333883b, Deploy: nothing. 14 files conflict with main (6 of them the connectors' gate and sign-in). After the reset it merges main once, right after 271 and with nothing else on the connectors about to land: builder, one Opus review, full runs, `sources: ['import']` also for airtable and jobber. Then it joins the lane.
 - Its notes for the keeper: first load 347.95 of 350 kB on its merge (main's growth): plan a cut; repairs 27 also reads `changedToken` in connectors/call.ts (overlapping sign-in and refresh, low, ask TIMPVH); F1 of oauth-golden.test.ts later.
+
+## 26 December, 01:35 UTC
+
+- **272 IN MAIN: f8100f0f87** (T15D S5a and the two cards; T15D tells TAS1). Nothing more lands before the reset. Look first at main's run on it: green, deploy and migrate steps skipped. S5b and T15D's HANDOVER after the reset. T15D's and the chain session's check-ins are moved to 31 December too (minutes 6 and 9): put them back to hourly.
+- First after the reset: hourly check-ins back, 271 (TS9C), 273 (TIMPVH merges main), TIP1, TWS9-F1 onto this main with its one money review, repairs 27.
