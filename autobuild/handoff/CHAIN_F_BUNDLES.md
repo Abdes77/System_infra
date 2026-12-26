@@ -157,3 +157,8 @@ Deploy lines so far:
 
 - 272 on c56bc68467: GitHub all green; the local verify ended red in two tests of the site's door (TWS18, not touched by 272): 142,523 passed, 2 failed. It starts again at 00:10 UTC on the same head and ends about 01:45. Lands on exit 0. In the lane.
 - **Repairs 27, two more tests of main red by time**: (a) packages/server sites/door/counters.test.ts "has its part once in a window of the site, also when its counter began in the window before": red for every run that reaches it between 22:30 and 23:00 UTC (real time plus 90 minutes crosses midnight, a network then gets a second part, which the code intends): give the case a fixed start. (b) sites/door/review-order41.test.ts "a wrong proof is checked without the derivation": compares two measured times; count the derivations instead.
+
+## 26 December, 00:55 UTC
+
+- **TIMPVH finished on its branch: pull request 273 (draft), d596e8a9bc**, 12 of 12, all own proofs green on main 67c333883b, Deploy: nothing. 14 files conflict with main (6 of them the connectors' gate and sign-in). After the reset it merges main once, right after 271 and with nothing else on the connectors about to land: builder, one Opus review, full runs, `sources: ['import']` also for airtable and jobber. Then it joins the lane.
+- Its notes for the keeper: first load 347.95 of 350 kB on its merge (main's growth): plan a cut; repairs 27 also reads `changedToken` in connectors/call.ts (overlapping sign-in and refresh, low, ask TIMPVH); F1 of oauth-golden.test.ts later.
