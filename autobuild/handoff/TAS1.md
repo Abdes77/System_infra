@@ -15,6 +15,8 @@ Branch `claude/final-build-tas1`, run in `autobuild/` (`state.json`, `plan.json`
 - For the review of S04c: a `continue` that takes a waiting turn before its count is refused can make one model request that is not counted; both limits refuse also while a workspace's limits are only observed, unlike `docs/HOWTO.md`.
 - **Between S04c and S04b, before `replan`**: in `steps/TAS1S07.md`, paragraph `permitSchemaOf`, add: `readOnly` is also every field the store fills itself (`readonly`, `computed`, `autoNumber`, and system columns the store drops on a write; finding `T15Dcards-S2`), asked of the one place T15D's repair of `recordCard` uses, no second list; tests: over every field of the CRM and finance types, whatever the store does not keep from a create or an update is `readOnly` here, and an order that names such a field is asked.
 
+- 26 December: T15D's two card repairs are in main (pull request 272, merge `f8100f0f8`), so S05 no longer waits; merge that main between S04c and S04b. The rule for `readOnly` in S07 is `filled` of `assistant/names.ts` (`CardType`).
+
 ## Open
 
 - **S05 waits for T15D's repairs of two cards** (`T15Dmerge9-S1`, `-S2` in `FINDINGS.md`) before `use_action` calls `runAction`: approved, they come to main with pull request 272; chain F's chain session or T15D's session says when.
