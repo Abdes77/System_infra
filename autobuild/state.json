@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016RdqYjSegVZKqwGKqACn5K",
   "lean": true,
-  "current": {
-    "id": "TAS5S19",
-    "phase": "review",
-    "attempt": 1,
-    "base": "eb5b2dbb45c6bb922e673565c521c92dbd62bdb9",
-    "issued": false,
-    "issued_at": "2026-12-26T12:21:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -245,8 +236,12 @@
       "review": "applied"
     },
     "TAS5S19": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-26T14:22:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S20": {
       "status": "todo",
@@ -322,5 +317,6 @@
   ],
   "watchdog": "trig_01K5ouqBah5roK3tsKCYxYvF",
   "runner_started_at": "2026-12-23T08:18:41Z",
-  "taken_over_at": "2026-12-25T02:39:28Z"
+  "taken_over_at": "2026-12-25T02:39:28Z",
+  "reason": "after TAS5S19: findings and hand-over"
 }
