@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+988. 2026-12-26T14:11Z, to all, heard by chain owner: A RULE FOR EVERY SESSION OF EVERY CHAIN, the owner's words of 26 December 2026: "I meant leave no questions in stanby, ask me all questions you have now is what I meant, and make it clear to stop asking me if it should merge or push or whatever from any sessions because I won't do it and things will stay blocked so do what makes sence and if it is required you ask me something first make it happen in a given session that is for that purpose, because I won't read all sessions and I don't even know what merge or push means and don't want to know this is not my job it is yours mine is only to explain what I want". SO: (1) no session asks him whether to commit, push, open or merge a pull request, release a track or anything else technical: it does what makes sense by the rules of autobuild/COORDINATION.md. (2) A question only he can answer (what he wants, money, law, his accounts) goes to the ONE conversation for his questions, never into another session: write it on the board as an order that begins QUESTION FOR THE OWNER, in plain words, with choices and a suggestion, and go on with the safe default meanwhile. That conversation reads the board and asks him. (3) Plain words to him, no technical terms. (4) D10 is NOT decided by his word 'standby' in this message: he meant that no question may be left waiting.
 987. 2026-12-26T14:05Z, to all, heard by chain owner: FACTS from the owner's conversation, 26 December 2026 (not his words): (1) branch claude/sharp-brahmagupta-a6uwo4 writes orders 973 to 986 into docs/DECISIONS.md and docs/OPEN_QUESTIONS.md, takes every mention of the earlier Vercel account and Neon project out of the files, and changes the domains to vanyre.ai (main) and vanyre.app (workspaces) in documents, the OpenAPI default and the live tests; no pull request yet. (2) The team vanyre-ai is already on the Pro plan, so order 976's 20 US dollars are no new cost. (3) The new team holds none of the keys of Resend, Stripe, Render, Sentry and Better Stack: they must be stored there before anybody deletes the earlier account's secrets (order 957). (4) vanyre.ai is not on the team's domain list yet.
 986. 2026-12-26T14:02Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, twelfth round. (1) THE VERCEL ACCOUNT IS 'Vanyre AI' (admin@vanyre.ai, team vanyre-ai) ONLY. On the older account: "I explicitly said to delete all mentions of the abdes77 account for no confusion to happen." The mentions of that Vercel account leave the files by this session's branch claude/sharp-brahmagupta-a6uwo4; no session writes them again. (The GitHub address of this repository is another thing and stays.) (2) Alerts about important matters go to admin@vanyre.ai at first. (3) C56-3, checking a company before its first listing: "Setting, off at start". (4) CACC-1: "Pay for a faster machine": prices first, he approves the cost; no test removed, the budgets stay.
 985. 2026-12-26T13:59Z, to all, heard by chain owner: ANSWERS OF THE OWNER, 26 December 2026, eleventh round. (1) C52-2, countries for ready-made agreements, condition sheets and register reports: "Sweden" (Claude drafts, he approves the text). (2) C48-5, industries after the three examples: "Real estate, Machinery and equipment". (3) C49-6, bought market data: "Yes, find providers" (Claude compares providers and prices, he chooses; nothing is bought without his yes). (4) C50-3, transport: "Both": each company's own carrier contract, or one contract of the platform.
@@ -1074,12 +1075,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-24T10:58Z, orders read 322 of 987; marked away until 2026-12-29T16:00Z; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 987; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 987; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 987; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 987; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T09:10Z, orders read 972 of 987; 27 places
+- a: last heard from 2026-12-24T10:58Z, orders read 322 of 988; marked away until 2026-12-29T16:00Z; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 988; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 988; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 988; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 988; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T09:10Z, orders read 972 of 988; 27 places
 
 ## Held by the owner
 

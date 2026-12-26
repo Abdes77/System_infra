@@ -8500,6 +8500,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FACTS from the owner's conversation, 26 December 2026 (not his words): (1) branch claude/sharp-brahmagupta-a6uwo4 writes orders 973 to 986 into docs/DECISIONS.md and docs/OPEN_QUESTIONS.md, takes every mention of the earlier Vercel account and Neon project out of the files, and changes the domains to vanyre.ai (main) and vanyre.app (workspaces) in documents, the OpenAPI default and the live tests; no pull request yet. (2) The team vanyre-ai is already on the Pro plan, so order 976's 20 US dollars are no new cost. (3) The new team holds none of the keys of Resend, Stripe, Render, Sentry and Better Stack: they must be stored there before anybody deletes the earlier account's secrets (order 957). (4) vanyre.ai is not on the team's domain list yet."
+  },
+  {
+   "n": 988,
+   "at": "2026-12-26T14:11:35.122Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "A RULE FOR EVERY SESSION OF EVERY CHAIN, the owner's words of 26 December 2026: \"I meant leave no questions in stanby, ask me all questions you have now is what I meant, and make it clear to stop asking me if it should merge or push or whatever from any sessions because I won't do it and things will stay blocked so do what makes sence and if it is required you ask me something first make it happen in a given session that is for that purpose, because I won't read all sessions and I don't even know what merge or push means and don't want to know this is not my job it is yours mine is only to explain what I want\". SO: (1) no session asks him whether to commit, push, open or merge a pull request, release a track or anything else technical: it does what makes sense by the rules of autobuild/COORDINATION.md. (2) A question only he can answer (what he wants, money, law, his accounts) goes to the ONE conversation for his questions, never into another session: write it on the board as an order that begins QUESTION FOR THE OWNER, in plain words, with choices and a suggestion, and go on with the safe default meanwhile. That conversation reads the board and asks him. (3) Plain words to him, no technical terms. (4) D10 is NOT decided by his word 'standby' in this message: he meant that no question may be left waiting."
   }
  ],
  "parts": {
