@@ -733,6 +733,48 @@ describe('the shared page', () => {
     });
   });
 
+  describe('"What you have shared"', () => {
+    const link = (app: App) =>
+      [...app.main().querySelectorAll('a')].find((a) => a.textContent === F.ownShares);
+
+    it.each<[string, () => void]>([
+      ['', () => {}],
+      [
+        'when nothing of the screen is left',
+        () => {
+          fake.shares[A] = shareOf({ mine: true, screen: null, removed: 1 });
+        },
+      ],
+      [
+        'in a read-only workspace',
+        () => {
+          fake.me = { ...meOf(), stage: 'restricted' };
+        },
+      ],
+    ])('leads the owner to the list %s', async (_, set) => {
+      fake.shares[A] = shareOf({ mine: true });
+      set();
+      const app = await open(at(A));
+      await until(() => expect(link(app)?.getAttribute('href')).toBe('/settings/shared'));
+    });
+
+    it.each<[string, () => void]>([
+      ['for a colleague', () => {}],
+      [
+        'in a support session, where the list is refused',
+        () => {
+          fake.shares[A] = shareOf({ mine: true });
+          fake.me = { ...meOf(), support: { staffId: 's1', expiresAt: EXPIRES } };
+        },
+      ],
+    ])('is not there %s', async (_, set) => {
+      set();
+      const app = await open(at(A));
+      await until(() => expect(app.h1()).toEqual(['Jobs of the week']));
+      expect(link(app)).toBeUndefined();
+    });
+  });
+
   it('goes with the session: nothing of it stays in the cache', async () => {
     const app = await open(at(A));
     await drawn(app);

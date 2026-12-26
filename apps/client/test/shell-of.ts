@@ -36,6 +36,7 @@ const SETTINGS = [
   ['imports', 'imports:menu', '/settings/imports', 'imports.scheduled', 'config.edit.workflows'],
   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
   ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
+  ['shared', 'sharing:own.title', '/settings/shared', 'assistant.share', null],
   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
 ] as const;
 

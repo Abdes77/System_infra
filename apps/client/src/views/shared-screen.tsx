@@ -5,9 +5,9 @@
 // text, without the title or the name. Both are other people's words: plain text, never logged.
 import { useTranslation } from '@erp/i18n';
 import { AnswerScreen, ShareScreen } from '@erp/runtime';
-import { Alert, AlertDescription, Button, Skeleton } from '@erp/ui';
+import { Alert, AlertDescription, Button, inAppHref, Skeleton } from '@erp/ui';
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { useParams } from '@tanstack/react-router';
+import { useParams, useRouter } from '@tanstack/react-router';
 import { type ReactNode, type Ref, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../api';
 import { sharedNext } from '../next-path';
@@ -43,7 +43,8 @@ export function SharedScreenPage() {
   // The server refuses to share in a read-only workspace and to a support session, where `mine` may
   // be true all the same.
   const mayShare = me.stage !== 'restricted' && !me.support;
-  return <SharedScreen key={shareId} id={shareId} mayShare={mayShare} />;
+  // The list of one's own shares refuses a support session, and works in a read-only workspace.
+  return <SharedScreen key={shareId} id={shareId} mayShare={mayShare} mayList={!me.support} />;
 }
 
 /** Its width never follows what stands in it: a wide block scrolls in its own box. */
@@ -93,7 +94,18 @@ function Refused({ heading }: Heading) {
   );
 }
 
-function SharedScreen({ id, mayShare }: { id: string; mayShare: boolean }) {
+/** The page of the person's own shares. */
+const OWN_SHARES = '/settings/shared';
+
+function SharedScreen({
+  id,
+  mayShare,
+  mayList,
+}: {
+  id: string;
+  mayShare: boolean;
+  mayList: boolean;
+}) {
   const { t, i18n } = useTranslation(['sharing', 'common']);
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -174,10 +186,11 @@ function SharedScreen({ id, mayShare }: { id: string; mayShare: boolean }) {
           >
             <span dir="auto">{title}</span>
           </h1>
+          {mine && mayList ? <OwnSharesLink /> : null}
           {/* The owner's alone: what a colleague shared on would outlive the first share. */}
           {mine && screen && mayShare ? (
             <Suspense fallback={null}>
-              <ShareScreen key={id} screen={screen} />
+              <ShareScreen key={id} screen={screen} ownSharesHref={OWN_SHARES} />
             </Suspense>
           ) : null}
         </div>
@@ -207,6 +220,25 @@ function SharedScreen({ id, mayShare }: { id: string; mayShare: boolean }) {
         </Suspense>
       ) : null}
     </Frame>
+  );
+}
+
+function OwnSharesLink() {
+  const { t } = useTranslation('sharing');
+  const router = useRouter();
+  return (
+    <a
+      href={OWN_SHARES}
+      className="inline-flex items-center text-sm font-medium text-primary underline underline-offset-4 max-md:min-h-[2.75rem]"
+      onClick={(event) => {
+        const to = inAppHref(event);
+        if (to === null) return;
+        event.preventDefault();
+        router.history.push(to);
+      }}
+    >
+      {t('form.ownShares')}
+    </a>
   );
 }
 

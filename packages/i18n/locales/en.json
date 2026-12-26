@@ -5944,6 +5944,55 @@
       "notCopied": "Could not copy. The address is selected: copy it by hand.",
       "mailing": "The mails are being sent.",
       "ownShares": "What you have shared"
+    },
+    "own": {
+      "title": "What you have shared",
+      "help": "Everything you shared, and whether its mails went out. You can take a share back here.",
+      "loading": "Loading what you have shared…",
+      "empty": "You have not shared anything yet. To share a screen, press Share beside it.",
+      "private": "Shares are private to the person who made them.",
+      "link": "Link",
+      "copy": "Copy",
+      "when": "Shared {{date}}",
+      "until": "Can be opened until {{date}}",
+      "copyUntil": "Expires {{date}}",
+      "addresses": "Addresses",
+      "state": {
+        "open": "Open",
+        "sending": "Sending",
+        "sent": "Sent",
+        "partly_sent": "Partly sent",
+        "not_sent": "Not sent",
+        "rights_changed": "Stopped, because your rights or the set-up of the workspace changed",
+        "taken_back": "Taken back",
+        "expired": "Expired"
+      },
+      "unconfirmed": "Not confirmed for every address",
+      "recipient": {
+        "waiting": "Waiting",
+        "sent": "Sent",
+        "not_sent": "Not sent",
+        "unconfirmed": "Not confirmed"
+      },
+      "copyAddress": "Copy address",
+      "copyAddressNamed": "Copy address of “{{title}}”",
+      "open": "Open",
+      "openNamed": "Open “{{title}}”",
+      "takeBack": "Take back",
+      "takeBackNamed": "Take back “{{title}}”",
+      "confirmTitle": "Take back this share?",
+      "confirmLink": "From now on nobody can open it, also those who have the mail. Mails not yet begun are not sent.",
+      "confirmCopy": "A copy that went out cannot be called back. Mails not yet begun are not sent.",
+      "taking": "Taking back…",
+      "done": "Taken back.",
+      "mailsOut_one": "{{count}} mail had gone out or was going out already.",
+      "mailsOut_other": "{{count}} mails had gone out or were going out already.",
+      "unsure": "For some addresses it is not known whether the mail went out.",
+      "gone": "This share is no longer there.",
+      "failedLink": "It is not certain that this share was taken back. It may still work.",
+      "failedCopy": "It is not certain that this was taken back. Mails not yet sent may still go out.",
+      "more": "Show more",
+      "moreFailed": "More could not be loaded."
     }
   }
 }

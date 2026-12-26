@@ -39,9 +39,21 @@ import {
   type ShareFacts,
   type ShareKind,
 } from '../share/store.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { catalogLang, refuse, zoneOf } from './print.ts';
 import { mapped } from './records.ts';
+
+// Every member with the feature has shares of their own.
+registerShellEntries({
+  key: 'shared',
+  place: 'settings',
+  labelKey: 'sharing:own.title',
+  icon: 'share-2',
+  opens: { route: '/settings/shared' },
+  feature: 'assistant.share',
+  order: 99,
+});
 
 /**
  * Every `VALIDATION` refusal of `screens.share`; `*` stands for a place in the list or the screen.
