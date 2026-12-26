@@ -138,4 +138,33 @@ describe('a request whose tenant entry fails', () => {
       { state: 'failed', error_code: 'internal' },
     ]);
   });
+
+  it('keeps another failure what it is, though a deletion of the tenant began', async () => {
+    const operation = newId();
+    await platformSql(
+      `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+       values ($1::uuid, $2::uuid, 'delete', 'failed', '{"phase": "purge"}')`,
+      [operation, t.tenantId],
+    );
+    try {
+      const failure = await requestRun(
+        { tenantId: t.tenantId, at: new Date(Date.now() - 120_000), reason: REASON },
+        owner.actor(),
+        { source: windowOnly, events: () => [{ topic: '', payload: {} }] },
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).not.toMatchObject({ code: 'deletion_begun' });
+    } finally {
+      await platformSql('delete from platform.tenant_operations where id = $1::uuid', [operation]);
+    }
+    const [run] = await platformSql(
+      `select state, error_code from platform.tenant_restore_runs
+        where tenant_id = $1::uuid order by id desc limit 1`,
+      [t.tenantId],
+    );
+    expect(run).toEqual({ state: 'failed', error_code: 'internal' });
+  });
 });

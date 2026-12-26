@@ -67,6 +67,10 @@ const REFUSED: unknown[] = [
   `retained/${A}/audit/x.jsonl.gz/..`,
   `retained/${A}/audit/x.jsonl.gz.pending.pending`,
   `retained/${A}/x.jsonl.gz`,
+  // Each kind has its one form: the bundles of stored files a tar, every other JSON lines.
+  `retained/${A}/documentfiles/x.jsonl.gz`,
+  `retained/${A}/audit/x.tar.gz`,
+  `retained/${A}/documents/x.tar.gz`,
   `retained/not-a-uuid/audit/x.jsonl.gz`,
   `exports/${A}/${OP}.tar`,
   `exports/${A}/${OP}.jsonl.gz`,
@@ -137,6 +141,8 @@ describe('keys', () => {
     expect(retainedKey(A, 'audit', '2026-01-deletion-x')).toBe(
       `retained/${A}/audit/2026-01-deletion-x.jsonl.gz`,
     );
+    expect(retainedKey(A, 'documents', 'x')).toBe(`retained/${A}/documents/x.jsonl.gz`);
+    expect(retainedKey(A, 'documentfiles', 'x')).toBe(`retained/${A}/documentfiles/x.tar.gz`);
     expect(exportKey(A, OP)).toBe(`exports/${A}/${OP}.tar.gz`);
     expect(() => retainedKey(A, '..', 'x')).toThrow(TypeError);
     expect(() => retainedKey(A, 'audit', '../x')).toThrow(TypeError);

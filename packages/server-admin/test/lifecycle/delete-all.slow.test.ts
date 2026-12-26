@@ -105,7 +105,7 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     });
     vi.mocked(console.error).mockRestore();
     expect(state).toBe('done');
-    expect(stops).toEqual(['retain', 'objects', 'purge', 'platform']);
+    expect(stops).toEqual(['retain', 'documents', 'objects', 'purge', 'platform']);
 
     const left = await rowCounts('tenant', a.tenantId, names);
     expect(Object.entries(left).filter(([, n]) => n !== 0)).toEqual([]);

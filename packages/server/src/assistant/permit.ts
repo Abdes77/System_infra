@@ -48,7 +48,10 @@ export interface PermitField {
   type: FieldTypeKey;
   options?: { id: string; names: string[] }[];
   targetTypeId?: string;
-  /** The user may read it and not write it: a sentence that could mean it is asked. */
+  /**
+   * The user may read it and not write it, or the store fills it itself (`filled` of `CardType`, a
+   * number it gives): a sentence that could mean it is asked.
+   */
   readOnly?: boolean;
 }
 

@@ -2,7 +2,43 @@
 // codes, tax settings and tax registrations of a legal entity, and VAT number checks. All of it
 // concerns money.
 import { defineRules } from './registry.ts';
-import { nullMeans } from './types.ts';
+import { type CardOf, nullMeans } from './types.ts';
+
+/** The areas with a word of their own at `assistant.card.area<Name>`; another shows as stored. */
+const AREA_WORDS: Readonly<Record<string, string>> = {
+  sales: 'areaSales',
+  purchases: 'areaPurchases',
+  inventory: 'areaInventory',
+  ledger: 'areaLedger',
+  all: 'areaAll',
+};
+/**
+ * The company, the area by its word, the day with the day its lock stands at now, and what the
+ * change does. A reopening speaks of its own lock only: an area is also closed by the lock of `all`,
+ * and one of its own can still stand when that is reopened.
+ */
+const periodCard =
+  (effect: 'periodCloses' | 'periodOpens'): CardOf =>
+  async (_ctx, input, tools) => {
+    const { legalEntityId, area, through } = input as Record<string, unknown>;
+    if (typeof area !== 'string' || typeof through !== 'string') return 'hidden';
+    const word = Object.hasOwn(AREA_WORDS, area) ? AREA_WORDS[area] : undefined;
+    const card = 'assistant:card';
+    return {
+      rows: [
+        { labelKey: `${card}.entity`, value: await tools.name('entity', legalEntityId) },
+        { labelKey: `${card}.area`, value: word ? tools.own(word) : area },
+        {
+          labelKey: `${card}.through`,
+          type: 'date',
+          value: through,
+          old: await tools.lockedThrough(legalEntityId, area),
+        },
+        { labelKey: `${card}.${effect}`, value: true },
+      ],
+      used: ['legalEntityId', 'area', 'through'],
+    };
+  };
 
 defineRules('finance', {
   'periods.list': {
@@ -19,6 +55,7 @@ defineRules('finance', {
     words: ['close the month', 'month end', 'close the books', 'accounting period'],
     repeat: 'once',
     ids: { legalEntityId: 'entity' },
+    card: periodCard('periodCloses'),
   },
   // The version it must name makes a second call a conflict.
   'periods.reopen': {
@@ -27,6 +64,7 @@ defineRules('finance', {
     words: ['unlock', 'open the month', 'accounting period'],
     repeat: 'safe',
     ids: { legalEntityId: 'entity' },
+    card: periodCard('periodOpens'),
   },
   'tax.codes.list': {
     class: 'read',

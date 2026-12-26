@@ -1313,7 +1313,7 @@ For a table of documents that are posted and then never change (track T15D; `doc
 3. Every check on the value of one column is named `<table>_<column>_check`, and no other check is named so.
 4. An entry in a file under `packages/records/src/model/typed-tables/` (kinds, system and operational columns equal to the trigger's arguments, `mapAll`, `rows: 'system'`, `document` or `parent`, `default` for a `not null` column that a person fills) and its line in `typed-tables.ts`.
 5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
-6. An entry in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`), so the deletion of an account keeps the posted documents. `countPostedDocuments` finds a new document table by the registry.
+6. An index `(tenant_id, posted_at, id) where status <> 'draft'` on a document table (`1518_rt_invoice_posted_idx.sql`). The deletion of an account keeps the posted documents of every document table of the registry, with the rows of its line tables and its stored files, in the ops store (`packages/server-admin/src/lifecycle/documents.ts`): no list entry and no new kind. It reads the lines by their parent column, and in the order of a column `position` when there is one.
 7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
 8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
 9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
@@ -3147,10 +3147,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
 1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export

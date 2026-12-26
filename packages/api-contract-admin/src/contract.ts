@@ -319,7 +319,19 @@ const tenants = {
     .input(tenantId)
     .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        confirmSubdomain: z.string(),
+        /**
+         * The number of posted financial documents staff read before they delete the tenant. Without it, or
+         * with another number than there are, a tenant that has any answers `CONFLICT`
+         * `posted_documents` with the number in `fields`; one whose database gives no answer
+         * `posted_unreadable`, whatever stands here.
+         */
+        confirmPostedDocuments: z.number().int().min(0).optional(),
+      }),
+    )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
@@ -1763,7 +1775,10 @@ export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
 /** A retained file of a tenant (`platform.retained_archives`), not its content. */
 export const retainedArchiveSchema = z.object({
   id: z.string(),
-  /** What the file holds: `audit`. */
+  /**
+   * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them).
+   */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
   source: z.enum(['archive', 'deletion']),

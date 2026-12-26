@@ -3925,6 +3925,9 @@ export const rtInvoice = tenantSchema.table(
     index('rt_invoice_open_idx')
       .on(t.tenantId, t.legalEntityId, t.dueDate)
       .where(sql`${t.status} = 'posted' and ${t.deletedAt} is null`),
+    index('rt_invoice_posted_idx')
+      .on(t.tenantId, t.postedAt, t.id)
+      .where(sql`${t.status} <> 'draft'`),
   ],
 );
 
