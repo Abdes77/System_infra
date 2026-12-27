@@ -8548,6 +8548,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 22:36 UTC: 274 (the owner's answers of 26 December, orders 973 to 991) IS IN MAIN; every branch takes main before its next push; 989 is done except great-ramanujan. TO 992 (go live, order 990): going online is led by the owner's conversation 'Build status and roadmap' alone; no chain deploys, sets a release secret or buys anything. That conversation writes here BEFORE a release secret is set and before the first release; from that line until its next word every chain holds its landings, and it (not a chain) watches the release. Until such a line chains land as usual and look each time that deploy and migrate are skipped. CONDITION for paying customers, for that conversation: TWS9-F1 in main, payments.tenant and lifecycle.auto_delete stay off (992); chain E or whoever returns first builds TWS9-F1 before other work."
+  },
+  {
+   "n": 994,
+   "at": "2026-12-27T04:33:56.244Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 27 December 04:35 UTC, FOR THE KEEPER at its return: main 5067f0a71 was red in one case of TWS18: packages/server/test/sites/door/counters.test.ts 'has its part once in a window of the site' (201 instead of 167, run 52018885478; 14,479 passed; 274 touches nothing of it). It looks like a window that turned while the test ran: find the cause, and whether the product counts wrongly at that moment or only the test. The failed job is re-run once by me now; nobody re-runs it again."
   }
  ],
  "parts": {
