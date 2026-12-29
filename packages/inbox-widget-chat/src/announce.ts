@@ -5,8 +5,8 @@
 import type { WidgetMessage } from '@erp/inbox-widget-client';
 import { add, type ChatTexts } from './dom.ts';
 
-/** A page of the server's list, `LIST_LIMIT` of the client: after a full one more history comes. */
-export const PAGE = 100;
+/** Lines the log keeps: a page can stay open for days. */
+export const KEPT = 50;
 
 export function createAnnouncer(parent: Node, texts: ChatTexts) {
   const log = add(parent, 'div', 'sr');
@@ -18,40 +18,49 @@ export function createAnnouncer(parent: Node, texts: ChatTexts) {
   const seen = new Set<string>();
   /** The messages that were not sent. */
   let failed: string[] = [];
-  /** The next messages listed are those of an earlier page view. */
-  let history = false;
+  /** The list was not read to its end before: what it shows next is of an earlier page view. */
+  let history = true;
   let said = '';
 
+  /** One line of the log. The oldest goes without a word. */
+  const say = (line: string): void => {
+    add(log, 'p', '', line);
+    if (log.childNodes.length > KEPT) log.firstChild?.remove();
+  };
+
   return {
-    /** Whether a conversation of before may be listed. */
-    earlier(value: boolean): void {
-      history = value;
-    },
-    /** True when the team or the assistant said something new. `open`: the panel is. */
-    take(messages: readonly WidgetMessage[], open: boolean): boolean {
-      const listed = messages.filter(({ id, state }) => state === 'sent' && !seen.has(id));
+    /**
+     * True when the team or the assistant said something new. `open`: the panel is; `whole`: the list
+     * has been read to its end.
+     */
+    take(messages: readonly WidgetMessage[], open: boolean, whole: boolean): boolean {
+      const sent = messages.filter(({ state }) => state === 'sent');
+      const listed = sent.filter(({ id }) => !seen.has(id));
+      if (seen.size > 0 && listed.length === sent.length) {
+        // Nothing of before is listed: that conversation is over, and what was told of it goes too.
+        log.textContent = '';
+        seen.clear();
+        history = true;
+      }
       for (const { id } of listed) seen.add(id);
       // Of a file it is said once, in the log, when the attempt ends.
       failed = messages
         .filter(({ state, file }) => state === 'failed' && !file)
         .map(({ id }) => id);
       if (history) {
-        // Nothing yet, or a full page: more of it may come.
-        history = listed.length % PAGE === 0;
+        history = !whole;
         return false;
       }
       const theirs = listed.filter(({ author }) => author !== 'customer');
       if (open) {
         for (const { author, body } of theirs) {
-          add(log, 'p', '', body ? `${texts[author]}: ${body}` : texts.teamFile);
+          say(body ? `${texts[author]}: ${body}` : texts.teamFile);
         }
       }
       return theirs.length > 0;
     },
     /** What became of a file, while the panel is open. */
-    say(line: string): void {
-      add(log, 'p', '', line);
-    },
+    say,
     /**
      * Says the state when it becomes another one: a countdown (`wait`) only at its start, and before
      * it that a message was not sent, for as long as one stands there.

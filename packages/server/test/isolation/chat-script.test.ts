@@ -1137,6 +1137,18 @@ describe('the chat’s script across tenants', () => {
     },
   );
 
+  it('TINB2 attack 10 through the script: the words of an ended session are in no part of the panel, not in what a screen reader was told either', async () => {
+    const who = visitor(SHARED);
+    const words: [string, string] = ['words of the ended session', 'and what was answered'];
+    const { page, token } = await conversation(a, who, words);
+    expect(page.root.querySelector('[role="log"]')?.textContent).toContain(words[1]);
+    await endRow(a, token, 'revoked_at = now()');
+    await page.write('is anybody there?');
+    for (let i = 0; i < 4; i++) await page.pass(RECOVERY);
+    expect(page.lines()).toEqual(['is anybody there?']);
+    for (const text of words) expect(page.root.textContent).not.toContain(text);
+  });
+
   it("TINB2 attack 12 through the script: a poisoned cursor shows no message of another conversation or of B, only the visitor's own", async () => {
     const one = visitor(SHARED);
     const two = visitor(SHARED);

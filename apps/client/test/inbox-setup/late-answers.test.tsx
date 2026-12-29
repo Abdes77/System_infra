@@ -91,7 +91,7 @@ const SOURCE = {
 };
 const AI = { settings: defaultAiSettings(), version: 4, issues: [] };
 
-const ALL = [...FEATURES, 'inbox.test', 'knowledge.crawl'];
+const ALL = [...FEATURES, 'inbox.test', 'knowledge.crawl', 'inbox.whatsapp', 'connectors.core'];
 const person = (id: string) =>
   meOf({ user: { id, email: `${id}@acme.test`, name: id }, features: ALL }) as unknown as PageMe;
 
@@ -466,6 +466,100 @@ describe('an answer that comes after somebody else signed in', () => {
     late.release({ ...fact('f1', 1), version: 2 });
     await settle();
     expect(callsOf('knowledge.items.update')).toHaveLength(1);
+  });
+});
+
+describe('connecting WhatsApp, which takes several calls, when somebody else signs in between them', () => {
+  const CREATE = 'connections.create';
+  const REMOVE = 'connections.remove';
+  const ADD = 'inbox.channels.create';
+  const LIST = 'inbox.channels.list';
+  const TOKEN = 'fixture-token-typed-by-hand';
+  const second = person('second');
+
+  /** The form is filled in and sent; the call `name` is on its way. */
+  async function sending(name: string) {
+    fake.answers['connections.list'] = () => ({ items: [] });
+    fake.answers[CREATE] = () => ({ id: 'con-new', version: 1 });
+    fake.answers[REMOVE] = () => ({});
+    fake.answers[ADD] = () => ({ ...CHANNEL, id: 'c2' });
+    fake.answers[name] = holding;
+    await openChannels();
+    await press(button(words.list.add));
+    await settle();
+    await pressOn('[role="dialog"] [data-kind="whatsapp"]');
+    for (const [field, value] of Object.entries({
+      name: 'Shop line',
+      phoneNumberId: '111',
+      businessAccountId: '222',
+      token: TOKEN,
+    })) {
+      await type(one<HTMLInputElement>(`[role="dialog"] [data-field="${field}"]`), value);
+    }
+    await press(button(words.meta.add));
+    await settle();
+    expect(callsOf(name)).toHaveLength(1);
+  }
+  /** The two ways the first person goes: the shell takes the page away, or it has not yet. */
+  const GOES: [string, () => Promise<void>][] = [
+    ['the page is gone', leave],
+    [
+      'the page still stands',
+      async () => {
+        await act(async () => void queryClient.setQueryData(['me'], second));
+      },
+    ],
+  ];
+
+  describe.each(GOES)('%s', (_what, goes) => {
+    it('after the connection: no channel is added and nothing is removed as the second person', async () => {
+      await sending(CREATE);
+      await goes();
+      late.release({ id: 'con-new', version: 1 });
+      await settle();
+      expect(callsOf(ADD)).toHaveLength(0);
+      expect(callsOf(REMOVE)).toHaveLength(0);
+    });
+
+    it('a key that was taken: the first person’s token goes out once, not again as the second', async () => {
+      await sending(CREATE);
+      await goes();
+      late.fail(refusal('VALIDATION', { issues: [{ path: 'key', code: 'key_taken' }] }));
+      await settle();
+      expect(callsOf(CREATE)).toHaveLength(1);
+      expect(callsOf('connections.list').length).toBeLessThan(2);
+    });
+
+    it('the channel’s answer lost: neither looked up nor its connection removed as the second person', async () => {
+      await sending(ADD);
+      const read = callsOf(LIST).length;
+      fake.answers['me.get'] = () => second;
+      await goes();
+      const between = callsOf(LIST).length;
+      late.fail(refusal('SERVICE_UNAVAILABLE'));
+      await settle();
+      // The page itself may read its list again; the flow asks for none.
+      expect(callsOf(REMOVE)).toHaveLength(0);
+      expect(callsOf(ADD)).toHaveLength(1);
+      expect(callsOf(LIST).length - between).toBeLessThanOrEqual(goes === leave ? 0 : 1);
+      expect(between).toBeGreaterThanOrEqual(read);
+    });
+  });
+
+  it('as the same person all of it goes on: a channel, and on giving up the connection removed', async () => {
+    await sending(CREATE);
+    late.release({ id: 'con-new', version: 1 });
+    await settle();
+    expect(callsOf(ADD)).toHaveLength(1);
+    await unmount();
+    late = held();
+    await sending(CREATE);
+    const { answers, calls } = fake;
+    await unmount();
+    Object.assign(fake, { answers, calls });
+    late.release({ id: 'con-new', version: 1 });
+    await settle();
+    expect(callsOf(REMOVE)).toHaveLength(1);
   });
 });
 

@@ -2,7 +2,6 @@
 // What a screen reader is told: counted, with what it is not told.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LIST_LIMIT } from '../../inbox-widget-client/src/wire.ts';
-import { PAGE } from '../src/announce.ts';
 import {
   answer,
   type Chat,
@@ -137,6 +136,24 @@ describe('new messages', () => {
     expect(chat.log()).toEqual(['Team: Welcome back']);
   });
 
+  it('of a conversation that ended under way leave the log when the next one is listed', async () => {
+    const chat = openChat(world);
+    await chat.begin();
+    await chat.write('Hello');
+    await answer(world, 'Words of before');
+    await later();
+    expect(chat.log()).toEqual(['Team: Words of before']);
+    world.server.revoke(chat.token());
+    await chat.write('Hello again');
+    await world.advance(10 * SECOND);
+    // It was refused; the words of before are gone from the panel.
+    expect([chat.lines(), chat.log()]).toEqual([[`Hello again (${texts.failed})`], []]);
+    await chat.press(texts.again);
+    await answer(world, 'Welcome back');
+    await later();
+    expect(chat.log()).toEqual(['Team: Welcome back']);
+  });
+
   it('that came while the panel was closed are not told, and nothing is told twice after it', async () => {
     const chat = openChat(world);
     await chat.begin();
@@ -157,9 +174,46 @@ describe('new messages', () => {
     expect(chat.log()).toEqual(['Team: three']);
   });
 
-  it('a page of the history is as long as the client’s', () => {
-    expect(PAGE).toBe(LIST_LIMIT);
-  });
+  it.each([
+    ['nothing in it yet', 0],
+    ['exactly one full page', LIST_LIMIT],
+    ['exactly two full pages', 2 * LIST_LIMIT],
+  ])(
+    'after a reload of a conversation with %s, what the team writes next is told',
+    async (_what, count) => {
+      const first = openChat(world);
+      await first.begin();
+      await first.write('Hello');
+      if (count > 0) {
+        const id = await storeAll(world);
+        for (let i = 1; i < count; i++) {
+          await world.server.reply(id, `reply ${i}`, 'member', 'sent');
+        }
+      }
+      first.client.stop();
+
+      const chat = openChat(world, { storage: first.storage });
+      await world.settle();
+      await chat.toggle();
+      await later();
+      expect(chat.rows()).toHaveLength(count);
+      expect(chat.log()).toEqual([]);
+      // The visitor reads older messages: only the button says that something came.
+      const scroller = chat.get('.scroll');
+      for (const [name, value] of [
+        ['scrollHeight', 900],
+        ['clientHeight', 300],
+      ] as const) {
+        Object.defineProperty(scroller, name, { configurable: true, get: () => value });
+      }
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new chat.window.Event('scroll'));
+      await answer(world, 'Now');
+      await later();
+      expect(chat.log()).toEqual(['Team: Now']);
+      expect(chat.shown('.talk > .link')).toBe(true);
+    },
+  );
 });
 
 describe('the states', () => {

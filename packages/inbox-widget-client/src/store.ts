@@ -16,8 +16,11 @@ export interface TokenStore {
   seen(): string | null;
   /** Another token, with the cursor that goes on with it; without one, none is kept. */
   write(token: string, seen?: string | null): void;
-  /** The conversation was shown up to this cursor. The token stays the stored one, also another tab's. */
-  see(cursor: string): void;
+  /**
+   * The list ends at this cursor, which is stored when the visitor saw all of it (`shown`). The token
+   * stays the stored one, also another tab's, but only of the same conversation.
+   */
+  see(cursor: string, shown?: boolean): void;
   clear(): void;
 }
 
@@ -54,6 +57,11 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
   let memory: Entry | null = null;
   // Set while the storage could not take the last change: what it holds is then out of date.
   let stale = false;
+  /**
+   * The tokens and places of this page's conversation. An entry with none of them is another one,
+   * begun in another tab: a place of this one would hide what is new there.
+   */
+  const ours = new Set<string | null>();
 
   const change = (entry: Entry | null, store: () => void): void => {
     memory = entry;
@@ -86,6 +94,8 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
       return;
     }
     const seen = seenOf(given);
+    if (!seen) ours.clear();
+    ours.add(token).add(seen ?? token);
     change({ token, seen }, () =>
       storage.setItem(name, JSON.stringify({ v: 1, token, ...(seen && { seen }) })),
     );
@@ -95,9 +105,12 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
     read: () => load()?.token ?? null,
     seen: () => load()?.seen ?? null,
     write,
-    see(cursor) {
+    see(cursor, shown = true) {
       const entry = load();
-      if (entry && seenOf(cursor) && entry.seen !== cursor) write(entry.token, cursor);
+      if (!entry || !seenOf(cursor)) return;
+      ours.add(cursor);
+      if (!shown || entry.seen === cursor) return;
+      if (ours.has(entry.token) || ours.has(entry.seen)) write(entry.token, cursor);
     },
     clear,
   };
