@@ -368,6 +368,15 @@
    "priority": 2
   },
   {
+   "id": "TIMPUR",
+   "part": 40,
+   "name": "The document reader outside the server",
+   "needs": [],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-timpur",
+   "priority": 2
+  },
+  {
    "id": "TIMPDW",
    "part": 40,
    "name": "The import writer keeps a version; who uses a connection",
