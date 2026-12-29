@@ -134,6 +134,16 @@ function retryAfter(_failureCount: number, error: unknown): number {
  */
 const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSchedules.preview'];
 
+/** Whether the server knew this document's session once, or the person signed out here. */
+let hadSession = false;
+
+/**
+ * The state of the `/login` entry that a page asked for without a session leads to: it keeps that
+ * page. Not once this document has had a session: the next person need not be the same.
+ */
+export const keepWanted = (href: string): { signinNext?: string } =>
+  hadSession || href === '/' ? {} : { signinNext: href };
+
 const interceptors = [
   async ({
     path,
@@ -148,6 +158,8 @@ const interceptors = [
     try {
       const answer = await next();
       watcher?.answered(Date.now() - began);
+      // Every procedure but this one asks for a session. (A start from the device copy asks none.)
+      if (path?.[0] !== 'branding') hadSession = true;
       return answer;
     } catch (error) {
       if (!givenUp(signal)) watcher?.failed(error);
@@ -494,6 +506,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   const view = offlineView();
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
+  hadSession = true;
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
   const late = new AbortController();

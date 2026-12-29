@@ -19,7 +19,14 @@ export type Refusal =
   /** No answer, or a failure of the server: what was asked may have been done all the same. */
   | { is: 'lost' };
 export type Outcome = { is: 'ok' } | Refusal;
-export type EndedWhy = 'expired' | 'tooMany' | 'locked' | 'networkRefused' | 'elsewhere';
+export type EndedWhy =
+  | 'expired'
+  | 'tooMany'
+  | 'locked'
+  | 'networkRefused'
+  | 'elsewhere'
+  /** Of a set-up of one's own free will: the sign-in is not recent enough for it. */
+  | 'tooOld';
 
 /** What a new authenticator needs, shown once. */
 export interface Enrolment {
@@ -132,6 +139,33 @@ export async function readSession(): Promise<SessionState | null> {
     return { session, authenticator: authenticator === true };
   } catch {
     return null;
+  }
+}
+
+/** Whose session this browser has here, and whether that person has an authenticator already. */
+export interface Account {
+  id: string;
+  email: string;
+  authenticator: boolean;
+}
+
+/** That person; null for nobody, undefined without an answer. The session in the answer is not kept. */
+export async function readAccount(): Promise<Account | null | undefined> {
+  const res = await call('/api/auth/get-session');
+  if (!res) return undefined;
+  if (res.status === 401) return null;
+  if (!res.ok) {
+    tooOld(await codeOf(res));
+    return undefined;
+  }
+  try {
+    const answer = await res.json();
+    if (answer === null) return null;
+    const { id, email, twoFactorEnabled } = answer.user;
+    if (typeof id !== 'string' || typeof email !== 'string') return undefined;
+    return { id, email, authenticator: twoFactorEnabled === true };
+  } catch {
+    return undefined;
   }
 }
 

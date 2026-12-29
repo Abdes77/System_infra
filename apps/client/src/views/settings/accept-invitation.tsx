@@ -7,10 +7,10 @@ import { AuthLayout } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
+import { goOnAfterSignIn } from '../../after-sign-in';
 import { brandingQuery } from '../../api';
-import { secondFactorHref, toChallenge } from '../../next-path';
+import { secondFactorTo, toChallenge } from '../../next-path';
 import { useSigninOptions } from '../../signin-options';
-import { forgetSession } from '../root';
 import { showSwitch } from '../show-switch';
 import { SignInForm, UnderSignIn } from '../sign-in-form';
 
@@ -47,10 +47,9 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
     try {
       const result = await accept(invitationId);
       if (result === 'ok') {
-        forgetSession();
-        await router.navigate({ to: '/' });
+        await goOnAfterSignIn(router, {});
       } else if (result === 'second-factor') {
-        router.history.replace(secondFactorHref(here));
+        router.history.replace(secondFactorTo(here));
       } else {
         setPhase(result === 'signed-out' ? signedOut : 'failed');
       }
@@ -84,7 +83,7 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
           <SignInForm
             options={options}
             onSession={() => run('failed')}
-            onChallenge={() => toChallenge(router.history, here)}
+            onChallenge={() => toChallenge(router.history, secondFactorTo(here))}
             onOutdated={read}
           />
         </>

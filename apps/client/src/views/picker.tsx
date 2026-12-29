@@ -1,12 +1,18 @@
 // `/` on `app.<domain>`: the workspaces of the signed-in user; picking one hands the session over.
+// A workspace that did not open, picked here or wanted at the sign-in, is explained above the list.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { ownCache } from '@erp/runtime';
 import { AuthLayout, Button } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
-import { redeemUrl } from '../host';
+import {
+  isPlatformMethod,
+  loginHref,
+  openWorkspace,
+  type WorkspaceRefusal,
+  workspaceLogin,
+} from '../after-sign-in';
+import { myTenantsQuery, signOut } from '../api';
 import { ownerQuery } from '../session-signal';
 import { showSwitch } from './show-switch';
 
@@ -17,34 +23,30 @@ export function TenantPicker() {
   // Whose workspaces these are: read before the page shows, and another person's page is a new one.
   const owner = client.getQueryData(ownerQuery().queryKey);
   const mine = useQuery(myTenantsQuery());
-  const [failed, setFailed] = useState(false);
+  const [refused, setRefused] = useState<WorkspaceRefusal | null>(() => {
+    // The history entry outlives the person it was written for.
+    const { signinRefused } = router.state.location.state;
+    return signinRefused && signinRefused.user === owner?.id ? signinRefused : null;
+  });
   const [opening, setOpening] = useState<string | null>(null);
 
-  async function open(tenantId: string, host: string) {
+  async function open(workspace: { id: string; host: string; name: string }) {
+    const { id: tenantId, host, name } = workspace;
     setOpening(tenantId);
-    setFailed(false);
-    // The way into a workspace is for the person who asked, never for the next one in this tab.
-    const own = ownCache(client);
-    try {
-      const { url } = await api.tenants.handoff({ tenantId });
-      if (!own.mine()) return;
-      window.location.assign(redeemUrl(url));
-    } catch (error) {
-      if (!own.mine()) return;
-      // No hand-off carries a sign-in without the second factor the workspace, or the person's own
-      // authenticator, asks for: they sign in on the workspace's own address.
-      if (needsSecondFactor(error)) {
-        return window.location.assign(redeemUrl(`https://${host}/login`));
-      }
-      setFailed(true);
-      setOpening(null);
-    }
+    setRefused(null);
+    // The page wanted at the sign-in is still wanted when its workspace opens at a second try.
+    const next = refused?.host === host ? refused.next : undefined;
+    const opened = await openWorkspace(router, { tenantId, host, name }, next);
+    if (typeof opened === 'string') return;
+    setRefused(opened);
+    setOpening(null);
   }
 
   const workspaces = mine.data?.tenants ?? [];
   return (
     <AuthLayout title={t('shell:chooseWorkspace')}>
       <div className="flex flex-col gap-3">
+        {refused ? <Refused refusal={refused} /> : null}
         {mine.isSuccess && workspaces.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('shell:noWorkspaces')}</p>
         ) : null}
@@ -54,17 +56,12 @@ export function TenantPicker() {
             variant="outline"
             className="h-auto justify-between py-3"
             disabled={opening !== null}
-            onClick={() => open(w.id, w.host)}
+            onClick={() => void open(w)}
           >
             <span className="font-medium">{w.name}</span>
             <span className="text-xs text-muted-foreground">{w.host}</span>
           </Button>
         ))}
-        {failed ? (
-          <p role="alert" className="text-sm text-destructive">
-            {t('shell:workspaceOpenFailed')}
-          </p>
-        ) : null}
         <div className="flex flex-wrap items-center justify-center gap-x-2">
           {owner?.email ? (
             <span
@@ -89,3 +86,53 @@ export function TenantPicker() {
     </AuthLayout>
   );
 }
+
+/** Why a workspace did not open, and what the person can do about it. */
+function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
+  const { t } = useTranslation(['shell', 'auth']);
+  const router = useRouter();
+  const { is, host, name = host, next, methods = [] } = refusal;
+
+  /** Signs in anew: here, or for the company's own sign-in on the workspace's page. */
+  function signIn(method?: string): void {
+    if (method === 'sso') window.location.assign(workspaceLogin(host, next));
+    else {
+      const platform = isPlatformMethod(method) ? method : undefined;
+      router.history.push(loginHref({ workspace: host, next, method: platform, again: 1 }));
+    }
+  }
+
+  const wide = 'h-auto min-h-9 break-words whitespace-normal';
+  const known = methods.filter((method) => METHODS.includes(method));
+  const text = () => {
+    if (is === 'failed') return t('shell:workspaceOpenFailed');
+    if (is === 'methods' && known.length === 0) return t('auth:noWayIn');
+    return t(`auth:workspaceRefused.${is}`, { host, workspace: name });
+  };
+  return (
+    <div className="flex flex-col gap-3 border-b pb-4">
+      <p
+        role="alert"
+        className={`text-sm break-words ${is === 'failed' ? 'text-destructive' : ''}`}
+      >
+        {text()}
+      </p>
+      {is === 'old' ? (
+        <Button className={wide} onClick={() => signIn(methods[0])}>
+          {t('auth:workspaceRefused.signInAgain', { workspace: name })}
+        </Button>
+      ) : null}
+      {is === 'methods'
+        ? known.map((method) => (
+            <Button key={method} className={wide} onClick={() => signIn(method)}>
+              {t(`auth:with.${method}`)}
+            </Button>
+          ))
+        : null}
+      {/* The place of "Add a passkey" (S15): with `methods`, where `passkey` is among them. */}
+    </div>
+  );
+}
+
+/** The ways of signing in that have a text (`auth:with`). */
+const METHODS = ['email-code', 'password', 'passkey', 'google', 'microsoft', 'sso'];

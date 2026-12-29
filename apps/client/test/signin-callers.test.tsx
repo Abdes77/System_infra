@@ -168,6 +168,10 @@ const globals = () => {
 beforeAll(async () => {
   globals();
   await import('../src/router.tsx');
+  // The pages that are chunks of their own: transformed once, here, and not in the first case.
+  await import('../src/views/login.tsx');
+  await import('../src/views/picker.tsx');
+  await import('../src/views/settings/accept-invitation.tsx');
 }, 30_000);
 
 beforeEach(() => {

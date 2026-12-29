@@ -5,7 +5,7 @@ import { expect, type Page } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { totpCode } from '../admin/helpers';
 import { apiSignIn, browserFetch, tenantHost, unique } from '../helpers';
-import { messagesTo, signInOnPage } from '../ui';
+import { emailedCode, messagesTo, signInOnPage } from '../ui';
 
 export const ACME = tenantHost('acme');
 export const GLOBEX = tenantHost('globex');
@@ -49,6 +49,24 @@ export function leaveHalfEnrolled(email: string): void {
       where user_id = (select id from auth."user" where email = ${literal(email)})`,
     db,
   );
+}
+
+/** Makes every sign-in of the person `hours` older; the sessions themselves go on. */
+export function ageSignIns(email: string, hours: number): void {
+  psql(
+    `update auth.session set authenticated_at = now() - interval '${hours} hours'
+      where user_id = (select id from auth."user" where email = ${literal(email)})`,
+    db,
+  );
+}
+
+/** Signs in with the emailed code on the sign-in page that is open. */
+export async function signInHere(page: Page, email: string): Promise<void> {
+  const before = messagesTo(email).length;
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Code').fill(await emailedCode(email, before));
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 /** Invites a new address to acme as a viewer; resolves to the address and the link of the email. */

@@ -14,6 +14,7 @@ import {
 import {
   configQuery,
   errorCode,
+  keepWanted,
   meQuery,
   myTenantsQuery,
   needsSecondFactor,
@@ -23,7 +24,14 @@ import {
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
-import { nextSearch, SECOND_FACTOR_PATH, secondFactorHref } from './next-path';
+import {
+  SECOND_FACTOR_PATH,
+  secondFactorTo,
+  signinSearch,
+  takeLongNext,
+  wantedPath,
+  withKept,
+} from './next-path';
 import { isAway } from './offline-view';
 import { chunkPending, pageChunk } from './page-chunk';
 import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
@@ -126,11 +134,15 @@ const AcceptInvitationPage = pageChunk(
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
-  validateSearch: nextSearch,
-  beforeLoad: async ({ search }) => {
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search),
+  beforeLoad: async ({ search, location }) => {
+    // The page is wanted whatever session there is; with `workspace` it asks whose that one is.
+    if (search.again || search.error || search.workspace) return;
     // Someone who is signed in has nothing to do here. A failure other than "not signed in"
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
-    if (await hasSession().catch(() => false)) throw redirect({ href: search.next ?? '/' });
+    if (await hasSession().catch(() => false)) {
+      throw redirect({ href: wantedPath(withKept(search, location.state)) ?? '/' });
+    }
   },
   loader: () => LoginPage.load(),
   component: LoginPage,
@@ -145,7 +157,7 @@ const SecondFactorPage = pageChunk(
 const secondFactorRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: SECOND_FACTOR_PATH,
-  validateSearch: nextSearch,
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search, true),
   loader: () => SecondFactorPage.load(),
   component: SecondFactorPage,
 });
@@ -157,10 +169,13 @@ const authRoute = createRoute({
     const signedIn = await hasSession().catch((error) => {
       // A session that still needs its second factor gets it first, then the page asked for.
       if (!needsSecondFactor(error)) throw error;
-      throw redirect({ href: secondFactorHref(location.publicHref) });
+      throw redirect({ href: secondFactorTo(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ to: '/login' });
+    if (!signedIn) throw redirect({ to: '/login', state: keepWanted(location.publicHref) });
     if (!isAppHost()) {
+      // Back from a sign-in on the platform, whose link had no room for the wanted path.
+      const long = takeLongNext();
+      if (long && location.pathname === '/') throw redirect({ href: long });
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
         if (location.pathname !== '/billing') throw redirect({ to: '/billing' });

@@ -68,7 +68,8 @@
         "scan": "Scan the QR code",
         "codes": "Save your backup codes",
         "ended": "Sign in again",
-        "unavailable": "An authenticator cannot be set up here"
+        "unavailable": "An authenticator cannot be set up here",
+        "already": "You already have an authenticator app"
       },
       "hint": {
         "checking": "One moment, please.",
@@ -79,7 +80,9 @@
         "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
         "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
-        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place."
+        "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place.",
+        "introOwn": "Once this is set up, signing in takes a second step: a code from an app on your phone. You need an authenticator app, such as Google Authenticator or Microsoft Authenticator. It will be set up for this account:",
+        "already": "Signing in already asks for a code from the app you set up. This is the account:"
       },
       "appCode": "Code from the app",
       "backupCode": "Backup code",
@@ -120,8 +123,34 @@
         "locked": "There were too many wrong codes. Wait 15 minutes, then sign in again.",
         "networkRefused": "This workspace does not allow sign-in from your network. Signing in again from here does not help: use an allowed network, or ask your workspace's administrator.",
         "elsewhere": "Your authenticator was already set up elsewhere. Sign in again and use its code.",
-        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again."
-      }
+        "maybeSetUp": "Your sign-in ended before the set-up was confirmed. Your authenticator may already be set up: keep these codes and sign in again.",
+        "tooOld": "To set up an authenticator you must have signed in a moment ago. Sign in again, then start the set-up once more."
+      },
+      "back": "Go back",
+      "notNow": "Not now",
+      "unavailableOwn": "Authenticator apps are not available here. Your sign-in stays as it is."
+    },
+    "continueAs": {
+      "text": "Somebody is already signed in here. Is it you? Then go on to {{workspace}}.",
+      "textUnnamed": "Somebody is already signed in here. Is it you? Then go on to the workspace.",
+      "continue": "Continue as {{email}}",
+      "other": "Somebody else",
+      "failed": "That did not work. Check your connection and try again."
+    },
+    "workspaceRefused": {
+      "unknown": "There is no workspace at the address {{host}}. Check the address with the person who gave it to you.",
+      "noAccess": "You are signed in, but {{workspace}} has no access for this account. Sign in with another address, or ask the workspace's administrator to invite you.",
+      "old": "{{workspace}} asks for a more recent sign-in.",
+      "signInAgain": "Sign in again to open {{workspace}}",
+      "methods": "{{workspace}} accepts:"
+    },
+    "with": {
+      "email-code": "Sign in with a code by email",
+      "password": "Sign in with a password",
+      "passkey": "Sign in with a passkey",
+      "google": "Sign in with Google",
+      "microsoft": "Sign in with Microsoft",
+      "sso": "Sign in through your company"
     }
   },
   "shell": {

@@ -18,6 +18,7 @@ import { flushSync } from 'react-dom';
 import {
   brandingQuery,
   designDefaultQuery,
+  keepWanted,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
@@ -106,9 +107,9 @@ export function Root() {
     () =>
       onAppEvent('unauthenticated', () => {
         forgetSession();
-        const { pathname } = router.state.location;
+        const { pathname, publicHref } = router.state.location;
         if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
-        void router.navigate({ to: '/login' });
+        void router.navigate({ to: '/login', state: keepWanted(publicHref) });
         if (appHost) drawAnew();
       }),
     [router, appHost],

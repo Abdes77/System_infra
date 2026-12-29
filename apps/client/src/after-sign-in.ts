@@ -1,0 +1,226 @@
+// The way on after a finished sign-in (`goOnAfterSignIn`), into a workspace from the platform
+// address (`openWorkspace`, also the picker's), and from a workspace to the methods that work on
+// the platform only (`platformLink`). Part of the sign-in pages' chunks, never of the first load.
+//
+// A session on the platform address may be somebody else's: whoever calls `goOnAfterSignIn` with a
+// workspace knows that the person signed in just now, or has asked them.
+import { ownCache } from '@erp/runtime';
+import type { RegisteredRouter } from '@tanstack/react-router';
+import { api, errorCode, queryClient } from './api';
+import { redeemUrl } from './host';
+import {
+  LONG_NEXT_KEY,
+  PLATFORM_METHODS,
+  type PlatformMethod,
+  SECOND_FACTOR_PATH,
+  type SigninSearch,
+  signinSearch,
+  wantedPath,
+} from './next-path';
+import { announceSession, ownerQuery } from './session-signal';
+import { readOptions } from './signin-options';
+import { forgetSession } from './views/root';
+
+/** Why a workspace did not open, as the picker says it. */
+export interface WorkspaceRefusal {
+  /**
+   * `unknown`: no workspace has this address. `noAccess`: this person has none to it. `old`: the
+   * sign-in is too old for its rules. `methods`: it accepts other ways of signing in. `failed`:
+   * anything else, also no answer.
+   */
+  is: 'unknown' | 'noAccess' | 'old' | 'methods' | 'failed';
+  host: string;
+  /** The workspace's name; absent when it is not known. */
+  name?: string;
+  /** Where the person wanted to go in it. */
+  next?: string;
+  /** `methods`: those the workspace accepts; `old`: the one to sign in with again. */
+  methods?: string[];
+}
+
+/** What came of opening a workspace; `dropped`: the session ended, or is another person's now. */
+export type Opened = 'leaving' | 'dropped' | WorkspaceRefusal;
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    /** On the picker: the workspace that did not open after a sign-in, and for whom (their id). */
+    signinRefused?: WorkspaceRefusal & { user: string };
+  }
+}
+
+/** `path` with the keys of `search` that a next page is told; `error` has been read by then. */
+function signinHref(path: string, search: SigninSearch): string {
+  const { next, shared, workspace, method, remember, again, setup } = search;
+  const query = Object.entries({ next, shared, workspace, method, remember, again, setup })
+    .filter(([, value]) => value !== undefined)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
+    .join('&');
+  return query ? `${path}?${query}` : path;
+}
+
+/** The address of the second-factor page that leads on as `search` says. */
+export const secondFactorHref = (search: SigninSearch): string =>
+  signinHref(SECOND_FACTOR_PATH, signinSearch({ ...search, again: undefined }, true));
+
+/** The address of the sign-in page that leads on as `search` says. */
+export const loginHref = (search: SigninSearch): string =>
+  signinHref('/login', signinSearch({ ...search }));
+
+/** The methods typed on the workspace's own page. */
+const TYPED: readonly string[] = ['email-code', 'password'];
+
+export const isPlatformMethod = (method: string | undefined): method is PlatformMethod =>
+  PLATFORM_METHODS.some((known) => known === method);
+
+/** The address of a sign-in page of the workspace itself. */
+export const workspaceLogin = (host: string, next?: string): string =>
+  redeemUrl(`https://${host}${loginHref({ next })}`);
+
+/** Follows or explains the refusal of a hand-off (TUI01B-DESIGN.md, section 2). */
+async function refusedHandoff(
+  error: unknown,
+  router: RegisteredRouter,
+  workspace: { host: string; name: string },
+  next: string | undefined,
+  mine: () => boolean,
+): Promise<Opened> {
+  const { host, name } = workspace;
+  const why = { host, name, ...(next ? { next } : {}) };
+  const code = errorCode(error);
+  if (code === 'NOT_FOUND') return { is: 'noAccess', ...why };
+  if (code !== 'SIGNIN_REQUIRED') return { is: 'failed', ...why };
+  const { reason, methods } =
+    (error as { data?: { reason?: string; methods?: string[] } }).data ?? {};
+
+  if (reason === 'second-factor') {
+    const accepted = methods ?? (await readOptions(host))?.workspaceMethods;
+    if (!mine()) return 'dropped';
+    // Its own page asks for the authenticator, or sets one up.
+    if (!accepted || accepted.some((method) => TYPED.includes(method))) {
+      window.location.assign(workspaceLogin(host, next));
+      return 'leaving';
+    }
+    // Set up already, and still refused: this sign-in was made without it.
+    if (router.state.location.pathname === SECOND_FACTOR_PATH) return { is: 'old', ...why };
+    router.history.push(secondFactorHref({ workspace: host, next, setup: 1 }));
+    return 'leaving';
+  }
+
+  if (!methods) return { is: 'failed', ...why };
+  // Refused although one of its ways is accepted: the sign-in is too old, whatever way it was.
+  const devices = await api.signin.devices().catch(() => null);
+  const here = devices?.devices.find((device) => device.current);
+  if (!here) return { is: 'failed', ...why };
+  const used = here.methods.find((method) => methods.includes(method));
+  return used ? { is: 'old', methods: [used], ...why } : { is: 'methods', methods, ...why };
+}
+
+/**
+ * Opens a workspace with the session of the platform address. The way in is for the person who
+ * asked, never for the next one in this tab.
+ */
+export async function openWorkspace(
+  router: RegisteredRouter,
+  workspace: { tenantId: string; host: string; name: string },
+  next?: string,
+): Promise<Opened> {
+  const { tenantId, host } = workspace;
+  const { mine } = ownCache(queryClient);
+  let opened: Opened;
+  try {
+    const { url } = await api.tenants.handoff({ tenantId, host, ...(next ? { next } : {}) });
+    if (!mine()) return 'dropped';
+    window.location.assign(redeemUrl(url));
+    return 'leaving';
+  } catch (error) {
+    if (!mine()) return 'dropped';
+    opened = await refusedHandoff(error, router, workspace, next, mine);
+  }
+  return mine() ? opened : 'dropped';
+}
+
+/** The workspace a sign-in page names by its host, asked of the server. */
+async function openNamed(
+  router: RegisteredRouter,
+  host: string,
+  next: string | undefined,
+): Promise<Opened> {
+  const { mine } = ownCache(queryClient);
+  const options = await readOptions(host);
+  if (!mine()) return 'dropped';
+  const why = { host, ...(next ? { next } : {}) };
+  if (!options) return { is: 'failed', ...why };
+  if (!options.workspace) return { is: 'unknown', ...why };
+  return openWorkspace(router, options.workspace, next);
+}
+
+/**
+ * The one way on after a finished sign-in: into the workspace, or to the wanted path, or to `/`.
+ * What was read for the person before is forgotten and the other tabs are told. A workspace that
+ * does not open leads to the picker, which says why. The route guard sends a session that still
+ * needs its second factor on to that page. False when the session was gone, or somebody else's, by
+ * the time the workspace was to open: the sign-in page starts anew.
+ */
+export async function goOnAfterSignIn(
+  router: RegisteredRouter,
+  search: SigninSearch,
+): Promise<boolean> {
+  forgetSession();
+  announceSession();
+  const path = wantedPath(search);
+  if (!search.workspace) {
+    if (path) router.history.replace(path);
+    else await router.navigate({ to: '/' });
+    return true;
+  }
+  const opened = await openNamed(router, search.workspace, path);
+  if (opened === 'leaving') return true;
+  if (opened === 'dropped') {
+    router.history.replace(loginHref({ ...search, again: undefined }));
+    return false;
+  }
+  // The guard of the picker reads the same, so it is asked once.
+  const owner = await queryClient.fetchQuery(ownerQuery()).catch(() => null);
+  router.history.replace('/', owner ? { signinRefused: { ...opened, user: owner.id } } : {});
+  return true;
+}
+
+/** The longest path a provider or the platform page is given to come back with, once encoded. */
+const CALLBACK_MAX_LENGTH = 512;
+
+/**
+ * The link from a workspace's page to a method that works on the platform address: the person signs
+ * in there, whatever session that address holds (`again`), and comes back into the workspace.
+ * `search` holds the kept path already (`withKept`). A wanted path that makes the link too long
+ * stays in this tab's storage; the workspace's `/` leads on to it (`takeLongNext`).
+ */
+export function platformLink(
+  method: PlatformMethod,
+  { platformUrl, search, remember }: PlatformLinkOptions,
+): string {
+  const to = (next?: string) =>
+    signinHref('/login', {
+      next,
+      workspace: window.location.hostname,
+      method,
+      remember: remember ? 1 : undefined,
+      again: 1,
+    });
+  const next = wantedPath(search);
+  const path = to(next);
+  if (next === undefined || path.length <= CALLBACK_MAX_LENGTH) return `${platformUrl}${path}`;
+  try {
+    sessionStorage.setItem(LONG_NEXT_KEY, next);
+  } catch {
+    // A full or refused storage: the person arrives on the workspace's first page.
+  }
+  return `${platformUrl}${to()}`;
+}
+
+export interface PlatformLinkOptions {
+  /** The platform address, as the options of the page name it. */
+  platformUrl: string;
+  search: SigninSearch;
+  /** "Stay signed in" is ticked. */
+  remember: boolean;
+}

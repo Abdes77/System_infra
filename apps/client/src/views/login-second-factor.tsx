@@ -1,6 +1,7 @@
 // `/login/second-factor?next=<path>`: the step after a first factor. Someone with an authenticator
 // enters its code, or a backup code; someone whose workspace requires one sets it up, keeps the
-// backup codes and goes on. What the server's answers mean is in `login-second-factor-calls.ts`.
+// backup codes and goes on. With `setup=1` someone who is signed in sets one up of their own free
+// will. What the server's answers mean is in `login-second-factor-calls.ts`.
 //
 // The secret and the backup codes live in this component's state only, the password and typed codes
 // in their field only:
@@ -14,21 +15,23 @@ import { useQuery } from '@tanstack/react-query';
 import { useBlocker, useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { goOnAfterSignIn, loginHref } from '../after-sign-in';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
-import { loginHref, safeNext } from '../next-path';
+import type { SigninSearch } from '../next-path';
 import {
+  type Account,
   appCode,
   backupCode,
   type EndedWhy,
   type Enrolment,
   enable,
   type Refusal,
+  readAccount,
   readSession,
   verify,
 } from './login-second-factor-calls';
 import { QrCode } from './login-second-factor-qr';
-import { forgetSession } from './root';
 import { showSwitch } from './show-switch';
 
 type View =
@@ -38,6 +41,8 @@ type View =
   | { name: 'backup'; half?: boolean }
   /** `otherTab`: a second tab made a new secret, this tab's is dead. */
   | { name: 'intro'; otherTab?: boolean }
+  /** `setup`: this person has an authenticator already. */
+  | { name: 'already' }
   | { name: 'password' }
   | { name: 'scan'; enrolment: Enrolment }
   /** `signedIn` false: the sign-in was lost, the authenticator may be set up all the same. */
@@ -58,7 +63,7 @@ const CODES_FILE = 'backup-codes.txt';
 export function SecondFactorPage() {
   const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
-  const next = safeNext(useSearch({ strict: false }).next);
+  const search: SigninSearch = useSearch({ strict: false });
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
 
@@ -85,6 +90,10 @@ export function SecondFactorPage() {
   const lost = useRef(0);
   /** A first code of this secret got no answer: the server may have accepted it. */
   const maybeAccepted = useRef(false);
+  /** Whose session was here when the page asked: read only where that matters. */
+  const account = useRef<Account | null>(null);
+  /** With `setup`: the session was a full one from the start, so a full one says nothing new. */
+  const ownWill = useRef(false);
   const shown = useRef(view);
   shown.current = view;
 
@@ -134,13 +143,44 @@ export function SecondFactorPage() {
   /** Signed in: on to the wanted page, with nothing left of the person before. */
   function goOn(): void {
     show({ name: 'checking' });
-    forgetSession();
-    router.history.replace(next ?? '/');
+    void goOnAfterSignIn(router, { ...search, next: search.next ?? '/' });
   }
 
+  /**
+   * Somebody is signed in here, and nothing says that they did it on this page. On this address
+   * that is enough; into a workspace nobody goes with it unasked, so the sign-in page asks.
+   */
+  function signedInAlready(): void {
+    if (!search.workspace) goOn();
+    else {
+      show({ name: 'checking' });
+      router.history.replace(loginHref({ ...search, again: undefined }));
+    }
+  }
+
+  /** From the backup codes, which may have been on the screen for long. */
+  const goOnFromCodes = () =>
+    run(async (live) => {
+      const now = search.workspace ? await readAccount() : null;
+      if (!live()) return;
+      if (now?.id === account.current?.id) goOn();
+      else signedInAlready();
+    });
+
+  /** To the sign-in page, which must not lead on by itself where a session is still there. */
   function signInAgain(): void {
+    const again = search.workspace || ownWill.current ? 1 : undefined;
     show({ name: 'checking' });
-    router.history.replace(loginHref(next));
+    router.history.replace(loginHref({ ...search, again }));
+  }
+
+  /** Away from a set-up that nobody has to finish. */
+  function notNow(): void {
+    if (!search.workspace) goOn();
+    else {
+      show({ name: 'checking' });
+      router.history.replace('/');
+    }
   }
 
   const check = () =>
@@ -148,8 +188,16 @@ export function SecondFactorPage() {
       const answer = await readSession();
       if (!live()) return;
       if (!answer) return setProblem({ key: 'network' });
-      if (answer.session === 'full') return goOn();
-      if (answer.session === 'pending') {
+      ownWill.current = answer.session === 'full' && search.setup === 1;
+      if (answer.session === 'full' && !ownWill.current) return signedInAlready();
+      if (ownWill.current || (answer.session === 'pending' && search.workspace)) {
+        const here = await readAccount();
+        if (!live()) return;
+        if (!here) return here === null ? signInAgain() : setProblem({ key: 'network' });
+        account.current = here;
+        if (ownWill.current && here.authenticator) return show({ name: 'already' });
+      }
+      if (answer.session !== 'none') {
         return show({ name: answer.authenticator ? 'intro' : 'unavailable' });
       }
       // A challenge has no session: only the sign-in page's marker tells it from a stranger.
@@ -183,7 +231,7 @@ export function SecondFactorPage() {
     lost.current += 1;
     const answer = await readSession();
     if (!live()) return;
-    if (answer?.session === 'full') return goOn();
+    if (answer?.session === 'full' && !ownWill.current) return signedInAlready();
     setProblem({ key: lost.current > 1 ? 'later' : 'network' });
   }
 
@@ -197,6 +245,13 @@ export function SecondFactorPage() {
 
   const start = (password?: string) =>
     run(async (live) => {
+      if (ownWill.current) {
+        // Somebody else may have signed in meanwhile, in another tab.
+        const now = await readAccount();
+        if (!live()) return;
+        if (now === undefined) return setProblem({ key: 'network' });
+        if (now?.id !== account.current?.id) return show({ name: 'ended', why: 'expired' });
+      }
       const out = await enable(t('common:brand'), password);
       // Only now is the secret of another tab dead.
       if (out.is === 'started') channel.current?.postMessage(STARTED);
@@ -207,24 +262,46 @@ export function SecondFactorPage() {
       }
       // How the page learns that this person has a password.
       if (out.is === 'wrong' && password === undefined) return show({ name: 'password' });
-      await refused(out, live);
+      await refused(ofOwnWill(out), live);
     });
+
+  /** A full session that is refused as if it were none is not recent enough to set one up. */
+  const ofOwnWill = (out: Refusal): Refusal =>
+    ownWill.current && out.is === 'ended' && out.why === 'expired'
+      ? { is: 'ended', why: 'tooOld' }
+      : out;
+
+  /**
+   * What the session says of a first code whose effect is not known: was the authenticator set up,
+   * and is its person signed in? Undefined without an answer.
+   */
+  async function wasSetUp(): Promise<{ done: boolean; signedIn: boolean } | undefined> {
+    const answer = await readSession();
+    if (!answer) return undefined;
+    if (!ownWill.current || answer.session !== 'full') {
+      return { done: answer.session !== 'pending', signedIn: answer.session === 'full' };
+    }
+    // The session was a full one before, too: only the person's own data tell.
+    const now = await readAccount();
+    if (!now) return undefined;
+    const same = now.id === account.current?.id;
+    return { done: !same || now.authenticator, signedIn: same };
+  }
 
   /**
    * The first code of a new authenticator got `out`, and the server may have set it up all the
    * same: the backup codes are shown unless the session says it did not.
    */
   async function settle(out: Refusal, codes: string[], live: () => boolean): Promise<void> {
-    const answer = await readSession();
+    const state = await wasSetUp();
     if (!live()) return;
-    if (!answer) {
+    if (!state) {
       setUnsettled(out);
       return setProblem({ key: 'network' });
     }
-    if (answer.session !== 'pending') {
-      return show({ name: 'codes', codes, signedIn: answer.session === 'full' });
-    }
+    if (state.done) return show({ name: 'codes', codes, signedIn: state.signedIn });
     setUnsettled(null);
+    if (ownWill.current && out.is === 'ended') return void refused(ofOwnWill(out), live);
     if (!plainInScan(out, live)) {
       if (out.is === 'lost') setProblem({ key: lost.current > 1 ? 'later' : 'network' });
       else if (out.is === 'wait') setProblem({ key: 'wait', seconds: out.seconds });
@@ -367,6 +444,14 @@ export function SecondFactorPage() {
   );
   const hint = (text: string) => <p className="text-sm text-muted-foreground">{text}</p>;
 
+  /** Whose authenticator it will be, where nobody has just typed their address. */
+  const ownAccount =
+    ownWill.current && account.current ? (
+      <p className="text-sm font-semibold break-all">
+        <bdi dir="ltr">{account.current.email}</bdi>
+      </p>
+    ) : null;
+
   function body(): ReactNode {
     switch (view.name) {
       case 'checking':
@@ -419,10 +504,22 @@ export function SecondFactorPage() {
                 {t('secondFactor.otherTab')}
               </p>
             ) : null}
-            {hint(t('secondFactor.hint.intro'))}
+            {hint(t(ownWill.current ? 'secondFactor.hint.introOwn' : 'secondFactor.hint.intro'))}
+            {ownAccount}
             {message}
             <Button type="button" disabled={busy || waitSeconds > 0} onClick={() => void start()}>
               {t('secondFactor.setUp')}
+            </Button>
+            {ownWill.current ? link(t('secondFactor.notNow'), notNow) : null}
+          </>
+        );
+      case 'already':
+        return (
+          <>
+            {hint(t('secondFactor.hint.already'))}
+            {ownAccount}
+            <Button type="button" onClick={signedInAlready}>
+              {t('secondFactor.back')}
             </Button>
           </>
         );
@@ -495,7 +592,7 @@ export function SecondFactorPage() {
               type="button"
               disabled={!saved}
               aria-describedby="second-factor-tick"
-              onClick={view.signedIn ? goOn : signInAgain}
+              onClick={view.signedIn ? () => void goOnFromCodes() : signInAgain}
             >
               {t(view.signedIn ? 'secondFactor.continue' : 'secondFactor.signInAgain')}
             </Button>
@@ -514,6 +611,14 @@ export function SecondFactorPage() {
           </>
         );
       case 'unavailable':
+        if (ownWill.current) {
+          return (
+            <>
+              {hint(t('secondFactor.unavailableOwn'))}
+              {link(t('secondFactor.back'), notNow)}
+            </>
+          );
+        }
         return (
           <>
             {hint(t('secondFactor.unavailable'))}

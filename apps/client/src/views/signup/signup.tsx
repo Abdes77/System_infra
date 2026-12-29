@@ -5,7 +5,7 @@ import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, type SigninRefusal, sendCode, signInWithCode } from '../../api';
-import { toChallenge } from '../../next-path';
+import { secondFactorTo, toChallenge } from '../../next-path';
 import { forgetSession } from '../root';
 import { showSwitch } from '../show-switch';
 import { issuesOf, subdomainProblem, suggestSubdomain } from './rules';
@@ -89,7 +89,7 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
       }
       const result = await signInWithCode(email.trim(), code.trim());
       if (result === 'refused') return setProblem('codeRefused');
-      if (result === 'challenge') return toChallenge(router.history, '/signup');
+      if (result === 'challenge') return toChallenge(router.history, secondFactorTo('/signup'));
       if (result !== 'session') return setProblem(result);
       forgetSession();
       setStep('workspace');
