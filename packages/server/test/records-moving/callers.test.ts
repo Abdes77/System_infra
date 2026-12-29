@@ -345,7 +345,7 @@ describe('an AI reply and a type that is moving', () => {
       await rows(
         t,
         `select handled_through_seq as handled, reply_lease_until as lease,
-                ai_paused_until as paused
+                ai_paused_until::text as paused
            from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid`,
         [conversationId],
       )
@@ -398,5 +398,33 @@ describe('an AI reply and a type that is moving', () => {
     const message = (await recordsOf(t, 'inbox_message')).find((r) => r.id === out[0]?.message_id);
     expect(await fieldValue(t, 'inbox_message', message, 'body')).toContain(REPLY);
     expect(await threadOf(conversationId)).toEqual({ handled: 1, lease: null, paused: null });
+  });
+
+  it('a workspace without a binding still ends as a failed turn: no model call, no lease left', async () => {
+    const conversationId = await conversation('Is anyone there?');
+    const bindings = (value: unknown) =>
+      inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_settings set bindings = $2::jsonb where tenant_id = $1::uuid`,
+          [tx.tenantId, JSON.stringify(value)],
+        ),
+      );
+    await bindings({});
+    try {
+      await expect(reply(conversationId)).rejects.toMatchObject({ code: 'inbox_not_bound' });
+    } finally {
+      await bindings(t.bindings);
+    }
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await outOf(conversationId)).toEqual([]);
+    // The last attempt is recorded and handed to a person, as before the look at the move.
+    expect(await threadOf(conversationId)).toMatchObject({ lease: null, paused: 'infinity' });
+    const turns = await rows<{ outcome: string }>(
+      t,
+      `select outcome from tenant.inbox_ai_turns
+        where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+      [conversationId],
+    );
+    expect(turns.map((r) => r.outcome)).toEqual(['failed']);
   });
 });

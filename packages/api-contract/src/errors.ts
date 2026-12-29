@@ -111,7 +111,7 @@ export const quotaExceededDataSchema = z.object({
  * `RECORD_TYPE_MOVING`: a write of a record type that is being moved to its own table or back;
  * the refused record was not written, and the write may be sent again after the wait. A call that
  * writes several one by one keeps those before it; `records.importCsv` then answers 200 and names
- * the rows it did not write instead of this error. Reads go on.
+ * the first rows it did not write (at most 100 errors) instead of this error. Reads go on.
  */
 export const recordTypeMovingDataSchema = z.object({
   typeId: z.string(),

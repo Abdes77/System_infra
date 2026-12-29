@@ -109,8 +109,9 @@ export const records = {
    * `notices` (absent when empty) names by short key each column the import did not take:
    * `computed`, the column of a computed field, whose value the store gives.
    * When the type starts to move after rows were written, the answer still comes: `failed` counts
-   * every row not written and each has the reason `record_type_moving`, to be sent again on its
-   * own; before the first write the call is refused with `RECORD_TYPE_MOVING`.
+   * every row not written, and `errors` names them `record_type_moving` as far as its 100 go. No
+   * row from the first one named so on was written: that row and all after it are to be sent
+   * again. Before the first write the call is refused with `RECORD_TYPE_MOVING`.
    */
   importCsv: procedure({ ...csv, effect: 'change' })
     .input(
