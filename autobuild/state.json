@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:04:00Z",
-  "runner": "016RdqYjbC8paE51AJYa3d73",
+  "runner": "016VpDmotXeQhLi7VVwur6Sx",
   "lean": false,
   "current": {
     "id": "TUI05S19",
     "phase": "build",
     "attempt": 2,
     "base": "d2d9410f6eab3eb676b5785eed3c930ebfc950bb",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T21:57:34Z",
     "idle": 0
   },
@@ -324,9 +324,9 @@
     "TUI05S29",
     "TUI05S28"
   ],
-  "watchdog": "trig_01X1h5wfkEtJi7ojnrf2g9XM",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:04:05Z",
-  "taken_over_at": "2026-12-25T19:23:56Z",
+  "taken_over_at": "2026-12-29T12:19:15Z",
   "last_failure": {
     "id": "TUI05S19",
     "phase": "build",
