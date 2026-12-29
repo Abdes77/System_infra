@@ -360,7 +360,7 @@ async function beside() {
 const LAZY = { 'an inner print block': 'print.pageBreak', 'a report model': 'reports:chart.altSeries' };
 /** Main's first load, `pnpm bundle:report` on that main alone: measured again at every merge of main
  *  (docs/DECISIONS.md, "TUI10 (25 December 2026, ruled by chain E's session)"). */
-const MAIN = { commit: '9d38f8b310', kb: 323.38 };
+const MAIN = { commit: '5067f0a710', kb: 344.25 };
 
 async function shell() {
   stepId(args[0]);
