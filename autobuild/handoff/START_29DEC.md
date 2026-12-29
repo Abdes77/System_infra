@@ -1,5 +1,7 @@
 # For every track session chain A starts on 29 December 2026
 
+**After 16:00 UTC:** the week is new. Main is 7215d8ee0 or newer (TS9C and TIMPU2 are in it). Where points 3 and 4 name an older main or the end of the week, read this line instead.
+
 Order 995 of the board: chain A is back. Read this after `autobuild/COORDINATION.md` and `autobuild/CHAIN.md`; where a hand-over in your branch says "paused until 29 December" or "chain F rests", that pause is over for you.
 
 1. **You work on a copy.** Your branch was copied from the branch of the chain that had the track before (the name without `-a` at the end). The track is claimed for chain A. Push only to your own branch, never to the old one, never to another chain's pull request.
