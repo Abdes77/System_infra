@@ -307,6 +307,23 @@ export const functions: PlatformInputs = {
     ],
     trusted: FOREIGN,
   },
+  // Whether a tenant still takes rows, one yes or no (migration 4534): B's id answers for B, an id of
+  // B that names no tenant answers false.
+  tenant_settles: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The closed tenants of one database (migration 4534): as `database_tenants`.
+  settling_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
   job_cursor_get: {
     args: [
       {
