@@ -105,7 +105,7 @@ are not in `ERROR_CODES` or `v1.json`.
 | `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
 | `TENANT_MOVING` | 503 | The workspace is being moved or restored; `data.retryAfterSeconds`, with `Retry-After`. Reads may go on answering while writes get this. Nothing was written: send the call again after the wait (a write with the same `commandId`). |
 | `SERVICE_UNAVAILABLE` | 503 | The database could not be reached; `data.retryAfterSeconds`, with `Retry-After`. It says nothing about the key: send the call again after the wait (a write with the same `commandId`). |
-| `RECORD_TYPE_MOVING` | 503 | Saving records of this type is paused for a few seconds, the refused record was not written; send the same call again after `data.retryAfterSeconds` (`data.typeId`, with `Retry-After`). Reads go on. `records.importCsv` writes row by row: rows written before the refusal stay, so look before sending the file again. |
+| `RECORD_TYPE_MOVING` | 503 | Saving records of this type is paused for a few seconds, the refused record was not written; send the same call again after `data.retryAfterSeconds` (`data.typeId`, with `Retry-After`). Reads go on. `records.importCsv` writes row by row: once it has written a row it answers 200 instead and names every row it did not write with the reason `record_type_moving`; send only those again. |
 | `NETWORK_NOT_ALLOWED` | 403 | The key is good, but the workspace may only be used from its own networks, and the call comes from another or shows no address. The same for every path; the call counts in `apiKeys.usage`, not in the month's calls. |
 
 A caller without a valid key learns nothing about paths or payment: it gets `401`. (A well-formed key of a

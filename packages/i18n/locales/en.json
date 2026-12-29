@@ -589,6 +589,7 @@
           "not_found": "The record was not found.",
           "conflict": "The record was changed meanwhile.",
           "schema_changed": "The fields or your rights changed while the file was read, and the file no longer fits. This row and the rows after it were not imported; the rows before it were. Check the columns, then import the remaining rows.",
+          "record_type_moving": "Not saved yet: these records are being reorganised. Import these rows again in a few minutes.",
           "match_missing": "The value to find the record by is missing.",
           "ambiguous_match": "More than one record has this value.",
           "invalid_row": "This row could not be read.",

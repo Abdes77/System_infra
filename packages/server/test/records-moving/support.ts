@@ -8,7 +8,8 @@ import type { RecordStore } from '@erp/records';
 type Records = typeof import('@erp/records');
 const WRITES: ReadonlySet<string | symbol> = new Set(['create', 'update', 'remove']);
 
-export function movingRecords(real: Records, moving: ReadonlySet<string>): Records {
+/** `moving.has` is asked once per write, so a test can let a move start after some of them. */
+export function movingRecords(real: Records, moving: Pick<ReadonlySet<string>, 'has'>): Records {
   const createRecordStore: Records['createRecordStore'] = (deps) =>
     new Proxy(real.createRecordStore(deps), {
       get(target: RecordStore, prop) {

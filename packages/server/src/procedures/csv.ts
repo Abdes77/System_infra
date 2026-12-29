@@ -19,6 +19,10 @@
 // share (parser, header, rows, the write of one row) are in `csv-import.ts`; starting and
 // cancelling an import, also for server code that has rows instead of a file, is
 // `../imports/start.ts`.
+// `importCsv` writes row by row without command ids, so a type that starts to move (records.md
+// §6.1) after a row of the call was written ends the loop: the call answers 200 and names the rows
+// it did not write `record_type_moving`. Before the first write the error goes on (503, and the
+// whole file may be sent again).
 // Each export writes the audit action and event `records.exported` `{ typeId, rows, truncated }`
 // (design part 10, 2.27).
 // Computed fields (docs/design/part-07.md 2.21, 2.25): the export has a column for each stored one
@@ -59,6 +63,7 @@ import {
   type RecordRow,
   type RecordStore,
   type RecordTypeDef,
+  RecordTypeMovingError,
 } from '@erp/records';
 import { entitiesIn } from '@erp/records/entities';
 import { plansOf } from '@erp/records/formula/server';
@@ -430,7 +435,8 @@ export const csvProcedures = {
           if (done === 'updated') updated += 1;
           else if (done === 'created') created += 1;
         } catch (error) {
-          if (error instanceof ConfigMoved) throw error;
+          // A move is no fault of the row: the loop decides, before the row is counted.
+          if (error instanceof ConfigMoved || error instanceof RecordTypeMovingError) throw error;
           failed += 1;
           for (const e of rowErrors(error, keyOf)) fail(rowNumber, e.field, e.message);
         }
@@ -461,21 +467,38 @@ export const csvProcedures = {
       };
       let created = 0;
       let updated = 0;
+      /**
+       * Makes room in a full list of errors for the reason the import stopped: the rows before
+       * must not keep it out.
+       */
+      const roomForTheReason = () => {
+        found.length = Math.min(found.length, IMPORT_MAX_ERRORS - 1);
+      };
       for (const [index, cells] of body.entries()) {
         const rowNumber = index + 2;
         if (isBlankRow(cells)) continue;
         try {
-          await importRow(rowNumber, cells);
-          continue;
+          try {
+            await importRow(rowNumber, cells);
+            continue;
+          } catch (error) {
+            if (!(error instanceof ConfigMoved) || !ctx.freshAccess) throw error;
+          }
+          const stopped = await again(ctx.freshAccess, rowNumber, cells);
+          if (stopped === null) continue;
+          roomForTheReason();
+          fail(rowNumber, stopped.field, 'schema_changed');
+          failed += body.slice(index).filter((row) => !isBlankRow(row)).length;
         } catch (error) {
-          if (!(error instanceof ConfigMoved) || !ctx.freshAccess) throw error;
+          // With rows of this call written, the 503's "send it again" would write them twice.
+          if (!(error instanceof RecordTypeMovingError) || created + updated === 0) throw error;
+          roomForTheReason();
+          for (const [at, left] of body.entries()) {
+            if (at < index || isBlankRow(left)) continue;
+            failed += 1;
+            fail(at + 2, null, 'record_type_moving');
+          }
         }
-        const stopped = await again(ctx.freshAccess, rowNumber, cells);
-        if (stopped === null) continue;
-        // Kept also when the rows before filled the list: it says why the import stopped.
-        found.length = Math.min(found.length, IMPORT_MAX_ERRORS - 1);
-        fail(rowNumber, stopped.field, 'schema_changed');
-        failed += body.slice(index).filter((row) => !isBlankRow(row)).length;
         break;
       }
       return result(created, updated);
