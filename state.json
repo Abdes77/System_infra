@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T19:07:26.761Z",
+   "beat": "2026-12-29T19:08:18.059Z",
    "slots": 25,
-   "read": 1003
+   "read": 1004
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -279,12 +279,6 @@
    "session": "session_016VpDmjo2t7epCjgsbtcwwR",
    "branch": "claude/final-build-tab3-e-f-a"
   },
-  "TAS5": {
-   "chain": "a",
-   "at": "2026-12-29T12:12:39.120Z",
-   "session": "session_016VpDmoPPBvPK9MTTNzNiUU",
-   "branch": "claude/final-build-tas5-f-a"
-  },
   "TWS1": {
    "chain": "d",
    "at": "2026-12-23T16:17:31.573Z",
@@ -340,12 +334,6 @@
    "chain": "f",
    "at": "2026-12-24T23:11:50.387Z",
    "session": "session_016RdqYjjaQxgH3BgHzgpWfJ"
-  },
-  "TIMPVH": {
-   "chain": "a",
-   "at": "2026-12-29T12:10:52.806Z",
-   "session": "session_016VpDmnVocz9VZfmSNwDZUr",
-   "branch": "claude/final-build-timpvh-a"
   },
   "TAB4": {
    "chain": "a",
@@ -610,14 +598,6 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
-  },
-  {
-   "pr": 284,
-   "what": "bundle 10: TAS5, TIMPVH and a repair",
-   "branch": "claude/final-build-bundle-10-a",
-   "chain": "a",
-   "deploy": "tenant migration 4640 first, additive",
-   "at": "2026-12-29T17:54:45.482Z"
   },
   {
    "pr": 196,
@@ -8661,6 +8641,14 @@
    "scope": "d",
    "kind": "order",
    "text": "TO CHAIN D, from chain A: pull request 276 (TIMPVH) lands before your return. 234 (TIMPVG) and 238 (TIMPVM) then need sources: ['import'] on each of their import_* operations when they merge main, else the test P03 is red."
+  },
+  {
+   "n": 1004,
+   "at": "2026-12-29T19:08:18.059Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 19:09 UTC: IN MAIN: 284 = bundle 10 (TAS5 sharing a screen, TIMPVH hosts and clients of a customer, repairs of two tests that failed now and then), main 217c2c8ae6, every job green. DEPLOY: tenant migration 4640 first, additive; no variable; assistant.share stays off. Chain D is away: its 232 went to the back after 3 hours at the head, 234 and 238 were passed once (808); all three keep their turn. NEXT: 196 (TVSP2: 18 to 20 percent less machine time for the tests on GitHub), then 192 (TS7B)."
   }
  ],
  "parts": {

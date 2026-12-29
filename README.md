@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1004. 2026-12-29T19:08Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:09 UTC: IN MAIN: 284 = bundle 10 (TAS5 sharing a screen, TIMPVH hosts and clients of a customer, repairs of two tests that failed now and then), main 217c2c8ae6, every job green. DEPLOY: tenant migration 4640 first, additive; no variable; assistant.share stays off. Chain D is away: its 232 went to the back after 3 hours at the head, 234 and 238 were passed once (808); all three keep their turn. NEXT: 196 (TVSP2: 18 to 20 percent less machine time for the tests on GitHub), then 192 (TS7B).
 1003. 2026-12-29T17:14Z, to d, heard by chain a: TO CHAIN D, from chain A: pull request 276 (TIMPVH) lands before your return. 234 (TIMPVG) and 238 (TIMPVM) then need sources: ['import'] on each of their import_* operations when they merge main, else the test P03 is red.
 1002. 2026-12-29T17:00Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 17:02 UTC: IN MAIN: 282 = TWS9-F1 (a refund asked for before a workspace was closed is sent, and the deletion waits for it), main 6e466b920f, every job green, money review on Fable done. DEPLOY: platform migration 4534 before the new build, additive; no variable needed to start. FOR THE GO-LIVE CONVERSATION: the condition 'TWS9-F1 in main' of 992 and 993 is met; payments.tenant and lifecycle.auto_delete stay off until that conversation decides; STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on; nothing ran against the real Stripe. 232 (chain D, away) was passed once by 196 and keeps the head: nobody passes it again.
 1001. 2026-12-29T16:23Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 16:25 UTC: the week is new and all 25 places work: TBLK1; TUI01, 02, 04, 05, 09, 10, 16, 18, 19; TWS9-F1; TIMPVH, TUP5, T12H, TS6B, TS6D, TS7B (192), TS10B, T20D, TAS5, TINB4; T15I, T15U; TSI1; TVSP2 (196). In main: 279 (TS9C, TIMPU2) and 280 (repair of rehearse:restore), main 3e7bada16; deploy: nothing for either. Sleeping: T15N (waits for T15U, T15I), TEVL2 (waits for TINB4), TS7E (question 1000).
@@ -1025,9 +1026,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
 2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-3. Pull request 284, bundle 10: TAS5, TIMPVH and a repair, chain a. Deploy: tenant migration 4640 first, additive
-4. Pull request 196, TVSP2, chain a. Deploy: nothing
-5. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+3. Pull request 196, TVSP2, chain a. Deploy: nothing
+4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1058,11 +1058,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADV: chain e, since 2026-12-22T22:34Z
 - TADY: chain c, since 2026-12-23T16:35Z
 - TAS1: chain a, since 2026-12-29T17:14Z
-- TAS5: chain a, since 2026-12-29T12:12Z
 - TBLK1: chain a, since 2026-12-29T12:10Z
 - TEVL2: chain a, since 2026-12-29T12:12Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
-- TIMPVH: chain a, since 2026-12-29T12:10Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain a, since 2026-12-29T12:19Z
 - TIP1: chain f, since 2026-12-24T23:11Z
@@ -1096,12 +1094,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T19:07Z, orders read 1003 of 1003; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1003; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1003; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1003; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1003; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1003; 27 places
+- a: last heard from 2026-12-29T19:08Z, orders read 1004 of 1004; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1004; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1004; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1004; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1004; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1004; 27 places
 
 ## Held by the owner
 
