@@ -1,8 +1,8 @@
 # TUI09: hand-over
 
-**SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995). The pause and every "chain E" and "31 December" below are over. Now: main 5067f0a71 is merged first, then S10 is closed with one full verify that covers both.**
+**SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995); reports go to its chain session (`@parent`). The pause, "chain E" and "31 December" below are over.**
 
-**29 Dec, 13:00 UTC: main is merged (58f82b9d2) and its review done. `S10-review.patch` now holds both reviews, to apply on that merge; "To close S10" goes on at its point 4, one full verify is owed.**
+**29 Dec, 14:40 UTC: main 5067f0a71 is merged (58f82b9d2) and reviewed, S10 is closed (12 of 21 steps), its full verify exit 0 in 6,311 s with 142,941 tests. S11 is issued next. A stopped session: `takeover`, `lean on`, `next`.**
 
 **WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session, `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888; not the one in `autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
@@ -20,31 +20,19 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Main d4c2ca2bc is merged after S09 (4c25823ab): typecheck, lint, check and 4,569 tests of blocks, runtime, config and the assistant pass. By hand: `runtime/src/data/timeline.ts` keeps main's `OwnCache`/`maySend` and our `readAfterRefusal`. A full verify of it ran from 04:35 UTC; its result is in `verify-merge.txt` beside this file. No such file, or no `RESULT` line: it is owed, or comes with S10's.
 - That verify ended with exit 0 (111,116 tests).
 - Main 9d38f8b31 is merged on top (cd3ace447, 25 December, by chain E; eight files, each two additions side by side): typecheck, lint, check, frozen and e2e-gate reviewed pass; blocks, runtime, builder, assistant and `tools/ai` tests pass (two files were red by time beside the static checks, green alone: `runtime/test/inbox/conversation-timeline.test.tsx`, `server/test/assistant-files/pictures.test.ts`). Its full verify comes with S10's.
-- S10 IS BUILT, NOT CLOSED: 11 of 21 steps are closed. The builder's work is d6a32bc0c (gate passed, full verify exit 0 in 4,408 s, 114,375 tests). The independent review (Opus, high) is done and changed code: three faults repaired, each with a test (records of a source refused later stayed on the screen; the title and the pointing field offered fields that do not work). These changes are NOT in the branch's code: they are `S10-review.patch` beside this file, which holds the report too (`S10-review.md` is a copy to read).
-- What S10 still owes: ONE full verify that ends with exit 0 on the reviewed code. The review's two whole runs were exit 1 (3 failed; then 1 failed, 114,378 passed), only by the 200 ms limits of `packages/ads-text/test/hardening.test.ts`; its other run was stopped, already red. Main has the repair of that package's speed (pull request 224, merge 8a8fd3a7b); this branch does not. Never raise the limit or add the file to `KNOWN`.
-
-### To close S10, in this order
-
-1. `git log origin/claude/final-build-tui09-e` and the board (wake rule). New session: `node autobuild/ab.mjs takeover --lean`, `watchdog <id>`.
-2. Merge main. 8a8fd3a7b merges WITHOUT a conflict (tried 25 December) and is enough for this verify. The newest main (495fd1887) conflicts in eleven files, among them `blocks/list/{Component.tsx,settings.ts}`, `fields/FieldValue.tsx`, `assistant/screen-refs.ts` and its fixture and test: that merge is a piece of work of its own, with an independent review; do it between S10 and S11.
-3. `git apply autobuild/handoff/TUI09/S10-review.patch` (checked against d6a32bc0c). `pnpm install`, `pnpm db:migrate`.
-4. `node autobuild/ab.mjs resume`; `next` prints the review of S10 again: do not start that agent, its work is the patch.
-5. Rebuild `erp_test` (gate note of the brief), then `node autobuild/steps/tui09-checks.mjs start TUI09S10 review-verify` and `wait`. It takes 73 to 80 minutes on this machine, with nothing beside it. Exit 0: write the `Verify:` line into `autobuild/reports/TUI09S10.review.md` in place of the red one, with a sentence on what was merged.
-6. `node autobuild/ab.mjs gate --wait 540`. Not tried: how the gate takes a merge of main and this hand-over commit in the middle of a review.
-7. S10 closed: delete `S10-review.patch` and `S10-review.md`, report, merge the newest main, then S11.
+- S10 is closed on 29 December, with the merge of main 5067f0a71 (`autobuild/reports/TUI09-merge-main-5067f0a71.review.md`). Open from that review: "12.00" typed before the currency answers JPY is refused (nothing wrong is saved); `docs/ARCHITECTURE.md` "Amounts" is outdated for form and timeline (S19); the client's first load is 345.91 of at most 350 kB.
 
 - `node autobuild/ab.mjs status` and `autobuild/plan.json` say the rest; briefs in `autobuild/steps/TUI09S*.md`, reports in `autobuild/reports/`.
 
 ## What comes next, in order
 
-1. S10 (close it, see above), S11 gallery page and browser journey of the timeline, S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S11 gallery page and browser journey of the timeline, S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
 
 - S12: take TUI10's commits 390a0ad54 and e6914b700 for the `print` block; build none.
 - S17: `packages/print/src/walk.ts` still prints a tab whose `feature` is off (our own gap from S04); repair it there.
-- At TUI06's merge one test of `packages/blocks/test/form/money.test.tsx` ("asks again for an amount refused in the guessed currency ...") must expect 12505 KWD to be saved; the form needs no change.
 - S10 to S16: the review of S09 left all "Reply" buttons with one accessible name, and no browser suite has run the composer, the editor or the delete question yet: S11's journey.
 - S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
 - Orders 132/139: a whole local `test:e2e` may not be possible; look at what main says before S17; else the proof is GitHub's `e2e` plus our own specs, reported as "not run whole locally".
