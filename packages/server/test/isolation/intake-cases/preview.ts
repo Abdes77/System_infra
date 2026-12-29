@@ -141,6 +141,9 @@ export function cases(at: At): void {
         const closed = await person('Stored closed', 'boss');
         const gone = await person('Stored gone', 'boss');
         const kept = await person('Stored kept', 'me');
+        // Two firms only an earlier file held, which people of this one name.
+        const closedFirm = await d.create('boss', 'firm', { x_name: 'Stored closed firm' });
+        const goneFirm = await d.create('boss', 'firm', { x_name: 'Stored gone firm' });
         const project = await d.project('me', {
           firms: [['1', 'A firm', '']],
           people: [
@@ -149,8 +152,12 @@ export function cases(at: At): void {
             ['3', 'Same person', 'same', '', '', ''],
             // An empty cell of an update clears the field: `clears` names it.
             ['4', 'Kept person', '', '', '', ''],
+            ['5', 'Of the closed', '', '', '4', ''],
+            ['6', 'Of the gone', '', '', '5', ''],
           ],
         });
+        await d.link(project, 'firms', '4', 'firm', closedFirm);
+        await d.link(project, 'firms', '5', 'firm', goneFirm);
         await d.link(project, 'people', '2', 'person', closed);
         await d.link(project, 'people', '3', 'person', gone);
         await d.link(project, 'people', '4', 'person', kept);
@@ -165,20 +172,32 @@ export function cases(at: At): void {
         for (const rowNo of [2, 3, 4]) {
           expect(before.of('people', rowNo), 'before').toMatchObject({ outcome: 'update' });
         }
+        for (const rowNo of [5, 6]) {
+          expect(before.of('people', rowNo), 'before').toMatchObject({
+            outcome: 'create',
+            issues: [],
+          });
+        }
 
         await d.remove('boss', 'person', gone);
+        await d.remove('boss', 'firm', goneFirm);
         await d.publish('me', {
+          firm: { ...ALL, read: OWN },
           person: { ...ALL, read: OWN, fields: { x_note: 'hidden', x_salary: 'hidden' } },
         });
         const { text, of } = await seen(d, project.projectId);
         for (const hidden of ['x_note', 'x_salary', 'cell-of-note', '9876543', '98765.43']) {
           expect(text, 'a hidden field').not.toContain(hidden);
         }
-        for (const id of [closed, gone]) expect(text, 'a hidden record').not.toContain(id);
+        for (const id of [closed, gone, closedFirm, goneFirm]) {
+          expect(text, 'a hidden record').not.toContain(id);
+        }
         expect(text, 'what stands in a record').not.toContain('Stored');
         expect(of('people', 2), 'unreadable since').toMatchObject({ reason: 'record_gone' });
         expect(of('people', 3), 'deleted since').toMatchObject({ reason: 'record_gone' });
         expect(apart(of('people', 2))).toEqual(apart(of('people', 3)));
+        const codes = (rowNo: number) => of('people', rowNo).issues.map(({ code }) => code);
+        expect(codes(5), 'a reference to the unreadable, as to the deleted').toEqual(codes(6));
         // What the person may still see is still there.
         expect(JSON.stringify(of('people', 1).values)).toContain('New person');
         expect(JSON.stringify(of('people', 4).values)).toContain('Kept person');

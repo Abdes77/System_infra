@@ -189,7 +189,9 @@ export function cases(at: At): void {
         };
 
         // While every import still waits: the event says that one is over, its row that it is not.
+        // The run's own import first: a run that believed the event would go on without its rows.
         const [near, away] = [await state(d), await state(far)];
+        await forge({ importId: mine.importId, status: 'done' });
         for (const { importId } of others) {
           await forge({ importId, status: 'done' });
           await forge({ importId, status: 'done', runId: mine.runId });
@@ -283,16 +285,18 @@ export function cases(at: At): void {
         const d = await openDesk(at);
         // The other workspace has the very same types: only the record is another workspace's.
         const far = await openDesk(at, d.ids);
-        const [mine, colleagues, firm] = [
+        const [mine, colleagues, firm, unnamed] = [
           await d.create('me', 'person', { x_name: 'A mine' }),
           await d.create('boss', 'person', { x_name: 'A of a colleague' }),
           await d.create('boss', 'firm', { x_name: 'A firm' }),
+          await d.create('me', 'firm', { x_name: 'B firm' }),
         ];
-        const [farPerson, farFirm] = [
+        const [farPerson, farFirm, farUnnamed] = [
           await far.create('me', 'person', { x_name: 'Far person' }),
           await far.create('me', 'firm', { x_name: 'Far firm' }),
+          await far.create('me', 'firm', { x_name: 'Far firm two' }),
         ];
-        const taken = [mine, colleagues, firm, farPerson, farFirm];
+        const taken = [mine, colleagues, firm, unnamed, farPerson, farFirm, farUnnamed];
         const before = [await d.records('person'), await d.records('firm')];
         const farBefore = [await far.records('person'), await far.records('firm')];
 
@@ -308,6 +312,9 @@ export function cases(at: At): void {
             // A person named by the id of a firm, and by one that is nobody's but a record's.
             [firm, 'New four', '', '', firm, ''],
             ['5', 'New five', '', '', mine, ''],
+            // The field would take these: ids of firms, but of none in the file.
+            ['6', 'New six', '', '', unnamed, ''],
+            ['7', 'New seven', '', '', farUnnamed, ''],
           ],
         });
         await d.runJobs();
@@ -328,6 +335,8 @@ export function cases(at: At): void {
             // The cell means the row of the file with that id, never the record.
             [1, { x_name: 'New four', x_firm: newFirm }],
             [1, { x_name: 'New five' }],
+            [1, { x_name: 'New six' }],
+            [1, { x_name: 'New seven' }],
           ].sort(byText),
         );
         const links = await linksOf(d, projectId);

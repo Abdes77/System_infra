@@ -289,6 +289,15 @@ async function testLoad(d: Desk, c: LoadCase): Promise<void> {
   const previewRunId = await d.previewed('me', project);
   const updates = (await rowsOf(d, project.projectId)).some(({ outcome }) => outcome === 'update');
   await untouched();
+  /** Every version of every record of the workspace. */
+  const versions = async () => {
+    const [row] = await d.sql<{ n: number }>(
+      'select count(*)::int as n from tenant.record_versions where tenant_id = $1::uuid',
+      [d.tenantId],
+    );
+    return row?.n ?? 0;
+  };
+  const versionsBefore = await versions();
   const runId = await d.startLoad('me', project, previewRunId, {
     updates: updates ? ['people'] : [],
   });
@@ -336,6 +345,8 @@ async function testLoad(d: Desk, c: LoadCase): Promise<void> {
   expect(made.map(({ id, action }) => [id, action]).sort(), 'every write of the run').toEqual(
     written.sort(),
   );
+  // And none beside the ledger, where nothing would tell of it.
+  expect(await versions(), 'the writes in the workspace').toBe(versionsBefore + written.length);
 
   const count = (of: (fate: Fate) => boolean) => ROWS.filter((name) => of(fateOf(c, name))).length;
   const report = okOf(
