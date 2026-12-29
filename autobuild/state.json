@@ -79,8 +79,12 @@
       "review": "applied"
     },
     "T20DS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T23:24:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T20DS07": {
       "status": "todo",

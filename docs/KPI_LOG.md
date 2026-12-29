@@ -3193,3 +3193,11 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | T20DS04d | KP4 | 0 answers after the end of a link, 0 writes | target met; 3 cases, packages/server/test/portal/links.test.ts |
 | 2026-12-29 | S081 | K6 | navigation p95 72 ms; shell 344.24 kB gzip | target met; visited p95 72 ms, hovered p95 57.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | S066 | K5 | signup 6.03 s; provisioning 2.81 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-29 | T20DS06 | KP4 | 0 answers after the end of a link, 0 writes | target met; 3 cases, packages/server/test/portal/links.test.ts |
+| 2026-12-29 | T20DS06 | kpi:k1:selftest | kpi:k1:selftest: stopped at its limit of 300 s; complete run passed alone in 529 s | missed on time, complete run passed; no limit raised |
+| 2026-12-29 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 7045 ms, p95 11292 ms; queue empty after 20 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S066 | K5 | signup 7.62 s; provisioning 1.36 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 88.8 ms; shell 344.23 kB gzip | target met; visited p95 81.2 ms, hovered p95 88.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | T20DS06 | KS2 | split of 2000000 records in 3.0 min; longest lock 9 ms | target met; 1001 tenants moved |
+| 2026-12-29 | T20DS06 | K3 | list p95 39.6 ms; total 689.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-29 | T20DS06 | K3 vs base | branch median total 671.7 ms, base 672.4 ms (ratio 0.999); list p95 median 37.1 ms | not worse than 5067f0a7; 3 rounds each; absolute 1000 ms met |
