@@ -4103,7 +4103,31 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"",
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); node tools/verify.mjs --only test --shard 1/4 && echo \"verify tests 1/4: exit 0 in $(($(date +%s)-s)) s\"",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); node tools/verify.mjs --only test --shard 2/4 && echo \"verify tests 2/4: exit 0 in $(($(date +%s)-s)) s\"",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); node tools/verify.mjs --only test --shard 3/4 && echo \"verify tests 3/4: exit 0 in $(($(date +%s)-s)) s\"",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); node tools/verify.mjs --only test --shard 4/4 && echo \"verify tests 4/4: exit 0 in $(($(date +%s)-s)) s\"",
           "timeout_s": 3600
         },
         {

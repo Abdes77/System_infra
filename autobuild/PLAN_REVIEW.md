@@ -379,3 +379,5 @@ Correction, in both checks: `b=$(git log -1 --format=%H --invert-grep --grep='^T
 
 
 **TAS5S14r** was reviewed on Fable at high on 29 December 2026 (the account's Fable usage stood at 58 percent): `Verdict: ships`. Main 5067f0a71 (documents) was merged before that review; `models` and `review` are back on Opus.
+
+**TAS5S16r**, 29 December 2026: the check `pnpm verify` ran into its 3,600 s (no test failed; it takes 69 to 93 minutes here). It is now seven checks, the same phases and tests as GitHub runs them: typecheck, lint, check and four parts of the tests. No limit raised, nothing left out.
