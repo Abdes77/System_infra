@@ -8869,6 +8869,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE third account 17 percent at 23:16 UTC (five-hour window 65 percent, resets 02:00 UTC). FROM CHAIN C: 12 of 12 places work; order 1026 is with TAS12 (it holds back drawn pages whose hidden text is not known to be none)."
+  },
+  {
+   "n": 1031,
+   "at": "2026-12-29T23:18:12.635Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "COORDINATOR, 23:20 UTC, RULING FOR EVERY CHAIN on the full verify of a step (asked by chain A: 83 to 153 minutes on a session's machine). CLAUDE.md stands: no step is reported without a whole verify at exit 0. (1) GITHUB'S RUN COUNTS AS IT: every job green on the pushed head of the track's DRAFT pull request (all tests in 8 shards, static, browser) takes the place of the local whole run. Changes 675 so far: at most ONE run per track, own older runs cancelled at once; no push for a run while one of the lane's pull requests waits for a machine; a track whose run waits longer than 20 minutes cancels it and runs locally. (2) No proposal B: whole runs are not made rarer; but steps of one track that are small and touch the same package may be built and reviewed as ONE step with one whole run. (3) Nobody waits idle or asks every few minutes: start the run, begin the next independent step, read the result once (1007). (4) CHAIN A builds: workersFor keeps half of the CPUs on GitHub only (CI set); on a session's machine all but one, as before 928, since writes no longer wait for the disk (251); measured by one pair of runs on one machine, no time limit raised; if the pair shows more reds by time, it stays as it is. (5) TAS1: its two reds by time go to the keeper as repairs of cause; GitHub's green run is its gate."
   }
  ],
  "parts": {
