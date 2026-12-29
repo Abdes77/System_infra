@@ -6,7 +6,8 @@ everything that can be built without an account: pictures cut in the reader, the
 of its own, the server's side that makes such a machine, a stand-in for the machine, and the live trial as a
 command. It reads no customer's document: `intake.documents` stays off, and the trial itself is not run.
 
-Step ids `TIMPURS01` to `TIMPURS13`, with `TIMPURS01A`. No migration, online step, procedure, job, screen or feature key. Branch
+Step ids `TIMPURS01` to `TIMPURS13`, with `TIMPURS01A`, `TIMPURS07A` and `TIMPURS11A`; `TIMPURS10`, `TIMPURS11` and
+`TIMPURS11A` wait outside the plan (decision 2). No migration, online step, procedure, job, screen or feature key. Branch
 `claude/final-build-timpur`. Needs only what is in `main` (TIMPU1, TIMPU2). The rules are `autobuild/CHAIN.md` with
 the differences of `autobuild/CHAIN_D.md` and `autobuild/CHAIN_C.md` 5 to 9. The chain session of this track is
 `session_01Mqro99bdfY6PbkSeyZdbo5`.
@@ -42,7 +43,8 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
 | Arguments | the host "can store arguments and return them" (sdk/javascript, 17 December) | the arguments are constant |
 | Key | an access token can be limited to one project (accounts/access-tokens, 14 December). Whether such a token may make machines is not stated. The app's own OIDC token belongs to the app's project, so it cannot be used for a project that holds nothing else | trial, first point |
 | Key, in the package | without token, team and project the package looks for other keys (the OIDC token, `VERCEL_TOKEN`, a CLI login). A token of three parts with an owner in it is taken for an OIDC token: its team replaces ours and the environment's token replaces it. `VERCEL_SANDBOX_API_URL` sends the key to another host | the adapter passes the three and the host itself, refuses to work with one missing, and refuses a token of three parts |
-| Retries | creating a machine and starting a command are each tried three times on a server error, so a lost answer can leave a machine, or two entries in one | the name is ours; a machine is looked up by it and deleted also after a failed creation; two answers in one machine end it |
+| Retries | the package tries **every** request three times on a server error, 429 or a broken connection (after 400 and 800 ms), making, starting and uploading included, until the request's signal is aborted. So a lost answer can leave a machine, or two entries in one, and a call under way can go out again after an end | the name is ours; a machine is looked up by it and deleted also after a failed creation; two answers in one machine end it; every call but the making and the deleting carries a signal, and every end aborts it (Q40.704) |
+| What the creation answers | three things: `session`, the run that is there (region, network policy, time limit, source snapshot), `sandbox`, the record (persistence, failover, its snapshot, drives, and perhaps a region, policy and time limit of its own), and `routes`. The two can disagree | each fact has one source; where the record names one of the three too, it must be the same (Q40.704) |
 | Images | a private registry per project, `vercel vcr build`; `ENTRYPOINT` and `CMD` are not run | the command is named by the runner |
 | Time a machine takes to start, shortest time limit, built-in environment variables | not stated | trial |
 
@@ -53,19 +55,23 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
    thin binding to the vendor's package. The stand-in implements `Machines`, so all rules are tested without a host.
 2. **The coordinator's ruling comes before the binding** (15.6). The binding calls one fixed host, `api.vercel.com`,
    through a package that the check `egress-only` would not notice. It needs its own line in
-   `tools/checks/egress-allow.json`, and this track may not add one by itself. Step TIMPURS10 waits for the ruling;
-   no other step but the trial command does. Section 15 puts the ruling and the try of the project's own token before
-   the runner; under this track's limits the runner is built first, against the stand-in only (a line in
-   `docs/DECISIONS.md`). Without a ruling the track closes without the binding and says so.
+   `tools/checks/egress-allow.json`, and this track may not add one by itself. The binding (TIMPURS10) and the trial
+   command (TIMPURS11, TIMPURS11A) wait for the ruling: they are not in `autobuild/plan.json`, their briefs and plan
+   entries lie in `autobuild/specs/TIMPUR/waiting/`, and no other step needs them. When the ruling comes they return
+   by `replan`; when TIMPURS12 is done by then, an attack step of their own follows them. Section 15 puts the ruling
+   and the try of the project's own token before the runner; under this track's limits the runner is built first,
+   against the stand-in only (a line in `docs/DECISIONS.md`). Without a ruling the track closes without the binding
+   and says so.
 3. **`host.ts` stays the only file the two process checks allow**, unless TIMPURS09 can take it out of what ships.
    Nothing is ever added to `script-sandbox`.
 4. **No fallback.** Without its settings the outside reader is "not available"; nothing falls back to `host.ts`,
    and no missing setting stops an app from starting.
 5. **The clocks stay** (`maxPageMs` 5 s, `maxMs` 12 s). `maxMs` begins before the machine is there; the trial
    measures the start and the upload, and a change is decided from those figures, not before.
-6. **The end is told when the machine is deleted, or 2 s after the deleting began**, whichever is first; the deleting
-   goes on behind it and its machine still counts among the 10. So a call takes at most 14 s, inside the 20 s of a job
-   run. A server that is frozen or killed then leaves the machine to its own limit of 60 s.
+6. **The end is told when the machine is deleted, or 2 s after the end was decided** (by `kill`, an error or the exit
+   code), whichever is first, also while the machine is still being made; the deleting goes on behind it and its
+   machine still counts among the 10. So a call takes at most 14 s, inside the 20 s of a job run. A server that is
+   frozen or killed then leaves the machine to its own limit of 60 s.
 7. **`standard error` goes nowhere in the machine.** A crash of Node can print text of the document there, and the
    host keeps what a command prints.
 
@@ -117,39 +123,52 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   or, in the other way, from one file that grows, and gives its answer while it works. It starts with the flags
   `host.ts` gives and no others but these for the way with files: reading and writing in one empty folder for answers,
   reading one path for the job. All it closes today stays closed: without a pipe as standard input it closes `connect`
-  on the class of Node's sockets itself, and it ends after its one job, not with standard input. Target: every document
-  of the package read this way gives the result it gives through `host.ts`; every other write, read, connection and
-  native module that is refused today is refused in both ways.
+  on the class of Node's sockets itself, and it ends after its one job, not with standard input. Target: every
+  document of the package read this way gives the result it gives through `host.ts`; every other write, read,
+  connection and native module that is refused today is refused in both ways. In a machine the entry's own clock ends
+  it with a signal that does not read as "memory full": SIGALRM, exit code 142; through `host.ts` it stays SIGKILL.
 - **Q40.703 Two ways for the answer**, chosen by one setting of the runner: (a) `files`: numbered files, each moved
   into place when whole, that the runner fetches in order; (b) `stream`: lines of base64 on standard output. The
   default is `files`, because what a command prints is kept by the host. In both, a finished page reaches the server
   before the next is finished. **The runner counts bytes as they arrive**, reads files as a stream, and deletes the
-  machine at `MAX_ANSWER` (a third more in base64), also while the reader's listener is paused. Target: 25 pages give
-  25 fresh page clocks; an answer cut at page n keeps the n finished pages; an endless file, an endless line and a
-  paused listener each end the machine with at most 200 MB more held by the server than before.
+  machine at `MAX_ANSWER` (a third more in base64), also while the reader's listener is paused; that end is `memory`,
+  the same code for the caller as through `host.ts`. Target: 25 pages give 25 fresh page clocks; an answer cut at page
+  n keeps the n finished pages; an endless file, an endless line and a paused listener each end the machine with at
+  most 200 MB more held by the server than before.
 - **Q40.704 The runner** (15.2). Every call to make a machine carries: a name from `newId()`, the region (`fra1`; a
   tenant's region without a match is refused), no failover, `deny-all`, `persistent: false`, no source, snapshot,
   drive, port, tag, credential or environment variable, 1 CPU, 60 s. It refuses to start when any is missing or
-  different. Before the file is handed over it reads back from the session, not from the package's getters (which put a
-  default in the place of what is missing): region, network policy, time limit, ports, persistence, failover, source
-  snapshot and drives. A wrong or missing one deletes the machine. Any end deletes it: a finished job, an error, a
-  signal, a clock, a failed creation. A clock that fires while the machine is being made waits for the making to settle,
-  then deletes by name, and once more after "not found". A delete that fails is tried again twice within 10 s, then
-  counted and logged by the machine's id alone. Target: 0 machines left in the stand-in after every test, but those
-  whose deleting was made to fail; 0 requests with the file before the checks; no call after an end but the deleting.
+  different. Before the file is handed over it reads back what the host answered, not the package's getters (which put
+  a default in the place of what is missing): from the session region, network policy, time limit and source snapshot;
+  from the machine's record persistence, failover, current snapshot and drives; from the answer the ports. A wrong or
+  missing one deletes the machine, and so does a record that names another region, policy or time limit than the
+  session. Any end deletes it: a finished job, an error, a signal, a clock, a failed creation. A clock that fires
+  while the machine is being made waits for the making to settle, then deletes by name, and once more after "not
+  found"; a making that never settles is given up after 60 s. Starting, uploading, sending, looking, reading and
+  waiting take an `AbortSignal`, which every end aborts before the deletion: only that stops the package's own second
+  and third try. A delete that fails is tried again twice within 10 s by the runner, then counted and logged by the
+  machine's id alone. Target: 0 machines left in the stand-in after every test, but those whose deleting was made to
+  fail; 0 requests with the file before the checks; no call after an end but the deleting, also when the end comes in
+  the middle of an upload, in both ways.
 - **Q40.705 One machine for one job** (15.3). A second job on a machine is refused; a page ended for time goes on in a
   new machine. At most 10 machines at a time in one process of ours (a setting); one more is "try again later".
-- **Q40.706 The end is told truly.** The runner tells `memory` by the exit code alone (134 for Node's own end, 137
-  for the system's) from a crash, and both from a machine that could not be had. Target: each has a case with the
-  stand-in; whether the host reports them so is a point of the trial.
+- **Q40.706 The end is told truly.** Three reasons. `memory`: exit code 134 (Node's own end) or 137 (the system's), or
+  the runner's own size limit, paused or not. `lost`, new in `ReaderProcess.onEnd`: the machine or the way to it
+  failed (making, starting, uploading, looking, reading, waiting, or a rest that does not come in 2 s after the exit);
+  it says nothing about the document. `ended`: every other exit code, 142 (the entry's own clock) included, and what
+  the runner ended itself. The runner alone says `lost`; a rejected `send` by itself does not, because a crashed
+  process of `host.ts` rejects it too. Target: each has a case with the stand-in, and `lost` one for each kind;
+  whether the host reports them so is a point of the trial.
 - **Q40.707 Tenant isolation** (15.5). Tenants A and B each read documents with a marker of their own at the same time,
   with failures and restarts between. A reader that lies (names another job, answers twice, answers late, sends too
   much) changes only its own. Target: 0 markers of one in a result, row, log line or error of the other, in 200 jobs.
 - **Q40.714 Clocks that know a machine** (`parent.ts`, for every runner). A `maxMs` that runs out before the process
-  was ever `ready`, with no page kept, rejects as "not ready" (try again later) and is no `time`. The clock of a page
-  begins when the file is handed over; the handing over is bounded by `maxMs`. Target: a runner that is never ready
-  rejects; one whose upload takes 6 s of `maxMs` still reads; the tests of the package pass with none changed but
-  where a case names the old order.
+  was ever `ready`, with no page kept, rejects as "not ready" (try again later) and is no `time`; the same for `lost`.
+  **With pages kept nothing rejects**: `lost`, a `start` that throws (all 10 at work) and an end before `ready` give
+  the pages with `resume`, and no page is counted as ended for it. The clock of a page begins when the file is handed
+  over; the handing over is bounded by `maxMs`. Target: a runner that is never ready rejects; one whose upload takes 6
+  s of `maxMs` still reads; a page ended for time and then a full pool gives the pages; the tests of the package pass
+  with none changed but where a case names the old order.
 - **Q40.708 Nothing of a tenant leaves with the job.** The job holds task, limits, `hint`, `resume`, page and cutting,
   and the bytes. No tenant, project, person, file name or address is in it, in the machine's name, in the command or
   in a log. Target: 0 in everything the stand-in was given.
@@ -159,9 +178,9 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   be in it, checked by a test, and a search for keys, `.env` files, other workspace packages and tests. The entry
   runs from that folder alone, outside the repository. Its size is reported.
 - **Q40.710 The stand-in** is test code: it starts the entry of the image folder as a process, keeps the calls it was
-  given, and can be late, silent, double, wrong in region, policy or time limit, out of memory, unable to delete, made only
-  after the call for it was given up, and answer a start with an error although it was done. No file that
-  ships imports it.
+  given, and can be late, silent, double, wrong in region, policy or time limit (also with record and session that
+  disagree), out of memory, unable to delete, made only after the call for it was given up or never, try a failed call
+  again as the package does, and answer a start with an error although it was done. No file that ships imports it.
 - **Q40.711 The binding** (after the ruling). `document-machines.ts` uses the vendor's package with the three
   credentials and the host given in the call. Settings: `DOCUMENT_READER_TOKEN`, `DOCUMENT_READER_TEAM_ID`,
   `DOCUMENT_READER_PROJECT_ID`, `DOCUMENT_READER_IMAGE` (with its digest); it refuses the ids of the app's own hosting
@@ -219,7 +238,7 @@ and its settings are unset. The key is switched on only when the trial has passe
 | KIMP62 machines left behind | 0 after 200 jobs with errors between | the tests of Q40.704 |
 | KIMP63 markers crossed between tenants | 0 in 200 jobs | the test of Q40.707 |
 | KIMP64 the image | size reported; 0 files outside its list | the test of Q40.709 |
-| KIMP65 worst time of a call | at most 14 s with the slowest stand-in | the tests of decision 6 |
+| KIMP65 worst time of a call | at most 14,000 ms with the slowest stand-in, on fake timers | the tests of decision 6 |
 | K1 | 0 leaks, unchanged | `pnpm verify` |
 
 ## Independent reviews
@@ -255,18 +274,31 @@ reading in another region than `fra1`; the browser's own decoding of a page pict
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPURS01 | Pictures cut in the reader: job, answer, server's check | build | opus, high | opus, high | - | Q40.700 |
 | TIMPURS01A | Whether the drawing shows hidden text (until then `hiddenText` is `unknown`) | build | opus, high | opus, high | S01 | Q40.715 |
-| TIMPURS02 | The reader's own words | build | opus, high | opus, high | S01A | Q40.701 |
+| TIMPURS02 | The reader's own words | build | sonnet, medium | opus, high | S01A | Q40.701 |
 | TIMPURS03 | Clocks that know a machine | build | opus, high | opus, high | S02 | Q40.714 |
 | TIMPURS04 | The entry for a machine, both ways of answering | build | opus, high | opus, high | S03 | Q40.702, Q40.703 (the entry's half) |
-| TIMPURS05 | The image folder | build | opus, high | opus, medium | S04 | Q40.709 |
+| TIMPURS05 | The image folder | build | sonnet, medium | opus, high | S04 | Q40.709 |
 | TIMPURS06 | `Machines` and the stand-in | build | opus, high | opus, high | S05 | Q40.710 |
-| TIMPURS07 | The runner | build | opus, high | opus, high | S06 | Q40.703 to Q40.706, Q40.708 |
-| TIMPURS08 | Two tenants and a reader that lies | test | opus, high | opus, high | S07 | Q40.707 |
-| TIMPURS09 | `host.ts` out of what ships, when no caller of `processRunner` is in `main`; else the reason why not | build | opus, high | opus, high | S07 | decision 3 |
-| TIMPURS10 | The binding (waits for the ruling) | build | opus, high | opus, high | S07 | Q40.711 |
-| TIMPURS11 | The trial command | build | opus, high | opus, high | S10 | Q40.712 |
-| TIMPURS12 | Harden: independent review with attacks | harden | opus, high | opus, high | S08, S09; S10 and S11 when built | all |
+| TIMPURS07 | The runner: start, checks, both ways of answering | build | opus, high | opus, high | S06 | Q40.703, Q40.704 (first half), Q40.708 |
+| TIMPURS07A | The runner: every end, the pool, 200 jobs | build | opus, high | opus, high | S07 | Q40.704 to Q40.706 |
+| TIMPURS08 | Two tenants and a reader that lies | test | opus, high | opus, high | S07A | Q40.707 |
+| TIMPURS09 | `host.ts` out of what ships, when no caller of `processRunner` is in `main`; else the reason why not | build | opus, high | opus, high | S07A | decision 3 |
+| TIMPURS12 | Harden: independent review with attacks | harden | opus, high | opus, high | S08, S09 | all that is built |
 | TIMPURS13 | Acceptance and documents | accept | sonnet, medium | opus, medium | S12 | Q40.713 |
+
+Waiting for the ruling, not in the plan (`autobuild/specs/TIMPUR/waiting/`, decision 2):
+
+| Step | Title | Kind | Build | Review | Needs | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TIMPURS10 | The binding | build | opus, high | opus, high | the ruling, S07A | Q40.711 |
+| TIMPURS11 | The trial command: frame, clean-up, first points | build | opus, high | opus, high | S10 | Q40.712 |
+| TIMPURS11A | The trial command: the other points | build | opus, high | opus, high | S11 | Q40.712 |
+
+TIMPURS12 and TIMPURS13 read right in each case: none of these built, only the binding, or both. When TIMPURS12 is
+done before they return, an attack step of their own follows them.
+
+All tests of the track together add at most 120 s to `pnpm verify`, measured alone; each step has its share. A target
+of a requirement that does not fit wins over the budget, and the report says so.
 
 The gate of a build step is its own tests with typecheck, lint and check, and the builder's line `Verify: exit 0`
 (`autobuild/CHAIN_C.md`, difference 8). The full `pnpm verify` is in TIMPURS13 and at closing.
