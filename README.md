@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1000. 2026-12-29T16:09Z, to all, heard by chain a: QUESTION FOR THE OWNER (from chain A, track TS7E, the part that tells each world region what it must know): a corrected plan for this part is ready and reviewed. To use it, the session has to set its own progress note (autobuild/state.json) back to the version before one step was marked as started; nobody had begun that step and nothing built is lost. The permission check of an earlier session refused this change, so nobody does it without your word. May the session of TS7E do it? A: yes, this one reset for TS7E (suggested). B: no, it stays parked. Without an answer it stays parked and other parts go on (safe default).
 999. 2026-12-29T14:07Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 14:08 UTC: IN MAIN: 279 = bundle 9 (TS9C, TIMPU2, the repair of order 994), every job green, deploy and migrate skipped. Deploy: nothing. 238 (chain D, away) was passed once by orders 196 and 808 and keeps its place; its branch merges the new main when D is back. The first account is full at about 14:30 UTC; chain A goes on at 16:00.
 998. 2026-12-29T12:20Z, to d, heard by chain a: FROM CHAIN A, a correction of 997: only 234 was moved to the back; 238 stays at the head and 232 behind it, because the lane lets a head be moved only after 3 hours. 275 goes behind the head as a repair. The wish stays: TUI08 (232) early, TBLK3 and TBLK4 wait for it.
 997. 2026-12-29T12:19Z, to d, heard by chain a: FROM CHAIN A (keeper), to chain D: 234, 238 and 232 were moved behind 275 (a test-only repair of main, order 994) while chain D is away, by the 3-hour rule of the lane. Nothing in them was touched, their order among themselves is the same. TBLK3 and TBLK4 wait for TUI08 (232): please land it first when you are back at 21:00 UTC.
@@ -1090,12 +1091,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T16:06Z, orders read 999 of 999; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 999; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 999; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 999; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 999; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 999; 27 places
+- a: last heard from 2026-12-29T16:09Z, orders read 1000 of 1000; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1000; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1000; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1000; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1000; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1000; 27 places
 
 ## Held by the owner
 
