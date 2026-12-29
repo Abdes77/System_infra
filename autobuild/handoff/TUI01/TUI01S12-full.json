@@ -1,0 +1,18 @@
+{
+  "step": "TUI01S12",
+  "command": "pnpm verify",
+  "at": "2026-12-29T16:35:54.109Z",
+  "seconds": 6467,
+  "exitCode": 0,
+  "signal": null,
+  "tree": "319ae17780d10f8dcc4c851f6898d9659aaeca96e3d13f6454fc42839e9e4f2f",
+  "changedWhileRunning": false,
+  "counts": {
+    "passed": 142738,
+    "failed": 0,
+    "pending": 86,
+    "total": 142824
+  },
+  "vitestSha": "6966a9c57842b48d0346dcf1b669b96a90e679ac441ffd24affb595251faf71a",
+  "earlier": []
+}

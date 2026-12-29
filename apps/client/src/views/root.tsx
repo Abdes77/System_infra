@@ -26,7 +26,7 @@ import {
   sessionSignal,
 } from '../api';
 import { isAppHost } from '../host';
-import { SECOND_FACTOR_PATH } from '../next-path';
+import { PASSWORD_PATH, SECOND_FACTOR_PATH } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
@@ -108,7 +108,8 @@ export function Root() {
       onAppEvent('unauthenticated', () => {
         forgetSession();
         const { pathname, publicHref } = router.state.location;
-        if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
+        // The pages of the sign-in need no session: what is typed there stays.
+        if (['/login', SECOND_FACTOR_PATH, PASSWORD_PATH].includes(pathname)) return;
         void router.navigate({ to: '/login', state: keepWanted(publicHref) });
         if (appHost) drawAnew();
       }),

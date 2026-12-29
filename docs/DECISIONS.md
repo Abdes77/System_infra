@@ -15743,3 +15743,4 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI01S12: the view used last (`erp.signin`) changes when the person switches views, signs in with a password or sends a code, not when a finished reset opens the password view.
 - TUI01S12: "Forgotten password?" in a set-up of one's own free will (`setup=1`) leads through the reset and the sign-in to `next`, not back into the set-up, as a fresh sign-in of that page does already (S11b); a required set-up comes back by itself.
 - TUI01S12: a code request that is answered 404 (passwords switched off meanwhile) says that the way is not accepted and reads the options again; every other answer but 429 and a lost connection shows the next view.
+- TUI01S12 (review): a session that ended elsewhere leaves `/login/password` where it is, as it leaves `/login` and the second-factor page: the page needs no session, and the code and the new password typed there stay.

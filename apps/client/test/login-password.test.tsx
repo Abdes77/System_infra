@@ -467,6 +467,19 @@ describe('setting a password', () => {
     expect(page.field('new-password')?.value).toBe(PASSWORD);
   });
 
+  it('a session that ended elsewhere leaves the page, the code and the password where they are', async () => {
+    const page = await open(`${PAGE}?next=%2Fp%2F7`);
+    await toSecondView(page);
+    const { emitAppEvent } = await import('../src/api.ts');
+    await act(async () => emitAppEvent('unauthenticated'));
+    await settle();
+    expect(page.path()).toBe(PAGE);
+    expect(page.router.state.location.search).toMatchObject({ next: '/p/7' });
+    expect(page.field('code')?.value).toBe(' 482 915 ');
+    expect(page.field('new-password')?.value).toBe(PASSWORD);
+    expect(page.alerts()).toEqual([]);
+  });
+
   it.each([
     ['429', json(429, {}), t.refusal.wait],
     ['no answer', () => new TypeError('Failed to fetch'), t.refusal.lost],
@@ -517,6 +530,23 @@ describe('who gets the page', () => {
     const { protocol, port } = window.location;
     const host = `${WORKSPACE.host}${port ? `:${port}` : ''}`;
     expect(assign.mock.calls).toEqual([[`${protocol}//${host}/login?next=%2Fp%2F7`]]);
+  });
+
+  it('a session that ended elsewhere does not take the way back to the workspace away', async () => {
+    fake.app = true;
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const page = await open(`${PAGE}?workspace=${WORKSPACE.host}&next=%2Fp%2F7`);
+    await toSecondView(page);
+    await page.submit();
+    const { emitAppEvent } = await import('../src/api.ts');
+    await act(async () => emitAppEvent('unauthenticated'));
+    await settle();
+    expect(page.path()).toBe(PAGE);
+    expect(page.text()).toContain(t.reset.doneElsewhere.replace('{{workspace}}', 'Globex'));
+    await page.press(t.reset.toSignIn);
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(assign.mock.calls[0]?.[0]).toContain(`${WORKSPACE.host}`);
+    expect(assign.mock.calls[0]?.[0]).toContain('/login?next=%2Fp%2F7');
   });
 
   it('a workspace nobody knows leads to the sign-in page of the platform', async () => {
