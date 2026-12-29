@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-29T22:08:57.130Z",
+   "beat": "2026-12-29T22:16:30.541Z",
    "slots": 12,
    "read": 1017
   },
@@ -610,15 +610,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-25T04:07:19.305Z"
-  },
-  {
-   "pr": 285,
-   "what": "repairs 12: two unsteady tests, track TS7G",
-   "branch": "claude/keeper-repairs-12-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-29T21:29:55.588Z",
-   "repair": true
   },
   {
    "pr": 238,
