@@ -527,7 +527,12 @@ describe('the platform address with `workspace`', () => {
       expect(app.at()).toBe('/');
       expect(app.alert()).toBe(fill(REFUSED.old, { workspace: 'Acme' }));
       await app.press(fill(REFUSED.signInAgain, { workspace: 'Acme' }));
-      expect(app.at()).toBe(again('google'));
+      expect(app.visited).toContain(again('google'));
+      // It starts by itself, once: the address names it no more.
+      expect(calls('/api/auth/sign-in/social').map((c) => c.body)).toEqual([
+        { provider: 'google', callbackURL: LINK.replace(/(workspace=.*)&(next=.*)/, '$2&$1') },
+      ]);
+      expect(app.at()).toBe(again());
       expect(app.host.querySelector('#email')).not.toBeNull();
     });
 

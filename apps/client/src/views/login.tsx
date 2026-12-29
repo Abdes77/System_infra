@@ -1,20 +1,22 @@
 // `/login`: the workspace's logo, name and colours, on the platform address the platform's own, and
 // the sign-in form with what this address accepts. With `workspace` on the platform address, a
-// session that is there may be somebody else's: the page says whose it is and asks. A chunk of its
-// own.
+// session that is there may be somebody else's: the page says whose it is and asks, unless the
+// person is just back from Google or Microsoft with it. A sign-in these refused comes back with
+// `error`: the page says why. A chunk of its own.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthBrand, AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { goOnAfterSignIn, passwordHref, secondFactorHref } from '../after-sign-in';
+import { goOnAfterSignIn, loginHref, passwordHref, secondFactorHref } from '../after-sign-in';
 import { brandingQuery, signOut } from '../api';
 import { isAppHost } from '../host';
-import { type SigninSearch, takeLongNext, toChallenge, withKept } from '../next-path';
-import { type PlatformOwner, platformOwner } from '../session-signal';
+import { forgetLeft, type SigninSearch, takeLongNext, toChallenge, withKept } from '../next-path';
+import { type PlatformOwner, platformOwner, platformSession } from '../session-signal';
 import { useSigninOptions } from '../signin-options';
+import { isBack, readLeft, socialRefusal } from '../social-calls';
 import { showSwitch } from './show-switch';
-import { SignInForm, UnderSignIn } from './sign-in-form';
+import { SignInForm, type SigninNotice, UnderSignIn } from './sign-in-form';
 
 export function LoginPage() {
   const { t } = useTranslation(['auth', 'common']);
@@ -26,8 +28,21 @@ export function LoginPage() {
   // A sign-in on the platform that was left for this page leaves no path to the next person.
   useState(() => (isAppHost() ? undefined : takeLongNext()));
 
+  /** What the person left here for a provider, whichever way they arrive now; read once. */
+  const [left] = useState(() => (isAppHost() ? readLeft() : null));
+  /** Why the provider's sign-in was refused, kept while the address forgets it. */
+  const [refused, setRefused] = useState<SigninNotice | undefined>(() =>
+    error ? { text: socialRefusal(error), provider: left?.method } : undefined,
+  );
+  /**
+   * The person left for a provider and is here without a refusal: signed in, or they gave it up.
+   * A link that names a method is a new start (`onLeave` takes the name out of the address).
+   */
+  const [returned, setReturned] = useState(() => left !== null && !error && !search.method);
+  /** The start whose session may lead straight on, once. */
+  const back = useRef(returned ? left : null);
   /** Whether a session that is here already may lead into the workspace, once the person says so. */
-  const asks = workspace !== undefined && !again && !error;
+  const asks = workspace !== undefined && !refused && !error && (!again || returned);
   /** Whose session is here; null for nobody, undefined until it is known. */
   const [owner, setOwner] = useState<PlatformOwner | null>();
   /** Grows when the page starts anew. */
@@ -37,11 +52,45 @@ export function LoginPage() {
     let live = true;
     setOwner(undefined);
     // Without an answer the person signs in: nobody goes on with a session of an unknown one.
-    void platformOwner().then((now) => live && setOwner(now ?? null));
+    void platformSession().then((now) => {
+      if (!live) return;
+      const start = back.current;
+      back.current = null;
+      if (start && isBack(start, now, workspace)) return goOn();
+      setOwner(now?.owner ?? null);
+    });
     return () => {
       live = false;
     };
   }, [asks, workspace, round]);
+
+  useEffect(() => {
+    forgetLeft();
+    // The page as it was, shown again by "Back": the provider's sign-in was given up.
+    const shown = (event: PageTransitionEvent) => {
+      if (!event.persisted || !readLeft()) return;
+      forgetLeft();
+      setRefused(undefined);
+      setReturned(true);
+      setRound((n) => n + 1);
+    };
+    window.addEventListener('pageshow', shown);
+    return () => window.removeEventListener('pageshow', shown);
+  }, []);
+
+  /** Another search for this history entry, which keeps the page that was asked for. */
+  function readdress(to: SigninSearch): void {
+    const { signinNext } = router.state.location.state;
+    router.history.replace(loginHref(to), signinNext ? { signinNext } : {});
+  }
+  const readError = useRef(false);
+  useEffect(() => {
+    if (!error || readError.current) return;
+    readError.current = true;
+    // The provider's answer names neither the workspace nor the page.
+    const wish = left && { workspace: left.workspace, next: left.next, remember: left.remember };
+    readdress({ ...search, ...wish, error: undefined, method: undefined, again: 1 });
+  }, [error]);
 
   /** What the page that set a password left for this one. */
   const [arrived] = useState(() => router.state.location.state);
@@ -54,9 +103,17 @@ export function LoginPage() {
   }
 
   /** With the page that was asked for without a session. */
-  const wanted = () => withKept(search, router.state.location.state);
+  function wanted(): SigninSearch {
+    const kept = withKept(search, router.state.location.state);
+    // A path the provider's way back had no room for.
+    const next = left?.workspace === workspace ? left?.next : undefined;
+    return { ...kept, next: kept.next ?? next };
+  }
   async function goOn(): Promise<void> {
-    if (!(await goOnAfterSignIn(router, wanted()))) setRound((n) => n + 1);
+    forgetLeft();
+    if (await goOnAfterSignIn(router, wanted())) return;
+    setRefused(undefined);
+    setRound((n) => n + 1);
   }
   const form = useRef<HTMLDivElement>(null);
   const shows = asks ? (owner === undefined ? 'wait' : owner ? 'ask' : 'form') : 'form';
@@ -107,6 +164,10 @@ export function LoginPage() {
             startWith={arrived.signinPasswordSet ? 'password' : undefined}
             initialEmail={arrived.signinEmail}
             onForgotten={toPassword}
+            search={wanted()}
+            beginWith={search.method}
+            onLeave={() => search.method && readdress({ ...search, method: undefined })}
+            notice={refused}
             onSession={goOn}
             onChallenge={() => toChallenge(router.history, secondFactorHref(wanted()))}
             onOutdated={read}

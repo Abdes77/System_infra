@@ -4,7 +4,16 @@
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUI01S13",
+    "phase": "review",
+    "attempt": 1,
+    "base": "ccb06e42204c2d3978e29f3e1e60111e32078ffd",
+    "issued": false,
+    "issued_at": "2026-12-29T18:32:17Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -40,7 +49,7 @@
     },
     "TUI01S13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TUI01S14": {
       "status": "todo",

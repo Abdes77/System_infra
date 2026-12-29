@@ -485,7 +485,7 @@ describe('/login', () => {
     const page = await login();
     await page.type('email', 'a@b.c');
     await page.submit();
-    answers[OPTIONS] = json(200, { ...ACME, methods: ['google'] });
+    answers[OPTIONS] = json(200, { ...ACME, methods: ['sso'] });
     answers[SIGN_IN] = json(403, { code: 'method_not_allowed' });
     await page.type('code', '123456');
     await page.submit();

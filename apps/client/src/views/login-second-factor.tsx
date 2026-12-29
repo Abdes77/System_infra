@@ -18,7 +18,7 @@ import { flushSync } from 'react-dom';
 import { goOnAfterSignIn, loginHref, passwordHref } from '../after-sign-in';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
-import type { SigninSearch } from '../next-path';
+import { forgetLeft, type SigninSearch } from '../next-path';
 import {
   type Account,
   appCode,
@@ -333,6 +333,8 @@ export function SecondFactorPage() {
       }
       await settle(out, codes, live);
     });
+
+  useEffect(forgetLeft, []);
 
   // The page starts by asking who is here, and forgets everything when the browser leaves it: a
   // page kept in memory comes back without its secrets and asks again.

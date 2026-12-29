@@ -12,7 +12,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
 import { brandingQuery, type SigninRefusal } from '../api';
 import { isAppHost } from '../host';
-import { type SigninSearch, wantedPath, withKept } from '../next-path';
+import { forgetLeft, type SigninSearch, wantedPath, withKept } from '../next-path';
 import { brokenRule, type PasswordRule, requestPasswordCode, setPassword } from '../password-calls';
 import { announceSession } from '../session-signal';
 import { readOptions, type SigninOptions } from '../signin-options';
@@ -49,6 +49,7 @@ export function PasswordPage() {
     if (mine === turn.current) setOptions((before) => answer ?? before ?? null);
   }
   useEffect(() => void read(), [search.workspace]);
+  useEffect(forgetLeft, []);
 
   const [step, setStep] = useState<'email' | 'code' | 'done'>('email');
   const [typedEmail, setEmail] = useState(() => router.state.location.state.signinEmail ?? '');

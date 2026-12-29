@@ -82,6 +82,7 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
           <p className="mb-5 text-sm text-muted-foreground">{t('members.accept.signInFirst')}</p>
           <SignInForm
             options={options}
+            search={{ next: here }}
             onSession={() => run('failed')}
             onChallenge={() => toChallenge(router.history, secondFactorTo(here))}
             onOutdated={read}

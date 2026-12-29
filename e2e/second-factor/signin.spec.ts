@@ -2,7 +2,7 @@
 // the refusals the real server gives, the invitation, and that a stranger learns nothing.
 import { expect, type Page, type Request, test } from '@playwright/test';
 import { totpCode } from '../admin/helpers';
-import { browserFetch, call, unique } from '../helpers';
+import { call, unique } from '../helpers';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
 import {
   ACME,
@@ -11,13 +11,13 @@ import {
   enter,
   GALLERY,
   GLOBEX,
+  hoursLeft,
   inside,
   invited,
   newMember,
   view,
 } from './people';
 
-const HOUR = 3_600_000;
 const stay = (page: Page) => page.getByRole('checkbox', { name: 'Stay signed in' });
 
 /** Signs in on the open page with the emailed code. */
@@ -27,13 +27,6 @@ async function signInHere(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: 'Send code' }).click();
   await page.getByLabel('Code').fill(await emailedCode(email, before));
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-}
-
-/** How many hours the session of acme lasts when nothing is done. */
-async function hoursLeft(page: Page): Promise<number> {
-  const { body } = await browserFetch(page, ACME, '/api/auth/get-session');
-  const { expiresAt } = (body as { session: { expiresAt: string } }).session;
-  return (Date.parse(expiresAt) - Date.now()) / HOUR;
 }
 
 test('"Stay signed in" gives a session that lasts longer, and stays ticked on the device', async ({

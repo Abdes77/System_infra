@@ -3,15 +3,17 @@ import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
 import { defineConfig, devices } from '@playwright/test';
 import { psql } from './tools/db/lib.mjs';
+import { PORTS } from './tools/dev/lib.mjs';
 import { browserUse } from './tools/e2e/browser.mjs';
 
-// `pnpm test:second-factor`: signing in (e2e/second-factor) on a stack with a password and the
-// authenticator deployed. `.env.e2e` leaves it off, so `pnpm test:e2e` runs the release
+// `pnpm test:second-factor`: signing in (e2e/second-factor) on a stack with every method deployed;
+// Google and Microsoft are the stand-in tools/idp-mock, which the stack starts. `.env.e2e` leaves it off, so `pnpm test:e2e` runs the release
 // configuration; here SIGNIN_METHODS is given to the web server alone. The database is reset the way
 // `pnpm test:e2e` does it (tools/e2e/reset.mjs, once, before the web server starts), then the
 // workspaces get their rules, all before the server starts, because it keeps what it read:
-// globex requires a second factor; at acme it is the person's own choice, a password is accepted and
-// "Stay signed in" lasts 30 days; gallery is open to one network only, and no test comes from it.
+// globex requires a second factor; at acme it is the person's own choice, every method is accepted
+// and "Stay signed in" lasts 30 days; gallery is open to one network only, and no test comes from it.
+const IDP = `http://127.0.0.1:${PORTS.idpMock}`;
 const tenantOf = (name: string) =>
   `(select tenant_id from platform.tenant_domains where hostname = '${name}.ws.localhost')`;
 const GLOBEX = tenantOf('globex');
@@ -28,7 +30,7 @@ const RULES = [
    values (${GLOBEX}, '{email-code}', 'required', 720, 720)`,
   `insert into tenant.signin_policy
      (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
-   values (${ACME}, '{email-code,password}', 'optional', 720, 30, 720)`,
+   values (${ACME}, '{email-code,password,passkey,google,microsoft}', 'optional', 720, 30, 720)`,
   // A range for documentation (RFC 5737): nobody's address.
   `insert into tenant.network_policy (tenant_id, cidrs)
    values (${tenantOf('gallery')}, '{203.0.113.0/24}')`,
@@ -63,6 +65,15 @@ export default defineConfig({
     timeout: 120_000,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: { SIGNIN_METHODS: 'password,totp' },
+    // As the target `dev` has them (tools/dev/stack.mjs); any text serves as client id and secret.
+    env: {
+      SIGNIN_METHODS: 'password,passkey,totp,google,microsoft',
+      GOOGLE_OIDC_DISCOVERY_URL: `${IDP}/google/.well-known/openid-configuration`,
+      MICROSOFT_AUTHORITY: `${IDP}/microsoft`,
+      GOOGLE_CLIENT_ID: 'idp-mock-google-client',
+      GOOGLE_CLIENT_SECRET: 'idp-mock-google-secret',
+      MICROSOFT_CLIENT_ID: 'idp-mock-microsoft-client',
+      MICROSOFT_CLIENT_SECRET: 'idp-mock-microsoft-secret',
+    },
   },
 });

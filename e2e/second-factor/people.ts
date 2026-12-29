@@ -1,8 +1,9 @@
 // Persons and steps of the second-factor tests (`pnpm test:second-factor`). Every test makes a
 // member of its own: an authenticator, once set up, cannot be taken off again by a test.
 import { randomUUID } from 'node:crypto';
-import { expect, type Page } from '@playwright/test';
+import { type CDPSession, expect, type Page } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
+import { PORTS } from '../../tools/dev/lib.mjs';
 import { totpCode } from '../admin/helpers';
 import { apiSignIn, browserFetch, tenantHost, unique } from '../helpers';
 import { emailedCode, messagesTo, signInOnPage } from '../ui';
@@ -184,4 +185,90 @@ const TODAY = '0190f200-0000-7000-8000-000000003050';
  */
 export async function inside(page: Page, host: string): Promise<void> {
   await expect(page).toHaveURL(new RegExp(`^http://${host.replaceAll('.', '\\.')}/(p/${TODAY})?$`));
+}
+
+/** How many hours the session of acme lasts when nothing is done. */
+export async function hoursLeft(page: Page): Promise<number> {
+  const { body } = await browserFetch(page, ACME, '/api/auth/get-session');
+  const { expiresAt } = (body as { session: { expiresAt: string } }).session;
+  return (Date.parse(expiresAt) - Date.now()) / 3_600_000;
+}
+
+/** The stand-in for Google and Microsoft (tools/idp-mock), which this suite's stack starts. */
+export const IDP = `http://127.0.0.1:${PORTS.idpMock}`;
+export type Provider = 'google' | 'microsoft';
+
+/** Who signs in at the provider the next time somebody is sent there. */
+export async function atProvider(
+  provider: Provider,
+  email: string,
+  more: { emailVerified?: boolean; sub?: string; fault?: string } = {},
+): Promise<void> {
+  const res = await fetch(`${IDP}/control/next`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ provider, sub: unique('sub'), email, emailVerified: true, ...more }),
+  });
+  expect(res.status).toBe(200);
+}
+
+/** The page's own authenticator for passkeys, which answers the browser's dialog by itself. */
+export interface Authenticator {
+  /** Whether it recognises the person; without that the dialog ends as when it is closed. */
+  recognises(yes: boolean): Promise<void>;
+}
+
+export async function authenticator(page: Page): Promise<Authenticator> {
+  const cdp: CDPSession = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  return {
+    recognises: async (yes) => {
+      await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: yes });
+    },
+  };
+}
+
+/** Adds a passkey to the person, signed in on the platform address; signed out afterwards. */
+export async function addPasskey(page: Page, email: string): Promise<void> {
+  await signInOnPage(page, APP, email);
+  await expect(page).toHaveURL(`http://${APP}/`);
+  const asked = await browserFetch(page, APP, '/api/auth/passkey/generate-register-options');
+  expect(asked.status).toBe(200);
+  const response = await page.evaluate(async (options) => {
+    const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(
+      options as PublicKeyCredentialCreationOptionsJSON,
+    );
+    const made = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential;
+    return made.toJSON();
+  }, asked.body);
+  const added = await browserFetch(page, APP, '/api/auth/passkey/verify-registration', {
+    response,
+    name: 'laptop',
+  });
+  expect(added.status).toBe(200);
+  await page.context().clearCookies();
+}
+
+/** Forgets the person's passkeys on the server; the browser keeps them. */
+export function forgetPasskeys(email: string): void {
+  psql(
+    `delete from auth.passkey
+      where user_id = (select id from auth."user" where email = ${literal(email)})`,
+    db,
+  );
+}
+
+/** Makes the person's address one that was never confirmed here. */
+export function unconfirm(email: string): void {
+  psql(`update auth."user" set email_verified = false where email = ${literal(email)}`, db);
 }

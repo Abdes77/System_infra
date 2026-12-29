@@ -129,6 +129,18 @@ export function toChallenge(history: RouterHistory, href: string): void {
   history.replace(href, { secondFactor: 'challenge' } satisfies SecondFactorMarker);
 }
 
+/** What a person who left this page for Google or Microsoft comes back to (`social-calls.ts`). */
+export const LEFT_KEY = 'erp.signin.left';
+
+/** Forgets that somebody left: whoever is at a sign-in page of this tab now has arrived. */
+export function forgetLeft(): void {
+  try {
+    sessionStorage.removeItem(LEFT_KEY);
+  } catch {
+    // A refused storage holds nothing.
+  }
+}
+
 /** A wanted path that was too long for the link to the platform (`platformLink`), for this tab. */
 export const LONG_NEXT_KEY = 'erp.signin.next';
 

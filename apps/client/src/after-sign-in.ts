@@ -205,16 +205,34 @@ export async function goOnAfterSignIn(
 /** The longest path a provider or the platform page is given to come back with, once encoded. */
 const CALLBACK_MAX_LENGTH = 512;
 
+/** The page a provider leads back to: `/login` with the workspace and the wanted path, if it fits. */
+export function callbackPath({ workspace, next }: SigninSearch): string {
+  const path = loginHref({ workspace, next });
+  return path.length <= CALLBACK_MAX_LENGTH ? path : loginHref({ workspace });
+}
+
 /**
  * The link from a workspace's page to a method that works on the platform address: the person signs
  * in there, whatever session that address holds (`again`), and comes back into the workspace.
  * `search` holds the kept path already (`withKept`). A wanted path that makes the link too long
  * stays in this tab's storage; the workspace's `/` leads on to it (`takeLongNext`).
  */
-export function platformLink(
+export function platformLink(method: PlatformMethod, options: PlatformLinkOptions): string {
+  const { href, long } = platformHref(method, options);
+  if (long === undefined) return href;
+  try {
+    sessionStorage.setItem(LONG_NEXT_KEY, long);
+  } catch {
+    // A full or refused storage: the person arrives on the workspace's first page.
+  }
+  return href;
+}
+
+/** The address of `platformLink`, and the wanted path it has no room for; keeps nothing. */
+export function platformHref(
   method: PlatformMethod,
   { platformUrl, search, remember }: PlatformLinkOptions,
-): string {
+): { href: string; long?: string } {
   const to = (next?: string) =>
     signinHref('/login', {
       next,
@@ -225,13 +243,10 @@ export function platformLink(
     });
   const next = wantedPath(search);
   const path = to(next);
-  if (next === undefined || path.length <= CALLBACK_MAX_LENGTH) return `${platformUrl}${path}`;
-  try {
-    sessionStorage.setItem(LONG_NEXT_KEY, next);
-  } catch {
-    // A full or refused storage: the person arrives on the workspace's first page.
+  if (next === undefined || path.length <= CALLBACK_MAX_LENGTH) {
+    return { href: `${platformUrl}${path}` };
   }
-  return `${platformUrl}${to()}`;
+  return { href: `${platformUrl}${to()}`, long: next };
 }
 
 export interface PlatformLinkOptions {

@@ -10,6 +10,8 @@ import {
   ACME,
   APP,
   ageSignIns,
+  atProvider,
+  authenticator,
   emailedPasswordCode,
   enrolThroughApi,
   enter,
@@ -128,6 +130,30 @@ for (const mode of ['light', 'dark'] as const) {
       await page.goto(`http://${APP}/login/password`);
       await expect(page.getByText('Passwords are not used here.')).toBeVisible();
       await scan('set a password, not accepted');
+    });
+
+    test(`the passkey, and after a refused sign-in at Google (${mode})`, async ({ page }) => {
+      if (mode === 'dark') await darken(page);
+      const scan = async (name: string) => {
+        await page.mouse.move(0, 0);
+        await scanBoth(page, `${name}, ${mode}`);
+        await expectNoSideways(page);
+      };
+      const device = await authenticator(page);
+      await device.recognises(false);
+      await page.goto(`http://${APP}/login?workspace=acme.ws.localhost&method=passkey&again=1`);
+      await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
+      await expect(page.getByRole('status')).toBeVisible();
+      await scan('a passkey, its dialog closed');
+      await atProvider('google', 'nobody@e2e.test', { emailVerified: false });
+      await page.getByRole('button', { name: 'Sign in with Google' }).click();
+      await expect(page.getByRole('alert')).toContainText('has not confirmed');
+      await scan('refused by Google');
+      // The provider does not answer: the page that is being left.
+      await page.route('**/api/auth/sign-in/social', () => {});
+      await page.getByRole('button', { name: 'Sign in with Microsoft' }).click();
+      await expect(page.getByRole('status')).toContainText('Taking you to Microsoft');
+      await scan('on the way to Microsoft');
     });
 
     test(`an invitation (${mode})`, async ({ page }) => {

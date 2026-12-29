@@ -25,6 +25,7 @@ import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import {
+  forgetLeft,
   PASSWORD_PATH,
   SECOND_FACTOR_PATH,
   secondFactorTo,
@@ -142,6 +143,7 @@ const loginRoute = createRoute({
     // Someone who is signed in has nothing to do here. A failure other than "not signed in"
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
     if (await hasSession().catch(() => false)) {
+      forgetLeft();
       throw redirect({ href: wantedPath(withKept(search, location.state)) ?? '/' });
     }
   },

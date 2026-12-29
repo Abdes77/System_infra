@@ -58,11 +58,17 @@ export interface PlatformOwner {
   email: string;
 }
 
+export interface PlatformSession {
+  /** The id of the session, never its token; undefined when the answer names none. */
+  id: string | undefined;
+  owner: PlatformOwner;
+}
+
 /**
- * Whose session this browser has here: null for nobody, undefined when the server did not say.
- * Nothing else of the answer, which holds the session itself, is kept.
+ * The session this browser has here: null for none, undefined when the server did not say. Nothing
+ * else of the answer, which holds the token too, is kept.
  */
-export async function platformOwner(): Promise<PlatformOwner | null | undefined> {
+export async function platformSession(): Promise<PlatformSession | null | undefined> {
   try {
     const res = await fetch('/api/auth/get-session', {
       cache: 'no-store',
@@ -72,10 +78,18 @@ export async function platformOwner(): Promise<PlatformOwner | null | undefined>
     const answer = res.ok ? await res.json() : undefined;
     if (answer === null) return null;
     const { id, email } = answer.user;
-    return typeof id === 'string' && typeof email === 'string' ? { id, email } : undefined;
+    if (typeof id !== 'string' || typeof email !== 'string') return undefined;
+    const session: unknown = answer.session?.id;
+    return { id: typeof session === 'string' ? session : undefined, owner: { id, email } };
   } catch {
     return undefined;
   }
+}
+
+/** Whose session this browser has here, answered like `platformSession`. */
+export async function platformOwner(): Promise<PlatformOwner | null | undefined> {
+  const now = await platformSession();
+  return now ? now.owner : now;
 }
 
 /** Who is signed in, on the platform address: read before anything of theirs (`hasSession`). */
