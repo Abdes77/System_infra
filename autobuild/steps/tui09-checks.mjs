@@ -12,7 +12,10 @@
 // Checks (exit 1 with the reason, or one line):
 //   static                          typecheck, lint and check side by side; each exit code is said
 //   verified <step> [<earlier>]     a full `pnpm verify` of the code as it is now, by the builder
-//                                   (`verify`), the reviewer (`review-verify`) or step <earlier>
+//                                   (`verify`), the reviewer (`review-verify`) or step <earlier>;
+//                                   or GitHub's whole run of exactly this code (board order 1031, 29
+//                                   December 2026): the report's line `Verify: GitHub run <id> green at
+//                                   <sha>`, asked of GitHub: every job of the run passed
 //   suite <step> <suite> [built|<earlier step>]
 //                                   the browser suite's recorded reading is of the code as it is now;
 //                                   `built`: or of the code <step> was committed with (for its review).
@@ -248,9 +251,34 @@ function verifyFault(log, report) {
   }
   return null;
 }
+/** Every job a whole run of ci.yml has; `migrate` and `deploy` are main's alone. */
+const JOBS = ['static', ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`), ...PARTS.map((n) => `browser (${n})`),
+  'second-factor', 'verify', 'e2e'];
+const ghApi = (path) => {
+  const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/${path}`], { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 });
+  if (r.status !== 0) stop(`GitHub did not answer for ${path}: ${r.stderr.trim().slice(0, 300)}`);
+  return JSON.parse(r.stdout);
+};
+/** GitHub's whole run named in one of the reports, when it is of the code `now`; null when none is named. */
+function onGitHub(reports, now) {
+  const named = reports.flatMap((r) => [...read(r).matchAll(/^Verify: GitHub run (\d+) green at ([0-9a-f]{40})$/gm)]);
+  const own = named.find((m) => treeOf(m[2]) === now);
+  if (!own) return null;
+  const [, run, sha] = own;
+  const { name, head_sha: head, status, conclusion } = ghApi(`actions/runs/${run}`);
+  if (name !== 'ci' || head !== sha) stop(`GitHub run ${run} is "${name}" of ${head}, not ci of ${sha}`);
+  if (status !== 'completed' || conclusion !== 'success') stop(`GitHub run ${run}: ${status}, ${conclusion}`);
+  const { jobs } = ghApi(`actions/runs/${run}/jobs?per_page=100`);
+  const bad = JOBS.filter((j) => jobs.filter((x) => x.name === j).length !== 1 || jobs.find((x) => x.name === j).conclusion !== 'success');
+  if (bad.length) stop(`GitHub run ${run}: not green: ${bad.join(', ')}`);
+  return `GitHub run ${run} of ${sha} is of the code as it is now: ${JOBS.length} jobs green`;
+}
 function verified() {
   const [id, earlier] = args;
   const now = treeNow();
+  const reports = [stepId(id), ...(earlier ? [stepId(earlier)] : [])].flatMap((s) => [reportOf(s), reportOf(s, true)]);
+  const github = onGitHub(reports.filter((r) => existsSync(at(r))), now);
+  if (github) return github;
   const runs = [stepId(id), ...(earlier ? [stepId(earlier)] : [])].flatMap((s) => [
     { log: logOf(s, 'verify'), report: reportOf(s) },
     { log: logOf(s, 'review-verify'), report: reportOf(s, true) },
