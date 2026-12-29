@@ -80,9 +80,10 @@ autobuild/COORDINATION.md on main and join the board now, tell chain D's session
 follow the owner's order 8 on the board". Chain C joined the board that day at 21:16 UTC. Nobody
 is asked anything; each decision gets one line under "Decisions" below.
 
-- **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
-  (`trig_01DczM2QaYRAv4Mcvy4o1aCU`); it is never switched off (order 10), and the one at 21:25
-  UTC on Tuesday is the check-in after the account's weekly reset. On a check-in:
+- **Check-in.** A scheduled task fires into the chain session every hour; it is never switched
+  off (order 10), and the first one after 21:00 UTC on Tuesday is the check-in after the
+  account's weekly reset. Since 29 December 2026 the chain session is a new one on Opus (last
+  log entry below); the old session's task `trig_01DczM2QaYRAv4Mcvy4o1aCU` is off. On a check-in:
   `git fetch origin main claude/coord`, merge `main` into this branch, then section 8 of
   `autobuild/COORDINATION.md`:
   `node autobuild/coord.mjs beat --chain c --slots <n>`, `orders --chain c --ack`, `board`,
@@ -1491,6 +1492,91 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
 - **Resuming:** the five-hour window reset at 06:30 (no session had stopped); the next is 11:30 UTC, reminder `trig_01WmKP9JYRqUphMYWurq6EfU` at 11:36 (it sends nothing if the week is used up). After the weekly reset, reminder `trig_01KBXXJ3LZBE7R7hEbiqtW1F` on 29 December 21:06 UTC: read the board first (claims, orders, main), then each track that was not claimed gets one message to go on from what is pushed, starting with a merge of main. Use `get_session` per track, not the list of all child sessions (its answer is very large).
 - **Rulings since the last entry:** order 327 covers K2 as well as K1 for every track; no other suite. T15D's K1 372 s of 240 and K2 126 s of 100: not met on time.
 - **Chain session's errors today, for whoever reads this:** it read the coordinator's bundle order (719) fifty minutes late; it wrote that chains C and D were both set away when the board had refused the second (corrected in 804).
+
+### 25 December 07:30 UTC to 29 December 21:30 UTC: the week ran out, four days away, a new chain session on Opus
+
+- **25 December, 07:30 to 08:27 UTC.** TUI06 closed 22 of 22 and merged main; a script ran its
+  remaining checklist. Usage line 99 percent at 08:25 (order 839). Then the account's week was
+  used up and every session of chains C and D stood still until Tuesday 29 December 21:00 UTC.
+  The hourly check-ins queued and did nothing.
+- **What the other chains did with chain C's tracks while it was away** (board orders 840 to
+  1007):
+  - TUI06: taken by chain E on a copy (840), pull request 247, **in main** 1a94b9df16 (892).
+  - TUI01: taken by chain E (840); part A (the shared shell) in main with 256; part B went to
+    chain F (950), then to chain A on a copy (996, 1001).
+  - TUI18: taken by chain F at 46e9ab9527 (851), now chain A's on `claude/final-build-tui18-f-a`.
+  - T15D: closed by chain F, **in main** with 267 (c235e15c79) and S5a with 272 (f8100f0f87).
+  - T15I: taken by chain F (914), now chain A's (996, 1001). T15U and T15N likewise (956, 996).
+  - TADM, TADS, TADI: chain E's copies, parked by chain E at its week's end (943); `next --chain c`
+    offers them "left by e, on a copy".
+  - **TADY is still chain C's**, 26 of 29, branch `claude/final-build-tady-c` (b6aea717fc),
+    session session_01Mqro97h7X2dv59y2fK62er, its own check-in at minute 37
+    (`trig_01R5dgxgQGUGmZcGt8NVMF6b`). Nobody claimed it.
+  - T16C, T17O, T18L, TADC: parked as before, not claimed by anyone; start them only when
+    `next --chain c` offers them.
+- **29 December, 21:06 to 21:30 UTC, the old chain session's last turn.** The week is new (usage
+  0 percent at 21:06). Done: beat with 12 places; orders read to 1007; the check-ins of the four
+  tracks that are no longer chain C's were switched off before they could fire (T15I
+  `trig_015sKHNgfFDnvTqz1tY7p7sq`, T15D `trig_01SdUxzy7vvn5kryT7LMJdTp`, TUI01
+  `trig_01Bra5eptAkJr6YG8mwxmurH`, TUI06 `trig_01FhgpWdUhHwoDhnSHDiDizK`) and the sessions of
+  TUI06, TUI01, TUI18, T15D and T15I were archived (TUI18's had woken by itself and found its
+  track with chain A). main (261b64f3a5) merged into this branch, so `autobuild/coord.mjs` here
+  is the repaired one.
+- **A new chain session, on Opus at medium effort** (owner's orders 872, 874, 877 and 878;
+  `COORDINATION.md` section 13): the chain session so far ran on the account's dearest model and
+  does no more chain work. The new session takes this file, the board as chain c, the watch over
+  TADY and the filling of the places. Its id and the id of its hourly check-in are in chain C's
+  board line of 29 December and in its own first log entry here. The old session
+  (session_01Mqro979HbLfCbgtLjGDPkD) keeps only the conversation with the person; its check-in
+  `trig_01DczM2QaYRAv4Mcvy4o1aCU` is switched off once the new one answers.
+- **Rules that arrived while chain C was away** (each is on the board; the number is the order):
+  - Models (871 to 878, section 13): Opus builds and reviews, Sonnet where the table says. The
+    dearest model only for the four required reviews (tenant isolation, sign-in, permissions;
+    code that moves or limits money; the guards of parts 43 and 44; one review of a new part's
+    design), one per change, before the merge, and only while the account's usage of that model
+    for the week is under 70 percent; above that Opus and a line in `autobuild/FABLE_OWED.md`.
+    No second or third readings, no readings of main.
+  - Usage (825, 1007): nothing is spent for its own sake; every place is kept full with real
+    tracks in the order of 372 and 904: screens, the rest, money, AI, getting customers, industry
+    modules (parts 48 to 57) last. A builder starts a full verify detached and ends; the session
+    waits with one background command; a reviewer never runs a full verify.
+  - Blocks first (935, 947; `docs/REQUIREMENTS.md` section 4.2, rule 17 of `autobuild/RULES.md`,
+    `docs/design/part-60.md` section 11): before a screen is coded, an existing block with its
+    settings, then one more setting on the block, a new general block last. Holds for every plan
+    and screen step not yet built.
+  - The owner is never asked whether to commit, push, open or merge (988). A question only he
+    can answer goes on the board as an order that begins `QUESTION FOR THE OWNER`, in plain
+    words with choices and a suggestion; the safe default meanwhile. He is a lawyer: no step
+    waits for "a lawyer", it waits for his decision (983).
+  - His answers of 26 December (973 to 991) are in `docs/DECISIONS.md` and
+    `docs/OPEN_QUESTIONS.md` in main (pull request 274): domains vanyre.ai and vanyre.app, the
+    Vercel team and Neon organisation for going live, loans and insurance cut from parts 52, 53
+    and 56, live import from other services paused, part 39's old tracks stopped, open
+    questions about how a customer company works become settings with the safe default.
+  - Going live is led by the owner's conversation alone (993): no chain deploys, sets a release
+    secret or buys anything. `payments.tenant` and `lifecycle.auto_delete` stay off. Nobody sets
+    `OPS_S3_BUCKET`; nobody switches on totp (older orders, still in force).
+  - For a branch that takes main: a new versioned tenant table goes into the restore's list
+    (`packages/server-admin/src/restore/versions.ts`); each new tenant table or column needs its
+    line in `packages/server-admin/src/lifecycle/export-columns.ts` (851); `pnpm check` has
+    `neutral-words` with exceptions in `tools/checks/neutral-words-allow.json` (964); a new test
+    file that changes process-wide things needs its undo block and the count baseline is written
+    anew (1006, `docs/HOWTO.md`); the client's first load stands near 344 of 350 kB (958, 966).
+  - The keeper of main is chain A since 29 December 12:00 UTC (995). Chain E is away until 31
+    December 21:00 UTC. The lane on 29 December 21:15: 234, 238, 232 (all chain D's).
+- **Merging.** A merge by the old chain session was refused by its permission check on 24
+  December and was never tried again; since then every pull request of chain C was made ready
+  (main merged, reviewed, green on every job), said so on the board, and landed by the keeper.
+  The new session goes by `COORDINATION.md`; if its own merge is refused it does not try again
+  and says on the board that the pull request is ready for the keeper.
+- **The board tool** printed nothing useful once `state.json` passed 1 MiB; the repair is in main
+  (237) and in this branch now. The list of all orders is over 1 MB: never print it whole; write
+  it to a file (`orders --chain c > <file>`) and search the file.
+- **Sessions.** `list_sessions` with all child sessions gives a very large answer: use
+  `get_session <id>` for one track. A message to another session is sent by the chain session
+  itself, not by an agent it started (the agent hangs on a permission prompt).
+- **Not proven, not done.** Nothing of chain C is open in the lane. The idle sessions of TUI17
+  and of the keeper's repairs 2, 3 and 6 (all in main) are not archived yet.
 
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
