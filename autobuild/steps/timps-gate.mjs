@@ -114,7 +114,7 @@ const OWNS = {
   TIMPSS10: [`${T}/intake/load-once.slow.test.ts`, 'tools/kpi/intake-load.mjs', 'package.json'],
   TIMPSS12a: [
     `${T}/isolation/intake.test.ts`, `${T}/isolation/intake-cases/`, `${M}/part-40-load.test.ts`, `${M}/part-40-load-oracle.ts`,
-    `${M}/part-40-load-ready/`, `${T}/intake/review-load.test.ts`,
+    '.env.example', `${M}/part-40-load-ready/`, `${T}/intake/review-load.test.ts`,
   ],
   TIMPSS13a: ['tools/test/count-baseline.json'],
   TIMPSS11: [`${T}/intake/load-undo-path.test.ts`],
@@ -521,6 +521,7 @@ else if (cmd === 'owns') {
   for (const f of [`${T}/isolation/intake-cases/ready.ts`, `${T}/isolation/intake-cases/ready`, `${M}/part-40-load-ready`]) if (existsSync(at(f))) bad.push(`${f} is still there: every case runs always now`);
   const found = run('grep', ['-rln', 'TIMPS_CASES', '--include=*.ts', T, 'packages/permissions/test']);
   for (const f of lines(found.stdout ?? '')) bad.push(`${f} still names TIMPS_CASES`);
+  if (readFileSync(at('.env.example'), 'utf8').includes('TIMPS_CASES')) bad.push('.env.example still names TIMPS_CASES');
 } else if (cmd === 'owed') {
   if (!lines(read('autobuild/FABLE_OWED.md')).some((l) => l.startsWith('| TIMPS | TIMPSS12a |'))) bad.push('autobuild/FABLE_OWED.md has no line "| TIMPS | TIMPSS12a | …"');
 } else if (cmd === 'undo') {

@@ -30,7 +30,7 @@ Examine, by trying and not only by reading:
 6. Empty cells and defaults, cleared fields, unused columns and unmapped tables: is there a way to write or drop something the confirmation did not name? Can a link's hash belong to a row that was never written, or say `unchanged` where an update would change something (it is taken over the row as a create)?
 7. Exactly once: each commit, each end, the sweep and a turn at the same moment.
 
-Remove `ready.ts`, both ready folders and `TIMPS_CASES`: every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.
+Remove `ready.ts`, both ready folders and `TIMPS_CASES` (its line in `.env.example` too): every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.
 
 ## Done when
 
