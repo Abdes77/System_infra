@@ -17,6 +17,11 @@ const fake = vi.hoisted(() => ({
   calls: [] as string[],
   /** The modules of the chat that were loaded, `page` and `block`. */
   loaded: [] as string[],
+  /** Who is signed in. */
+  user: 'u1',
+  /** The answers of `ai.converse` and `ai.conversationList`, when a case sets them. */
+  converse: undefined as (() => Promise<unknown>) | undefined,
+  conversations: undefined as (() => unknown) | undefined,
 }));
 
 const DEAL_TYPE = '0190f200-0000-7000-8000-000000000101';
@@ -59,7 +64,7 @@ const RESOLVED = {
   },
 };
 const me = () => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'Ada' },
+  user: { id: fake.user, email: 'a@b.c', name: 'Ada' },
   tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
   roles: [],
   grants: {
@@ -102,6 +107,8 @@ function fakeApi(): unknown {
     if (name === 'branding.get') return { name: 'Acme', logoUrl: null };
     if (name === 'tenants.mine') return [];
     if (name === 'ai.ask') return { answer: 'Two deals.', stopped: 'done' };
+    if (name === 'ai.converse' && fake.converse) return fake.converse();
+    if (name === 'ai.conversationList' && fake.conversations) return fake.conversations();
     throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
   };
   const group = (groupName: string) =>
@@ -216,6 +223,9 @@ function reset(features: string[]): void {
   fake.features = features;
   fake.calls = [];
   fake.loaded = [];
+  fake.user = 'u1';
+  fake.converse = undefined;
+  fake.conversations = undefined;
 }
 const askedOfAi = () => fake.calls.filter((name) => name.startsWith('ai.'));
 
@@ -342,5 +352,79 @@ describe('the entry in the user menu', () => {
     // The same counters do see the chat's page.
     await app.go('/chat');
     expect(fake.loaded).toEqual(['page', 'block']);
+  });
+});
+
+describe('the panel of the "Ask" button when somebody else signs in', () => {
+  const AT = '2026-12-25T10:00:00.000Z';
+  const answered = (title: string, seq: number, words: string) => ({
+    conversationId: 'c1',
+    title,
+    message: { seq, createdAt: AT, stopped: 'done', parts: [{ kind: 'text', text: words }] },
+  });
+  const listOf = (title: string) => () => ({
+    items: [{ id: `id of ${title}`, title, updatedAt: AT, closed: false }],
+    nextCursor: null,
+  });
+
+  it('nothing of the chat is left for the next person', async () => {
+    fake.features = [...ALL, 'ai.history'];
+    fake.conversations = listOf('Entry of the first');
+    fake.converse = async () => answered('Title of the first', 2, 'Answer of the first');
+    const app = await mountApp('/p/start');
+    const { queryClient } = await import('../src/api.ts');
+    const panel = () => document.querySelector<HTMLElement>('[data-ask-panel]');
+    const input = () => panel()?.querySelector('input') ?? null;
+    const press = async (el: HTMLElement | null | undefined) => {
+      await act(async () => el?.click());
+      await settle();
+    };
+    const type = async (words: string) => {
+      await act(async () => {
+        const field = input() as HTMLInputElement;
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+          field,
+          words,
+        );
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    };
+    const ask = async (words: string) => {
+      await type(words);
+      await act(async () => input()?.form?.requestSubmit());
+      await settle();
+    };
+    const page = () => document.body.innerHTML + (input()?.value ?? '');
+
+    await press(app.host.querySelector<HTMLElement>('[data-slot="ask-button"]'));
+    await vi.waitFor(() => expect(input()).not.toBeNull());
+    await ask('First question of the first');
+    let late: (answer: unknown) => void = () => {};
+    fake.converse = () => new Promise((resolve) => (late = resolve));
+    await ask('Second question of the first');
+    await type('Half a question of the first');
+    for (const words of [
+      'Entry of the first',
+      'First question of the first',
+      'Answer of the first',
+      'Second question of the first',
+      'Half a question of the first',
+    ]) {
+      expect(page()).toContain(words);
+    }
+
+    fake.user = 'u2';
+    fake.conversations = listOf('Entry of the second');
+    await act(async () => {
+      await queryClient.refetchQueries();
+    });
+    await settle();
+    await vi.waitFor(() => expect(page()).toContain('Entry of the second'));
+    expect(page()).not.toContain('of the first');
+
+    await act(async () => late(answered('Late title of the first', 4, 'Late answer of the first')));
+    await settle();
+    expect(page()).not.toContain('of the first');
+    expect(input()?.value).toBe('');
   });
 });

@@ -12,7 +12,7 @@ import { formatMoney, formatNumber } from '../../fields/format.ts';
 import { useConvertedTotals } from '../../fields/useConvertedTotals.ts';
 import { usePageScope } from '../../hooks.ts';
 import { ChartDrawing } from './Drawing.tsx';
-import { chartData, chartQuery, type Series } from './query.ts';
+import { chartData, chartQuery, drawnRows, type Series } from './query.ts';
 import type { ChartSettings } from './settings.ts';
 
 export default function ChartBlock({ id, settings }: BlockProps<ChartSettings>) {
@@ -111,7 +111,12 @@ function ChartBody({
         </p>
       ) : (
         <>
-          <ChartDrawing kind={settings.kind} series={series} rows={rows} seriesName={seriesName} />
+          <ChartDrawing
+            kind={settings.kind}
+            series={series}
+            rows={drawnRows({ series, rows })}
+            seriesName={seriesName}
+          />
           <table data-slot="chart-table" className="sr-only">
             <caption>{caption}</caption>
             <thead>

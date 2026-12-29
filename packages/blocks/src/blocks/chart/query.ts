@@ -1,6 +1,7 @@
 // Pure helpers of the chart block: the totals query and the rows of the chart and its table.
 import type { Scope } from '@erp/records/expr';
 import type { DataNeed, TotalsQuery } from '../../contract.ts';
+import { minorDigits } from '../../fields/format.ts';
 import type { TotalsGroupState } from '../../hooks.ts';
 import { toMeasure } from '../figure/query.ts';
 import { bindScope } from '../list/query.ts';
@@ -67,4 +68,19 @@ export function chartData(
     return row;
   });
   return { series, rows };
+}
+
+/**
+ * The rows as they are drawn: the axis and the tooltip have no currency format, so money is in
+ * whole units there. For the drawing only: a table formats the minor units itself.
+ */
+export function drawnRows({ series, rows }: ChartData): ChartRow[] {
+  return rows.map((row) => {
+    const out = { ...row };
+    for (const { key, currency } of series) {
+      const amount = row[key];
+      if (currency && typeof amount === 'number') out[key] = amount / 10 ** minorDigits(currency);
+    }
+    return out;
+  });
 }

@@ -5,9 +5,9 @@ import type { ResolvedRecordType } from '@erp/config';
 import { text as pickText } from '@erp/i18n';
 import type { Expr, ExprNode, Operand } from '@erp/records/expr';
 import { FIELD_TYPES } from '@erp/records/model';
-import { formatDate, formatMoney, formatNumber, minorDigits } from '../../../fields/format.ts';
+import { formatDate, formatMoney, formatNumber } from '../../../fields/format.ts';
 import type { AskPart, TotalsGroupState } from '../../../hooks.ts';
-import { chartData, type Series } from '../../chart/query.ts';
+import { chartData, drawnRows, type Series } from '../../chart/query.ts';
 import { bindScope, fieldOf, type ListField } from '../../list/query.ts';
 
 export type ChartPart = Extract<AskPart, { kind: 'chart' }>;
@@ -171,18 +171,6 @@ const cut = (name: string) => {
   const points = [...name];
   return points.length > DRAWN_NAME ? `${points.slice(0, DRAWN_NAME - 1).join('')}…` : name;
 };
-
-/** The rows as they are drawn: the axis has no currency format, so money is in whole units there. */
-function drawnRows({ series, rows }: ReturnType<typeof chartData>): Drawn['rows'] {
-  return rows.map((row) => {
-    const out = { ...row };
-    for (const { key, currency } of series) {
-      const amount = row[key];
-      if (currency && typeof amount === 'number') out[key] = amount / 10 ** minorDigits(currency);
-    }
-    return out;
-  });
-}
 
 export function chartFigures(input: FiguresInput): Figures {
   const { query, fields, groups, words, lang, texts } = input;

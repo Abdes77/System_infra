@@ -3,18 +3,33 @@
 // one switch over the kinds of a part and is the only place that knows them.
 import { useTranslation } from '@erp/i18n';
 import { Skeleton } from '@erp/ui';
-import { Component, lazy, type ReactNode, Suspense } from 'react';
+import {
+  Component,
+  type ComponentType,
+  type LazyExoticComponent,
+  lazy,
+  type ReactNode,
+  Suspense,
+} from 'react';
 import type { AskPart } from '../../hooks.ts';
 import { AnswerText } from './AnswerText.tsx';
 import type { Decisions } from './decisions.ts';
+import type { PartChartProps } from './parts/PartChart.tsx';
 import { PartTable } from './parts/PartTable.tsx';
 import { RecordChip } from './parts/RecordChip.tsx';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
 
-// The chart library comes with the first chart of a conversation, not with the chat.
-const PartChart = lazy(() =>
-  import('./parts/PartChart.tsx').then((m) => ({ default: m.PartChart })),
-);
+// The chart library comes with the first chart of a conversation, not with the chat. The lazy
+// component is made with that chart too: no module of the blocks does anything when it is imported.
+const charts = new Map<'chart', LazyExoticComponent<ComponentType<PartChartProps>>>();
+function chartComponent() {
+  let found = charts.get('chart');
+  if (!found) {
+    found = lazy(() => import('./parts/PartChart.tsx').then((m) => ({ default: m.PartChart })));
+    charts.set('chart', found);
+  }
+  return found;
+}
 
 export interface AnswerPartsProps {
   message: ShownMessage;
@@ -70,6 +85,7 @@ function Part({ part }: { part: AskPart }) {
     }
     case 'chart': {
       const { typeId, query, chart }: Extract<AskPart, { kind: 'chart' }> = part;
+      const PartChart = chartComponent();
       return (
         <Suspense fallback={<Skeleton className="h-70 w-full" />}>
           <PartChart typeId={typeId} query={query} chart={chart} />
