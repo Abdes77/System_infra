@@ -696,6 +696,27 @@ Each needs an account from item 2. The commands run from a computer with the rep
    (`'self'`), so an upload would be blocked by the browser. Waits for the bucket (item 2.11).
    - Confirm: after the redeploy, an upload from a page of the app (once the attachment screens exist,
      `autobuild/UI_DEFERRED.md`) shows no "Content Security Policy" error in the browser console.
+9.TUI18-1 (from TUI18) **The file store's address for customers' websites.** Once the bucket of item 2.11 exists,
+   write its address (`https://<bucket>.s3.eu-central-1.amazonaws.com`) into `docs/HOWTO.md`, "Put the website chat
+   on a company's site": a customer's own website with a content policy needs it under `connect-src` when visitors
+   send files.
+   - Confirm: the section names the address, and a file sent from a site with that policy arrives.
+9.TUI18-2 (from TUI18) **Look at the website chat's script on the real hosting**, after the next deploy. No local
+   test can show this: the headers and the 404 come from the hosting's reading of `apps/client/vercel.json`.
+   `curl -sI https://<workspace>/widget/v1/chat.js` shows the four headers that file gives it (`Content-Type` and
+   `X-Content-Type-Options: nosniff` among them, with `Cache-Control` and `Cross-Origin-Resource-Policy`) and no
+   `Set-Cookie`; write down whether the hosting adds `Access-Control-Allow-Origin` by itself (harmless).
+   `curl -sI https://<workspace>/widget/x` is a 404 and not the app's page. Do the same on a custom domain and on
+   `app.<domain>`.
+   - Confirm: all three kinds of address answer as above.
+9.TUI18-3 (from TUI18) **Only while `DEPLOY_MODE=test`: attach a workspace's name before it gives out its line.**
+   The line for the website names `https://<subdomain>.vercel.app`, and any Vercel user can claim such a name while
+   it is not attached to our project; their script would then run on the customer's website. Attach the name to the
+   client project first, and leave it attached (the rule of `packages/server/src/procedures/signup.ts:62-67`).
+   Production with its own domain is not affected.
+   - Confirm: the script's address answers with the headers of item 9.TUI18-2, and after `pnpm build:widget`
+     `curl -s https://<subdomain>.vercel.app/widget/v1/chat.js | cmp - packages/inbox-widget-chat/dist/chat.js`
+     (on the deployed commit) says nothing.
 9.T03-3 (from T03) **Download links carry no `X-Content-Type-Options` until a CDN is in front.** A presigned S3
    link cannot send that header (decision of T03S14). Until the CDN of item 12.T03-3 exists, every file
    that is not a PNG, JPEG, GIF, WebP or PDF is sent as a forced download of type

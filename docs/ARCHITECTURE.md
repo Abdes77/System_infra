@@ -14562,3 +14562,115 @@ the product behind a quote line are not read and not counted.
   number field of the same name and unit.
 - When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
   too, with no other sign of the cause.
+
+## Channels, AI replies, knowledge and the website chat (track TUI18)
+
+### The pages
+
+| Page | Feature, grant | Entry | Where (`apps/client/src/views/settings/inbox-setup/`) |
+| --- | --- | --- | --- |
+| `/settings/channels` | `inbox.core`, `customize` | `channels`, order 92 | `channels-page.tsx`, `readiness.tsx`, `channel-list.tsx`, `mailbox/`, `test-channel/`, `meta/`, `templates/`, `website/` |
+| `/settings/ai-replies` | `inbox.ai.reply`, `customize` | `ai-replies`, order 94 | `ai/` |
+| `/settings/knowledge` | `knowledge.core`, `customize` | `knowledge`, order 96 | `knowledge/` (its website part only with `knowledge.crawl`) |
+
+The pages are settings entries of the shell (`procedures/inbox.ts`, `procedures/knowledge.ts`) and screens
+found by file (`apps/client/src/screens/settings.{channels,ai-replies,knowledge}.tsx`). `routes.ts` of the
+folder is the pages' own table (titles, their own check, the links between them);
+`packages/server/test/shell/setup-pages.test.ts` proves that it says what the entries say. A member without
+the feature or the grant gets the not-found page (`parts/page-frame.tsx`). Data comes only from the API's own
+procedures; an answer is written into the app's cache only through `ownCache`, and a call whose answer got
+lost is judged by reading again (`parts/use-send.ts`, `parts/error-text.ts`).
+
+### What is saved by which call, at which version
+
+| Change | Call | Version named |
+| --- | --- | --- |
+| Connect the inbox | `inbox.settings.bind` | none |
+| Pause, resume, switch off, AI mode of a channel | `inbox.channels.update`, never with `settings` | the channel's, of the row pressed |
+| Remove, test a channel | `inbox.channels.remove`, `.test` | remove: the channel's |
+| Mailbox, test channel, website chat: add, edit | `inbox.channels.create`, `.update` (an edit sends back the settings it does not show) | update: the channel's |
+| Proof of a mailbox | `inbox.channels.verify` | none |
+| End all running chats and renew the secret | `inbox.widget.rotateKey` | the channel's |
+| WhatsApp, Messenger, Instagram: add | `connections.create` or `.update`, then `inbox.channels.create` | the connection's, for an update |
+| Their name; a new token | `inbox.channels.update`; `connections.update` | the channel's; the connection's |
+| Templates | `inbox.whatsapp.templates.sync` (queues), then `.list` again | none |
+| Test console | `inbox.test.receive`, then `records.get` and `inbox.messages.list` | none |
+| AI settings, one "Save" for all of them | `inbox.ai.settings.set` (replaces every setting) | the settings', as loaded |
+| Facts | `knowledge.items.create`, `.update`, `.archive`, `.pin`; a move is several `.update` calls | the fact's, except `create` |
+| Website | `knowledge.sources.add`, `.crawl`, `.remove` | remove: the source's |
+
+**The Meta channels take two calls** (`meta/meta-flow.ts`, a state machine that keeps no token): the connection
+holds the ids and the token, the channel names it. When the second call is refused the connection is kept, a
+retry updates it and makes no second one, and a cancel removes it if this form made it; a connection that was
+chosen from the list is never removed. A lost answer is looked up in the lists before anything is sent again.
+
+**The form model of the AI settings** (`ai/form.ts`, no React): `EDITED_KEYS` are the dotted keys the tabs
+edit; `toForm` reads them from the answer of `inbox.ai.settings.get`, and `toSettings` writes them over the
+settings as loaded, so a key no tab shows goes back unchanged. After a conflict `merge` keeps what the person
+touched and marks a field the server changed too; after a lost answer the settings are read again and judged
+by version and values. `apps/client/test/inbox-setup/ai-keys.test.ts` compares the keys with the schema's.
+
+### The website chat
+
+**Package and build.** `packages/inbox-widget-chat` (what the visitor sees) depends only on
+`@erp/inbox-widget-client` ("Website chat client" above, which also lists its files). `bundleChat()` of
+`tools/build/widget.mjs` makes one script of both, with the styles and the light values of the design pack as
+constants of the build (`__CHAT_CSS__`, `__CHAT_COLORS__`); KW3 is at most 15,360 bytes gzipped. The client's
+limits are `src/wire.ts` (compared with the server's by `client-contract.test.ts`), its pauses `src/pace.ts`.
+
+**When which call is made** (`src/mount.ts`):
+
+| Moment | Calls |
+| --- | --- |
+| The page loads, nothing stored | none |
+| The page loads, a token stored | one `GET messages` (`peek`), for the unread mark |
+| The panel opens, a token stored | one `peek`; only when it says alive, `start()` (`POST session`) |
+| The visitor presses start | `POST session` with the form |
+| A conversation runs | `GET messages` every 3 s while the panel is open and the page visible, else every 30 s; the session is renewed every 12 hours |
+
+**The storage entry** is `localStorage`, key `vanyre-widget:<origin of the API>:<widget key>`, holding `v`, the
+token and at most `seen` (the list's opaque cursor up to which the visitor was shown the conversation). No
+name, address, phone or message is stored; where the storage throws, both live in memory.
+
+**`profile`.** The chat makes its client with `nameRequired`: where a new session would begin without a name
+(an ended one, after a reload) the status is `profile`, nothing is sent or listed, and the form asks again.
+
+**`sendFile`.** Type, size, emptiness and name are checked before any call; then hash, `uploadStart`, a `PUT`
+to the signed address without token or cookie, and the message with the `fileId`. A retry uses the same
+address until it expires, where `412` or `409` after an earlier `PUT` means stored. A message whose answer was
+lost is `unknown` and is never sent again. A session holds at most 3 unfinished uploads. A file listed after a
+reload has no name.
+
+**The served script.** `/widget/v1/chat.js` is a static file of the client app (`tools/build/chat-plugin.mjs`),
+the same bytes on every host, with no route of the server. `apps/client/vercel.json` gives it
+`Content-Type: text/javascript; charset=utf-8`, `Cache-Control: public, max-age=3600`,
+`X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: cross-origin`, and keeps `/widget/` out of
+the rewrite to the app's page. `v1` is a promise to pages nobody here can edit: the name changes only when an
+embedded page would break. The service worker leaves `widget/` out (`apps/client/vite.config.ts`).
+
+**Development server.** `server.cors` is off (`tools/dev/vite-app.mjs`), so a preflight from another site
+reaches the API (`tools/dev/test/vite-app.test.ts`).
+
+### What an anonymous visitor can and cannot do
+
+The script adds nothing a visitor may call: there are the three calls of "The website chat", unchanged.
+
+| A visitor | Proven by (`packages/server/test/isolation/chat-script.test.ts`, one of K1's, unless named) |
+| --- | --- |
+| can start or resume a session on a listed site, write, send a file and read the own conversation | `packages/server/test/inbox/widget/client-contract.test.ts`, `e2e/website-chat.spec.ts` |
+| sends no cookie or other credential, also not to the signed upload address; only the API gets the token | "credentials" |
+| leaves nothing on the page but the one storage entry | "storage", "page" |
+| gets nothing of another workspace with its key or a copied or forged token, and cannot send there a file started here | "TINB2 attack 8", "files" |
+| on a site that is not listed gets the one refusal and the one text; an unknown key and a forged token look the same | "TINB2 attack 9", "attack 14" |
+| does not find the words of an ended session in the panel, and with a poisoned cursor sees only the own messages | "TINB2 attack 10", "attack 12", "attack 17" |
+| loads the same script on every workspace, with no secret or session name in it | `tools/build/test/chat-bytes.test.ts`, `chat-served.test.ts`, `e2e/pwa/widget-script.spec.ts` |
+
+"Allowed sites" binds browsers only, and the limits have gaps: the open findings of TUI18S23 in
+`autobuild/FINDINGS.md`.
+
+### Where a later part attaches on the knowledge page
+
+`knowledge/knowledge-page.tsx` draws the sections in this order: `WebsiteSource` (with `knowledge.crawl`),
+`TryQuestion`, the facts. In `knowledge/WebsiteSource.tsx` the form for a new website is the address field,
+its help text and the button `add-source`: one more control goes under the address, before the button. "Read
+the site now" stands in one row (`flex flex-wrap gap-2`) with "Remove", under the facts about the source.

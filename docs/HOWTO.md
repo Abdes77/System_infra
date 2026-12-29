@@ -3941,3 +3941,37 @@ of modules on a record's page"). Adding one changes no page.
 6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
    `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
    outside tests.
+
+## Put the website chat on a company's site (track TUI18)
+
+**Put it there.** The workspace needs `inbox.core` and `inbox.widget`; the person needs `customize`.
+
+1. Open `/settings/channels`. If the panel at the top says so, press "Connect the inbox".
+2. "Add a channel", the website chat. Enter the sites it stands on as exact `https://` addresses, at most 10.
+   `https://example.com` does not cover `https://www.example.com`: add both. A greeting is optional.
+3. Save, set the title and the colour beside the line, copy the line and paste it into the site's pages, before
+   `</body>`. The title and the colour live in the line, not on the server.
+4. Messages arrive in the Inbox. Whether the AI answers or drafts is the channel's mode on `/settings/ai-replies`.
+
+**A site with a content policy of its own** needs the workspace's address under `script-src` and `connect-src`.
+When visitors send files it also needs the **file store's address** under `connect-src`; the address is named
+here once the bucket exists (`docs/HUMAN_TODO.md` 2.11).
+
+**Look at it locally.** `pnpm dev:stack` serves the script at `http://acme.ws.localhost:3000/widget/v1/chat.js`.
+The line the page shows names `https://` without a port and does not load on a local stack, and an `http://`
+site cannot be listed outside the tests. To see the chat on a page of another site, run
+`pnpm test:e2e e2e/website-chat.spec.ts`: it puts the built script, with the local address in place of the
+registered one, on a page that Playwright answers. An upload from another site does not work by hand locally:
+the local file store signs relative addresses. The chat alone, on a stand-in server:
+`openChat(createWorld())` of `packages/inbox-widget-chat/test/world.ts`.
+
+**Change its texts, colours and limits.**
+
+- Texts: `packages/inbox-widget-chat/locales/en.json`.
+- Colour of one site: `data-color` in its line. Colours of all: the design pack `vanyre`, named as
+  `var(--name)` in `packages/inbox-widget-chat/src/chat.css`.
+- Limits of the server: `packages/server/src/inbox/widget/limits.ts` (new sessions, messages),
+  `connection.ts` and `origins.ts` beside it (greeting, sites), `service.ts` (unfinished files), and
+  `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in
+  `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
+- The size of the script is checked by `pnpm build:widget`; its limit is not raised.
