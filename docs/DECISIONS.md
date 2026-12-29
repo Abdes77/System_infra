@@ -15842,3 +15842,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI19S13a: `apps/workspace` takes its constants, chunks and icons from the client's Vite configuration and `public` folder beside the catalogs, so there is no second copy of any of them; only `__SERVICE_WORKER__` differs.
 - TUI19S13a: a WORKSPACE_HOST or WORKSPACE_TENANT_HOST that is set but wrong (not a hostname, both the same, a platform address) stops the hosted function while it loads, as a wrong sign-in configuration does; only a missing or blank name is the 503.
 - TUI19S13a: `pnpm dev:workspace` also stops when the shell pnpm started it from is gone, because a SIGTERM to pnpm never reaches the tool itself.
+- TUI19S13b: a file of `packages/blocks-staff/src/workspace` may import nothing of `blocks-staff` outside that folder (rule `workspace-blocks-own-folder`): the console's parts carry no mark of their own, so they would reach the staff workspace unseen by `check:markers`.
+- TUI19S13b: every fixture of `check:markers` holds a whole, clean workspace app (`apps/workspace/src`, `workspace-dist`), the four older ones too, so each fails for its own reason only.

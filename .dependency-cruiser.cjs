@@ -294,9 +294,13 @@ const staff = [
   'packages/server-admin',
   'apps/admin',
 ];
-// No app imports the worker entry, nor a server-only package (browser code).
+// No app imports the worker entry, nor a server-only package (browser code), nor the staff
+// workspace app: it only puts the client app and the staff workspace's blocks together (TUI19).
+// The console may import every folder that is not here, the client none of `staff` either: a new
+// folder is open to both until it is named.
 const serverOnly = [
   'apps/worker',
+  'apps/workspace',
   'packages/egress',
   'packages/einvoice',
   'packages/script-sandbox',
@@ -593,6 +597,20 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/workspace/', pathNot: '^apps/workspace/server/' },
   to: { path: `^(${['packages/server', 'packages/db'].map(inFolder).join('|')})` },
+});
+
+// The staff workspace's blocks import nothing else of `packages/blocks-staff`: the rest is the
+// console's, and would reach the workspace app through `@erp/blocks-staff/workspace` unseen.
+forbidden.push({
+  name: 'workspace-blocks-own-folder',
+  comment:
+    'packages/blocks-staff/src/workspace imports nothing of blocks-staff outside its own folder',
+  severity: 'error',
+  from: { path: '^packages/blocks-staff/src/workspace/' },
+  to: {
+    path: `^${inFolder('packages/blocks-staff')}`,
+    pathNot: '^packages/blocks-staff/src/workspace/',
+  },
 });
 
 // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws

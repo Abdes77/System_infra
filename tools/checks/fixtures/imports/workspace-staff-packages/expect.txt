@@ -1,0 +1,3 @@
+apps/workspace/server/index.ts -> @erp/admin: not-allowed:workspace->admin
+  apps/workspace/server/index.ts -> @erp/api-contract-admin: not-allowed:workspace->api-contract-admin
+  apps/workspace/server/index.ts -> @erp/server-admin: not-allowed:workspace->server-admin

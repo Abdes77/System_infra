@@ -1,0 +1,4 @@
+apps/admin/src/index.ts -> @erp/workspace: not-allowed:admin->workspace
+  apps/client/src/index.ts -> @erp/workspace: not-allowed:client->workspace
+  apps/portal/src/index.ts -> @erp/workspace: not-allowed:portal->workspace
+  apps/worker/src/main.ts -> @erp/workspace: not-allowed:worker->workspace
