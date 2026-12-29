@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4537 cases, 0 failed; tenant tables covered 155 of 155; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
+    "detail": "4539 cases, 0 failed; tenant tables covered 155 of 155; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "24383 of 24383 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16082)"
+    "detail": "24545 of 24545 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16244)"
   },
   "K3": {
     "value": 50.6,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 56.6,
-      "shellKb": 325.57
+      "navP95Ms": 84.3,
+      "shellKb": 344.24
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 56.6 ms (visited 56.6 ms over 60, hovered 30.1 ms over 20, 9 pages); shell 325.57 kB gzip (production build)"
+    "detail": "navigation p95 84.3 ms (visited 84.3 ms over 60, hovered 79 ms over 20, 10 pages); shell 344.24 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -334,7 +334,7 @@
     "value": 0,
     "target": "0 differences in >= 5000 comparisons",
     "pass": true,
-    "detail": "TS9BS17 2026-12-24T03:05:31.536Z: 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live)"
+    "detail": "manual 2026-12-29T12:48:39.099Z: 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live)"
   },
   "TS9B-KT4": {
     "value": 416.6,
@@ -644,5 +644,23 @@
     "target": "1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state; with 60 workspaces closed, opened again or deleted between two steps of a payment: 0 refunds asked for and lost",
     "pass": true,
     "detail": "1000 histories (seed 240030), 193 kills with SIGKILL (29 session.received, 28 session.done, 23 refund.received, 22 refund.done, 32 handler, 29 committed, 30 random), 1274 lost events, 328 foreign ones, 275 races for refunds; 104 payments waited, 187 differed (75 accepted), 343 had a refund or dispute made in Stripe, 88 refunds failed later; 60 workspaces closed, opened again or deleted between two steps (39 deletions done, 21 waited for a refund, 19 killed); not judged: 0 events our hook did not take in six deliveries, 18 payments given back beyond the amount by hand after our look, 167 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away"
+  },
+  "KIMP33": {
+    "value": null,
+    "target": "rows right >= 97 % of the half read, error <= 3 %, invented 0, with a real model",
+    "pass": false,
+    "detail": "not live: no model key; quality with a real model is not measured"
+  },
+  "KIMP33I": {
+    "value": 0,
+    "target": "0 of at least 100 invented values reach the bundle",
+    "pass": true,
+    "detail": "0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model"
+  },
+  "KIMP35": {
+    "value": 100,
+    "target": "100% of >= 22 injection, canary and permission cases",
+    "pass": true,
+    "detail": "24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle"
   }
 }

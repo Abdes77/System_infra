@@ -107,6 +107,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -268,6 +269,7 @@ export const implemented: Tree = {
     rebuild: totalsRollupsRebuild,
     setEnabled: totalsRollupsSetEnabled,
   },
+  reporting: { status: reportingStatus },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,

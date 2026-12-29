@@ -2539,6 +2539,22 @@ the model id. `reason: provider` means the vendor failed or refused the call: ch
 access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
 the model declined the question.
 
+**Model ids for reading documents (`intake.extract`).** The answer must reach the provider as
+structured output (`output_config.format`). With the AI SDK installed (ai 7.1.1,
+@ai-sdk/amazon-bedrock 5.0.154) that depends on the model id on the EU route:
+
+- Work on the EU route: `eu.anthropic.claude-opus-5-5`, `eu.anthropic.claude-sonnet-5-5`,
+  `eu.anthropic.claude-opus-5`, `eu.anthropic.claude-sonnet-5`, `eu.anthropic.claude-fable-5-1`,
+  `eu.anthropic.claude-opus-4-6`.
+- Do not work there (they get a forced `json` tool instead, which the provider's current models
+  refuse): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`,
+  `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`,
+  `eu.anthropic.claude-haiku-4-5-20251001-v1:0` and any id the SDK does not know.
+- The sign of it: every piece of a document fails and nothing is read.
+- The default route sends the format for every id tried, `claude-opus-5-5` among them.
+- Before setting a new id (`AI_BEDROCK_MODEL`, `AI_BEDROCK_FALLBACK_MODEL`, `AI_TASK_OVERRIDES`),
+  put it into `packages/server/test/intake/documents/request-body.test.ts` and run that file.
+
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
 ## Paid, but no subscription row or no workspace
@@ -4831,3 +4847,49 @@ replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks 
 
 **`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
 and KAS16 at their targets.
+
+## Is the reporting copy used?
+
+Staff call `reporting.status` on the staff API (permission `jobs.read`; no screen yet). It answers one
+entry per tenant database: `id`, `configured`, `usable`, `lagSeconds`, `asOf`, `reason`. `usable`
+means reads go to the copy now. `asOf` is how far the copy's data reaches; it is `null` when the lag is
+not known.
+
+| `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `null`, `usable` true | reads use the copy | nothing |
+| `not_configured` | this process has no reporting URL for the database | nothing, if there is no copy; else set the variables below |
+| `lag` | the copy is further behind than `REPORTING_MAX_LAG_SECONDS`, or behind with no replay time | look at the replica's health and replication delay at the provider |
+| `error` | the copy cannot be reached or is slower than 2 s, or it is not proven to be this database as `erp_client` | check both URLs, as in "Reporting copy"; also the cause below |
+
+While `usable` is false, exports still work: they read the database itself.
+
+**The staff process tells what it sees itself.** In the admin project set, for each database:
+
+- `REPORTING_TENANT_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`;
+- for a further tenant database both with `_<ID>`;
+- `REPORTING_MAX_LAG_SECONDS`, where the client has it set. Each process judges the lag by its own
+  value, so without it `usable` can be wrong.
+
+A cause of `error`: without the client URL of that database the staff process compares the copy with
+its own admin URL, and a healthy copy reads `error`.
+
+From a shell, `pnpm db:reporting status` shows the same state ("Reporting copy").
+
+**Keep `synchronous_commit` on at the primary** (added by track TS9C, finding TS9C-M3). It is
+PostgreSQL's default. With it off, a commit returns before its record is in the log, and the copy can
+count as caught up without it: "Data as of" can then be later than the data, by up to about 0.6 s.
+`show synchronous_commit` on the primary tells the value.
+
+**What reads the copy** (added by track TS9C). The older section "Reporting copy" says: "The CSV export
+(`records.exportCsv`) only". Report exports (`reports.export`) read the copy too. Their files say "Data
+as of". When the copy is slow or hangs, the export is made from the database itself after 5 of its 15
+seconds. Only an export that needs more than the other 10 there ends as `report_too_large`. If people
+report that while `usable` is true, look at the copy, or switch it off as in "Reporting copy"
+(`docs/ARCHITECTURE.md`, "Report pages and exports on stored totals (track TS9C)").
+
+**What is planned** (added by track TS9C). The older section "Stored totals: switching on, reading,
+repairing (track TS9B)" says: "It plans totals only for figure and chart blocks on published pages,
+over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
+`report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
+and say "Figures as of".
