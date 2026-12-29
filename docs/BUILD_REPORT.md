@@ -8897,7 +8897,7 @@ Built:
 - `inbox.settings.get` answers one more field, `origin`. No migration, procedure or variable is new.
 
 Readings of the acceptance (TUI18S24, 29 December 2026, code of 9dd7dac3a, 4 processors; the full report is
-`autobuild/reports/TUI18S24.md`, after the close under `autobuild/archive/TUI18/`):
+`autobuild/archive/TUI18/reports/TUI18S24.md`):
 
 | Measure | Reading | Verdict |
 | --- | --- | --- |
