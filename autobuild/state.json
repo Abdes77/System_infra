@@ -179,7 +179,7 @@
     "TUI09S18",
     "TUI09S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016dDFkB6pq9AeGUAYis8Frh",
   "runner_started_at": "2026-12-23T21:02:29Z",
   "taken_over_at": "2026-12-29T12:17:15Z",
   "reason": "parked until 31 December 21:00 UTC: S10 owes one full verify, see autobuild/handoff/TUI09/HANDOVER.md"
