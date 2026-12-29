@@ -167,7 +167,7 @@
     "TAB4S09a",
     "TAB4S09b"
   ],
-  "watchdog": null,
+  "watchdog": "trig_015YFeWLcoCLxPMzCBi2gGwL",
   "runner_started_at": "2026-12-25T00:06:40Z",
   "reason": "merge of TAB2",
   "taken_over_at": "2026-12-29T17:58:47Z"
