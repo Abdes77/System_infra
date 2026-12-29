@@ -23,3 +23,13 @@ Seen today: a reviewer on Fable with 314,000 tokens in its context asked every t
 - **A reviewer never runs a full verify.** It reads, runs the tests of what it doubts, and tries to break it. The full run of the step is the builder's, once.
 - **What the gate asks for stays exactly as planned:** one full run to its end per step (COORDINATION section 7). This note changes who waits for it, not whether it runs. A run is not started a second time on the same content.
 - An agent whose context has passed 200,000 tokens hands over by a note and ends.
+
+## GitHub's run counts as the full verify (order 1031, 23:20 UTC; replaces the local run where it says so)
+
+- **The rule stays:** no step is reported without one whole verify that is green. **New:** every job green on the pushed head of your track's own DRAFT pull request (static, the 8 test parts, browser, second-factor, `verify`, `e2e`) takes the place of the whole run on your machine. Merge `main` first when the pull request conflicts: a conflicting one gets no run.
+- The green head must hold exactly the step's code. A later commit that changes only `autobuild/` needs no new run; any other change does.
+- **Limits, because the machines are shared:** at most one run per track; cancel your own older run at once; push nothing that starts a run while a pull request of the lane waits for a machine (`node autobuild/coord.mjs lane`); a run that has waited 20 minutes for a machine is cancelled and the verify runs locally.
+- Small steps of one track that touch the same package may be built and reviewed as ONE step with one whole run. Whole runs are not made rarer in any other way.
+- Do not wait idle and do not ask every few minutes: start the run, begin the next independent step, read the result once.
+- A draft pull request is not a request to land: joining the lane stays the last step, after the reviews.
+- A message to `@parent` does not reach the coordinator. Write to chain A's session, or on the board.
