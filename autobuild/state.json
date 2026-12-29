@@ -111,7 +111,7 @@
     "T20DS06",
     "T20DS07"
   ],
-  "watchdog": null,
+  "watchdog": "trig_0142NKtKZPurEooRYhJ6iUmy",
   "runner_started_at": "2026-12-25T00:30:41Z",
   "taken_over_at": "2026-12-29T12:16:46Z"
 }

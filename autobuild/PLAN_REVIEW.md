@@ -232,3 +232,11 @@ T20DS06, T20DS07, and the closing with one merge of `main`.
 - Fable: the review of T20DS02a was started at 74 % of the week's Fable usage, over the 70 % ceiling of `COORDINATION.md` section 13
   (the figure had not been read again). Read `usageScopes` of the newest `rate_limit_event` before every Fable review; at 70 % or
   more use the path of "Rules for the track session".
+
+## After the merge of main on 29 December 2026
+
+- `main` 5067f0a71 is merged (`autobuild/reports/T20Dmergemain.md`). The briefs of T20DS05 to T20DS07 say what changed.
+- T20DS06: the test phase runs in GitHub's eight shards (three before): the same files, no limit changed.
+- K5, K6 and K7 are read again on `main` 5067f0a71 itself, in a checkout without this track's code, so that a loss made by the
+  track or by the merge still shows. The commit keeps the subject `t20d-checks.mjs start` looks for. No allowed difference changed.
+- The Fable review of T20DS05 covers the merge too (one review for the change of permissions).
