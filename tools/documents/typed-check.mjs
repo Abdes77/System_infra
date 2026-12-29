@@ -17,7 +17,8 @@
 import { pathToFileURL } from 'node:url';
 import { stackIssues } from '../../packages/config/src/index.ts';
 import { getPublished } from '../../packages/config/src/server/index.ts';
-import { commandEnv, isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
+import { isMigrateTarget, targetFromArgs } from '../../packages/db/src/env.ts';
+import { registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 
@@ -81,7 +82,7 @@ export async function runCheck(
   { target, least, tenant },
   { log = console.log, tenants = activeTenants } = {},
 ) {
-  const env = commandEnv(target);
+  const env = registryEnv(target);
   const api = platformApi('migrator', env);
   // A published template version never changes, so each is fetched once.
   const known = new Map();

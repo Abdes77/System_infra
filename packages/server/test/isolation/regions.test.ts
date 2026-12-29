@@ -18,6 +18,7 @@ import { createTestTenant, type SqlRunner, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
+import { signature } from '../../../../tools/stripe-mock/server.mjs';
 import { recorded, resetRecorded } from '../../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -50,6 +51,7 @@ import {
   INBOX_WIDGET_SESSION_PATH,
 } from '../../src/routes/inbox-widget.ts';
 import { type RouteModule, routes } from '../../src/routes/index.ts';
+import { PAYMENTS_HOOK_PATH } from '../../src/routes/payments-hook.ts';
 import { SCHEDULE_CALENDLY_HOOK_PATH } from '../../src/routes/schedule-hooks.ts';
 import { SSO_START_PATH } from '../../src/routes/sso.ts';
 import { calendlyBoxOwner, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
@@ -59,6 +61,7 @@ import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections
 import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
 import { SAML_ACS_PATH, SAML_METADATA_PATH } from '../../src/sso/saml.ts';
 import { encodeSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
+import { STANDIN_CONNECT_WEBHOOK_SECRET } from '../../src/tenant-payments/config.ts';
 import {
   portalApp,
   portalSignIn,
@@ -432,6 +435,8 @@ interface Side {
   whatsapp: string;
   widget: { key: string; token: string };
   calendly: { routeKey: string; signingKey: string };
+  /** Its account at the payment provider. */
+  payments: string;
   /** Its company sign-in (SAML), an API key and the token of its directory. */
   sso: Pick<SsoConnection, 'id' | 'version'>;
   apiKey: string;
@@ -574,6 +579,7 @@ describe('a request that reaches the deployment of another region', () => {
       whatsapp: uniqueGraphId(),
       widget: { key: generateWidgetKey(), token: '' },
       calendly: { routeKey: newCalendlyRouteKey(), signingKey: `key-${newId()}` },
+      payments: `acct_${newId().replaceAll('-', '')}`,
       sso: { id: '', version: 0 },
       apiKey: '',
       scimToken: '',
@@ -626,6 +632,7 @@ describe('a request that reaches the deployment of another region', () => {
     const owner = calendlyBoxOwner({ tenantId, connectionId, routeKey });
     const linkBox = sealSecrets(tenantId, owner, { signingKey });
     await names.schedule_route_claim(tenantId, 'calendly', routeKey, connectionId);
+    await names.payment_account_put(tenantId, 'stripe', side.payments);
     await inTenant(side, async (c) => {
       await c.query(
         `insert into tenant.inbox_channels
@@ -1188,6 +1195,26 @@ describe('a request that reaches the deployment of another region', () => {
         return app.fetch(requestTo(`POST ${path}`, APP_HOST, headers, body));
       },
       served: 204,
+      stages: 0,
+    },
+    // About a page of the tenant's account that is none of its payments: its rows are asked for it.
+    [`POST ${PAYMENTS_HOOK_PATH}`]: {
+      deliver: ({ payments }, app) => {
+        vi.stubEnv('STRIPE_CONNECT_SECRET_KEY', '');
+        vi.stubEnv('STRIPE_CONNECT_WEBHOOK_SECRET', '');
+        const body = JSON.stringify({
+          id: unique('evt_'),
+          object: 'event',
+          type: 'checkout.session.completed',
+          account: payments,
+          livemode: false,
+          created: Math.floor(Date.now() / 1000),
+          data: { object: { id: unique('cs_test_'), object: 'checkout.session' } },
+        });
+        const headers = { 'stripe-signature': signature(body, STANDIN_CONNECT_WEBHOOK_SECRET) };
+        return app.fetch(requestTo(`POST ${PAYMENTS_HOOK_PATH}`, APP_HOST, headers, body));
+      },
+      served: 200,
       stages: 0,
     },
   };

@@ -10,7 +10,7 @@
 // the address: `privatePathStage` gives every answer its headers, and a log line or a reported
 // error names the route by its pattern (`PAY_ROUTE`), never the token, the address or the page.
 import { createHmac, hkdfSync } from 'node:crypto';
-import { isDbUnavailable, isWriteHeldUp, TenantBusyError } from '@erp/db';
+import { isDbUnavailable, isWriteHeldUp, TenantBusyError, WrongRegionError } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { authSecret } from '../auth/instance.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
@@ -135,6 +135,8 @@ export const paymentsPayRoute: RouteModule = {
           ? page({ why, cancelUrl, status: 503, retryAfter: RETRY_SECONDS })
           : page({ why, cancelUrl, status: 200 });
       } catch (error) {
+        // A database another region serves: the app answers it as an unknown host.
+        if (error instanceof WrongRegionError) throw error;
         if (error instanceof TenantBusyError) {
           const { retryAfterSeconds: retryAfter } = error;
           return page({ why: 'busy', status: 429, cancelUrl: null, retryAfter });

@@ -17,10 +17,11 @@
 // read, else 0: the `*-without-key` findings alone keep nobody out. The staff alert
 // `signin_rule_unmet` counts the first three (docs/RUNBOOK.md).
 import { fileURLToPath } from 'node:url';
-import { commandEnv, type Env, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { type Env, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { codeSuffix, registryEnv } from '../../packages/db/src/migrate-targets.ts';
 import { platformApi } from '../../packages/db/src/platform-api.ts';
-import { tenantDatabaseIds } from '../../packages/db/src/registry.ts';
+import { listDatabases } from '../../packages/db/src/registry.ts';
 import { tenantDbFor } from '../../packages/db/src/tenant-db.ts';
 import { deployedMethods } from '../../packages/server/src/auth/signin-methods.ts';
 import {
@@ -100,9 +101,14 @@ export async function findingsOf(
   return out;
 }
 
-/** The active workspaces of every tenant database, page by page. */
+/**
+ * The active workspaces of every tenant database in use, page by page: the registry's own list, so a
+ * database without a usable credential is not left out and its workspaces count as not read.
+ */
 async function* pages(env: Env): AsyncGenerator<string[]> {
-  for (const databaseId of await tenantDatabaseIds({ role: 'admin', env })) {
+  const listed = await listDatabases({ role: 'admin', env });
+  for (const { id: databaseId, state } of listed) {
+    if (state !== 'active' && state !== 'draining') continue;
     let after: string | null = null;
     for (;;) {
       const ids: string[] = await platformApi('admin', env).database_tenants(
@@ -146,7 +152,7 @@ export async function runRules(
           if (findings.length > 0) log(`${at}: ${findings.join(', ')}`);
         } catch (error) {
           failed += 1;
-          log(`${at}: could not be read: ${(error as Error).message}`);
+          log(`${at}: could not be read${codeSuffix(error)}`);
         }
       }
     }
@@ -165,7 +171,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const argv = process.argv.slice(2);
     const deployed = methodsOf(argv);
-    code = await runRules(deployed, commandEnv(targetFromArgs(argv)));
+    code = await runRules(deployed, registryEnv(targetFromArgs(argv)));
   } catch (error) {
     console.error(`signin:rules: ${(error as Error).message}`);
   }

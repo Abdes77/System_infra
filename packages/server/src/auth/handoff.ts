@@ -22,19 +22,16 @@ import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
 import { servedHere } from '../regions/guard.ts';
 import { openConnection, SSO_METHOD, type SsoConnection } from '../sso/connections.ts';
-import { FEATURE_SSO } from '../sso/features.ts';
 import { SsoRefused } from '../sso/refusal.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata, isMember } from './members.ts';
 import {
-  FEATURE_SIGNIN_POLICY,
   limitsFor,
   mustUseSso,
   type PolicyOf,
   type PolicyUser,
   policyOf,
-  runtimeFeatures,
   type SigninPolicy,
   satisfies,
 } from './signin-policy.ts';
@@ -276,22 +273,16 @@ export async function verifiedEmail(userId: string, auth?: ClientAuth): Promise<
 /**
  * `handoffPolicy` for a place that may name a workspace of another region (the platform address;
  * docs/design/part-31.md 2.18). `region` is the tenant's, as `resolveWorkspace` answered it. Of a
- * tenant served elsewhere only the features are read, once and from the platform: without
- * `signin.policy` and `signin.sso` they are all its policy needs; with either, its row or its
- * connections lie in a database this deployment does not open, so the answer is null and the
- * workspace's own side decides.
+ * tenant served elsewhere the answer is null, whatever its feature keys: a saved row holds without
+ * them (docs/contracts/tenancy.md §6.5) and lies, as its connections do, in a database this
+ * deployment does not open. The workspace's own side decides.
  */
 export async function handoffPolicyFor(
   tenantId: string,
   region: string,
   auth?: ClientAuth,
 ): Promise<PolicyOf | null> {
-  if (servedHere(region)) return handoffPolicy(tenantId, auth);
-  const deps = depsOf(auth ?? createAuth());
-  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
-  if (features.includes(FEATURE_SIGNIN_POLICY) || features.includes(FEATURE_SSO)) return null;
-  // The features just read, not read again: a key switched on meanwhile opens nothing.
-  return policyOf(tenantId, { ...deps, tenantFeatures: async () => features });
+  return servedHere(region) ? handoffPolicy(tenantId, auth) : null;
 }
 
 /**

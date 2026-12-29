@@ -504,6 +504,7 @@ export async function runMeterReport(
 export function meterReportJob(opts: MeterReportOptions = {}): CronJob {
   return {
     name: METER_REPORT_JOB,
+    perDeployment: true,
     async run(_tenantId, budget) {
       await runMeterReport(budget, opts);
     },

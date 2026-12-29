@@ -18,6 +18,7 @@ import {
   platformApi,
   TenantBusyError,
   type TenantDb,
+  WrongRegionError,
 } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { hostingRefusal } from '../middleware/hosting.ts';
@@ -191,7 +192,8 @@ async function workOff(
 }
 
 /**
- * Works off a verified event. Never throws: a failure is logged with the type of the event and our
+ * Works off a verified event. A tenant another region serves is refused before its database is
+ * opened, and that refusal alone is thrown on: the app answers it as an unknown host. Any other failure is logged with the type of the event and our
  * ids, and one that is neither the provider's, nor a busy database, nor a tenant whose database is
  * being moved (as everywhere, no alarm: the provider sends the event again) goes to the operators.
  * An event whose id or type is not the provider's kind of text is ignored before anything is read.
@@ -206,6 +208,7 @@ export async function receivePaymentEvent(
   try {
     return await workOff(event, provider, options, trace);
   } catch (error) {
+    if (error instanceof WrongRegionError) throw error;
     const { requestId, report = reportError } = options;
     const ids = JSON.stringify({ ...trace, requestId });
     console.error(`payments hook: ${event.type} ${ids}: ${scrubError(error)}`);

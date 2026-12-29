@@ -106,13 +106,13 @@ describe('schedules', () => {
     defineSchedule({ name, job, everySeconds: 60 });
     const options = { scheduleNames: [name] };
     for (const q of scratches) await syncSchedules(q.queue, options);
-    for (const [region, served] of [
-      [undefined, eu],
-      ['na', na],
-      ['eu', eu],
+    for (const [region, served, databases] of [
+      [undefined, eu, ['main']],
+      ['na', na, ['na1', 'ca1']],
+      ['eu', eu, ['main']],
     ] as const) {
       deploy(region);
-      // The schedules of every tenant database run, also those the region does not serve.
+      // A schedule of a database the region does not serve is not claimed: it stays due there.
       const queued: string[] = [];
       for (const { queue: own } of scratches) {
         const target = DATABASES[own.databaseId as keyof typeof DATABASES];
@@ -124,7 +124,7 @@ describe('schedules', () => {
         );
         const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
         expect(await runSchedules(own, options)).toEqual({
-          claimed: 1,
+          claimed: databases.some((id) => id === own.databaseId) ? 1 : 0,
           sent: here.length,
           waiting: 0,
         });
