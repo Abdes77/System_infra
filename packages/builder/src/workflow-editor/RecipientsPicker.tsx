@@ -154,6 +154,8 @@ function People({
     const ask = call.current;
     if (!ask) return;
     const missing = [...new Set(users)].filter((id) => !(id in names) && !asked.current.has(id));
+    // Names that failed are asked again with the next change too: then nothing has failed yet.
+    if (missing.length > 0) setNamesFailed(false);
     for (let from = 0; from < missing.length; from += IDS_MAX) {
       const chunk = missing.slice(from, from + IDS_MAX);
       for (const id of chunk) asked.current.add(id);
@@ -234,7 +236,7 @@ function People({
       ) : null}
       {search ? (
         <>
-          {namesFailed ? (
+          {namesFailed && users.some((id) => !(id in names)) ? (
             <div data-slot="names-failed" className="flex flex-wrap items-center gap-2">
               <p role="alert" className="m-0 text-sm text-destructive">
                 {t('recipients.namesFailed')}
@@ -244,7 +246,8 @@ function People({
                 variant="outline"
                 size="sm"
                 onClick={() => {
-                  setNamesFailed(false);
+                  // This button goes away: the focus must not go with it.
+                  input.current?.focus();
                   setNamesAttempt((n) => n + 1);
                 }}
               >
@@ -326,6 +329,15 @@ function PeopleSearch({
   const people = found.people;
   const current = shown && people.length > 0 ? Math.min(active, people.length - 1) : -1;
   const optionId = (i: number) => `${base}-o-${i}`;
+  const activeId = current >= 0 ? optionId(current) : undefined;
+  const list = useRef<HTMLDivElement>(null);
+  // Twenty people are more than the list shows at once: the one the keys are on stays in sight.
+  useEffect(() => {
+    if (activeId === undefined) return;
+    list.current
+      ?.querySelector('[role="option"][data-active]')
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [activeId]);
   const pick = (person: { id: string; name: string }) => {
     if (!chosen.includes(person.id)) {
       if (full) return;
@@ -365,7 +377,7 @@ function PeopleSearch({
         aria-expanded={shown}
         aria-controls={shown ? listId : undefined}
         aria-autocomplete="list"
-        aria-activedescendant={current >= 0 ? optionId(current) : undefined}
+        aria-activedescendant={activeId}
         value={query}
         onFocus={() => setOpen(true)}
         onChange={(e) => {
@@ -394,7 +406,13 @@ function PeopleSearch({
       />
       {shown ? (
         <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
-          <div id={listId} role="listbox" aria-label={t('recipients.search', { label })}>
+          <div
+            ref={list}
+            id={listId}
+            role="listbox"
+            aria-label={t('recipients.search', { label })}
+            className="max-h-60 overflow-y-auto"
+          >
             {people.map((p, i) => (
               // biome-ignore lint/a11y/useFocusableInteractive: focus stays in the box (aria-activedescendant)
               // biome-ignore lint/a11y/useKeyWithClickEvents: the box handles the keys
@@ -404,6 +422,7 @@ function PeopleSearch({
                 role="option"
                 aria-selected={chosen.includes(p.id)}
                 aria-disabled={(full && !chosen.includes(p.id)) || undefined}
+                data-active={i === current ? 'true' : undefined}
                 className={cn(
                   'flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm',
                   i === current && 'bg-accent text-accent-foreground',
@@ -436,6 +455,8 @@ function PeopleSearch({
               type="button"
               variant="outline"
               size="sm"
+              // Where a pressed button takes no focus (Safari), the list would close before the click.
+              onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 input.current?.focus();
                 setAttempt((n) => n + 1);

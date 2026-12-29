@@ -103,10 +103,15 @@ describe('Send an e-mail', () => {
     expect(addresses(f.host).map((a) => a.value)).toEqual(['"a"', '"b"']);
     expect(f.changes).toEqual([]);
     expect(addresses(f.host).every((a) => a.dir === 'ltr')).toBe(true);
+    await typeFormula(addresses(f.host)[0] as HTMLTextAreaElement, '"c"');
+    expect(f.now()).toEqual({ ...stored, to: [{ formula: '"c"', later: 1 }, { formula: '"b"' }] });
+    const second = addresses(f.host)[1];
     const remove = f.host.querySelector<HTMLElement>('[aria-label="Remove address 1"]');
     await press(remove, 'Enter');
     expect(f.now()).toEqual({ ...stored, to: [{ formula: '"b"' }] });
     expect(addresses(f.host).map((a) => a.value)).toEqual(['"b"']);
+    // The row that stays is the same one, with its cursor and what it says.
+    expect(addresses(f.host)[0]).toBe(second);
     await press(f.host.querySelector<HTMLElement>('[aria-label="Remove address 1"]'), 'Enter');
     expect(focused().dataset.slot).toBe('address-add');
     expect(slot(f.host, 'email-no-address')?.textContent).toBe('Add at least one address.');
@@ -118,8 +123,14 @@ describe('Send an e-mail', () => {
       issues: [
         { path: `steps.${S1}.to.1`, code: 'missing_ref' },
         { path: `steps.${S1}.subject.en`, code: 'too_large' },
+        { path: `steps.${S1}.body.en`, code: 'missing_ref' },
+        { path: `steps.${S1}.to`, code: 'invalid_shape' },
       ],
     });
+    expect(group(f.host, 'Text').textContent).toContain('Something it names no longer exists.');
+    expect(slot(f.host, 'email-to')?.textContent).toContain(
+      'Something is missing or has a form that is not allowed.',
+    );
     const rows = f.host.querySelectorAll('[data-slot="address-row"]');
     expect(rows[1]?.textContent).toContain('Something it names no longer exists.');
     expect(rows[0]?.textContent).not.toContain('Something it names no longer exists.');
@@ -200,9 +211,15 @@ describe('Notify', () => {
       record: 'trigger',
     } as Step);
     const f = await open(Notify, stored, {
-      issues: [{ path: `steps.${S1}.title.de`, code: 'author_text_formula' }],
+      issues: [
+        { path: `steps.${S1}.title.de`, code: 'author_text_formula' },
+        { path: `steps.${S1}.body.en`, code: 'too_large' },
+      ],
     });
     expect(f.changes).toEqual([]);
+    expect(group(f.host, 'Text (optional)').textContent).toContain(
+      'Something is longer or larger than allowed.',
+    );
     expect(group(f.host, 'Title').textContent).toContain(
       'This text may use only {record}, {actor} and {count}.',
     );
@@ -272,6 +289,30 @@ describe('Ask for approval', () => {
     await setValue(due(f.host), String(hours));
     expect(f.now()).toEqual({ ...approval, dueHours: hours });
     valid(bodyOf(approval), f.now());
+    expect(due(f.host).getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('says problems at the title, the due time and those it goes on to', async () => {
+    const f = await open(
+      Approval,
+      { ...approval, dueHours: 5, escalateTo: { users: [ANNA] } } as Step,
+      {
+        issues: [
+          { path: `steps.${S1}.title.en`, code: 'author_text_formula' },
+          { path: `steps.${S1}.dueHours`, code: 'invalid_shape' },
+          { path: `steps.${S1}.escalateTo.users.0`, code: 'missing_ref' },
+        ],
+      },
+    );
+    expect(group(f.host, 'Title').textContent).toContain(
+      'This text may use only {record}, {actor} and {count}.',
+    );
+    const problem = document.getElementById(due(f.host).getAttribute('aria-describedby') ?? '');
+    expect(problem?.textContent).toBe('Something is missing or has a form that is not allowed.');
+    expect(group(f.host, 'If nobody has decided by then, also ask').textContent).toContain(
+      'Something it names no longer exists.',
+    );
+    expect(group(f.host, 'Ask').textContent).not.toContain('Something it names no longer exists.');
   });
 
   it('shows a loaded step unchanged and says problems at the approvers', async () => {

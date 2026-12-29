@@ -9,6 +9,7 @@ import { PEOPLE_SEARCH_MAX } from '../../src/workflow-editor/RecipientsPicker.ts
 import Notify from '../../src/workflow-editor/steps/Notify.tsx';
 import { click, setValue } from '../forms/helpers.tsx';
 import { id, SALES } from './fixtures.ts';
+import { typeFormula } from './formula.ts';
 import { focused, press, settle } from './helpers.tsx';
 import {
   bodyOf,
@@ -116,10 +117,35 @@ describe('the search', () => {
     const again = [...document.querySelectorAll('button')].find(
       (b) => b.textContent === 'Try again',
     );
+    // The press itself must not take the focus from the box: the list would close before the click.
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    await act(async () => void again?.dispatchEvent(down));
+    expect(down.defaultPrevented).toBe(true);
     await click(again);
     await pause(250);
     expect(listed().map((o) => o.textContent)).toEqual(['Bea Ek']);
     expect(status()).toBe('1 person found');
+  });
+
+  it('keeps the person the arrow keys are on in sight', async () => {
+    const scrolled: (string | null)[] = [];
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (
+      this: Element,
+    ) {
+      scrolled.push(this.id);
+    });
+    try {
+      await open({}, { people: peopleApi(names(30)) });
+      await type('person');
+      await settle(300);
+      expect(listed()).toHaveLength(20);
+      scrolled.length = 0;
+      await press(personBox(), 'ArrowUp');
+      expect(personBox().getAttribute('aria-activedescendant')).toBe(listed()[19]?.id);
+      expect(scrolled).toEqual([listed()[19]?.id]);
+    } finally {
+      scroll.mockRestore();
+    }
   });
 
   it('is a labelled combobox worked by keyboard, and the chosen are a list that names each', async () => {
@@ -179,9 +205,30 @@ describe('stored people', () => {
     expect(slot(document.body, 'names-failed')?.textContent).toContain(
       'Some names could not be loaded.',
     );
-    await click(slot(document.body, 'names-failed')?.querySelector('button'));
-    await settle();
+    await press(slot(document.body, 'names-failed')?.querySelector('button'), 'Enter');
     expect(form?.host.textContent).toContain('Anna Berg');
+    expect(slot(document.body, 'names-failed')).toBeNull();
+    // The button is gone, the focus is not.
+    expect(focused()).toBe(personBox());
+  });
+
+  it('says no failure any more once the names came, or the person was removed', async () => {
+    const people = peopleApi(members);
+    people.list.mockRejectedValueOnce(new Error('down'));
+    await open({ users: [ANNA] }, { people });
+    expect(slot(document.body, 'names-failed')).toBeTruthy();
+    await type('bea');
+    await settle(300);
+    await press(personBox(), 'Enter');
+    expect(to()).toEqual({ users: [ANNA, BEA] });
+    expect(form?.host.textContent).toContain('Anna Berg');
+    expect(slot(document.body, 'names-failed')).toBeNull();
+    form?.view.unmount();
+
+    people.list.mockRejectedValueOnce(new Error('down'));
+    await open({ users: [ANNA] }, { people });
+    expect(slot(document.body, 'names-failed')).toBeTruthy();
+    await click(form?.host.querySelector(`[data-user-id="${ANNA}"] button`));
     expect(slot(document.body, 'names-failed')).toBeNull();
   });
 
@@ -239,7 +286,10 @@ describe('roles, record and limit', () => {
 
   it('takes a formula for anything else, keeps members it does not know and removes', async () => {
     const stored = {
-      userFields: [{ formula: 'seller', later: 'kept' }, { formula: 'IF(true, seller)' }],
+      userFields: [
+        { formula: 'seller', later: 'kept' },
+        { formula: 'IF(true, seller)', later: 'typed' },
+      ],
     } as never;
     await open(stored);
     expect(form?.changes).toEqual([]);
@@ -247,9 +297,12 @@ describe('roles, record and limit', () => {
     await click(slot(document.body, 'record-formula'));
     expect(to()?.userFields).toEqual([
       { formula: 'seller', later: 'kept' },
-      { formula: 'IF(true, seller)' },
+      { formula: 'IF(true, seller)', later: 'typed' },
       { formula: '' },
     ]);
+    const typed = record().querySelectorAll<HTMLTextAreaElement>('textarea');
+    await typeFormula(typed[0] as HTMLTextAreaElement, 'seller');
+    expect(to()?.userFields?.[1]).toEqual({ formula: 'seller', later: 'typed' });
     const removes = () => [
       ...record().querySelectorAll<HTMLElement>('[data-slot="record-remove"]'),
     ];
@@ -268,6 +321,7 @@ describe('roles, record and limit', () => {
         people: peopleApi(members),
         issues: [
           { path: `steps.${S1}.to.users.0`, code: 'missing_ref' },
+          { path: `steps.${S1}.to.roles.0`, code: 'missing_ref' },
           { path: `steps.${S1}.to.userFields.0`, code: 'invalid_shape' },
           { path: `steps.${S1}.to`, code: 'too_large' },
         ],
@@ -276,6 +330,8 @@ describe('roles, record and limit', () => {
     expect(form?.host.querySelector(`[data-user-id="${ANNA}"]`)?.textContent).toContain(
       'Something it names no longer exists.',
     );
+    const roles = group(form?.host as HTMLElement, 'Tell: roles');
+    expect(roles.nextElementSibling?.textContent).toBe('Something it names no longer exists.');
     expect(record().textContent).toContain(
       'Something is missing or has a form that is not allowed.',
     );
@@ -293,6 +349,19 @@ describe('roles, record and limit', () => {
     expect(slot(document.body, 'record-formula')?.getAttribute('aria-disabled')).toBe('true');
     await click(slot(document.body, 'record-formula'));
     await setValue(choose(), 'seller');
+    expect(form?.changes).toEqual([]);
+  });
+
+  it('counts people, roles and record fields together, in the search and the roles too', async () => {
+    const users = Array.from({ length: 199 }, (_, i) => id(700 + i));
+    await open({ users, userFields: [{ formula: 'seller' }] }, { people: peopleApi(members) });
+    expect(slot(document.body, 'recipients-full')).toBeTruthy();
+    await type('anna');
+    await settle(300);
+    expect(listed()[0]?.getAttribute('aria-disabled')).toBe('true');
+    await press(personBox(), 'Enter');
+    await act(async () => roleBox().focus());
+    await press(roleBox(), 'Enter');
     expect(form?.changes).toEqual([]);
   });
 });
