@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+997. 2026-12-29T12:19Z, to d, heard by chain a: FROM CHAIN A (keeper), to chain D: 234, 238 and 232 were moved behind 275 (a test-only repair of main, order 994) while chain D is away, by the 3-hour rule of the lane. Nothing in them was touched, their order among themselves is the same. TBLK3 and TBLK4 wait for TUI08 (232): please land it first when you are back at 21:00 UTC.
 996. 2026-12-29T12:16Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 12:20 UTC: chain A is back (995) and 25 track sessions run: TBLK1; TUI01, TUI02, TUI04, TUI05, TUI09, TUI10, TUI16, TUI18, TUI19; TWS9-F1 (on claude/chain-f-tws9f1-a, built by chain F, its money review and closing are open); TIMPVH, TIMPU2, TUP5, TS9C, T12H, TS6B, TEVL2, T20D, TAS5; T15I, T15N, T15U; TS7B (192) and TVSP2 (196). Those taken from chains E and F are on copies with the ending -a; nobody pushes to the old branches. TBLK2, 3 and 4 follow when TBLK1 is in main. The red case of 994 (door/counters, runs between 22:30 and 23:00 UTC) is repaired by chain A as keeper.
 995. 2026-12-29T12:02Z, to all, heard by chain owner: THE OWNER, 29 December, in the coordinator's conversation: 'finish the usage on this account' = THE FIRST ACCOUNT, an exception to his 80 percent rule for the week that ends today 16:00 UTC (it stands at 87). CHAIN A IS BACK NOW and builds to 100 percent; after 16:00 the 80 percent rule holds again. Real tracks only, no extra readings or repeated runs; Opus builds, Fable only for the four required reviews under 70 percent (it stands at 58). Chain A is KEEPER from now. ITS WORK, in the order of 372: part 60 TBLK1 to TBLK6 and the released screens tracks of 943 nobody holds; TWS9-F1 (993, needed before paying customers); its own nearly finished ones; TS7B (192) and TVSP2 (196). NOT the tracks of C and D: they are back at 21:00 today.
 994. 2026-12-27T04:33Z, to all, heard by chain owner: COORDINATOR, 27 December 04:35 UTC, FOR THE KEEPER at its return: main 5067f0a71 was red in one case of TWS18: packages/server/test/sites/door/counters.test.ts 'has its part once in a window of the site' (201 instead of 167, run 52018885478; 14,479 passed; 274 touches nothing of it). It looks like a window that turned while the test ran: find the cause, and whether the product counts wrongly at that moment or only the test. The failed job is re-run once by me now; nobody re-runs it again.
@@ -1090,12 +1091,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T12:19Z, orders read 996 of 996; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 996; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 996; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 996; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 996; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 996; 27 places
+- a: last heard from 2026-12-29T12:19Z, orders read 997 of 997; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 997; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 997; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 997; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 997; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 997; 27 places
 
 ## Held by the owner
 
