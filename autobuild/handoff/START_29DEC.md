@@ -14,3 +14,12 @@ Order 995 of the board: chain A is back. Read this after `autobuild/COORDINATION
 8. **Known red by time:** `packages/server/test/sites/door/counters.test.ts` between 22:30 and 23:00 UTC. Chain A repairs it; do not work on it.
 9. Nothing is deployed, no DNS change, no hosted database, no paid resource, no real key, no secret or value in the repository. New feature keys start off. Nobody is asked anything; a refused tool call is not tried again in another form.
 10. **When the track is ready to land** (green on GitHub on a head that holds current `main`, reviewed): join the lane with `--chain a`, then send the chain session one short message (`send_message` to `@parent`): pull request, head, what a deploy needs, open findings. Also when you are blocked: what blocks you and what you did instead. Nothing else needs a message.
+
+## Waiting for a long run (29 December, 20:15 UTC; for every session, from now on)
+
+Seen today: a reviewer on Fable with 314,000 tokens in its context asked every ten minutes whether its third full verify had ended. The memory of an agent is kept for five minutes only, so every such question pays for the whole context again; one two-hour run costs as much as several steps.
+
+- **No agent waits for a full verify.** A builder starts it detached in a separate worktree of its commit (`nohup ... > log; echo EXIT`), writes the path of the log into its report and ends with "verify runs". The session itself waits, with one background command that ends when the run ends (`run_in_background`, no question in between), and puts the line `Verify: exit <n>` into the report. Only when it is red is an agent started, a fresh one, with the failing part of the log.
+- **A reviewer never runs a full verify.** It reads, runs the tests of what it doubts, and tries to break it. The full run of the step is the builder's, once.
+- **One full run per step, not two or three.** After a small repair the tests of the touched packages run again; the full run is repeated only when the repair changed product code that others use.
+- An agent whose context has passed 200,000 tokens hands over by a note and ends.
