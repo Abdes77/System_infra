@@ -364,6 +364,9 @@ Before the plan goes to review, confirm:
   sends the step to a rescue decision, so a brief must never make "blocked" the expected
   outcome.
 - Every step could be handed, alone with its brief, to an agent that knows nothing else.
+- Where the project builds its screens from configurable blocks, every screen step names the
+  blocks and settings the screen is made of, or the reason it is coded (in this repository:
+  builder rule 17 of `autobuild/RULES.md`, "Blocks first").
 - For every Fable step you can say why Opus would not give the same result, and for every
   Fable step at xhigh why high would not.
 - For every expensive step you asked "would a split let a cheaper model do most of this?",

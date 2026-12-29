@@ -174,7 +174,8 @@ export interface OpenRouteLimit {
  * database is read, so they count per address across tenants (docs/DECISIONS.md, track TOBX);
  * `/api/hooks/*` and `/api/sso/*` name their tenant by hostname and count per hostname too. The widget rows are
  * the source's `EDGE_LIMITS`; message polling is not limited here (many visitors share one NAT
- * address; the session token and the database counters bound it). `/api/v1/*` bounds guessing at
+ * address; the session token and the database counters bound it). `/api/pay/*` names its
+ * tenant by hostname; each opening may call the payment provider. `/api/v1/*` bounds guessing at
  * API keys: it knows neither a raised `rate.tenant` nor `observe`. A later open route adds its row
  * here.
  */
@@ -186,6 +187,7 @@ export const OPEN_ROUTE_LIMITS: readonly OpenRouteLimit[] = [
   { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
   { route: '/api/v1/*', windowSeconds: 60, max: 6000, keyByHost: true },
   { route: '/api/sso/*', windowSeconds: 60, max: 60, keyByHost: true },
+  { route: '/api/pay/*', windowSeconds: 60, max: 60, keyByHost: true },
 ];
 
 /**

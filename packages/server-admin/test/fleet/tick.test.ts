@@ -359,7 +359,12 @@ describe('the admin cron route', () => {
     const tick = vi.fn(async (_budgetMs: number) => SUMMARY);
     const started = Date.now();
     const res = await call(
-      createAdminApp({ fleetTick: tick, rolloutTick: false, lifecycleTick: false }),
+      createAdminApp({
+        fleetTick: tick,
+        rolloutTick: false,
+        lifecycleTick: false,
+        capacityTick: false,
+      }),
     );
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
@@ -378,7 +383,12 @@ describe('the admin cron route', () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const off = await call(
-      createAdminApp({ fleetTick: false, rolloutTick: false, lifecycleTick: false }),
+      createAdminApp({
+        fleetTick: false,
+        rolloutTick: false,
+        lifecycleTick: false,
+        capacityTick: false,
+      }),
     );
     expect(await off.json()).toEqual({
       drain: { ran: false, jobs: 0, failed: 0 },
@@ -387,6 +397,7 @@ describe('the admin cron route', () => {
     });
     const failing = await call(
       createAdminApp({
+        capacityTick: false,
         reportError: () => {},
         rolloutTick: false,
         // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).

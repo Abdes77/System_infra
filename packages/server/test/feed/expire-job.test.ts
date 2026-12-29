@@ -5,6 +5,9 @@
 // call and no line. Every case takes a fresh memory, a clock, a cursor store and the database ids
 // of its own (no process memory is touched); the last case runs the real `feed.expire()` with the
 // job's defaults, on a database of its own (packages/db/test/feed-copy.ts).
+// The case about sleep (TS6CS09b) gives the rule of @erp/jobs a list of databases, a switch and a
+// note of its own (`platform`); every other case asks the run's real platform.
+import type { DatabaseEntry } from '@erp/db';
 import { tenantDatabases } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { SCRATCH_TIMEOUT_MS } from '../../../db/test/dated/scratch.ts';
@@ -19,6 +22,31 @@ import {
   feedExpireJob,
   feedExpireMemory,
 } from '../../src/feed/expire-job.ts';
+
+const platform = vi.hoisted(() => ({
+  /** When set, what the platform answers; a reader that throws is a platform that fails. */
+  list: null as (() => DatabaseEntry[]) | null,
+  cursor: null as ((name: string) => string | null) | null,
+}));
+
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  return {
+    ...real,
+    async listDatabases(...args: Parameters<typeof real.listDatabases>) {
+      return platform.list ? platform.list() : real.listDatabases(...args);
+    },
+    platformApi(...args: Parameters<typeof real.platformApi>) {
+      const api = real.platformApi(...args);
+      const { cursor } = platform;
+      return cursor ? { ...api, job_cursor_get: async (name: string) => cursor(name) } : api;
+    },
+  };
+});
+
+afterEach(() => {
+  Object.assign(platform, { list: null, cursor: null });
+});
 
 const TENANT = '0a1b2c3d-0000-4000-8000-00000000abcd';
 const MINUTE = 60_000;
@@ -274,6 +302,84 @@ describe('feedExpireJob', () => {
     expect(w.lines).toHaveLength(1);
     expect(w.lines[0]).toMatch(/^feed\.expire_failed registry: /);
     expect(w.lines[0]).not.toContain('marker-word');
+  });
+
+  it('feed-expire-asleep: a sleeping dedicated database is left out until it is awake; in any doubt it is expired as before', async () => {
+    const touchedAt = new Date(T0 - 30 * MINUTE);
+    const entry = (id: string, kind: DatabaseEntry['kind']) =>
+      ({ id, kind, region: 'eu', state: 'active', touchedAt }) as DatabaseEntry;
+    const note = {
+      worker: 'w',
+      since: T0 - 5 * MINUTE,
+      until: T0 + 25 * MINUTE,
+      touchedAt: touchedAt.getTime(),
+      reason: 'check',
+      idleSince: T0 - 15 * MINUTE,
+      openFailures: 0,
+    };
+    const refuses = () => {
+      throw new Error('the platform database is not reached');
+    };
+    const good = {
+      list: () => [entry('main', 'shared'), entry('ded', 'dedicated'), entry('up', 'dedicated')],
+      switch: (): string | null => '{"all":"on","off":[]}',
+      note: (): string | null => JSON.stringify(note),
+    };
+    const say = (over: Partial<typeof good> = {}) => {
+      const says = { ...good, ...over };
+      platform.list = says.list;
+      platform.cursor = (name) => {
+        if (name === 'jobs.sleep') return says.switch();
+        // The shared one has a note too; the staff worker's says nothing about this.
+        if (/^jobs\.sleep:(worker:(ded|main)|staff:up)$/.test(name)) return says.note();
+        return null;
+      };
+    };
+    const ids = ['ded', 'main', 'up'];
+    const expired: string[] = [];
+    const store = cursorStore();
+    const p = worker(store, expired, { databaseIds: () => ids });
+    const at = async (minutes: number) => {
+      expired.length = 0;
+      await p.at(T0 + minutes * MINUTE);
+      return [...expired];
+    };
+    say();
+    expect(await at(0)).toEqual(['main', 'up']);
+    expect(await at(11)).toEqual(['main', 'up']);
+    // It wakes at 25; the first run after that does it.
+    expect(await at(22)).toEqual(['main', 'up']);
+    expect(await at(33)).toEqual(ids);
+    // One more look at the cursor of the job for each run, and nothing about the one left out.
+    expect(store.calls).toHaveLength(8);
+    expect(p.lines).toEqual([]);
+
+    const doubts: Partial<typeof good>[] = [
+      // Touched since, so it wakes now.
+      { list: () => good.list().map((d) => ({ ...d, touchedAt: new Date(T0) })) },
+      { list: () => [entry('ded', 'shared')] },
+      { list: () => [] },
+      { list: refuses },
+      { switch: () => '{"all":"off","off":[]}' },
+      { switch: () => '{"all":"on","off":["ded"]}' },
+      { switch: () => null },
+      { switch: refuses },
+      { note: () => '' },
+      { note: () => '{"worker":' },
+      { note: refuses },
+    ];
+    for (const [i, doubt] of doubts.entries()) {
+      say(doubt);
+      const one = worker(cursorStore(), expired, { databaseIds: () => ids });
+      expired.length = 0;
+      await one.at(T0);
+      expect([i, expired, one.lines]).toEqual([i, ids, []]);
+    }
+    // A seam that fails means awake as well.
+    expired.length = 0;
+    const asleep = async (id: string) => (id === 'main' ? refuses() : id === 'up');
+    await worker(cursorStore(), expired, { databaseIds: () => ids, asleep }).at(T0);
+    expect(expired).toEqual(['ded', 'main']);
   });
 });
 

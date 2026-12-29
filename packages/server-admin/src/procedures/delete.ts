@@ -1,7 +1,10 @@
 // `tenants.delete` (docs/ARCHITECTURE.md section 13; docs/design/part-11.md 4.6, T11FS05): ends a
 // closed tenant for good. The checks stay those of before: the tenant exists, it is `closed`, the
 // typed subdomain is its own (`VALIDATION`), it has no open restore run (`CONFLICT`
-// `restore_open`). Then the deletion is an operation of kind `delete` of the lifecycle tick
+// `restore_open`), and staff know of its posted financial documents: a tenant that has any answers `CONFLICT`
+// `posted_documents` with their number until the request repeats that number (`confirmPostedDocuments`),
+// and `posted_unreadable` when its database cannot say. The deletion keeps them in the ops store
+// (`../lifecycle/documents.ts`); the staff audit row holds the number. Then the deletion is an operation of kind `delete` of the lifecycle tick
 // (`../lifecycle/delete.ts`): a new one due now, requested by the staff member; when an automatic
 // deletion of the tenant is `queued`, that one is taken instead (due now, requested by the staff
 // member); a `running` one answers `CONFLICT` `operation_open`. The procedure then runs it in the
@@ -13,8 +16,15 @@
 // and id. The request's staff audit row names the operation; the deletion itself writes
 // the row `lifecycle.delete` with the Stripe ids and the counts, and the certificate.
 import { authDb } from '@erp/db';
+import { scrubError } from '@erp/server/adapters';
 import { hasOpenRestoreRun } from '../lifecycle/delete.ts';
-import { createOperation, LifecycleError, type Operation } from '../lifecycle/operations.ts';
+import { countPosted } from '../lifecycle/documents.ts';
+import {
+  closingToDelete,
+  createOperation,
+  LifecycleError,
+  POSTED_DOCUMENTS,
+} from '../lifecycle/operations.ts';
 import { runOperationInline } from '../lifecycle/tick.ts';
 import { impl } from './base.ts';
 
@@ -34,26 +44,42 @@ export const REQUEST_BUDGET_MS = 8_000;
 
 /**
  * The tenant's `delete` operation to run now: a `queued` one (an automatic deletion) is taken over,
- * else a new one is made. Null when one is `running` (or became so meanwhile).
+ * else a new one is made. `operation_open` when one is `running` (or became so meanwhile). One
+ * transaction under the lock on the tenant (`closingToDelete`): a tenant that was reopened meanwhile
+ * answers `not_closed` and nothing is written, and the closing staff asked about replaces an older one.
  */
-async function deletionToRun(tenantId: string, staffId: string, now: Date): Promise<string | null> {
-  const db = authDb('admin');
-  const [taken] = await db.query<{ id: string }>(
-    `update platform.tenant_operations
-        set not_before = $3::timestamptz, requested_by = $2::uuid
-      where tenant_id = $1::uuid and kind = 'delete' and state = 'queued'
-      returning id::text as id`,
-    [tenantId, staffId, now.toISOString()],
-  );
-  if (taken) return taken.id;
+async function deletionToRun(
+  tenantId: string,
+  staffId: string,
+  now: Date,
+): Promise<{ id: string } | { refused: 'operation_open' | 'not_closed' }> {
   try {
-    const made: Operation = await createOperation(tenantId, 'delete', {
-      requestedBy: staffId,
-      notBefore: now,
+    return await authDb('admin').transaction(async (tx) => {
+      const closing = await closingToDelete(tx, tenantId, staffId);
+      const [taken] = await tx.query<{ id: string }>(
+        `update platform.tenant_operations
+            set not_before = $3::timestamptz, requested_by = $2::uuid,
+                cursor = cursor || jsonb_build_object('closing', $4::text::jsonb)
+          where tenant_id = $1::uuid and kind = 'delete' and state = 'queued'
+          returning id::text as id`,
+        [tenantId, staffId, now.toISOString(), JSON.stringify(closing)],
+      );
+      if (taken) return taken;
+      const made = await createOperation(
+        tenantId,
+        'delete',
+        { requestedBy: staffId, notBefore: now },
+        { db: tx },
+      );
+      return { id: made.id };
     });
-    return made.id;
   } catch (error) {
-    if (error instanceof LifecycleError && error.code === 'operation_open') return null;
+    if (
+      error instanceof LifecycleError &&
+      (error.code === 'operation_open' || error.code === 'not_closed')
+    ) {
+      return { refused: error.code };
+    }
     throw error;
   }
 }
@@ -80,10 +106,26 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   if (await hasOpenRestoreRun(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'restore_open' } });
   }
+  let posted: number;
+  try {
+    posted = await countPosted(tenantId);
+  } catch (error) {
+    console.error(`lifecycle: posted_documents.unreadable tenant ${tenantId} ${scrubError(error)}`);
+    throw errors.CONFLICT({ data: { reason: 'posted_unreadable' } });
+  }
+  if (posted > 0 && input.confirmPostedDocuments !== posted) {
+    throw errors.CONFLICT({ data: { reason: POSTED_DOCUMENTS, fields: [String(posted)] } });
+  }
   // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
   // could be later than the inline run's own time read right after.
-  const operationId = await deletionToRun(tenantId, context.staff.staffId, new Date());
-  if (!operationId) throw errors.CONFLICT({ data: { reason: 'operation_open' } });
+  const asked = await deletionToRun(tenantId, context.staff.staffId, new Date());
+  if ('refused' in asked) {
+    if (asked.refused === 'not_closed') {
+      throw errors.VALIDATION({ data: { issues: [{ path: 'tenantId', code: 'not_closed' }] } });
+    }
+    throw errors.CONFLICT({ data: { reason: 'operation_open' } });
+  }
+  const operationId = asked.id;
 
   const state = await runOperationInline(operationId, REQUEST_BUDGET_MS);
   if (state === 'failed' || state === 'cancelled') {
@@ -108,7 +150,7 @@ export const tenantsDelete = impl.tenants.delete.handler(async ({ input, context
   }
   await context.audit.record(undefined, {
     target: `tenant:${tenantId}`,
-    detail: { operationId, deleted: state === 'done' },
+    detail: { operationId, deleted: state === 'done', postedDocuments: posted },
   });
   return { deleted: state === 'done', operationId };
 });

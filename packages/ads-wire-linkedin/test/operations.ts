@@ -88,3 +88,26 @@ export const EFFECTS: Readonly<Record<OperationName, 'read' | 'change'>> = {
   'manager.identityState': 'read',
   'manager.closeAccount': 'change',
 };
+
+/** The operations of `linkedinAds` (Q41.1586), which are none of the contract. */
+export const EXTRAS = [
+  'readState',
+  'setRun',
+  'setGroupTotal',
+  'deleteDraft',
+  'imageState',
+  'tieConversion',
+  'pageNames',
+] as const;
+
+export type ExtraName = (typeof EXTRAS)[number];
+
+export const EXTRA_EFFECTS: Readonly<Record<ExtraName, 'read' | 'change'>> = {
+  readState: 'read',
+  setRun: 'change',
+  setGroupTotal: 'change',
+  deleteDraft: 'change',
+  imageState: 'read',
+  tieConversion: 'change',
+  pageNames: 'read',
+};

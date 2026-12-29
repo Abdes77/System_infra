@@ -1,8 +1,8 @@
 # TUI19 (part 59, looking after customers as staff): hand-over
 
-**Chain E builds this track since 25 December 2026, 06:42 UTC (board 808, 817), on the copy `claude/final-build-tui19-e`: the only branch pushed to.** Chain D's branch `claude/final-build-tui19` stays at 3fdfcad68. Chain session of chain E: session_01LiNex3EWvEKm6pVDSwp3dq (board 888); it opens the pull request and merges. At a wake after a long stop: `git fetch origin`, `node autobuild/coord.mjs board`; if another chain has claimed the track, change nothing and tell the chain session. The account's week resets on Thursday 31 December, 21:00 UTC.
+**Chain A builds this track since 29 December 2026, 12:15 UTC (board 995, 996), on the copy `claude/final-build-tui19-e-a`: the only branch pushed to.** The branches of chains D and E stay as they are. The rules for this start: `autobuild/handoff/START_29DEC.md` on `claude/final-build`. The pull request goes into the lane with `--chain a`.
 
-**Parked at 25 December 2026, 15:05 UTC**, on the word of the chain session, which wakes the track after the reset (31 December, 21:10 UTC). The hourly check-in `trig_014D4RCvHoKY9C8uxq77AEyB` is switched off. To go on: `git fetch origin`; look at the board (another chain may have claimed the track); `pg_ctlcluster 16 main start`; the check-in on again; `node autobuild/ab.mjs resume` (in another session first `takeover` and `watchdog <id>`), then `start`.
+Main 5067f0a71 is merged (29 December): conflicts in login.tsx, DECISIONS, e2e/db.ts and the two locales, both sides kept; typecheck, lint, check and the component tests of admin, client, i18n and blocks-staff pass on it.
 
 Written at 25 December 2026, 15:05 UTC, renewed at every closed step. Read this, then `autobuild/SPEC.md`, `autobuild/plan.json`, `autobuild/ORCHESTRATOR.md`.
 

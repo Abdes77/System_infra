@@ -27,6 +27,10 @@ vi.mock('@erp/db', async (original) => {
     // record table the tenant does not use.
     storage: { records: 'split' as const },
     async query(sql: string, params: unknown[] = []) {
+      // The catalog for the manifest: what the archive leaves out (`exportOmissions`).
+      if (sql.includes('array_agg(a.attname')) {
+        return [{ name: 'file_objects', columns: ['tenant_id', 'id', 'deleted_at'] }];
+      }
       if (sql.includes('from pg_class')) return [{ name: 'file_objects' }];
       if (sql.includes('indisprimary')) return [{ column: 'tenant_id' }, { column: 'id' }];
       if (sql.includes('from pg_attribute')) {
@@ -43,7 +47,7 @@ vi.mock('@erp/db', async (original) => {
         const after = params[0] as string | null;
         return fakes.rows
           .filter((r) => r.deleted_at === null && (after === null || String(r.id) > after))
-          .map((r) => ({ id: r.id }));
+          .map((r) => ({ id: r.id, status: 'clean' }));
       }
       throw new Error(`unexpected query: ${sql}`);
     },
@@ -71,6 +75,10 @@ vi.mock('@erp/db', async (original) => {
     }),
     purgeTenantData: async (tenantId: string) => {
       fakes.events.push(`purge:${tenantId}`);
+    },
+    tenantRowsLeft: async (tenantId: string) => {
+      fakes.events.push(`look:${tenantId}`);
+      return [];
     },
   };
 });
@@ -147,8 +155,12 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
         now,
         deadline: new Date(now.getTime() + 60_000),
         left: () => 60_000,
+        databaseNow: async () => new Date(),
         async checkpoint(next) {
           cursor = structuredClone(next);
+        },
+        checkpointOn: async () => {
+          throw new Error('an export writes its position in no transaction of its own');
         },
       },
     );
@@ -233,6 +245,7 @@ describe('the object store in the tenant deletion', () => {
       `objects:${TENANT}`,
       `purge:${TENANT.toUpperCase()}`,
       'platform',
+      `look:${TENANT.toUpperCase()}`,
     ]);
   });
 
@@ -250,6 +263,6 @@ describe('the object store in the tenant deletion', () => {
   it('deletes the rows when there is no object store', async () => {
     fakes.store = null;
     await deleteTenant(TENANT);
-    expect(fakes.events).toEqual([`purge:${TENANT}`, 'platform']);
+    expect(fakes.events).toEqual([`purge:${TENANT}`, 'platform', `look:${TENANT}`]);
   });
 });

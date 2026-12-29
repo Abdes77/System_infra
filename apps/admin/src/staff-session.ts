@@ -49,6 +49,9 @@ export function sameSession(): () => boolean {
   return () => mine === sessions;
 }
 
+/** The staff member this page knows to be signed in; sent with a text, it says who typed it. */
+export const knownStaffId = (): string | undefined => staffId ?? undefined;
+
 /** How often the staff member changed under this page; a store for `useSyncExternalStore`. */
 export const staffChanges = {
   get: () => changes,

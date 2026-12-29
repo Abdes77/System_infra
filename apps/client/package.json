@@ -21,7 +21,9 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/i18n": "workspace:*",
+    "@erp/money": "workspace:*",
     "@erp/permissions": "workspace:*",
+    "@erp/records": "workspace:*",
     "@erp/runtime": "workspace:*",
     "@erp/server": "workspace:*",
     "@erp/ui": "workspace:*",
@@ -31,6 +33,7 @@
     "@tanstack/react-query": "catalog:",
     "@tanstack/react-router": "catalog:",
     "hono": "catalog:",
+    "qrcode-generator": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:"
   },

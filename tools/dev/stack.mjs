@@ -45,12 +45,19 @@ const env = {
   APP_ENV: 'development',
   RESEND_API_KEY: '', // the fake inbox, never a real mailbox
   STRIPE_SECRET_KEY: '', // mock payment: tools/stripe-mock
+  STRIPE_CONNECT_SECRET_KEY: '', // connected accounts: the same stand-in
+  STRIPE_CONNECT_WEBHOOK_SECRET: '',
+  AZURE_SPEECH_KEY: '', // the speech stand-in (adapters/speech-fixtures.ts), never the vendor
+  AZURE_SPEECH_REGION: '',
   STRIPE_MOCK_URL: `http://127.0.0.1:${PORTS.stripeMock}`,
   // The admin API refuses to start without its own signing secret.
   ADMIN_AUTH_SECRET: process.env.ADMIN_AUTH_SECRET || LOCAL_ADMIN_AUTH_SECRET,
   // Connector calls of a local stack never leave the machine: the file fake of the egress gate
   // writes each call into this folder (relative to the repository root) and answers 200 {}.
   FAKE_EGRESS_DIR: process.env.FAKE_EGRESS_DIR || `.tmp/egress-${target}`,
+  // The file scanner of a local stack is the stand-in, named on purpose: without a value no upload
+  // is ever called clean (packages/server/src/adapters/scan.ts).
+  FILES_SCAN: process.env.FILES_SCAN || 'eicar',
   // Google and Microsoft sign-in against the stand-in identity provider (tools/idp-mock) in the
   // target `dev` only; `e2e` stays dormant so its browser suite runs the release configuration
   // (docs/DECISIONS.md, T05). Any text serves as client id and secret. A method not yet built is
@@ -164,6 +171,8 @@ try {
     `http://127.0.0.1:${PORTS.clientApi}/api/auth/stripe/webhook`,
     '--webhook-host',
     `app.localhost:${PORTS.clientApp}`,
+    '--connect-webhook-url',
+    `http://127.0.0.1:${PORTS.clientApi}/api/hooks/payments`,
   ]);
   await ready(PORTS.stripeMock, '/health');
   // The identity provider stand-in (target dev only): the client API reads its addresses.

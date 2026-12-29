@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/list",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "localPosts": [
+        {
+          "name": "accounts/1001/locations/2002/localPosts/3003",
+          "state": "LIVE",
+          "summary": "Fresh bread from Monday.",
+          "createTime": "2026-12-24T10:00:00Z"
+        }
+      ],
+      "nextPageToken": "n2"
+    }
+  },
+  "value": {
+    "state": "candidates",
+    "posts": [
+      {
+        "externalId": "accounts/1001/locations/2002/localPosts/3003",
+        "state": "public",
+        "url": null,
+        "text": "Fresh bread from Monday.",
+        "link": null,
+        "at": "2026-12-24T10:00:00.000Z",
+        "ours": null
+      }
+    ],
+    "next": "n2"
+  }
+}

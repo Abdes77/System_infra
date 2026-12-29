@@ -19,7 +19,13 @@ import { unique } from '../request-path/support.ts';
 
 interface Status {
   mode: 'observe' | 'enforce';
-  items: { key: string; used: number | null; limit: number | null; period: string }[];
+  items: {
+    key: string;
+    used: number | null;
+    limit: number | null;
+    period: string;
+    billedBeyond: boolean;
+  }[];
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -100,7 +106,10 @@ describe('limits.status', () => {
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
       ['datasources.calls_month', 'month'],
+      ['voice.seconds_month', 'month'],
       ['webhooks.deliveries_month', 'month'],
+      ['portal.users', 'now'],
+      ['portal.links', 'now'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
@@ -124,13 +133,17 @@ describe('limits.status', () => {
       'ai.tokens_month',
       'api.calls_month',
       'datasources.calls_month',
+      'voice.seconds_month',
       'webhooks.deliveries_month',
+      'portal.users',
+      'portal.links',
     ]);
     expect(itemOf(status, 'api.calls_month')).toEqual({
       key: 'api.calls_month',
       used: 12,
       limit: 100_000,
       period: 'month',
+      billedBeyond: false,
     });
   });
 
@@ -150,6 +163,7 @@ describe('limits.status', () => {
       used: latest('records')?.latest,
       limit: 100,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'records.count')?.used).toBe(42);
     expect(itemOf(status, 'storage.bytes')).toEqual({
@@ -157,6 +171,7 @@ describe('limits.status', () => {
       used: latest('storage_bytes')?.latest,
       limit: null,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'storage.bytes')?.used).toBe(7000);
     expect(itemOf(status, 'ai.tokens_month')).toEqual({
@@ -164,6 +179,7 @@ describe('limits.status', () => {
       used: latest('ai_tokens')?.monthSum,
       limit: 900,
       period: 'month',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'ai.tokens_month')?.used).toBe(300);
   });

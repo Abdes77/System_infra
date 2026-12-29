@@ -144,7 +144,12 @@ function fakeApi(): unknown {
     };
     switch (name) {
       case 'me.get':
+        await fake.gates[name]?.promise;
         return structuredClone(fake.me);
+      case 'connections.list':
+        return { connections: [] };
+      case 'connections.types':
+        return { types: [] };
       case 'config.resolved':
         return resolvedConfig();
       case 'branding.get':
@@ -519,5 +524,35 @@ describe('a start from the device copy under the /p/ loader (T13A, QDSN.8, TDSNS
       expect(state.rows).toBe(true);
       expect(state.text).not.toContain(en.records.list.loading);
     }
+  });
+
+  it('(w4) a stored me without shell shows /settings/connections after the fresh answer, never "Page not found" before it', async () => {
+    const grants = { ...meOf().grants, 'config.edit.workflows': true };
+    const old = meOf({ grants, features: ['core', 'device.copy', 'connectors.core'] });
+    fake.deviceOpen = openAnswer(await storeProfile(false), old);
+    fake.me = {
+      ...old,
+      shell: {
+        user: [],
+        settings: [
+          { key: 'connections', labelKey: 'connectors:menu', to: '/settings/connections' },
+        ],
+        menu: [{ key: 'settings', labelKey: 'shell:settings.menu', to: '/settings' }],
+        numbers: [],
+        ask: false,
+      },
+    };
+    fake.gates['me.get'] = gate();
+    const app = await startApp('/settings/connections');
+    const section = () => app.host.querySelector('section[aria-labelledby="connections-title"]');
+    await vi.waitFor(() => expect(fake.counts['me.get']).toBeGreaterThan(0), { timeout: 5000 });
+    // The stored answer cannot say: nothing is decided, and nothing of the page is read.
+    await pause(1200);
+    expect(section()).toBeNull();
+    expect(fake.counts['connections.list']).toBeUndefined();
+
+    await act(async () => fake.gates['me.get']?.release());
+    await vi.waitFor(() => expect(visible(section())).toBe(true), { timeout: 5000 });
+    for (const state of app.seen) expect(state.text).not.toContain('Page not found');
   });
 });
