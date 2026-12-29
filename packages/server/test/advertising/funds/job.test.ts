@@ -825,3 +825,69 @@ describe('funds job: the key comes back', () => {
     expect(await fundingOf(tenant.db)).toMatchObject({ renew: true, budgetMinor: B100 });
   });
 });
+
+describe('funds job: a workspace that does not pay its subscription', () => {
+  /** The stage of billing as the platform answers it to the job. */
+  const inStage = (stage: 'ok' | 'grace' | 'restricted' | 'shut'): FundsDeps => {
+    const real = platformApi();
+    const billing_state: typeof real.billing_state = async (tenantId) =>
+      ({ ...(await real.billing_state(tenantId)), stage }) as Awaited<
+        ReturnType<typeof real.billing_state>
+      >;
+    return { ...rig.deps(), platform: { ...real, billing_state } };
+  };
+
+  it.each(['restricted', 'shut'] as const)(
+    '%s: neither a try nor a renewal, and what is paid is booked; in order again, both',
+    async (stage) => {
+      const tenant = await started();
+      const raise = await withUnpaid(tenant, B200);
+      await rig.setClock(RENEWAL_DAY);
+      const before = await paymentsOf(tenant);
+      await run(tenant, inStage(stage));
+      expect(await paymentsOf(tenant)).toBe(before);
+      expect(await statesOf(tenant)).toEqual([
+        ['first', 'paid', REST],
+        ['raise', 'failed', raise.mediaMinor],
+      ]);
+      expect(payableNow(rig, tenant.customer)).toBe(1);
+      // The customer pays the open one by hand: that is theirs to do, and it counts.
+      await payOnPage(raise.stripeInvoiceId);
+      await rig.advance(15 * MINUTE);
+      await run(tenant, inStage(stage));
+      expect(await mediaOf(tenant)).toBe(REST + raise.mediaMinor);
+      expect(await paymentsOf(tenant)).toBe(before + 1);
+
+      await rig.advance(15 * MINUTE);
+      await run(tenant, inStage('grace'));
+      expect((await last(tenant)).purpose).toBe('renewal');
+      expect((await last(tenant)).state).toBe('paid');
+      expect(await paymentsOf(tenant)).toBe(before + 2);
+    },
+  );
+
+  it('shut and stopped: what is left goes back all the same', async () => {
+    const tenant = await started();
+    const now = rig.now();
+    await fund(tenant.db, {
+      renew: false,
+      budgetMinor: null,
+      wantedMinor: null,
+      stoppedAt: now,
+      refundAfter: now,
+    });
+    await rig.advance(8 * DAY);
+    await run(tenant, inStage('shut'));
+    expect((await refundRows(tenant.db)).length).toBe(1);
+    expect(await mediaOf(tenant)).toBe(0);
+  });
+
+  it('both jobs go on in every stage of billing', () => {
+    registerFundsJobs();
+    const accounts = registeredJobs()
+      .filter(({ name }) => name === 'advertising.funds' || name === CLOSEOUT_JOB)
+      .map(({ account }) => account);
+    expect(accounts).toEqual(['records', 'records']);
+    resetJobs();
+  });
+});
