@@ -85,6 +85,7 @@ export {
 } from './store/document-locks.ts';
 export {
   allNumbersPrinted,
+  anyPostedDocuments,
   countPostedDocuments,
   type DaySpan,
   type DocumentScope,
@@ -200,3 +201,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

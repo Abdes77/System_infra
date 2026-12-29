@@ -204,12 +204,13 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
         [tenantId, AUTOMATIC_REASON],
       );
 
-      // The retained files keep the new number of years from the end of their month.
+      // The retained files keep the new number of years, from the end of their month or from the day
+      // their own years count from (posted documents).
       let retainedMoved = 0;
       if (next.auditKeepYears !== previous.auditKeepYears) {
         const rows = await tx.query(
           `update platform.retained_archives
-              set expires_at = period_to + make_interval(years => $2)
+              set expires_at = coalesce(counted_from, period_to) + make_interval(years => $2)
             where tenant_id = $1::uuid and removed_at is null
           returning id`,
           [tenantId, next.auditKeepYears],

@@ -2,7 +2,7 @@
 // role is held only by people of a tenant's customer portal, every other role only by its members.
 // Every place that turns role ids into rights asks `rolesOf` with an audience; these are the two
 // questions it asks of a body. Pure and browser-safe.
-import type { FeatureKey } from './features.ts';
+import type { FeatureKey } from './feature-keys.ts';
 import { isLimitValue } from './limits.ts';
 
 /** Who may hold a role. */

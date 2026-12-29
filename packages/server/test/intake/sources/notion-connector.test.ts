@@ -1018,6 +1018,8 @@ describe('errors', () => {
         status,
         ms: expect.any(Number),
         transient: status === 429 || status >= 500,
+        // The wait the vendor asks for goes with a refusal that is worth another try.
+        ...(status === 429 || status >= 500 ? { retryAfterSeconds: 7 } : {}),
       });
       if (operation === 'current_user') continue;
       probed = [operation, input];

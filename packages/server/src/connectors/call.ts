@@ -33,11 +33,12 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
-  redactSecrets,
+  secretRedactor,
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
+import { clientSecretValues } from './oauth/flow.ts';
 import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
 import { readOAuthStatus } from './oauth/store.ts';
 import {
@@ -52,6 +53,7 @@ import {
   oauthUsable,
   policyFor,
 } from './registry.ts';
+import { retryAfterOf } from './retry-after.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, connectionPin, readConnection } from './store.ts';
 
@@ -123,6 +125,8 @@ export type ConnectorCallResult =
       transient: boolean;
       /** An answer of status 400 or more whose operation has `readError`: its small detail. */
       detail?: JsonObject;
+      /** The `Retry-After` of a 429 or 5xx answer in whole seconds, at most a day; not there when none. */
+      retryAfterSeconds?: number;
     };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -184,11 +188,13 @@ function cleanOf(
     (v): v is string => typeof v === 'string' && v !== '',
   );
   if (named.length === 0) return (text) => text;
-  const forms: Record<string, string> = {};
-  named.flatMap(cleanFormsOf).forEach((form, i) => {
-    forms[`f${i}`] = form;
-  });
-  return (text) => redactSecrets(text, forms);
+  // The search is built once, when the first text comes, for every text of the call: building it
+  // reads every form of every value, cleaning a short text next to nothing.
+  let search: Clean | undefined;
+  return (text) => {
+    search ??= secretRedactor(named.flatMap(cleanFormsOf));
+    return search(text);
+  };
 }
 
 /** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
@@ -206,10 +212,9 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 }
 
 /**
- * What `body.read` made of an answer, cleaned with `cleanJson`. All its texts are searched at once,
- * joined by a mark no answer can foresee: a cleaning builds its search anew for every text, which
- * for the cells of thousands of rows would hold the one thread for minutes. A number that holds a
- * value (a secret of digits, echoed in escapes and converted) becomes null.
+ * What `read` of an operation or of `body` made of an answer, cleaned with `cleanJson`. All its texts
+ * are searched at once, joined by a mark no answer can foresee. A number that holds a value (a secret
+ * of digits, echoed in escapes and converted) becomes null.
  */
 function cleanData(data: Json, clean: Clean): Json {
   const texts: string[] = [];
@@ -459,7 +464,7 @@ interface Opened {
   clean: Clean;
   /** `clean` that also cleans the `more` values. */
   cleanWith: (more: readonly string[]) => Clean;
-  /** The platform's OAuth values the gate is not handed: only to be cleaned. */
+  /** The platform's OAuth values the gate is not handed (our client's secret too): only cleaned. */
   kept: readonly string[];
 }
 
@@ -491,10 +496,11 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token) stay here: they
-  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
+  // The platform's OAuth values other than the access token (the refresh token, and the secret of
+  // our client, which is in no box) stay here: they are never handed to the gate or to the
+  // connector's code, only cleaned from what comes back.
   const own: Record<string, string> = {};
-  const kept: string[] = [];
+  const kept: string[] = clientSecretValues(def);
   for (const [name, value] of Object.entries(values)) {
     if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
     else own[name] = value;
@@ -686,7 +692,10 @@ export async function callConnector(
   }
 
   // 5. The answer, cleaned of the values the connector names, recorded before it is read.
+  // `cleanRead` is for what a parser made of the answer: it turns `\u0041` into the letter, so a secret
+  // echoed in escapes shows only there, and the secrets the request carried are cleaned too.
   const { secrets, clean, cleanWith } = opened;
+  const cleanRead = cleanWith(sentSecrets(req, secrets));
   const res = cleanResponse(received, clean);
   const failed = res.status >= 400;
   const code = failed ? `http_${res.status}` : null;
@@ -699,14 +708,17 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
-    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const detail = errorDetail(op, res, cleanRead);
+    const transient = isTransientStatus(res.status);
+    const retryAfterSeconds = transient ? retryAfterOf(res.headers['retry-after']) : undefined;
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
-      transient: isTransientStatus(res.status),
+      transient,
       ...(detail === undefined ? {} : { detail }),
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     };
   }
   let answer: Record<string, Json>;
@@ -719,7 +731,7 @@ export async function callConnector(
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(answer, clean) as Record<string, Json>;
+  const output = cleanData(answer, cleanRead) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -729,13 +741,12 @@ export async function callConnector(
     return { ...done, body: res.body, contentType };
   }
 
-  // 7. The body the caller asked for. A parser turns `\u0041` into the letter, so a secret echoed in
-  //    escapes shows only in what `read` made: there the secrets the request carried are cleaned too.
+  // 7. The body the caller asked for, and what `read` made of it, cleaned again.
   const contentType = res.headers['content-type'] ?? '';
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
   try {
-    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)));
+    const data = cleanData(read(res.body, contentType), cleanRead);
     return { ...done, contentType, data };
   } catch {
     // Whatever the answer made of the reader (a `RangeError` of deep nesting too).

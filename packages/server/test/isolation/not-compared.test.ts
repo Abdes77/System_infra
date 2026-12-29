@@ -35,6 +35,8 @@ const viewsOver = (c: SqlRunner, table: string) =>
 
 interface Fn {
   name: string;
+  /** The definition as it stands, and without its comments. */
+  text: string;
   body: string;
   client: boolean;
   trigger: boolean;
@@ -43,8 +45,8 @@ interface Fn {
 /** Every function of the product's schemas, with its text without comments. */
 const functions = (c: SqlRunner) =>
   c.query<Fn & Record<string, unknown>>(
-    `select f.name, f.body, f.client, f.trigger, f.body ~* '\\mexecute\\M' as dynamic
-       from (select p.proname::text as name,
+    `select f.name, f.text, f.body, f.client, f.trigger, f.body ~* '\\mexecute\\M' as dynamic
+       from (select p.proname::text as name, pg_get_functiondef(p.oid) as text,
                     regexp_replace(regexp_replace(pg_get_functiondef(p.oid), '/\\*.*?\\*/', '', 'g'),
                                    '--[^\\n]*', '', 'g') as body,
                     has_function_privilege('erp_client', p.oid, 'execute')
@@ -102,15 +104,58 @@ describe('the tables a fingerprint leaves out', () => {
     expect(named).toEqual([]);
     // A statement put together at run time could name a table its text does not show. Four do that:
     // `expire` empties parts of the change feed named by the clock, `records_legacy_guard` (a trigger)
-    // writes `tenant.records_copy_dirty`, `document_guard` and `document_line_guard` (triggers of the
-    // invoice tables, part 15) work out the defaults of the row's own columns, and the second reads
-    // the document of a line in the table of schema `tenant` that its trigger names in the migration.
-    // None takes a table name from its caller.
+    // writes `tenant.records_copy_dirty`; neither takes a table name from its caller. `document_guard`
+    // and `document_line_guard` (triggers) read the column defaults of their own table, and the second
+    // locks the document of a line, in the table its trigger names: the next case holds these.
     expect(
       mine
         .filter((f) => f.dynamic)
         .map((f) => f.name)
         .sort(),
     ).toEqual(['document_guard', 'document_line_guard', 'expire', 'records_legacy_guard']);
+  });
+
+  it('the guards of posted documents put together three statements, and none names one of them', async () => {
+    const guards = (await onPlatform(functions)).filter((f) =>
+      /^document_(line_)?guard$/.test(f.name),
+    );
+    const texts = (pattern: RegExp) =>
+      guards
+        .flatMap((f) =>
+          [...f.body.matchAll(pattern)].map(
+            (m) => `${f.name}: ${m[1]?.replace(/\s+/g, ' ').trim()}`,
+          ),
+        )
+        .sort();
+    const count = (f: Fn, word: RegExp) => (f.text.match(word) ?? []).length;
+    const defaults = "'select to_jsonb(d) from (select ' || v_list || ') d'";
+    expect(texts(/\bexecute\s+([^;]*?)(?:\binto\b|\busing\b|;)/gi)).toEqual([
+      `document_guard: ${defaults}`,
+      `document_line_guard: ${defaults}`,
+      "document_line_guard: format('select d.status::pg_catalog.text from tenant.%I d'" +
+        " || ' where d.tenant_id = $1 and d.id = any ($2) order by d.id for share', tg_argv[0])",
+    ]);
+    // What goes into `v_list`: the defaults of the guard's own table, as the catalog has them.
+    const list =
+      "select string_agg(format('%s as %I', coalesce(pg_get_expr(d.adbin, d.adrelid), 'null')," +
+      " a.attname), ', ') into v_list from pg_attribute a" +
+      ' left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum' +
+      " where a.attrelid = tg_relid and a.attnum > 0 and a.attgenerated = ''" +
+      ' and a.attname::pg_catalog.text = any (v_system)';
+    expect(texts(/(select\s+string_agg\([^;]*?\binto\s+v_list\b[^;]*);/gi)).toEqual([
+      `document_guard: ${list} and a.attname <> 'status'`,
+      `document_line_guard: ${list}`,
+    ]);
+    // Counted in the text as it stands, comments included, so that nothing escapes the readings
+    // above: every `execute` is one of the three, and `v_list` is declared, filled once, asked for
+    // null and used once.
+    expect(
+      guards.map((f) => [f.name, count(f, /\bexecute\b/gi), count(f, /\bv_list\b/gi)]).sort(),
+    ).toEqual([
+      ['document_guard', 1, 4],
+      ['document_line_guard', 2, 4],
+    ]);
+    // The one name put in is a table of the schema `tenant`; none of the tables left out is there.
+    expect(TABLES.filter((t) => t.startsWith('tenant.'))).toEqual([]);
   });
 });

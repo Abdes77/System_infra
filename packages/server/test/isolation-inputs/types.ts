@@ -209,6 +209,26 @@ export interface TenantIds {
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**
+   * An open intake project of the owner (`tenant.intake_projects`, part 40), its name holding the
+   * sentinel. `seedIntake` of isolation/world.ts, called with these ids, puts it and everything in
+   * it back as it was seeded.
+   */
+  intakeProjectId: string;
+  /** The `collect` run of `intakeProjectId`, finished (`done`). */
+  intakeRunId: string;
+  /** The uploaded file of `intakeProjectId` (`tenant.intake_sources`, state `uploaded`). */
+  intakeSourceId: string;
+  /**
+   * The `tenant.file_objects` row of `intakeSourceId`: kind `intake_source`, status `scanning`,
+   * uploaded by the owner, its bytes (a small CSV with the sentinel) in the store.
+   */
+  intakeFileId: string;
+  /**
+   * The key of the one table staged in `intakeProjectId` (`object` of the procedures, `source` of
+   * a plan): `<subdomain> contacts`, with one row that holds the sentinel.
+   */
+  intakeObjectKey: string;
+  /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
    * on `createdAt`, and a `report.export`; its title carries the sentinel.

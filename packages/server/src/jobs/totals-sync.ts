@@ -40,6 +40,7 @@ import {
   TotalsMismatch,
 } from '@erp/records/rollup-maintenance';
 import { TOTALS_BATCH, TOTALS_SYNC_SECONDS } from '@erp/records/rollup-plan';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import { runBudget } from './records-index-fill.ts';
@@ -52,6 +53,10 @@ export const TOTALS_SYNC_TOPIC = 'totals.synced';
 export const TOTALS_CHANGE_BATCHES = 5;
 /** A change begins no further batch after this time: a transaction may last 5 seconds. */
 export const TOTALS_CHANGE_MS = 2_000;
+
+// Never a reason to ask before a save: the job writes sums of saved records only, and nothing takes
+// its event, so it starts nothing else and reaches nobody.
+registerRecordReaction(TOTALS_SYNC_JOB, async () => false);
 
 /** What a run did, by name: counts only. */
 export type TotalsCounts = Record<string, number>;

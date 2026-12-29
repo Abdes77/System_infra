@@ -1,15 +1,16 @@
 // Accessibility scans of the four pages about the data that comes into a workspace, on `gallery`:
 // companies, currencies, imports and the builder's data sources, each with a row in it that is made
-// through the API and removed again (a company stays). Each is scanned twice: in English at
-// 1280 px, then, with language and width set once, in the right-to-left test language at 390 px.
+// through the API and removed again (a company stays). Each is scanned in two tests: in English
+// at 1280 px, and, with language and width set once, in the right-to-left test language at 390 px.
 // The language lives in the open document only, so the pages are reached as a link reaches them.
 // Their drawers, dialogs and other states are scanned by the journeys that pass them.
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type Page, test } from '@playwright/test';
+import { type Browser, expect, type Page, test } from '@playwright/test';
 import { call, tenantHost, unique } from '../helpers';
-import { adminOfGallery, ensureCompany, goTo, scanState } from '../journey';
+import { adminOfGallery, ensureCompany, goTo } from '../journey';
+import { scan } from './scan';
 
 const GALLERY = tenantHost('gallery');
 const MIRRORED = JSON.parse(
@@ -22,9 +23,14 @@ async function ok(page: Page, procedure: string, input: unknown = {}) {
   return res.data;
 }
 
-test('data in: companies, currencies, imports and data sources, in both directions', async ({
-  browser,
-}) => {
+/** A page and what is there once it is ready. */
+interface Row {
+  path: string;
+  row: string;
+}
+
+/** Runs `work` with a row on each of the four pages, and takes the rows away again. */
+async function withRows(browser: Browser, work: (page: Page, pages: Row[]) => Promise<void>) {
   const page = await adminOfGallery(browser);
   const run = unique('datain').replace('-', '_');
   // Without a space to break at: it must not make a page wider than the window.
@@ -114,30 +120,7 @@ test('data in: companies, currencies, imports and data sources, in both directio
       { path: '/settings/imports', row: `[data-slot="schedule"]:has-text("${name}")` },
       { path: '/builder', row: `[data-source-key="x_${run}"]` },
     ];
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto(`http://${GALLERY}${pages[0]?.path}`);
-    for (const round of ['en', 'ar-XB']) {
-      if (round === 'ar-XB') {
-        // Chosen on a settings page, which has the switch.
-        await goTo(page, '/settings/legal-entities');
-        await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(round);
-        await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-        await page.setViewportSize({ width: 390, height: 800 });
-      }
-      for (const { path, row } of pages) {
-        await goTo(page, path);
-        if (path === '/builder') {
-          const section = round === 'en' ? 'Data sources' : MIRRORED.builder.sections.dataSources;
-          await page.getByRole('button', { name: section, exact: true }).click();
-        }
-        await expect(page.locator(row).first()).toBeVisible();
-        const wider = await page.evaluate(
-          () => document.documentElement.scrollWidth - window.innerWidth,
-        );
-        expect.soft(wider, `${path} (${round}): wider than the window`).toBeLessThanOrEqual(0);
-        await scanState(page, `${path} (${round})`);
-      }
-    }
+    await work(page, pages);
   } finally {
     await Promise.all([
       (async () => {
@@ -164,4 +147,40 @@ test('data in: companies, currencies, imports and data sources, in both directio
     ]);
     await page.context().close();
   }
+}
+
+/** Goes to each page, waits for its row, and looks at its width and its accessibility. */
+async function visit(page: Page, pages: Row[], round: string, sources: string): Promise<void> {
+  for (const { path, row } of pages) {
+    await goTo(page, path);
+    if (path === '/builder') await page.getByRole('button', { name: sources, exact: true }).click();
+    await expect(page.locator(row).first()).toBeVisible();
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect.soft(wider, `${path} (${round}): wider than the window`).toBeLessThanOrEqual(0);
+    await scan(page, `${path} (${round})`);
+  }
+}
+
+test('data in: companies, currencies, imports and data sources, in English and wide', async ({
+  browser,
+}) => {
+  await withRows(browser, async (page, pages) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(`http://${GALLERY}${pages[0]?.path}`);
+    await visit(page, pages, 'en', 'Data sources');
+  });
+});
+
+test('data in: the same pages mirrored and narrow', async ({ browser }) => {
+  await withRows(browser, async (page, pages) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    // The language is chosen on a settings page, which has the switch.
+    await page.goto(`http://${GALLERY}/settings/legal-entities`);
+    await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption('ar-XB');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await visit(page, pages, 'ar-XB', MIRRORED.builder.sections.dataSources);
+  });
 });
