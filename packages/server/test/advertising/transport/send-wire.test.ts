@@ -993,15 +993,21 @@ describe('line 7: sent or not', () => {
 
   const HOST = READS.meta.host;
   /** A port that speaks no TLS, and one where nobody listens. */
-  async function port(speaks: boolean): Promise<{ port: number; close: () => void }> {
+  async function port(speaks: boolean): Promise<{ port: number; close: () => Promise<void> }> {
+    const sockets = new Set<net.Socket>();
     const server = net.createServer((socket) => {
+      sockets.add(socket);
       socket.on('error', () => {});
       socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port: at } = server.address() as AddressInfo;
     if (!speaks) await new Promise((resolve) => server.close(resolve));
-    return { port: at, close: () => server.close() };
+    const close = async () => {
+      for (const socket of sockets) socket.destroy();
+      if (server.listening) await new Promise((resolve) => server.close(resolve));
+    };
+    return { port: at, close };
   }
   it.each([
     ['connect_failed', false, { kind: 'lost', code: 'connect_failed' }],
@@ -1010,7 +1016,7 @@ describe('line 7: sent or not', () => {
     const at = await port(speaks);
     setEgressForTests(world.gate({ connect: { [HOST]: { address: '127.0.0.1', port: at.port } } }));
     expect(await send('meta')).toEqual(expected);
-    at.close();
+    await at.close();
     nothingSent();
   });
 

@@ -11,7 +11,7 @@
 import { applyDraftOps, publish } from '@erp/config/server';
 import type { JsonObject } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import { applyDeleteRules, type SchemaView } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -37,19 +37,6 @@ import {
   type World,
 } from '../isolation/world.ts';
 import { contextOf } from './support.ts';
-
-// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-const envBefore = vi.hoisted(() => {
-  vi.resetModules();
-  return { ...process.env };
-});
-afterAll(async () => {
-  vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
-  restoreProcessEnv(envBefore);
-  await closeConnections();
-  vi.resetModules();
-});
 
 /** Calls that run side by side. */
 const GROUP = 8;

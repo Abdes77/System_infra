@@ -80,6 +80,8 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
         return all;
       };
       let open = true;
+      /** The waits for a first job: none of them outlives its queue. */
+      const timers = new Set<NodeJS.Timeout>();
       return {
         ...queue,
         // The queues stand since `beforeAll`: making sure of them is most of the time of a pass.
@@ -95,11 +97,12 @@ vi.mock('@erp/db/queue', async (importOriginal) => {
             if (all.delete(begin) && open) void queue.work(...work);
           };
           all.add(begin);
-          setTimeout(begin, seen.beginMs);
+          timers.add(setTimeout(begin, seen.beginMs));
           return {} as never;
         },
         async close(...how: Parameters<typeof queue.close>) {
           open = false;
+          for (const timer of timers) clearTimeout(timer);
           await queue.close(...how);
         },
       };

@@ -78,10 +78,11 @@ it('more deletions at the line than the process has connections: all finish', as
       { timeout: 4_000, interval: 20 },
     );
     await c.query('commit');
-    return Promise.race([
-      deletions,
-      new Promise<'stuck'>((resolve) => setTimeout(() => resolve('stuck'), 12_000)),
-    ]);
+    let limit: NodeJS.Timeout | undefined;
+    const stuck = new Promise<'stuck'>((resolve) => {
+      limit = setTimeout(() => resolve('stuck'), 12_000);
+    });
+    return Promise.race([deletions, stuck]).finally(() => clearTimeout(limit));
   });
   expect(ended).toEqual(made.map(() => ({ state: 'done', runs: 1 })));
 }, 30_000);

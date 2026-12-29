@@ -109,9 +109,15 @@ describe('the timeout', () => {
   });
 
   it('a slow answer after the timeout changes nothing', async () => {
-    const late: TxtResolver = () =>
-      new Promise((done) => setTimeout(() => done([['v=DMARC1; p=reject']]), 200));
-    expect(await checkDmarc('example.test', { resolveTxt: late, timeoutMs: 20 })).toBe('invalid');
+    let answered: Promise<string[][]> | undefined;
+    const late: TxtResolver = () => {
+      answered = new Promise((done) => setTimeout(() => done([['v=DMARC1; p=reject']]), 200));
+      return answered;
+    };
+    const verdict = checkDmarc('example.test', { resolveTxt: late, timeoutMs: 20 });
+    expect(await verdict).toBe('invalid');
+    await answered;
+    expect(await verdict).toBe('invalid');
   });
 });
 

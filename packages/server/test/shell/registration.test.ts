@@ -12,19 +12,11 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { closeConnections } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import '../../src/index.ts';
 // @ts-expect-error plain Node script without declarations
 import { buildFunctions } from '../../../../tools/build/functions.mjs';
 import { shellEntries } from '../../src/shell/registry.ts';
-
-// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-vi.hoisted(() => vi.resetModules());
-afterAll(async () => {
-  await closeConnections();
-  vi.resetModules();
-});
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
 const handlers = join(root, 'packages/server/src/procedures');
