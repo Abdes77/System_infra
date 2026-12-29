@@ -1,29 +1,38 @@
 // Checks of the plan of track TUI09, used by the gates in autobuild/plan.json. No builder edits it.
 //
-// Logs. `start <step> <kind>` runs one long command detached and writes .tmp/<step>-<kind>.log:
+// Logs. `start <step> <kind>...` runs long commands detached, one after the other, a red one too, and
+//   writes .tmp/<step>-<kind>.log for each:
 //   first line `tree <hash>`, the output, again `tree <hash>`, last line `exit <code> in <n> s`.
 //   <hash> is the content of every product file (PRODUCT), so a log proves something only about the
 //   code that was there from its first to its last second: an edit during or after the run, by the
 //   builder or the reviewer, makes it stale; a file put back to the same content does not.
-//   `wait <step> <kind>` waits at most nine minutes and prints the log's last line.
+//   `wait <step> <kind>` waits at most nine minutes and prints the log's last line. No agent waits for
+//   a full verify (29 December 2026): the coordinating session does.
 //
 // Checks (exit 1 with the reason, or one line):
 //   static                          typecheck, lint and check side by side; each exit code is said
 //   verified <step> [<earlier>]     a full `pnpm verify` of the code as it is now, by the builder
 //                                   (`verify`), the reviewer (`review-verify`) or step <earlier>
-//   suite <step> <suite> [built]    the browser suite's recorded reading is of the code as it is now;
-//                                   `built`: or of the code <step> was committed with (for its review)
+//   suite <step> <suite> [built|<earlier step>]
+//                                   the browser suite's recorded reading is of the code as it is now;
+//                                   `built`: or of the code <step> was committed with (for its review).
+//                                   `test:e2e` no longer ends within its 2,400 s here, so its logs
+//                                   `e2e-1` to `e2e-3` count too (every test, in GitHub's way of parts),
+//                                   of <step> or <earlier step>, and the report says so
 //   fresh <step> <suite>...         the recorded readings passed and are of the code as it is now
 //   k1 <step>                       K1: 0 leaks, in time, or over its 240 s and 0 leaks run alone
-//   floors <step>                   `minPassed` holds the count that passed
-//   seconds <step> <suite> <max>    the suite's time, or the report's line `Room: <suite> <n> s, because …`
+//   floors <step> [<earlier step>]  `minPassed` holds the count that passed (`test:e2e` in parts: no less)
+//   seconds <step> <suite> <max> [built|<earlier step>]
+//                                   the suite's time, or the report's line `Room: <suite> <n> s, because …`
 //   journeys <step> <max> <spec>... runs the specs and measures their wall time, one worker, first test to
 //                                   last; the report has the line `Browser seconds: <n>` of the builder's run
 //   seeds                           migrates, then `pnpm seed` twice: the second run changes nothing
 //   shots                           every picture of SHOTS at both widths, small
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync, writeFileSync, writeSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -78,13 +87,16 @@ const KNOWN = [
   },
 ];
 const KNOWN_E2E = 'e2e/builder-many-roles.spec.ts';
-/** Tests that passed before this track (docs/acceptance/suites.json, 22 December 2026). */
-const BEFORE = { 'test:e2e': 190, 'test:a11y': 29 };
+/** Main's floors at 5067f0a71. `before` asks the main this branch holds, which may be newer. */
+const BEFORE = { 'test:e2e': 217, 'test:a11y': 34 };
+/** The parts `test:e2e` is run in here, as GitHub does (tools/e2e/shard.mjs: together every file). */
+const PARTS = [1, 2, 3];
 
 const KINDS = {
   verify: 'pnpm verify',
   'review-verify': 'pnpm verify',
-  browser: 'pnpm accept:run --only test:e2e,test:a11y --strict',
+  a11y: 'pnpm accept:run --only test:a11y --strict',
+  ...Object.fromEntries(PARTS.map((n) => [`e2e-${n}`, `node tools/e2e/shard.mjs ${n}/${PARTS.length}`])),
   suites: 'pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2,kpi:k6,kpi:k7 --strict',
   k1: 'pnpm accept:run --only kpi:k1 --strict',
   'k1-alone': 'pnpm kpi:k1 --gate',
@@ -109,6 +121,15 @@ function treeNow() {
   return digest(here.map((f, i) => `${ids[i]} ${f}`));
 }
 
+/** The same digest for a commit. `ls-tree` knows no `:(exclude)`, so that is done here. */
+function treeOf(commit) {
+  const isOut = (p) => p.startsWith(':(exclude)');
+  const out = PRODUCT.filter(isOut).map((p) => p.slice(':(exclude)'.length));
+  const listed = git(['ls-tree', '-r', '-z', commit, '--', ...PRODUCT.filter((p) => !isOut(p))]).split('\0');
+  const files = listed.map((l) => /^\d+ blob ([0-9a-f]+)\t(.*)$/s.exec(l)).filter((m) => m && !out.includes(m[2]));
+  return digest(files.map((m) => `${m[1]} ${m[2]}`));
+}
+
 /** The log of one run: its code, output, exit code and time, or null when it did not end. */
 function logOf(id, kind) {
   const file = `.tmp/${id}-${kind}.log`;
@@ -127,26 +148,36 @@ const isOf = (log, tree) => log !== null && log.first === tree && log.last === t
 // ---------- long runs ----------
 
 function start() {
-  const [id, kind] = args;
+  const [id, ...kinds] = args;
   stepId(id);
-  if (!KINDS[kind]) stop(`kinds: ${Object.keys(KINDS).join(', ')}`);
+  if (!kinds.length || kinds.some((k) => !KINDS[k])) stop(`kinds: ${Object.keys(KINDS).join(', ')}`);
   mkdirSync(at('.tmp'), { recursive: true });
-  const fd = openSync(at(`.tmp/${id}-${kind}.log`), 'w');
+  // All of them empty from the start, so that no older log is read while an earlier kind runs.
+  const logs = kinds.map((k) => at(`.tmp/${id}-${k}.log`));
+  for (const log of logs) writeFileSync(log, '');
+  const fd = openSync(logs[0], 'a');
   const self = fileURLToPath(import.meta.url);
-  const child = spawn(process.execPath, [self, 'inner', id, kind], {
+  const child = spawn(process.execPath, [self, 'inner', id, ...kinds], {
     cwd: root, detached: true, stdio: ['ignore', fd, fd],
   });
   child.unref();
-  return `${KINDS[kind]} runs detached; now: node autobuild/steps/tui09-checks.mjs wait ${id} ${kind}`;
+  const verify = kinds.some((k) => k.endsWith('verify'));
+  const next = verify ? 'end now, the coordinating session waits with' : 'now';
+  return `${kinds.map((k) => KINDS[k]).join('; ')}: detached; ${next}: node autobuild/steps/tui09-checks.mjs wait ${id} ${kinds.at(-1)}`;
 }
 function inner() {
-  const say = (line) => writeFileSync(1, `${line}\n`);
-  say(`tree ${treeNow()}`);
-  const t0 = Date.now();
-  const r = spawnSync('bash', ['-c', KINDS[args[1]]], { cwd: root, stdio: ['ignore', 1, 1] });
-  const seconds = Math.round((Date.now() - t0) / 1000);
-  say(`\ntree ${treeNow()}`);
-  say(`exit ${r.status ?? 1} in ${seconds} s`);
+  const [id, ...kinds] = args;
+  for (const kind of kinds) {
+    const fd = openSync(at(`.tmp/${id}-${kind}.log`), 'a');
+    const say = (line) => writeSync(fd, `${line}\n`);
+    say(`tree ${treeNow()}`);
+    const t0 = Date.now();
+    const r = spawnSync('bash', ['-c', KINDS[kind]], { cwd: root, stdio: ['ignore', fd, fd] });
+    const seconds = Math.round((Date.now() - t0) / 1000);
+    say(`\ntree ${treeNow()}`);
+    say(`exit ${r.status ?? 1} in ${seconds} s`);
+    closeSync(fd);
+  }
   process.exit(0);
 }
 async function wait() {
@@ -224,7 +255,7 @@ function verified() {
     { log: logOf(s, 'verify'), report: reportOf(s) },
     { log: logOf(s, 'review-verify'), report: reportOf(s, true) },
   ]);
-  if (!runs.some((r) => r.log)) stop('no finished full verify: run it as the gate note says');
+  if (!runs.some((r) => r.log)) stop('no finished full verify: it was not started, or it still runs (`wait`)');
   const run = runs.find((r) => isOf(r.log, now));
   if (!run) stop('stale: a product file changed during or after every full verify there is (run it again; a reviewer: review-verify)');
   const fault = verifyFault(run.log, run.report);
@@ -266,17 +297,66 @@ function outcome(entry) {
   const red = [...String(entry.tail).matchAll(/^\s+\[[^\]]+\] › (\S+?):\d+:\d+ › /gm)].map((m) => m[1]);
   return red.length === c.failed && red.every((f) => f === KNOWN_E2E) ? 'known' : `red: ${red.join(', ') || 'not named'}`;
 }
+/** How many tests passed in the main this branch holds: no reading of this track may show fewer. */
+function before(name) {
+  const base = spawnSync('git', ['merge-base', 'HEAD', 'origin/main'], { cwd: root, encoding: 'utf8' });
+  if (base.status !== 0) return BEFORE[name] ?? 0;
+  const of = (file) => JSON.parse(git(['show', `${base.stdout.trim()}:${file}`]));
+  const floor = of('tools/accept/suites.json').suites.find((s) => s.id === name)?.minPassed ?? 0;
+  const passed = of(SUITES).find((s) => s.id === name)?.counts?.passed ?? 0;
+  return Math.max(BEFORE[name] ?? 0, floor, passed);
+}
+
+/** `test:e2e` in its parts, read from the logs of the first step of `ids` that has one, or null. */
+function inParts(ids, built) {
+  const id = ids.find((s) => PARTS.some((n) => logOf(s, `e2e-${n}`)));
+  if (!id) return null;
+  const logs = PARTS.map((n) => logOf(id, `e2e-${n}`));
+  if (logs.some((l) => l === null)) stop(`test:e2e: part ${logs.indexOf(null) + 1} of ${PARTS.length} has not ended`);
+  const trees = [treeNow()];
+  if (built) {
+    const own = git(['log', '-200', '--format=%H %s']).split('\n').map((l) => /^(\S+) (.*)$/.exec(l) ?? [])
+      .find(([, , subject]) => subject?.startsWith(`${id}: `) && subject !== `${id}: review`);
+    if (own) trees.push(treeOf(own[1]));
+  }
+  if (!trees.some((tree) => logs.every((l) => isOf(l, tree)))) stop('test:e2e: a product file changed during or after its parts');
+  const sum = (word) =>
+    logs.reduce((n, l) => n + Number(new RegExp(`^\\s+(\\d+) ${word}(?: \\(|$)`, 'm').exec(l.text)?.[1] ?? 0), 0);
+  const counts = {
+    passed: sum('passed'), failed: sum('failed'), flaky: sum('flaky'), skipped: sum('skipped'), didNotRun: sum('did not run'),
+  };
+  const { passed, ...bad } = counts;
+  const clean = logs.every((l) => l.code === 0 && /^\s+\d+ passed \(/m.test(l.text)) && Object.values(bad).every((n) => n === 0);
+  return {
+    id: 'test:e2e', result: clean ? 'pass' : 'fail', counts, parts: true,
+    seconds: logs.reduce((n, l) => n + l.seconds, 0), tail: logs.map((l) => l.text).join('\n'),
+  };
+}
+
+/** The reading a check uses: the recorded one when it holds, else for `test:e2e` that of its parts. */
+function reading(id, name, third) {
+  const built = third === 'built';
+  const earlier = third && !built ? [stepId(third)] : [];
+  const entry = entryOf(name);
+  const old = staleness(entry, stepId(id), built);
+  if (name !== 'test:e2e' || (!old && ['pass', 'known'].includes(outcome(entry)))) return { entry, old };
+  const parts = inParts([id, ...earlier], built);
+  return parts ? { entry: parts, old: null } : { entry, old };
+}
+const partsLine = ({ passed, failed }) =>
+  `Open: pnpm test:e2e not run whole in one go here; in ${PARTS.length} parts ${passed} passed, ${failed} failed`;
 const OPEN = `Open: pnpm test:e2e does not exit 0, only ${KNOWN_E2E} fails (known red)`;
 function suite() {
-  const [id, name, built] = args;
-  const entry = entryOf(name);
-  const old = staleness(entry, stepId(id), built === 'built');
+  const [id, name, third] = args;
+  const { entry, old } = reading(id, name, third);
   if (old) stop(`${name}: ${old}`);
   const how = outcome(entry);
   const { passed = 0, failed = 0 } = entry.counts ?? {};
   if (how !== 'pass' && how !== 'known') stop(`${name}: ${how}`);
-  if (!(passed + failed > (BEFORE[name] ?? 0))) stop(`${name}: ${passed} passed, more than ${BEFORE[name]} expected (this track adds tests)`);
-  if (how === 'pass') return `${name}: ${passed} passed in ${entry.seconds} s`;
+  const least = before(name);
+  if (!(passed + failed > least)) stop(`${name}: ${passed} passed, more than ${least} expected (this track adds tests)`);
+  if (entry.parts && !says(reportOf(id), partsLine(entry.counts))) stop(`${reportOf(id)} lacks the line "${partsLine(entry.counts)}"`);
+  if (how === 'pass') return `${name}: ${passed} passed in ${entry.seconds} s${entry.parts ? `, in ${PARTS.length} parts` : ''}`;
   if (!says(reportOf(id), OPEN)) stop(`${reportOf(id)} lacks the line "${OPEN}"`);
   const r = spawnSync('pnpm', ['test:e2e', KNOWN_E2E], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20 });
   if (r.status !== 0) stop(`${KNOWN_E2E} fails alone too:\n${r.stdout.slice(-3000)}`);
@@ -307,15 +387,21 @@ function k1() {
   return `over 240 s; alone 0 leaks in ${alone.seconds} s`;
 }
 async function floors() {
-  const id = stepId(args[0]);
+  const [id, earlier] = args;
   const { floor } = await import('../../tools/accept/run.mjs');
-  const open = outcome(entryOf('test:e2e')) === 'known' && says(reportOf(id), OPEN);
+  const e2e = reading(id, 'test:e2e', earlier).entry;
+  const open = e2e.parts || (outcome(e2e) === 'known' && says(reportOf(id), OPEN));
   const bad = floor({ root }).filter((l) => !(open && l.startsWith('test:e2e: ')));
   if (bad.length) stop(bad.join('; '));
   const said = [];
   for (const name of Object.keys(BEFORE)) {
-    if (open && name === 'test:e2e') continue;
     const { minPassed } = json('tools/accept/suites.json').suites.find((s) => s.id === name);
+    if (open && name === 'test:e2e') {
+      // `--floor --raise` reads whole runs only, so the number stays main's; fewer may not pass.
+      const { passed, failed } = e2e.counts;
+      if (passed + failed < minPassed) stop(`${name}: ${passed} passed, at least ${minPassed}`);
+      continue;
+    }
     const { passed } = entryOf(name).counts;
     if (minPassed !== passed) stop(`${name}: minPassed ${minPassed}, ${passed} passed: node tools/accept/run.mjs --floor --raise`);
     said.push(`${name} ${minPassed}`);
@@ -323,8 +409,8 @@ async function floors() {
   return `minPassed ${said.join(', ')}`;
 }
 function seconds() {
-  const [id, name, max] = args;
-  const entry = entryOf(name);
+  const [id, name, max, third] = args;
+  const { entry } = reading(id, name, third);
   const lead = `Room: ${name} ${entry.seconds} s, because `;
   if (entry.seconds <= Number(max)) return `${name} ${entry.seconds} s of ${max}`;
   if (!read(reportOf(stepId(id))).split('\n').some((l) => l.startsWith(lead) && l.length > lead.length + 20))

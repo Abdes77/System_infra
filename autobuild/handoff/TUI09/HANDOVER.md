@@ -2,7 +2,7 @@
 
 **SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995); reports go to its chain session (`@parent`). The pause, "chain E" and "31 December" below are over.**
 
-**29 Dec, 14:40 UTC: main 5067f0a71 is merged (58f82b9d2) and reviewed, S10 is closed (12 of 21 steps), its full verify exit 0 in 6,311 s with 142,941 tests. S11 is issued next. A stopped session: `takeover`, `lean on`, `next`.**
+**29 Dec, 21:20 UTC: S01 to S11 are closed (13 of 21 steps); main 5067f0a71 is in (58f82b9d2). The briefs of S12 to S19, the plan and the check script were corrected after the merge. Agents do not wait for a full verify: they leave `VERIFY-PENDING`, the session waits, writes the `Verify:` line and runs the gate. A stopped session: `takeover`, `lean on`, `next`.**
 
 **WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session, `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888; not the one in `autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
@@ -26,12 +26,12 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 
 ## What comes next, in order
 
-1. S11 gallery page and browser journey of the timeline, S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
+1. S12 `print.button`, S13 to S15 CRM, S16 journeys, S17 harden, S18 acceptance, S19 documents.
 2. Close: archive to `autobuild/archive/TUI09/`, delete `autobuild/specs/TUI09/`, merge main, checks, pull request "Final build, TUI09: ...", "ready" to the chain session, wait for "at the head, merge main".
 
 ## Rulings not built yet
 
-- S12: take TUI10's commits 390a0ad54 and e6914b700 for the `print` block; build none.
+- S12: takes TUI10's block, as its brief says; builds none.
 - S17: `packages/print/src/walk.ts` still prints a tab whose `feature` is off (our own gap from S04); repair it there.
 - S10 to S16: the review of S09 left all "Reply" buttons with one accessible name, and no browser suite has run the composer, the editor or the delete question yet: S11's journey.
 - S11, S16: browser tests of this track take at most 60 s together (timeline 15, calendar-phone 5, CRM 40).
@@ -41,6 +41,9 @@ Track TUI09 (part 59: timeline, interactions, quotes, calendar for sales people)
 - Node ids of this track: pages 003019-003039, menu 00400c-004039, nodes 501900-503999 (prefix 0190f200-0000-7000-8000-000000). Reserved by others: TUI17 pages 003040-49, menu 004040-49, nodes 504000-999; TUI01 page 003050, menu 004050, nodes 505000-99.
 
 ## Owed to other tracks
+
+- TUI10 (branch `claude/final-build-tui10-d-e-a`): `blockTitle` loses the title of `datasource.table` in the assistant's catalogue; S12 repairs it on our side only.
+- Our own, owed at closing: `MainAction`/`PageAction` for `detail/Actions.tsx` and the form's footer (TUI01's part A is in main; no step owns it); K2 was stopped at its 100 s limit on main on 29 December, S18 needs a pass; measure the shell's base again after the last merge of main.
 
 - At closing: one line in `autobuild/FABLE_OWED.md` for S06a (review of what the assistant may write, done on Opus at high).
 - Calendar findings of order 274 (a source nobody may read; a phone that scrolls sideways): S05a repaired the phone. The hidden source is confirmed and OPEN, and not ours to build (ruling of 24 Dec: do not touch `packages/config/src/resolve.ts` or `solo-settings.ts`): it is one row, `calendar: { needed: 'sources', tied: [] }`, in TUI10's `packages/config/src/setting-ties.ts` (TUI10S03 on `claude/final-build-tui10`; the rows are closed in 8d35c67cd on `claude/final-build-tui10-d`; never cherry-pick, it comes with main); the same for list `columns`, detail `sections`, form `sections`. To test once it is in main: a member for whom the calendar's only source is hidden gets no block and no box "settings could not be upgraded"; as the page's root, page and menu item go and the home page passes it over; an admin still sees it.

@@ -50,7 +50,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "navigation p95 <= 150 ms, shell <= 350 kB and at most 4 kB over the 319.73 kB at the start",
+      "target": "navigation p95 <= 150 ms, shell <= 350 kB and at most 4 kB over the first load of the main the branch holds (344.25 kB at 5067f0a71; 319.73 at the start)",
       "how": "pnpm accept:run --only kpi:k6 --strict, validate.mjs --pass K6 and the shell comparison in the gate",
       "step": "TUI09S18"
     },
@@ -72,13 +72,13 @@
       "id": "KU9a",
       "name": "Browser time of the track",
       "target": "all browser tests of this track together at most 60 s of wall time with one worker; test:e2e at most 2,250 s of its 2,400 s limit",
-      "how": "tui09-checks.mjs journeys runs and measures them in the gates of TUI09S11, S16 and S17; docs/acceptance/suites.json in the acceptance; a row in docs/KPI_LOG.md",
+      "how": "tui09-checks.mjs journeys runs and measures them in the gates of TUI09S11, S16 and S17; test:e2e in three parts (tools/e2e/shard.mjs), the sum of their logs; a row in docs/KPI_LOG.md",
       "step": "TUI09S18"
     },
     {
       "id": "KU9b",
       "name": "Accessibility suite",
-      "target": "test:a11y green, at most 475 s of its 600 s limit",
+      "target": "test:a11y green, at most 475 s of its 566 s limit",
       "how": "docs/acceptance/suites.json; a row in docs/KPI_LOG.md",
       "step": "TUI09S18"
     },
@@ -2964,7 +2964,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/print-button packages/blocks/test/standard.test.ts packages/runtime/test/print packages/server/test/ai/builder-help.test.ts tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/print-button packages/blocks/test/standard.test.ts packages/runtime/test/print packages/server/test/ai/builder-help.test.ts packages/builder/test/forms/settings-form.test.tsx tools/ai/test & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 900
         },
         "for l in 'TUI10:'; do grep -qF \"$l\" autobuild/reports/TUI09S12.md || { echo \"autobuild/reports/TUI09S12.md lacks the line $l\"; exit 1; }; done",
@@ -3150,7 +3150,47 @@
         ".claude",
         "autobuild/kpi.json",
         "templates/crm",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "packages/blocks/src/blocks/datasource.table",
+        "packages/blocks/src/blocks/inboxConversation",
+        "packages/blocks/src/blocks/inboxLeads",
+        "packages/blocks/src/blocks/meetings",
+        "packages/blocks/src/blocks/module_panels",
+        "packages/blocks/src/blocks/timeline"
       ],
       "review": {
         "model": "opus",
@@ -3179,7 +3219,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/server/test/crm- packages/server-admin/test/crm- packages/runtime/test/render/module-panels.test.tsx packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -3191,10 +3231,10 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/crm.spec.ts e2e/navigation.spec.ts e2e/skeleton.spec.ts e2e/builder-roles.spec.ts",
-          "timeout_s": 1200
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/crm.spec.ts e2e/navigation.spec.ts e2e/skeleton.spec.ts e2e/builder-roles.spec.ts e2e/a11y/client.spec.ts e2e/extras/pdf.spec.ts",
+          "timeout_s": 1500
         },
-        "for l in 'Seen:'; do grep -qF \"$l\" autobuild/reports/TUI09S13.md || { echo \"autobuild/reports/TUI09S13.md lacks the line $l\"; exit 1; }; done",
+        "for l in 'Seen:' 'NOT FROM BLOCKS:'; do grep -qF \"$l\" autobuild/reports/TUI09S13.md || { echo \"autobuild/reports/TUI09S13.md lacks the line $l\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S13",
           "timeout_s": 1200
@@ -3369,7 +3409,42 @@
         "templates/crm/objects/inbox_conversation.json",
         "templates/crm/objects/inbox_message.json",
         "templates/crm/objects/schedule_booking.json",
-        "templates/crm/objects/print_templates.json"
+        "templates/crm/objects/print_templates.json",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "templates/crm/intake"
       ],
       "review": {
         "model": "opus",
@@ -3397,7 +3472,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed packages/server/test/print/crm-quote.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/server/test/crm- packages/server-admin/test/crm- packages/builder/test/puck tools/seed packages/server/test/print/crm-quote.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -3412,7 +3487,7 @@
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/crm.spec.ts e2e/navigation.spec.ts e2e/skeleton.spec.ts",
           "timeout_s": 1200
         },
-        "for l in 'Seen:'; do grep -qF \"$l\" autobuild/reports/TUI09S14.md || { echo \"autobuild/reports/TUI09S14.md lacks the line $l\"; exit 1; }; done",
+        "for l in 'Seen:' 'NOT FROM BLOCKS:'; do grep -qF \"$l\" autobuild/reports/TUI09S14.md || { echo \"autobuild/reports/TUI09S14.md lacks the line $l\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S14",
           "timeout_s": 1200
@@ -3588,7 +3663,42 @@
         "templates/crm/objects/inbox_message.json",
         "templates/crm/objects/schedule_booking.json",
         "templates/crm/objects/print_templates.json",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "templates/crm/intake"
       ],
       "review": {
         "model": "opus",
@@ -3614,7 +3724,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/server/test/crm-pages.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/config/test/templates packages/config/test/integration/crm-roles.test.ts packages/server/test/crm- packages/server-admin/test/crm- packages/builder/test/puck tools/seed & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1500
         },
         {
@@ -3629,6 +3739,7 @@
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/blocks-calendar.spec.ts e2e/crm.spec.ts e2e/navigation.spec.ts",
           "timeout_s": 1200
         },
+        "for l in 'NOT FROM BLOCKS:'; do grep -qF \"$l\" autobuild/reports/TUI09S15.md || { echo \"autobuild/reports/TUI09S15.md lacks the line $l\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S15",
           "timeout_s": 1200
@@ -3804,7 +3915,42 @@
         "templates/crm/objects/inbox_message.json",
         "templates/crm/objects/schedule_booking.json",
         "templates/crm/objects/print_templates.json",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "templates/crm/intake"
       ],
       "review": {
         "model": "opus",
@@ -3847,7 +3993,7 @@
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e e2e/a11y/crm-depth.spec.ts --repeat-each=2",
           "timeout_s": 900
         },
-        "for l in 'Surfaces:' 'In component tests:' 'Review items:'; do grep -qF \"$l\" autobuild/reports/TUI09S16.md || { echo \"autobuild/reports/TUI09S16.md lacks the line $l\"; exit 1; }; done",
+        "for l in 'Surfaces:' 'In component tests:' 'Review items:' 'NOT FROM BLOCKS:'; do grep -qF \"$l\" autobuild/reports/TUI09S16.md || { echo \"autobuild/reports/TUI09S16.md lacks the line $l\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S16",
           "timeout_s": 1200
@@ -4034,7 +4180,46 @@
         "templates/crm/objects/inbox_message.json",
         "templates/crm/objects/schedule_booking.json",
         "templates/crm/objects/print_templates.json",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "packages/blocks/src/blocks/datasource.table",
+        "packages/blocks/src/blocks/inboxConversation",
+        "packages/blocks/src/blocks/inboxLeads",
+        "packages/blocks/src/blocks/meetings",
+        "packages/blocks/src/blocks/module_panels",
+        "templates/crm/intake"
       ],
       "review": {
         "model": "opus",
@@ -4058,7 +4243,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/security packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/runtime/test/history-hardening.test.tsx packages/server/test/crm-pages.test.ts packages/server/test/crm-template-reach.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs static & a=$!; pnpm test packages/blocks/test/security packages/blocks/test/timeline packages/blocks/test/print-button packages/blocks/test/detail packages/blocks/test/form packages/print/test/walk.test.ts packages/runtime/test/print packages/runtime/test/history-hardening.test.tsx packages/server/test/crm-pages.test.ts packages/server/test/crm-template-reach.test.ts & b=$!; r=0; wait $a || r=1; wait $b || r=1; exit $r",
           "timeout_s": 1200
         },
         {
@@ -4074,14 +4259,14 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S17 test:e2e 2250",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S17 test:e2e 2250 built",
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S17 test:a11y 475",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S17 test:a11y 475 built",
           "timeout_s": 120
         },
-        "for l in 'Probed:' 'Repaired:' 'Review items:' 'Fable owed:'; do grep -qF \"$l\" autobuild/reports/TUI09S17.md || { echo \"autobuild/reports/TUI09S17.md lacks the line $l\"; exit 1; }; done",
+        "for l in 'Probed:' 'Repaired:' 'Review items:' 'Fable owed:' 'NOT FROM BLOCKS:'; do grep -qF \"$l\" autobuild/reports/TUI09S17.md || { echo \"autobuild/reports/TUI09S17.md lacks the line $l\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs verified TUI09S17",
           "timeout_s": 1200
@@ -4341,7 +4526,46 @@
         "templates/crm/objects/inbox_message.json",
         "templates/crm/objects/schedule_booking.json",
         "templates/crm/objects/print_templates.json",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src",
+        "packages/blocks/src/blocks/datasource.table",
+        "packages/blocks/src/blocks/inboxConversation",
+        "packages/blocks/src/blocks/inboxLeads",
+        "packages/blocks/src/blocks/meetings",
+        "packages/blocks/src/blocks/module_panels",
+        "templates/crm/intake"
       ],
       "review": {
         "model": "opus",
@@ -4369,7 +4593,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs suite TUI09S18 test:e2e",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs suite TUI09S18 test:e2e TUI09S17",
           "timeout_s": 900
         },
         {
@@ -4385,11 +4609,11 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs floors TUI09S18",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs floors TUI09S18 TUI09S17",
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S18 test:e2e 2250",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui09-checks.mjs seconds TUI09S18 test:e2e 2250 TUI09S17",
           "timeout_s": 120
         },
         {
@@ -4403,7 +4627,7 @@
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6 --pass K7",
-        "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6.value.shellKb;if(!(k<=323.73)){console.error('shell '+k+' kB, at most 323.73');process.exit(1)}\"",
+        "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8')).K6.value.shellKb;if(!(k<=348.25)){console.error('shell '+k+' kB, at most 348.25');process.exit(1)}\"",
         "for k in KU9a KU9b KU9c; do grep -qE \"\\| *TUI09S18 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md lacks the row of $k\"; exit 1; }; done",
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm check",
@@ -4567,7 +4791,41 @@
         "tools/ai",
         ".claude",
         "templates/crm",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src"
       ],
       "review": {
         "model": "opus",
@@ -4758,7 +5016,41 @@
         ".claude",
         "autobuild/kpi.json",
         "templates/crm",
-        "tools/seed"
+        "tools/seed",
+        "playwright.pictures.config.ts",
+        "playwright.second-factor.config.ts",
+        "e2e/journey.ts",
+        "e2e/pictures",
+        "e2e/second-factor",
+        "tools/e2e",
+        "tools/bundle",
+        "e2e/a11y/data-in.spec.ts",
+        "e2e/a11y/inbox.spec.ts",
+        "e2e/a11y/shell.spec.ts",
+        "e2e/a11y/timeline.spec.ts",
+        "e2e/a11y/voice.spec.ts",
+        "e2e/assistant-files.spec.ts",
+        "e2e/calendar-phone.spec.ts",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/device/says-offline.spec.ts",
+        "e2e/dialog-place.spec.ts",
+        "e2e/inbox.spec.ts",
+        "e2e/money-settings.spec.ts",
+        "e2e/two-users.spec.ts",
+        "packages/ads-text/src",
+        "packages/ads-wire-google/src",
+        "packages/ads-wire-microsoft/src",
+        "packages/ads/src",
+        "packages/automations/src",
+        "packages/experiments/src",
+        "packages/finder/src",
+        "packages/intake-docs/src",
+        "packages/intake-files/src",
+        "packages/intake/src",
+        "packages/posts-wire-google/src",
+        "packages/posts/src",
+        "packages/site/src",
+        "packages/units/src"
       ],
       "review": {
         "model": "opus",
