@@ -197192,7 +197192,7 @@
    }
   },
   "packages/intake-files/test/attack/text.test.ts": {
-   "tests": 19,
+   "tests": 22,
    "skipped": 0,
    "names": {
     "lines without a value > are read up to 10,000,000 in all, of CSV": [
@@ -197231,7 +197231,19 @@
      1,
      0
     ],
-    "a long field of CSV > gives the same rows as the parser alone, cut, for 1,000 texts": [
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 10)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 11)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 8)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 9)": [
      1,
      0
     ],
@@ -589400,6 +589412,6 @@
    }
   }
  },
- "tests": 146834,
+ "tests": 146837,
  "skipped": 86
 }
