@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:16:34.416Z",
+   "beat": "2026-12-29T12:16:37.933Z",
    "slots": 25,
    "read": 995
   },
@@ -310,8 +310,8 @@
   "TUI05": {
    "chain": "a",
    "at": "2026-12-29T12:11:44.867Z",
-   "branch": "claude/final-build-tui05-f-a",
-   "from": "f"
+   "session": "session_016VpDmotXeQhLi7VVwur6Sx",
+   "branch": "claude/final-build-tui05-f-a"
   },
   "TUI08": {
    "chain": "d",
