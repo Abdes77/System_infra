@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-25T00:06:37Z",
-  "runner": "016RdqYhVbz9akyiTBSGAWhq",
-  "lean": true,
+  "runner": "016VpDmmFMCcnsgrqUf5fiMG",
+  "lean": false,
   "current": null,
   "steps": {
     "TAB4S01": {
@@ -167,7 +167,8 @@
     "TAB4S09a",
     "TAB4S09b"
   ],
-  "watchdog": "trig_01616Bn7w5oococuJsBdpS5E",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T00:06:40Z",
-  "reason": "merge of TAB2"
+  "reason": "merge of TAB2",
+  "taken_over_at": "2026-12-29T17:58:47Z"
 }

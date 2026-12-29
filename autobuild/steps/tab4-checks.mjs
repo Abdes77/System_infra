@@ -80,7 +80,7 @@ const TRACKS = {
     repaired: { since: 'c043bd9f1', files: ['packages/server-admin/src/experiments/baseline.ts'] },
   },
   TAB3: {
-    branch: 'origin/claude/final-build-tab3-e',
+    branch: 'origin/claude/final-build-tab3-e-f-a',
     files: [
       ['packages/server/src/experiments/policy.ts', 'export async function policyOf'],
       ['packages/server/src/experiments/gates.ts', 'export async function useRefusal'],
