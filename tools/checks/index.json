@@ -41,6 +41,7 @@
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "assistant-actions",
   "experiments-imports",
   "site-script",
   "selftest"

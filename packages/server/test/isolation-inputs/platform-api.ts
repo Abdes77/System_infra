@@ -307,6 +307,23 @@ export const functions: PlatformInputs = {
     ],
     trusted: FOREIGN,
   },
+  // Whether a tenant still takes rows, one yes or no (migration 4534): B's id answers for B, an id of
+  // B that names no tenant answers false.
+  tenant_settles: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The closed tenants of one database (migration 4534): as `database_tenants`.
+  settling_tenants: {
+    args: [
+      { type: 'text', value: () => 'main' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    trusted: FOREIGN,
+  },
   job_cursor_get: {
     args: [
       {
@@ -1690,6 +1707,9 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
+  // answers one of four words, the same for every caller. Its case is the no-argument case too.
+  assistant_mode: { args: [] },
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },

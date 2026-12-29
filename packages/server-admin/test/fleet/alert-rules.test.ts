@@ -256,6 +256,8 @@ describe('the rules', () => {
           connector: [
             'google_calendar',
             'microsoft_calendar',
+            'airtable_signin',
+            'jobber',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
@@ -268,6 +270,7 @@ describe('the rules', () => {
             'oauth_invalid_request',
             'oauth_invalid_scope',
             'oauth_unsupported_grant_type',
+            'oauth_deleted_client',
             'http_401',
           ],
         },
@@ -281,6 +284,8 @@ describe('the rules', () => {
           connector: [
             'google_calendar',
             'microsoft_calendar',
+            'airtable_signin',
+            'jobber',
             'google_ads',
             'meta_ads',
             'microsoft_ads',
@@ -288,6 +293,25 @@ describe('the rules', () => {
             'linkedin_ads',
           ],
           code: 'code',
+        },
+      ],
+      [
+        'oauth_vendor_away',
+        'warning',
+        'platform',
+        300,
+        {
+          connector: [
+            'google_calendar',
+            'microsoft_calendar',
+            'airtable_signin',
+            'jobber',
+            'google_ads',
+            'meta_ads',
+            'microsoft_ads',
+            'tiktok_ads',
+            'linkedin_ads',
+          ],
         },
       ],
       ['signin_rule_unmet', 'warning', 'platform', 3600, { count: 'count' }],
@@ -460,7 +484,7 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 15 });
+    expect(summary.parts.rules).toMatchObject({ ran: true, units: 16 });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

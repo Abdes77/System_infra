@@ -86,7 +86,9 @@ when it fails: "Delete a tenant (track T11F)" below. Practise on your computer w
 When to delete: 30 days after the customer closed the account (`docs/REQUIREMENTS.md` section 9,
 B4). Staff do this by hand: no tenant is deleted by itself now, see "Automatic deletion of closed
 tenants, and how to hold it" below. Before you delete, ask the customer about invoices and other
-documents the law makes them keep: they are deleted with the tenant.
+documents the law makes them keep. The invoices posted in the app's own invoices are kept in the
+storage for retained files ("Posted documents of a deleted tenant" below), and you are asked to
+confirm their number. Invoices the customer keeps as records of a type of its own are deleted.
 Never delete a tenant only because it has not paid: non-payment restricts and then shuts
 access but keeps the data (`docs/REQUIREMENTS.md` section 9).
 
@@ -1006,7 +1008,7 @@ the arithmetic; nothing in the live project changes.
 
 State on 9 December 2026: the monitors, heartbeats and status page below exist in Better Stack
 (created through its API) and are paused until go-live; the status page is
-vanyre-status.betteruptime.com (custom domain status.vanyretechnologies.com needs a DNS record).
+vanyre-status.betteruptime.com (custom domain status.vanyre.ai needs a DNS record).
 At go-live: unpause them and do step 3. Email alerts are on; phone alerts need a paid plan.
 
 Use this to measure the system from outside and to be told when it stops. The service is
@@ -1324,9 +1326,8 @@ Sentry project is `vanyre-group/vanyre-server` (EU region). Only the names are w
 values never enter the repository. Build sessions do not use these keys: every live check stays
 one the owner starts (`docs/HUMAN_TODO.md`).
 
-The Neon project exists, empty (created 9 December 2026): `vanyre-erp` (id `restless-cell-39913324`),
-organisation Vanyre Group, region `aws-eu-central-1`, PostgreSQL 16, free plan. No roles,
-migrations or data yet; build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
+The Neon project exists (created 25 December 2026): `vanyre-erp` (id `rough-pine-19978355`),
+organisation VANYRE AI, region `aws-eu-central-1`, PostgreSQL 16, Scale plan. Build sessions do not touch it. Setting it up (roles, `pnpm db:migrate`
 against it) is the owner's step at go-live (`docs/HUMAN_TODO.md`).
 
 ## Resume a workspace's paused email
@@ -1832,6 +1833,8 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
      - `changed_since:<table>`: a table of posted documents changed after `at`; those are never
        rewound. `changed_since:storage_state`: the tenant's record layout (`legacy`, `copying`,
        `split`) is not the one it had at `at`; choose a moment after the move to the split table.
+       The swap checks the tables of posted documents again: an invoice written while the run
+       worked ends it `failed` with this code, nothing changed.
      - `records_copying`: the tenant's records are being moved to the split table (the online
        step `0250_records_split`), live or at `at`; wait until the step is done and choose a
        moment after it. Also checked again while the run counts and in the swap (the run then
@@ -2094,7 +2097,7 @@ Use this when a customer wrote and the AI did not answer, though the channel is 
 When a vendor refuses to renew a connection's access, the tenant's administrators get the notification `connections.oauth.failed` once (in the inbox and by email), with a link to `/settings/connections`.
 
 1. Read the state with `connections.oauth.status` for the connection id: `connected`, `expiresAt`, `refreshFailedAt` and `refreshFailedCode` (the vendor's error code, never a token).
-2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. A client-credentials connection is tried again by itself at most every 15 minutes.
+2. A code-flow connection is not refreshed again until someone signs in again: call `connections.oauth.start` for the connection and open the `url` it answers; the finish clears the failure. One marked `oauth_refresh_refused` (a day of refusals that did not say that the token is dead) is still asked, every six hours, after 14 days once a day, after 60 days only when a person makes a call with it, and comes back by itself when the vendor says yes. A client-credentials connection is tried again by itself at most every 15 minutes. A vendor that is away (5xx, 429, a timeout) marks nothing; after a day in a row the page says that it cannot be reached (`unreachableSince` of the status) and nobody has to do anything: it is asked again after waits of at most five minutes, or as long as its `Retry-After` says, up to half an hour.
 3. A fault of the platform's own app at the vendor (a wrong or expired client secret) marks no connection and tells no customer. Staff get the alert `oauth_client_refused`, once per connector ("What each alert means"). Check that `OAUTH_<VENDOR>_CLIENT_ID` and `OAUTH_<VENDOR>_CLIENT_SECRET` (the names are in `.env.example`) are set and still valid, and that the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` is registered at the vendor. After the repair nothing else is to do: every connection is asked again by itself, at the latest after 30 minutes (`refresh_retry_at` of `tenant.integration_oauth`). A call in between answers `oauth_refresh_paused`.
 4. The schedule `connections.oauth.refresh` runs every 30 minutes and refreshes every token that runs out within the hour; its runs are in the job queue.
 
@@ -2166,7 +2169,9 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   deploy; no customer signs in again, each connection is asked again within 30 minutes ("Connections: an OAuth
   refresh failed"). It resolves two hours after the last refusal.
 - `oauth_refusal_unlisted` (warning): a vendor refuses to renew a customer's token, three times in a row or more,
-  with a code our code does not know. After a day the connection ends and the customer's administrators are told.
+  with a code our code does not know. After a day the connection is marked, the customer's administrators are told,
+  and the vendor is asked only every six hours, later once a day. The alert stands as long as one marked connection
+  is still refused, up to 26 hours after the last refusal.
   Look the code up at the vendor and list it in `packages/server/src/connectors/oauth/refresh.ts`. It resolves two
   hours after the last refusal.
 - `signin_rule_unmet` (warning): at least so many workspaces have a saved sign-in rule that the client's
@@ -2179,6 +2184,11 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   the log says `alert.rule_failed rule signin_rule_unmet`; if that comes every hour, see that the staff
   project has the client's `APP_DOMAIN` and that `/api/signin/options` there answers without a sign-in to
   the hosting.
+- `oauth_vendor_away` (warning): for six hours in a row no renewal of a customer's token at the vendor of a connector
+  got an answer (a timeout, no address, a bad certificate, 429 or 5xx), and nobody else's worked meanwhile. One alert
+  per connector. Look at the vendor's status page; if it works for others, look whether its token address moved
+  (`tokenUrl` of the connector) or our outgoing calls are blocked. No customer signs in again. It resolves with the
+  first renewal that works.
 - `ads_wrong_account` (critical): an advertising request named an account or object that is not the
   tenant's, or was built wrongly, and was not sent. First: find the lines `ads.wrong_account` in the
   log (tenant id, our account id, platform) and see whether a release changed a platform's wire or
@@ -2528,6 +2538,22 @@ EU route but the Bedrock settings are missing or refused: check the four variabl
 the model id. `reason: provider` means the vendor failed or refused the call: check the key or the
 access key, the model id, the vendor's status page and the quota. `AI_DECLINED` is not an outage:
 the model declined the question.
+
+**Model ids for reading documents (`intake.extract`).** The answer must reach the provider as
+structured output (`output_config.format`). With the AI SDK installed (ai 7.1.1,
+@ai-sdk/amazon-bedrock 5.0.154) that depends on the model id on the EU route:
+
+- Work on the EU route: `eu.anthropic.claude-opus-5-5`, `eu.anthropic.claude-sonnet-5-5`,
+  `eu.anthropic.claude-opus-5`, `eu.anthropic.claude-sonnet-5`, `eu.anthropic.claude-fable-5-1`,
+  `eu.anthropic.claude-opus-4-6`.
+- Do not work there (they get a forced `json` tool instead, which the provider's current models
+  refuse): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`,
+  `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`,
+  `eu.anthropic.claude-haiku-4-5-20251001-v1:0` and any id the SDK does not know.
+- The sign of it: every piece of a document fails and nothing is read.
+- The default route sends the format for every id tried, `claude-opus-5-5` among them.
+- Before setting a new id (`AI_BEDROCK_MODEL`, `AI_BEDROCK_FALLBACK_MODEL`, `AI_TASK_OVERRIDES`),
+  put it into `packages/server/test/intake/documents/request-body.test.ts` and run that file.
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
@@ -3870,17 +3896,18 @@ rollups, or run `pnpm feed:reset -- --tenant <workspace id>`, which makes all of
 
 ## Delete a tenant (track T11F)
 
-Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`). **A tenant with posted financial documents** answers `CONFLICT` `posted_documents` with their number in `fields`: ask again with `confirmPostedDocuments` set to that number (in the dialog: tick the box). When its database cannot say how many there are, the answer is `posted_unreadable` and nothing is asked for: see why the database does not answer. A queued automatic deletion is taken over and made due now. Without the storage for retained files it ends `no_store` before anything is cancelled or removed. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
 
 **What each phase does** (`progress.phase` of the operation):
 
 1. `check`: the tenant is still closed, the ops store exists, no restore is open, an export that is running is waited for (one minute at a time), and then the Stripe subscriptions are cancelled. Nothing has been removed yet.
 2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
-3. `objects`: first the last look, whether the tenant may still be deleted (below); then the tenant's uploaded files and its export files are removed.
-4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2; `-tail-2` and so on when the list of tables was started again).
-5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
+3. `documents`: the posted financial documents are written to files in the ops store, with their lines and stored files, and registered ("Posted documents of a deleted tenant" below). If anything of them is missing, the deletion ends here and nothing has been removed.
+4. `objects`: first the last look, whether the tenant may still be deleted (below); then the tenant's uploaded files and its export files are removed.
+5. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2; `-tail-2` and so on when the list of tables was started again).
+6. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
 
-**The line after which nothing stops a deletion.** A deletion looks at the tenant when it starts, again while it writes the audit log to files, and a last time right before it removes the first file. During the last look nobody else can change the tenant. If the tenant is open again, or was closed anew since the deletion was asked for, the deletion ends `cancelled` with `not_closed`, and every row and file is still there. If the last look finds nothing against it, the deletion has crossed the line: it goes on to its end, whatever anyone changes afterwards. Reopening, switching the feature off or giving more time no longer helps, and there is no undo. Its mark is `removalStartedAt` in the operation's `progress`.
+**The line after which nothing stops a deletion.** A deletion looks at the tenant when it starts, again while it writes the audit log and the documents to files, and a last time right before it removes the first file. During the last look nobody else can change the tenant. If the tenant is open again, or was closed anew since the deletion was asked for, the deletion ends `cancelled` with `not_closed`, and every row and file is still there. If the last look finds nothing against it, the deletion has crossed the line: it goes on to its end, whatever anyone changes afterwards. Reopening, switching the feature off or giving more time no longer helps, and there is no undo. Its mark is `removalStartedAt` in the operation's `progress`. One exception: right after the line, before it removes the first file, a deletion ends the tenant's writes and asks once more for posted financial documents. When they are not exactly those it wrote to the ops store, it takes the mark back and writes them all again (at most 3 times, then it ends `failed` with `documents_incomplete`); one the system started by itself ends `cancelled` with `posted_documents` when there is any. When the tenant's writes could not be ended and its database shows that it is still open, it takes the mark back and tries again.
 
 From the line on the tenant's database takes no write of the tenant any more, from no process: its row in `hosting.tenants` of the tenant database is `read_only` (reads go on). So no row and no line of the audit log can come after the deletion looked. The row stays, also after the deletion failed or is done, and nothing in the product takes it away. A deletion that ends before the line never sets it.
 
@@ -3889,8 +3916,8 @@ From the line on the tenant's database takes no write of the tenant any more, fr
 - No deletion, or only `cancelled` ones: reopen it.
 - `queued`: stop it first with `lifecycle.cancel { operationId, reason }`, then reopen.
 - `running` or `failed`, with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`: do not reopen. The data is gone or going. The same holds for a deletion of an earlier release whose `progress.filesRemoved` is set, also when it is 0.
-- `running`, `progress.phase` `check`, `retain` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept.
-- `failed` without that mark, in `check`, `retain` or `objects`: nothing was removed; reopen it.
+- `running`, `progress.phase` `check`, `retain`, `documents` or `objects`, without that mark: reopen at once, then read the operation again. `cancelled` with `not_closed` means that it stopped in time. If it shows `removalStartedAt` instead, the deletion came first: the data is going, and the tenant cannot be kept. A deletion may still take the mark back within minutes (above): read the operation again until it is no longer `running` in `objects`. `cancelled`, or `failed` without the mark, means that nothing was removed.
+- `failed` without that mark, in `check`, `retain`, `documents` or `objects`: nothing was removed; reopen it.
 
 **After reopening, look at Stripe.** The subscriptions are cancelled in `check`, before the line. So a tenant whose deletion stopped in time, or failed before the line, can be open again without its subscriptions. Look the customer up in Stripe; if the subscription is cancelled, the customer needs a new one.
 
@@ -3902,17 +3929,68 @@ After a deletion that failed past the line the same calls answer `CONFLICT` `del
 
 **Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
 
-**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them). If the failed run had begun to remove data, the new certificate also counts its rows and files and names the files it kept; else it names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours, as a new one with a new email and 7 full days, as long as the feature is on for the tenant.
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker; the Overview tab and the alert say it in words; no subscription was cancelled), `posted_unreadable` (an automatic one: the tenant's database could not be asked for posted financial documents; nothing was deleted), `document_file_missing`, `document_file_altered`, `no_file_store` and `documents_incomplete` ("Posted documents of a deleted tenant" below; nothing was deleted, unless `progress.removalStartedAt` is there), `PostgresError` in phase `objects` without `progress.removalStartedAt` (the tenant's writes could not be ended, for example because one of them took longer than 2 seconds; nothing was deleted, and the alert shows the code as `other`), `tenant_gone`, `purge_refused` or `rows_left` (something kept writing rows of the tenant while they were removed, however often the removal started again; the platform rows still stand: find the writer in the retained files of the run that end in `-tail`, `-tail-2` and so on: the audit log itself is emptied by then), anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. What comes then depends on who asked for the deletion that failed (`requestedBy` in `lifecycle.operations`):
 
-**A deletion that failed half-way** (`failed` with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`). Part of the data may be gone. This tenant can never be reopened, not even after a restore: the record that a removal began stays. The only way out is to delete it again:
+- **Nobody, the system started it (`requestedBy` is empty, `reason` is `automatic`).** Do not start it again by hand. With the cause gone a new one is made after 24 hours, with a new email and 7 full days, as long as the feature is on for the tenant, and it asks again for posted financial documents. If the feature has been switched off for the tenant since, no new one comes: go on as for a deletion by staff.
+- **Staff.** Look for invoices of the customer's own record types (next paragraph), then run `tenants.delete` again: it asks for the number of posted documents anew and makes a new operation, which deletes what is left. What an earlier run removed is not removed or counted twice.
+
+**To look for posted documents without asking for a deletion.** `tenants.delete` counts them itself and says the number before it does anything. To look without it: `select database_id from platform.tenants where id = '<tenant id>'` in the platform database names the tenant's database. There, as `erp_admin`:
+
+```sql
+begin read only;
+select hosting.enter('<tenant id>', '<database_id>', false);
+select count(*) as invoices, count(*) filter (where status <> 'draft') as posted
+  from tenant.rt_invoice where tenant_id = '<tenant id>';
+rollback;
+```
+
+Take `<database_id>` from the first answer. Run the lines together, and read the numbers only when the second line gave no error: it opens the tenant's rows for this look, and it refuses a database that is not the tenant's (`DATABASE_MISMATCH`, `TENANT_MOVED`, `TENANT_NOT_HOSTED`); then find the right one first. It does not notice a mistyped tenant id, nor the database of another environment or a copy, for every main database is called `main`: both numbers are 0 then too. So take the address from the environment the customer is in, copy the id, never type it, and if `invoices` is 0 for a customer who wrote invoices here, stop and look again. `rt_invoice` holds the invoices and the credit notes; it is the only table of financial documents today. `posted` counts the reversed ones too. A tenant may also keep invoices as records of a type of its own, which nothing counts: look at its record types. When the tenant keeps invoices of its own type, follow "Kept for its posted documents" below, step 2, before you delete: those are not kept. When the database gives no answer you do not know: do not delete.
+
+Retained files of the failed run stay registered (`lifecycle.archives` lists them). If the failed run had begun to remove data, the new certificate also counts its rows and files and names the files it kept; else it names only the files of the run that finished.
+
+**A deletion that failed half-way** (`failed` with `progress.removalStartedAt`, or with `progress.phase` `purge` or `platform`). Part of the data may be gone. This tenant can never be reopened, not even after a restore: the record that a removal began stays. The only way out is that it is deleted again. When the system started the failed one and the feature is still on for the tenant, it makes the new one itself after 24 hours: leave it to that. Otherwise:
 
 1. Read `errorCode` and fix the cause, as above.
-2. Run `tenants.delete` again. The new deletion first asks everything anew (is the tenant closed, is a restore run open), then deletes what is left.
-3. Check that it ended `done` and that `lifecycle.certificate { tenantId }` answers.
+2. Look for invoices of the customer's own record types, as above. If there are any, follow "Kept for its posted documents", step 2, first.
+3. Run `tenants.delete` again. It counts the posted documents that are still there and asks for that number; those the failed deletion wrote to the ops store stay there, and the new certificate names their files too. The new deletion first asks everything anew (is the tenant closed, is a restore run open), then deletes what is left.
+4. Check that it ended `done` and that `lifecycle.certificate { tenantId }` answers.
 
 Nobody else finishes it: with the automatic deletion off for the tenant nothing starts by itself. The alert `lifecycle_failed` stays open until a later deletion is done, whoever asked for it.
 
 **The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+**Posted documents of a deleted tenant.** Every posted and reversed invoice and credit note stands in the ops store before anything of the tenant is removed, in files per month of posting:
+
+- `retained/<tenant>/documents/<YYYY-MM>-<table>-deletion-<operation>.jsonl.gz`: gzip, one JSON object per line. The first line is about the file: the tenant's companies whole and, under `types`, what each field is called (a value under `extra` is keyed by the id of its field). Every other line is one document: `document` (the row), `children` (its lines and tax rows by table) and `files` (kind, name, size, SHA-256 and `entry`, the name in the bundle).
+- `retained/<tenant>/documentfiles/<YYYY-MM>-<table>-deletion-<operation>.tar.gz`: the stored files, `<document id>/<kind>.pdf` and so on. An entry `<kind>.earlier.json` says that an earlier deletion, which failed later, has the file in its own bundle; the certificate names both.
+- `-p2`, `-p3` is a next part of a large month. `-pass2`, `-pass3` was written anew because a document changed meanwhile: of a deletion that ended `done`, the last pass is the one that counts, and it is whole. The files of a deletion that failed or was cancelled before its line prove nothing: they may be only a part.
+
+They read without the app: `gunzip`, `tar -tf`, `sha256sum`. Staff list them with `lifecycle.archives { tenantId }` and get a link with `lifecycle.archiveLink`. They are removed 7 years after the end of the year that follows the posting (posted in March 2026: after 1 January 2035). **When a customer has to keep its documents longer, set `auditKeepYears` with `lifecycle.setRetention` before you delete the tenant;** afterwards nothing changes the years.
+
+Drafts are not kept, nor are files attached to an invoice by hand, nor invoices that are records of a type of the customer's own. When the documents cannot be kept whole, the deletion ends `failed`, nothing has been removed, and `progress.documentIds` names up to 20 of them:
+
+| Code | What it means | What staff do |
+| --- | --- | --- |
+| `document_file_missing` | a stored file is not in the file storage | find its file id with the query below, put the file back from a copy of the bucket (`t/<tenant>/<file id>`), then run `tenants.delete` again |
+| `document_file_altered` | a stored file has another size or SHA-256 than when it was stored | the same, with the file whose SHA-256 is right |
+| `no_file_store` | there are stored files, but no file storage is set up here | set `FILES_S3_BUCKET` in the admin project and the staff worker |
+| `documents_incomplete` | the documents were not those written, three times over; or a finished file was not the one that was written, or a posted document has no time of posting (`progress.documentIds`); or the deletion was begun by a release that did not keep them | run `tenants.delete` again; when it comes back, look for who writes them; when `progress.removalStartedAt` is there, export what is left of them before you go on |
+
+The file ids of a document, in the tenant's database as `erp_admin`, the lines together and `<database_id>` found as for the count of posted documents above:
+
+```
+begin read only;
+select hosting.enter('<tenant id>', '<database_id>', false);
+select document_id, kind, file_id, bytes, sha256 from tenant.document_renders
+  where tenant_id = '<tenant id>' and document_id = any('{<document id>}');
+rollback;
+```
+
+Without the second line nobody is shown a row, the owner of the table neither, so an empty answer then says nothing. After a second line without an error it means that the document has no stored files.
+
+There is no way yet to delete a tenant whose file is lost for good; keep the tenant until there is.
+
+**Before the first tenant may post documents, this release has to run on every server** (the admin project and the staff worker): an older one that takes over a deletion does not know of the documents and removes them.
 
 **A deleted workspace put back.** When rows of a workspace whose deletion passed the line are to be used again (its data is put back from a backup, or "Restore one tenant to a past moment" is run on it to save data for the customer), its database still refuses every write: people read `TENANT_MOVING` (the workspace is being moved), and a restore run answers `CONFLICT` `deletion_begun`. After the rows are back, and only by decision of the owner, open it as `erp_migrator` on that workspace's tenant database, for this one id:
 
@@ -3935,15 +4013,15 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 ## Automatic deletion of closed tenants, and how to hold it
 
-**It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** The invoices a customer wrote in the app are deleted with the tenant, although the law makes the customer keep them (`docs/REQUIREMENTS.md` section 9: at least 7 years), and the app cannot recognise them yet. The check that leaves alone every tenant with a posted financial document comes after track T15D (`docs/DECISIONS.md`, chain-f-lifecycle-1). This paragraph goes when that check is in.
+**It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
-**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents, or may hold them.
+**Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
 **Only for single tenants, also later.** It counts only under Overrides of the tenant itself. The page of a plan in the staff application may show a switch for this feature like for any other: it deletes nothing and mails nobody. Leave it off all the same.
 
 **What happens where it is on.** The tenant's day is 30 days after it was closed (`tenants.close` sets the date), or later when staff gave more time. Seven days before, an hourly job makes the deletion and emails the person responsible for payment, naming the day. The deletion never comes sooner than 7 days after that email, counted on the database's clock from the moment the email had been handed over, so a tenant that was closed long ago gets its email first. Only status `closed` counts: a tenant that has not paid is never deleted by itself, however long it is shut.
 
-**Switch it on for one tenant (only once the check above is in).**
+**Switch it on for one tenant (only once the review above is done).**
 
 1. `pnpm seed:platform` has run after the release (`docs/HUMAN_TODO.md`, item 6.2); before that the feature is refused with `unknown_feature`. The bucket of item 2.T11F-1 exists.
 2. The tenant is closed. Not before: whatever the customer writes after your check would be missed.
@@ -3956,11 +4034,20 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 **Nobody could be told (the alert `deletion_untold`).** Without an email that went out nothing is deleted by itself. The alert comes once the tenant's day has passed and names the tenant and the day. Either nobody is entered as responsible for payment, or that person has no usable email address, or the email could not be sent.
 
-1. Look in the server's log for `lifecycle: notice.send_failed`. If it is there, the address exists but the mail provider refuses it or does not answer: repair that. The next hour sends the email, and the deletion follows at least 7 days later.
+1. Look in the server's log for `lifecycle: notice.send_failed`. If it is there, the address exists but the mail provider refuses it or does not answer: repair that. If `lifecycle: posted_documents.unreadable` or `posted_documents.database_failed` is there instead, the tenant's database gives no answer and the address is not the cause ("An automatic deletion that does not go on" below). The next hour sends the email, and the deletion follows at least 7 days later.
 2. If there is no address: reach the customer another way, ask about the documents they must keep, and delete the tenant by hand ("Delete one tenant").
 3. No screen and no staff command enters the person responsible for payment. If it has to be done, Claude Code does it in the database (`platform.tenant_billing.billing_user_id`).
 
-**No bucket, or no mail provider.** Without `OPS_S3_BUCKET`, or without a key for the mail provider, no deletion is made and no email goes out, for any tenant. No alert says so. While a tenant waits for it, the log says `lifecycle: auto_deletion.skipped no_store` or `no_mail` and an error report is made. Set what is missing; the next hour goes on by itself, each tenant with its email and 7 full days.
+**Kept for its posted documents (the alert `deletion_withheld`).** The tenant has a posted or reversed invoice or credit note. The hourly job asks for them before it makes a deletion and again before it sends the email, and the deletion asks at each of its looks. With one, no deletion waits and no email goes out; `lifecycle.operations` shows a `cancelled` one with `posted_documents`. When it was posted only after the email went out, the deletion ends with the same code: tell the customer that the day in the email does not hold. Two things such a late end does not take back: the Stripe subscriptions may already be cancelled (they are in `check`, the first phase), and the files with the audit log that `retain` wrote stay registered (`lifecycle.archives`). No other data was touched. The tenant is left alone until it is closed again; a draft holds nothing off.
+
+1. Leave the tenant closed and switch `lifecycle.auto_delete` off for it: that says you have seen it, and the alert closes.
+2. Deleting it by hand (`tenants.delete`) writes these documents to the ops store first and then removes the tenant. Invoices that are records of a type of its own are not kept: with any, delete it only when the customer has confirmed in writing that they keep them elsewhere (`docs/OPEN_QUESTIONS.md`, C11F-1).
+
+A tenant whose database was already `read_only` before (an earlier deletion of it passed the line, or staff moved it) stays so when a posted document is found: only a closing of the deletion's own is undone. Its people then read `TENANT_MOVING` after a reopening; see "A deleted workspace put back" above for how it is opened, and why that is the owner's decision.
+
+**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds is not meant ("A deletion waits for refunds", alert `deletion_refunds`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
+
+**No bucket, or no mail provider.** Without `OPS_S3_BUCKET`, or without a key for the mail provider, no deletion is made and no email goes out, for any tenant. After a day `deletion_stuck` names each tenant that waits for it. While a tenant waits for it, the log says `lifecycle: auto_deletion.skipped no_store` or `no_mail` and an error report is made. Set what is missing; the next hour goes on by itself, each tenant with its email and 7 full days.
 
 **The clock.** All days are judged on the clock of the database. The 7 days begin when the email has gone; an email sent around midnight UTC names the later day. When the clock of the server that runs the hourly job is more than 5 minutes away from it, that job makes no deletion, sends no email and writes `autoDeletions skipped, this clock and the database are apart` to the log. Set the server's clock right; the next hour goes on by itself.
 
@@ -3979,8 +4066,9 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 | `extended` | staff gave more time | nothing; a new one is made, at the earliest 7 days before the new day |
 | `switched_off` | the feature was switched off | nothing; switched on again, a new one is made with a new email |
 | `not_due` | the last look found the 7 days since the email not over | nothing; a new one is made. If it comes back, compare the clocks |
+| `posted_documents` | the tenant has a posted financial document | "Kept for its posted documents" above; the hold lasts until the tenant is closed again |
 | `staff`, or another text | staff cancelled it | the hold lasts until the tenant is closed again |
-| `restore_open`, `no_store`, `stripe_cancel_failed` (state `failed`) | see "A failed deletion" above | end the cause; a new one is made after 24 hours |
+| `restore_open`, `no_store`, `stripe_cancel_failed`, `posted_unreadable`, `PostgresError` (state `failed`) | see "A failed deletion" above | end the cause and wait: a new one, which asks for posted documents again, is made after 24 hours. Do not start it by hand |
 
 ## Export a tenant (track T11F)
 
@@ -4001,7 +4089,7 @@ Audit months that ended more than 13 months ago are archived. The lifecycle tick
 
 ## Retained data
 
-The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
+The posted financial documents of a deleted tenant: "Delete a tenant", "Posted documents of a deleted tenant". The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`, `-tail-2` and so on for what came during the deletion) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).
 
 ## The catalogue of businesses
 
@@ -4264,6 +4352,21 @@ and files that both operations removed; what each one did is in its `progress`. 
 
 Every publish, reject, rename and retire leaves a row in the staff audit. The audit does not keep the
 confirmed headers.
+
+## Reopen a locked period (track T15D)
+
+A locked period refuses the posting of documents dated on or before the last closed day of a company and area. Reopening moves that day back. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API, with `finance.periods` on for the workspace (it is in no plan).
+
+1. Who: a member with the grant `customize`, in a workspace with the feature `finance.periods`.
+2. Read the lock: `finance.periods.list` answers `legalEntityId`, `area`, `lockedThrough` and `version`.
+3. Call `finance.periods.reopen` with `legalEntityId`, `area`, `through` (the last day of an earlier fiscal period), `expectedVersion` and a `reason` (up to 500 characters). A day that is not earlier than the lock is refused `not_earlier`; a stale version is `CONFLICT`; an area with no lock is `NOT_FOUND`.
+4. What it lets happen: documents dated after `through` can be posted again, and dated rows written. Documents already posted stay as they are. A lock of the area `all` closes every area, so reopen it too if it covers the day.
+5. Where it shows: the workspace's audit log, action `finance.period.reopen`, object `<company id>:<area>`, with the old and new day and reason.
+6. To lock again: `finance.periods.lock` with the day to close through (the last day of a period that is over or ends today) and the current `expectedVersion`.
+
+## Check typed tables after a release or a rollback (track T15D)
+
+Run `pnpm exec tsx tools/documents/typed-check.mjs --target <target>` before and after a release that adds a typed table or changes the registry rule, and after a configuration rollback (a rollback does not check typed tables again). It lists each tenant whose published configuration the rule refuses; exit 0 means none.
 
 ## The public door's table grows, or a process stays closed (track TWS18)
 
@@ -4677,6 +4780,116 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A tenant removed the platform at Stripe.** The account becomes `closed`; open payments end as `expired` a day later, at the next look. A refund is refused with `account_closed`; Stripe's dashboard is the way.
 
-**A workspace that took payments is closed or deleted.** From the closing on its jobs do not run and the event address ignores events about its payments: an open payment is not looked at, and a refund that is still `asked` is not sent. Before you close such a workspace, look for those refunds (`select payment_id, amount_minor, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The deletion waits for no payment and no refund: the rows go with the tenant, the audit rows are kept with the audit log. A workspace opened again: `payments.daily` runs again and queues the overdue looks and refunds; an open payment older than 15 days gets `payment_stuck` instead of a look (the table above says what to do). The events ignored while it was closed are **not** sent again, because Stripe got a 200 for each, also after a closing of an hour. The daily run then compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. For anything older, read in Stripe's dashboard which events of the account were delivered while the workspace was closed, and send each one about a refund or a dispute again from there: nothing of it was stored, so it causes a look.
+**A workspace that took payments is closed or deleted.** Closed, it goes on settling: events about its payments are worked off, open payments are looked at, and a refund that was asked for is sent; the admins are told by mail. Nothing has to be done before a closing, and a workspace opened again carries on as if it had never been closed. No new payment begins and no refund can be asked for while it is closed; the tenant gives money back in Stripe's dashboard, and the events bring it here.
+
+**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting.
+
+1. In the staff application open the workspace, Overview, "Show open refunds". You need the permission "End refunds of closed workspaces", which only `owner` has. Each look leaves a row in the workspace's own log.
+2. Without a code, or with `refund_stuck`: see that the worker runs and that Stripe answers; the refund is tried every hour, an old one once a day.
+3. With `account_closed` it can never be settled here: Stripe no longer lets us see the account. Ask the customer to look in their Stripe dashboard whether the money went back.
+4. "Cancel refund" ends one, with a reason, after a sign-in of at most 15 minutes. Stripe is asked first: a refund it has is recorded and not cancelled. When Stripe cannot be asked, the page says so; tick the box only after somebody looked in Stripe's dashboard. The same answer comes (`cannot_settle` in `fields`) when Stripe has the refund but an earlier deletion of the workspace had begun to remove its rows: then no job can record it any more. The money went back; tick the box to let the deletion go on, and write in the reason that Stripe made the refund. In such a workspace no job runs, the mail to its admins neither: tell the customer yourself, also when you cancel a refund that Stripe does not have. A cancelled refund sends no money any more: if the payer is still owed it, the customer pays them in another way.
+5. The deletion goes on at its next hourly look, at the earliest 15 minutes after a cancel.
+
+The staff application asks Stripe with `STRIPE_CONNECT_SECRET_KEY`: set it in the project `admin` too, or every cancel needs the box. A deletion that ends with `refundsUnsettled` in its result had to leave that many refunds unsettled, because an earlier deletion had already closed the database for good: look them up in Stripe by the audit log that was kept.
+
+**`refunds_unreadable`**: the workspace's database gave no answer about its refunds; nothing was removed, the next run asks again. **`kept_rows_changed`**: rows that have to be kept changed three times while the deletion wrote them; nothing was removed. Find out what still writes in the closed workspace, then delete it again.
+
+This ends when the deletion of the workspace begins to remove rows, and stays ended when that deletion fails there. The deletion waits for refunds that are still open (next paragraph), so nothing has to be looked up before it, and an automatic deletion may meet a workspace with payments. What still holds for the automatic deletion is "Kept for its posted documents".
 
 **`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.
+
+## Stop the assistant for everybody (track TAS8)
+
+One mode for all tenants, in `platform.assistant_switch`.
+
+**Until TAS1 is in the product this switch stops nothing a user sees:** only `runAction` asks it, and
+nothing calls `runAction` yet. To stop the AI chat that exists today, take `ai.chat` away from the
+tenants concerned (`overrides.setFeature`, permission `plans.write`, within 30 seconds): `ai.ask`,
+`ai.converse` and `ai.actionConfirm` all refuse without it.
+
+| Mode | Effect on `runAction` | Use it |
+| --- | --- | --- |
+| `on` | as each user chose | normally |
+| `ask_always` | every save is asked; a permit is refused | unasked saves are wrong |
+| `read_only` | only `read` rows run | the assistant changes things it should not |
+| `off` | refuses everything | it must do nothing |
+
+**Set it.** Staff call `assistantSwitch.set` with `mode` and a `reason` (3 to 500 characters); there
+is no screen yet. It needs the staff permission `jobs.manage`, which of the seeded roles only the
+owner holds. Send `expected` (the mode you saw) when you loosen it: another stored mode then answers
+`CONFLICT` and nothing changes. Each call writes a staff audit row with the reason. It holds in every
+process within 10 seconds.
+
+**See it.** `assistantSwitch.get` gives the mode, reason, who and when.
+
+**One tenant only:** take the feature key `assistant.core` away from the tenant (within 30 seconds).
+Today it guards only the user's own settings (`assistant.settingsGet`, `.settingsSet`); TAS1 asks for
+it for the assistant itself.
+
+**When the database cannot be read:** a process answers the last value it read for up to 5 minutes,
+then `off`; a process that never read answers `off`. The failure is reported as `assistant-mode`, at
+most once a minute. A missing row reads `off`.
+
+**What the switch does not stop.** Only `runAction` asks `assistantMode()`. These AI features of the
+assistant do not, and each has its own key:
+
+| Feature | Key | Procedures |
+| --- | --- | --- |
+| Questions to the AI | `ai.chat` (`ai.converse` through `ai.history`, which needs it) | `ai.ask`, `ai.converse` |
+| Confirming an open proposal | `ai.actions` | `ai.actionConfirm` |
+| Files given to the assistant | `assistant.files` | `assistantFiles.*` |
+| Screens made of blocks | `assistant.screens` | `screens.check` |
+
+So a proposal that is open when you stop the assistant can still be confirmed, for up to 60 minutes.
+To stop that, take `ai.actions` away from the tenants concerned (within 30 seconds); their users then
+make the change by hand on the record's page. No other AI feature of the product (builder help, inbox
+replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks the switch either.
+
+**`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
+and KAS16 at their targets.
+
+## Is the reporting copy used?
+
+Staff call `reporting.status` on the staff API (permission `jobs.read`; no screen yet). It answers one
+entry per tenant database: `id`, `configured`, `usable`, `lagSeconds`, `asOf`, `reason`. `usable`
+means reads go to the copy now. `asOf` is how far the copy's data reaches; it is `null` when the lag is
+not known.
+
+| `reason` | Meaning | What to do |
+| --- | --- | --- |
+| `null`, `usable` true | reads use the copy | nothing |
+| `not_configured` | this process has no reporting URL for the database | nothing, if there is no copy; else set the variables below |
+| `lag` | the copy is further behind than `REPORTING_MAX_LAG_SECONDS`, or behind with no replay time | look at the replica's health and replication delay at the provider |
+| `error` | the copy cannot be reached or is slower than 2 s, or it is not proven to be this database as `erp_client` | check both URLs, as in "Reporting copy"; also the cause below |
+
+While `usable` is false, exports still work: they read the database itself.
+
+**The staff process tells what it sees itself.** In the admin project set, for each database:
+
+- `REPORTING_TENANT_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`;
+- for a further tenant database both with `_<ID>`;
+- `REPORTING_MAX_LAG_SECONDS`, where the client has it set. Each process judges the lag by its own
+  value, so without it `usable` can be wrong.
+
+A cause of `error`: without the client URL of that database the staff process compares the copy with
+its own admin URL, and a healthy copy reads `error`.
+
+From a shell, `pnpm db:reporting status` shows the same state ("Reporting copy").
+
+**Keep `synchronous_commit` on at the primary** (added by track TS9C, finding TS9C-M3). It is
+PostgreSQL's default. With it off, a commit returns before its record is in the log, and the copy can
+count as caught up without it: "Data as of" can then be later than the data, by up to about 0.6 s.
+`show synchronous_commit` on the primary tells the value.
+
+**What reads the copy** (added by track TS9C). The older section "Reporting copy" says: "The CSV export
+(`records.exportCsv`) only". Report exports (`reports.export`) read the copy too. Their files say "Data
+as of". When the copy is slow or hangs, the export is made from the database itself after 5 of its 15
+seconds. Only an export that needs more than the other 10 there ends as `report_too_large`. If people
+report that while `usable` is true, look at the copy, or switch it off as in "Reporting copy"
+(`docs/ARCHITECTURE.md`, "Report pages and exports on stored totals (track TS9C)").
+
+**What is planned** (added by track TS9C). The older section "Stored totals: switching on, reading,
+repairing (track TS9B)" says: "It plans totals only for figure and chart blocks on published pages,
+over record types with 40,000 live records or more." `totals.plan` now plans for `report.table`,
+`report.pivot`, `report.chart` and `report.compare` too. Report exports then answer from those totals,
+and say "Figures as of".

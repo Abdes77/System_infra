@@ -44,6 +44,11 @@ const CALLERS: Record<string, Asked> = {
     by: 'job',
     in: 'packages/server/src/intake/ai-map.ts',
   },
+  // Asks the quota once a run, before the first turn, and the day's requests once a page.
+  'packages/server/src/intake/documents/extract.ts': {
+    by: 'job',
+    in: 'packages/server/src/intake/documents/extract.ts',
+  },
   'packages/server-admin/src/playbooks/generate.ts': { by: 'platform' },
   // The AI's own tests (TAB4): the staff worker asks, and the platform's month pays for every home.
   'packages/server/src/experiments/propose/ask.ts': { by: 'platform' },
@@ -89,7 +94,9 @@ describe('the callers of the model adapter', () => {
           expect(QUOTA_SITES['ai.tokens_month'], path).toContain(name);
         }
       } else if (asked.by === 'job') {
-        expect(codeOf(asked.in), path).toMatch(/refuseAiCall\(|intakeAiHooks\.quota\(/);
+        expect(codeOf(asked.in), path).toMatch(
+          /refuseAiCall\(|intakeAiHooks\.quota\(|quotaRefusal\([^;]*'ai\.tokens_month'\)/,
+        );
       }
     }
   });

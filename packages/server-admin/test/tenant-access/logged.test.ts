@@ -38,7 +38,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
 import { createRollout } from '../../src/fleet/rollouts/index.ts';
@@ -70,10 +70,10 @@ const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
 const DIRECT =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -146,6 +146,50 @@ const ENTRIES: readonly Entry[] = [
     expression: 'return closeTenantToChanges(tenantId);',
     kind: 'exempt',
     reason: `the mark that ends the tenant's writes, no row read: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'await closeTenantUnless(tenantId, async (tx, wasOpen) => {',
+    kind: 'exempt',
+    reason: `the same mark, unless there are posted documents that are not kept, open refunds, or a kept table changed, counts and a yes or no only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: "keep.standing = await getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason: `how many rows the kept tables have and a sum over them: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/open-refunds.ts',
+    expression: "return await getTenantDb(tenantId, 'admin').read(openRefunds);",
+    kind: 'exempt',
+    reason: `the count of the refunds a deletion waits for: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression:
+      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    kind: 'exempt',
+    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `the posted documents kept before the purge: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `the companies and the names of the fields, kept with them: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression:
+      "const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);",
+    kind: 'exempt',
+    reason: `whether there are posted documents, which stop the automatic deletion and its notice (lifecycle tick, no staff request): ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',
@@ -763,6 +807,16 @@ interface LogRow extends Row {
 }
 
 /** The tenant's `staff_access.*` rows, oldest first, through `AUDIT_LOG_SOURCE`. */
+const setStatusOfA = (status: string) =>
+  withConn('migrator', 'platform', (conn) =>
+    conn.query('update platform.tenants set status = $2 where id = $1::uuid', [a.tenantId, status]),
+  );
+/** Tenant `a`, closed until the test ends: `payments.refunds.*` are for a closed tenant only. */
+async function closedForNow(): Promise<string> {
+  await setStatusOfA('closed');
+  onTestFinished(async () => void (await setStatusOfA('active')));
+  return a.tenantId;
+}
 const accessRows = (tenantId: string): Promise<LogRow[]> =>
   getTenantDb(tenantId, 'admin').read((tx) =>
     tx.query<LogRow>(
@@ -1049,6 +1103,19 @@ const CASES: Case[] = [
     access: 'totals_write',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId, rollupId: newId() }),
+  },
+  {
+    procedure: 'payments.refunds.open',
+    access: 'payments_read',
+    role: 'admin',
+    input: async () => ({ tenantId: await closedForNow() }),
+  },
+  // Refused (the tenant has no such refund), after the row.
+  {
+    procedure: 'payments.refunds.cancel',
+    access: 'payments_write',
+    role: 'admin',
+    input: async () => ({ tenantId: await closedForNow(), refundId: newId(), reason: 'why' }),
   },
   {
     procedure: 'totalsRollups.setEnabled',

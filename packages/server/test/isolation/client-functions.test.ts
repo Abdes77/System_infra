@@ -34,6 +34,7 @@ type ThreatRow =
   | 'CF-10'
   | 'CF-TS6A-1'
   | 'CF-TS6C-1'
+  | 'CF-TWS9F1-1'
   | 'CF-TS6C-2'
   | 'CF-TS6C-3';
 /**
@@ -62,6 +63,10 @@ const SURFACE: Record<string, Surface> = {
   // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
   // part of what `sweep_tenants` answers.
   database_tenants: at('CF-TS6C-1'),
+  // The closed tenants of one database whose payments are settled still, and one of them (track
+  // TWS9, migration 4534): ids, and yes or no.
+  tenant_settles: at('CF-TWS9F1-1'),
+  settling_tenants: at('CF-TWS9F1-1'),
   // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
   // pg_temp last): sets one time, reads nothing.
   database_touch: at('CF-TS6C-2'),
@@ -201,6 +206,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the assistant's mode for everyone (track TAS8, migration 4601): no argument, one
+  // word, the same for every caller.
+  assistant_mode: at('CF-8'),
   // CF-8 too: the place catalogue in use (track TLFC, migration 3900; pg_temp last): no argument,
   // one release name or null, the same for every caller. Its three writers are not on this list.
   finder_catalogue_active: at('CF-8'),
@@ -1269,6 +1277,10 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+      const [assistant] = await rowsOf(q, 'assistant_mode', [], []);
+      expect(Object.values(assistant ?? {})).toEqual([
+        expect.stringMatching(/^(on|ask_always|read_only|off)$/),
+      ]);
       const [catalogue] = await rowsOf(q, 'finder_catalogue_active', [], []);
       expect(Object.keys(catalogue ?? {})).toEqual(['finder_catalogue_active']);
       expect(String(catalogue?.finder_catalogue_active)).toMatch(
@@ -1457,6 +1469,7 @@ describe('the chain, as erp_client, from no id at all', () => {
         'select * from platform.handoffs',
         'select * from platform.signups',
         'select * from platform.design_settings',
+        'select * from platform.assistant_switch',
         'select * from staff."user"',
         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,

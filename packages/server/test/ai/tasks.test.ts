@@ -27,6 +27,7 @@ describe('the task settings', () => {
       'knowledge.playbook',
       'intake.map',
       'ads.text',
+      'intake.extract',
       'experiments.propose',
     ]);
     expect(AI_TASK_SETTINGS['experiments.propose']).toEqual({
@@ -97,6 +98,14 @@ describe('the task settings', () => {
       maxOutputTokens: 8192,
     });
     expect(taskSettings('chat')).toEqual(AI_TASK_SETTINGS.chat);
+  });
+
+  it('give intake.extract the default model at high effort and 4000 output tokens (TIMPU2S01)', () => {
+    expect(AI_TASK_SETTINGS['intake.extract']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 4000,
+    });
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {

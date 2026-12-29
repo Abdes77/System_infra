@@ -8,6 +8,7 @@ import {
   advertisingManagersList,
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
+import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -99,6 +100,7 @@ import {
   overridesSetPlan,
   overridesSetStage,
 } from './overrides.ts';
+import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -111,6 +113,7 @@ import {
   recordTypeMovesSettings,
   recordTypeMovesSettingsSet,
 } from './record-type-moves.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -272,6 +275,7 @@ export const implemented: Tree = {
     rebuild: totalsRollupsRebuild,
     setEnabled: totalsRollupsSetEnabled,
   },
+  reporting: { status: reportingStatus },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -319,6 +323,7 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,
@@ -371,6 +376,9 @@ export const implemented: Tree = {
     list: advertisingManagersList,
     setCredential: advertisingManagersSetCredential,
     check: advertisingManagersCheck,
+  },
+  payments: {
+    refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
   },
 };
 
