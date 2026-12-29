@@ -285,7 +285,7 @@
       "subject": "A refund of a payment to {{workspace}} did not go through",
       "preview": "The money did not reach the payer",
       "heading": "A refund did not go through",
-      "intro": "Money of a payment to {{workspace}} was to be given back, but it did not reach the payer: Stripe refused the refund, or the payer's bank returned it.",
+      "intro": "Money of a payment to {{workspace}} was to be given back, but it did not reach the payer: Stripe refused the refund, the payer's bank returned it, or our support team cancelled it after the workspace was closed.",
       "action": "Please look in Stripe for the reason, and give the money back again or in another way if it is still owed."
     },
     "refund_unclear": {

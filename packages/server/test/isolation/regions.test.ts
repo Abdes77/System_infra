@@ -1309,6 +1309,35 @@ describe('a request that reaches the deployment of another region', () => {
     }
   });
 
+  it('regions: an event of a closed tenant that settles is worked off where it is served, and dropped elsewhere before its database', async () => {
+    const setStatus = (side: Side, status: 'active' | 'closed') =>
+      migrator(
+        `update platform.tenants
+            set status = $2, closed_at = case when $2 = 'closed' then now() end
+          where id = $1::uuid`,
+        [side.tenantId, status],
+      );
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      await setStatus(side, 'closed');
+      try {
+        const elsewhere = clientApi(here);
+        resetRecorded();
+        for (const type of ['checkout.session.completed', 'charge.refunded', 'account.updated']) {
+          const answer = await deliverPayment(side, elsewhere, type);
+          expect([answer.status, await answer.text()], type).toEqual([200, '']);
+        }
+        expect(touched(regions, there)).toEqual(NOTHING);
+        const own = clientApi(there);
+        resetRecorded();
+        expect((await deliverPayment(side, own)).status).toBe(200);
+        expect(touched(regions, there).asked).toBeGreaterThan(0);
+      } finally {
+        await setStatus(side, 'active');
+      }
+    }
+  });
+
   it('regions: the callback of an OAuth sign-in sends the code of a tenant of the other region on to its own host without opening its database', async () => {
     const app = clientApi('eu');
     const state = newState();
