@@ -2449,6 +2449,20 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14N-close | K5 | signup 5.82 s; provisioning 1.07 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | T14N-close | K6 | navigation p95 60 ms; shell 321.54 kB gzip | target met; visited p95 60 ms, hovered p95 32.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T14N-close | K3 | list p95 43.8 ms; total 505.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+
+## Track TVSP2
+
+`pnpm verify` wall time on 4 CPUs (KVSP1, limit 1,000 s, track target at most 850 s) and the test-count baseline (KVSP2), each run on a clean `erp_test` (`node autobuild/checks/clean-db.mjs` first); details in `autobuild/reports/TVSP2S01.md`.
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 1: 827.8 s warm (test 827.6, check 53.1, lint 3.1, typecheck 0.3, ensure 0.1) | under the limit and the 850 s target; 3 test workers, CPU idle 28.1%; erp_test rebuilt (0 tenants, 17.9 MB), after the run 1,574 active and 42 closed tenants, 285.7 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 2: 789.2 s warm (test 789.0, check 59.0, lint 2.9, typecheck 0.4, ensure 0.2) | under the limit and the target; CPU idle 27.3%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 35 closed, 351.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | run 3: 750.8 s warm (test 750.7, check 51.9, lint 2.6, typecheck 0.3, ensure 0.1) | under the limit and the target; CPU idle 28.0%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 300.6 MB |
+| 2026-12-18 | TVSP2S01 | KVSP1 | cold: 805.6 s (TURBO_FORCE=true; test 805.4, typecheck 60.6, check 49.0, lint 3.5) | under the limit and the target; CPU idle 25.7%; erp_test rebuilt (0 tenants, 17.9 MB), after 1,567 active and 49 closed, 320.0 MB; TVSP close read 898.3 / 973.0 / 903.6 s with 905 files |
+| 2026-12-18 | TVSP2S01 | KVSP2 | baseline 1,007 files, 34,822 tests (30 skipped), commit 7a6fb612 | tools/test/count-baseline.json from run 3 (`.tmp/tvsp2/s01-vitest-3.json`); runs 1, 2 and cold compare equal; TVSP's baseline (901 files, 32,377 tests): 2,450 tests added, 5 renamed one for one by later merges, none lost |
+| 2026-12-22 | TVSP2S05b | KVSP1 | cold: 1,309.7 s, missed (TURBO_FORCE=true; test 1,309.5, check 95.8, typecheck 92.1, lint 8.5) | over the 1,000 s limit and the 850 s target; the tree with main merged (e3eab4ff3): 1,523 files, 57,623 tests, 0 failed (TVSP2S01 cold: 805.6 s with 1,007 files, 34,822 tests); 3 test workers, CPU idle 24.1%; erp_test rebuilt (0 tenants, 24.7 MB), after 2,469 active and 55 closed, 333.6 MB; the test phase alone 1,190.8 s |
+| 2026-12-22 | TVSP2S05b | KVSP2 | baseline 1,523 files, 57,623 tests (48 skipped), commit e3eab4ff3 | tools/test/count-baseline.json from the cold verify (`.tmp/tvsp2/s05b-verify-1.json`, no rerun needed); TVSP2S01's baseline (1,007 files, 34,822 tests): 516 files and 22,801 tests more, no file gone, 34 differences, each main's own (`baseline-refresh.mjs --old TVSP2S01`) |
 | 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
 | 2026-12-23 | TS9BS14 | TS9B-KT2 | 0 differences in 5,243 comparisons answered from stored totals (1,297 more answered live) | target met |
 | 2026-12-23 | TS9BS15 | KS2 | split of 2000000 records in 5.0 min; longest lock 13 ms | target met; 1001 tenants moved |
@@ -3188,3 +3202,34 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 86.6 ms; shell 319.83 kB gzip | target met; visited p95 86.6 ms, hovered p95 65.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 82 ms; shell 319.83 kB gzip | target met; visited p95 82 ms, hovered p95 65.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 75.7 ms; shell 327.46 kB gzip | target met; visited p95 75.7 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TS9CS08 | KS2 | split of 2000000 records in 4.2 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-25 | TS9CS08 | K3 | list p95 43.8 ms; total 683.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TS9CS08 | K3 vs base | branch median total 663.4 ms, base 658.2 ms (ratio 1.008); list p95 median 45.4 ms | not worse than a71abc73; 3 rounds each; absolute 1000 ms met |
+| 2026-12-25 | TS9CS08 | TS9B-KT4 | slowest build 367.2 s; each of 2,000,000 records, one after the other: A 259.1 s (52,800 rows, 0.0264 per member; batch 128.3 ms, job at work 99 %); B 253 s (400 rows, 0.0002 per member; batch 108.8 ms, job at work 86 %); C 367.2 s (110,000 rows, 0.055 per member; batch 170.5 ms, job at work 93 %) | target met |
+| 2026-12-25 | TS9CS08 | TS9B-KT1 | worst p95 38.91 ms; 200 calls of each question over 2,000,000 records, all from stored totals and equal to the live answer: count by month over 12 months p95 15.91 ms; sum of price by status p95 9.09 ms; own records: sum of price by month p95 38.91 ms; sum by two keys p95 21.14 ms | target met |
+| 2026-12-25 | TS9CS10 | K3 | list p95 34.6 ms; total 676.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-25 | TS9CS10 | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
+| 2026-12-25 | TS9CS10 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 5479 ms, p95 9198 ms; queue empty after 30 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | TS9CS10 | K5 | signup 8.08 s; provisioning 1.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-25 | TS9CS10 | K6 | navigation p95 92.9 ms; shell 323.38 kB gzip | target met; visited p95 92.9 ms, hovered p95 55.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TS9C-closing | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
+| 2026-12-29 | manual | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
+| 2026-12-25 | TIMPU2S09a | KIMP33 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2026-12-25 | TIMPU2S09a | KIMP33I | 0 (0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model) | target met; tools/kpi/intake-extract.mjs |
+| 2026-12-25 | TIMPU2S09a | KIMP35 | 100 % (24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle) | target met; tools/kpi/intake-extract.mjs |
+| 2026-12-29 | TIMPU2S09a | K6 | navigation p95 84.3 ms; shell 344.24 kB gzip | target met; visited p95 84.3 ms, hovered p95 79 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | TWS9F1 | KWS20 | 0 paidWithoutEffect, 0 effectWithoutPayment, 0 foreignAccount, 0 refundedBeyond, 0 wrongState, 0 refundsLost | target met; 1000 histories (seed 240030), 193 kills with SIGKILL (29 session.received, 28 session.done, 23 refund.received, 22 refund.done, 32 handler, 29 committed, 30 random), 1274 lost events, 328 foreign ones, 275 races for refunds; 104 payments waited, 187 differed (75 accepted), 343 had a refund or dispute made in Stripe, 88 refunds failed later; 60 workspaces closed, opened again or deleted between two steps (39 deletions done, 21 waited for a refund, 19 killed); not judged: 0 events our hook did not take in six deliveries, 18 payments given back beyond the amount by hand after our look, 167 lookups an event of another account caused on its own account, 1 refunds under way when a tenant took our access away |
+| 2026-12-23 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 141 ms, p95 3805 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S083 | K4 | 0 failed of 5117; old session worked; jobs 1536 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 36 ms, p95 2205 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 518 ms, p95 5103 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | TAS5S16r | KTAS5A | 0 hidden types, fields, texts and values in 5000 generated pairs (500 marked screens in 1032 further pairs) | target met; SHARE_KPI=1, packages/server/test/share/generated.test.ts |
+| 2026-12-29 | TAS5S16r | KTAS5B | sharedGet p95 20.1 ms; a copy of 12 blocks 323.3 ms | target met; SHARE_KPI=1, packages/server/test/share/time.test.ts |
+| 2026-12-29 | TAS5S16r | KAS15 | 200 shares, 500 addresses, the worker killed 5 times: 0 twice, 0 lost | target met; ERP_SLOW_TESTS=1, packages/server/test/share/kill.slow.test.ts |
+| 2026-12-29 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 27 ms, p95 1994 ms; queue empty after 27 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 45 ms, p95 4077 ms; queue empty after 43 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 47 ms, p95 2341 ms; queue empty after 49 s | target met; pnpm rehearse:upgrade |
+| 2026-12-25 | S081 | K6 | navigation p95 70.5 ms; shell 323.38 kB gzip | target met; visited p95 70.5 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 60.4 ms; shell 323.38 kB gzip | target met; visited p95 60.4 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 72 ms; shell 323.38 kB gzip | target met; visited p95 72 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | S081 | K6 | navigation p95 110.6 ms; shell 347.95 kB gzip | target met; visited p95 110.6 ms, hovered p95 109.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 95 ms; shell 344.26 kB gzip | target met; visited p95 88.1 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |

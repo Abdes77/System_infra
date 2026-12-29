@@ -95,6 +95,7 @@ export {
   removeOrganizationMember,
   revokeInvitation,
   tenantMember,
+  tenantMemberByEmail,
   type UserTenant,
   userNames,
   userTenants,

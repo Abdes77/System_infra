@@ -4,11 +4,23 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv, localDbEnv, type MigrateTarget } from '../../packages/db/src/env.ts';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { dbEnv, root } from '../dev/lib.mjs';
 import { rehearsalDbEnv } from '../rehearse/upgrade.mjs';
 import { databases, roles } from './lib.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const databaseUrls = (env: Record<string, string | undefined>): Record<string, string> =>
   Object.fromEntries(

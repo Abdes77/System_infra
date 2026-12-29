@@ -4,10 +4,11 @@
 // and `writeEvent`, `writeAuditEntry`, `writePointer` and `recordEventDone` only add statements to a transaction
 // the caller already holds. The test lists what the package exports and scans its source, so a
 // new export or a second place that opens a transaction fails.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
@@ -16,6 +17,14 @@ import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
 import * as testing from '../../src/testing.ts';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   testing.useTestLogFlag(null);
@@ -206,6 +215,8 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
+  'tenantIsOpen',
   // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
   // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
   // back; it hands out no row and no handle.

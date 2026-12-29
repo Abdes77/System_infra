@@ -83,3 +83,4 @@ extend the existing chat block, and each builder and reviewer must be told point
 
 This part wins over the older ones. The pause is over (board order 995). Main 5067f0a71 is merged (b7cdf0287, 4d39b01d1). S08b is in the plan (18 steps), the blocks-first rule is in the briefs of S09 to S14,
 the first-load target is 346 kB. The entry of the chat is a shell entry of `packages/server/src/procedures/ai.ts`. S08a: its brief says how its patch is applied. Reports go to the chain session of chain A (`@parent`).
+Later the same day: S08a and S08b are closed; main 261b64f3a (with TVSP2) is merged; first load 345.72 kB of 346.

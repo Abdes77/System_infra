@@ -550,9 +550,131 @@ then these.
    (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
    (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
    whose vendor account is chosen by a tenant setting needs its own review.
+   (track TIMPVH) A host or a client that belongs to the customer: see "Add a connector whose host belongs to the
+   customer" below, which replaces the fixed-host rule of point 2 and the platform's app of this point there.
 7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
+
+## Add a connector whose host belongs to the customer
+
+(track TIMPVH) For a vendor that gives every customer a host of its own, a client (id and secret) of its own, or
+gives us an app key that every tenant's call carries. Do the steps of "Add a connector" and, for OAuth, of "Add a
+connector with OAuth", with what follows instead of the fixed hosts. No connector of `main` uses these members yet.
+
+**Hosts** (`hosts.account`, type `AccountHosts` in `packages/server/src/connectors/account.ts`). `setting` names a
+required setting. Then exactly one of:
+
+- `choices`: when the vendor has a closed list of hosts (one per region). The setting is of type `choice`, its
+  `options` are the keys, each entry is `{ api, oauth? }`, full host names.
+- `label`: when every customer has a name before a fixed ending. The setting is of type `text`. `pattern` judges
+  the first part of the name, `suffix` is the ending with its first dot, `oauth` is the one sign-in host of all
+  accounts when the vendor has one, and `seconds` lists the second parts a name may have (`name.sandbox`); declare
+  every one the vendor documents, for no other dot passes. The finished host is checked whatever the pattern lets
+  through: capitals, punycode and the name of the sign-in host are refused, nothing is repaired, `--` passes.
+
+`defineConnector` refuses: hosts in two forms, in none or in an unknown one; both or neither of `choices` and
+`label`; a setting that is missing, declared twice, not required or of the other type; no choice; options that
+differ from the keys; two choices with one `api` host; a choice whose sign-in host is another choice's `api` host;
+a host that is no full name (a wildcard, a single word, capitals, a port, an address); a `suffix` that is not a dot
+and a full name of two parts or more; `seconds` that are empty or no single host parts; a pattern that is missing,
+no regular expression or too wide (it passes a dot, a slash, an `@`, a capital, 64 characters and the like).
+
+**Sign-in.** Every OAuth URL is written `https://{oauth}/path`; `{api}` only where the form names no `oauth` host
+at all. A written host is refused, also one of the list, and so is a placeholder in the path. The platform's client
+is refused with `label` without a fixed `oauth` host (its secret would go to a host a tenant typed) and with
+`client_credentials` on account hosts (the setting would choose another customer's account).
+
+**The customer's own client** (`oauth.client: 'connection'`): `flow` is `client_credentials`, no `clientIdEnv` or
+`clientSecretEnv`, and the connector declares the secrets `clientId` and `clientSecret`. They reach the token and
+revoke requests only; `build`, `deriveSecrets`, `cleanSecrets` and an API call never get them. The client id is
+cleaned from every answer (design part 40, sources, 6.2), so a short numeric id also blanks numbers that contain
+it: the track that writes the first connector with `client: 'connection'` decides whether the id needs hiding.
+
+**Values of the platform** (`platformSecrets`, name to an `OAUTH_*` variable; used as `{{secret:<name>}}`):
+
+- `defineConnector` allows them only with fixed hosts that are all full names (no wildcard) or account hosts by
+  `choices`; never with `label` or `fromSetting`. It also refuses an empty map, a name the placeholder cannot hold,
+  a name of `OAUTH_SECRET_NAMES` or of a declared secret, a variable that is not `OAUTH_*` or is the platform
+  client's, and any secret a person types beside them other than the connection's own client. A vendor that needs
+  both a typed token and a value of ours, or lets its customer choose the text of an access token, cannot have them.
+- A value (white space around it dropped) has 8 to 200 printable ASCII characters; no space, `\`, `#`, `?`, `%`
+  or `&`; no dot segment (`.` or `..` between slashes or at an end); no `u00` followed by a digit 2 to 7 and a hex
+  digit; its first 4 characters do not stand a second time in it (case ignored) (`cleanable`). No value holds
+  another of the connector's values, case ignored (`oneHoldsAnother`). Else, and when one is missing, a call is
+  `oauth_not_configured`. Add each variable to `.env.example`.
+
+**Token requests.** `oauth.tokenBody: 'json'` when the vendor wants JSON (default `'form'`; refused beside a
+dialect with its own token request). `oauth.defaultLifetimeSeconds` (300 to 31,536,000): name it when a vendor may
+leave the lifetime out of a token answer, with the shortest time a customer can set there. It is wrong for a vendor
+whose tokens never end: with it no token is stored without an end.
+
+**Operations.** `sources` lists who may call one (`test`, `workflow`, `schedule`, `datasource`, `import`,
+`script`, `inbox`); give an `import_*` operation `sources: ['import']`. `build` encodes every input into the URL,
+header or body it puts it in. With `platformSecrets` a setting or an input that holds `{{` or `{secret:` is refused
+(nested, as a member's name, or cut in two), cursors included, so a vendor cursor that holds one ends a read as
+`refused`. For that to be enough, `build` never joins two texts of settings or input, or one and a brace of its own,
+with nothing between them, puts none straight before or after the placeholder of a platform value, and never
+decodes, normalizes or cuts characters out of one. The full rule is the comment at `ConnectorDef.platformSecrets`.
+
+A short example (made-up vendor; its feature key and texts are added as in "Add a connector"):
+
+```ts
+defineConnector({
+  key: 'examplecrm',
+  feature: 'connectors.examplecrm', // a new key of packages/config/src/features.ts
+  nameKey: 'connectors:examplecrm.name',
+  hosts: {
+    account: {
+      setting: 'account',
+      label: {
+        pattern: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',
+        suffix: '.my.examplecrm.example',
+        seconds: ['sandbox'],
+      },
+    },
+  },
+  settings: [{ name: 'account', type: 'text', required: true, labelKey: 'connectors:examplecrm.account' }],
+  secrets: [
+    { name: 'clientId', labelKey: 'connectors:examplecrm.clientId' },
+    { name: 'clientSecret', labelKey: 'connectors:examplecrm.clientSecret' },
+  ],
+  oauth: {
+    client: 'connection',
+    flow: 'client_credentials',
+    tokenUrl: 'https://{oauth}/oauth/token',
+    scopes: [],
+    clientAuth: 'body',
+    defaultLifetimeSeconds: 900,
+  },
+  operations: [
+    {
+      key: 'import_contacts',
+      labelKey: 'connectors:examplecrm.importContacts',
+      input: [{ name: 'cursor', type: 'text', labelKey: 'connectors:examplecrm.cursor' }],
+      output: [{ name: 'next', type: 'text', labelKey: 'connectors:examplecrm.next' }],
+      sources: ['import'],
+      build: (conn, input) => ({
+        method: 'GET',
+        url: `https://${conn.host}/v1/contacts?cursor=${encodeURIComponent(String(input.cursor ?? ''))}`,
+        headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
+      }),
+      read: (res) => ({ next: res.headers['x-next'] ?? '' }),
+    },
+  ],
+});
+```
+
+**What the gate then guarantees.** An API call goes to the `api` host alone, port 443: not to a sign-in host
+that is another one, and no redirect leaves it. A token or revoke call goes to the sign-in host of the connection's
+settings alone, with no redirect. A host of the platform or a blocked one is refused when the connection is saved. A secret is filled in
+only where a `{{secret:<name>}}` of the gate's map stands, and the map of an API call holds no client value.
+
+**Cases to copy** (ids of `packages/server/test/connectors/account-cases.ts`; made-up vendor in
+`account-support.ts`): hosts H01, H02, H19, H21 (`account.test.ts`) and H14 (`test/isolation/account-hosts.test.ts`);
+sign-in O02 to O06 and a client per connection K02, K03, K05, K08 (`account-oauth.test.ts`); platform values V01,
+V02, V04, V05 (`account.test.ts`); token bodies B02 to B06 (`oauth-token-body.test.ts`); callers P01, P03
+(`operation-sources.test.ts`).
 
 ## Say that your module uses a connection
 
@@ -814,7 +936,11 @@ A job is work that runs on the queue, in the job's own tenant, as the system act
    `name` is lower case (`a-z`, digits, `.`, `_`, `-`; a name starting `staff.` is a staff job
    and belongs in `packages/server-admin/src/jobs/` on queue `staff`, never here). `queue` is
    `interactive`, `automation`, `bulk` or `pdf`. `feature` is an existing feature key, written
-   as a string literal (a new key starts off: "Add a feature key").
+   as a string literal (a new key starts off: "Add a feature key"). `account` says what the job does
+   for a workspace that does not pay (`packages/jobs/src/account.ts`): `waits`, `drops`, `records`, or
+   `settles`, which also runs when the workspace is **closed**. `settles` is only for ending what is
+   owed or already happened outside; such a job starts nothing new and stands with its reason in
+   `packages/server/test/jobs/accounts.test.ts`.
 2. Write the handler to the rules: it gets only `ctx` (tenant id from the queue data, `ctx.db`,
    `ctx.event`, `ctx.idempotencyKey`, `ctx.signal`) and reads the event again from the tenant;
    a database effect goes through `ctx.commit(change)` (the audit row, the outbox row and "done"
@@ -856,7 +982,7 @@ one topic, or of a family `<prefix>.*`; each job of a topic is delivered the eve
 ## Add a schedule
 
 A schedule runs a job for every active tenant on a timer (the tenant must have the job's
-feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
+feature), and for closed ones when the job says `account: 'settles'`. The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
 
 1. Define the job as in "Add a job", then in the same register function call
    `defineSchedule({ name, job, everySeconds })`. `everySeconds` is 60 or more (a smaller number
@@ -876,6 +1002,24 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
    after the database woke, after a write, and an hour after its last run. Read the handler before
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
+
+## Add another way to share
+
+For example by chat or by telephone ("Sharing a screen (track TAS5)" in `docs/ARCHITECTURE.md`).
+
+1. A new way to send is a new recipient channel behind the same row of `tenant.shared_screens`: no second table and no second store.
+2. A share is created only by `createShare` (`packages/server/src/share/store.ts`), with a screen that came from `checkScreen` for the sender. A test searches the imports and names the only files that use `createShare`, the job and the mail kind (case 13 of `packages/server/test/share/wired.test.ts`): change it, so the new way is seen.
+3. Before each recipient ask again whether the share may go out, as `ask` in `packages/server/src/share/send.ts` does: the sender still a member, the share not taken back, the account open, the features on. A link then goes out as it is. A copy goes out only after `mayExport`, `mayExportTypes` and a comparison of `permissionsVersion` too, and is made only by `makeScreenCopy`.
+4. For each recipient: claim it (`takeRecipient`), send with a key that never changes (`shareMailKey`), record under your own lease (`recordRecipient`). After an attempt nobody answered for, never say "not sent".
+5. A message may say who shares, the workspace, and the sender's title and note quoted under the sender's name. Make no link from typed text; leave a title or name with a web address out of the subject or headline (`holdsWebAddress`).
+6. Audit with counts and fingerprints only (`addressFacts`); no address, title, note or screen in an audit row, event or log line.
+7. Map each new recipient state to one of the four words of `publicState`: `waiting`, `sent`, `not_sent`, `unconfirmed`.
+8. An action of the assistant that sends or takes back is the class `always` (`packages/server/src/assistant/rules/screens.ts`).
+9. Extend the tests: the crash points (`packages/server/test/share/crash.test.ts`), the kill test `packages/server/test/share/kill.slow.test.ts` (KAS15) and the markers of `generated.test.ts`.
+
+To put the form beside a screen, use `<ShareScreen screen={screen} />` from `@erp/runtime`, beside `AnswerScreen` and never inside it, in its own `Suspense`; leave it out in a read-only workspace and in a support session. A second screen at the same place needs a `key`.
+
+A new block type of a screen also needs its row in `screenPage` (`packages/server/src/share/page.ts`), beside what "Let a block be used in a screen" asks for; without it the copy counts the part as missing.
 
 ## How to add a definer function
 
@@ -1366,7 +1510,7 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job. The shards are balanced by the seconds each file took on GitHub (`tools/test/shard-durations.json`; a file that is not in it counts as the median). Make that file anew when the slowest job takes over a quarter longer than the mean in several runs in a row, from the logs of all shards of one to three whole runs: `node tools/test/shard-durations.mjs <logs>`. New test files need nothing. The machines of GitHub differ in speed by up to a third, so one slow shard in one run says little.
 - **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 2 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
@@ -2022,6 +2166,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
+- The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
+- The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
+- A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -2373,11 +2521,19 @@ decides a write.
 2. Read record data through a second record store built with the request's own dependencies and only
    the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
    the actor again. Other queries of the same result go through the same reporting handle.
+   **A file that is an export** may hold only what the person may export, and that store reads what
+   they may read. Read through `exportAccess(copy.db, access, actor)`
+   (`packages/server/src/print/access.ts`), its `store` and its `policy`, as
+   `packages/server/src/reports/export.ts` does; or name `action: 'export'` on every `list` and read
+   record data in no other way, as `records.exportCsv` does (`totals`, `get`, `getMany`, `labels`
+   and `computed` take no action). The second read on the database itself (step 5) uses the same
+   export access, never the person's reading store.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
-   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
-   again). Show "Data as of" where the result is shown or in the file.
+   `trackingAsOf` in `packages/server/src/reporting-as-of.ts` keeps it (`earliest`; `dataAsOf` is
+   null unless a read got its result on the copy). Show "Data as of" where the result is shown or in
+   the file.
 5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
    itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
 6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
@@ -2387,7 +2543,8 @@ decides a write.
 database under `application_name=erp_reporting`; `current_setting('application_name')` or
 `tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
 afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
-result on the database itself for a caller with a hidden field and a read condition. Put the
+result on the database itself for a caller with a hidden field and a read condition, and for an
+export also for a caller with an `export` rule narrower than their `read`. Put the
 isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
 run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
 
@@ -3149,7 +3306,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
@@ -3793,6 +3950,7 @@ export async function buyTicket(
 
 **The six handlers** (`paid`, `waiting`, `expired`, `refunded`, `disputed`, `differs`):
 
+- They also run when the workspace is closed, until its deletion began to remove rows. A job that a handler queues is skipped there, unless it is on the list of jobs that settle (`account: 'settles'`, "Add a job"): write what must not be lost in the handler itself.
 - They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
 - The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
 - `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.

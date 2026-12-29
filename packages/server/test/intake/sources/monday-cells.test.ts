@@ -1,8 +1,9 @@
 // The fields and cells of the source `monday`, held against the made-up monday.com of fakes/monday.ts
 // and against tables written by hand. Answers go through the connector's own `build` and `read`.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { MONDAY_HOST, MONDAY_VERSION, monday } from '../../../src/connectors/types/monday.ts';
 import {
   joinFields,
@@ -32,6 +33,14 @@ import {
   mondayFake,
   mondayWorld,
 } from './fakes/monday.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // biome-ignore lint/suspicious/noExplicitAny: an answer is looked into by hand in every test
 type Output = Record<string, any>;

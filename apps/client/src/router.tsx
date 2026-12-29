@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/chat`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/shared`, `/settings/staff-access`, `/settings/voice`, `/shared/<id>`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -22,7 +22,13 @@ import {
 import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
-import { nextSearch, SECOND_FACTOR_PATH, secondFactorHref } from './next-path';
+import {
+  loginHref,
+  nextSearch,
+  SECOND_FACTOR_PATH,
+  secondFactorHref,
+  sharedNext,
+} from './next-path';
 import { isAway } from './offline-view';
 import { chunkPending, pageChunk } from './page-chunk';
 import { cachedMe, dropNavigation, homePageId, loadRuntimePage } from './page-data';
@@ -45,8 +51,6 @@ import {
   OrganisationRoute,
 } from './views/settings/org-pages';
 import { registry, TenantShell } from './views/shell';
-import { SignupDonePage } from './views/signup/done';
-import { SignupPage } from './views/signup/signup';
 
 // The settings pages for members, the groups, the domain and navigation are their own chunks: the start
 // never needs them, so they stay out of the shell's first load (K6, the shell size; T13AS10).
@@ -139,7 +143,7 @@ const authRoute = createRoute({
       if (!needsSecondFactor(error)) throw error;
       throw redirect({ href: secondFactorHref(location.publicHref) });
     });
-    if (!signedIn) throw redirect({ to: '/login' });
+    if (!signedIn) throw redirect({ href: loginHref(sharedNext(location.pathname)) });
     if (!isAppHost()) {
       // A locked workspace opens only the payment page, and needs no configuration for it.
       if ((await read(meQuery())).locked) {
@@ -336,6 +340,17 @@ const acceptInvitationRoute = createRoute({
   },
 });
 
+// The two signup pages are chunks too: they open on `app.<domain>` alone, so no workspace needs them
+// at its start (K6: not in the shell).
+const SignupPage = pageChunk(
+  () => import('./views/signup/signup'),
+  (m) => m.SignupPage,
+);
+const SignupDonePage = pageChunk(
+  () => import('./views/signup/done'),
+  (m) => m.SignupDonePage,
+);
+
 // Signup (`app.<domain>` only): the visitor may not be signed in yet; the page signs them in.
 const signupRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -343,6 +358,8 @@ const signupRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { cancelled: boolean } => ({
     cancelled: search.cancelled === 1 || search.cancelled === '1' || search.cancelled === true,
   }),
+  loader: () => (isAppHost() ? SignupPage.load() : undefined),
+  pendingComponent: chunkPending('common', 'loading'),
   component: function Signup() {
     const { cancelled } = signupRoute.useSearch();
     return isAppHost() ? <SignupPage cancelled={cancelled} /> : <NotFound />;
@@ -356,6 +373,8 @@ const signupDoneRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { signupId: string } => ({
     signupId: typeof search.signupId === 'string' ? search.signupId : '',
   }),
+  loader: () => (isAppHost() ? SignupDonePage.load() : undefined),
+  pendingComponent: chunkPending('common', 'loading'),
   component: function SignupDone() {
     const { signupId } = signupDoneRoute.useSearch();
     return isAppHost() ? <SignupDonePage signupId={signupId} /> : <NotFound />;

@@ -4,9 +4,9 @@
 import type { DataSourceBody } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { callLeft, rowsCache, setSourceRows } from '../../src/datasources/index.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -23,6 +23,13 @@ import {
   sourceObject,
   sourceWorkspace,
 } from './workspace.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const word = tag();
 const TOKEN = `tok-planted-procedure-${word}`;

@@ -6,7 +6,7 @@
 // auto-switch.test.ts). The notice goes to the fake
 // inbox, read with `readFakeInboxSince`; a failing `send` is the part's seam.
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { readFakeInboxSince, type sendEmail } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,19 @@ import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
 import { cancelOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { setAutoDelete, stubStores, useFakeInbox } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 useFakeInbox();
 

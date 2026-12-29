@@ -3,12 +3,21 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
 import { onlyReduces } from '../../../src/advertising/transport/reduces.ts';
 import type { AdsPlatform, WireRequest } from '../../../src/advertising/transport/wire-types.ts';
 import { OVERRIDE_HEADERS, RAISING, REDUCING, SAMPLES } from './requests.ts';
 import { DISCOVERY_SAMPLES, PLATFORMS } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PACKAGES = fileURLToPath(new URL('../../../../', import.meta.url));
 

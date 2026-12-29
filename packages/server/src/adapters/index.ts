@@ -32,6 +32,7 @@ export {
 export {
   canSendEmail,
   type EmailAttachment,
+  type EmailKeyConflict,
   type EmailProvider,
   EmailProviderError,
   emailProvider,
