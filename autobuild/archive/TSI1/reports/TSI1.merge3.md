@@ -1,9 +1,7 @@
 STATUS: DONE
-
 Third merge of main (ddccbcf63d) into claude/final-build-tsi1-a-e-a: 514e4bcc48 (two parents), pushed. No repair commit was needed after it.
 
 ## Conflicts (21 files) and how they were joined: main's entries first, then ours
-
 - **Lists**: `api-contract-admin/src/contract.ts` and `server-admin/src/procedures/index.ts` (`payments`, then `automations`), `server-admin/src/audit.ts` (read-only procedures),
   `config/src/feature-keys.ts` and `features.ts` (`assistant.share`, then our two keys, all off), `db/src/schema/tenant.ts` and `tenant-tables.ts` (`shared_screens`, `shared_screen_opens`,
   then `automation_units`, all `keep`), `db/test/client-role.extras.json`, `db/test/platform/staff-roles.test.ts`, `tools/seed/platform.test.ts`
@@ -38,7 +36,6 @@ Merged by git and read against main: `lifecycle/delete.ts` (order after `lockTen
 Frozen files: main's only (`tenancy.md`, `permissions.md`, the manifest), as in main; so no `contract:record`. `findings.mjs --report --write`: no change.
 
 ## Commands (vitest one run at a time)
-
 | Command | Result |
 | --- | --- |
 | `pnpm install`, databases anew; `verify.mjs --only typecheck`, `lint`, `check` on the final code; `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed` | exit 0 each |
