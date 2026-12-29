@@ -4,20 +4,21 @@ Every step (21 of 21) is built, reviewed and archived here. Nothing is half done
 
 ## Where it stands
 
-- Pull request 192, branch `claude/final-build-ts7b`. Head of the code: `95f0ba6ac`; the commit after it changes only documents. It holds `main` `6e466b920` (platform migration 4534).
+- Pull request 192, branch `claude/final-build-ts7b`. Head of the code: `e5b460050` (merge); the commits after it change only documents. It holds `main` `217c2c8ae` (pull request 284, bundle 10: TAS5 with tenant migration 4640, TIMPVH).
 - TS6C is joined (merge `b57e42c36`): the workers' lists of databases know the region. TS6C is gone from `OPENING_WAITS_FOR`. How: `reports/TS7B-merge-main-4.md`.
-- Six security reviews, nothing above low open. The fifth covers the head `ca9bbc496`, the sixth everything after it (the repairs and the joins with `main` `6e466b920`); its two low points stand under TS7B-F4. The joined contract `docs/contracts/tenancy.md` was reviewed in the state `1e698245` (`TS7BmergeMain5.review.md`).
+- Six security reviews, nothing above low open. The fifth covers the head `ca9bbc496`, the sixth everything after it (the repairs and the joins with `main` `6e466b920`); its two low points stand under TS7B-F4. The merge of `217c2c8ae` came after it and changed no region rule and no code of this track; nobody else has looked at it yet. The joined contract `docs/contracts/tenancy.md` was reviewed in the state `1e698245` (`TS7BmergeMain5.review.md`).
 
 ## Measured
 
 - Full `pnpm verify` on `ad04a901e` (`main` `3e7bada16`): exit 0, 6,460 s, 144,090 passed, 0 failed.
 - On `95f0ba6ac`: typecheck, lint, `pnpm check`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `report.mjs`, and the tests of regions, registry, jobs, tenant payments, lifecycle, export and deletion, standby and acceptance tools.
+- On `e5b460050`: typecheck, lint, `--only check`, `frozen.mjs --reviewed`, `e2e-gate.mjs --reviewed`, `report.mjs`, and the tests named in the last section of `reports/TS7B-merge-main-4.md`.
 - `pnpm rehearse:restore` passes (`0dddf9dcf`).
 - KPIs, on the merge of `5067f0a71`: K1 0 leaks of 4,565 in 289 s (over the 240 s of its suite, as on `main` alone), K2 in 96 s, K4 0 failed of 5,114.
 
 ## Not measured, not done
 
-- No full verify and no KPI on `95f0ba6ac`; GitHub's run on the head counts. No browser suite here since `main` `5067f0a71` came in.
+- No full verify and no KPI on `95f0ba6ac` or `e5b460050`; GitHub's run on the head counts. No browser suite here since `main` `5067f0a71` came in.
 - Nothing hosted (Vercel, Neon, DNS), nothing with TS6B.
 
 ## Open findings (autobuild/FINDINGS.md)
