@@ -3,14 +3,16 @@
   "status": "running",
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "016VpDmnq3mEQTFeFkgjKumt",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TUI19S14",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "1b9dd075cb3a19eaf801f49a096f3034d5e93615",
     "issued": false,
-    "issued_at": "2026-12-29T22:04:43Z"
+    "issued_at": "2026-12-29T22:04:57Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI19S01": {
@@ -202,7 +204,7 @@
     "TUI19S15",
     "TUI19S16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_011mHxC8xa3AKKFRzUtytaQ4",
   "runner_started_at": "2026-12-23T21:20:42Z",
   "taken_over_at": "2026-12-29T22:04:55Z"
 }

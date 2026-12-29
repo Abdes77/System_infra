@@ -4,14 +4,14 @@
 // owner is shown.
 //   CARE_FULL=1      every state in all four combinations of width and language too
 //   CARE_PICTURES=1  writes the pictures into docs/pictures/TUI19
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { findings } from './a11y/scan';
+import { atRest, findings, placesOf } from './a11y/scan';
 import { ADMIN } from './admin/helpers';
 import { pinToTemplate } from './db';
 import { api, unique } from './helpers';
@@ -25,10 +25,10 @@ export const fullRun = FULL || PICTURES;
 
 /**
  * The states that the suites too read in all four combinations, as many as the seconds of section 8
- * allow; each costs about 1.7 s more than two readings. None since the catalogue of businesses came
- * into the journey: `CARE_FULL=1` reads every state in all four.
+ * allow. Of the staff journey none since the catalogue of businesses came into it; `CARE_FULL=1`
+ * reads every state in all four.
  */
-export const fourTimes: ReadonlySet<string> = new Set<string>();
+export const fourTimes: ReadonlySet<string> = new Set(['workspace-note', 'workspace-sign-in']);
 
 /** How long `scan` of a11y/scan.ts waits before each reading, whatever the page does. */
 const FIXED_WAIT = 500;
@@ -116,9 +116,20 @@ async function findingsOf(page: Page): Promise<string[]> {
   return said.length > 0 ? said : failing.map((v) => `[${v.impact}] ${v.id}: ${v.help}`);
 }
 
-/** `scan` of a11y/scan.ts, as strict and as soft, with the wait for a page that stands still. */
+/**
+ * `scan` of a11y/scan.ts, as strict and as soft, with the wait for a page that stands still in
+ * place of its least time: a page that goes on loading fails, and every open window and every
+ * switch's knob has to be in its place.
+ */
 async function read(page: Page, label: string): Promise<void> {
   await standsStill(page);
+  await atRest(page, { leastMs: 0 });
+  const { windows, switches, misses } = await placesOf(page);
+  if (windows + switches > 0) {
+    const description = `${label}: ${windows} windows, ${switches} switches`;
+    test.info().annotations.push({ type: 'places', description });
+  }
+  expect.soft(misses, `${label}: off their place\n${misses.join('\n')}`).toEqual([]);
   const found = await findingsOf(page);
   expect.soft(found, `${label}: accessibility findings\n${found.join('\n')}`).toEqual([]);
 }
@@ -137,8 +148,16 @@ const DIR = join(import.meta.dirname, '..', 'docs', 'pictures', 'TUI19');
 const DESKTOP = { width: 1600, height: 1000 };
 const PHONE = { width: 390, height: 844 };
 
-/** Keeps the page as it stands, at desktop and phone width; only with `CARE_PICTURES=1`. */
-export async function picture(page: Page, name: string): Promise<void> {
+/**
+ * Keeps the page as it stands, at desktop and phone width; only with `CARE_PICTURES=1`. `shown` is
+ * what stands on the page at both widths: the title, which every page of the console has.
+ */
+export async function picture(
+  page: Page,
+  name: string,
+  // By its slot: behind an open dialog it has no role.
+  shown: Locator = page.locator('[data-slot="page-title"]'),
+): Promise<void> {
   if (!PICTURES) return;
   await test.step(`picture: ${name}`, async () => {
     mkdirSync(DIR, { recursive: true });
@@ -147,9 +166,8 @@ export async function picture(page: Page, name: string): Promise<void> {
       ['phone', PHONE],
     ] as const) {
       await page.setViewportSize(size);
-      // The frame of the console changes its form with the width; the title stands in both. By its
-      // slot: behind an open dialog it has no role.
-      await expect(page.locator('[data-slot="page-title"]')).toBeVisible();
+      // The frame of the app changes its form with the width; this stands in both.
+      await expect(shown).toBeVisible();
       // The whole page: the window as high as it, because what is fixed to the window (the menu)
       // would end in the middle. An open dialog is shown in its window, as people see it.
       if ((await page.getByRole('dialog').count()) === 0) {
@@ -257,6 +275,66 @@ export function typedAs(moment: Date): { date: string; time: string } {
 /** Closes a customer that a test made. */
 export async function closeCustomer(page: Page, tenantId: string): Promise<void> {
   await staffCall(page, 'tenants.close', { tenantId });
+}
+
+/** A customer of the test's own on the newest CRM template, and the address of its administrator. */
+export interface OwnCustomer {
+  tenantId: string;
+  customer: string;
+  subdomain: string;
+  owner: string;
+}
+
+/** Makes an `OwnCustomer` through the staff API, as whoever is signed in on `page`. */
+export async function ownCustomer(page: Page): Promise<OwnCustomer> {
+  const subdomain = unique('work');
+  const customer = `Miller Garage ${subdomain.slice(-6)}`;
+  const owner = `${unique('owner')}@example.test`;
+  const input = { name: customer, subdomain, ownerEmail: owner, planKey: 'standard' };
+  const { id: tenantId } = await staffCall(page, 'tenants.create', input);
+  return { tenantId, customer, subdomain, owner };
+}
+
+const WORKSPACE = join(import.meta.dirname, '..', 'tools', 'dev', 'workspace.mjs');
+
+/** The staff workspace app and its API, in processes of their own. */
+export interface WorkspaceApp {
+  /** Resolves when both answer; rejects with the words of the processes when they end before. */
+  ready: Promise<void>;
+  /** Stops both and waits until they are gone. Can be called again. */
+  stop: () => Promise<void>;
+}
+
+/** Starts the staff workspace app at the address `host`, for the customer at `tenantHost`. */
+export function startWorkspaceApp(host: string, tenantHost: string): WorkspaceApp {
+  const child = spawn(process.execPath, [WORKSPACE, '--target', 'e2e'], {
+    env: { ...process.env, WORKSPACE_HOST: host, WORKSPACE_TENANT_HOST: tenantHost },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let said = '';
+  const gone = new Promise<void>((resolve) => {
+    child.once('close', () => resolve());
+    child.once('error', () => resolve());
+  });
+  const ready = new Promise<void>((resolve, reject) => {
+    const hear = (chunk: Buffer) => {
+      said += chunk;
+      if (said.includes('dev:workspace ready')) resolve();
+    };
+    child.stdout.on('data', hear);
+    child.stderr.on('data', hear);
+    child.once('error', reject);
+    void gone.then(() => reject(new Error(`the staff workspace app ended:\n${said.slice(-3000)}`)));
+  });
+  // Handled from the start: a rejection that nobody waits for closes the browser.
+  ready.catch(() => undefined);
+  return {
+    ready,
+    stop: async () => {
+      child.kill('SIGTERM');
+      await gone;
+    },
+  };
 }
 
 const TICK = join(import.meta.dirname, '..', 'tools', 'e2e', 'rollout-tick.ts');
