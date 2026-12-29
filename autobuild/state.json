@@ -212,7 +212,7 @@
     "TINB4S10",
     "TINB4S11"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01P1cPKEBdK54t2o34kumEiN",
   "runner_started_at": "2026-12-18T19:20:50Z",
   "taken_over_at": "2026-12-29T12:22:36Z"
 }
