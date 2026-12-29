@@ -14,9 +14,10 @@
 // only. A command that fails stops the stage; `--resume` runs the stage again.
 // When a target of another region was switched (`client-na`, part 31 2.20), `jobs:rebuild` runs once
 // more for that region, last, with that target's platform database and no tenant database URL (its
-// databases come from the registry). That run never stops the stage, and ends after
-// `waits.regionRebuildMs`: its job pointers live in databases this switch did not move, so a failure
-// is a line of the report with the command to run by hand.
+// databases come from the registry); `jobs:rebuild --staff` runs once, for it walks every region.
+// The extra run never stops the stage, and ends after `waits.regionRebuildMs`: its job pointers live
+// in databases this switch did not move, so a failure is a line of the report with the command to
+// run by hand.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_HOSTING_WAITS, runCommand, switchVariable, TIMED_OUT } from './hosting.mjs';

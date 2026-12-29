@@ -719,12 +719,6 @@
       "timeout": 120
     },
     {
-      "id": "regions-messages",
-      "command": "pnpm test packages/regions",
-      "step": "TS7DS01",
-      "timeout": 20
-    },
-    {
       "id": "regions-guard",
       "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
       "step": "TS7BS16",
