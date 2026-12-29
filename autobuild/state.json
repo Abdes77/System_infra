@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T22:11:03Z",
-  "runner": "01LiNex34wxAy6eFYn7gPsbR",
+  "runner": "016VpDmoiV9WXAGkFCbtHTZn",
   "lean": true,
   "current": {
     "id": "TUI10S12",
     "phase": "build",
     "attempt": 1,
     "base": "b1fed2e6916552562673cadd9a3229bf8496a069",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T14:36:04Z"
   },
   "steps": {
@@ -209,8 +209,8 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": "trig_01PwxpKtt89eDXmccA6KeZVX",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T22:11:06Z",
-  "taken_over_at": "2026-12-25T09:21:47Z",
+  "taken_over_at": "2026-12-29T12:54:36Z",
   "reason": "parked by the chain session until the weekly reset (31 December 21:00 UTC); S12 next"
 }
