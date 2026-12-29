@@ -395,31 +395,84 @@ export const designDefaultQuery = () =>
 
 // ---------- sign-in (the email-code endpoints of the client instance) ----------
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+async function post(
+  path: string,
+  body: unknown,
+  signal?: AbortSignal,
+  headers?: Record<string, string>,
+): Promise<Response> {
   return fetch(path, {
     ...(signal ? { signal } : {}),
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
+    headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__, ...headers },
     body: JSON.stringify(body),
   });
 }
 
-/** Asks for a sign-in code to be emailed; false when the server refused. */
+/** Longer than any answer to a sign-in takes; a call that hangs is one without an answer. */
+const SIGN_IN_LIMIT_MS = 20_000;
+
+/** The answer of a sign-in call, or null without one. */
+const ask = (path: string, body: unknown, headers?: Record<string, string>) =>
+  post(path, body, AbortSignal.timeout(SIGN_IN_LIMIT_MS), headers).catch(() => null);
+
+/**
+ * Asks for a sign-in code to be emailed; false when it was not, whatever the reason: before the
+ * code is proven nothing may differ between a known and an unknown address.
+ */
 export async function sendCode(email: string): Promise<boolean> {
-  return (await post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })).ok;
+  const body = { email, type: 'sign-in' };
+  return (await ask('/api/auth/email-otp/send-verification-otp', body))?.ok === true;
+}
+
+/**
+ * Why a sign-in did not come about (autobuild/steps/TUI01B-DESIGN.md, section 3): the code was not
+ * accepted (`refused`), the workspace's network rule, the method is not accepted any more, company
+ * sign-on is asked for, the rules changed meanwhile (`again`), too many tries, no answer.
+ */
+export type SigninRefusal = 'refused' | 'network' | 'method' | 'sso' | 'again' | 'wait' | 'lost';
+
+/** What an answer that is no sign-in means, read from its status and `code`, never from its text. */
+async function signinRefusal(res: Response): Promise<SigninRefusal> {
+  if (res.status >= 500) return 'lost';
+  if (res.status === 429) return 'wait';
+  if (res.status === 404) return 'method';
+  // The sign-in routes name the code at the top; what stands before every route, under `json`.
+  const said = await res.json().catch(() => null);
+  switch (`${res.status} ${said?.code ?? said?.json?.code}`) {
+    case '403 NETWORK_NOT_ALLOWED':
+      return 'network';
+    case '403 method_not_allowed':
+    case '401 method_switched_off':
+      return 'method';
+    case '403 sso_required':
+      return 'sso';
+    case '403 policy_changed':
+    case '403 sign_in_again':
+      return 'again';
+    case '409 REFRESH_REQUIRED':
+      // This build is too old: nothing was done, and the app offers the reload.
+      emitAppEvent('refresh-required');
+      return 'lost';
+  }
+  return 'refused';
 }
 
 /**
  * Signs in with the emailed code. `challenge`: the person has an authenticator, there is no session
  * yet (`toChallenge` of next-path.ts). The answer holds the raw session token of a finished
- * sign-in: nothing of it is kept but whether it is a challenge.
+ * sign-in: nothing of it is kept but whether it is a challenge. `remember`: "Stay signed in" is
+ * ticked; the server grants it only where the rules of this address allow it.
  */
 export async function signInWithCode(
   email: string,
   otp: string,
-): Promise<'refused' | 'challenge' | 'session'> {
-  const res = await post('/api/auth/sign-in/email-otp', { email, otp });
-  if (!res.ok) return 'refused';
+  remember = false,
+): Promise<'session' | 'challenge' | SigninRefusal> {
+  const headers = remember ? { 'x-erp-remember': '1' } : undefined;
+  const res = await ask('/api/auth/sign-in/email-otp', { email, otp }, headers);
+  if (!res) return 'lost';
+  if (!res.ok) return signinRefusal(res);
   try {
     const { twoFactorRedirect } = await res.json();
     if (twoFactorRedirect === true) return 'challenge';

@@ -1,16 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
   "current": {
     "id": "TUI01S11",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "194212cf3c7d85d259c371fda3289965a411ed6e",
     "issued": false,
-    "issued_at": "2026-12-25T21:01:10Z"
+    "issued_at": "2026-12-29T12:22:21Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TUI01S10": {
@@ -98,6 +100,5 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "reason": "the account's week ends 21:10 UTC, 25 December; resume after 31 December 13:00 UTC",
   "taken_over_at": "2026-12-29T12:21:53Z"
 }

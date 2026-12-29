@@ -1,14 +1,16 @@
-// Accessibility scans of the second-factor page (R27, e2e/a11y/scan.ts): its states in the default
-// language and in the right-to-left test language, light in a wide window and dark at phone width.
+// Accessibility scans of the pages of signing in (R27, e2e/a11y/scan.ts): the sign-in form, the
+// invitation and the states of the second-factor page, in the default language and in the right-to-left test language, light in a wide window and dark at phone width.
 import { expect, type Page, test } from '@playwright/test';
 import { scanBoth } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
 import { signInOnPage } from '../ui';
 import {
   ACME,
+  APP,
   enrolThroughApi,
   enter,
   GLOBEX,
+  invited,
   keyOf,
   newMember,
   problem,
@@ -35,6 +37,40 @@ async function expectNoSideways(page: Page): Promise<void> {
 for (const mode of ['light', 'dark'] as const) {
   test.describe(mode, () => {
     test.use({ viewport: { width: mode === 'dark' ? 390 : 1280, height: 844 } });
+
+    test(`the sign-in form (${mode})`, async ({ page }) => {
+      if (mode === 'dark') await darken(page);
+      await page.goto(`http://${ACME}/login`);
+      await expect(page.getByRole('checkbox', { name: 'Stay signed in' })).toBeVisible();
+      await expect(page.getByText('Sign-in is secured by')).toBeVisible();
+      await scanBoth(page, `sign-in, email, ${mode}`);
+      await expectNoSideways(page);
+      await page.getByRole('checkbox', { name: 'Stay signed in' }).click();
+      await page.getByLabel('Email').fill(newMember('acme'));
+      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByLabel('Code').fill('000000');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await page.mouse.move(0, 0);
+      await scanBoth(page, `sign-in, code with an error, ${mode}`);
+      await expectNoSideways(page);
+      await page.goto(`http://${APP}/login`);
+      await expect(page.getByText('Vanyre', { exact: true })).toBeVisible();
+      await scanBoth(page, `sign-in on the platform, ${mode}`);
+      await expectNoSideways(page);
+    });
+
+    test(`an invitation (${mode})`, async ({ page }) => {
+      if (mode === 'dark') await darken(page);
+      await page.goto((await invited()).link);
+      await expect(page.getByLabel('Email')).toBeVisible();
+      await expect(page.getByRole('checkbox', { name: 'Stay signed in' })).toBeVisible();
+      await scanBoth(page, `invitation, ${mode}`);
+      await expectNoSideways(page);
+      await page.goto(`http://${ACME}/accept-invitation`);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await scanBoth(page, `invitation that failed, ${mode}`);
+    });
 
     test(`setting an authenticator up (${mode})`, async ({ page }) => {
       if (mode === 'dark') await darken(page);

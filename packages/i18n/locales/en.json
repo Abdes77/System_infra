@@ -45,6 +45,19 @@
     "sendFailed": "The code could not be sent. Try again.",
     "codeRefused": "That code was not accepted. Check it or ask for a new one.",
     "useAnotherEmail": "Use another email",
+    "emailPlaceholder": "you@company.com",
+    "newCode": "Send a new code",
+    "staySignedIn": "Stay signed in",
+    "securedBy": "Sign-in is secured by {{domain}}.",
+    "noWayIn": "This workspace uses a way of signing in that this page does not offer. Ask your workspace's administrator.",
+    "refusal": {
+      "network": "This workspace does not allow signing in from your network. Try again from your company's network, or ask your workspace's administrator.",
+      "method": "This way of signing in is not accepted here any more. Ask your workspace's administrator if you see no other way.",
+      "sso": "This workspace signs its people in through the company's own sign-in. Ask your workspace's administrator how to get in.",
+      "again": "The rules for signing in changed in the meantime. Start again.",
+      "wait": "Too many tries. Wait a moment, then try again.",
+      "lost": "The server did not answer. Check your connection and try again: what you typed is still here."
+    },
     "secondFactor": {
       "title": {
         "checking": "Checking your sign-in",

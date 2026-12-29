@@ -31,8 +31,8 @@ import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
 import { BillingAlert } from './billing/billing-alert';
 import { ReadOnlyBanner } from './billing/read-only-banner';
-import { showSwitch } from './login';
 import { SearchBox } from './search';
+import { showSwitch } from './show-switch';
 import { SupportBanner } from './support-banner';
 
 /** The client's block registry: the standard blocks. */

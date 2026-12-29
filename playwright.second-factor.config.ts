@@ -5,26 +5,39 @@ import { defineConfig, devices } from '@playwright/test';
 import { psql } from './tools/db/lib.mjs';
 import { browserUse } from './tools/e2e/browser.mjs';
 
-// `pnpm test:second-factor`: the page `/login/second-factor` (e2e/second-factor) on a stack with
-// the authenticator deployed. `.env.e2e` leaves it off, so `pnpm test:e2e` runs the release
+// `pnpm test:second-factor`: signing in (e2e/second-factor) on a stack with a password and the
+// authenticator deployed. `.env.e2e` leaves it off, so `pnpm test:e2e` runs the release
 // configuration; here SIGNIN_METHODS is given to the web server alone. The database is reset the way
-// `pnpm test:e2e` does it (tools/e2e/reset.mjs, once, before the web server starts), then globex
-// requires a second factor. acme stays as it is: a second factor is the person's own choice.
-const GLOBEX = `(select tenant_id from platform.tenant_domains where hostname = 'globex.ws.localhost')`;
-const REQUIRE_SECOND_FACTOR = [
+// `pnpm test:e2e` does it (tools/e2e/reset.mjs, once, before the web server starts), then the
+// workspaces get their rules, all before the server starts, because it keeps what it read:
+// globex requires a second factor; at acme it is the person's own choice, a password is accepted and
+// "Stay signed in" lasts 30 days; gallery is open to one network only, and no test comes from it.
+const tenantOf = (name: string) =>
+  `(select tenant_id from platform.tenant_domains where hostname = '${name}.ws.localhost')`;
+const GLOBEX = tenantOf('globex');
+const ACME = tenantOf('acme');
+const RULES = [
   `insert into platform.features (key) values ('signin.policy') on conflict do nothing`,
-  `insert into platform.tenant_overrides (tenant_id, features)
-   values (${GLOBEX}, '{"signin.policy": true}'::jsonb)
+  ...[GLOBEX, ACME].map(
+    (tenant) => `insert into platform.tenant_overrides (tenant_id, features)
+   values (${tenant}, '{"signin.policy": true}'::jsonb)
    on conflict (tenant_id) do update
      set features = platform.tenant_overrides.features || excluded.features`,
+  ),
   `insert into tenant.signin_policy (tenant_id, methods, second_factor, idle_minutes, absolute_hours)
    values (${GLOBEX}, '{email-code}', 'required', 720, 720)`,
+  `insert into tenant.signin_policy
+     (tenant_id, methods, second_factor, idle_minutes, remember_idle_days, absolute_hours)
+   values (${ACME}, '{email-code,password}', 'optional', 720, 30, 720)`,
+  // A range for documentation (RFC 5737): nobody's address.
+  `insert into tenant.network_policy (tenant_id, cidrs)
+   values (${tenantOf('gallery')}, '{203.0.113.0/24}')`,
 ];
 
 const e2eEnv = parseEnv(readFileSync(new URL('./.env.e2e', import.meta.url), 'utf8'));
 if (process.env.E2E_RESET_DONE !== '1' && process.env.TEST_WORKER_INDEX === undefined) {
   execFileSync(process.execPath, ['tools/e2e/reset.mjs'], { stdio: 'inherit' });
-  psql(REQUIRE_SECOND_FACTOR, { db: 'erp_e2e' });
+  psql(RULES, { db: 'erp_e2e' });
   process.env.E2E_RESET_DONE = '1';
 }
 Object.assign(process.env, e2eEnv);

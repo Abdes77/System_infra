@@ -33,10 +33,8 @@ import { BillingPending, loadBillingPage } from './views/billing/billing-data';
 import { BuilderPage, BuilderPending, loadBuilderPage } from './views/builder';
 import { ErrorView } from './views/error';
 import { Home } from './views/home';
-import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
-import { AcceptInvitationPage } from './views/settings/accept-invitation';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
 import { orgDeps } from './views/settings/org-deps';
 import {
@@ -115,6 +113,16 @@ async function hasSession(): Promise<boolean> {
 
 const rootRoute = createRootRoute({ component: Root });
 
+// The pages with the sign-in form are chunks of their own: whoever is signed in never needs them.
+const LoginPage = pageChunk(
+  () => import('./views/login'),
+  (m) => m.LoginPage,
+);
+const AcceptInvitationPage = pageChunk(
+  () => import('./views/settings/accept-invitation'),
+  (m) => m.AcceptInvitationPage,
+);
+
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
@@ -124,6 +132,7 @@ const loginRoute = createRoute({
     // (a user who is not a member, a locked workspace) leaves the page to sign in again.
     if (await hasSession().catch(() => false)) throw redirect({ href: search.next ?? '/' });
   },
+  loader: () => LoginPage.load(),
   component: LoginPage,
 });
 
@@ -323,6 +332,9 @@ const acceptInvitationRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { id: string } => ({
     id: typeof search.id === 'string' ? search.id : '',
   }),
+  loader: async () => {
+    if (!isAppHost()) await AcceptInvitationPage.load();
+  },
   component: function AcceptInvitation() {
     const { id } = acceptInvitationRoute.useSearch();
     return isAppHost() ? <NotFound /> : <AcceptInvitationPage invitationId={id} />;

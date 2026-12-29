@@ -4,11 +4,13 @@ import { randomUUID } from 'node:crypto';
 import { expect, type Page } from '@playwright/test';
 import { literal, psql } from '../../tools/db/lib.mjs';
 import { totpCode } from '../admin/helpers';
-import { browserFetch, tenantHost, unique } from '../helpers';
+import { apiSignIn, browserFetch, tenantHost, unique } from '../helpers';
 import { messagesTo, signInOnPage } from '../ui';
 
 export const ACME = tenantHost('acme');
 export const GLOBEX = tenantHost('globex');
+/** Refuses every sign-in from here: its network rule names another network. */
+export const GALLERY = tenantHost('gallery');
 export const APP = 'app.localhost:3000';
 export const PATH = '/login/second-factor';
 
@@ -47,6 +49,32 @@ export function leaveHalfEnrolled(email: string): void {
       where user_id = (select id from auth."user" where email = ${literal(email)})`,
     db,
   );
+}
+
+/** Invites a new address to acme as a viewer; resolves to the address and the link of the email. */
+export async function invited(): Promise<{ email: string; link: string }> {
+  const email = `${unique('invited')}@e2e.test`;
+  const admin = await apiSignIn('admin@acme.test', ACME);
+  const { roles } = (await admin.call('config.resolved')).data.config as {
+    roles: { id: string; key: string }[];
+  };
+  const roleIds = roles.filter((role) => role.key === 'viewer').map((role) => role.id);
+  expect((await admin.call('members.invite', { email, roleIds })).status).toBe(200);
+  let link = '';
+  await expect
+    .poll(
+      () => {
+        const text = messagesTo(email)
+          .map((m) => m.text)
+          .join(' ');
+        link = /https?:\/\/[^\s/]+\/accept-invitation\?id=[0-9a-zA-Z-]+/.exec(text)?.[0] ?? '';
+        return link;
+      },
+      // A job sends the mail, a second or two after the request.
+      { message: `no invitation arrived for ${email}`, timeout: 30_000 },
+    )
+    .not.toBe('');
+  return { email, link };
 }
 
 /** The state of the page, as its form names it. */

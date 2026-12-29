@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
 import { redeemUrl } from '../host';
 import { ownerQuery } from '../session-signal';
-import { showSwitch } from './login';
+import { showSwitch } from './show-switch';
 
 export function TenantPicker() {
   const { t } = useTranslation(['shell', 'auth']);

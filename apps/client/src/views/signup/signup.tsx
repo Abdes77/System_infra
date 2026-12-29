@@ -4,10 +4,10 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, sendCode, signInWithCode } from '../../api';
+import { api, type SigninRefusal, sendCode, signInWithCode } from '../../api';
 import { toChallenge } from '../../next-path';
-import { showSwitch } from '../login';
 import { forgetSession } from '../root';
+import { showSwitch } from '../show-switch';
 import { issuesOf, subdomainProblem, suggestSubdomain } from './rules';
 
 type Step = 'checking' | 'email' | 'code' | 'workspace';
@@ -20,7 +20,11 @@ type Problem =
   | 'subdomainReserved'
   | 'subdomainTaken'
   | 'seatsInvalid'
+  | Exclude<SigninRefusal, 'refused'>
   | null;
+
+/** The refusals of a sign-in whose text is the sign-in form's own. */
+const SIGNIN_PROBLEMS: readonly unknown[] = ['network', 'method', 'sso', 'again', 'wait', 'lost'];
 
 const ISSUE_PROBLEMS: Record<string, Problem> = {
   'workspaceName:required': 'nameRequired',
@@ -86,6 +90,7 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
       const result = await signInWithCode(email.trim(), code.trim());
       if (result === 'refused') return setProblem('codeRefused');
       if (result === 'challenge') return toChallenge(router.history, '/signup');
+      if (result !== 'session') return setProblem(result);
       forgetSession();
       setStep('workspace');
     } finally {
@@ -121,7 +126,9 @@ export function SignupPage({ cancelled }: { cancelled: boolean }) {
 
   const message = problem ? (
     <p role="alert" className="text-sm text-destructive">
-      {t(`billing:signup.${problem}`)}
+      {t(
+        SIGNIN_PROBLEMS.includes(problem) ? `auth:refusal.${problem}` : `billing:signup.${problem}`,
+      )}
     </p>
   ) : null;
 

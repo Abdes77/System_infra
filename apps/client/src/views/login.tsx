@@ -1,117 +1,49 @@
-// `/login`: the workspace's logo, name and colours, then the email, then the emailed code.
+// `/login`: the workspace's logo, name and colours, on the platform address the platform's own, and
+// the sign-in form with what this address accepts. A chunk of its own.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
-import { AuthLayout, BrandMark, Button, Input, Label } from '@erp/ui';
+import { AuthBrand, AuthLayout } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
-import { type FormEvent, useState } from 'react';
-import { brandingQuery, sendCode, signInWithCode } from '../api';
+import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
 import { safeNext, toChallenge } from '../next-path';
+import { useSigninOptions } from '../signin-options';
 import { forgetSession } from './root';
-
-type Step = 'email' | 'code';
-type Problem = 'sendFailed' | 'codeRefused' | null;
-
-export const showSwitch = __APP_ENV__;
+import { showSwitch } from './show-switch';
+import { SignInForm, UnderSignIn } from './sign-in-form';
 
 export function LoginPage() {
-  const { t } = useTranslation('auth');
+  const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const next = safeNext(useSearch({ strict: false }).next);
-  const appHost = isAppHost();
-  const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
-  const [step, setStep] = useState<Step>('email');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
-  const [problem, setProblem] = useState<Problem>(null);
-  const [busy, setBusy] = useState(false);
+  const branding = useQuery({ ...brandingQuery(), enabled: !isAppHost() });
+  const { options, read } = useSigninOptions();
 
-  const name = branding.data?.name;
-  const logoUrl = branding.data?.logoUrl;
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setProblem(null);
-    try {
-      if (step === 'email') {
-        if (await sendCode(email.trim())) setStep('code');
-        else setProblem('sendFailed');
-        return;
-      }
-      const result = await signInWithCode(email.trim(), code.trim());
-      if (result === 'refused') return setProblem('codeRefused');
-      if (result === 'challenge') return toChallenge(router.history, next);
-      forgetSession();
-      // The router sends a session that still needs its second factor on to that page.
-      if (next) router.history.replace(next);
-      else await router.navigate({ to: '/' });
-    } finally {
-      setBusy(false);
-    }
+  async function goOn(): Promise<void> {
+    forgetSession();
+    // The router sends a session that still needs its second factor on to that page.
+    if (next) router.history.replace(next);
+    else await router.navigate({ to: '/' });
   }
 
   return (
     <AuthLayout
       logo={
-        logoUrl ? (
-          <img src={logoUrl} alt={name ?? ''} className="h-12 w-auto" />
-        ) : (
-          <BrandMark className="h-12 w-auto" />
-        )
+        <AuthBrand
+          name={branding.data?.name ?? t('common:brand')}
+          logoUrl={branding.data?.logoUrl}
+        />
       }
-      title={name ?? t('signIn')}
+      title={<h1>{t('signIn')}</h1>}
+      footer={<UnderSignIn options={options} />}
     >
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        {step === 'email' ? (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="email">{t('email')}</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{t('codeSentTo', { email })}</p>
-            <Label htmlFor="code">{t('code')}</Label>
-            <Input
-              id="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-            />
-          </div>
-        )}
-        {problem ? (
-          <p role="alert" className="text-sm text-destructive">
-            {t(problem)}
-          </p>
-        ) : null}
-        <Button type="submit" disabled={busy}>
-          {step === 'email' ? t('sendCode') : t('signIn')}
-        </Button>
-        {step === 'code' ? (
-          <Button
-            type="button"
-            variant="link"
-            onClick={() => {
-              setStep('email');
-              setCode('');
-              setProblem(null);
-            }}
-          >
-            {t('useAnotherEmail')}
-          </Button>
-        ) : null}
-        <LanguageSwitch appEnv={showSwitch} />
-      </form>
+      <SignInForm
+        options={options}
+        onSession={goOn}
+        onChallenge={() => toChallenge(router.history, next)}
+        onOutdated={read}
+      />
+      <LanguageSwitch appEnv={showSwitch} />
     </AuthLayout>
   );
 }

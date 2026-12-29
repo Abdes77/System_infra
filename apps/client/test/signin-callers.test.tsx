@@ -362,6 +362,24 @@ describe('the signup', () => {
     expect(app.visited).not.toContain('/');
   });
 
+  it.each([
+    [401, 'ANY', en.billing.signup.codeRefused],
+    [429, 'ANY', en.auth.refusal.wait],
+    [500, 'ANY', en.auth.refusal.lost],
+    [403, 'policy_changed', en.auth.refusal.again],
+  ])(
+    'a refusal with %s %s is told in its own words, and nobody goes on',
+    async (status, code, text) => {
+      fake.app = true;
+      fake.signIn = { status, body: JSON.stringify({ code }), session: 'none' };
+      const app = await open('/signup');
+      await app.signIn();
+      expect(app.host.querySelector('[role="alert"]')?.textContent).toBe(text);
+      expect(app.host.querySelector('#code')).not.toBeNull();
+      expect(app.host.querySelector('#workspace-name')).toBeNull();
+    },
+  );
+
   it('a finished sign-in goes on to the workspace step', async () => {
     fake.app = true;
     fake.signIn = signedInAs('full');

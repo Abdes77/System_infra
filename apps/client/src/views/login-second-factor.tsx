@@ -17,7 +17,6 @@ import { flushSync } from 'react-dom';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
 import { loginHref, safeNext } from '../next-path';
-import { showSwitch } from './login';
 import {
   appCode,
   backupCode,
@@ -30,6 +29,7 @@ import {
 } from './login-second-factor-calls';
 import { QrCode } from './login-second-factor-qr';
 import { forgetSession } from './root';
+import { showSwitch } from './show-switch';
 
 type View =
   | { name: 'checking' }
