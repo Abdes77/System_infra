@@ -3,12 +3,25 @@
 // before anything is done, and once more in the transaction that ends the writes. And the rows of the
 // tables it keeps are those that stand at that moment. The writes come from connections of the client
 // app, the deletion has its own.
-import { closeTenantToChanges, commitChange, getTenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  closeTenantToChanges,
+  commitChange,
+  getTenantDb,
+  type SqlRunner,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { registerServerJobs } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  documentWrite,
+  fullRow,
+  must,
+  newEntity,
+  put,
+} from '../../../db/test/documents/support.ts';
 import '../../src/index.ts';
 import { refundPayment } from '../../../server/src/tenant-payments/refunds.ts';
 import {
@@ -21,7 +34,7 @@ import {
   storedPayment,
 } from '../../../server/test/tenant-payments/payments-rig.ts';
 import type { PayingTenant } from '../../../server/test/tenant-payments/support.ts';
-import { DELETION_REFUNDS_RULE } from '../../src/lifecycle/alert-rules.ts';
+import { DELETION_REFUNDS_RULE, DELETION_STUCK_RULE } from '../../src/lifecycle/alert-rules.ts';
 import {
   createDeleteRunner,
   type DeletePhase,
@@ -109,6 +122,24 @@ async function askRefund(p: Paid): Promise<string> {
   expect(asked).toHaveLength(1);
   return asked[0]?.id as string;
 }
+/** A posted invoice of the tenant; answers its id. */
+const postInvoice = (t: PayingTenant) =>
+  inTenant(t.tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    await documentWrite(c, true);
+    const invoice = await fullRow(c, 'rt_invoice', t.tenantId, {
+      legal_entity_id: await newEntity(c, t.tenantId),
+      status: 'draft',
+      number: `F-${newId()}`,
+      posted_at: '2026-05-02T00:00:00Z',
+    });
+    await put(c, 'rt_invoice', invoice);
+    await must(c, `update tenant.rt_invoice set status = 'posted' where id = $1::uuid`, [
+      invoice.id,
+    ]);
+    await documentWrite(c, false);
+    return String(invoice.id);
+  });
 const setRefund = (t: PayingTenant, id: string, change: string) =>
   inTenant(t.tenantId, (q) =>
     q(`update tenant.payment_refunds set ${change} where tenant_id = $1 and id = $2`, [
@@ -421,6 +452,62 @@ describe('refunds nobody knows the end of', () => {
     seams.down.clear();
     await go(w);
     await expectWaits(w, 1);
+  }, 60_000);
+
+  it('its database gives no answer while it waits: staff are told that, and the wait counts on', async () => {
+    const { t, refundId } = await withRefund();
+    const w = await deletionOf(t, 'automatic');
+    const soon = (days: number) => ({
+      now: new Date(w.now.getTime() + days * DAY),
+      tenantIds: [t.tenantId],
+    });
+    await go(w);
+    await expectWaits(w, 1);
+    const { waitingSince } = (await row(w)).progress;
+    expect(await DELETION_STUCK_RULE.evaluate(soon(5))).toEqual([]);
+    seams.down.add(t.tenantId);
+    expect(await go(w)).toBe('queued');
+    expect((await row(w)).progress).not.toHaveProperty('waitingFor');
+    expect(await DELETION_STUCK_RULE.evaluate(soon(5))).toHaveLength(1);
+    seams.down.clear();
+    await go(w);
+    await expectWaits(w, 1);
+    expect((await row(w)).progress.waitingSince).toBe(waitingSince);
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w);
+    await expectGone(w);
+  }, 60_000);
+
+  it('an invoice posted while it waits at the line is kept: the documents are written anew', async () => {
+    const t = await plannedTenant(rig);
+    const p = await rig.paid(t);
+    const first = await postInvoice(t);
+    const w = await deletionOf(t, 'staff');
+    let refundId = '';
+    let lines = 0;
+    const options: DeleteRunnerOptions = {
+      afterLine: async () => {
+        lines += 1;
+        if (lines === 1) refundId = await askRefund(p);
+      },
+    };
+    await go(w, options);
+    await expectWaits(w, 1);
+    const second = await postInvoice(t);
+    expect(await runRefundJob(t, refundId)).toBe('done');
+    await go(w, options);
+    await expectGone(w);
+    // The line with the refund, the one that found the invoice, and the last one.
+    expect(lines).toBe(3);
+    const kept: Record<string, unknown[]> = {};
+    for (const f of await registered(t.tenantId)) {
+      if (f.kind !== 'documents') continue;
+      const [, ...written] = await retainedLines(f.object_key);
+      const ids = written.map((l) => (l as { document?: { id?: unknown } }).document?.id);
+      const pass = f.object_key.includes('-pass2') ? 'second' : 'first';
+      kept[pass] = [...(kept[pass] ?? []), ...ids].sort();
+    }
+    expect(kept).toEqual({ first: [first], second: [first, second].sort() });
   }, 60_000);
 
   it('reopened while it waits, it ends and nothing was done', async () => {
