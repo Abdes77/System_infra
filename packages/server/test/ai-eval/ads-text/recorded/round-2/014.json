@@ -1,0 +1,36 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Roasted Monday, shipped Tuesday",
+        "Small batch coffee beans",
+        "Meet the Night Ferry blend"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Whole beans from Madison, Wisconsin, ready for the grinder. Order a bag.",
+        "Free shipping on two bags or more. Order a blend and a decaf to compare.",
+        "What does a small batch taste like? Order from Fennimore and find out."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Coffee beans by mail",
+        "Skip or cancel any time",
+        "A coffee subscription for grinders"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Set how often the beans arrive. Skip or cancel any time.",
+        "Tweak the grind, change the ratio, taste again. We send the beans.",
+        "Fresh beans in the mailbox, decaf too. Start a Fennimore subscription."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

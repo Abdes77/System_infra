@@ -3,7 +3,7 @@
 export { parseConfigDoc } from './document.ts';
 export { isPatchEntry } from './issues.ts';
 export { migrateConfigDoc } from './migrate.ts';
-export { referencedIds, type ViewFieldRef, viewFieldRefs } from './refs.ts';
+export { conditionFields, referencedIds, type ViewFieldRef, viewFieldRefs } from './refs.ts';
 export {
   actionSchema,
   bodySchemas,

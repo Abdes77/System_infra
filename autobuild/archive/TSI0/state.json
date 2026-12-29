@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:33:06Z",
+  "runner": "01Mqro98bKnaMzMzcPfVzQPJ",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TSI0S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:39:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TSI0S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:08:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSI0S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:29:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TSI0S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:39:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TSI0S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:43:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TSI0S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:11:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSI0S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:55:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TSI0S08": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TSI0S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:46:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TSI0S08a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T17:41:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TSI0S01",
+    "TSI0S02",
+    "TSI0S03",
+    "TSI0S04",
+    "TSI0S05",
+    "TSI0S06",
+    "TSI0S07",
+    "TSI0S08a",
+    "TSI0S09"
+  ],
+  "watchdog": "trig_012mfapTj6udabkiH5AKijvE",
+  "runner_started_at": "2026-12-23T02:33:10Z",
+  "taken_over_at": "2026-12-23T15:54:14Z",
+  "last_failure": {
+    "id": "TSI0S08",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSI0S08.md) says:\n# TSI0S08 · Licences and acceptance\n\nWritten by the orchestrator, not by a builder. The readings were taken in attempt 1 (KSI1 met, KSI2 missed in 105 of 484 cells, as `misses.json` lists). What cannot pass is the gate's `pnpm verify`: its limit is 1,000 s and this container needs longer with every test passing.\n\n- Gate of attempt 1: stopped at 1,000 s, no failing test; its test phase ran on to its end by itself: 63,233 passed, 0 failed, 48 skipped, 1,201 s.\n- Full `pnpm verify` afterwards, alone on the machine, to its end: `Verify: exit 0 in 1185 s` (1,599 files passed, 26 skipped; 63,233 tests passed, 48 skipped).\n\nWanted: a replan as in track T12G (`autobuild/COORDINATION.md` section 7, `autobuild/CHAIN_C.md` differences 5 and 8). No limit raised, no test changed.",
+    "log": null,
+    "at": "2026-12-23T17:36:59Z"
+  },
+  "finished_at": "2026-12-23T17:46:44Z"
+}

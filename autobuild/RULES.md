@@ -111,14 +111,30 @@ The build is unattended: nobody is watching and nobody can answer a question.
     second copy; port only what is missing. Each dropped or shrunk step gets a DECISIONS line "reuse
     existing <thing> instead of port". A reviewer flags any duplicate implementation as a MUST.
 
-16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
-    visual part of a block or layout. New features are built as data, logic, API procedures and
-    background work, proven by API-level and unit tests (no new browser test for a new screen).
-    Existing screens keep working as they are: change them only when your change would break
-    them, and keep their tests as they are (never loosened, accessibility and browser suites
-    included). Every screen or UI part your step would have built is left out and written in the
-    step report as a line for the trunk's `autobuild/UI_DEFERRED.md`: track, step, what the
-    screen must do, which API procedures it calls. It is built later from the owner's mockups.
+16. **Build the screens with the feature** (owner, 23 December 2026: "it is ok to build the screens
+    now"; it ends the rule of 9 December 2026, no new UI before the mock-ups). A step whose feature
+    a person uses builds its screen too, in the design of `autobuild/designs/vanyre/`, from the parts
+    of `@erp/ui`, the blocks and the design tokens; nothing is invented for one screen. The rule and the
+    defaults are `docs/REQUIREMENTS.md` section 23. Every screen has its loading, empty, error and
+    no-permission states, works at phone width, by keyboard and with a screen reader, takes its texts
+    from the catalog, and has its browser test and `pnpm test:a11y`. The shared shell (frame,
+    navigation, Today page) is changed by track TUI01 only: write what you need from it on the board.
+    Screens put off before this rule are part 59; no new row goes into `autobuild/UI_DEFERRED.md`.
+17. **Blocks first** (owner, 25 December 2026, order 935 of the board; `docs/REQUIREMENTS.md`
+    section 4.2). Before you code a screen or a part of one, take the first of these that does
+    the job: (a) an existing block with its settings, placed on a configured page; (b) the
+    existing block with one more setting, added to the block itself so that every screen can use
+    it; (c) a new block, and then a general one: named for what it does, never for its module
+    (`lines`, not `invoicing.lines`), with settings for everything that differs between its uses
+    (the record type or source, the columns, the totals, the actions), and offered in the
+    builder; (d) a hand-coded page, only for what cannot be a block today. Under (d) your report
+    carries one line `NOT FROM BLOCKS: <screen>: <reason>`. A module's settings are declared in
+    the settings registry (`docs/HOWTO.md`, "Declare a module setting"): no new table for
+    settings and no hand-built settings form for values the registry can hold. Where your brief
+    asks for a one-off screen that (a), (b) or (c) can make with every "Done when" item still
+    met, build it that way and say so in the report; otherwise build what the brief says and
+    write the `NOT FROM BLOCKS` line. Until a track of part 60 (`docs/design/part-60.md`) is in
+    `main`, what needs its pieces is built as the brief says and gets that line too.
 
 ## Rules for reviewers
 
@@ -136,6 +152,10 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
    - **Honest tests:** tests that assert nothing, were weakened, or mock away the thing they
      claim to prove; missing tests for a "Done when" item.
    - **Stubs:** placeholder code presented as finished.
+   - **One-off screens** (builder rule 17): a block that serves one screen or has no
+     settings; a hand-coded list, form or settings page that a block with settings could be; a
+     new table or form for settings the registry can hold. Send it back like any other
+     departure.
 3. Fix what you find, directly in the working tree, with a test for each behavioural fix. Stay
    inside the step: no refactors for taste, no new features, no style-only edits.
 4. Keep the verify command and the step's "Done when" commands passing, and run them before

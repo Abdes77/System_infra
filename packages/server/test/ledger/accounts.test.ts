@@ -21,7 +21,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { ACCOUNT_ROLES } from '@erp/ledger';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import {
@@ -57,6 +57,13 @@ import { testApp } from '../../src/testing.ts';
 import { useXa } from '../packs/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const wrap = vi.hoisted(() => ({
   /** Holds the next change of this action open, applied and not committed. */
@@ -403,10 +410,10 @@ describe('applying a pack', () => {
     const f = await fresh(false);
     const legalEntityId = await applied(f.ctx);
     expect(await accountsOf(f)).toEqual([]);
-    expect(await packStatus(f, legalEntityId)).toMatchObject({
-      status: 'outdated',
-      applied: { parts: {} },
-    });
+    const status = await packStatus(f, legalEntityId);
+    expect(status.status).toBe('outdated');
+    // The tax part of the pack needs no record type.
+    expect(status.applied?.parts).toEqual({ tax: status.latestVersion });
     const refused = [{ path: 'legalEntityId', code: 'pack_not_applied' }];
     expect(await refusalOf(requirePack(f, legalEntityId, 'accounting'))).toEqual(refused);
     const ctx = contextOf(f.db, await publish(f.db), f.ctx.policy);
@@ -424,7 +431,8 @@ describe('applying a pack', () => {
     const f = await fresh();
     const legalEntityId = await applied(f.ctx, 'XA');
     expect(await accountsOf(f)).toEqual([]);
-    expect((await packStatus(f, legalEntityId)).applied?.parts).toEqual({});
+    const status = await packStatus(f, legalEntityId);
+    expect(status.applied?.parts).toEqual({ tax: status.latestVersion });
   });
 });
 
@@ -749,7 +757,7 @@ describe('what an install leaves', () => {
     expect(apply?.detail).toEqual({
       packId: 'se',
       packVersion: [null, packVersion],
-      parts: { chart: packVersion },
+      parts: { chart: packVersion, tax: packVersion },
     });
     // On request: counts and roles, with the type they are of.
     await remove(f, await idOf(f, '1930'));

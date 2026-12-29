@@ -7,12 +7,12 @@ import { type CountryPack, createRegistry } from '@erp/country-packs';
 import { FIXTURE_PACKS } from '@erp/country-packs/testing';
 import { commitChange, getTenantDb, registerPreCommitCheck, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ACCOUNT_ROLES } from '@erp/ledger';
 import { createRoleCache } from '@erp/permissions/server';
 import { createRecordStore } from '@erp/records';
 import { insertRawRecord } from '@erp/records/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ledgerSettingsSchema,
   ledgerSettingsSetInputSchema,
@@ -33,6 +33,14 @@ import {
   usePackRegistryForTests,
 } from '../../src/packs/index.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { xa, xu } = FIXTURE_PACKS;
 let ws: Workspace;

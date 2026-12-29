@@ -1,9 +1,10 @@
 import type { Server } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { assertSafeDbRole, UnsafeDbRoleError } from '@erp/db';
-import { assertEgressConfig } from '@erp/server/adapters';
+import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
+import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { createPortalApp, portalDomainProblem } from '@erp/server/portal';
-import { shutdown } from '@erp/server/shutdown';
+import { stopOnSignals } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
 
 export const app = createPortalApp();
@@ -30,13 +31,21 @@ export async function start(port: number): Promise<void> {
     console.error(`portal API refuses to start: ${problem}`);
     process.exit(1);
   }
-  const server = serve({ fetch: app.fetch, port }) as Server;
-  console.log(`portal API listening on ${port}`);
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => {
-      void shutdown(server).then(() => process.exit(0));
-    });
+  try {
+    assertTaxProviderConfig();
+  } catch (error) {
+    console.error(
+      `portal API refuses to start: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exit(1);
   }
+  const server = serve({
+    fetch: app.fetch,
+    port,
+    serverOptions: API_SERVER_OPTIONS,
+  }) as Server;
+  console.log(`portal API listening on ${port}`);
+  stopOnSignals(server);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

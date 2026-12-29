@@ -4,8 +4,8 @@
 // seconds while a value is `stale` (a `job` field being recalculated). The cache keys are not
 // under `records`: the device copy never stores them.
 import type { ComputedState, TypePlans } from '@erp/blocks';
-import { queryOptions, useQuery } from '@tanstack/react-query';
-import { POLL_MS } from './cache.ts';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
+import { POLL_MS, pollEvery } from './cache.ts';
 import { toDataError } from './errors.ts';
 import { computedKey, plansKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
@@ -57,6 +57,7 @@ export function createFormulasAccess({
 }: FormulasAccessInput) {
   return {
     usePlans(typeId: string): TypePlans | null {
+      const client = useQueryClient();
       const q = useQuery(
         queryOptions({
           queryKey: plansKey(tenantId, configVersion),
@@ -65,7 +66,8 @@ export function createFormulasAccess({
           // a failed load is tried again at the usual period (else the plans stay away until the
           // next configuration version).
           staleTime: Number.POSITIVE_INFINITY,
-          refetchInterval: (query) => (query.state.status === 'error' ? POLL_MS : false),
+          refetchInterval: (query) =>
+            query.state.status === 'error' ? pollEvery(client, POLL_MS) : false,
           refetchOnWindowFocus: false,
         }),
       );
@@ -74,6 +76,7 @@ export function createFormulasAccess({
     },
 
     useComputed(typeId: string, ids: readonly string[]): ComputedState {
+      const client = useQueryClient();
       const key = computedKey(tenantId, typeId, ids);
       const sorted = key[4];
       const reading = sorted.length > 0;
@@ -90,7 +93,8 @@ export function createFormulasAccess({
           );
           return Object.assign({}, ...answers) as ComputedOutput;
         },
-        refetchInterval: (query) => (hasStale(query.state.data) ? COMPUTED_STALE_MS : POLL_MS),
+        refetchInterval: (query) =>
+          pollEvery(client, hasStale(query.state.data) ? COMPUTED_STALE_MS : POLL_MS),
       });
       return {
         values: reading ? ((q.data ?? EMPTY) as ComputedState['values']) : EMPTY,

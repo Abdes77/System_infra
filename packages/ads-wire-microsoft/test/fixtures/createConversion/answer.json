@@ -1,0 +1,28 @@
+{
+  "operation": "createConversion",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addconversiongoals?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is the name that was sent, because results name their goal by it.",
+  "input": {
+    "name": "Won deals",
+    "kind": "won"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ConversionGoalIds": ["9000000901"],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "id": "Won deals"
+    }
+  }
+}

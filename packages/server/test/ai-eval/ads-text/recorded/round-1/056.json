@@ -1,0 +1,25 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Towing in Amarillo",
+        "Call for a Tow Truck",
+        "Flatbed Towing",
+        "Battery Jump Start",
+        "Tire Change on the Road",
+        "Car Won't Start?",
+        "Jimbos Towing",
+        "Flat Tire in Amarillo?"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Call us, say where the car is, and we will talk about the tow.",
+        "Tow truck, flatbed, jump start and tire change in Amarillo.",
+        "Stuck by the interstate? Give Jimbos Towing a call."
+      ],
+      "primaryTexts": [],
+      "paths": ["towing", "amarillo"],
+      "businessName": ""
+    }
+  ]
+}

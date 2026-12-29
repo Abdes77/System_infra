@@ -1,0 +1,30 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The table \"Country Codes\" has the name \"Bahamas, The\". The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA02MsQrCQBAF+3zFkvoVXmmZaCNICg1YL3eLWTC54G6EAz9eRQiZdoY558iueaJTQqvTnY5q84MLdTwKVtuXWXCRr4liuDr7YmjSLT+T0eZR7Xc/QkDdsRkv75YHHtlA/SA1DuoFaKLrSxD+afUBAowDuIQAAAA="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000011",
+        "label": "Nassau, Bahamas, The",
+        "kind": "City",
+        "country": "BS"
+      }
+    ]
+  }
+}

@@ -4,7 +4,7 @@
 // rows); the cron route's call with `min(left, FLEET_CRON_BUDGET_MS)`; `startFleetTicks` with fake
 // timers (a fake tick, no database work). Every tick passes `parts` and the file's own prefix.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, fleetCronBudgetMs } from '../../src/app.ts';
 import type { runMonthlyCredits } from '../../src/credits/run.ts';
@@ -23,6 +23,13 @@ import {
   withFleetTicks,
 } from '../../src/fleet/tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The cron route's tests run without the dispatch URL: `dispatchConfigured()` answers false, so
 // no drain touches the shared queue (cron.test.ts proves the tick comes after a real drain).
@@ -358,7 +365,14 @@ describe('the admin cron route', () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     const tick = vi.fn(async (_budgetMs: number) => SUMMARY);
     const started = Date.now();
-    const res = await call(createAdminApp({ fleetTick: tick, rolloutTick: false }));
+    const res = await call(
+      createAdminApp({
+        fleetTick: tick,
+        rolloutTick: false,
+        lifecycleTick: false,
+        capacityTick: false,
+      }),
+    );
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -375,7 +389,14 @@ describe('the admin cron route', () => {
   it('with the seam false no tick runs and fleet is null; a failed tick answers null too', async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const off = await call(createAdminApp({ fleetTick: false, rolloutTick: false }));
+    const off = await call(
+      createAdminApp({
+        fleetTick: false,
+        rolloutTick: false,
+        lifecycleTick: false,
+        capacityTick: false,
+      }),
+    );
     expect(await off.json()).toEqual({
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
@@ -383,8 +404,11 @@ describe('the admin cron route', () => {
     });
     const failing = await call(
       createAdminApp({
+        capacityTick: false,
         reportError: () => {},
         rolloutTick: false,
+        // The real lifecycle tick would run its hourly parts on the shared database (T11FS06).
+        lifecycleTick: false,
         fleetTick: async () => {
           throw new Error('boom');
         },

@@ -10,7 +10,7 @@ import { contract, contractToJson } from '@erp/api-contract';
 import { type Change, platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
 import { createApp } from '../../src/app.ts';
 import { AUTH_ALLOWED, AUTH_PLATFORM_ONLY, AUTH_ROUTE_METHOD } from '../../src/auth/allow-list.ts';
@@ -28,6 +28,7 @@ import { codeBox, cookieOf, sql } from '../auth/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { APP_HOST } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, workspaceHostname } from '../workspace/support.ts';
 import {
   askForCode,
@@ -92,6 +93,7 @@ const CODE = 'NETWORK_NOT_ALLOWED';
 const REFUSED = { status: 403, code: CODE };
 const quiet = { reportError: () => {} };
 
+afterAll(removeSupportStaff);
 afterEach(() => {
   probe.policy = null;
   probe.skew = 0;
@@ -300,11 +302,19 @@ describe('a later way in cannot be forgotten', () => {
       'authenticate in finishOAuthFlow',
     ],
     [`${SERVER}/routes/openapi.ts openapi`]: ['none', 'the description of the API'],
+    [`${SERVER}/routes/payments-hook.ts payments-hook`]: ['none', 'signed by the payment provider'],
+    // A customer of the workspace, sent on to the payment page: no member.
+    [`${SERVER}/routes/payments-pay.ts payments-pay`]: ['none', 'the token of a pay address'],
     [`${SERVER}/routes/schedule-hooks.ts schedule-hooks`]: ['none', 'signed by the scheduler'],
+    // The directory's vendor calls from its own cloud: the list is for the members' own requests.
+    [`${SERVER}/routes/scim.ts scim`]: ['none', "the bearer token of the workspace's directory"],
     [`${SERVER}/routes/signin.ts signin-options`]: [
       'a session',
       'not checked: says only none, pending or full',
     ],
+    // Both answers of an identity provider and the mailed code; the start and the metadata make no
+    // session and are not checked, as a request for a code is not (../sso/entry.test.ts).
+    [`${SERVER}/routes/sso.ts sso`]: ['a session', 'networkRefuses in signingIn'],
     // Portal users have sessions of their own and are no members: the list is not for them.
     [`${SERVER}/portal/routes/index.ts health`]: ['none', 'the state of the process'],
     [`${SERVER}/portal/routes/index.ts bootstrap`]: ['none', 'the portal page before sign-in'],
@@ -349,7 +359,8 @@ describe('a later way in cannot be forgotten', () => {
     expect([...direct].sort()).toEqual(['/api/audit/export', '/api/auth/*', '/api/rpc/*']);
 
     // A module said to take none has nothing of a member's session in its file.
-    const member = /getSession\b|authenticate\(|createHandoffSession|createSupportSession/;
+    const member =
+      /getSession\b|authenticate\(|createHandoffSession|createSupportSession|createSsoSession/;
     for (const [key, [takes]] of Object.entries(MODULES)) {
       const [file = '', name] = key.split(' ');
       if (takes === 'none') expect(files.get(file), name).not.toMatch(member);
@@ -370,6 +381,34 @@ describe('a later way in cannot be forgotten', () => {
     const redeemed = await get(`/api/handoff/redeem?token=${token}`, session);
     expect(redeemed.status).toBe(403);
     expect(redeemed.headers.getSetCookie()).toEqual([]);
+    // Single sign-on: the two answers of an identity provider and the mailed code. From inside each is
+    // read, and refused for what it holds.
+    await grantTenantFeature(w.tenantId, 'signin.sso');
+    const signOn = (from: string) =>
+      Promise.all([
+        get(`/api/sso/oidc/callback/${newId()}?code=c&state=s`, null, from),
+        ...['/api/sso/saml/acs', '/api/sso/confirm'].map((path) =>
+          app.fetch(
+            new Request(`https://${w.host}${path}`, {
+              method: 'POST',
+              headers: { origin: `https://${w.host}`, 'x-forwarded-for': from },
+              body: '{}',
+              redirect: 'manual',
+            }),
+          ),
+        ),
+      ]);
+    for (const res of await signOn(net.outside)) {
+      expect([res.status, res.headers.getSetCookie()]).toEqual([403, []]);
+      expect(await res.json()).toMatchObject({ json: { code: CODE } });
+    }
+    const read = await signOn(net.inside);
+    expect(read.map((res) => res.headers.get('location'))).toEqual([
+      '/login?error=sso_state_invalid',
+      '/login?error=saml_unsolicited',
+      null,
+    ]);
+    expect([read[2]?.status, await read[2]?.json()]).toEqual([400, { code: 'sso_code_invalid' }]);
     // A real state of this tenant: an unknown one is refused before anyone looks at the session.
     // Its box does not open, so from inside the flow ends at the step after the session.
     const state = newState();
@@ -421,6 +460,11 @@ describe('a later way in cannot be forgotten', () => {
         'a hand-off becomes a session',
         /\b(?:createHandoffSession|createSupportSession)\s*\(/,
         ['auth/handoff.ts', 'routes/handoff.ts'],
+      ],
+      [
+        'a single sign-on becomes a session',
+        /\bcreateSsoSession\s*\(/,
+        ['auth/handoff.ts', 'routes/sso.ts'],
       ],
       ['a session is made', /\bcreateSession\s*\(|\.createSession\b/, ['auth/handoff.ts']],
     ];
@@ -798,27 +842,46 @@ describe('a lock-out', () => {
     expect(await me(office.inside, session)).toBe('UNAUTHENTICATED');
     expect((await signIn(newAddress)).status).toBe(403);
 
-    // Staff switch the key off (`overrides.setFeature`): within 30 s the list is not applied.
+    // Staff switching the key off opens nothing (J-3): the list holds, and the plan cannot end it.
     await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: false });
     probe.skew += 30_000;
+    expect((await signIn(newAddress)).status).toBe(403);
+    await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: true });
+    probe.skew += 30_000;
+
+    // A support session, which the list does not bind, empties it, with a reason.
+    const token = await handoffTicket('support', userId, w.tenantId);
+    const redeemed = await s.app.as(null, w.host).get(`/api/handoff/redeem?token=${token}`);
+    expect(redeemed.status).toBe(302);
+    const support = { from: away.outside, session: { cookie: cookieOf(redeemed) } };
+    const kept = await callFrom(s.app, w.host, 'signin.networkGet', support);
+    expect(kept.data).toMatchObject({ cidrs: [oldList], active: true });
+    const emptying = { cidrs: [], version: (kept.data as { version: number }).version };
+    const reason = 'The office moved';
+    expect((await callFrom(s.app, w.host, 'signin.networkSet', support, emptying)).status).toBe(
+      422,
+    );
+    const emptied = await callFrom(s.app, w.host, 'signin.networkSet', support, {
+      ...emptying,
+      reason,
+    });
+    expect(emptied.status, JSON.stringify(emptied.data)).toBe(200);
+
+    // The admin is in again and saves the corrected list, which holds.
     const back = await signIn(newAddress);
     expect(back.status).toBe(200);
     const sent = { from: newAddress, session: back.session };
-    const kept = await callFrom(s.app, w.host, 'signin.networkGet', sent);
-    expect(kept.data).toMatchObject({ cidrs: [oldList], active: false, address: newAddress });
-    const { version } = kept.data as { version: number };
-    const saved = await callFrom(s.app, w.host, 'signin.networkSet', sent, { ...change, version });
+    const saved = await callFrom(s.app, w.host, 'signin.networkSet', sent, change);
     expect(saved.status, JSON.stringify(saved.data)).toBe(200);
     expect(await storedNetworkPolicy(w.tenantId)).toEqual([newList]);
-
-    // Switched on again, the corrected list holds.
-    await overrideFeatures(w.tenantId, { [FEATURE_SIGNIN_NETWORK]: true });
-    probe.skew += 30_000;
     expect(await me(newAddress, back.session)).toBe('ok');
     expect(await me(office.inside, back.session)).toBe(CODE);
     expect((await signIn(office.inside)).status).toBe(403);
     expect((await signIn(newAddress)).status).toBe(200);
-    const live = await sql('select 1 from auth.session where user_id = $1::uuid', [userId]);
+    const live = await sql(
+      'select 1 from auth.session where user_id = $1::uuid and support_staff_id is null',
+      [userId],
+    );
     expect(live).toHaveLength(2);
   });
 });

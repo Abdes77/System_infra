@@ -14,9 +14,8 @@
 //               planned beat.
 //   fence       on each old primary as erp_migrator: `revoke connect … from public` and from every
 //               other holder, `grant connect` to erp_migrator, erp_replicator and erp_backup, a check
-//               that no application role can still connect, then `pg_terminate_backend` for every
-//               backend of erp_client, erp_admin, erp_dispatch, erp_ops on that database until none
-//               is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
+//               that no other role can still connect, then `pg_terminate_backend` for every
+//               backend of a role but those three on that database until none is left (fence.mjs). Disaster: best effort, 10 s per pair, `fenced`, `unreachable` (no
 //               server answered) or `failed` (it is up and may still take writes; the switch goes
 //               on). Planned: required.
 //   final-beat  planned only: the application connections ended once more, then one beat after the
@@ -42,8 +41,13 @@
 //   hosting     every target of `targets` (the command line reads tools/standby/targets.json) through
 //               its driver (tools/standby/hosting.mjs, design 2.8): the new database settings, then a
 //               redeploy in STANDBY_HOSTING_REGION. `--driver` replaces every target's driver. The
-//               driver `manual` records the stage as waiting and stops; `--resume` goes on.
-//   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs).
+//               driver `manual` records the stage as waiting and stops; `--resume` goes on. A target
+//               with a `hostingRegion` stays there. An `optional` target whose project variable is
+//               empty is left out: the stage records it in `notSwitched`, the report repeats it, and a
+//               later `--resume` leaves it out too.
+//   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs), then
+//               `jobs:rebuild` once more for the region of each target of another region; a failure
+//               of that one is a line of the report, not a stop.
 //   health      each target's healthUrl answers 200 within 10 minutes.
 // With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
 // needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
@@ -950,7 +954,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
         : 'erp_migrator and erp_replicator reach each standby, which is a standby with its subscription; data up to the last beat each holds',
     fence:
       mode === 'planned'
-        ? 'each old primary refuses erp_client, erp_admin, erp_dispatch and erp_ops and their connections end (required)'
+        ? 'each old primary refuses every role but erp_migrator, erp_replicator and erp_backup and their connections end (required)'
         : `each old primary refuses the application roles and their connections end (best effort, ${DEFAULT_WAITS.fenceMs / 1000} s a pair)`,
     'final-beat': `one beat after the fence reaches each standby (at most ${DEFAULT_WAITS.finalBeatMs / 1000} s)`,
     detach: 'each standby drops its subscription; the slot stays on the old primary',
@@ -961,7 +965,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
         : 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
     hosting:
       targets.length > 0
-        ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
+        ? `${targets.map((t) => `${t.name} (${t.driver}${t.hostingRegion ? `, stays in ${t.hostingRegion}` : ''})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
         : none,
     after:
       targets.length > 0
@@ -1004,6 +1008,32 @@ function describeSeeds(name, { phase, files, reason }) {
     return `A run of standby:migrate had not finished on the standby of "${name}"; it may lack migrations of that run (pnpm db:migrate applies them to the new primary). Files whose seed rows may be missing: ${named}.`;
   }
   return `Whether a run of standby:migrate had finished on the standby of "${name}" could not be read (${reason ?? 'unknown'}): compare the rows its latest migrations seed.`;
+}
+
+/** The last lines of the report: what the hosting stages left for the operator to do. */
+function targetWarnings(state) {
+  const stage = (id) => state.stages.find((s) => s.id === id);
+  const lines = [];
+  for (const [entry, r] of Object.entries(stage('after')?.result ?? {})) {
+    if (r?.result !== 'failed') continue;
+    lines.push(
+      `  after ${entry} failed (${r.reason}): waiting jobs of that region may not run until it has; with DATABASE_SECRET_KEYS set, run: ${r.byHand}`,
+    );
+  }
+  const hosting = stage('hosting');
+  const health = stage('health');
+  for (const name of Object.keys(hosting?.result ?? {})) {
+    if (!health || health.status === 'skipped' || Object.hasOwn(health.result, name)) continue;
+    lines.push(
+      `  ${name} was switched, but a later run left it out: check its health, and run jobs:rebuild with its APP_REGION and platform database.`,
+    );
+  }
+  for (const [name, why] of Object.entries(hosting?.notSwitched ?? {})) {
+    lines.push(
+      `  ${name} was not switched: ${why}. If its project exists, it still uses the old database: set its new values there and redeploy it by hand.`,
+    );
+  }
+  return lines;
 }
 
 /** One line per pair, the totals and the warnings of a finished switch. */
@@ -1078,6 +1108,7 @@ export function reportOf(state) {
         `pnpm standby:cleanup --old-primary ${name}${state.mode === 'disaster' || opened?.result?.[name]?.recheck === 'unreachable' ? ' once it is back' : ''}, before the variables are swapped.`,
     );
   }
+  lines.push(...targetWarnings(state));
   return { lines, totalSeconds, pauseSeconds, unfenced };
 }
 
@@ -1121,7 +1152,8 @@ function describe(id, r) {
     return `${r.result} (${(r.variables ?? []).join(', ')})`;
   }
   if (id === 'health') return `answered 200 after ${r.afterSeconds} s`;
-  if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
+  if (id === 'after')
+    return r.result === 'ran' ? `ran in ${r.seconds} s` : `${r.result} (${r.reason})`;
   if (id === 'open' && r.recheck) return `${r.result ?? 'done'}; old primary ${r.recheck}`;
   if (id === 'open' && r.oldPrimary) {
     const o = r.oldPrimary;
@@ -1203,11 +1235,21 @@ export async function runSwitch(options = {}) {
       );
     }
     if (mode === 'planned') for (const pair of pairs) requireSource(pair);
-    // Every value the hosting stages need is there before stage 1, or nothing starts.
-    const hosting =
-      Array.isArray(targets) && targets.length === 0
+    // Every value the hosting stages need is there before stage 1, or nothing starts. A resumed
+    // switch whose stage `hosting` left an optional target out goes on without it, whatever is set now.
+    const leftOut = state?.stages.find((s) => s.id === 'hosting')?.notSwitched ?? {};
+    const asked = Array.isArray(targets)
+      ? targets.filter((t) => !(t?.optional && Object.hasOwn(leftOut, t.name)))
+      : targets;
+    const plan =
+      Array.isArray(asked) && asked.length === 0
         ? undefined
-        : prepareHosting(targets, env, { driver: args.driver, local: hostingOptions.local });
+        : prepareHosting(asked, env, {
+            driver: args.driver,
+            local: hostingOptions.local,
+            log: say,
+          });
+    const hosting = plan?.targets.length ? plan : undefined;
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
     // stage 1, not found after the hosting already points at the standby.
     if (hosting) parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
@@ -1233,6 +1275,7 @@ export async function runSwitch(options = {}) {
       waits: allWaits,
       sequenceMargin: config.sequenceMargin,
       readOnly: false,
+      notSwitched: plan?.notSwitched ?? {},
       hosting: hosting && {
         ...hosting,
         env,
@@ -1394,6 +1437,7 @@ async function execute({
               root: hosting.root,
               run: hosting.run,
               log: ctx.log,
+              waits: ctx.waits,
             });
           } else {
             result = await healthStage(hosting.targets, {
@@ -1446,6 +1490,9 @@ async function execute({
       finishedAt: finishedAt.toISOString(),
       ms: finishedAt.getTime() - startedAt.getTime(),
       ...(status ? { status } : {}),
+      ...(id === 'hosting' && Object.keys(ctx.notSwitched).length > 0
+        ? { notSwitched: ctx.notSwitched }
+        : {}),
       result,
     });
     if (id === 'report') state.finishedAt = finishedAt.toISOString();

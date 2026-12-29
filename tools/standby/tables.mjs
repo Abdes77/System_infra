@@ -42,16 +42,31 @@ export const STANDBY_SKIP = Object.freeze([
     reason:
       'the change feed itself (part 6, 2.2), for the same two reasons; after a switch feed:reset raises the epoch, which is copied, and every browser reads again',
   },
+  ...['tenant.totals_rollups', 'tenant.totals_rollup_rows', 'tenant.totals_rollup_members'].map(
+    (name) => ({
+      name,
+      reason:
+        "stored totals (part 32): they follow the change log, which is not copied, by the primary's own transaction numbers, so here they would call themselves complete without the last changes; without them every total is computed over the records until the daily totals.plan makes them again",
+    }),
+  ),
 ]);
 
 /**
  * The skipped tables a database empties when it is made a standby (`standby:init`, also `--rebuild`
- * of an old primary): the change feed. What they hold was written while this server was a primary;
- * nothing reads it on a standby, a tenant deleted on the primary would keep its rows here for good
- * (no delete of a table that is not copied arrives), and after the next switch `feed:reset` makes
- * every browser read again anyway. A name that does not exist is ignored.
+ * of an old primary): the change feed and the stored totals. What they hold was written while this
+ * server was a primary; nothing reads it on a standby, a tenant deleted on the primary would keep
+ * its rows here for good (no delete of a table that is not copied arrives), and after the next
+ * switch `feed:reset` makes every browser read again anyway. Old stored totals must be gone before
+ * that switch: they would answer for records that changed since. A name that does not exist is
+ * ignored.
  */
-export const STANDBY_EMPTIED = Object.freeze(['feed.ticks', 'tenant.change_log']);
+export const STANDBY_EMPTIED = Object.freeze([
+  'feed.ticks',
+  'tenant.change_log',
+  'tenant.totals_rollups',
+  'tenant.totals_rollup_rows',
+  'tenant.totals_rollup_members',
+]);
 
 /** The skip entry that matches `table` (`schema.table`), or undefined. */
 export function skipEntryOf(table, skip = STANDBY_SKIP) {

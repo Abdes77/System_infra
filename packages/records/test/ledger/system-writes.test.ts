@@ -7,8 +7,8 @@
 // not stand on one) or has no default. So `kind` of an entry, `not null default 'manual'`, is a
 // person's column in the registry of this file: what a later migration may bring.
 import type { TestTenant } from '@erp/db';
-import { purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { balances, openBooks, summedLines } from '../../../db/test/ledger/support.ts';
 import type { FieldDef } from '../../src/contract.ts';
 import { schemaIssues, type TypedTableDef } from '../../src/model/index.ts';
@@ -29,6 +29,13 @@ import {
   typeByKey,
 } from '../documents/support.ts';
 import { LEDGER_IDS, ledgerSchema } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/model/typed-tables/ledger.ts', async (original) => {
   const { LEDGER_TABLES } = await original<{ LEDGER_TABLES: TypedTableDef[] }>();

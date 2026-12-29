@@ -13,9 +13,15 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
-import { infiniteQueryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  infiniteQueryOptions,
+  type QueryClient,
+  useInfiniteQuery,
+  useQuery,
+} from '@tanstack/react-query';
 import { api, meQuery, queryClient } from '../../api';
-import { cachedMe, loadFresh } from '../../page-data';
+import type { PageMe } from '../../page-chunk';
+import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 
 export function StaffAccessPage() {
@@ -110,10 +116,10 @@ const staffAccessQuery = () =>
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 
-/** The route's loader: the list, fresh, before the page shows, for the user the page lets in. */
-export async function loadStaffAccessPage(): Promise<void> {
-  if (cachedMe()?.grants.manageMembers !== true) return;
-  await loadFresh(KEY, () => queryClient.prefetchInfiniteQuery(staffAccessQuery()));
+/** The list, fresh, before the page shows, for the user the page lets in (`screens/`). */
+export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
+  if (me.grants.manageMembers !== true) return;
+  await loadFresh(KEY, () => client.prefetchInfiniteQuery(staffAccessQuery()));
 }
 
 /** The page's loading text, as the route's pending view. */

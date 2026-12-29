@@ -4,13 +4,14 @@
 //   (`precache` in vite.config.ts), lazy chunks and locale files included. Each build has a cache
 //   of its own, named by its build id, so a session keeps every file of the build it started with.
 // - A navigation goes to the network first, so a new build is seen; the precached shell answers
-//   only when the network fails. `/api/*` is never answered or cached: the worker does not touch
-//   it, nor any request that is not a same-origin GET.
+//   when the network fails or has not answered within 4 seconds (sw-navigate.ts). `/api/*` is never
+//   answered or cached: the worker does not touch it, nor any request that is not a same-origin GET.
 // - A new worker waits. The caches of the other builds are removed when it activates, which
 //   happens after a reload (see register.ts), never under a page that still runs the old build.
 // - A push shows the neutral text the app stored (message `PUSH_TEXT`) and a click opens the inbox
 //   (sw-push.ts). Its cache `push-text` is not a build's cache and is kept across builds.
 
+import { handlesRequest, navigateWithFallback } from './sw-navigate';
 import {
   onNotificationClick,
   onPush,
@@ -77,16 +78,6 @@ async function removeOtherBuilds(): Promise<void> {
   await self.clients.claim();
 }
 
-async function navigate(request: Request): Promise<Response> {
-  try {
-    return await fetch(request);
-  } catch (error) {
-    const shell = await (await caches.open(CACHE)).match(SHELL);
-    if (shell) return shell;
-    throw error;
-  }
-}
-
 self.addEventListener('install', (event) => event.waitUntil(precache()));
 self.addEventListener('activate', (event) => event.waitUntil(removeOtherBuilds()));
 self.addEventListener('message', (event) => {
@@ -102,11 +93,18 @@ self.addEventListener('notificationclick', (event) =>
 );
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  const kind = handlesRequest(request, self.location.origin);
+  if (kind === null) return;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
-  if (request.mode === 'navigate') {
-    event.respondWith(navigate(request));
+  if (kind === 'navigate') {
+    event.respondWith(
+      navigateWithFallback(request, {
+        fetch: (r) => fetch(r),
+        caches,
+        cacheName: CACHE,
+        shell: SHELL,
+      }),
+    );
     return;
   }
   if (FILES.includes(url.pathname)) {

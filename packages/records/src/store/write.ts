@@ -27,7 +27,7 @@ import {
   type Values,
   type ValuesPatch,
 } from '../contract.ts';
-import { typedTableOf } from '../model/typed-tables.ts';
+import { typedTableOf, withDefaults } from '../model/typed-tables.ts';
 import { validateValues } from '../model/values.ts';
 import { isLongText } from '../sql/field-sql.ts';
 import {
@@ -75,7 +75,6 @@ import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numberin
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
 import {
   checkParents,
-  clearedToDefaults,
   databaseRefusal,
   dropSystem,
   firstSent,
@@ -236,10 +235,10 @@ export async function insertRows(
   });
 }
 
-const asJson = (changes: Changes): Json => changes as unknown as Json;
+export const asJson = (changes: Changes): Json => changes as unknown as Json;
 
 /** The stored values `stored` with `patch` over them: a `null` removes the value. */
-function storedOf(stored: Values, patch: ValuesPatch): Values {
+export function storedOf(stored: Values, patch: ValuesPatch): Values {
   const out: Values = { ...stored };
   for (const [field, value] of Object.entries(patch)) {
     if (value === null || value === undefined) Reflect.deleteProperty(out, field);
@@ -252,7 +251,7 @@ function storedOf(stored: Values, patch: ValuesPatch): Values {
  * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
  * for the caller now; `NotFoundError` when there is none or the caller may not read it now.
  */
-async function readAgain(
+export async function readAgain(
   ctx: StoreContext,
   type: RecordTypeDef,
   id: string | undefined,
@@ -263,7 +262,7 @@ async function readAgain(
 }
 
 /** The identifiers of a write, as the command log keeps them. */
-const idsOf = (type: RecordTypeDef, w: Written) => ({
+export const idsOf = (type: RecordTypeDef, w: Written) => ({
   typeId: type.id,
   id: w.row.id,
   version: w.row.version,
@@ -315,7 +314,7 @@ async function lockLine(
   return rows[0] ?? null;
 }
 
-function expectedVersionIssues(expected: unknown): ValidationIssue[] {
+export function expectedVersionIssues(expected: unknown): ValidationIssue[] {
   const ok =
     typeof expected === 'number' &&
     Number.isInteger(expected) &&
@@ -506,7 +505,7 @@ export async function create(
  * `expectedVersion`. On a line table the line's document is locked before the line, and with it the
  * one `moveTo` names, where an update puts the line.
  */
-function locked(
+export function locked(
   ctx: StoreContext,
   type: RecordTypeDef,
   id: string,
@@ -624,9 +623,9 @@ export async function update(
       // An org unit that changes must be a live unit of this tenant; one that stays is kept.
       const stored = (step.state.raw as RawRow).vals ?? {};
       await checkOrgUnitValues(tx, type, result.values, stored);
-      // So must a legal entity that changes; an update never fills one.
-      values = await checkEntityValues(tx, type, result.values, stored);
-      values = await clearedToDefaults(tx, type, values);
+      // So must a legal entity that changes; an update never fills one. An emptied value of a column
+      // that is never empty is the table's default.
+      values = await checkEntityValues(tx, type, withDefaults(type, result.values), stored);
     },
     apply: async (tx) => {
       const before = step.state.raw as RawRow;
@@ -656,7 +655,7 @@ export async function update(
         });
         if (hasStored(ctx.schema, type)) {
           const computed = computeStored(ctx, type, merged(plan.apply));
-          const changed = await computedPatch(tx, type, stored, computed);
+          const changed = computedPatch(type, stored, computed);
           patch = dropSystem(type, { ...plan.apply, ...changed });
         }
         // The rules hold on the merged row with its computed values, a stored value the patch

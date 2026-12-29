@@ -32,6 +32,7 @@ export {
   detachFiles,
   fileForDownload,
   type HeldFile,
+  UNCHECKABLE_DETAIL,
 } from './store/attachments.ts';
 export {
   type AuditDetailInput,
@@ -74,7 +75,7 @@ export {
   withReadiness,
   writeComputed,
 } from './store/computed.ts';
-export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
 export {
   LOCK_RESTARTS_MAX,
   type LockedRow,
@@ -82,7 +83,17 @@ export {
   lockParents,
   lockWithParents,
 } from './store/document-locks.ts';
-export { type DocumentStatus, documentStatus } from './store/document-state.ts';
+export {
+  allNumbersPrinted,
+  anyPostedDocuments,
+  countPostedDocuments,
+  type DaySpan,
+  type DocumentScope,
+  type DocumentStatus,
+  documentStatus,
+  hasPostedDocument,
+  PRINTED_SLICE_MAX,
+} from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
@@ -97,10 +108,15 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  type CommandWrite,
+  carryDeletes,
   commandIdOf,
+  type DeleteRow,
   hasAuditAfter,
+  lastDeletes,
   typesWrittenByOthers,
   versionActorOf,
+  versionOfCommand,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {
@@ -136,11 +152,15 @@ export {
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
   nextPatternNumber,
+  numberedAtPosting,
   type PatternRow,
+  periodDays,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
-export { mayWrite } from './store/rights.ts';
+export { type SetOwnerInput, setRecordOwner } from './store/owner.ts';
+export { checkWrite, type DryWrite, holdReadable, mayWrite } from './store/rights.ts';
+export { savedEvents } from './store/saved-events.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,
@@ -151,7 +171,13 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
-export { databaseRefusal, dropSystem, type RefusedUpdate } from './store/system-fields.ts';
+export {
+  databaseRefusal,
+  dropSystem,
+  type RefusedUpdate,
+  refuseSystemRows,
+  withoutSystemFields,
+} from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,
@@ -177,3 +203,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

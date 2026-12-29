@@ -9,7 +9,9 @@
 // `../money/numbering.ts` and `../packs/`, and what those refuse becomes the contract's code
 // (`VALIDATION` with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `org.*` does.
 // `money.context` answers the fields of `MoneyContext` only: never a tax number or an address.
+
 import type { schemas } from '@erp/api-contract';
+import { limitOr } from '@erp/config';
 import { defaultsOf } from '@erp/country-packs';
 import { ValidationError } from '@erp/db';
 import type { LegalEntity } from '@erp/records/entities';
@@ -43,7 +45,31 @@ import {
 } from '../money/numbering.ts';
 import { ratesTable } from '../money/rates-table.ts';
 import { applyPack, packRegistry, packStatus } from '../packs/index.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries(
+  {
+    key: 'legal-entities',
+    place: 'settings',
+    labelKey: 'money:entities.menu',
+    icon: 'building-2',
+    opens: { route: '/settings/legal-entities' },
+    feature: 'money.entities',
+    right: 'customize',
+    order: 42,
+  },
+  {
+    key: 'currencies',
+    place: 'settings',
+    labelKey: 'money:currencies.menu',
+    icon: 'coins',
+    opens: { route: '/settings/currencies' },
+    feature: 'money.currencies',
+    right: 'customize',
+    order: 44,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -115,7 +141,7 @@ function packDefaults(country: string): schemas.PackDefaults {
 }
 
 /** What the entity functions need, from the procedure context. */
-function callContext(context: RequestContext): MoneyCallContext {
+export function callContext(context: RequestContext): MoneyCallContext {
   const t = tenantContext(context);
   return {
     db: t.db,
@@ -185,7 +211,7 @@ export const money = {
         const ctx = callContext(context);
         return {
           entities: (await listEntitiesFor(ctx)).map(entityJson),
-          limit: ctx.limits[MONEY_ENTITIES_LIMIT_KEY] ?? MONEY_ENTITIES_LIMIT_DEFAULT,
+          limit: limitOr(ctx.limits[MONEY_ENTITIES_LIMIT_KEY], MONEY_ENTITIES_LIMIT_DEFAULT),
         };
       }),
     ),
@@ -243,14 +269,23 @@ export const money = {
   },
 
   packs: {
-    list: impl.money.packs.list.handler(({ errors }) => mapped(errors, async () => packList())),
+    // Code, no tenant data; still a member's procedure, so it asks for his context like every other.
+    list: impl.money.packs.list.handler(({ context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packList();
+      }),
+    ),
 
     status: impl.money.packs.status.handler(({ input, context, errors }) =>
       mapped(errors, () => packStatus(callContext(context), input?.legalEntityId)),
     ),
 
-    defaults: impl.money.packs.defaults.handler(({ input, errors }) =>
-      mapped(errors, async () => packDefaults(input.country)),
+    defaults: impl.money.packs.defaults.handler(({ input, context, errors }) =>
+      mapped(errors, async () => {
+        tenantContext(context);
+        return packDefaults(input.country);
+      }),
     ),
 
     apply: impl.money.packs.apply.handler(({ input, context, errors }) =>

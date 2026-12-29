@@ -85,7 +85,7 @@ const FREE: Record<string, string[]> = {
   ],
   rt_invoice_line: [
     ...['invoice_id', 'position', 'product_id', 'description', 'quantity', 'unit', 'unit_price'],
-    ...['unit_price_currency', 'discount_percent', 'tax_code', 'supply'],
+    ...['unit_price_currency', 'discount_percent', 'tax_code', 'supply', 'service_place'],
   ],
   rt_invoice_tax: [],
 };
@@ -105,6 +105,7 @@ const VALUES: [table: string, column: string, good: unknown[], bad: unknown[]][]
     ['', 'c62', 'PCE'],
   ],
   ['rt_invoice_line', 'supply', ['goods', 'services', null], ['', 'service']],
+  ['rt_invoice_line', 'service_place', ['supplier', 'customer'], ['', 'Customer', 'buyer']],
   ['document_renders', 'kind', ['pdf', 'a', 'x_1', 'a'.repeat(20)], ['', 'Pdf', '1a', '_a', 'a-b']],
   ['document_renders', 'kind', ['ubl'], ['a'.repeat(21)]],
   ['document_renders', 'bytes', [0, 9_000_000_000], [-1]],
@@ -172,7 +173,7 @@ for (const db of tenantDatabases()) {
         const both = { version: 1, extra: {} };
         const defaults: Record<string, JsonObject> = {
           rt_invoice: { ...both, kind: 'invoice', status: 'draft' },
-          rt_invoice_line: { ...both, supply: 'services' },
+          rt_invoice_line: { ...both, supply: 'services', service_place: 'supplier' },
           rt_invoice_tax: both,
         };
         for (const table of INVOICE_TABLES) {
@@ -454,12 +455,20 @@ for (const db of tenantDatabases()) {
         }
         return out;
       });
-    /** Stages the rows and swaps them in, the tables named in this order, as a restore does. */
-    const swap = (tenant: string, tables: readonly string[], rows: Record<string, string>) =>
+    /**
+     * Stages the rows and swaps them in, the tables named in this order, as a restore does; `newer`
+     * is a column the snapshot does not have yet.
+     */
+    const swap = (
+      tenant: string,
+      tables: readonly string[],
+      rows: Record<string, string>,
+      newer?: string,
+    ) =>
       withConn('admin', db.target, async (c) => {
         const run = newId();
         for (const table of tables) {
-          const columns = (await columnsOf(c, table)).map((x) => x.name);
+          const columns = (await columnsOf(c, table)).map((x) => x.name).filter((x) => x !== newer);
           await c.query(
             `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3, 0, $4::text[], $5::jsonb)`,
             [tenant, run, table, columns, rows[table]],
@@ -520,6 +529,27 @@ for (const db of tenantDatabases()) {
           // The locks are of kind `keep`: not in the call, the very same rows.
           expect(await rowsOf(w.tenant), tables.join()).toEqual(before);
         }
+      }));
+
+    it('invoice restore: a snapshot from before migration 1516 brings the same lines back', () =>
+      closed(async (w) => {
+        // The lines as the migration finds them: nobody has chosen a place yet.
+        await inTenant(
+          'migrator',
+          db.target,
+          w.tenant,
+          (c) => must(c, `update tenant.rt_invoice_line set service_place = 'supplier'`),
+          true,
+        );
+        const before = await rowsOf(w.tenant);
+        const older = (before.rt_invoice_line ?? '').replaceAll(
+          '"service_place": "supplier", ',
+          '',
+        );
+        expect(older).not.toContain('service_place');
+        await swap(w.tenant, TABLES, { ...before, rt_invoice_line: older }, 'service_place');
+        // Row for row the same, or the restore would refuse the tenant (`changed_since`).
+        expect(await rowsOf(w.tenant)).toEqual(before);
       }));
 
     it('invoice restore: the client role is refused on the restored rows as before', () =>

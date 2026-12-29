@@ -67,7 +67,8 @@ export function validateBands(bands: readonly CreditBand[]): BandIssue[] {
 /** The schedule, highest `belowPct` first. */
 export async function readSchedule(conn?: SqlRunner): Promise<CreditBand[]> {
   const rows = await (conn ?? authDb('admin')).query<{ below_pct: string; credit_pct: number }>(
-    'select below_pct::text as below_pct, credit_pct from platform.credit_schedule order by below_pct desc',
+    // By the number, not by the output column of the same name, which is text ("9.5" before "99").
+    'select below_pct::text as below_pct, credit_pct from platform.credit_schedule s order by s.below_pct desc',
   );
   return rows.map((r) => ({ belowPct: Number(r.below_pct), creditPct: Number(r.credit_pct) }));
 }

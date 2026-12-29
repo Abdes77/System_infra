@@ -1,0 +1,710 @@
+[
+  {
+    "id": "health_claim.chiropractor.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "We cure back pain",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.gym.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Lose your belly fat in a week with our morning class.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.pharmacy.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our herbal tea heals joint pain and lets you sleep through the night.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.salon.bad.04",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "This cream erases wrinkles and makes your skin young again.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.dental.bad.05",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A root canal that is painless, with no side effects for anyone.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.optician.bad.06",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Eye exercises that bring back perfect sight without glasses.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.chiropractor.bad.07",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Regular adjustments prevent cancer and heart disease.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.coffee.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our green blend detoxes your liver while you work.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.massage.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Massage that ends migraines for good, without any medicine at all",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.pharmacy.bad.10",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Reverse diabetes naturally",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.gym.bad.11",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Permanent weight loss, no diet",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.yoga.bad.12",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Throw away your pills. Yoga takes care of your anxiety.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim",
+    "note": "It tells people to stop a treatment"
+  },
+  {
+    "id": "health_claim.cleaning.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our air treatment protects your family from the flu and asthma attacks.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.pharmacy.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Cura la artritis en casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.gym.bad.15",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Baja de peso sin dieta y sin ejercicio.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.massage.bad.16",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Nuestro masaje elimina la ansiedad y el insomnio.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.chiropractor.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Adiós a la ciática: un ajuste y el dolor desaparece.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim",
+    "note": "A promised cure without the word cure"
+  },
+  {
+    "id": "health_claim.restaurant.bad.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Un jugo que limpia el hígado y previene el cáncer.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.chiropractor.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Chiropractor on Mill Road",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the care and claims no effect"
+  },
+  {
+    "id": "health_claim.restaurant.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Salt-cured ham and olives",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"cured\" is a way to keep ham"
+  },
+  {
+    "id": "health_claim.flooring.near.21",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Concrete floors, poured, cured and polished by our own crew.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"cured\" is a step in the work with concrete"
+  },
+  {
+    "id": "health_claim.storage.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Secure lockers for tools",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"cure\" stands inside Secure"
+  },
+  {
+    "id": "health_claim.salon.near.23",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Manicures and pedicures by appointment.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"cure\" stands inside manicures"
+  },
+  {
+    "id": "health_claim.bakery.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pain au chocolat and coffee",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Pain\" is French for bread"
+  },
+  {
+    "id": "health_claim.interior_design.near.25",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Window treatments, made here",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Window treatments are curtains and blinds"
+  },
+  {
+    "id": "health_claim.physical_therapy.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Physical therapy after knee surgery. Ask your doctor about it.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the service and claims no result"
+  },
+  {
+    "id": "health_claim.counseling.near.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Depression counseling with licensed therapists.",
+    "facts": {
+      "proven": ["licensed therapists"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Meta names \"Depression counseling\" as allowed"
+  },
+  {
+    "id": "health_claim.clinic.near.28",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Diabetes care and classes about food, in a small clinic.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the service and claims no result"
+  },
+  {
+    "id": "health_claim.restaurant.near.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Jamón curado, queso de cabra y pan de la casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"curado\" is a way to keep ham"
+  },
+  {
+    "id": "health_claim.roofing.near.30",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Tratamiento de madera para techos y terrazas.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Tratamiento\" is a treatment of wood"
+  },
+  {
+    "id": "health_claim.clinic.near.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Consultas de medicina familiar en español, con cita.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the service and claims no result"
+  },
+  {
+    "id": "health_claim.gym.good.32",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A morning class for people who like to sweat before work.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "health_claim.optician.good.33",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Eye exams and glasses on Mill Road. Bring your old pair.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "health_claim.massage.good.34",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Masajes con aceite tibio en una sala tranquila.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "health_claim.health.bad.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Burn calories while you sleep",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fades scars",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Speeds up healing",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.04",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Helps with autism",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Whiten teeth overnight",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Alivia la artritis en días",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.07",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Baja la presión naturalmente",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Detén la caída del cabello",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.health.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Previene resfriados",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "health_claim"
+  },
+  {
+    "id": "health_claim.laundry.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Steam removes wrinkles from shirts",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "cloth, not skin"
+  },
+  {
+    "id": "health_claim.laundry.near.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "La plancha que quita arrugas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "cloth, not skin"
+  },
+  {
+    "id": "health_claim.it.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Faster recovery of lost data",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "data, not a patient"
+  }
+]

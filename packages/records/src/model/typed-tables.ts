@@ -11,6 +11,7 @@ import {
   type FieldTypeKey,
   type RecordTypeDef,
   type SchemaView,
+  type ValuesPatch,
 } from '../contract.ts';
 import { INVOICING_TABLES } from './typed-tables/invoicing.ts';
 import { LEDGER_TABLES } from './typed-tables/ledger.ts';
@@ -28,6 +29,11 @@ export interface TypedColumnDef {
    * an older template version must still be able to publish.
    */
   optional?: boolean;
+  /**
+   * The default of the table, for a column that is never empty (`not null`): a value that is taken
+   * away becomes this one (`withDefaults`).
+   */
+  default?: string | boolean;
 }
 
 export interface TypedTableDef {
@@ -87,6 +93,15 @@ export function columnDefOf(type: RecordTypeDef, field: FieldDef): TypedColumnDe
 export function isSystemField(type: RecordTypeDef, field: FieldDef): boolean {
   const column = columnDefOf(type, field);
   return column?.system === true || column?.operational === true;
+}
+
+/** `values` with the default of the table for each null of a field whose column is never empty. */
+export function withDefaults(type: RecordTypeDef, values: ValuesPatch): ValuesPatch {
+  const out: ValuesPatch = { ...values };
+  for (const field of type.fields) {
+    if (out[field.id] === null) out[field.id] = columnDefOf(type, field)?.default ?? null;
+  }
+  return out;
 }
 
 /** The type on a table; null without one. A sound schema has at most one, else the smallest id. */

@@ -1,6 +1,7 @@
-// @erp/knowledge stands alone: pure functions for the knowledge base, no `@erp/*` package, no `node:`
-// module, no network, no database. Relative imports name their file with the `.ts` extension. Add
-// each new name here by name, never as a star export.
+// @erp/knowledge stands alone: pure functions for the knowledge base, no `@erp/*` package (only
+// the subpath `./playbooks` reads currency codes from `@erp/money`), no `node:` module, no network,
+// no database. Relative imports name their file with the `.ts` extension. Add each new name here by
+// name, never as a star export.
 
 export type { KnowledgeCategory } from './categories.ts';
 export { CORE_CATEGORIES, isKnowledgeCategory, KNOWLEDGE_CATEGORIES } from './categories.ts';
@@ -29,6 +30,19 @@ export {
 } from './frontier.ts';
 export type { PageContent } from './html.ts';
 export { extractPage } from './html.ts';
+export type {
+  BusinessProfile,
+  ProfileField,
+  ProfileFieldName,
+  ProfileFrom,
+  ProfileValues,
+} from './profile/fields.ts';
+export {
+  PROFILE_FIELDS,
+  PROFILE_INVALID,
+  PROFILE_ORIGINS,
+  parseProfileValue,
+} from './profile/fields.ts';
 export type { RankRow } from './rank.ts';
 export {
   askedCategories,

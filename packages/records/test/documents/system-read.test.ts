@@ -8,7 +8,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Expr, Literal, RecordTypeDef, SchemaView } from '../../src/contract.ts';
 import * as root from '../../src/index.ts';
@@ -16,6 +16,13 @@ import { tableOf } from '../../src/store/get.ts';
 import * as system from '../../src/system.ts';
 import { sampleSchema } from '../../src/testing.ts';
 import { setLiveCount } from '../guard/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('postgres', async (original) => {
   const real = (await original<{ default: (url: string, options: object) => unknown }>()).default;

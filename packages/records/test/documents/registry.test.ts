@@ -3,7 +3,7 @@
 // status of a document. The registry against the real tables is triggers.test.ts.
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import {
@@ -12,7 +12,7 @@ import {
   must,
   newEntity,
 } from '../../../db/test/documents/support.ts';
-import { documentStatus } from '../../src/index.ts';
+import { anyPostedDocuments, countPostedDocuments, documentStatus } from '../../src/index.ts';
 import {
   columnKindOf,
   documentTypeOf,
@@ -28,9 +28,17 @@ import {
   TYPED_TABLES,
   typedTable,
 } from '../../src/model/index.ts';
+import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
 import { ledgerSchema } from '../ledger/support.ts';
-import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey } from './support.ts';
+import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
 /** The issues of the invoice schema after `change`. */
@@ -121,7 +129,8 @@ describe('schemaIssues of a type on a typed table', () => {
 
   it.each(TABLE_KEYS)('registry rule: each column of %s must be mapped', (key) => {
     const { fields, table = '' } = typeByKey(invoiceSchema(), key);
-    expect(fields).toHaveLength(Object.keys(typedTable(table)?.columns ?? {}).length);
+    const columns = Object.values(typedTable(table)?.columns ?? {});
+    expect(fields).toHaveLength(columns.filter((c) => c.optional !== true).length);
     for (const { column } of fields) {
       const got = after((s) => {
         const type = typeByKey(s, key);
@@ -130,6 +139,17 @@ describe('schemaIssues of a type on a typed table', () => {
       });
       expect(got, column).toEqual([`types.${typeByKey(invoiceSchema(), key).id} invalid_column`]);
     }
+  });
+
+  it('registry rule: service_place may be left out, and is a field of a person when mapped', () => {
+    const schema = withServicePlace(invoiceSchema());
+    expect(issuesOf(schema)).toEqual([]);
+    const line = typeByKey(schema, 'invoice_line');
+    const place = fieldOf(line, 'service_place');
+    expect(isSystemField(line, place)).toBe(false);
+    place.type = 'date';
+    place.options = undefined;
+    expect(issuesOf(schema)).toEqual([`${at(line, place)} invalid_column`]);
   });
 
   it('registry rule: several unmapped columns are one issue at the type', () => {
@@ -342,6 +362,16 @@ describe('the helpers of the registry', () => {
     expect(documentTypeOf(schema, 'rt_invoice')?.id).toBe(low);
   });
 
+  it('registry helpers: withDefaults gives a cleared value of a never empty column its default', () => {
+    const line = typeByKey(withServicePlace(invoiceSchema()), 'invoice_line');
+    const [place, supply] = [fieldOf(line, 'service_place').id, fieldOf(line, 'supply').id];
+    const sent = { [place]: null, [supply]: null };
+    expect(withDefaults(line, sent)).toEqual({ [place]: 'supplier', [supply]: null });
+    expect(sent[place]).toBeNull();
+    expect(withDefaults(line, { [place]: 'customer' })).toEqual({ [place]: 'customer' });
+    expect(withDefaults(line, {})).toEqual({});
+  });
+
   it('registry helpers: fieldOfColumn finds the field of a column', () => {
     const schema = invoiceSchema();
     const invoice = typeByKey(schema, 'invoice');
@@ -445,5 +475,83 @@ describe('documentStatus', () => {
       expect(await statusOf(a, b[state].typeId, b[state].id)).toBeNull();
       expect(await statusOf(b, b[state].typeId, b[state].id)).toBe(state);
     }
+  });
+
+  describe('countPostedDocuments and anyPostedDocuments', () => {
+    it('registry count: whether there is one asks the same tables, and takes only a clear answer', async () => {
+      const texts: string[] = [];
+      const answering = (rows: unknown[]) => ({
+        tenantId: newId(),
+        query: async (text: string) => {
+          texts.push(text);
+          return rows;
+        },
+      });
+      expect(await anyPostedDocuments(answering([{ found: true }]) as never)).toBe(true);
+      expect(await anyPostedDocuments(answering([{ found: false }]) as never)).toBe(false);
+      const asked = [...(texts[0] ?? '').matchAll(/from tenant\."(\w+)" where tenant_id = \$1/g)];
+      const tables = TYPED_TABLES.filter((t) => t.document).map((t) => t.table);
+      expect(asked.map((m) => m[1])).toEqual(tables);
+      for (const rows of [[], [{ found: null }], [{ found: 0 }]]) {
+        await expect(anyPostedDocuments(answering(rows) as never)).rejects.toThrow('no answer');
+      }
+    });
+
+    it('registry count: asks every document table of the registry and adds them up', async () => {
+      const texts: string[] = [];
+      const query = async (text: string) => {
+        texts.push(text);
+        return [{ n: '12' }];
+      };
+      expect(await countPostedDocuments({ tenantId: newId(), query } as never)).toBe(12);
+      expect(texts).toHaveLength(1);
+      const asked = [...(texts[0] ?? '').matchAll(/from tenant\."(\w+)" where tenant_id = \$1/g)];
+      const tables = TYPED_TABLES.filter((t) => t.document).map((t) => t.table);
+      expect(asked.map((m) => m[1])).toEqual(tables);
+    });
+
+    /** The count as the app and as the staff role see it; both must agree. */
+    const countOf = async (tenant: TestTenant): Promise<number> => {
+      const counts = [];
+      for (const role of ['client', 'admin'] as const) {
+        const db = getTenantDb(tenant.tenantId, role);
+        const count = await db.read(countPostedDocuments);
+        expect(await db.read(anyPostedDocuments)).toBe(count > 0);
+        counts.push(count);
+      }
+      expect(counts[0]).toBe(counts[1]);
+      return counts[0] as number;
+    };
+
+    it('registry count: none in a tenant without documents or with drafts only', async () => {
+      const tenant = await createTestTenant();
+      made.push(tenant.tenantId);
+      expect(await countOf(tenant)).toBe(0);
+      await inTenant(
+        'client',
+        tenant.target,
+        tenant.tenantId,
+        async (c) => draftInvoice(c, tenant.tenantId, await newEntity(c, tenant.tenantId)),
+        true,
+      );
+      expect(await countOf(tenant)).toBe(0);
+    });
+
+    it("registry count: posted and reversed ones of every type, never another tenant's", async () => {
+      const [a, b] = [await world(), await world()];
+      // Each invoice of `world` has a type of its own, as a tenant's own type on the table has.
+      expect(a.posted.typeId).not.toBe(a.reversed.typeId);
+      expect(await countOf(a.tenant)).toBe(2);
+      const { tenantId, target } = b.tenant;
+      await inTenant(
+        'client',
+        target,
+        tenantId,
+        async (c) => closedInvoice(c, tenantId, await newEntity(c, tenantId)),
+        true,
+      );
+      expect(await countOf(b.tenant)).toBe(3);
+      expect(await countOf(a.tenant)).toBe(2);
+    });
   });
 });

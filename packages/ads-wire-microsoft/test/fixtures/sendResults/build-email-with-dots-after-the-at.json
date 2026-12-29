@@ -1,0 +1,51 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/uet-conversion-api-integration?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Hashed: \"jo@mail.shop.example.com\". Only the dots before the @ go. How a value is prepared before hashing stands in a guide on another interface (Open: e-mail normalisation).",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": "j.o@mail.shop.example.com",
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/OfflineConversions/Apply",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "OfflineConversions": [
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T14:00:00Z",
+          "MicrosoftClickId": "00000000000000000000000000000a01",
+          "ConversionValue": 900,
+          "ConversionCurrencyCode": "USD",
+          "HashedEmailAddress": "e4c6be70b072cfb09bbe53065bd5c37bc34c8f206700019a6cd27a34faa25ea5"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

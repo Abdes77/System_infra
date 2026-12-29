@@ -9,8 +9,8 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { InvalidChangeError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { FieldDef } from '../../src/contract.ts';
 import { schemaIssues } from '../../src/model/index.ts';
 import {
@@ -34,6 +34,13 @@ import {
   untilBlockedBy,
 } from '../documents/support.ts';
 import { LEDGER_IDS, ledgerSchema } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();

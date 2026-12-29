@@ -22,12 +22,22 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { defineJob, type JobDef } from '@erp/jobs';
+import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { DRAIN_BUDGET_MS } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AdminDeps, createAdminApp } from '../../src/app.ts';
 import { hourOf, partsCursor } from '../../src/lifecycle/parts-tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  // the cron route hands the runner a reporter (registerStaffJobs), which resetJobs leaves
+  configureJobs({});
+  vi.restoreAllMocks();
+});
 
 const SECRET = 'admin-cron-parts-secret';
 const PATH = '/api/internal/cron';
@@ -183,6 +193,8 @@ describe('the hourly look of the cron route', () => {
       // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
       // none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       rolloutTick: false,
       ...deps,
       cronPartsSeams: {
@@ -408,6 +420,8 @@ describe('the hourly look of the cron route', () => {
       // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
       // none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {

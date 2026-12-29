@@ -146,6 +146,7 @@ const CHOSEN: Record<string, string> = {
   delivery_state: 'sent',
   unit: 'HUR',
   supply: 'goods',
+  service_place: 'customer',
 };
 
 /** A value the column takes, as JSON; never its default. */

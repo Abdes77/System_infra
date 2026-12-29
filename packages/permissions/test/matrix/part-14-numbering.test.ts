@@ -252,7 +252,10 @@ describe('part 14 K2 case 6: the series of a creator who may not write the compa
       const before = await next();
       const made = await create(m, sent === undefined ? {} : { [F.company]: sent });
       const number = text('MAIN', before.main);
-      const answers = [made, await get(m, made.id), await listed(m, made.id), await exported(m)];
+      // After the create a round only reads, so its reads run side by side: one after another they
+      // took 3 of the case's 5 seconds.
+      const reads = [get(m, made.id), listed(m, made.id), exported(m)];
+      const answers = [made, ...(await Promise.all(reads))];
       for (const [at, answer] of answers.entries()) {
         const body = JSON.stringify(answer);
         expect(body, `answer ${at}`).toContain('K2C6');
@@ -272,9 +275,14 @@ describe('part 14 K2 case 6: the series of a creator who may not write the compa
       expect(await next(), String(sent)).toEqual({ main: before.main + 1, other: before.other });
       // The admin reads both, in the record and in the file.
       const wanted = { [NUMBER]: number, [F.company]: main };
-      expect((await get(ws.admin, made.id)).values).toMatchObject(wanted);
-      expect((await listed(ws.admin, made.id))?.values).toMatchObject(wanted);
-      const row = (await exported(ws.admin)).split('\r\n').find((line) => line.includes(number));
+      const [one, inList, csv] = await Promise.all([
+        get(ws.admin, made.id),
+        listed(ws.admin, made.id),
+        exported(ws.admin),
+      ]);
+      expect(one.values).toMatchObject(wanted);
+      expect(inList?.values).toMatchObject(wanted);
+      const row = csv.split('\r\n').find((line) => line.includes(number));
       expect(row, number).toContain(',MAIN');
     }
     // Asking for the number is asking for a field that is not there.

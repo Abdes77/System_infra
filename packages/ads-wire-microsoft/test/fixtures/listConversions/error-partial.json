@@ -1,0 +1,61 @@
+{
+  "operation": "listConversions",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getconversiongoalsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The list may be short: an error. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ConversionGoals": [
+        {
+          "Id": "9000000901",
+          "Name": "Won deals",
+          "Type": "OfflineConversion",
+          "Status": "Active",
+          "Scope": "Account",
+          "CountType": "All",
+          "GoalCategory": "Purchase",
+          "ConversionWindowInMinutes": 129600,
+          "Revenue": {
+            "Type": "VariableValue",
+            "CurrencyCode": "USD",
+            "Value": null
+          },
+          "IsEnhancedConversionsEnabled": true
+        },
+        null
+      ],
+      "PartialErrors": [
+        {
+          "Index": 1,
+          "Code": 0,
+          "ErrorCode": "InternalError",
+          "Message": "An unidentified error has occurred.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "0",
+      "message": "An unidentified error has occurred.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

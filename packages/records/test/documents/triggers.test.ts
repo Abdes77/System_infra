@@ -8,10 +8,10 @@ import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
 import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
 import { ledgerSchema } from '../ledger/support.ts';
-import { invoiceSchema } from './support.ts';
+import { invoiceSchema, withServicePlace } from './support.ts';
 
 /** Every type on a table that the tests know. */
-const TABLE_TYPES = [...invoiceSchema().types, ...ledgerSchema().types];
+const TABLE_TYPES = [...withServicePlace(invoiceSchema()).types, ...ledgerSchema().types];
 /** Columns the database wants a value for: a user column's field is `required`. */
 const DEMANDED = {
   user: ['kind', 'name', 'number', 'report_line'].map((n) => `rt_ledger_account.${n}`),
@@ -126,6 +126,11 @@ for (const db of tenantDatabases()) {
             }
             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
             defaults[at] = value;
+            // The registry names the default where a person can empty a column that is never empty; the
+            // catalog spells a boolean `true`.
+            const { system, operational, default: named } = table.columns[column.name] ?? {};
+            const never = column.required && !system && !operational;
+            expect(named === undefined ? named : String(named), at).toBe(never ? value : undefined);
             if (table.columns[column.name]?.kind === 'boolean') {
               expect(field?.type, at).toBe('boolean');
               expect(['true', 'false'], at).toContain(value);
@@ -143,6 +148,7 @@ for (const db of tenantDatabases()) {
         expect(defaults).toEqual({
           'rt_invoice.kind': 'invoice',
           'rt_invoice.status': 'draft',
+          'rt_invoice_line.service_place': 'supplier',
           'rt_invoice_line.supply': 'services',
           'rt_ledger_account.sru_code': '',
           'rt_ledger_account.active': 'true',

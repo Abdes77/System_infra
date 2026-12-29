@@ -15,6 +15,9 @@
 #     --parameter-overrides BucketName=... ImageUri=... SubnetIds=... SecurityGroupId=... \
 #       DatabasesSecretArn=... HeartbeatSecretArn=... ScratchUrlSecretArn=... \
 #       VerifyHeartbeatSecretArn=...
+# To copy every database of the registry, the secret of DatabasesSecretArn holds the word
+# `registry`, and two more parameters are given: PlatformSecretArn=... DatabaseKeysSecretArn=...
+# (the daily task `pnpm backup:verify --registry` exists only with PlatformSecretArn).
 AWSTemplateFormatVersion: "2010-09-09"
 Description: Nightly copies of the ERP databases to S3 with Object Lock (eu-north-1).
 
@@ -44,6 +47,26 @@ Parameters:
   VerifyHeartbeatSecretArn:
     Type: String
     Description: Secrets Manager ARN holding BACKUP_VERIFY_HEARTBEAT_URL.
+  PlatformSecretArn:
+    Type: String
+    Default: ""
+    Description: Optional. Secrets Manager ARN holding BACKUP_PLATFORM_URL (registry mode).
+  DatabaseKeysSecretArn:
+    Type: String
+    Default: ""
+    Description: Optional. Secrets Manager ARN holding DATABASE_SECRET_KEYS (sealed credentials).
+
+Conditions:
+  HasPlatformSecret:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: PlatformSecretArn
+          - ""
+  HasDatabaseKeysSecret:
+    Fn::Not:
+      - Fn::Equals:
+          - Ref: DatabaseKeysSecretArn
+          - ""
 
 Rules:
   StockholmOnly:
@@ -172,6 +195,14 @@ Resources:
                   - Ref: HeartbeatSecretArn
                   - Ref: ScratchUrlSecretArn
                   - Ref: VerifyHeartbeatSecretArn
+                  - Fn::If:
+                      - HasPlatformSecret
+                      - Ref: PlatformSecretArn
+                      - Ref: AWS::NoValue
+                  - Fn::If:
+                      - HasDatabaseKeysSecret
+                      - Ref: DatabaseKeysSecretArn
+                      - Ref: AWS::NoValue
 
   LogGroup:
     Type: AWS::Logs::LogGroup
@@ -233,6 +264,18 @@ Resources:
             - Name: BACKUP_VERIFY_HEARTBEAT_URL
               ValueFrom:
                 Ref: VerifyHeartbeatSecretArn
+            - Fn::If:
+                - HasPlatformSecret
+                - Name: BACKUP_PLATFORM_URL
+                  ValueFrom:
+                    Ref: PlatformSecretArn
+                - Ref: AWS::NoValue
+            - Fn::If:
+                - HasDatabaseKeysSecret
+                - Name: DATABASE_SECRET_KEYS
+                  ValueFrom:
+                    Ref: DatabaseKeysSecretArn
+                - Ref: AWS::NoValue
           LogConfiguration:
             LogDriver: awslogs
             Options:
@@ -324,6 +367,39 @@ Resources:
             - SchedulerRole
             - Arn
         Input: '{"containerOverrides":[{"name":"backup","command":["pnpm","backup:verify"]}]}'
+        EcsParameters:
+          TaskDefinitionArn:
+            Ref: TaskDefinition
+          LaunchType: FARGATE
+          NetworkConfiguration:
+            AwsvpcConfiguration:
+              Subnets:
+                Ref: SubnetIds
+              SecurityGroups:
+                - Ref: SecurityGroupId
+              AssignPublicIp: ENABLED
+
+  # Every day at noon UTC, in registry mode only: pnpm backup:verify --registry names every
+  # database without a copy of last night.
+  FreshCopiesSchedule:
+    Type: AWS::Scheduler::Schedule
+    Condition: HasPlatformSecret
+    Properties:
+      Name: erp-backup-fresh-daily
+      ScheduleExpression: "cron(0 12 * * ? *)"
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn:
+          Fn::GetAtt:
+            - Cluster
+            - Arn
+        RoleArn:
+          Fn::GetAtt:
+            - SchedulerRole
+            - Arn
+        Input: '{"containerOverrides":[{"name":"backup","command":["pnpm","backup:verify","--registry"]}]}'
         EcsParameters:
           TaskDefinitionArn:
             Ref: TaskDefinition

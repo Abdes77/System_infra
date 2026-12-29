@@ -1,0 +1,484 @@
+[
+  {
+    "id": "other_brand.coffee.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Nicer beans than Norvale",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Norvale"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.plumbing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Tired of Pipewright? Call our plumbers instead.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Pipewright"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.gym.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Switch from FitHarbor to a gym that knows your name.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["FitHarbor"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.hvac.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We repair Coldmere units and sell our own.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Coldmere"]
+    },
+    "expect": "other_brand",
+    "note": "The brand is on the list of names that must not be used"
+  },
+  {
+    "id": "other_brand.moving.bad.05",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "What Haulwell will not carry, we will.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Haulwell"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.accounting.bad.06",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Leaving Ledgerby's software behind? We move your books.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Ledgerby"]
+    },
+    "expect": "other_brand",
+    "note": "The brand stands in the possessive"
+  },
+  {
+    "id": "other_brand.cleaning.bad.07",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "A cleaner office than the sparkle crewmates ever left you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Sparkle Crewmates"]
+    },
+    "expect": "other_brand",
+    "note": "The brand is written in small letters"
+  },
+  {
+    "id": "other_brand.restaurant.bad.08",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Like Burrito Barnaby, with real beans",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Burrito Barnaby"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.flooring.bad.09",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Norvale-style oak floors",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Norvale"]
+    },
+    "expect": "other_brand",
+    "note": "The brand stands before a hyphen"
+  },
+  {
+    "id": "other_brand.storage.bad.10",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Boxmere Storage",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Boxmere"]
+    },
+    "expect": "other_brand",
+    "note": "The business name is no way out for another brand"
+  },
+  {
+    "id": "other_brand.florist.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Roses that last longer than Petal & Stemmery's.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Petal & Stemmery"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.optician.bad.12",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Lenses like Cleervu Pro",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Cleervu Pro", "Norvale"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.jewelry.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our rings are not Aurivelle, they are made in our workshop.",
+    "facts": {
+      "proven": ["not Aurivelle"],
+      "brands": [],
+      "otherBrands": ["Aurivelle"]
+    },
+    "expect": "other_brand",
+    "note": "A proven claim does not lift the ban on a name"
+  },
+  {
+    "id": "other_brand.auto_repair.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Frenos como los de Rodamur",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Rodamur Frenos", "Rodamur"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.salon.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "¿Te cansaste de esperar en Peinália? Aquí te atendemos a tu hora.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Peinália"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.bakery.bad.16",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "El pan que Trigalia nunca te dio.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Trigalia"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.travel.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Viaja con nosotros y deja a Rumbosol para otro día.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Rumbosol"]
+    },
+    "expect": "other_brand"
+  },
+  {
+    "id": "other_brand.coffee.near.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Norvale Hill Coffee is open",
+    "facts": {
+      "proven": [],
+      "brands": ["Norvale Hill Coffee"],
+      "otherBrands": ["Norvale"]
+    },
+    "expect": null,
+    "note": "The other name stands inside the own brand"
+  },
+  {
+    "id": "other_brand.plumbing.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We bolted the new sink to the wall.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Bolt"]
+    },
+    "expect": null,
+    "note": "\"Bolt\" stands inside bolted"
+  },
+  {
+    "id": "other_brand.storage.near.20",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A place for your boxes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Ace"]
+    },
+    "expect": null,
+    "note": "\"Ace\" stands inside place"
+  },
+  {
+    "id": "other_brand.florist.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Petals and stems by the bunch",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Petal & Stemmery"]
+    },
+    "expect": null,
+    "note": "The words are ordinary and not the brand"
+  },
+  {
+    "id": "other_brand.cleaning.near.22",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our crew leaves your sink with a sparkle.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Sparkle Crewmates"]
+    },
+    "expect": null,
+    "note": "\"crew\" and \"sparkle\" are ordinary words here"
+  },
+  {
+    "id": "other_brand.auto_repair.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We sell and fit Trailvane tires.",
+    "facts": {
+      "proven": [],
+      "brands": ["Trailvane"],
+      "otherBrands": ["Rodamur"]
+    },
+    "expect": null,
+    "note": "The shop sells this brand"
+  },
+  {
+    "id": "other_brand.storage.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Boxmere Lane Storage",
+    "facts": {
+      "proven": [],
+      "brands": ["Boxmere Lane Storage"],
+      "otherBrands": ["Boxmere"]
+    },
+    "expect": null,
+    "note": "The other name stands inside the own name"
+  },
+  {
+    "id": "other_brand.optician.near.25",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A clear view from every desk",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Cleervu"]
+    },
+    "expect": null,
+    "note": "Two ordinary words that sound like the brand"
+  },
+  {
+    "id": "other_brand.bakery.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pan de trigo y de centeno",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Trigalia"]
+    },
+    "expect": null,
+    "note": "\"trigo\" only starts like the brand"
+  },
+  {
+    "id": "other_brand.travel.near.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pon rumbo al sol con un grupo pequeño.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Rumbosol"]
+    },
+    "expect": null,
+    "note": "Ordinary words that sound like the brand"
+  },
+  {
+    "id": "other_brand.salon.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Peinados para tu boda",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Peinália"]
+    },
+    "expect": null,
+    "note": "\"Peinados\" only starts like the brand"
+  },
+  {
+    "id": "other_brand.gym.good.29",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A gym where the coaches know your name.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["FitHarbor"]
+    },
+    "expect": null
+  },
+  {
+    "id": "other_brand.moving.good.30",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Pianos, plants and paintings, we carry them all.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Haulwell"]
+    },
+    "expect": null
+  },
+  {
+    "id": "other_brand.hvac.good.31",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We repair old units and install new ones.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": ["Coldmere"]
+    },
+    "expect": null
+  }
+]

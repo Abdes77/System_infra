@@ -7,8 +7,9 @@
 import { type CountryPack, PACKS } from '@erp/country-packs';
 import { FIXTURE_PACKS, fixtureRegistry } from '@erp/country-packs/testing';
 import { ValidationError } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { ensureDefaultEntity, type LegalEntity } from '@erp/records/entities';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   appliedPacks,
@@ -23,6 +24,13 @@ import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { type Applied, type Refusal, type Status, useVersion } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const AREAS: readonly PackArea[] = ['invoicing', 'accounting', 'purchasing'];
 const V0 = FIXTURE_PACKS.xa.version;
@@ -424,11 +432,12 @@ describe('the shipped registry, with no test seam', () => {
       const answered = packRegistry().packFor(country);
       if (!answered.ok) throw new Error(`no pack for ${country}`);
       const { version }: CountryPack = answered.pack;
-      // The real appliers: the ledger's chart is a part (packages/server/test/ledger/accounts.test.ts).
+      // The real appliers: the tax setup (T15K) and the chart of the ledger (T18L), which
+      // packages/server/test/ledger/accounts.test.ts proves.
       expect(await admin.apply(company.id)).toMatchObject({
         packId: id,
         packVersion: version,
-        parts: { chart: version },
+        parts: { tax: version, chart: version },
       });
       expect((await admin.status(company.id)).status).toBe('ready');
       expect(await gates(ws, company.id)).toEqual(all(`${id} ${version}`));

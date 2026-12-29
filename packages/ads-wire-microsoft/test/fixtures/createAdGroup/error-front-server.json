@@ -1,0 +1,51 @@
+{
+  "operation": "createAdGroup",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page shows the body of an answer that never reached the service. The ad group may exist all the same.",
+  "input": {
+    "campaignId": "9000000301",
+    "name": "Repairs [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "response": {
+    "status": 503,
+    "headers": {
+      "content-type": "text/html"
+    },
+    "text": "<html><body>Service Unavailable</body></html>"
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "transient",
+      "code": "http_503",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

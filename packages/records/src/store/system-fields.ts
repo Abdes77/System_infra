@@ -7,8 +7,8 @@
 //
 // Fields are found by their column, never by a template's field id or key: a tenant may map a
 // column with a field of its own. A type on none of these tables sends no statement here.
-import { ForbiddenError, type TenantWriteTx, ValidationError } from '@erp/db';
-import type { FieldDef, FieldValue, RecordTypeDef, Values, ValuesPatch } from '../contract.ts';
+import { ForbiddenError, type TenantReadTx, type TenantWriteTx, ValidationError } from '@erp/db';
+import type { FieldDef, RecordTypeDef, Values, ValuesPatch } from '../contract.ts';
 import {
   documentTypeOf,
   fieldOfColumn,
@@ -113,7 +113,7 @@ function parentRefusal(ctx: StoreContext, type: RecordTypeDef): ValidationError 
  */
 export async function checkParents(
   ctx: StoreContext,
-  tx: TenantWriteTx,
+  tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
   type: RecordTypeDef,
   parents: readonly (string | null | undefined)[],
   path: string,
@@ -149,72 +149,30 @@ export function hasTableDefaults(type: RecordTypeDef): boolean {
 }
 
 /**
- * The defaults of those of `columns` that have one, by column and as JSON has them, read from the
- * catalog as the guards of 1510 do; with `notNull` only of the columns that take no null.
+ * The values the columns of a document or line table take when an insert names none (a draft's
+ * `status`), by field id and in stored form: what the formulas and rules of a create must see of
+ * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
+ * other type.
  */
-async function columnDefaults(
-  tx: TenantWriteTx,
-  type: RecordTypeDef,
-  columns: readonly string[],
-  notNull = false,
-): Promise<Record<string, unknown>> {
+export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
+  if (!hasTableDefaults(type)) return {};
+  const columns = Object.keys(typedTableOf(type)?.columns ?? {});
   const found = await tx.query<{ name: string; value: string }>(
     `select quote_ident(a.attname) as name, pg_get_expr(d.adbin, d.adrelid) as value
        from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
-      where a.attrelid = $1::regclass and a.attgenerated = '' and a.attname::text = any($2::text[])
-        and (a.attnotnull or not $3::boolean)`,
-    [tableOf(type), columns, notNull],
+      where a.attrelid = $1::regclass and a.attgenerated = '' and a.attname::text = any($2::text[])`,
+    [tableOf(type), columns],
   );
   if (found.length === 0) return {};
   // The expressions are the table's own, written by a migration.
   const [row] = await tx.query<{ row: Record<string, unknown> }>(
     `select to_jsonb(d) as row from (select ${found.map((f) => `${f.value} as ${f.name}`).join(', ')}) d`,
   );
-  return row?.row ?? {};
-}
-
-/**
- * The values the columns of a document or line table take when an insert names none (a draft's
- * `status`), by field id and in stored form: what the formulas and rules of a create must see of
- * the row as it is inserted. No statement for any other type.
- */
-export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
-  if (!hasTableDefaults(type)) return {};
-  const columns = Object.keys(typedTableOf(type)?.columns ?? {});
   const out: Values = {};
-  for (const [column, input] of Object.entries(await columnDefaults(tx, type, columns))) {
+  for (const [column, input] of Object.entries(row?.row ?? {})) {
     const field = fieldOfColumn(type, column);
     const value = field && normalizeValue(field, input);
     if (field && value?.ok && value.value !== null) out[field.id] = value.value;
-  }
-  return out;
-}
-
-/**
- * The patch of an update with the column's default for each field it clears whose column takes no
- * null: no value there is the default, as on a create that names none (records.md §6.9). A column
- * without a default keeps the null, which the database refuses (`required`, below). Asked before
- * the merge rule, so it, the formulas, the rules and the history see the value that is stored; and
- * for the empty results of computed fields (`computedPatch`). No statement unless a field of a typed
- * table is cleared; a money column is never `not null`.
- */
-export async function clearedToDefaults(
-  tx: TenantWriteTx,
-  type: RecordTypeDef,
-  patch: ValuesPatch,
-): Promise<ValuesPatch> {
-  if (typedTableOf(type) === null) return patch;
-  const cleared = type.fields.flatMap((f) =>
-    patch[f.id] === null && f.column !== undefined && f.type !== 'money' ? [f.column] : [],
-  );
-  if (cleared.length === 0) return patch;
-  const out: ValuesPatch = { ...patch };
-  for (const [column, input] of Object.entries(await columnDefaults(tx, type, cleared, true))) {
-    const field = fieldOfColumn(type, column);
-    if (field === null) continue;
-    const value = normalizeValue(field, input);
-    // An empty text is a default no caller can send: it stays as the column holds it.
-    out[field.id] = value.ok && value.value !== null ? value.value : (input as FieldValue);
   }
   return out;
 }

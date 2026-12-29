@@ -8,8 +8,8 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { documentWrite, must } from '../../../db/test/documents/support.ts';
 import {
@@ -37,6 +37,13 @@ import { isSystemField, schemaIssues } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { fieldOf, typeByKey } from '../documents/support.ts';
 import { ledgerSchema } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const spy = vi.hoisted(() => ({
   /** The pack every new account gets. */
@@ -566,7 +573,8 @@ describe('a cleared column that takes no null', () => {
     const { id } = await w.newOne({ sru_code: '7281', active: false, note: 'Mine' });
     spy.texts = [];
     const saved = await w.change(id, { sru_code: null, active: null, note: null });
-    expect(reads()).toBe(1);
+    // The default stands in the registry (`withDefaults`): no save reads the catalog for it.
+    expect(reads()).toBe(0);
     expect(saved.values).toEqual(w.accountOf({ sru_code: '', active: true, pack: 'se' }));
     expect((await w.store.get(w.account.id, id))?.values).toEqual(saved.values);
     expect(await w.rowOf(id)).toMatchObject({ sru_code: '', active: true, note: null });

@@ -1,0 +1,177 @@
+[
+  {
+    "name": "Albanian",
+    "tags": ["sq"],
+    "search": true
+  },
+  {
+    "name": "Arabic",
+    "tags": ["ar"],
+    "search": false
+  },
+  {
+    "name": "Bosnian",
+    "tags": ["bs"],
+    "search": false
+  },
+  {
+    "name": "Bulgarian",
+    "tags": ["bg"],
+    "search": true
+  },
+  {
+    "name": "Croatian",
+    "tags": ["hr"],
+    "search": true
+  },
+  {
+    "name": "Czech",
+    "tags": ["cs"],
+    "search": true
+  },
+  {
+    "name": "Danish",
+    "tags": ["da"],
+    "search": true
+  },
+  {
+    "name": "Dutch",
+    "tags": ["nl"],
+    "search": true
+  },
+  {
+    "name": "English",
+    "tags": ["en"],
+    "search": true
+  },
+  {
+    "name": "Estonian",
+    "tags": ["et"],
+    "search": true
+  },
+  {
+    "name": "Finnish",
+    "tags": ["fi"],
+    "search": true
+  },
+  {
+    "name": "French",
+    "tags": ["fr"],
+    "search": true
+  },
+  {
+    "name": "German",
+    "tags": ["de"],
+    "search": true
+  },
+  {
+    "name": "Greek",
+    "tags": ["el"],
+    "search": true
+  },
+  {
+    "name": "Hebrew",
+    "tags": ["he"],
+    "search": false
+  },
+  {
+    "name": "Hungarian",
+    "tags": ["hu"],
+    "search": true
+  },
+  {
+    "name": "Icelandic",
+    "tags": ["is"],
+    "search": false
+  },
+  {
+    "name": "Italian",
+    "tags": ["it"],
+    "search": true
+  },
+  {
+    "name": "Japanese",
+    "tags": ["ja"],
+    "search": true
+  },
+  {
+    "name": "Latvian",
+    "tags": ["lv"],
+    "search": true
+  },
+  {
+    "name": "Lithuanian",
+    "tags": ["lt"],
+    "search": true
+  },
+  {
+    "name": "Macedonian",
+    "tags": ["mk"],
+    "search": false
+  },
+  {
+    "name": "Maltese",
+    "tags": ["mt"],
+    "search": true
+  },
+  {
+    "name": "Norwegian",
+    "tags": ["nb", "no", "nn"],
+    "search": true
+  },
+  {
+    "name": "Polish",
+    "tags": ["pl"],
+    "search": true
+  },
+  {
+    "name": "Portuguese",
+    "tags": ["pt"],
+    "search": true
+  },
+  {
+    "name": "Romanian",
+    "tags": ["ro"],
+    "search": true
+  },
+  {
+    "name": "Russian",
+    "tags": ["ru"],
+    "search": false
+  },
+  {
+    "name": "Serbian",
+    "tags": ["sr"],
+    "search": false
+  },
+  {
+    "name": "Slovak",
+    "tags": ["sk"],
+    "search": true
+  },
+  {
+    "name": "Slovenian",
+    "tags": ["sl"],
+    "search": true
+  },
+  {
+    "name": "Spanish",
+    "tags": ["es"],
+    "search": true
+  },
+  {
+    "name": "Swedish",
+    "tags": ["sv"],
+    "search": true
+  },
+  {
+    "name": "TraditionalChinese",
+    "tags": ["zh-Hant", "zh-TW", "zh-HK"],
+    "search": true
+  },
+  {
+    "name": "Turkish",
+    "tags": ["tr"],
+    "search": false
+  }
+]

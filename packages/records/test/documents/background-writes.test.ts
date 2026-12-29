@@ -590,7 +590,9 @@ const BEFORE = {
     'select <columns> from T r where r.type_id = $1::uuid and r.deleted_at is null and ($2::uuid is null or r.id > $2::uuid) order by r.id limit $3::int for update of r',
     'select <columns> from T r where r.type_id = $1::uuid and r.id = any($2::uuid[]) and r.deleted_at is null order by r.id for update of r',
   ],
-  counts: { rules: 23, recalc: 10 },
+  // `recalc`: 10, and the one with which `writeComputed` switches off the stored totals that name a
+  // changed field (`switchOffRollupsOf`, merged from main on 25 December 2026).
+  counts: { rules: 23, recalc: 11 },
 };
 
 describe.each(STORAGES)('every other type, %s storage', (storage) => {

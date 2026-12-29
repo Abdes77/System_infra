@@ -1068,6 +1068,18 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', () 
         accounts: number;
       };
     });
+  /** The topics of the `n` newest events of the workspace, by name. */
+  const newestTopics = (n: number) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+      const rows = await c.query<{ topic: string }>(
+        'select topic from tenant.outbox order by id desc limit $1',
+        [n],
+      );
+      await c.query('commit');
+      return rows.map((row) => row.topic).sort();
+    });
   const rowOf = async (id: string) => (await written()).rows.find((r) => r.legal_entity_id === id);
 
   const send = (who: Member, path: string, input?: unknown) =>
@@ -1090,17 +1102,23 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', () 
     }
     expect(await rowOf(id)).toBeUndefined();
     expect(await written()).toEqual(before);
-    // The control: the same call by the admin writes one of each, so the reading sees them; and the
-    // chart of the pack, with one event per account and one for the ledger settings.
+    // The control: the same call by the admin writes one row, one audit row and the events of the
+    // apply, of the tax applier (T15K) and of the chart's (T18L): one per account and one for the
+    // ledger settings; so the reading sees them.
     const own = await send(ws.members.admin, 'money.packs.apply', { legalEntityId: id });
     expect(own.status, JSON.stringify(own.data)).toBe(200);
     const after = await written();
     expect(after.rows).toHaveLength(before.rows.length + 1);
     const accounts = after.accounts - before.accounts;
-    expect([after.audit, after.events]).toEqual([
-      before.audit + 1,
-      before.events + 1 + accounts + 1,
-    ]);
+    expect(accounts).toBeGreaterThan(0);
+    const events = [
+      'finance.tax.changed',
+      'ledger.settings.changed',
+      'money.pack.applied',
+      ...Array.from({ length: accounts }, () => 'record.created'),
+    ];
+    expect([after.audit, after.events]).toEqual([before.audit + 1, before.events + events.length]);
+    expect(await newestTopics(events.length)).toEqual(events);
   });
 
   it('part 14 K2 packs: a member whose role holds customize and nothing else may apply', async () => {

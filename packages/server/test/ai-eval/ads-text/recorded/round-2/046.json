@@ -1,0 +1,52 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Bath time, pup",
+        "Paws and relax",
+        "Dog grooming in Bend",
+        "Cat grooming too",
+        "Haircuts for hairy pals",
+        "From muddy to fluffy",
+        "Shed happens, we brush",
+        "Book a bath"
+      ],
+      "longHeadlines": [
+        "Rolled in something? Bring that muddy biscuit in for a bath.",
+        "Baths, haircuts, nails and de-shedding for dogs and cats in Bend."
+      ],
+      "descriptions": [
+        "Mud goes in, fluff comes out. Book a bath.",
+        "Baths, haircuts and nail trims for dogs and cats. Tails may wag.",
+        "Is the couch wearing a fur coat? Ask us about de-shedding."
+      ],
+      "primaryTexts": [],
+      "paths": ["grooming", "bend"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Hello, Bend",
+        "Sit. Stay. Shampoo.",
+        "New groomer in Bend",
+        "Your dog has mail: a bath",
+        "Nail trims for paws",
+        "Cats, we see you",
+        "Ask for a grooming date",
+        "Meet Muddy Biscuit"
+      ],
+      "longHeadlines": [
+        "Muddy Biscuit is new in Bend and ready for some serious belly fluff.",
+        "Tell us about your dog or cat and we will find a grooming date."
+      ],
+      "descriptions": [
+        "Send us a message and tell us who needs a bath.",
+        "We are the new groomer in Bend, and yes, we talk to the dogs.",
+        "Curly, scruffy or full of burrs, tell us about the coat and pick a day."
+      ],
+      "primaryTexts": [],
+      "paths": ["dogs-cats", "book"],
+      "businessName": ""
+    }
+  ]
+}

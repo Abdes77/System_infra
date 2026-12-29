@@ -22,9 +22,9 @@ export const LEDGER_TABLES: TypedTableDef[] = [
       name: user('text'),
       kind: user('text'),
       report_line: user('text'),
-      sru_code: user('text'),
+      sru_code: { kind: 'text', default: '' },
       tax_code: user('text'),
-      active: user('boolean'),
+      active: { kind: 'boolean', default: true },
       note: user('text'),
       /** The country pack whose chart the account belongs to. No trigger guards who sets it. */
       pack_id: system('text'),

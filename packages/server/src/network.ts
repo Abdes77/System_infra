@@ -3,7 +3,7 @@
 // range. Reading and matching are those of `node:net`, through `@erp/egress`, the one package
 // that may import it (check `egress-only`).
 import { addressFamily, canonicalIPv6, inSubnets, ipv6Groups } from '@erp/egress';
-import { trustedClientIp } from './middleware/client-ip.ts';
+import { clientIp, trustedClientIp } from './middleware/client-ip.ts';
 
 /** A range as it is stored and shown: `text` is the canonical `<address>/<prefix>`. */
 export interface ParsedRange {
@@ -56,6 +56,24 @@ export function parseAddress(text: string | null): string | null {
 /** The address of the request for an access decision (`trustedClientIp`), or null. */
 export function clientAddress(request: Pick<Request, 'headers'>): string | null {
   return parseAddress(trustedClientIp(request));
+}
+
+/**
+ * The address of the request the sign-in limits of both instances count by, or null when none can
+ * be used: such a request is counted too, together with every other one without an address
+ * (`./auth/rate-limit.ts`). It is the address an access decision takes, else what `clientIp` finds
+ * in `x-forwarded-for` alone: a missing edge header, a chain shorter than the hops and a blank entry
+ * (no proxy we know writes one) are read past, because a limit works best with some address. `clientIp` is not asked
+ * about the whole request, because it falls back to `x-real-ip` and takes the first entry of a list
+ * in the edge header, and a client can write both.
+ */
+export function countedAddress(request: Pick<Request, 'headers'>): string | null {
+  const trusted = clientAddress(request);
+  const chain = request.headers.get('x-forwarded-for');
+  if (trusted !== null || chain === null) return trusted;
+  const nearest = clientIp({ headers: new Headers({ 'x-forwarded-for': chain }) } as Request);
+  // An IPv6 zone (`%eth0`) names an interface of the proxy, not another client.
+  return parseAddress(nearest?.replace(/%[^\]]*/, '') ?? null);
 }
 
 /** True when a bit after the first `prefix` bits of the address is set. */

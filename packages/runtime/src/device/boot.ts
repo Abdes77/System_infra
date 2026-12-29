@@ -8,17 +8,22 @@
 // once. `attach` starts writing the copy and records the last screen. A boot shows the copy only
 // at the start: `BOOT_HYDRATE_MS` after the answer, `hydrate` puts nothing into a client any more.
 // `follow` applies the wipe rules of design 2.9 that a `me` answer brings while the app runs.
-// `bootWithoutCopy` is the start of a browser that holds no copy yet. The code of a running boot
-// (live.ts, with persist.ts) is not part of the first load: it is fetched once a profile exists,
-// while `device.open` is on its way, and a boot is handed out only once it is there.
+// `bootWithoutCopy` is the start of a browser that holds no copy yet. The one start that shows the
+// copy without that answer is the option `offline` (boot-offline.ts; docs/design/part-21.md 2.15):
+// asked for only when the browser says offline or `device.open` gave no answer. The code of a
+// running boot (live.ts, with persist.ts) is not part of the first load: it is fetched once a
+// profile exists, while `device.open` is on its way, and a boot is handed out only once it is there.
 import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
+import { errorCodeOf } from '../data/errors.ts';
+import { wipeOnFormat, wipeOnRefusal, wipeOtherProfiles } from '../offline-app/wipe.ts';
 import { importDeviceKey, unseal } from './crypto.ts';
 import {
   type Branding,
   DEVICE_FORMAT,
   DEVICE_INDEX_AAD,
+  type DeviceProfileRow,
   type IndexItem,
   type Sealed,
 } from './format.ts';
@@ -52,7 +57,7 @@ function loadLive(): Promise<LiveModule | null> {
 }
 
 /** The boot of `parts`, once the code of a running boot is loaded; null when it cannot be. */
-async function makeBoot(parts: BootParts): Promise<DeviceBoot | null> {
+export async function makeBoot(parts: BootParts): Promise<DeviceBoot | null> {
   const live = await loadLive();
   return live ? live.makeBoot(parts) : null;
 }
@@ -86,10 +91,23 @@ export interface BootDeviceOptions {
   timeoutMs?: number;
   /** The limit of everything `bootDevice` does. */
   deadlineMs?: number;
+  /**
+   * The start without a connection (`bootOffline`; docs/design/part-21.md 2.15): used when the
+   * browser says offline (`open` is not called when it gives a boot; when it gives null, `open` is
+   * asked all the same) and when `open` gave no answer within its limit. Without it such a start is
+   * today's.
+   */
+  offline?: () => Promise<OfflineBoot | null>;
 }
 
-/** A start from the device copy, after `device.open` confirmed it. */
+/** A start from the device copy, after `device.open` confirmed it (but see `offline`). */
 export interface DeviceBoot {
+  /**
+   * True for a start the server did not confirm (`OfflineBoot`): `me`, the configuration and the
+   * rows are what this device stored, `hydrate` shows only the last screen and only while the
+   * offline window is open, and `answer` holds no key, no types and no checked id.
+   */
+  readonly offline?: true;
   /** The answer's `me`. */
   me: DeviceMe;
   /**
@@ -139,6 +157,13 @@ export interface DeviceBoot {
   wipe(): Promise<void>;
 }
 
+/** A start without a connection: never to be treated as confirmed by the server. */
+export type OfflineBoot = DeviceBoot & {
+  readonly offline: true;
+  /** When the server last re-checked this device's copy (UTC ISO). */
+  readonly checkedAt: string;
+};
+
 const TIMED_OUT = Symbol('timed out');
 
 /** Codes after which the copy is kept for the next start: nothing was said against it. */
@@ -148,21 +173,58 @@ const SERVER_CODES = new Set([
   'BAD_GATEWAY',
   'SERVICE_UNAVAILABLE',
   'GATEWAY_TIMEOUT',
+  // The workspace's database is being moved or restored (docs/design/part-30.md 2.4).
+  'TENANT_MOVING',
 ]);
 
 /**
  * True when a failed `device.open` leaves the profile for the next start: a network error (no
- * API code), a 5xx answer, or `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`,
- * `NOT_FOUND`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of the
- * tenant's mode while it is open follows the same rule.
+ * API code), a 5xx answer (`TENANT_MOVING` and `SERVICE_UNAVAILABLE` are two), a rate limit (429), or
+ * `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`,
+ * `NETWORK_NOT_ALLOWED`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of
+ * the tenant's mode while it is open follows the same rule.
  */
 export function keepsProfile(error: unknown): boolean {
   if (error === TIMED_OUT) return true;
   const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
-  if (typeof status === 'number' && status >= 500) return true;
+  if (typeof status === 'number' && (status >= 500 || status === 429)) return true;
   if (typeof code !== 'string') return true;
   return code === 'TENANT_LOCKED' || SERVER_CODES.has(code);
 }
+
+/**
+ * The codes by which the server refuses the user or the tenant: no member any more, a closed tenant
+ * or no device copy in it, a sign-in that is not complete, a network the workspace does not allow
+ * (its list is there so that its data is not read from elsewhere). One more such code is one entry
+ * here.
+ */
+const USER_REFUSALS: ReadonlySet<unknown> = new Set([
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'SIGNIN_REQUIRED',
+  'NETWORK_NOT_ALLOWED',
+]);
+
+/**
+ * True when a failed `device.open` is the server's own refusal of the user: only then the working
+ * sets and the `wrap` go too (`wipeOnRefusal`; docs/design/part-21.md 2.16). The server's refusals
+ * carry `defined`; the page of a filter or a proxy, which the API client names by its status, does
+ * not. `REFRESH_REQUIRED` and `VALIDATION` say nothing against the user. `UNAUTHENTICATED` has a wipe
+ * of its own (`wipeOnUnauthenticated`). The app's re-check of the tenant's mode asks this too.
+ */
+export function refusesUser(error: unknown): boolean {
+  const { code, defined } = (error ?? {}) as { code?: unknown; defined?: unknown };
+  return defined === true && USER_REFUSALS.has(code);
+}
+
+/** True when a failed `device.open` got no answer at all: a time-out or a network error. */
+const gaveNoAnswer = (error: unknown): boolean =>
+  error === TIMED_OUT ||
+  (errorCodeOf(error) === undefined &&
+    typeof (error as { status?: unknown } | null)?.status !== 'number');
+
+const browserOffline = (): boolean =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -172,7 +234,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
-function isAnswer(value: unknown): value is DeviceOpenAnswer {
+export function isAnswer(value: unknown): value is DeviceOpenAnswer {
   if (typeof value !== 'object' || value === null) return false;
   const a = value as Partial<DeviceOpenAnswer>;
   return (
@@ -223,7 +285,7 @@ async function sentVersions(key: CryptoKey, index: Sealed | null): Promise<Map<s
 
 /** What a boot is made of. */
 export interface BootParts {
-  answer: DeviceOpenAnswer & { storeId: string; key: string };
+  answer: DeviceOpenAnswer & { storeId: string };
   store: DeviceStore;
   branding: Branding | null;
   config: unknown | null;
@@ -233,16 +295,30 @@ export interface BootParts {
   sent: Map<string, number>;
   /** False when there is nothing more to restore (a new or emptied profile). */
   rest: boolean;
+  /**
+   * Set for a start without a connection: `screen` is shown although nothing re-checked it, only
+   * while `open()` says that the offline window is open.
+   */
+  offline?: { open(): boolean };
 }
+
+/** An answer of `device.open` in mode `device`. */
+type OpenedAnswer = BootParts['answer'] & { key: string };
+
+/** The one profile of the address: the most recently used of `rows`. */
+export const latestProfile = (rows: readonly DeviceProfileRow[]): DeviceProfileRow | undefined =>
+  [...rows].sort((a, b) => (a.usedAt < b.usedAt ? 1 : a.usedAt > b.usedAt ? -1 : 0))[0];
 
 /**
  * Starts from the device copy: null for today's start (no profile, a time-out, an error, mode
- * `memory`, or anything past `deadlineMs`).
+ * `memory`, or anything past `deadlineMs`). With `offline`, the start without a connection takes the
+ * place of a request the browser cannot make, or that got no answer, within the same deadline.
  */
 export async function bootDevice({
   open,
   timeoutMs = BOOT_OPEN_TIMEOUT_MS,
   deadlineMs = BOOT_DEADLINE_MS,
+  offline,
 }: BootDeviceOptions): Promise<DeviceBoot | null> {
   if (typeof indexedDB === 'undefined' || typeof crypto === 'undefined' || !crypto.subtle) {
     return null;
@@ -251,7 +327,7 @@ export async function bootDevice({
   const deadline = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), deadlineMs);
   });
-  const work = startFromCopy(open, timeoutMs).catch(() => null);
+  const work = startFromCopy(open, timeoutMs, offline).catch(() => null);
   try {
     return await Promise.race([work, deadline]);
   } finally {
@@ -262,26 +338,44 @@ export async function bootDevice({
 async function startFromCopy(
   open: BootDeviceOptions['open'],
   timeoutMs: number,
+  offline: BootDeviceOptions['offline'],
 ): Promise<DeviceBoot | null> {
   const rows = await listDeviceProfiles();
   if (rows.length === 0) return null;
   // A profile exists: the code of a running boot is fetched while `device.open` is on its way.
   void loadLive();
   // One profile per address: the most recently used one is kept.
-  const row = [...rows].sort((a, b) => (a.usedAt < b.usedAt ? 1 : a.usedAt > b.usedAt ? -1 : 0))[0];
+  const row = latestProfile(rows);
   if (!row) return null;
   const store = await openDeviceStore(row.profile);
   if (rows.length > 1) await store.dropOtherProfiles();
   if (row.format !== DEVICE_FORMAT) {
     await store.wipe();
+    await wipeOnFormat(row.profile);
     return null;
+  }
+  // The browser may say offline although the server answers (a virtual machine, some VPNs): only a
+  // start that the offline grant opens takes the place of `device.open`. Without one it is asked as
+  // ever, and a request that really cannot be made fails at once.
+  let mayStartOffline = offline;
+  if (offline && browserOffline()) {
+    const boot = await offline();
+    if (boot) return boot;
+    mayStartOffline = undefined;
   }
 
   let answer: unknown;
   try {
     answer = await withTimeout(open({ storeId: row.storeId, index: row.index }), timeoutMs);
   } catch (error) {
-    if (!keepsProfile(error)) await store.wipe();
+    if (!keepsProfile(error)) {
+      // What the copy opened with goes too (docs/design/part-21.md 2.16): no `offline.check` is
+      // answered for a user the server refuses, so nothing else would ever take it away. It goes
+      // first: after a wipe that failed or was interrupted the profile row is still there, and the
+      // next start asks again.
+      if (refusesUser(error)) await wipeOnRefusal(row.profile);
+      await store.wipe();
+    } else if (mayStartOffline && gaveNoAnswer(error)) return mayStartOffline();
     return null;
   }
   if (!isAnswer(answer)) return null;
@@ -300,6 +394,8 @@ async function startFromCopy(
     await store.wipe();
     return startProfile(confirmed);
   }
+  // In the background: nothing of another profile is ever read by this start.
+  void wipeOtherProfiles(profile, Date.now()).catch(() => undefined);
 
   const key = await importDeviceKey(rawKey);
   store.setKey(key);
@@ -331,7 +427,7 @@ async function startFromCopy(
  * entries of another session), one under the same store id keeps its entries, which are shown to
  * nobody before the next start re-checked them.
  */
-async function startProfile(answer: BootParts['answer']): Promise<DeviceBoot | null> {
+async function startProfile(answer: OpenedAnswer): Promise<DeviceBoot | null> {
   const me = answer.me;
   void loadLive();
   const store = await openDeviceStore(
@@ -344,6 +440,7 @@ async function startProfile(answer: BootParts['answer']): Promise<DeviceBoot | n
   const branding = row?.branding ?? null;
   await store.setProfile({ storeId: answer.storeId, branding });
   await store.dropOtherProfiles();
+  await wipeOtherProfiles(store.name, Date.now());
   return makeBoot(emptyParts(answer, store, branding));
 }
 
@@ -389,7 +486,7 @@ export const underVersions = (entry: LoadedEntry, me: DeviceMe) =>
  * names the same features: the resolved configuration also drops pages by feature, and a change
  * of features moves neither version.
  */
-function storedConfig(entries: LoadedEntry[], me: DeviceMe): unknown | null {
+export function storedConfig(entries: LoadedEntry[], me: DeviceMe): unknown | null {
   const config = entries.find((e) => e.kind === 'config' && underVersions(e, me));
   const storedMe = entries.find((e) => e.kind === 'me' && underVersions(e, me));
   if (!config || !storedMe) return null;

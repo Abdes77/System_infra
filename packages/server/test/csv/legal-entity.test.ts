@@ -6,11 +6,11 @@
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { testRecordTable } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { parseCsv } from '../../src/procedures/csv.ts';
 import { testApp } from '../../src/testing.ts';
@@ -26,6 +26,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** On `deal`: an optional and a required company. On `company`: a required one with a formula. */
 const OPTIONAL = newId();
@@ -588,6 +595,12 @@ describe('the job records.import and a legalEntity column', () => {
     await runJobsUntilIdle({ tenantIds: [main.ws.tenantId] });
     return ok<Report & { status: string }>(main, m, 'records.importStatus', { importId });
   };
+
+  // The first run also takes the events of every record the cases above wrote, and opens the queue:
+  // here, not in the time of the first case.
+  beforeAll(async () => {
+    await runJobsUntilIdle({ tenantIds: [main.ws.tenantId] });
+  }, 60_000);
 
   it('reads the cells as the import in the request does', async () => {
     const [code, id, unknown, blank, archived] = [newId(), newId(), newId(), newId(), newId()];

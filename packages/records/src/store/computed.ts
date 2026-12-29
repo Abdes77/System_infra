@@ -58,7 +58,7 @@ import {
 } from '../formula/plans.ts';
 import { rowContext } from '../formula/row.ts';
 import { currencyDigits, fromFValue } from '../formula/values.ts';
-import { typedTableOf } from '../model/typed-tables.ts';
+import { typedTableOf, withDefaults } from '../model/typed-tables.ts';
 import { systemPolicy } from '../system.mts';
 import { canBeFixed, lockDrafts, lockWithParents } from './document-locks.ts';
 import {
@@ -76,8 +76,8 @@ import { maintainIndexMany } from './index-entries.ts';
 import type { SystemWriteContext } from './links.ts';
 import { list } from './list.ts';
 import { sameValue } from './merge.ts';
+import { switchOffRollupsOf } from './rollup/switch-off.ts';
 import { syncSearchIndexMany } from './search.ts';
-import { clearedToDefaults } from './system-fields.ts';
 import { totals } from './totals.ts';
 
 /** Where a query names a field that is not ready (records.md §2.4). */
@@ -610,14 +610,12 @@ export function changedComputed(
  * `changedComputed` as a write of a row of `type` stores it: an empty result for a column that
  * takes no null is the default of the column (records.md §6.9).
  */
-export async function computedPatch(
-  tx: TenantWriteTx,
+export function computedPatch(
   type: RecordTypeDef,
   stored: Values,
   computed: Record<string, FieldValue | null>,
-): Promise<Record<string, FieldValue | null>> {
-  const changed = changedComputed(stored, computed);
-  return changedComputed(stored, await clearedToDefaults(tx, type, changed));
+): Record<string, FieldValue | null> {
+  return changedComputed(stored, withDefaults(type, computed));
 }
 
 const SET_IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -702,7 +700,8 @@ type StoredRow = Parameters<typeof toRow>[1] & { vals: Values | null };
  * `updated_by` stay as they are; no history row and no `record.*` event is written. While the
  * tenant's records are `copying` to the split tables, a split row already copied at the same
  * version gets the new `data` too (the copy engine copies only a higher version). For each row
- * that changed, the search index and the record index follow its new values. Resolves to the ids
+ * that changed, the search index and the record index follow its new values. Stored totals that
+ * name a field whose value changed are switched off (`switchOffRollupsOf`). Resolves to the ids
  * of the rows that changed, in the order of `changes`: the change that holds this call emits
  * `formula.values.changed { typeId, ids }` with them when there are any. A record of a document table
  * that is not a draft, and a line of one, is left as it is and not in the answer; the documents of
@@ -742,22 +741,13 @@ export async function writeComputed(
         [type.id, wantedIds],
       );
   const stored = new Map<string, Values>(rows.map((r) => [r.id, r.vals ?? {}]));
-  // An empty result for a column that takes no null is its default (`computedPatch`), asked once
-  // for all the changes.
-  const empty: ComputedChange['values'] = {};
-  for (const { values } of wanted) {
-    for (const [fieldId, value] of Object.entries(values))
-      if (value === null) empty[fieldId] = null;
-  }
-  const defaults = await clearedToDefaults(tx, type, empty);
-  const storedForm = (values: ComputedChange['values']) =>
-    Object.fromEntries(Object.entries(values).map(([f, v]) => [f, v ?? defaults[f] ?? null]));
   const copying = type.storage === 'json' && currentTenantStorage().records === 'copying';
   // The changes in rounds that name each record once: a record named by several changes gets
   // them one after another, each over the values the one before it left. Each round is one
   // statement per shape of its patches (normally one), not one per record (step T07DS14a).
   const changedAt = new Set<number>();
   const touched = new Set<string>();
+  const changedFields = new Set<string>();
   let pending = wanted.map((change, at) => ({ change, at }));
   while (pending.length > 0) {
     const seen = new Set<string>();
@@ -775,7 +765,7 @@ export async function writeComputed(
     for (const { change, at } of round) {
       const before = stored.get(change.id);
       if (before === undefined) continue;
-      const patch = changedComputed(before, storedForm(change.values));
+      const patch = computedPatch(type, before, change.values);
       if (Object.keys(patch).length > 0) patches.push({ id: change.id, at, patch });
     }
     if (patches.length === 0) continue;
@@ -786,6 +776,7 @@ export async function writeComputed(
       stored.set(p.id, vals);
       changedAt.add(p.at);
       touched.add(p.id);
+      for (const fieldId of Object.keys(p.patch)) changedFields.add(fieldId);
     }
   }
   if (touched.size === 0) return [];
@@ -810,6 +801,7 @@ export async function writeComputed(
     ids.map((id) => ({ id, values: stored.get(id) ?? {} })),
   );
   await maintainIndexMany(tx, type, ids);
+  await switchOffRollupsOf(tx, type.id, [...changedFields]);
   const changed: string[] = [];
   wanted.forEach((change, at) => {
     if (changedAt.has(at) && !changed.includes(change.id)) changed.push(change.id);

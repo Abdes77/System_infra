@@ -7,7 +7,7 @@
 // rows are visible to the statement that reads them; one at or above it is delivered by a later
 // poll: nothing is skipped and nothing is delivered twice. Transaction numbers are 64-bit: they
 // travel as text in SQL and as `bigint` in JavaScript, never as a JavaScript number.
-import type { Change, Row, TenantReadTx } from './contract.ts';
+import type { Change, DbRole, Row, TenantReadTx } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
@@ -38,13 +38,24 @@ export interface FeedRead {
   overflow: boolean;
 }
 
-const EPOCH = `select epoch from tenant.change_feed_epoch where tenant_id = $1::uuid`;
-const HORIZON = `select pg_snapshot_xmin(pg_current_snapshot())::text as horizon`;
+/**
+ * SQL expression of a tenant's epoch, 1 without a row. For the select list of a statement whose
+ * first parameter is the tenant's id.
+ */
+export const FEED_EPOCH_SQL = `coalesce((select e.epoch from tenant.change_feed_epoch e
+    where e.tenant_id = $1::uuid), 1)`;
+/** SQL expression of the horizon as text: every transaction with a smaller number has ended. */
+export const FEED_HORIZON_SQL = 'pg_snapshot_xmin(pg_current_snapshot())::text';
+
+const EPOCH = `select ${FEED_EPOCH_SQL} as epoch`;
+const HORIZON = `select ${FEED_HORIZON_SQL} as horizon`;
+// `order by txid` alone would take the output column of that name, which is text: "100000" would come
+// before "99999", and the index on (tenant_id, txid) could not serve the order.
 const ROWS = `select type_id::text as type_id, record_id::text as record_id, subject,
     user_id::text as user_id, kind, version, txid::text as txid
-  from tenant.change_log
-  where tenant_id = $1::uuid and txid >= $2::bigint and txid < $3::bigint
-  order by txid, id
+  from tenant.change_log l
+  where tenant_id = $1::uuid and l.txid >= $2::bigint and l.txid < $3::bigint
+  order by l.txid, l.id
   limit $4::int`;
 
 function bigintOf(value: unknown, what: string): bigint {
@@ -70,7 +81,7 @@ function textOf(value: bigint, what: string): string {
 export async function readChanges(tx: TenantReadTx, fromTxid: bigint): Promise<FeedRead> {
   const from = textOf(fromTxid, 'fromTxid');
   const [epochRow] = await tx.query<{ epoch: number }>(EPOCH, [tx.tenantId]);
-  const epoch = epochRow ? Number(epochRow.epoch) : 1;
+  const epoch = Number(epochRow?.epoch ?? 1);
   const [horizonRow] = await tx.query<{ horizon: string }>(HORIZON);
   const horizon = bigintOf(horizonRow?.horizon, 'the horizon');
   const found = await tx.query<{
@@ -141,12 +152,12 @@ export async function expireFeed(databaseId: string): Promise<void> {
 }
 
 /**
- * The ids of the tenant databases configured in the environment (`main` first), without asking
- * the registry: what the expiry falls back to when `tenantDatabaseIds` (registry.ts) cannot
- * answer. Named `tenantDatabaseIds` until track TS6A took that name for the registry's list.
+ * The ids of the tenant databases configured in the environment of `role` (`main` first), without
+ * asking the registry: what `localDatabaseIds` (region-sweep.ts) falls back to when the registry
+ * cannot answer. Named `tenantDatabaseIds` until track TS6A took that name for the registry's list.
  */
-export function configuredDatabaseIds(env?: Env): string[] {
-  return Object.keys(loadDbEnv('client', commandEnv(undefined, env)).tenantUrls);
+export function configuredDatabaseIds(env?: Env, role: DbRole = 'client'): string[] {
+  return Object.keys(loadDbEnv(role, commandEnv(undefined, env)).tenantUrls);
 }
 
 // Raises the epoch by one, or writes 2 when the tenant has no row (no row means 1).

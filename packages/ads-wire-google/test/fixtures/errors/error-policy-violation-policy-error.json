@@ -1,0 +1,79 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The topic is `key.policyName`, added in brackets. `trigger` and `violatingText` hold what was sent and never stand in the message. The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00021"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "policyViolationError": "POLICY_ERROR"
+              },
+              "message": "A policy was violated. See PolicyViolationDetails for more detail.",
+              "trigger": {
+                "stringValue": "example wine"
+              },
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "ad_group_criterion_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "keyword"
+                  },
+                  {
+                    "fieldName": "text"
+                  }
+                ]
+              },
+              "details": {
+                "policyViolationDetails": {
+                  "externalPolicyName": "Example policy",
+                  "externalPolicyDescription": "An invented description.",
+                  "key": {
+                    "policyName": "example_policy",
+                    "violatingText": "example wine"
+                  },
+                  "isExemptible": true
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00021"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "policy",
+      "code": "policyViolationError.POLICY_ERROR",
+      "message": "A policy was violated. See PolicyViolationDetails for more detail. (example_policy)",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].ad_group_criterion_operation.create.keyword.text",
+      "outcome": "not_applied"
+    }
+  }
+}

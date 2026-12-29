@@ -1,0 +1,237 @@
+diff --git a/apps/client/src/pwa/sw-navigate.ts b/apps/client/src/pwa/sw-navigate.ts
+new file mode 100644
+index 000000000..1023d7d16
+--- /dev/null
++++ b/apps/client/src/pwa/sw-navigate.ts
+@@ -0,0 +1,69 @@
++// The navigation rule of the service worker (docs/design/part-21.md 2.9). A navigation goes to the
++// network; when the network has not answered within 4 seconds the installed shell answers, so a
++// weak connection starts the app as fast as no connection. `/api` and every request that is not a
++// same-origin GET are never answered. sw.ts registers the handler; a unit test drives these
++// functions with fakes.
++
++/** How long the network may take before the shell answers. */
++export const NAVIGATION_FALLBACK_MS = 4000;
++
++export interface NavigateCaches {
++  open(name: string): Promise<{ match(request: string): Promise<Response | undefined> }>;
++}
++
++export interface NavigateDeps {
++  fetch(request: Request): Promise<Response>;
++  caches: NavigateCaches;
++  cacheName: string;
++  shell: string;
++  waitMs?: number;
++  setTimeout?: (handler: () => void, ms: number) => unknown;
++  clearTimeout?: (handle: unknown) => void;
++}
++
++export async function navigateWithFallback(
++  request: Request,
++  deps: NavigateDeps,
++): Promise<Response> {
++  const waitMs = deps.waitMs ?? NAVIGATION_FALLBACK_MS;
++  const setTimer = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms));
++  const clearTimer = deps.clearTimeout ?? ((handle) => clearTimeout(handle as never));
++  const readShell = async (): Promise<Response | undefined> =>
++    (await deps.caches.open(deps.cacheName)).match(deps.shell);
++
++  const network = deps.fetch(request);
++  let handle: unknown;
++  let settled = false;
++  const slow = new Promise<'slow'>((resolve) => {
++    handle = setTimer(() => resolve('slow'), waitMs);
++  });
++  try {
++    const first = await Promise.race([network.then((r) => ({ r })), slow]);
++    if (first !== 'slow') return first.r;
++    settled = true;
++    const shell = await readShell();
++    if (shell) {
++      network.catch(() => undefined); // the late answer is dropped
++      return shell;
++    }
++    return await network;
++  } catch (error) {
++    if (settled) throw error;
++    const shell = await readShell();
++    if (shell) return shell;
++    throw error;
++  } finally {
++    clearTimer(handle);
++  }
++}
++
++/** What the worker does with a request: `null` leaves it alone. */
++export function handlesRequest(
++  request: { method: string; url: string; mode: string },
++  origin: string,
++): 'navigate' | 'file' | null {
++  const url = new URL(request.url);
++  if (request.method !== 'GET' || url.origin !== origin) return null;
++  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return null;
++  return request.mode === 'navigate' ? 'navigate' : 'file';
++}
+diff --git a/apps/client/src/pwa/sw.ts b/apps/client/src/pwa/sw.ts
+index 47177676d..b4f9d0717 100644
+--- a/apps/client/src/pwa/sw.ts
++++ b/apps/client/src/pwa/sw.ts
+@@ -4,13 +4,14 @@
+ //   (`precache` in vite.config.ts), lazy chunks and locale files included. Each build has a cache
+ //   of its own, named by its build id, so a session keeps every file of the build it started with.
+ // - A navigation goes to the network first, so a new build is seen; the precached shell answers
+-//   only when the network fails. `/api/*` is never answered or cached: the worker does not touch
++//   when the network fails or has not answered within 4 seconds (sw-navigate.ts). `/api/*` is never answered or cached: the worker does not touch
+ //   it, nor any request that is not a same-origin GET.
+ // - A new worker waits. The caches of the other builds are removed when it activates, which
+ //   happens after a reload (see register.ts), never under a page that still runs the old build.
+ // - A push shows the neutral text the app stored (message `PUSH_TEXT`) and a click opens the inbox
+ //   (sw-push.ts). Its cache `push-text` is not a build's cache and is kept across builds.
+ 
++import { handlesRequest, navigateWithFallback } from './sw-navigate';
+ import {
+   onNotificationClick,
+   onPush,
+@@ -77,16 +78,6 @@ async function removeOtherBuilds(): Promise<void> {
+   await self.clients.claim();
+ }
+ 
+-async function navigate(request: Request): Promise<Response> {
+-  try {
+-    return await fetch(request);
+-  } catch (error) {
+-    const shell = await (await caches.open(CACHE)).match(SHELL);
+-    if (shell) return shell;
+-    throw error;
+-  }
+-}
+-
+ self.addEventListener('install', (event) => event.waitUntil(precache()));
+ self.addEventListener('activate', (event) => event.waitUntil(removeOtherBuilds()));
+ self.addEventListener('message', (event) => {
+@@ -102,11 +93,18 @@ self.addEventListener('notificationclick', (event) =>
+ );
+ self.addEventListener('fetch', (event) => {
+   const { request } = event;
++  const kind = handlesRequest(request, self.location.origin);
++  if (kind === null) return;
+   const url = new URL(request.url);
+-  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+-  if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return;
+-  if (request.mode === 'navigate') {
+-    event.respondWith(navigate(request));
++  if (kind === 'navigate') {
++    event.respondWith(
++      navigateWithFallback(request, {
++        fetch: (r) => fetch(r),
++        caches,
++        cacheName: CACHE,
++        shell: SHELL,
++      }),
++    );
+     return;
+   }
+   if (FILES.includes(url.pathname)) {
+diff --git a/apps/client/test/sw-navigate.test.ts b/apps/client/test/sw-navigate.test.ts
+new file mode 100644
+index 000000000..6f5562d53
+--- /dev/null
++++ b/apps/client/test/sw-navigate.test.ts
+@@ -0,0 +1,96 @@
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  handlesRequest,
++  NAVIGATION_FALLBACK_MS,
++  navigateWithFallback,
++} from '../src/pwa/sw-navigate';
++
++const request = new Request('https://app.test/inbox');
++const shellResponse = new Response('shell');
++
++function caches(hasShell: boolean) {
++  return {
++    open: async () => ({ match: async () => (hasShell ? shellResponse : undefined) }),
++  };
++}
++
++function setup(hasShell: boolean) {
++  let resolve!: (r: Response) => void;
++  let reject!: (e: unknown) => void;
++  const network = new Promise<Response>((res, rej) => {
++    resolve = res;
++    reject = rej;
++  });
++  const clear = vi.fn((h: unknown) => clearTimeout(h as never));
++  const promise = navigateWithFallback(request, {
++    fetch: () => network,
++    caches: caches(hasShell),
++    cacheName: 'c',
++    shell: '/index.html',
++    clearTimeout: clear,
++  });
++  return { resolve, reject, promise, clear };
++}
++
++describe('navigateWithFallback', () => {
++  beforeEach(() => vi.useFakeTimers());
++  afterEach(() => vi.useRealTimers());
++
++  it('uses the network when it answers at 3.9 s', async () => {
++    const t = setup(true);
++    await vi.advanceTimersByTimeAsync(3900);
++    const net = new Response('net');
++    t.resolve(net);
++    expect(await t.promise).toBe(net);
++    expect(t.clear).toHaveBeenCalled();
++  });
++
++  it('answers the shell at 4 s when the network is later', async () => {
++    const t = setup(true);
++    await vi.advanceTimersByTimeAsync(NAVIGATION_FALLBACK_MS);
++    expect(await t.promise).toBe(shellResponse);
++    t.resolve(new Response('late'));
++    await vi.advanceTimersByTimeAsync(100);
++    expect(t.clear).toHaveBeenCalled();
++  });
++
++  it('answers the shell when the network fails at once', async () => {
++    const t = setup(true);
++    t.reject(new Error('offline'));
++    expect(await t.promise).toBe(shellResponse);
++    expect(t.clear).toHaveBeenCalled();
++  });
++
++  it('awaits the network however long when there is no shell', async () => {
++    const t = setup(false);
++    await vi.advanceTimersByTimeAsync(10_000);
++    const net = new Response('net');
++    t.resolve(net);
++    expect(await t.promise).toBe(net);
++    expect(t.clear).toHaveBeenCalled();
++  });
++
++  it('rejects when there is no shell and the network fails', async () => {
++    const t = setup(false);
++    const err = new Error('offline');
++    const settled = expect(t.promise).rejects.toBe(err);
++    t.reject(err);
++    await settled;
++    expect(t.clear).toHaveBeenCalled();
++  });
++});
++
++describe('handlesRequest', () => {
++  const origin = 'https://app.test';
++  const r = (url: string, method = 'GET', mode = 'cors') => ({ url, method, mode });
++  it('leaves /api, non-GET and other origins alone', () => {
++    expect(handlesRequest(r('https://app.test/api'), origin)).toBeNull();
++    expect(handlesRequest(r('https://app.test/api/rpc/x'), origin)).toBeNull();
++    expect(handlesRequest(r('https://app.test/inbox', 'POST', 'navigate'), origin)).toBeNull();
++    expect(handlesRequest(r('https://other.test/x', 'GET', 'navigate'), origin)).toBeNull();
++  });
++  it('tells navigations from files', () => {
++    expect(handlesRequest(r('https://app.test/inbox', 'GET', 'navigate'), origin)).toBe('navigate');
++    expect(handlesRequest(r('https://app.test/assets/a.js'), origin)).toBe('file');
++  });
++});

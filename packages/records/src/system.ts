@@ -10,6 +10,7 @@ export {
   type SystemCtx,
   takePostingNumber,
   writeSystemColumns,
+  writeSystemRows,
 } from './store/documents.ts';
 export { forCaller } from './store/system-fields.ts';
 export { type SystemReadCtx, type SystemReads, systemReads } from './store/system-read.ts';

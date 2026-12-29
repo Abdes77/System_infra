@@ -5,14 +5,26 @@
 import { EXPR_MAX_DEPTH, EXPR_VERSION, type Expr, parseExpr } from '@erp/records/expr';
 import { ORG_ATTRIBUTES_CAP, type UserAttributes } from './org.ts';
 
+/**
+ * What the role variables stand for: the org attributes of a member (`UserAttributes`) and the
+ * record a portal user stands for (design part 20, 2.11), which is null for every member.
+ */
+export type RoleAttributes = UserAttributes & { portalRecord: string | null };
+
+/**
+ * The variable that is null for whoever hands out a role and an id for the portal user who gets
+ * it, so `covers` (delegation.ts, permissions.md §2.14) never compares a rule with it as written.
+ */
+export const PORTAL_RECORD_VARIABLE = 'user.portalRecord';
+
 /** One role variable: a `list` stands as an entry of an `in` list, a `value` as any value operand. */
 export interface RoleVariable {
   readonly name: string;
   readonly kind: 'list' | 'value';
-  readonly attribute: keyof UserAttributes;
+  readonly attribute: keyof RoleAttributes;
 }
 
-/** Every role variable. The code reads this list and never names a variable elsewhere. */
+/** Every role variable. The code reads this list and never names a variable outside this file. */
 export const ROLE_VARIABLES: readonly RoleVariable[] = Object.freeze(
   (
     [
@@ -21,6 +33,7 @@ export const ROLE_VARIABLES: readonly RoleVariable[] = Object.freeze(
       { name: 'user.groups', kind: 'list', attribute: 'groups' },
       { name: 'user.colleagues', kind: 'list', attribute: 'colleagues' },
       { name: 'user.primaryOrgUnit', kind: 'value', attribute: 'primaryOrgUnit' },
+      { name: PORTAL_RECORD_VARIABLE, kind: 'value', attribute: 'portalRecord' },
     ] as const
   ).map((v): RoleVariable => Object.freeze({ ...v })),
 );
@@ -143,7 +156,7 @@ function wellFormed(n: Json, members: readonly string[]): boolean {
 }
 
 interface Walk {
-  attrs: Partial<UserAttributes> | undefined;
+  attrs: Partial<RoleAttributes> | undefined;
   ids: number;
   /**
    * When set, each node a null or an empty list decides, and each list node a variable left
@@ -296,10 +309,9 @@ function expandNode(n: unknown, depth: number, w: Walk): unknown {
 
 /**
  * Design part 12, 2.7: a new condition with every role variable replaced by the values of
- * `attrs` (an absent list is empty, an absent `primaryOrgUnit` null). Throws `RoleVarsError`.
- * Anything that is not a version 1 expression object is returned as it is for `parseExpr`.
+ * `attrs` (an absent list is empty, an absent id null). Throws `RoleVarsError`. Anything that is not a version 1 expression object is returned as it is for `parseExpr`.
  */
-export function expandRoleVars(when: unknown, attrs?: Partial<UserAttributes>): unknown {
+export function expandRoleVars(when: unknown, attrs?: Partial<RoleAttributes>): unknown {
   if (Array.isArray(when)) return [...when];
   if (!isPlainObject(when)) return when;
   if (own(when, 'v') !== EXPR_VERSION || !Object.hasOwn(when, 'root')) return { ...when };
@@ -307,7 +319,7 @@ export function expandRoleVars(when: unknown, attrs?: Partial<UserAttributes>): 
 }
 
 /**
- * `expandRoleVars`, with the nodes a null `user.primaryOrgUnit` or an empty list decided kept for
+ * `expandRoleVars`, with the nodes a null value variable or an empty list decided kept for
  * the record store's type check (review of T12CS01, closed by T12CS12; design part 12, 5.4). Such
  * a node becomes its constant as in `expandRoleVars` (records.md §4.5), and when there is one the
  * root becomes `or [<root>, and [<node>…, or []]]`: the added `and` is false whatever its nodes
@@ -321,7 +333,7 @@ export function expandRoleVars(when: unknown, attrs?: Partial<UserAttributes>): 
  * nodes more; `parseRoleCondition` checks that form with no id at all, and `parseExpr` refuses it
  * at run time when it is too deep or too large (fail closed). Used by `buildAccessPolicy`.
  */
-export function expandRoleVarsChecked(when: unknown, attrs?: Partial<UserAttributes>): unknown {
+export function expandRoleVarsChecked(when: unknown, attrs?: Partial<RoleAttributes>): unknown {
   if (Array.isArray(when)) return [...when];
   if (!isPlainObject(when)) return when;
   if (own(when, 'v') !== EXPR_VERSION || !Object.hasOwn(when, 'root')) return { ...when };
@@ -338,7 +350,7 @@ const placeholder = (variable: number, n: number): string =>
   `0190e12c-0000-7000-8000-${(variable * 0x10000 + n).toString(16).padStart(12, '0')}`;
 
 /** Placeholder attributes: `perList` ids for each list variable, one id for each value variable. */
-function placeholders(perList: number): Partial<UserAttributes> {
+function placeholders(perList: number): Partial<RoleAttributes> {
   const attrs: Record<string, unknown> = {};
   ROLE_VARIABLES.forEach((v, i) => {
     attrs[v.attribute] =
@@ -346,13 +358,13 @@ function placeholders(perList: number): Partial<UserAttributes> {
         ? Array.from({ length: perList }, (_, n) => placeholder(i + 1, n))
         : placeholder(i + 1, 0);
   });
-  return attrs as Partial<UserAttributes>;
+  return attrs as Partial<RoleAttributes>;
 }
 const ONE_EACH = placeholders(1);
 /** One more than an `in` list holds, so every list variable is chunked. */
 const CHUNKED = placeholders(LIST_MAX + 1);
-/** No id at all: every list empty and `primaryOrgUnit` null, so every node that can be is kept. */
-const NONE: Partial<UserAttributes> = Object.freeze({});
+/** No id at all: every list empty and every id null, so every node that can be is kept. */
+const NONE: Partial<RoleAttributes> = Object.freeze({});
 
 /**
  * Checks a role condition as configuration accepts it: expanded with placeholder ids, then
@@ -364,10 +376,11 @@ const NONE: Partial<UserAttributes> = Object.freeze({});
  *
  * Whoever accepts a role must also check the returned expression against the record type (its
  * fields, operators and operand types, records.md §4.3), as it holds an id for every variable.
- * At run time a null `user.primaryOrgUnit` or an empty list replaces its whole node by a constant;
+ * At run time a null value variable or an empty list replaces its whole node by a constant;
  * `buildAccessPolicy` keeps the node beside the condition for the store's type check
  * (`expandRoleVarsChecked`), so `not (<number field> eq user.primaryOrgUnit)` is refused for a
- * user without a primary unit too; this check keeps such a condition out of the configuration.
+ * user without a primary unit too, and one with `user.portalRecord` for every member; this check
+ * keeps such a condition out of the configuration.
  */
 export function parseRoleCondition(when: unknown): Expr {
   const expr = parseExpr(expandRoleVars(when, ONE_EACH));

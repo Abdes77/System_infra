@@ -3,6 +3,8 @@
 // return. Browser-safe: types only. Later steps may add members, never rename one.
 import type { AccessRule, Period } from '../contract.ts';
 
+export type { Advice } from '../contract.ts';
+
 /** A stored value of the field's class: text, choice, id, date and date-time as strings. */
 export type SetValue = string | number | boolean;
 
@@ -45,9 +47,6 @@ export interface GroupKey {
   field: string;
   period?: Period;
 }
-
-/** Why stored totals cannot answer, in the order the matcher checks. */
-export type Advice = 'preparing' | 'behind' | 'scope' | 'filter' | 'group' | 'measure' | 'none';
 
 /** What the store's answer path turns into SQL over the stored rows of one rollup. */
 export interface RollupPlan {

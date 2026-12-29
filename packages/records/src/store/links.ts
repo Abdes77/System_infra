@@ -79,6 +79,41 @@ export async function syncLinks(
 }
 
 /**
+ * `syncLinks` for several records of one type at once (distinct ids): the same two statements for
+ * each `reference` or `multiReference` field that one of them changed, whatever the number of rows.
+ */
+export async function syncLinksMany(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  rows: readonly { id: string; changes: Changes }[],
+): Promise<void> {
+  for (const field of type.fields.filter((f) => LINK_TYPES.has(f.type))) {
+    const changed = rows.filter((r) => Object.hasOwn(r.changes, field.id));
+    if (changed.length === 0) continue;
+    const pairs = JSON.stringify(
+      changed.flatMap((r) =>
+        idsOf((r.changes[field.id] as Changes[string])[1]).map((to) => ({ id: r.id, to })),
+      ),
+    );
+    await tx.query(
+      `delete from tenant.record_links l
+       where l.tenant_id = $1::uuid and l.from_record_id = any($2::uuid[]) and l.field_id = $3::uuid
+         and not exists (select from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+                          where e.id = l.from_record_id and e."to" = l.to_record_id)`,
+      [tx.tenantId, changed.map((r) => r.id), field.id, pairs],
+    );
+    await tx.query(
+      `insert into tenant.record_links
+         (tenant_id, from_type_id, from_record_id, field_id, to_record_id)
+       select $1::uuid, $2::uuid, e.id, $3::uuid, e."to"
+       from jsonb_to_recordset($4::jsonb) as e(id uuid, "to" uuid)
+       on conflict do nothing`,
+      [tx.tenantId, type.id, field.id, pairs],
+    );
+  }
+}
+
+/**
  * Deletes the link rows of record `id` of `type`: those whose `from_type_id` and `from_record_id`
  * are the record's. A record id is unique within the table of its type only (records.md §6.8), so
  * the type is part of the key (§1.8): the rows of a record of another type that has the same id
@@ -154,6 +189,11 @@ export interface DeleteRulesInput {
   recordId: string;
   /** The most pointing records handled by this call: 1 to `DELETE_RULES_LIMIT_MAX`. */
   limit: number;
+  /**
+   * When given: the only pointing records that `cascade` may delete; any other is emptied as by
+   * `clear`. A tenant restore gives it (docs/DECISIONS.md F12-18). Default: every one.
+   */
+  cascade?: readonly string[];
 }
 
 export interface DeleteRulesResult {
@@ -181,6 +221,8 @@ interface Pointing {
 interface Target {
   typeId: string;
   recordId: string;
+  /** `DeleteRulesInput.cascade`. */
+  cascade?: ReadonlySet<string>;
 }
 /** What the rule does to one pointing record, judged on its stored row. */
 type Plan =
@@ -269,7 +311,8 @@ async function planOf(
   if (!raw) return { kind: 'none' };
   const vals: Values = raw.vals ?? {};
   const holding = p.fields.filter((f) => idsOf(vals[f.id] ?? null).includes(target.recordId));
-  const cascade = holding.some((f) => f.onDelete === 'cascade');
+  const cascade =
+    holding.some((f) => f.onDelete === 'cascade') && (target.cascade?.has(id) ?? true);
   if (cascade && !(await blockedBy(tx, schema, p.from, id))) return { kind: 'delete' };
   const parent = typedTableOf(p.from)?.parent?.column;
   const cleared = parent === undefined ? holding : holding.filter((f) => f.column !== parent);
@@ -415,8 +458,7 @@ function clearChange(
       const at = sys.now().toISOString();
       // A `save` field that reads a cleared reference is computed again on the new row.
       const computed = hasStored(sys.schema, p.from)
-        ? await computedPatch(
-            tx,
+        ? computedPatch(
             p.from,
             vals,
             computeStored(sys, p.from, systemRow(p.from, before, patch, at), { system: true }),
@@ -606,7 +648,11 @@ export async function applyDeleteRules(
     .filter((p) => p.fields.length > 0);
   if (!type || pointing.length === 0) return nothing;
 
-  const target: Target = { typeId, recordId };
+  const target: Target = {
+    typeId,
+    recordId,
+    ...(input.cascade === undefined ? {} : { cascade: new Set(input.cascade) }),
+  };
   const found = await ctx.db.read(async (tx) => {
     // Only a deleted record of this tenant has rules to apply.
     const gone = await tx.query(

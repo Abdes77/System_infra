@@ -19,6 +19,7 @@ import {
 } from '@erp/config';
 import { GRANT_KEYS, ROLE_VARIABLES, VIA_BRANCHES_MAX } from '@erp/permissions';
 import type { Expr } from '@erp/records/expr';
+import { BRANCH_ACTIONS } from '@erp/records/model';
 import { z } from 'zod';
 import {
   COMPARE_OPS,
@@ -83,13 +84,15 @@ export const roleConditionSchema = z.object({
 }) as unknown as z.ZodType<Expr, Expr>;
 /**
  * A role's rule for one action (permissions.md §1.3): `via` lists 1 to 20 link fields, each
- * exactly `{ field }` (strict, so nothing of a link rule is dropped on the way to the store).
+ * `{ field }` or `{ field, action }` (strict, so nothing of a link rule is dropped on the way to
+ * the store). `action` is what the holder must be allowed to do with the linked record: `read`
+ * (the same as leaving it out) or `update`.
  */
 export const roleAccessRuleSchema = z.object({
   allow: z.boolean(),
   when: roleConditionSchema.optional(),
   via: z
-    .array(z.strictObject({ field: z.string() }))
+    .array(z.strictObject({ field: z.string(), action: z.enum(BRANCH_ACTIONS).optional() }))
     .min(1)
     .max(VIA_BRANCHES_MAX)
     .optional(),
@@ -235,6 +238,8 @@ export const roleBodySchema = z.object({
   order: z.number().optional(),
   // Part 12 (configuration.md §2.8): the role's tag rules, judged by `@erp/config`.
   tagRules: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 20 (configuration.md §2.8): absent means members.
+  audience: z.enum(['members', 'portal']).optional(),
 });
 /** Format 2 (configuration.md §2.9). */
 export const themeBodySchema = z.object({
@@ -415,6 +420,8 @@ export const resolvedRoleSchema = z.object({
   id: z.string(),
   key: z.string(),
   name: localizedTextSchema,
+  // On a portal role only (configuration.md §5.9).
+  audience: z.literal('portal').optional(),
 });
 /** Part 9: a grouping of a view, `RecordGroupBy` of `@erp/blocks`. */
 const resolvedViewGroupSchema = z.object({

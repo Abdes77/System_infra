@@ -34,6 +34,7 @@ import {
   LIST_LIMIT_MAX,
   type RecordRow,
   type SchemaView,
+  savedEvents,
 } from '@erp/records';
 import {
   insertSystemRows,
@@ -148,8 +149,8 @@ const withoutPaths = (error: unknown): unknown =>
 /**
  * Installs the chart of `pack` for `entity` inside the caller's change. The caller holds
  * `lockEntities` and `lockedEntity` (the head of this file), has checked who asked, and emits
- * `events`: one `record.created` per account, and `ledger.settings.changed` when the settings were
- * written. Installed again it adds and sets nothing.
+ * `events`: one per account made (`savedEvents`), and `ledger.settings.changed` when the settings
+ * were written. Installed again it adds and sets nothing.
  *
  * A number a live account of the pack has is skipped, whoever made that account. A role is set when
  * it has no account or a removed one, and only to an active account of a kind the role allows (a
@@ -210,10 +211,11 @@ export async function installChartIn(
     userId: actor.userId,
   });
 
-  const events: OutboxEvent[] = ids.map((id) => ({
-    topic: 'record.created',
-    payload: { typeId: account.type.id, id, version: 1 },
-  }));
+  const events = savedEvents(
+    'created',
+    account.type.id,
+    ids.map((id) => ({ id, version: 1 })),
+  );
   if (rolesSet.length > 0 || before.chart !== chart.id) {
     events.push({ topic: 'ledger.settings.changed', payload: { legalEntityId: entity.id } });
   }
