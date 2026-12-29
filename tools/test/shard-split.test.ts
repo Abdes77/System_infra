@@ -4,10 +4,18 @@
 // Vitest's own lists of the shards are together the whole run is shards.test.ts.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import { SlowFirstSequencer } from '../../vitest.config.ts';
 import { meanSeconds, readingsOf } from './shard-durations.mjs';
 import { DURATIONS_FILE, medianSeconds, readDurations, splitShards } from './shard-split.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = join(import.meta.dirname, '..', '..');
 const durations: Record<string, number> = readDurations();

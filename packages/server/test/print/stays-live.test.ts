@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type * as RecordsModule from '@erp/records';
 import type { RecordRow, RecordStore, RecordStoreDeps } from '@erp/records';
@@ -34,6 +35,14 @@ import {
   printBlock,
   printWorkspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Every record store made, in order. */
 const made = vi.hoisted(() => ({ stores: [] as RecordStore[] }));
