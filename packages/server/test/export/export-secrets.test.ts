@@ -11,7 +11,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, TRANSIENT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { commitStaffRead } from '@erp/server/experiments';
 import { seedPortalUser, seedTenant } from '@erp/server/testing';
@@ -53,6 +53,19 @@ import { createConnection } from '../../src/connectors/store.ts';
 import { startSignIn, verifySignIn } from '../../src/portal/signin.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { createEndpoint } from '../../src/webhooks/store.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const START = new Date('2026-12-23T09:00:00.000Z');
 const STAFF = newId();

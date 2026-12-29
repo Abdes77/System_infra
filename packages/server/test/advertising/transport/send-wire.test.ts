@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import type { AdsPaceTake } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressPolicy } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -63,6 +63,15 @@ import {
   stubAds,
   WITHOUT_FEATURES,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The database as it is, but for one case an alarm that cannot be noted; what pacing asked it. */
 const database = vi.hoisted(() => ({ noteFails: false, takes: [] as AdsPaceTake[] }));

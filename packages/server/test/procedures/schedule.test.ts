@@ -14,7 +14,8 @@
 // tenant's `limited`, which has no right on the booking type).
 import { schemas } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { openCalendlySigningKey, readCalendly } from '../../src/schedule/calendly.ts';
@@ -34,6 +35,13 @@ import {
   storeDayLimit,
 } from '../schedule/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
 afterAll(() => {

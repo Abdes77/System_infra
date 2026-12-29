@@ -14,8 +14,8 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import * as server from '../../src/index.ts';
 import {
@@ -46,6 +46,13 @@ import {
   usePackRegistryForTests,
 } from '../../src/packs/index.ts';
 import { useVersion, useXa } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.packs' };
 const AREAS: readonly PackArea[] = ['invoicing', 'accounting', 'purchasing'];

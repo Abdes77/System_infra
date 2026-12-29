@@ -16,11 +16,11 @@
 import { performance } from 'node:perf_hooks';
 import type { TenantDb, TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRecordStore } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { testRecordTable } from '@erp/records/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { boundInbox } from '../../src/inbox/leads.ts';
@@ -37,6 +37,13 @@ import {
   messageRow,
   testMessage,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 const OTHER_TENANTS = FULL ? 1_000 : 3;

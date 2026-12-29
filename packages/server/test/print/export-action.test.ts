@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
@@ -33,6 +33,14 @@ import {
   printBlock,
   printWorkspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;

@@ -5,7 +5,7 @@
 // ones). Emails go to `alert.env` through a send seam, never `process.env`.
 import type { DatedPartStatus } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type AlertDeps,
@@ -28,6 +28,19 @@ import {
   PARTITIONS_SHORT_RULE,
 } from '../../src/lifecycle/alert-rules.ts';
 import { giveBillingUser, setAutoDelete } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const parts = vi.hoisted(() => ({
   configured: [] as string[],

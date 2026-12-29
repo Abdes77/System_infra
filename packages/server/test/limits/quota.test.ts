@@ -27,6 +27,13 @@ import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters, usageOf } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
 afterAll(async () => {

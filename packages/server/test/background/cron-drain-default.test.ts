@@ -16,6 +16,12 @@ import type { ErrorReporter } from '../../src/middleware/report.ts';
 import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
 afterAll(async () => {

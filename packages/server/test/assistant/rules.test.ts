@@ -3,7 +3,8 @@
 // procedure is forgotten and no class is too low is the check `assistant-actions`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { contract, contractToJson } from '@erp/api-contract';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   idsOf,
   mergeGrounds,
@@ -12,6 +13,13 @@ import {
   rowsGrounds,
 } from '../../src/assistant/rules/grounds.ts';
 import { type ActionRule, allRules, defineRules, ruleOf } from '../../src/assistant/rules/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RULES = 'packages/server/src/assistant/rules';
 const LINE_MAX = 160;

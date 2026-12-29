@@ -2,7 +2,7 @@
 // of the rules beside its nearest good case. The names are given by hand; how they are looked up is
 // `resolve.test.ts`.
 import { CURRENCY_CODES } from '@erp/money';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { permitCovers } from '../../src/assistant/decide.ts';
 import {
   CURRENCY_SIGNS,
@@ -17,6 +17,11 @@ import {
   typedParts,
 } from '../../src/assistant/permit.ts';
 import { PERMIT_FORMS } from '../../src/assistant/permit-forms.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 // The searches read a sentence with thousands of answers, on a busy machine too.
 vi.setConfig({ testTimeout: 60_000 });

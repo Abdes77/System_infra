@@ -3,9 +3,9 @@
 // input for every row that saves (test/isolation-inputs).
 import { applyDraftOps, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type ActionCard,
   cardOf,
@@ -30,6 +30,18 @@ import { entryOf } from '../isolation/registry.ts';
 import { createWorld, refresh, type World } from '../isolation/world.ts';
 import { AMOUNT, COMPANY, DEAL, NAME, objectOf, ROLE_IDS, STAGE } from '../procedures/support.ts';
 import { contextOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Obj = Record<string, unknown>;
 type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;

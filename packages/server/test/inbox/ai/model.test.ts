@@ -30,6 +30,13 @@ import { countDaily } from '../../../src/procedures/ai.ts';
 import { seedTenant } from '../../../src/testing.ts';
 import { billedBeyond, subscribe } from '../../billing/subscribed.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 

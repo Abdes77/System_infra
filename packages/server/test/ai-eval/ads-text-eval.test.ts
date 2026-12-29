@@ -4,13 +4,26 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { writeAdTexts } from '../../src/ai/ads-text/index.ts';
 import { type AdsTextReportRow, runAdsTextEval } from './ads-text/eval.ts';
 import { readFirstTry } from './ads-text/first-try.ts';
 import { ArgError, type EvalOptions } from './args.ts';
 import { buildRow, cellOverrides, reportName, runEval } from './cli.ts';
 import { clearModelSettings } from './runner.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Write = typeof writeAdTexts;
 /** Changes what the real `writeAdTexts` gives, for a guard that breaks. */

@@ -5,7 +5,7 @@
 //   - Without it (`pnpm verify`): 4.
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { deflateSync } from 'node:zlib';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   MAX_SOUND_BYTES,
   MAX_SOUND_SECONDS,
@@ -26,6 +26,12 @@ import {
   wav,
   webm,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 const FIXTURES = [
   'beep.webm',

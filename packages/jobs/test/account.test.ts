@@ -6,6 +6,7 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob, QueueJobData } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -13,7 +14,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ACCOUNT_WAIT_SECONDS,
   accountDecision,
@@ -30,6 +31,13 @@ import {
   syncSchedules,
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const jobName = () => `accounttest.${newId().replaceAll('-', '')}`;
 

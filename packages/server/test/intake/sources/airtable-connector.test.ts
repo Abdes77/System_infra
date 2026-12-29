@@ -9,7 +9,7 @@ import { FEATURES, type FeatureKey, type Json, type JsonObject } from '@erp/conf
 import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -58,6 +58,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = `https://${AIRTABLE_HOST}`;
 const { BOAT_YARD, PRIVATE, CLUBHOUSE, BOATS, VISITS, ODDITIES } = AIRTABLE;

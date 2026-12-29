@@ -6,7 +6,7 @@
 // the bytes of a `raw` operation, both cleaned and neither in the call record.
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -28,6 +28,17 @@ import {
   sealSecrets,
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());

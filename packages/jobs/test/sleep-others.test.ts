@@ -8,6 +8,7 @@
 import type { OutboxEvent } from '@erp/db';
 import type { Queue } from '@erp/db/queue';
 import type { TestTenant } from '@erp/db/testing';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DrainOptions, SleepNote, WorkerHandle } from '../src/index.ts';
 import {
@@ -16,6 +17,15 @@ import {
   type RegistryDatabases,
   Y,
 } from './fixtures/registry-databases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seen = vi.hoisted(() => ({
   /** The looks at the list of databases so far, by role: `admin` is the staff worker's. */

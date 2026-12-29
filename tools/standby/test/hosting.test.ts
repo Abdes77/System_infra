@@ -11,12 +11,24 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { parseRebuildArgs } from '../../jobs/rebuild.ts';
 import { afterEnv, afterStage, parseAfterSwitch } from '../after-switch.mjs';
 import { checkTargets, healthStage, prepareHosting, readTargets } from '../hosting.mjs';
 import { DEFAULT_STATE_FILE, runSwitch, stagesFor } from '../switch.mjs';
 import { FAKE_COMMIT, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const url = (role: string, port: number, db: string) =>
   `postgres://${role}:pw-local@127.0.0.1:${port}/${db}?connect_timeout=2`;

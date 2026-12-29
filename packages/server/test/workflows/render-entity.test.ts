@@ -8,7 +8,13 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordStore } from '@erp/records';
 import { listEntities } from '@erp/records/entities';
@@ -36,6 +42,17 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/money/entity-names.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/money/entity-names.ts')>();

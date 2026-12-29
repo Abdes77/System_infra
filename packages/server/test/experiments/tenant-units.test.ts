@@ -11,6 +11,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   poolProbe,
   purgeTenant,
@@ -26,9 +27,16 @@ import {
   startTenantTest,
   type TestRow,
 } from '@erp/server/experiments';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { goal, testInput } from '../../../server-admin/test/experiments/stories/input.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const STAFF: Actor = { userId: null, staffId: newId(), requestId: 'tenant-units' };

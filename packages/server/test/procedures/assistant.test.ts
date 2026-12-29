@@ -2,14 +2,25 @@
 // a user's own switch of the assistant. Only the caller's own row is read or written; one audit row
 // and one event per change, none when nothing changes; two sets at once keep both members; a
 // support session and a preview are refused, as is a workspace that may only read.
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { redeemedSupportHandoff, rowsOf } from '../notifications/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Settings {
   askBeforeSaving: boolean;

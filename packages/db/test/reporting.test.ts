@@ -9,6 +9,7 @@ import { commandEnv, loadDbEnv } from '../src/env.ts';
 import { commitChange, getTenantDb, markEventDone, reportingState } from '../src/index.ts';
 import { unsafeReason } from '../src/role-safety.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -21,6 +22,14 @@ import {
   unsafeDbEnv,
   withConn,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAME = 'erp_reporting_ts9as01';
 const MAIN_VAR = 'REPORTING_TENANT_DATABASE_URL';

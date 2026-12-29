@@ -4,7 +4,9 @@
 // is told and not judged, a recording run that did too little throws, and the plan of a history
 // follows from its seed. The measurement itself (the
 // database, the stand-in, the processes) is not run here.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import {
   COUNTS,
   DATABASE,
@@ -18,6 +20,17 @@ import {
   STORIES,
   shortfalls,
 } from '../payments.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---- hand-made books and rows ----
 

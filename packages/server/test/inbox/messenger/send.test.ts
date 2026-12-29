@@ -11,11 +11,11 @@ import type { ConfigDoc, ConfigObject, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type Actor, commitChange, getTenantDb, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../../tools/seed/templates.mjs';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { accessFor } from '../../../src/context.ts';
@@ -42,6 +42,13 @@ import {
 } from '../support.ts';
 import { type FakeMetaGraphServer, startFakeMetaGraph } from './fake-graph.ts';
 import { INBOUND_FIXTURES } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const seedActor: Actor = { userId: null, staffId: null, requestId: 'inbox-messenger-send-test' };

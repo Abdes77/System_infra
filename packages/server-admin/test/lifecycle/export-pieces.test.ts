@@ -7,7 +7,7 @@
 import { gzipSync } from 'node:zlib';
 import { getTenantDb, type Row } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createExportRunner,
@@ -22,6 +22,19 @@ import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { tarEntry, tarEntryPieces } from '../../src/lifecycle/tar.ts';
 import { inTenant, newTenant, stubStores } from './delete-support.ts';
 import { exportedFile, readArchive, runExport } from './export-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Every append of the writer: the entry it belongs to, its place in that entry and its bytes. */
 interface Append {

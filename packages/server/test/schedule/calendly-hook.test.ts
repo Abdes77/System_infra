@@ -11,9 +11,9 @@
 import type { Actor } from '@erp/db';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRecordStore, type RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { SCHEDULE_HOOK_MAX_BYTES, scheduleHookClock } from '../../src/routes/schedule-hooks.ts';
 import { bookSlot, ScheduleSlotTakenError } from '../../src/schedule/book.ts';
@@ -48,6 +48,13 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
 afterAll(() => {

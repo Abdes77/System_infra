@@ -2,7 +2,8 @@
 // (a developer's machine) and the one behind the gate for outgoing calls (a deployment).
 import { inspect } from 'node:util';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CONNECT_OPS } from '../../../../tools/stripe-mock/connect.mjs';
 import { signature } from '../../../../tools/stripe-mock/server.mjs';
 import { PaymentProviderError } from '../../src/tenant-payments/errors.ts';
@@ -16,6 +17,17 @@ import {
   readyAccount,
   startRig,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const provider = (budgetMs?: number): PaymentProvider => {
   const made = paymentProvider(budgetMs === undefined ? {} : { budgetMs });

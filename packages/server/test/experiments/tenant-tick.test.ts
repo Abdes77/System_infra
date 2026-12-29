@@ -1,7 +1,7 @@
 // The hourly job for a tenant's own tests (TAB1S08): the one query of a tenant with nothing to do,
 // the index rows written again in one run, old units in slices, and a step that fails.
 import { getTenantDb, platformApi, type TestTenant } from '@erp/db';
-import { createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import {
@@ -29,6 +29,13 @@ import {
   unitCounts,
 } from './planted-tests.ts';
 import { tickContext } from './tick-context.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyDb } = await import('./faulty-db.ts');
