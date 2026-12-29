@@ -236,13 +236,27 @@ const requiredSteps = () => Object.values(required()).flat();
 const current = () => json('autobuild/state.json')?.current ?? null;
 const inReviewOf = (step) => current()?.id === step && current()?.phase === 'review';
 
+/** Every job that makes GitHub's run a full verify (owner's order 1031 of 29 December 2026). */
+const GITHUB_JOBS = [
+  'static',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`),
+  ...[1, 2, 3].map((n) => `browser (${n})`),
+  'second-factor',
+  'verify',
+  'e2e',
+];
+
 /** The recorded full run `run`, checked against the line of `report`; answers the code it saw. */
 function fullRun(run, report) {
   const file = `autobuild/reports/${run}.verify.json`;
   const r = json(file);
   if (!r) fail(`${file} is missing: bash autobuild/steps/tab3-verify.sh start ${run}`);
   if (r.run !== run || r.exit !== 0) fail(`${file}: exit ${r.exit}`);
-  if (!(r.testFiles > 1000)) fail(`${file}: ${r.testFiles} test files, so it was no full run`);
+  if (r.github) {
+    const jobs = r.github.jobs ?? [];
+    const lacking = GITHUB_JOBS.filter((n) => !jobs.includes(n));
+    if (lacking.length > 0) fail(`${file}: GitHub's run lacks ${lacking.join(', ')}`);
+  } else if (!(r.testFiles > 1000)) fail(`${file}: ${r.testFiles} test files, so it was no full run`);
   if (r.treeAfter !== r.tree) fail('code changed while the full verify ran: run it again');
   const log = `.tmp/tab3/verify-${run}.log`;
   const end = `VERIFY-END exit 0 in ${r.seconds} s`;
@@ -422,7 +436,7 @@ function editPlan(allowed, change, idle = false) {
 const [command, ...args] = process.argv.slice(2);
 // The plans, reports and records of TAB1 and TAB2 may lie in the same folders: nothing of them is ever taken for ours.
 if (
-  ['needs', 'report', 'verify-run', 'verified', 'reading', 'review-f', 'added-only', 'tab2-files', 'opus', 'found'].includes(command) &&
+  ['needs', 'report', 'verify-run', 'github-run', 'verified', 'reading', 'review-f', 'added-only', 'tab2-files', 'opus', 'found'].includes(command) &&
   !/^TAB3S[0-9]{2}[a-z]?(\.review)?$/.test(args[0] ?? '')
 ) {
   fail(`${command} is asked for a step of TAB3, not for "${args[0] ?? ''}"`);
@@ -531,6 +545,41 @@ if (command === 'needs') {
   mkdirSync('autobuild/reports', { recursive: true });
   writeFileSync(record, `${JSON.stringify(entry, null, 1)}\n`);
   writeFileSync(log, `${text(log).trimEnd()}\nVERIFY-END exit ${exit} in ${seconds} s\n`);
+} else if (command === 'github-run') {
+  // github-run <run> <GitHub's run id>: records GitHub's run on the pushed head in place of a local one.
+  const [run, id] = args;
+  if (!/^[0-9]+$/.test(id ?? '')) fail('usage: github-run <run> <run id>');
+  const ask = (path) => {
+    const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/actions/runs/${id}${path}`], {
+      encoding: 'utf8',
+      maxBuffer: 1 << 26,
+    });
+    if (r.status !== 0) fail(`gh api: ${r.stderr}`);
+    return JSON.parse(r.stdout);
+  };
+  const about = ask('');
+  const sha = about.head_sha;
+  if (about.head_branch !== planOf().branch) fail(`the run is of ${about.head_branch}`);
+  if (about.status !== 'completed' || about.conclusion !== 'success') fail(`${about.status}, ${about.conclusion}`);
+  const jobs = ask('/jobs?per_page=100').jobs;
+  const green = GITHUB_JOBS.filter((n) => {
+    const same = jobs.filter((j) => j.name === n);
+    return same.length > 0 && same.every((j) => j.conclusion === 'success');
+  });
+  const lacking = GITHUB_JOBS.filter((n) => !green.includes(n));
+  if (lacking.length > 0) fail(`not green: ${lacking.join(', ')}`);
+  const other = [
+    git(['diff', '--name-only', sha, '--', ...CODE.slice(0, 2)]),
+    git(['ls-files', '--others', '--exclude-standard', '--', ...CODE.slice(0, 2)]),
+  ].join('\n').trim();
+  if (other) fail(`GitHub's run did not see these files as they are now:\n${other}`);
+  const seconds = Math.round((Date.parse(about.updated_at) - Date.parse(about.run_started_at)) / 1000);
+  const tree = codeTree();
+  const entry = { run, started: about.run_started_at, seconds, exit: 0, tree, treeAfter: tree };
+  entry.github = { id: Number(id), head: sha, jobs: green };
+  rmSync(`.tmp/tab3/verify-${run}.log`, { force: true });
+  writeFileSync(`autobuild/reports/${run}.verify.json`, `${JSON.stringify(entry, null, 1)}\n`);
+  console.log(`Verify: exit 0 in ${seconds} s (GitHub's run ${id} on ${sha})`);
 } else if (command === 'verified') {
   const [step] = args;
   const seen = fullRun(step, `autobuild/reports/${step}.md`);

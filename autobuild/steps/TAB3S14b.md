@@ -64,7 +64,7 @@ This is the second part of the independent review by point 3 of the list in `aut
 - The merges: is a line of one side lost, a check less strict, a step in the wrong place of a tick, a lock out of turn?
 - Do the times of KTB 8 and 9 measure what callers get? Were the figures of KTB 8 stored, and did the tests go back because of them?
 - **Plant one fault of your own** and say what saw it: the line `Own fault: …`. Take it back.
-- Repair what is wrong, with a case each, in the files of TAB3S14a too. **If you changed a file outside `docs/` and `autobuild/`,** run the three KPIs again and one full verify when all is final: `bash autobuild/steps/tab3-verify.sh start TAB3S14b.review`, as your last action, after your report is written with the line `Verify: runs`; end with "verify runs" and do not wait. The track session waits, writes `Verify: exit 0 in <n> s` into your report and runs the gate.
+- Repair what is wrong, with a case each, in the files of TAB3S14a too. **If you changed a file outside `docs/` and `autobuild/`,** run the three KPIs again and one full verify when all is final: write the line `Verify: runs` into your report and end; do not start it. The track session waits, writes `Verify: exit 0 in <n> s` into your report and runs the gate.
 
 The report `autobuild/reports/TAB3S14b.review.md` has one section per step with the verdict, a last section with the verdict on the track as a whole, and at the start of a line `Model: fable` or `Model: opus`, `Own fault: …` and `Since TAB3S14a: …`.
 

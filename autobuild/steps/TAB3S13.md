@@ -47,7 +47,14 @@ An attack that succeeds is a fault: repair it here and say so. Rate findings hig
 - the three phases and one full `pnpm verify` exit 0; no finding of this track is open at high
 - the report has `Verify: exit 0 in <n> s`, `K1:`, `K2:`, `KTB3: <value> …, target met` (or `target missed`), `Attacks:` (table), `Findings:`, `Rule 14:`, `Settled details:`, `For later steps:`
 
+## Attempt 2 (29 December 2026)
+
+The first attempt is in the working tree and complete; its full run was green (145,440 tests). The gate refused only the edit of `docs/contracts/tenancy.md` and `tools/contract-frozen.json`, which are protected here, and put both back. Do no attack, measurement or folder of tests again. Do this and nothing more: take the line `- CONTRACT 2026-12-29 | file: `docs/contracts/tenancy.md` …` of this step out of docs/DECISIONS.md; see that `node tools/checks/frozen.mjs` exits 0 and that the tests under packages/db/test/contract pass with migration 4380; bring the report up to date (under `Settled details:`, that the sentence for `experiment_touch` is left to the reviewer, with its text: "**Without `tenant_id`** a `test_id` that is no test of `platform.experiments` is `TEST_TAKEN` when the index holds it for a tenant or it is a tenant's id; an id nobody knows is trusted."); replace its line `Verify: exit 0 in 6754 s` by `Verify: runs`. Start no full verify: the track session has GitHub's run made.
+
 ## For the reviewer
+
+**The contract.** Migration 4380 makes `experiment_touch` without a tenant refuse what docs/contracts/tenancy.md, §3, does not say yet. The builder may not edit that file; you may, to correct it. Judge the repair first. If it stands, add the sentence, run `pnpm contract:record`, write the record line docs/HOWTO.md ("How to change a frozen contract") asks for, and list `docs/contracts/tenancy.md` by this path in your report. TAB3S14b reads your edit independently.
+
 
 Which attack is missing? Which case would pass although the attack works (an empty table, an error swallowed, a swap that meets no row)? Was a repair made in the right place, or only for the case? Does each attack with figures first prove, with the same totals on the tenant's own test, that they would move something?
 

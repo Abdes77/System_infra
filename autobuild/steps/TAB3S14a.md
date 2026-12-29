@@ -69,7 +69,7 @@ This is the independent review of the automatic return by point 3 of the list in
 - The confirmation `watched_until`: can it be written for a test that was not looked at?
 - The judge: which broken engine passes KTB 7? Are the figures really stored, does each prepared set say what its name says, and how many histories had a given verdict?
 - **Plant one fault of your own** and say what saw it: the line `Own fault: …`. Take it back.
-- Repair what is wrong, with a case each. **If you changed a file outside `docs/` and `autobuild/`,** run KTB 7 and KTB 8 again and one full verify when all is final: `bash autobuild/steps/tab3-verify.sh start TAB3S14a.review`, as your last action, after your report is written with the line `Verify: runs`; end with "verify runs" and do not wait. The track session waits, writes `Verify: exit 0 in <n> s` into your report and runs the gate.
+- Repair what is wrong, with a case each. **If you changed a file outside `docs/` and `autobuild/`,** run KTB 7 and KTB 8 again and one full verify when all is final: write the line `Verify: runs` into your report and end; do not start it. The track session waits, writes `Verify: exit 0 in <n> s` into your report and runs the gate.
 
 The report `autobuild/reports/TAB3S14a.review.md` has one section per step with the verdict, a last section `For TAB3S14b:`, and at the start of a line `Model: fable` or `Model: opus` and `Own fault: …`.
 
