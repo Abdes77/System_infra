@@ -1,3 +1,8 @@
+> **This branch is stopped (29 December 2026, 21:15 UTC). Do not build on it.** The track was taken over at
+> 46e9ab9527 (board orders 851, 907, 996) and goes on in `claude/final-build-tui18-f-a` (chain A), where S20 to
+> S24 are done and only S25 is open. `WIP.patch` beside this file is this branch's own unfinished, unreviewed
+> start of S20 (two test files, no product code); the copy has its own S20, so the patch is not needed.
+
 # Hand-over of track TUI18 (channels, AI replies, knowledge base, website chat; part 59, chain C)
 
 Written 25 December 2026, 05:25 UTC, on `claude/final-build-tui18`, for someone who knows nothing of it. The rules are
