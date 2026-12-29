@@ -12,6 +12,7 @@ import type { TenantDb } from '../../src/contract.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
+import * as queueFigures from '../../src/queue-figures.ts';
 import * as snapshotFake from '../../src/snapshot-fake.ts';
 import * as storageModule from '../../src/storage.ts';
 import * as tenantDb from '../../src/tenant-db.ts';
@@ -394,6 +395,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // as `erp_dispatch` and holds no tenant transaction. `./storage` holds the storage state
     // helpers of T02BS01 (design part-02 2.15): migrator only, a tenant's state written through
     // commitChange, the database default by one fixed statement each.
+    // `./queue-figures` reads the queue's figures as the app roles through the functions of migration
+    // 3011 (TS6BS14c): no tenant transaction, no handle and no pool leaves it.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     expect(Object.keys(exported).sort()).toEqual([
@@ -401,6 +404,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       './id',
       './neon-api',
       './queue',
+      './queue-figures',
       './snapshot-fake',
       './storage',
       './testing',
@@ -414,6 +418,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(entry)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
+      expect(Object.keys(queueFigures)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);
       expect(Object.keys(storageModule)).not.toContain(name);
     }
@@ -470,6 +475,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TS6BS14c: the figures of the queue, each one call of a `jobs.*` function in a transaction
+        // of its own with a time limit, on the pool of the client or the admin role.
+        'queue-figures.ts',
         // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
         // the caller's migrator connection; owner code only (not exported from the entry), no
         // tenant data.

@@ -377,6 +377,17 @@ its log, writes a sign of life every 10 seconds and refuses to start, with one l
    ago. The queues show waiting and running jobs.
 4. A line `worker.error` in the log says a database could not be reached or an unexpected error
    happened; the worker tries again every 5 seconds and does not stop.
+5. **On a host, once: take the queue's login out of the two projects.** When Operations shows both
+   workers (item 3), remove `DISPATCH_TENANT_DATABASE_URL` and every
+   `DISPATCH_TENANT_DATABASE_URL_<ID>` from the client project (each region's) and from the staff
+   project, and redeploy them. The workers keep theirs. From then on only the workers can become the
+   database role `erp_dispatch`; every page, alert and readiness fact works without it.
+   - Check: `/api/health/ready` with the token (section "Readiness") answers no `notes`. It speaks
+     for the client project alone: look by hand, in the host's settings, that the staff project has
+     none of these variables left.
+   - If the workers fail later, restart them: that is the way back. Putting the variable back into the two
+     projects, so that the scheduled call stands in, is for an emergency only; take it out again
+     afterwards.
 
 ## When no worker is alive (drain mode)
 
@@ -392,9 +403,17 @@ Signs that this is the case: Operations shows no worker, and the log has the lin
 a minute (it is written only when a call did a pass because no worker was alive). Without a worker that is normal; with workers
 it means none is alive, so look at item 3 of "Run the job workers".
 
+On a host this is a state that ends at go-live: once the workers run, the variable is taken out of
+both projects (item 5 of "Run the job workers") and the scheduled call no longer stands in.
+`/api/health/ready` with the token says which state a client project is in (`notes`, section
+"Readiness").
+
 1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
    project at all: invitation emails are not sent and Operations shows waiting jobs growing.
-   Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+   Set the variable (the pooled address of `erp_dispatch`) and redeploy. This holds only while no
+   worker runs. With workers the variable is missing on purpose: then look at the workers, and set
+   it again only in an emergency (item 5 of "Run the job workers"). Operations itself shows the
+   queues and the failed jobs with and without it.
 2. Run the call by hand once for each project:
 
    ```
@@ -539,6 +558,19 @@ header `x-cron-secret`, as the cron route accepts) also gets `{"status":…,"cod
 below in this order. Without the token, or with a wrong one,
 no code is shown.
 
+On a production deployment the answer to the token may also hold `"notes":[…]`. A note is no fault
+and never makes a deployment not ready:
+
+| Note | Meaning | What to do |
+| --- | --- | --- |
+| `jobs-by-cron` | The project has the queue's login, and on at least one shared database it serves no worker was seen in the last 5 minutes: the scheduled call stands in ("When no worker is alive"). | Before go-live nothing. After it, look at the workers. |
+| `dispatch-login-left` | A worker is alive on every shared database the project serves, and the project still has a variable `DISPATCH_TENANT_DATABASE_URL` or `_<ID>`. | Take it out (item 5 of "Run the job workers"). |
+
+The job queue counts as missing in `configuration-missing` only when nobody runs jobs: the project
+has no login of the queue **and** no worker was seen in the last 24 hours on the shared databases
+it serves. A project without the variable whose workers live is ready. While the figures cannot be
+read, neither the setting nor a note is named.
+
 | Code | Meaning | What to do |
 | --- | --- | --- |
 | `database-unavailable` | The database did not answer the role check or `select 1` within 5 s. | Check the database host and the `CLIENT_*DATABASE_URL` settings; see "Restore a backup or a point in time" if the data is lost. |
@@ -553,6 +585,10 @@ no code is shown.
 The limits: queue lag above 600 s (the work queues of the clients and their due pointers; the
 `staff` queue is not counted); more than 50 open job failures of the last hour, `staff` not
 counted (one page of 100 failures is read). A fact that cannot be read gives no code.
+Since step TS6BS14c the failures are counted, not read as a page, and only the shared databases in
+service that the deployment's region serves are asked, never a dedicated one: the alerts
+`worker_down` and `jobs_failing` watch those. A database whose migrations are behind is left out,
+with one log line `queue.figures_missing`.
 Not seen by any code: a second proxy in front while `TRUSTED_PROXY_HOPS` is still 1. Then everybody
 behind it has that proxy's address and one count. Whenever a proxy is put in front, repeat the
 check of `docs/HUMAN_TODO.md` 12.T12F-1 with a second network.
@@ -3334,11 +3370,18 @@ Sleeping is meant: an idle dedicated database is left alone so that its host can
    again with `set-credential --role dispatch` (for a hosted database see first the note in `docs/HOWTO.md`, finding TS6C-L2-1), then `pnpm db:databases set --id <id> --state active` without `--accepts-new` (why: `docs/HOWTO.md`, "Register a database and its credentials", after a new `dispatch` credential). A dead worker of a sleeping database that nobody
    writes to is reported after about 65 minutes at the latest; one that is written to, about 5
    minutes after the first write.
+   Since step TS6BS14c the staff process does not look at the `dispatch` credential itself: the alert
+   comes when no worker was ever seen on the database although a living worker of its region (or
+   the staff worker) says that it serves others and not this one, 5 minutes after the last change of
+   its row. The line `db.credential_unusable` is in the log of the workers.
 5. A variable that names a retired database or a restored copy (`DISPATCH_TENANT_DATABASE_URL_<ID>`):
    no worker serves it and no alert says so (for a retired one, or an id the registry does not hold,
    the log line is `queue.database_unlisted`), but `/api/health/ready` still reads its queue
    figures, so remove the variable. The same call also queries a sleeping database that a variable
    names, so its host wakes it.
+   No longer since step TS6BS14c: `/api/health/ready` asks the registry's shared databases in
+   service only, whatever a variable names, so it wakes no sleeping database and reads neither a
+   retired one nor a copy. Remove the variable all the same.
 6. Run a worker before many databases are registered. Without one the cron route's first pass can
    use its whole time every minute when many databases are awake, and the pass over `webhooks` is
    not reached (finding TS6C-M2-1).
@@ -4265,6 +4308,7 @@ Opened by the operator, on the owner's word, when the first North American custo
    - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` (the pooled address of `na1` as `erp_dispatch`): the queue code would also read a sealed `dispatch` credential from the registry, but none is stored for a hosted database until the queue has a key ring of its own (finding TS6C-L2-1), and `/api/health/ready` names the job queue as missing until a `DISPATCH_TENANT_DATABASE_URL_<ID>` is set. A job worker of this region gets the variables of this project, with the direct address; `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
    - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
    - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
+   - `/api/health/ready` names the job queue as missing only while there is **neither** a `DISPATCH_TENANT_DATABASE_URL_<ID>` **nor** a worker seen in the last 24 hours on the databases this region serves. Once the region's worker runs, take the variable out of this project ("Run the job workers", item 5).
    - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
    - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
 4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.

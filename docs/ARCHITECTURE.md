@@ -3712,7 +3712,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `usage.daily` (`platform.usage_daily` of one tenant) | `usage.read` |
 | `credits.months`, `month`, `schedule` (service credits, track T11C) | `credits.read` |
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
-| `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
+| `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A; since step TS6BS14c as `erp_admin` through `@erp/db/queue-figures`) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
 | `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
@@ -4820,7 +4820,7 @@ Reference rates (client project): `FX_SOURCE` (`ecb`, `fixture` or `off`; empty 
 
 The PDF renderer settings: `PDF_RENDERER_URL` (an http or https address of the renderer, `fake`, or empty), `PDF_RENDERER_AUTH` (secret; basic authentication as `user:password`), `FAKE_PDF_DIR` (where the fake keeps documents; tests) and `LIVE_PDF_CANARY_URL` (only `pnpm test:live pdf`).
 
-Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20.
+Track T02A adds `DISPATCH_TENANT_DATABASE_URL` (the pooled URL of role `erp_dispatch`; the workers use its direct URL; `DISPATCH_TENANT_DATABASE_URL_<ID>` for each further tenant database; client and admin projects and the workers) and `TENANT_TX_LIMIT_MS` (optional: the tenant transaction limit in milliseconds, `0` off; section 20.10). Both are in `.env.example`; the job workers and the drain pass are described in section 20. On a host the client and admin projects hold `DISPATCH_TENANT_DATABASE_URL` and `_<ID>` only until the workers run (step TS6BS14c, section 20.9).
 
 ### Staff roles are rows (track T12A)
 
@@ -5340,6 +5340,33 @@ stand in for them ("drain mode", `drainOnce` in `packages/jobs/src/drain.ts`). T
 it when `dispatchConfigured()` is true (`DISPATCH_TENANT_DATABASE_URL` is set) and no heartbeat of
 the kind they replace is younger than `DRAIN_LIVE_SECONDS` (30): kind `worker` for the client,
 kind `staff` for the admin. With a live worker the drain does nothing and logs nothing.
+
+**On a host this state ends at go-live (step TS6BS14c, order 748).** The two cron routes are the
+only code of the client and the staff process that needs the queue's login. Everything else they
+know of the queue comes through seven functions of tenant migration `3011`, read by
+`@erp/db/queue-figures` (`packages/db/src/queue-figures.ts`), which loads no pg-boss and reads no
+`DISPATCH_` variable:
+
+| Reader | Function, role | For |
+| --- | --- | --- |
+| `readinessFigures(databaseId)` | `jobs.readiness_figures`, `erp_client` | readiness: lag, dead jobs, age of the last `worker` heartbeat; shared databases only |
+| `queueReader(databaseId)`, the part of `Queue` the staff process uses | `jobs.staff_queue_figures`, `staff_workers`, `staff_open_failures`, `staff_failures`, `staff_failure`, `staff_failure_resolve`, `erp_admin` | `jobs.*` procedures, `worker_down`, `jobs_failing`, tenant health, the rollout gate |
+
+- Each read is one transaction on the pool that serves requests, ended by the database after 5
+  seconds (`statement_timeout`); one that got its connection too late is not begun.
+- The functions repeat the conditions of `stats()`, `failures` and `liveWorker` of
+  `@erp/db/queue`; `packages/db/test/queue-figures.test.ts` compares both on the same rows. Change
+  the two together.
+- A database whose migrations are behind has no such function: its figures are not known
+  (`QueueFiguresMissingError`, one line `queue.figures_missing`). It opens no `worker_down`, ends no
+  open alert, is no "0 failures" in the health pass or the gate, and readiness leaves it out.
+- `worker_down` for a database no worker was seen on in 24 hours: only when the fresh note of the
+  worker of its region (`servesCursor(kind, region)`) leaves it out, no `drain` heartbeat is
+  younger than 5 minutes there and its registry row is unchanged for 5 minutes.
+- Readiness names the state for the holder of `CRON_SECRET`: `notes` with `jobs-by-cron` or
+  `dispatch-login-left` (`jobQueueState` in `packages/server/src/health/readiness.ts`).
+- Once the workers run, the variable goes out of both projects (`docs/RUNBOOK.md`, "Run the job
+  workers", item 5).
 
 | | Client route | Admin route |
 | --- | --- | --- |
@@ -9545,7 +9572,8 @@ reasons:
 - `wave_failures`: more targets of the wave `failed` than `maxFailures`;
 - `job_failures`: an upgraded tenant of the wave has an open job failure newer than its upgrade
   (`failures.openCountsSince` of `@erp/db/queue`, one query per tenant database); without the
-  dispatch URL this reason is not checked, and the stored gate says so in `unchecked`;
+  dispatch URL this reason is not checked, and the stored gate says so in `unchecked`
+  (since step TS6BS14c it is checked without that URL too, through `@erp/db/queue-figures`);
 - `errors`: an upgraded tenant's `api_errors` (`platform.usage_daily`) from its upgrade day on,
   less those it had at the upgrade, reach `errorThreshold`.
 

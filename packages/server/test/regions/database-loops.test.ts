@@ -224,15 +224,18 @@ describe('the scheduled call of each region', () => {
   });
 
   it('the readiness facts read the queues of its region only', async () => {
-    for (const [region, id] of [
-      ['eu', 'main'],
-      ['na', 'na1'],
+    for (const [region, database] of [
+      ['eu', () => db.euDatabase],
+      ['na', () => db.naDatabase],
     ] as const) {
       deploy(region);
       resetRecorded();
       const facts = await gatherReadinessFacts();
       expect(facts).toMatchObject({ database: 'ok', queueLagSeconds: expect.any(Number) });
-      expect(recorded.queues).toEqual([id]);
+      // Read as `erp_client`, never through the dispatcher (TS6BS14c).
+      expect(recorded.queues).toEqual([]);
+      const read = recorded.asked.filter((s) => s.tenant && s.text === 'begin');
+      expect(read.map((s) => [s.database, s.login])).toEqual([[database(), 'erp_client']]);
       expect(touched(db, region === 'eu' ? 'na' : 'eu')).toEqual(NOTHING);
     }
   });

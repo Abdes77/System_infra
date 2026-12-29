@@ -73,7 +73,7 @@ const DIRECT =
   /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue|queueReader|openTenantPool)\b/;
 
 // ---------- the source guard ----------
 
@@ -366,22 +366,11 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'procedures/jobs.ts',
-    expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
+    expression:
+      'const productOpener: JobsQueueOpener = async (databaseId) => queueReader(databaseId);',
     kind: 'exempt',
     reason:
-      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: '/** Opens the queue of one tenant database; the product opens `openQueue`',
-    kind: 'comment',
-    reason: 'a comment of the opener of the queues; opens nothing',
-  },
-  {
-    file: 'procedures/jobs.ts',
-    expression: "* product's `openQueue`; `null` restores the product opener.",
-    kind: 'comment',
-    reason: 'a comment of the test seam of the queues; opens nothing',
+      "the job queue of a whole tenant database through the functions `jobs.staff_*`, which reach the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
   },
   {
     file: 'experiments/staff-read.ts',

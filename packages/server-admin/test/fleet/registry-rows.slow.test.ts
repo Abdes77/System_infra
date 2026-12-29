@@ -5,7 +5,7 @@
 // registry holds beside `main`
 //   prep    `preparing`  \ the environment names an admin URL of both that leads nowhere, so whoever
 //   gone    `retired`    / still looks at one of them fails
-//   nourl   `active`, without a dispatch URL and without an admin connection
+//   nourl   `active`, with no connection of any role: no worker serves it and staff cannot ask it
 //   reg     (the exports) `active`, a second database with its own id and rows, reached through its
 //           sealed admin credential only
 // Neon is the stand-in `tools/neon-mock`, which records its calls; no live key is used.
@@ -14,6 +14,7 @@ import type { IsolationProbeOptions, IsolationReport } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue } from '@erp/db/queue';
+import { queueReader } from '@erp/db/queue-figures';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { type AppDeps, createApp } from '@erp/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,11 +144,10 @@ beforeAll(async () => {
     nowhere.pathname = '/erp_t12a_fleetreg_nowhere';
     vi.stubEnv(name, nowhere.toString());
   }
+  // The product's own reader, written down.
   setJobsQueueOpener(async (databaseId) => {
     asked.push(databaseId);
-    const queue = await openQueue({ databaseId });
-    queues.push(queue);
-    return queue;
+    return queueReader(databaseId);
   });
 }, SCRATCH_TIMEOUT_MS);
 
@@ -169,7 +169,7 @@ beforeEach(() => {
 });
 
 describe('the rules and the hourly parts beside rows that serve nobody', () => {
-  it('worker_down opens for main and for an active row without a dispatch URL, which no worker serves; its queue and that of a preparing or retired row are never asked for', async () => {
+  it('worker_down opens for main and for an active row that nobody can connect to; a preparing or retired row is never asked', async () => {
     const queue = await openQueue({ databaseId: 'main' });
     queues.push(queue);
     await queue.beat(
@@ -181,13 +181,17 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
       'worker_down:main:worker',
       'worker_down:nourl:worker',
     ]);
-    expect(failedRules()).toEqual([]);
-    expect([...new Set(asked)]).toEqual(['main']);
-    await allRules();
-    // Said once, however often the rules ask.
-    expect(logged.filter((l) => l.includes('"nourl","role":"dispatch"'))).toEqual([
-      'db.credential_unusable {"id":"nourl","role":"dispatch","code":"NO_CREDENTIAL"}',
+    // `jobs_failing` does not call it 0 failures that one database could not be asked.
+    expect(failedRules()).toEqual([
+      expect.stringMatching(/rule_failed rule jobs_failing .*not every database could be asked/),
     ]);
+    expect([...new Set(asked)].sort()).toEqual(['main', 'nourl']);
+    expect(logged.filter((l) => l.startsWith('alerts.database_unavailable'))).toEqual([
+      expect.stringContaining('{"rule":"worker_down","databaseId":"nourl"'),
+      expect.stringContaining('{"rule":"jobs_failing","databaseId":"nourl"'),
+    ]);
+    // Nothing asked for the credential of the queue's role.
+    expect(logged.join('\n')).not.toContain('"role":"dispatch"');
     expect(logged.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
   });
 
@@ -206,7 +210,7 @@ describe('the rules and the hourly parts beside rows that serve nobody', () => {
     }
     await allRules();
     expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
-    expect([...new Set(asked)]).toEqual(['main']);
+    expect([...new Set(asked)].sort()).toEqual(['main', 'nourl']);
   });
 
   it('the isolation check without a list probes neither the preparing nor the retired row', async () => {
@@ -335,8 +339,9 @@ describe('the rules beside a served database that cannot be asked', () => {
       ]);
       expect(await openAlerts('jobs_failing')).toEqual(['jobs_failing']);
       for (const rule of ['worker_down', 'jobs_failing']) {
-        expect(unavailable(rule)).toEqual([
+        expect(unavailable(rule).sort()).toEqual([
           expect.stringContaining(`{"rule":"${rule}","databaseId":"down"`),
+          expect.stringContaining(`{"rule":"${rule}","databaseId":"nourl"`),
         ]);
       }
       // Too few failures in the databases that answer say nothing about all of them.

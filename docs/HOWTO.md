@@ -2532,6 +2532,9 @@ the direct address:
   restart the workers.
   That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
   sleeping one;
+  no longer since step TS6BS14c: it asks the registry's shared databases in service only, whatever a
+  variable names. The client and staff API projects need the variable only until the workers run
+  (`docs/RUNBOOK.md`, "Run the job workers", item 5);
 - `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 After a new `dispatch` credential of an `active` database (as after one of `client`, `admin` or

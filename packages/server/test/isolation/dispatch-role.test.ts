@@ -14,6 +14,7 @@ import {
   writeEvent,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { openQueue } from '@erp/db/queue';
 import {
   createTestTenant,
   newTenantId,
@@ -246,6 +247,58 @@ describe('the app roles and the queue', () => {
       }
     }
   }, 60_000);
+});
+
+describe('a client and a staff process on a host with workers (TS6BS14c)', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('only-workers: neither a client nor a staff process can become erp_dispatch', async () => {
+    for (const db of DBS) {
+      for (const role of ['client', 'admin'] as const) {
+        for (const text of [
+          'set role erp_dispatch',
+          'set local role erp_dispatch',
+          'set session authorization erp_dispatch',
+          `select set_config('role', 'erp_dispatch', true)`,
+        ]) {
+          expect(
+            await attempt(role, db.target, null, (c) => c.query(text)),
+            `${db.id} ${role}: ${text}`,
+          ).toBe(DENIED);
+        }
+      }
+    }
+    // The environment of a project after go-live. That a sealed `dispatch` row and the key ring
+    // open no queue there either is the next step's (TS6BS14d).
+    const registered = `k1queue_${newId().replaceAll('-', '').slice(-12)}`;
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.databases (id, region, kind, host, state, accepts_new)
+         values ($1, 'eu', 'shared', 'local', 'active', false)`,
+        [registered],
+      ),
+    );
+    try {
+      for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+        vi.stubEnv(name, undefined);
+      }
+      for (const role of ['client', 'admin'] as const) {
+        setDbRole(role);
+        for (const databaseId of ['main', registered]) {
+          await expect(openQueue({ databaseId }), `${role} ${databaseId}`).rejects.toThrow(
+            /^DISPATCH_\w+ is not set$/,
+          );
+        }
+      }
+    } finally {
+      setDbRole('client');
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.databases where id = $1', [registered]),
+      );
+    }
+  });
 });
 
 describe('the cron route of the admin API', () => {

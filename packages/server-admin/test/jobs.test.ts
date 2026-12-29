@@ -1,11 +1,12 @@
 // T02AS13: `jobs.overview`, `jobs.failures`, `jobs.retry` and `jobs.discard` of the staff API. The
 // permission rows (owner, support, no session for each procedure), the overview of a heartbeat,
 // queue counts and pointers, filtered and paged failures, a job that failed for good retried and
-// run again, a discard, a scheduled job refused, and the answer without the dispatch URL. The
+// run again, a discard, a scheduled job refused, and all four without the queue's login. The
 // procedures run on scratch queues (`setJobsQueueOpener`); the failures table is the real one, so
 // a failure written by `runJobsUntilIdle` is listed. The merge over several tenant databases
 // (`failuresAcross`) is also proved on lists held in memory, so it runs in every mode. The last
-// block runs only under `pnpm test:split` (tenant databases `main` and `b`).
+// block needs the tenant databases `main` and `b`: those of `pnpm test:split`, in an ordinary run
+// those of the target `multi`.
 import type { Actor, TenantWriteTx, TestTenant } from '@erp/db';
 import { commitChange, failEvent, getTenantDb, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -27,7 +28,9 @@ import {
 } from '@erp/db/testing';
 import { defineJob, onEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { localDbEnv } from '../../db/src/env.ts';
+import { resetRegistryCaches } from '../../db/src/registry.ts';
 import { failuresAcross, setJobsQueueOpener } from '../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
 
@@ -58,12 +61,24 @@ interface Overview {
   openFailures: number;
 }
 
+/** What the cases stand on in one platform database and its tenant databases. */
+interface World {
+  owner: StaffTestSession;
+  support: StaffTestSession;
+  plan: string;
+  tenants: TestTenant[];
+  scratch: Map<string, ScratchQueue>;
+  workerIds: { databaseId: string; id: string }[];
+}
 let owner: StaffTestSession;
 let support: StaffTestSession;
 let plan: string;
-const tenants: TestTenant[] = [];
-const scratch = new Map<string, ScratchQueue>();
-const workerIds: { databaseId: string; id: string }[] = [];
+let tenants: TestTenant[] = [];
+let scratch = new Map<string, ScratchQueue>();
+let workerIds: { databaseId: string; id: string }[] = [];
+const useWorld = (world: World): void => {
+  ({ owner, support, plan, tenants, scratch, workerIds } = world);
+};
 
 const queueOf = (databaseId: string): Queue => {
   const s = scratch.get(databaseId);
@@ -191,7 +206,9 @@ async function allPages(input: Record<string, unknown>): Promise<FailuresPage[]>
   throw new Error('jobs.failures: paging did not end');
 }
 
-beforeAll(async () => {
+/** Makes a world in the databases the environment names now. */
+async function openWorld(): Promise<void> {
+  [tenants, scratch, workerIds] = [[], new Map(), []];
   plan = `jobstestplan${unique().slice(0, 12)}`;
   await withConn('migrator', 'platform', async (c) => {
     await c.query('insert into platform.plans (key, name) values ($1, $1)', [plan]);
@@ -204,14 +221,11 @@ beforeAll(async () => {
   for (const databaseId of dispatchDatabaseIds()) {
     scratch.set(databaseId, await scratchQueue({ databaseId }));
   }
-  setJobsQueueOpener(async (databaseId) => queueOf(databaseId));
   owner = await signInStaff('owner');
   support = await signInStaff('support');
-}, 60_000);
+}
 
-afterAll(async () => {
-  setJobsQueueOpener(null);
-  await closeJobsHarness();
+async function closeWorld(): Promise<void> {
   for (const t of tenants) {
     await withConn('dispatch', t.target, async (c) => {
       await c.query('delete from jobs.failures where tenant_id = $1::uuid', [t.tenantId]);
@@ -225,6 +239,17 @@ afterAll(async () => {
   }
   for (const s of scratch.values()) await s.drop();
   for (const t of tenants) await purgeTenant(t.tenantId);
+}
+
+beforeAll(async () => {
+  await openWorld();
+  setJobsQueueOpener(async (databaseId) => queueOf(databaseId));
+}, 60_000);
+
+afterAll(async () => {
+  setJobsQueueOpener(null);
+  await closeJobsHarness();
+  await closeWorld();
 }, 60_000);
 
 afterEach(() => {
@@ -618,24 +643,37 @@ describe('jobs.retry and jobs.discard', () => {
     expect(await failureState(a, id)).toBe('discarded');
   });
 
-  it('without the dispatch URL every procedure answers dispatch_not_configured', async () => {
-    // The dispatch role's connection variables (only `packages/db` names them) are emptied.
+  it("only-workers: overview, failures, retry and discard without the queue's login", async () => {
+    const tenant = await newTenant();
+    const retried = await failedEvent(tenant);
+    const discarded = await failedEvent(tenant, 'jobstest.discarded');
+    // As in a staff project after go-live: no variable of the queue's login, and the product's opener.
     for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
       vi.stubEnv(name, '');
     }
-    for (const [procedure, input] of [
-      ['jobs.overview', undefined],
-      ['jobs.failures', {}],
-      ['jobs.retry', { id: newId() }],
-      ['jobs.discard', { id: newId() }],
-    ] as const) {
+    setJobsQueueOpener(null);
+    const ask = async (procedure: string, input: unknown) => {
       const res = await staff.call(procedure, input, owner.cookie);
-      expect(res.status, procedure).toBe(409);
-      expect(res.data, procedure).toMatchObject({
-        code: 'CONFLICT',
-        data: { reason: 'dispatch_not_configured' },
-      });
+      expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
+      return res.data;
+    };
+    try {
+      const overview = (await ask('jobs.overview', undefined)) as Overview;
+      expect(overview.queues).toHaveLength(7);
+      expect(overview.openFailures).toBeGreaterThanOrEqual(2);
+      const page = (await ask('jobs.failures', { tenantId: tenant.tenantId })) as FailuresPage;
+      expect(page.rows.map((r) => r.id).sort()).toEqual([retried, discarded].sort());
+      await ask('jobs.retry', { id: retried });
+      await ask('jobs.discard', { id: discarded });
+    } finally {
+      setJobsQueueOpener(async (databaseId) => queueOf(databaseId));
     }
+    const read = queueOf(databaseOf(tenant)).failures;
+    expect(await read.get(retried)).toMatchObject({ state: 'retried', resolvedBy: owner.staffId });
+    expect(await read.get(discarded)).toMatchObject({
+      state: 'discarded',
+      resolvedBy: owner.staffId,
+    });
   });
 });
 
@@ -795,13 +833,36 @@ describe('the failures of several tenant databases in one list (failuresAcross)'
   });
 });
 
-describe.skipIf(!split)('several tenant databases (pnpm test:split)', () => {
+describe('several tenant databases (pnpm test:split)', () => {
   let a: TestTenant;
   let b: TestTenant;
+  // An ordinary run has one tenant database, so there the block works on the target `multi`, which
+  // the global setup migrates for every run: a platform database and the tenant databases `main`
+  // and `b`, with a plan, a staff member and scratch queues of its own (`openWorld`).
+  const toBoth = () => {
+    if (split) return;
+    for (const [name, value] of Object.entries(localDbEnv('multi'))) vi.stubEnv(name, value);
+    resetRegistryCaches();
+  };
+  let before: World | undefined;
+  beforeEach(toBoth);
+  afterAll(async () => {
+    if (!before) return;
+    toBoth();
+    await closeWorld();
+    vi.unstubAllEnvs();
+    resetRegistryCaches();
+    useWorld(before);
+  }, 60_000);
   beforeAll(async () => {
+    if (!split) {
+      before = { owner, support, plan, tenants, scratch, workerIds };
+      toBoth();
+      await openWorld();
+    }
     a = await newTenant();
     b = await newTenant('b');
-  }, 30_000);
+  }, 60_000);
 
   it('lists the failures of every database in one list, newest first, each once', async () => {
     const base = Date.now() - 30_000;

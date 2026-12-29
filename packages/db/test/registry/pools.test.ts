@@ -16,6 +16,7 @@ import { UnknownDatabaseError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
 import { closeTenantUnless } from '../../src/purge.ts';
+import { queueReader, readinessFigures } from '../../src/queue-figures.ts';
 import {
   databaseUrl,
   listDatabases,
@@ -457,6 +458,20 @@ async function rotatedWarmPool(role: 'client' | 'admin' = 'client'): Promise<Sql
 }
 
 describe('a rotated password of a warm sealed pool (review)', () => {
+  it("the reader of the queue's figures asks once more on the refetched credential (TS6BS14c)", async () => {
+    const roles = [
+      ['client', () => readinessFigures(ROT, { env })],
+      ['admin', () => queueReader(ROT, { env }).failures.openCounts([newId()])],
+    ] as const;
+    for (const [role, read] of roles) {
+      const warm = await rotatedWarmPool(role);
+      const { outcome, lines } = await refetches<unknown>(read);
+      expect(outcome.status, role).toBe('fulfilled');
+      expect(lines).toEqual([`db.credential_refetch ${JSON.stringify({ databaseId: ROT, role })}`]);
+      expect(await openTenantPool(ROT, role, env)).not.toBe(warm);
+    }
+  });
+
   it('lets every concurrent transaction refused with 28P01 run once on the refetched credential', async () => {
     const tenantId = await rotTenant();
     const warm = await rotatedWarmPool();

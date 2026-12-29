@@ -64,8 +64,9 @@ describe('servedDatabaseIds', () => {
     };
     const now = new Date();
     const down = await WORKER_DOWN_RULE.evaluate({ now, databaseIds: ALL, queueOf });
-    // Since TS6C one in service that no queue can open (these have no credential) is down unasked.
-    expect(asked).toEqual([idOf('preparing'), idOf('disabled'), idOf('retired')]);
+    // Every one is asked, also those in service without a credential of the queue's login: the
+    // staff process does not look at that any more (TS6BS14c).
+    expect([...asked].sort()).toEqual([...ALL].sort());
     expect(new Set(down.map((c) => c.subjectId))).toEqual(new Set(ALL));
 
     const probe = async (o: IsolationProbeOptions = {}): Promise<IsolationReport> => {

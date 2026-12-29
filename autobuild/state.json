@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS14c",
+    "phase": "build",
+    "attempt": 2,
+    "base": "0a80da6fdd46fb5e62528b892bb98204c7ccfaee",
+    "issued": true,
+    "issued_at": "2026-12-29T23:07:25Z",
+    "idle": 0
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -191,7 +199,7 @@
     },
     "TS6BS14c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS6BS14d": {
       "status": "todo",
@@ -228,5 +236,12 @@
   "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
   "runner_started_at": "2026-12-22T21:49:45Z",
   "taken_over_at": "2026-12-29T12:18:06Z",
-  "reason": "main 5067f0a71 is merged"
+  "last_failure": {
+    "id": "TS6BS14c",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14c packages/db/test/jobs-roles.test.ts packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts packages/db/test/queue-lag.test.ts packages/db/test/queue-figures.test.ts packages/db/test/security/definer-functions.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/regions/guard.test.ts packages/server/test/health/queue-lag.test.ts packages/server/test/health/readiness.test.ts packages/server/test/health/ready-route.test.ts packages/server/test/isolation/health-ready.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/background/cron-drain.test.ts packages/server/test/background/cron-drain-default.test.ts packages/server-admin/test/jobs.test.ts packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/databases.test.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts\" exited with code 1 (twice in a row). Last output:\nts6b gate: autobuild/reports/TS6BS14c.md has no line that starts \"Verify: exit 0\" from one full pnpm verify run to its end\nts6b gate: autobuild/reports/TS6BS14c.review.md neither starts with \"No changes needed.\" nor has a line that starts \"Verify: exit 0\"",
+    "log": "autobuild/logs/TS6BS14c.build.1.log",
+    "at": "2026-12-29T23:07:25Z"
+  }
 }

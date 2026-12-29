@@ -231,9 +231,11 @@ export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
 /**
  * The platform's job cursor that holds the last `ServesNote` of a worker of `kind`. Each region's
  * deployment keeps its own (`regionCursor`): their workers serve different databases, and one note
- * would overwrite the other. Not to be asked for while `APP_REGION` is unfit.
+ * would overwrite the other. Not to be asked for while `APP_REGION` is unfit. `region`: the cursor
+ * of that region's deployment, for the staff process, which has none (default: this process's own).
  */
-export const servesCursor = (kind: ServingKind): string => regionCursor(`jobs.serves:${kind}`);
+export const servesCursor = (kind: ServingKind, region?: string): string =>
+  regionCursor(`jobs.serves:${kind}`, region === undefined ? process.env : { APP_REGION: region });
 
 /** What a worker says every `BEAT_MS` for all its databases at once (JSON in `servesCursor`). */
 export interface ServesNote {

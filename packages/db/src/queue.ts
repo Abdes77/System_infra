@@ -12,6 +12,8 @@
 //                                   `commandEnv`: an environment with no database URL at all is the
 //                                   local `dev` target, which has it), or, in a regional deployment
 //                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>`.
+//   holdsDispatchLogin(env?)        true when any dispatch URL is set, also one for a database of its
+//                                   own alone (TS6BS14c, the readiness note `dispatch-login-left`).
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
 //                                   a regional deployment, which may have no tenant database yet.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
@@ -148,6 +150,11 @@
 //                                   are not delayed), the pointers of `jobs.due`, the open failures.
 //   close(opts?)                    stops pg-boss (graceful, up to `timeoutMs`) and ends the pool.
 //
+// On a host only the workers hold the login of this file (TS6BS14c). The client and the staff
+// process read its figures with `@erp/db/queue-figures`, through the functions of migration 3011;
+// what `stats`, `liveWorker` and `failures` count is written there a second time, and
+// test/queue-figures.test.ts compares the two.
+//
 // Names besides the queue
 //   WORK_QUEUES, QUEUE_NAMES        the six work queues; the same and `dead` (types
 //                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
@@ -180,6 +187,27 @@ import type { DatabaseEntry, DatabaseKind, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+import {
+  assertCountedTenants,
+  assertDateOrUndefined,
+  assertIds,
+  assertJobId,
+  assertResolve,
+  assertSeconds,
+  FAILURE_COLUMNS,
+  type FailureDbRow,
+  failureDetailOf,
+  failurePageOf,
+  isUuid,
+  listArguments,
+  type OpenCountRow,
+  openCountsOf,
+  QUEUE_NAMES,
+  sinceArguments,
+  WORK_QUEUES,
+  WORKER_KINDS,
+  WORKER_WINDOW_SECONDS,
+} from './queue-rows.ts';
 import { servedIds, servesNone } from './region-sweep.ts';
 import { appRegion, isRegionalDeployment, servingRegion } from './regions.ts';
 import {
@@ -192,21 +220,12 @@ import {
 import { scrubUrlError } from './url-scrub.ts';
 
 export { DbEnvError } from './env.ts';
+export { QUEUE_NAMES, WORK_QUEUES } from './queue-rows.ts';
 
 /** The queues that run jobs (design 2.5). A job named `staff.*` goes to `staff`, no other. */
 export type WorkQueueName = 'interactive' | 'automation' | 'bulk' | 'pdf' | 'webhooks' | 'staff';
 /** Every queue: the six work queues and `dead`, which receives final failures. */
 export type QueueName = WorkQueueName | 'dead';
-
-export const WORK_QUEUES: readonly WorkQueueName[] = [
-  'interactive',
-  'automation',
-  'bulk',
-  'pdf',
-  'webhooks',
-  'staff',
-];
-export const QUEUE_NAMES: readonly QueueName[] = [...WORK_QUEUES, 'dead'];
 
 /** The queue final failures go to. */
 export const DEAD_QUEUE = 'dead' satisfies QueueName;
@@ -722,7 +741,6 @@ const ONE_TENANT_POOL_MAX = 2;
 const DEFAULT_SUPERVISE_SECONDS = 10;
 const DEFAULT_CLOSE_MS = 25_000;
 const MAX_MESSAGE = 500;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Job names: `auth.invitation.email`, `on.<topic or prefix.*>`, `staff.<...>`, `@settle`. No `:`
 // or `#`, which separate the parts of the key.
 const JOB_NAME = /^@?[A-Za-z0-9_][A-Za-z0-9_.*-]{0,199}$/;
@@ -744,6 +762,17 @@ export function dispatchConfigured(env: Env = process.env): boolean {
   return (
     isRegionalDeployment(vars) &&
     Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined
+  );
+}
+
+/**
+ * Whether this process holds the queue's login for any database: `DISPATCH_TENANT_DATABASE_URL` or
+ * one `_<ID>` is not empty, whatever else is set. For the readiness note that a client project still
+ * has it although workers run (TS6BS14c); it opens nothing.
+ */
+export function holdsDispatchLogin(env: Env = process.env): boolean {
+  return Object.entries(env).some(
+    ([name, value]) => name.startsWith(DISPATCH_URL) && (value ?? '').trim() !== '',
   );
 }
 
@@ -941,8 +970,6 @@ export function jobKey(data: QueueJobData): string {
   return `${data.job}:${data.ref ?? data.tenantId}#${data.n}`;
 }
 
-const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
-
 /** Checks that `data` is exactly `QueueJobData`; throws `QueueDataError` otherwise. */
 export function parseQueueData(data: unknown): QueueJobData {
   if (typeof data !== 'object' || data === null || Array.isArray(data)) {
@@ -1009,10 +1036,6 @@ function assertQueueName(name: unknown, work = false): asserts name is QueueName
   if (typeof name !== 'string' || !names.includes(name)) {
     throw new TypeError(`unknown ${work ? 'work ' : ''}queue "${String(name)}"`);
   }
-}
-
-function assertJobId(id: unknown): asserts id is string {
-  if (!isUuid(id)) throw new TypeError('a queue job id is a UUID');
 }
 
 /** The statement runner pg-boss uses (its own pool, or the one a call passes as `db`). */
@@ -1182,87 +1205,8 @@ const CLAIM_DUE = `update jobs.due d
 
 const DELETE_DUE = 'delete from jobs.due where seq = any($1::bigint[])';
 
-const WORKER_KINDS: readonly WorkerKind[] = ['worker', 'staff', 'drain'];
-const FAILURE_STATES: readonly FailureState[] = ['open', 'retried', 'discarded'];
 const SCHEDULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/;
 const MIN_SCHEDULE_SECONDS = 60;
-const DEFAULT_PAGE = 50;
-const MAX_PAGE = 100;
-const WORKER_WINDOW_SECONDS = 24 * 3600;
-
-function assertSeconds(seconds: unknown, what: string): asserts seconds is number {
-  if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) {
-    throw new TypeError(`${what} is a number of seconds from 0`);
-  }
-}
-
-function assertDateOrUndefined(value: unknown, what: string): void {
-  if (value !== undefined && !(value instanceof Date && !Number.isNaN(value.getTime()))) {
-    throw new TypeError(`${what} is a Date`);
-  }
-}
-
-function assertIds(ids: readonly string[] | undefined, what: string): void {
-  if (ids !== undefined && !ids.every(isUuid)) throw new TypeError(`${what}: ids are UUIDs`);
-}
-
-interface FailureDbRow {
-  id: string;
-  queue: string;
-  job: string;
-  tenant_id: string | null;
-  outbox_id: string | null;
-  attempts: number;
-  code: string;
-  message: string;
-  failed_at: Date;
-  state: FailureState;
-  resolved_at: Date | null;
-  resolved_by: string | null;
-}
-
-const FAILURE_COLUMNS = `id::text as id, queue, job, tenant_id::text as tenant_id,
-  outbox_id::text as outbox_id, attempts, code, message, failed_at, state, resolved_at,
-  resolved_by::text as resolved_by`;
-
-function failureRowOf(r: FailureDbRow): FailureRow {
-  return {
-    id: r.id,
-    queue: r.queue,
-    job: r.job,
-    tenantId: r.tenant_id,
-    outboxId: r.outbox_id,
-    attempts: Number(r.attempts),
-    code: r.code,
-    message: r.message,
-    failedAt: new Date(r.failed_at),
-    state: r.state,
-  };
-}
-
-/** The cursor of a page: the last row's `failed_at` (microseconds, as text) and id. */
-function encodeCursor(failedAt: string, id: string): string {
-  return Buffer.from(JSON.stringify([failedAt, id]), 'utf8').toString('base64url');
-}
-
-function decodeCursor(cursor: string): { failedAt: string; id: string } {
-  try {
-    const v: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-    if (
-      Array.isArray(v) &&
-      v.length === 2 &&
-      typeof v[0] === 'string' &&
-      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(v[0]) &&
-      isUuid(v[1])
-    ) {
-      return { failedAt: v[0], id: v[1] };
-    }
-  } catch {
-    // falls through to the error below
-  }
-  throw new TypeError('failures.list: the cursor is not one this list returned');
-}
-
 /** The URL of `erp_dispatch` for a database, with an error naming the variable for an id nobody knows. */
 async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
   try {
@@ -1754,27 +1698,11 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
           `select ${FAILURE_COLUMNS} from jobs.failures where id = $1::uuid`,
           [id],
         );
-        const r = rows[0] as FailureDbRow | undefined;
-        if (!r) return null;
-        return {
-          ...failureRowOf(r),
-          resolvedAt: r.resolved_at === null ? null : new Date(r.resolved_at),
-          resolvedBy: r.resolved_by,
-        };
+        return failureDetailOf(rows[0] as FailureDbRow | undefined);
       },
 
       async list(listOptions = {}) {
-        const limit = listOptions.limit ?? DEFAULT_PAGE;
-        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_PAGE) {
-          throw new TypeError(`failures.list: limit is 1 to ${MAX_PAGE}`);
-        }
-        if (listOptions.state !== undefined && !FAILURE_STATES.includes(listOptions.state)) {
-          throw new TypeError(`failures.list: unknown state "${String(listOptions.state)}"`);
-        }
-        if (listOptions.tenantId !== undefined && !isUuid(listOptions.tenantId)) {
-          throw new TypeError('failures.list: tenantId is a UUID');
-        }
-        const after = listOptions.cursor === undefined ? null : decodeCursor(listOptions.cursor);
+        const { limit, after } = listArguments(listOptions);
         const { rows } = await db.executeSql(
           `select ${FAILURE_COLUMNS},
                   to_char(failed_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as cursor_at
@@ -1792,21 +1720,11 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
             limit + 1,
           ],
         );
-        const all = rows as (FailureDbRow & { cursor_at: string })[];
-        const page = all.slice(0, limit);
-        const last = page[page.length - 1];
-        return {
-          rows: page.map(failureRowOf),
-          nextCursor: all.length > limit && last ? encodeCursor(last.cursor_at, last.id) : null,
-        };
+        return failurePageOf(rows as (FailureDbRow & { cursor_at: string })[], limit);
       },
 
       async resolve(id, state, staffId) {
-        assertJobId(id);
-        if (state !== 'retried' && state !== 'discarded') {
-          throw new TypeError('failures.resolve: state is retried or discarded');
-        }
-        if (!isUuid(staffId)) throw new TypeError('failures.resolve: staffId is a UUID');
+        assertResolve(id, state, staffId);
         const { rows } = await db.executeSql(
           `with upd as (
              update jobs.failures
@@ -1834,44 +1752,19 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       },
 
       async openCounts(tenantIds) {
-        if (tenantIds !== undefined) {
-          if (!Array.isArray(tenantIds) || !tenantIds.every(isUuid)) {
-            throw new TypeError('failures.openCounts: tenantIds are UUIDs');
-          }
-          if (tenantIds.length === 0) return { total: 0, byTenant: new Map() };
-        }
+        assertCountedTenants(tenantIds);
+        if (tenantIds?.length === 0) return openCountsOf([]);
         const { rows } = await db.executeSql(
           `select tenant_id::text as tenant_id, count(*)::int as n from jobs.failures
             where state = 'open' and ($1::uuid[] is null or tenant_id = any($1::uuid[]))
             group by tenant_id`,
           [tenantIds === undefined ? null : [...tenantIds]],
         );
-        const byTenant = new Map<string, number>();
-        let total = 0;
-        for (const r of rows as { tenant_id: string | null; n: number }[]) {
-          const n = Number(r.n);
-          total += n;
-          if (r.tenant_id !== null) byTenant.set(r.tenant_id, n);
-        }
-        return { total, byTenant };
+        return openCountsOf(rows as OpenCountRow[]);
       },
 
       async openCountsSince(since) {
-        if (!(since instanceof Map)) {
-          throw new TypeError('failures.openCountsSince: since is a Map of tenant id to time');
-        }
-        const ids: string[] = [];
-        const times: string[] = [];
-        for (const [tenantId, at] of since) {
-          if (!isUuid(tenantId)) {
-            throw new TypeError('failures.openCountsSince: tenant ids are UUIDs');
-          }
-          if (!(at instanceof Date) || Number.isNaN(at.getTime())) {
-            throw new TypeError('failures.openCountsSince: each time is a valid Date');
-          }
-          ids.push(tenantId);
-          times.push(at.toISOString());
-        }
+        const { ids, times } = sinceArguments(since);
         if (ids.length === 0) return new Map();
         const { rows } = await db.executeSql(
           `select f.tenant_id::text as tenant_id, count(*)::int as n
@@ -1882,11 +1775,7 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
             group by f.tenant_id`,
           [ids, times],
         );
-        const counts = new Map<string, number>();
-        for (const r of rows as { tenant_id: string; n: number }[]) {
-          counts.set(r.tenant_id, Number(r.n));
-        }
-        return counts;
+        return openCountsOf(rows as OpenCountRow[]).byTenant;
       },
     },
 
@@ -1916,11 +1805,15 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       // time can be, and a pointer claimed again and again without being sent keeps its lag. A
       // pointer written with a past time ("run at once") waits only since it was written: without
       // `created_at` it would be lag at once, and a very old time would not fit the integer. A
-      // pointer not due yet comes out negative. One scan, the one the count needs anyway.
+      // pointer not due yet comes out negative. Counted in seconds, without the pointers of an
+      // infinite time: `erp_client` may insert any time, and one PostgreSQL cannot calculate with
+      // would make the whole statement fail. One scan, the one the count needs anyway.
       const due = await db.executeSql(
         `select count(*)::int as count,
-                greatest(0, coalesce(floor(extract(epoch from now() - min(greatest(created_at,
-                  run_at - tries * interval '${CLAIM_SECONDS} seconds')))), 0))::int as oldest
+                greatest(0, least(2147483647, coalesce(floor(extract(epoch from now())
+                  - min(greatest(extract(epoch from created_at),
+                                 extract(epoch from run_at) - tries * ${CLAIM_SECONDS}.0))
+                    filter (where isfinite(greatest(created_at, run_at)))), 0)))::int as oldest
            from jobs.due`,
       );
       const failed = await db.executeSql(

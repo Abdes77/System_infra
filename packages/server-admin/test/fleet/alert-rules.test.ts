@@ -31,17 +31,6 @@ import en from '../../src/fleet/locales/en.json' with { type: 'json' };
 import { runFleetTick } from '../../src/fleet/tick.ts';
 import { asMigrator, creditsLock, SLOW } from '../credits/support.ts';
 
-// `dispatchConfigured` answers what the test sets (null: the real answer).
-const dispatch = vi.hoisted(() => ({ on: null as boolean | null }));
-vi.mock('@erp/db/queue', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@erp/db/queue')>();
-  return {
-    ...real,
-    dispatchConfigured: (env?: Record<string, string | undefined>) =>
-      dispatch.on ?? real.dispatchConfigured(env),
-  };
-});
-
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const PREFIX = `t11d_rules${SUFFIX}`;
 // A year of this file only: its months and its alerts' times are its own.
@@ -392,14 +381,30 @@ describe('worker_down', () => {
     expect(await WORKER_DOWN_RULE.evaluate(ctx([workers.down, workers.edge]))).toEqual([]);
   });
 
-  it('returns no condition without the dispatch URL', async () => {
-    dispatch.on = false;
+  it("only-workers: worker_down and jobs_failing raise without the queue's login", async () => {
+    for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+      vi.stubEnv(name, '');
+    }
     try {
-      const noSeam = { now: NOW, databaseIds: [DB_W], workerIds: [workers.down] };
+      // No seam: the reader of the staff process, on the real tables of `main`.
+      const noSeam = { now: NOW, databaseIds: ['main'], workerIds: [workers.down, workers.edge] };
       expect(await WORKER_DOWN_RULE.evaluate(noSeam)).toEqual([]);
-      expect(await JOBS_FAILING_RULE.evaluate({ ...noSeam, tenantIds: [bad] })).toEqual([]);
+      expect(await WORKER_DOWN_RULE.evaluate({ ...noSeam, workerIds: [workers.down] })).toEqual([
+        {
+          key: 'worker_down:main:worker',
+          subjectId: 'main',
+          params: { databaseId: 'main', kind: 'worker' },
+        },
+      ]);
+      const failing = { ...noSeam, tenantIds: [closed] };
+      await addFailures(closed, 19);
+      expect(await JOBS_FAILING_RULE.evaluate(failing)).toEqual([]);
+      await addFailures(closed, 1);
+      expect(await JOBS_FAILING_RULE.evaluate(failing)).toEqual([
+        { key: 'jobs_failing', subjectId: null, params: { open: 20 } },
+      ]);
     } finally {
-      dispatch.on = null;
+      vi.unstubAllEnvs();
     }
   });
 });

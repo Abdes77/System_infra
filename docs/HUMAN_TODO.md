@@ -207,6 +207,7 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    `pnpm test:live pdf`. Steps: `docs/RUNBOOK.md`, "Run the PDF renderer".
    - Confirm: `pnpm test:live pdf` passes.
 2.10 (T02A) **A container host for the job workers** (Render, as `docs/plan/STACK.md` plans). Render's key is stored; Claude creates the workers at go-live once the owner says yes to the paid services. Two background workers from this repository: `pnpm worker` and `pnpm worker:staff`, with `DISPATCH_TENANT_DATABASE_URL` (direct URL) on both.
+   - (TS6BS14c) The first worker gets the variables of the client project **plus** this one (the second those of the admin project plus this one). When Operations shows both workers, the variable goes out of the client projects and the staff project: `docs/RUNBOOK.md`, "Run the job workers", item 5.
    Variables: those of the client project for the first, those of the admin project for the second. Until then jobs run once a minute inside the cron route (`docs/RUNBOOK.md`, "Run the job workers").
    - Confirm: the staff page Operations shows both workers seen less than 30 seconds ago.
 
@@ -281,6 +282,7 @@ was promoted, the variable must be changed.
      and copy its **direct** (non-pooled) URL. It is used by the nightly copy job only (item 1.12):
      put it into the job's secret `BACKUP_DATABASES`, never into a hosting project.
    - (T02A) Copy the pooled URL of `erp_dispatch` for the client and the admin project (`DISPATCH_TENANT_DATABASE_URL`), and its direct URL for the job workers (item 2.10).
+   - (TS6BS14c) In the two projects it stays only until the workers of item 2.10 run (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 
 ## 4. Domain, wildcard subdomain and nameservers
 
@@ -396,6 +398,7 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: the live checks of items 9.6 and 9.7 pass.
 5.6 (T02A) `DISPATCH_TENANT_DATABASE_URL` in both projects: the pooled URL of `erp_dispatch` (item 3.2); the job workers get its direct URL. Without it nothing runs the jobs of that project, and invitation emails are not sent.
    - Confirm: after item 6, Operations shows no waiting pointer older than two minutes.
+   - (TS6BS14c) Only until the workers of item 2.10 run: then they do the jobs, both projects work without the variable, and it is taken out (`docs/RUNBOOK.md`, "Run the job workers", item 5).
 5.7 (from T14R) **Reference exchange rates.** In the client project: `FX_SOURCE` (`ecb` in production, the default there and everywhere except `APP_ENV` `development` or `test`; `fixture`; `off`) and `FX_ECB_URL` (only to point at a mirror).
 5.T04-1 (from T04S26, part 4) **`MIN_CLIENT_BUILD` with the release of part 4.** When the build of
    part 4 is deployed (item 6.T04-1), set `MIN_CLIENT_BUILD` in the client project to that

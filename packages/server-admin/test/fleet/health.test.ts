@@ -17,7 +17,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   HEALTH_EVERY_SECONDS,
   type HealthDeps,
@@ -231,6 +231,20 @@ describe('refreshHealthPage', () => {
     });
     expect(result).toEqual({ refreshed: 1, unreadable: 1 });
     expect((await readTenantHealth(quiet))?.reasons).toEqual([{ code: 'unreadable' }]);
+  });
+
+  it("only-workers: counts a tenant's open failures without the queue's login", async () => {
+    for (const name of Object.keys(process.env).filter((n) => n.startsWith('DISPATCH_'))) {
+      vi.stubEnv(name, '');
+    }
+    try {
+      // No seam for the queue: the reader of the staff process.
+      await refreshHealthPage([busy, quiet], { now: NOW });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect((await readTenantHealth(busy))?.openJobFailures).toBe(2);
+    expect((await readTenantHealth(quiet))?.openJobFailures).toBe(0);
   });
 
   it('a second refresh updates the row', async () => {

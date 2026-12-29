@@ -22,7 +22,7 @@
 // evaluation of the still-open alert tries again (the key keeps the provider from sending twice).
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { Queue } from '@erp/db/queue';
+import type { QueueReader } from '@erp/db/queue-figures';
 import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
@@ -57,7 +57,7 @@ export interface AlertRuleContext {
   workerIds?: readonly string[];
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   /**
    * For a rule of subject kind `database` that could not ask this database: its conditions of the
    * other databases count, and the open alerts of this one are left as they are.
@@ -108,7 +108,7 @@ export interface EvaluateRulesOptions {
   rolloutIds?: readonly string[];
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
-  queueOf?: (databaseId: string) => Promise<Queue>;
+  queueOf?: (databaseId: string) => Promise<QueueReader>;
   deps?: AlertDeps;
 }
 

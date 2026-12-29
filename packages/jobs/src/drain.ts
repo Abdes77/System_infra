@@ -46,6 +46,7 @@ import {
   namedDatabases,
   parseServesNote,
   type ServedDatabase,
+  type ServesNote,
   servesCursor,
   settlesWithin,
 } from './lane.ts';
@@ -179,6 +180,12 @@ function logError(fields: Record<string, unknown>, error: unknown): void {
   );
 }
 
+/** Whether a worker's note was written so lately, by the clock `now`, that its worker is alive. */
+export function servesNoteFresh(note: ServesNote, now: number): boolean {
+  const ageMs = now - Date.parse(note.at);
+  return ageMs < DRAIN_LIVE_SECONDS * 1000 && ageMs >= -NOTE_AHEAD_MS;
+}
+
 /**
  * The databases a worker of the kind says it serves; none when its note is missing, unreadable, not
  * fresh, or not one of `workerIds`: then each database is asked for a heartbeat, as without a note.
@@ -192,8 +199,7 @@ async function servedByWorker(options: DrainOptions): Promise<ReadonlySet<string
   const cursor = await answersWithin(NOTE_WAIT_MS, read()).catch(() => null);
   const note = parseServesNote(cursor);
   if (!note || (workerIds && !workerIds.includes(note.worker))) return new Set();
-  const ageMs = (options.now?.getTime() ?? Date.now()) - Date.parse(note.at);
-  if (ageMs >= DRAIN_LIVE_SECONDS * 1000 || ageMs < -NOTE_AHEAD_MS) return new Set();
+  if (!servesNoteFresh(note, options.now?.getTime() ?? Date.now())) return new Set();
   return new Set(note.serves);
 }
 
