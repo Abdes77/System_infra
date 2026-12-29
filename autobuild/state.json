@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
-  "runner": "016RdqYhduYntMCdrbUhsskp",
-  "lean": true,
+  "runner": "016VpDmjtPLhqEeZpeU6FCnh",
+  "lean": false,
   "current": {
     "id": "TUI18S23",
     "phase": "build",
     "attempt": 1,
     "base": "6660d059575ee8eaba2f083e412726777ea6b907",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T19:57:50Z"
   },
   "steps": {
@@ -250,8 +250,8 @@
     "TUI18S24",
     "TUI18S25"
   ],
-  "watchdog": "trig_01M6a7hqjhwgr1aTc7qDPR6f",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:47:10Z",
-  "taken_over_at": "2026-12-25T09:28:31Z",
+  "taken_over_at": "2026-12-29T12:17:41Z",
   "reason": "weekly usage limit of the account until 31 December 2026 13:00 UTC"
 }
