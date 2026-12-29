@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
-  "current": {
-    "id": "TADSS07d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1cd82eca0572947fbc5a498f82e011a2328a6828",
-    "issued": false,
-    "issued_at": "2026-12-25T13:58:24Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ff9a8aaa0086f507b276c1169e972618650a9401"
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -394,8 +384,12 @@
       "review": "applied"
     },
     "TADSS07d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:40:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS07c": {
       "status": "todo",
@@ -497,8 +491,7 @@
     "TADSS33",
     "TADSS32"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-29T21:24:26Z",
-  "reason": "parked: the account is at its weekly limit; the review of TADSS07d is next"
+  "taken_over_at": "2026-12-29T21:24:26Z"
 }

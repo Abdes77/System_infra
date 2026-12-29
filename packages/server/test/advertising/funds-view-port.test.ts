@@ -5,13 +5,16 @@ import { readFileSync } from 'node:fs';
 import type { Actor, TenantDb } from '@erp/db';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  type FundsCharge,
-  type FundsQuote,
   type FundsViewPort,
   fundsView,
   registerFundsView,
 } from '../../src/advertising/funds-view-port.ts';
-import { AS_PUBLISHED, caseTax, caseTotalChanged } from '../../src/advertising/ports.type-cases.ts';
+import {
+  AS_PUBLISHED,
+  caseFundsView,
+  caseTax,
+  caseTotalChanged,
+} from '../../src/advertising/ports.type-cases.ts';
 
 let undo: (() => void)[] = [];
 const register = (port: FundsViewPort) => {
@@ -27,34 +30,8 @@ afterEach(() => {
 const db = { tenantId: 't' } as TenantDb;
 const actor: Actor = { userId: 'u', staffId: null, requestId: 'r' };
 
-/** The least that fits the type: 15 % fee, 10 % tax, one charge that is kept until it is paid. */
-function fake({ tax = 0.1, card = true }: { tax?: number; card?: boolean } = {}) {
-  const totalOf = (budgetMinor: number) => Math.round(budgetMinor * 1.15 * (1 + tax));
-  let taken = 0;
-  const port: FundsViewPort = {
-    quote: async (_, { budgetMinor, currency }): Promise<FundsQuote> => ({
-      ok: true,
-      kind: 'first',
-      mediaMinor: budgetMinor,
-      feeMinor: Math.round(budgetMinor * 0.15),
-      feeBp: 1_500,
-      taxMinor: totalOf(budgetMinor) - Math.round(budgetMinor * 1.15),
-      taxUnknown: null,
-      totalMinor: totalOf(budgetMinor),
-      currency,
-    }),
-    setBudgetUpTo: async (_, __, { budgetMinor, maxTotalMinor }): Promise<FundsCharge> => {
-      const totalMinor = totalOf(budgetMinor);
-      const page = { chargeMinor: totalMinor, taxMinor: null, paymentUrl: 'https://pay.test/1' };
-      if (maxTotalMinor === null || !card) return { ok: true, paid: false, ...page };
-      if (totalMinor > maxTotalMinor) return { ok: false, reason: 'total_changed', totalMinor };
-      taken += totalMinor;
-      return { ok: true, paid: true, chargeMinor: totalMinor, taxMinor: 0, paymentUrl: null };
-    },
-    openCharge: async () => null,
-  };
-  return { port, taken: () => taken };
-}
+/** The port of `caseFundsView`: it fits the type, and `pnpm typecheck` holds that. */
+const fake = caseFundsView;
 
 describe('the view of the money', () => {
   it('is null until somebody registers it, and again when it is taken away', () => {

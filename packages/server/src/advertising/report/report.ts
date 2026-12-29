@@ -272,9 +272,13 @@ function rowOf(line: Line, feeBp: number | null, fromCrm: boolean): ReportRow {
 }
 
 /**
- * The report over these days, at most 400, in one view. It throws `OutcomesUnreadableError` when a
- * registered provider of leads or customers cannot be read, a `RangeError` for days that are none, and
- * `DaysNotKeptError` for days whose figures may be cleared: their spending would be missing unseen.
+ * The report over these days, at most 400, in one view. A day has a row only when a figure, a lead or a
+ * customer is there for it. A day without a row: up to `figuresThrough` nothing was spent on it, after it
+ * nobody can say yet; it gets no row of 0 and none with `known` false.
+ *
+ * It throws `OutcomesUnreadableError` when a registered provider of leads or customers cannot be read, a
+ * `RangeError` for days that are none, and `DaysNotKeptError` for days whose figures may be cleared: their
+ * spending would be missing unseen.
  */
 export async function adsReport(
   db: TenantDb,

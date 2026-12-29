@@ -284,6 +284,10 @@ describe('60 days of three accounts in two currencies', () => {
     expect(await convertedTotal(db, rows)).toBeNull();
     await month('2027-03', 'SEK', {});
     expect(await convertedTotal(db, rows)).toBeNull();
+    // A rate is missing: no view answers a part of the sum.
+    for (const by of VIEWS) {
+      expect([by, (await adsReport(db, { from, to, by })).total]).toEqual([by, null]);
+    }
     const march = (rates: Record<string, Json>, currency = 'SEK') =>
       inTx(db, (tx) =>
         tx.query(
@@ -602,6 +606,19 @@ describe('what nobody knows', () => {
     ]);
     const total = { spendMinor: 1_000, feeMinor: null, currency: 'USD' };
     for (const view of [day, platform, ad]) expect(view.total).toEqual(total);
+  });
+
+  it('a day nobody read and on which nothing came has no row: `figuresThrough` says so', async () => {
+    const db = await tenant();
+    const { id } = await putAccount(db, { figures_through: DAY, figures_read_at: NOW });
+    await store(db, id, [{ spendMinor: 400 }]);
+    const views = await asked(db, { from: DAY, to: '2027-02-11' });
+    // Not a row of 0 that looks read, and not one row a day for as long as nobody reads.
+    expect(views.day.rows.map((row) => [row.key, row.known])).toEqual([[`${DAY}:google`, true]]);
+    for (const by of VIEWS) {
+      expect([by, views[by].figuresThrough]).toEqual([by, DAY]);
+      expect(views[by].total).toEqual({ spendMinor: 400, feeMinor: 0, currency: 'USD' });
+    }
   });
 
   it('a total of 0 is one that was read, and none is shown over rows that were not', async () => {

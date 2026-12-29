@@ -1,5 +1,5 @@
 // Type cases of the parts other tracks write against (TADSS07d): the money's view, a check of the claim and
-// a need. As `binding.type-cases.ts`: nothing here is called, `pnpm typecheck` holds it, and each
+// a need. As `binding.type-cases.ts`: the product calls nothing here, `pnpm typecheck` holds it, and each
 // `@ts-expect-error` line must stay an error. The tests of the three files count or use what stands here.
 import type { ChangeAction } from '@erp/ads';
 import type { schemas } from '@erp/api-contract';
@@ -51,6 +51,44 @@ export function caseMaxTotal(port: FundsViewPort, db: TenantDb, actor: Actor): u
     // @ts-expect-error the same, said with undefined
     port.setBudgetUpTo(db, actor, { ...budget, maxTotalMinor: undefined }),
   ];
+}
+
+/**
+ * A port that fits the type, member for member: 15 % fee, a tax, one card. It stands here and not in
+ * `funds-view-port.test.ts`, which registers it, because no test file is typechecked: a member that
+ * changes is an error here. It asks nobody and holds what it took in memory alone.
+ */
+export function caseFundsView({ tax = 0.1, card = true }: { tax?: number; card?: boolean } = {}): {
+  port: FundsViewPort;
+  taken(): number;
+} {
+  const withFee = (budgetMinor: number) => Math.round(budgetMinor * 1.15);
+  const totalOf = (budgetMinor: number) => Math.round(withFee(budgetMinor) * (1 + tax));
+  let taken = 0;
+  const port: FundsViewPort = {
+    quote: async (_, { budgetMinor, currency }): Promise<FundsQuote> => ({
+      ok: true,
+      kind: 'first',
+      mediaMinor: budgetMinor,
+      feeMinor: withFee(budgetMinor) - budgetMinor,
+      feeBp: 1_500,
+      taxMinor: totalOf(budgetMinor) - withFee(budgetMinor),
+      taxUnknown: null,
+      totalMinor: totalOf(budgetMinor),
+      currency,
+    }),
+    setBudgetUpTo: async (_, __, { budgetMinor, maxTotalMinor }): Promise<FundsCharge> => {
+      const totalMinor = totalOf(budgetMinor);
+      const page = { chargeMinor: totalMinor, taxMinor: null, paymentUrl: 'https://pay.test/1' };
+      if (maxTotalMinor === null || !card) return { ok: true, paid: false, ...page };
+      if (totalMinor > maxTotalMinor) return { ok: false, reason: 'total_changed', totalMinor };
+      taken += totalMinor;
+      const taxMinor = totalMinor - withFee(budgetMinor);
+      return { ok: true, paid: true, chargeMinor: totalMinor, taxMinor, paymentUrl: null };
+    },
+    openCharge: async (): Promise<OpenCharge | null> => null,
+  };
+  return { port, taken: () => taken };
 }
 
 /** A tax that is null has its reason and no total; one that is known has a total and no reason. */
