@@ -15,7 +15,6 @@ import { hostingRefusal, hostingRefusalError, logDatabaseMismatch } from './host
 import type { ErrorReporter } from './report.ts';
 
 /**
-/**
  * The answer to try again later: `TENANT_BUSY` for a call refused by the cap on database work and
  * for a save held up by the tenant's locks, `RECORD_TYPE_MOVING` for a write of a record type that
  * is being moved; null for any other error. The assistant's door (`../assistant/run.ts`) asks it

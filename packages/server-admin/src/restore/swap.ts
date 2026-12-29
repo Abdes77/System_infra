@@ -632,7 +632,7 @@ function swapChange(
       const live = await liveConfig(q, tx.tenantId);
       // 3. The rows, never while the tenant's records are being moved to the split table.
       if (tx.storage.records === 'copying') throw new RestoreRefusal(RECORDS_COPYING);
-      // A `guard` table is replaced below: a row written since the check phase would be lost.
+      // The restored records belong to the `guard` rows of the point: one written since refuses.
       const [guarded] = await guardsChanged(within(tx), prepared.guards);
       if (guarded !== undefined) throw new RestoreRefusal(`changed_since:${guarded}`);
       await checkReviewed(ctx, tx, prepared);

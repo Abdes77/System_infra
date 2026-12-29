@@ -1407,6 +1407,32 @@ describe('an invoice written between the check and the end of the swap', () => {
     },
     RUN_CASE_MS,
   );
+
+  it(
+    'V: a run with the invoices as they were ends done, and not one row of them is written',
+    async () => {
+      const files = async () => {
+        const [row] = await onTenant(v.tenantId, (qv) =>
+          qv('select count(*)::int as n from tenant.files'),
+        );
+        return Number(row?.n);
+      };
+      await onTenant(v.tenantId, (qv) => qv('delete from tenant.files'));
+      expect(await files()).toBe(0);
+      const before = invoicesOf(await tenantState(v.tenantId));
+      expect(before.map(([key]) => key.split('|')[0])).toEqual(
+        expect.arrayContaining(['rt_invoice', 'rt_invoice_line', 'rt_invoice_tax']),
+      );
+      const runId = await realRun(v);
+      const ended = await runToEnd(runId);
+      expect([ended.state, ended.errorCode]).toEqual(['done', null]);
+      // Control: the run did put V back.
+      expect(await files()).toBeGreaterThan(0);
+      // The same rows, `xmin` included.
+      expect(invoicesOf(await tenantState(v.tenantId))).toEqual(before);
+    },
+    RUN_CASE_MS,
+  );
 });
 
 describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
