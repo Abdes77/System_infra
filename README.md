@@ -1019,11 +1019,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-2. Pull request 275, repair of main, order 994: the door counters test read the hour, chain a. Deploy: nothing
-3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
-4. Pull request 234, TIMPVG, chain d. Deploy: nothing
-5. Pull request 277, TIMPU2, chain a. Deploy: nothing
-6. Pull request 278, TS9C, chain a. Deploy: nothing
+2. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+3. Pull request 234, TIMPVG, chain d. Deploy: nothing
+4. Pull request 277, TIMPU2, chain a. Deploy: nothing
+5. Pull request 278, TS9C, chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -1094,7 +1093,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T13:36Z, orders read 998 of 998; 25 places
+- a: last heard from 2026-12-29T13:42Z, orders read 998 of 998; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 998; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 998; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 998; marked away until 2026-12-29T21:00Z; 12 places
