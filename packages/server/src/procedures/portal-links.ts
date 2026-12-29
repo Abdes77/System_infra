@@ -5,7 +5,7 @@
 // `revoke` alone answers in every payment stage and without either feature (its `meta`), as
 // `apiKeys.revoke`: an address in wrong hands can always be closed.
 //
-// The token is a secret (autobuild/steps/T20D-gate.md): it stands in the answer of `create` behind
+// The token is a secret (autobuild/archive/T20D/steps/T20D-gate.md): it stands in the answer of `create` behind
 // `#`, so no server gets it in a request line, and nowhere else. The row holds its hash; neither is
 // in the audit detail, the event, a log or an error.
 //
