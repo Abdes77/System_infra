@@ -1241,7 +1241,7 @@ describe('H15 direct calls', () => {
   );
 
   // Airtable's terms forbid this use without its permission. `create` and `test` ask for the key of the
-  // connector only, as for every connector; nothing but the test can use the connection then.
+  // connector only, as for every connector; only `current_user` can be called then.
   it('H15 without intake.airtable a pasted token is taken and tested, and read by no workflow', async () => {
     await setFeature(a, SOURCE_KEY, false);
     const id = newId();

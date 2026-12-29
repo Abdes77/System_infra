@@ -39,9 +39,6 @@
 // - An error in the value of one column refuses the page, so one such cell can stop a board.
 // - The test of a connection judges by the status, so a refusal inside a 200 passes it.
 // - No header shows what is left of the day, so "stop at half" cannot be built here.
-// One more must be gone before the feature is granted to anyone:
-// - A token the vendor sends back in JSON escapes (`\u0065`) comes out in clear: the gate cleans the
-//   text of an answer, not what it parses to (limit A5 of harden.test.ts; TIMPVG repairs call.ts).
 
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';

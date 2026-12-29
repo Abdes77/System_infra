@@ -1329,6 +1329,50 @@ describe('the refresh and the revoke', () => {
         expect(row, `${what}, ${how}`).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
       }
     }
+    // Nor are staff told of such a row, be the vendor away for hours or refusing for a day.
+    const spoken = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      for (const [error, long, seen] of [
+        [
+          { status: 503, error: 'temporarily_unavailable' },
+          `refresh_away_since = now() - interval '7 hours', refresh_refused_code = 'http_503'`,
+          'vendor_away',
+        ],
+        [
+          { status: 400, error: 'weird_code' },
+          `refresh_tries = 12, refresh_refused_since = now() - interval '30 hours',
+           refresh_refused_code = 'oauth_weird_code'`,
+          'marked_oauth_weird_code',
+        ],
+      ] as const) {
+        for (const changed of [true, false]) {
+          const account = region('eu');
+          vendor.mode.error = null;
+          const id = await signedIn(account);
+          await expire(id);
+          await staffForgets(account.def);
+          await ws.asMigrator(
+            `update tenant.integration_oauth set ${long}, updated_at = now()
+              where tenant_id = $1::uuid and connection_id = $2::uuid`,
+            [ws.tenantId, id],
+          );
+          vendor.mode.error = error;
+          const hold = vendor.hold();
+          const refreshing = refresh(id);
+          try {
+            await hold.reached;
+            if (changed) await ws.changeRow(id, { host: 'evil.example' });
+          } finally {
+            hold.release();
+          }
+          const result = await refreshing;
+          if (changed) expect(result, seen).toEqual(SECRETS_UNAVAILABLE);
+          expect(await staffSees(account.def), seen).toEqual(changed ? [] : [seen]);
+        }
+      }
+    } finally {
+      spoken.mockRestore();
+    }
     // Positive control: the row as it was counts the failure.
     const { result, row } = await away(region('eu'));
     expect(result).toEqual({ ok: false, code: 'http_503', transient: true });
@@ -2685,11 +2729,16 @@ describe('a client of the connection', () => {
   it('K08: either client value echoed in an answer is cleaned, in every form it can come back in', async () => {
     const client = vendor.addClient('id/with+and"q-08', 'secret/with+and"q-08');
     const values = secretsOf(client);
+    // As a form writes it, and as the Basic header does.
+    const asForm = (value: string) => new URLSearchParams([['', value]]).toString().slice(1);
+    const pair = `${asForm(client.id)}:${asForm(client.secret)}`;
+    const basic = Buffer.from(pair).toString('base64');
     const forms = [client.id, client.secret].flatMap((value) => [
       value,
       encodeURI(value),
       encodeURIComponent(value),
     ]);
+    forms.push(asForm(client.secret), basic);
     const answers: Record<string, unknown> = {};
     const id = await makeOwn(org('acme'), values);
     const output = await outputOf(async () => {
@@ -2714,6 +2763,8 @@ describe('a client of the connection', () => {
     // `build` got the value from the caller's own input; the rest of the code saw none.
     const others = saw.filter(({ by }) => by !== 'build');
     expect(await leaksOf(values, { ...answers, output, others })).toEqual([]);
+    expect(JSON.stringify(answers)).not.toContain(asForm(client.secret));
+    expect(JSON.stringify(answers)).not.toContain(basic);
     // Positive control: the search finds a value in a text that holds it.
     expect(foundIn(forms.join(' '), formsOf('clientSecret', client.secret))).not.toEqual([]);
   });

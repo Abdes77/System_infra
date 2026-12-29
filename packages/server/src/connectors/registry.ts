@@ -303,7 +303,8 @@ const XML_NAMES: ReadonlyMap<string, string> = new Map([
  *
  * The `first` character of a value is not looked for at every backslash of a run, nor behind one: what
  * could begin there begins at the first backslash of the run too, or at the fourth from its end in a
- * longer one. The same texts are found, and a body of backslashes costs a third to a half of the time.
+ * longer one. The same texts are found, and a body of escapes (`\\u`), the slowest there is, takes about half
+ * the time in the engine's slow mode.
  */
 function characterForms(character: string, first: boolean): string {
   const hexOf = (code: number) => code.toString(16);

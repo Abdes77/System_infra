@@ -577,9 +577,14 @@ function secretsOf(
   }
   // The kept values (the refresh token, a client of the connection) stay here: they are never
   // handed to the gate or to the connector's code, only cleaned from what comes back; so is the
-  // secret of the platform's client, which is in no box.
+  // secret of the platform's client, which is in no box. Of either client also as a form and as the
+  // Basic header write it.
   const { seen: own, kept } = splitSecrets(def, values);
-  kept.push(...clientSecretValues(def));
+  const { clientId = '', clientSecret = '' } = values;
+  const ownClient = def.oauth?.client === 'connection';
+  kept.push(
+    ...clientSecretValues(def, ownClient ? { id: clientId, secret: clientSecret } : undefined),
+  );
   if (def.platformSecrets !== undefined) {
     // Such a connector declares no secret but its client, yet a box sealed before it had values of
     // the platform may still hold one that was typed: that must not stand beside them either.

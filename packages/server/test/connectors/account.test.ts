@@ -2614,5 +2614,8 @@ describe("the platform's values for the gate", () => {
       ok: true,
       tokens: { accessToken: 'at-04b-long', scopes: ['held'] },
     });
+    const read = readRefresh({ access_token: 'at-04b-long', expires_in: 0 });
+    const ends = (read.ok && read.tokens.expiresAt?.getTime()) || 0;
+    expect(Math.abs(ends - Date.now() - 3_600_000)).toBeLessThan(60_000);
   });
 });

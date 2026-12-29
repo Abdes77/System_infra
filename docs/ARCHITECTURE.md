@@ -13908,8 +13908,7 @@ A notice is `{ code, object?, column?, count }`, never a cell's text; the senten
   and under a name that is not in the table above the answer is `bad_answer`, never a silent end.
 - The version `2026-10` leaves "current" on 15 January 2027. From `2027-04` the API takes OAuth 2.1 tokens only, and
   no page says whether a pasted token still works then.
-- Before the key is granted to anyone: a token sent back in JSON `\u` escapes reaches a page until the `call.ts` of
-  TIMPVG is in `main`. No workflow step can call the `import_*` operations (`ConnectorOperation.sources`, TIMPVH).
+- A token sent back in JSON `\u` escapes is cleaned from what is read (test A5 of `harden.test.ts`). No workflow step can call the `import_*` operations (`ConnectorOperation.sources`, TIMPVH).
 - For TIMPVW: nothing is to be deleted because a lookup or read says `not_found` alone (a plain HTTP 404 from anything
   in front of the vendor gives that too). A list of boards may end `cursor_expired` again on a new start, when the
   vendor gives fewer a page than asked and then answers `too_large`.
@@ -14451,7 +14450,7 @@ for a sign-in.
 **For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), and the runner
 reads it. Every `import_*` operation lists `sources: ['import']`, so no workflow step can call one (H15), whatever
 features are on. `connections.create` and `connections.test` still take a pasted token without `intake.airtable`: like
-every connector they ask for its own feature only, and nothing but the test can use the connection then.
+every connector they ask for its own feature only, and nothing but `current_user`, which gives no rows, can be called on the connection then.
 
 Proof: `packages/server/test/intake/sources/airtable*.test.ts`, the kit, and `live intake-airtable`, which has not
 been run with a token (`docs/HUMAN_TODO.md`, 12.TIMPVA-1 and 12.TIMPVA-3).
@@ -14584,7 +14583,8 @@ both. Another update (name, status, a setting that moves no host) keeps them. A 
 | A secret a person types (`token` and the like) | yes | yes | yes, when the request used it or `cleanSecrets` names it |
 | The access token | `deriveSecrets`, `cleanSecrets` | `oauthAccessToken` | yes |
 | The refresh token | no | no (in the body of the token and revoke requests) | yes, second pass |
-| `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass |
+| `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass, the secret also as a form and as the Basic header write it |
+| The secret of the platform's client | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass (no connector has it beside a secret a person types) |
 | A value of `platformSecrets` | no | yes, by its name in an API call | yes, first pass, alone |
 
 With `platformSecrets` the code and the gate get nothing of the box but the access token.

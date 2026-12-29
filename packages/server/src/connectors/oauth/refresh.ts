@@ -464,15 +464,15 @@ export async function refreshConnection(
      * itself, and the question leaves no more than the audit row of its claim.
      */
     const stillMarked = async (code: string): Promise<RefreshResult> => {
+      if (!passesByItself(code) && code !== now?.refreshRefusedCode) {
+        await refused(REFUSED_CODE, code);
+      }
+      settled = true;
       const ours = isOurs(host, code);
       if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
       else if (marked !== null && !(await othersRefreshed(def.key, marked))) {
         await noteUnlisted(def.key, code, MARKED.ours);
       }
-      if (!passesByItself(code) && code !== now?.refreshRefusedCode) {
-        return refused(REFUSED_CODE, code);
-      }
-      settled = true;
       return refusal('oauth_refresh_failed');
     };
 
@@ -483,6 +483,10 @@ export async function refreshConnection(
       retryAfterSeconds?: number,
     ): Promise<RefreshResult> => {
       if (marked !== null) return stillMarked(code);
+      const wait = retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
+      await releaseRefreshLease(db, actor, id, leaseId, { code, ...wait, refusedBy: target });
+      settled = true;
+      // Staff are told after the write, here and below: it checks that the row is still the one asked for.
       const since = now?.refreshAwaySince ?? null;
       // A client of the connection says nothing of the vendor to staff, nor of the others'.
       if (!ownClient && since !== null && Date.now() - since.getTime() >= AWAY_WARNS_MS) {
@@ -490,9 +494,6 @@ export async function refreshConnection(
         if (await othersRefreshed(def.key, since)) await noteUnlisted(def.key, code);
         else await noteAway(def.key);
       }
-      const wait = retryAfterSeconds === undefined ? {} : { retryAfterSeconds };
-      await releaseRefreshLease(db, actor, id, leaseId, { code, ...wait, refusedBy: target });
-      settled = true;
       return result;
     };
 
@@ -518,8 +519,9 @@ export async function refreshConnection(
       // Others of the connector still refresh: it is not our client, but this customer's account.
       const theirs = ours && since !== null && (await othersRefreshed(def.key, since));
       if (longRefused && (!ours || theirs)) {
+        const result = await refused(REFUSED_CODE, code);
         if (!ours) await noteUnlisted(def.key, code, MARKED.unlisted);
-        return refused(REFUSED_CODE, code);
+        return result;
       }
       await pauseRefresh(db, actor, id, code, leaseId, anew, target);
       settled = true;
