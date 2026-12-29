@@ -77,20 +77,18 @@ Phone: at 390 px no sideways scroll of the page, controls at least 36 px high; a
 
 ## 8. How a step ends
 
-The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; it does not run the whole `pnpm verify` (TUI02S18's gate does). So you run it once in full when everything else is done, and the gate reads its log: the last line must be `exit 0 in <n> s` and the log newer than every file you changed.
+The gate runs the step's checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`; it does not run the whole `pnpm verify` (TUI02S18's gate does). One full run per step is still required, see "The full verify" below.
 
 **A command over ten minutes** (`<name>`, `<command>`): start it detached, then wait for it. Never in the foreground: a killed call leaves servers and half a reading behind.
 
 1. `mkdir -p .tmp && rm -f .tmp/<name>.log && setsid nohup bash -c 's=$(date +%s); <command> > .tmp/<name>.log 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/<name>.log' >/dev/null 2>&1 &`
 2. Until it prints `exit <code> in <n> s`: `for i in $(seq 1 8); do tail -n 1 .tmp/<name>.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 28; done; tail -n 1 .tmp/<name>.log`
 
-**The full verify:** `<name>` is `<step>-verify`, `<command>` is `pnpm verify`. Exit 0: write `Verify: exit 0`, alone on a line, into the report, and `Verify seconds: <n>`. Then change no code any more. Anything else: repair by cause and start again. A red that is not this step's (a time limit under load in a file you did not touch) is
-proven by three runs of that file alone and answered by another full run on a quiet machine.
+**The full verify runs on GitHub** (order 1031; it replaces every older sentence of a brief that asks you to run the whole `pnpm verify`). Do not start one. Run the tests of every package you touched, the step's browser specs, `pnpm typecheck`, `pnpm lint` and `pnpm check`; then write `Verify: GitHub`, alone on a line, into the report. Do not commit and do not push: the gate does. The session starts the run and reads it; the step closes only when every job is green on exactly its code (`node autobuild/steps/tui02-checks.mjs github`). When GitHub has no machine for 20 minutes the session runs `pnpm verify` here. Red is repaired by cause, by a fresh agent with the failing part of the log.
 
 The lines a `Done when` item names (`Browser seconds:`, `Seams repaired:` and the like) each begin a line of the report, with "none" when there is nothing to say. No brief of this track expects `STATUS: BLOCKED`: a fault outside your files goes under `Review items:` with its evidence, and TUI02S17 owns those files.
 
-**For the reviewer.** Builder and gate have proven this code, so a reviewer who changed nothing runs only what a doubt needs and begins the report with `No changes needed.` One who changed files runs the tests they touch, then one full verify as above, and writes `Verify: exit 0` into the review report; the gate reads the log again. (This settles what `autobuild/RULES.md`,
-rule 4 for reviewers, leaves open for this track.)
+**For the reviewer.** Never run the full verify and never wait for one. If you changed nothing, run only what a doubt needs and begin the report with `No changes needed.` If you changed files, run the tests they touch, typecheck, lint and check, and write `Verify: GitHub`, alone on a line, into the review report: the session has the repaired code run on GitHub before the gate. (This settles what `autobuild/RULES.md`, rule 4 for reviewers, leaves open for this track.)
 
 ## 9. Blocks first
 
