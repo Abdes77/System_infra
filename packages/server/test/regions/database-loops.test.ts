@@ -15,6 +15,7 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+import { resetDrainLists } from '../../../jobs/src/drain.ts';
 import { gatherReadinessFacts } from '../../src/health/facts.ts';
 import { NOTHING, runCron, touched } from './cron-run.ts';
 
@@ -236,6 +237,8 @@ describe('the scheduled call of each region', () => {
 
   it('a list that cannot be read is logged: the eu run works on main, the na run opens nothing', async () => {
     const list = 'platform_api.databases_list()';
+    // Processes that never read a list: a drain goes on with the last one it read (TS6CS08).
+    resetDrainLists();
     await db.sql('platform', `alter function ${list} rename to databases_list_later`);
     try {
       const eu = await cron('eu', db.stub('eu'));
@@ -255,7 +258,10 @@ describe('the scheduled call of each region', () => {
       expect(recorded.queues).toEqual([]);
       expect(expired()).toEqual([]);
       expect(touched(db, 'eu')).toEqual(NOTHING);
-      expect(lineOf('regions.list_failed')).toHaveLength(2);
+      expect(lineOf('regions.list_failed')).toHaveLength(1);
+      expect(lineOf('drain.error')).toEqual([
+        expect.stringContaining('"step":"databases","code":"42883"'),
+      ]);
     } finally {
       await db.sql(
         'platform',

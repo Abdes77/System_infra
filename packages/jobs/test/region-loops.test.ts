@@ -123,8 +123,10 @@ describe('schedules', () => {
           ),
         );
         const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
+        // In the queue of another region's database nothing is claimed either: the turn stays its own.
+        const databases = new Set(served.map((id) => databaseOf.get(id)));
         expect(await runSchedules(own, options)).toEqual({
-          claimed: 1,
+          claimed: databases.has(own.databaseId) ? 1 : 0,
           sent: here.length,
           waiting: 0,
         });

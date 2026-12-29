@@ -230,6 +230,11 @@ async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]):
 /** The last list of databases this process read, by the region and the role it was read for. */
 const lastLists = new Map<string, readonly ServedDatabase[]>();
 
+/** Forgets the lists this process read, as in a process that starts anew (tests). */
+export function resetDrainLists(): void {
+  lastLists.clear();
+}
+
 /**
  * The databases a worker of this deployment serves. When the platform does not answer within
  * `waitMs`, or refuses, one `drain.error` line and what is known to be its own: the last list this

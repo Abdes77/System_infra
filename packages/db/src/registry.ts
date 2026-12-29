@@ -278,7 +278,9 @@ async function unlistedRegion(
  * id no list names is `UnknownDatabaseError`, except one the environment names in the control
  * plane's deployment: a retired database has the region of its row, and one without any row counts
  * as `eu` for this call, also while the platform functions do not exist yet (the upgrade of a
- * running deployment; such a database serves no tenant).
+ * running deployment; such a database serves no tenant). `main` is the control plane's own database
+ * (migration 3000), so there it is `eu` for this call also while the list cannot be read: a worker
+ * that starts while the platform refuses the list opens it and runs its jobs (TS6CS08).
  */
 export async function databaseRegion(databaseId: string, role: DbRole, env?: Env): Promise<string> {
   const known = knownDatabaseRegion(databaseId, role, env);
@@ -288,7 +290,11 @@ export async function databaseRegion(databaseId: string, role: DbRole, env?: Env
   try {
     listed = await listedRegion(databaseId, role, env);
   } catch (error) {
-    if (!named || !isUndefinedFunction(error)) throw error;
+    if (!named) throw error;
+    if (databaseId.toLowerCase() === 'main' && !isRegionalDeployment(env)) {
+      return CONTROL_PLANE_REGION;
+    }
+    if (!isUndefinedFunction(error)) throw error;
   }
   if (listed !== undefined) return listed;
   if (named && !isRegionalDeployment(env)) {

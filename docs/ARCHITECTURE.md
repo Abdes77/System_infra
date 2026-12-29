@@ -52,7 +52,7 @@ details of §3–§8 and win over this file where they are more precise.
 
 A region is data: `platform.regions` (in code `REGIONS` of `packages/db/src/regions.ts`; a test fails when the two disagree). Each region that serves itself has its own client hosting project, built from `apps/client` with `APP_REGION`; no router stands in front, a workspace's address is put on its region's project. The platform database stays in the EU and every deployment reads it until track TS7E. The staff app and the control plane stay in the EU; there is no North American portal project.
 
-**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until tracks TS6B and TS6C have landed (without TS6B a release does not migrate a database only the registry knows, without TS6C jobs, staff jobs and the nightly copy do not reach it) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
+**North America is built and closed**: the row `na` of `platform.regions.open` is false, so `signup_set_region` refuses it (`REGION_CLOSED`, answered as `VALIDATION` `region_closed`), and `pnpm regions:set --id na --open true` refuses on a hosted platform database while `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything. It stays closed until track TS6B has landed (without it a release does not migrate a database only the registry knows; jobs, staff jobs and the nightly copy follow the registry since track TS6C) and findings `TS7B-F2`, `TS7B-F3` and `TS7B-F4` are repaired (`docs/RUNBOOK.md`, "Open the North American region"). No feature key is involved: the row is the only switch.
 
 ## 2. Dependency rules
 
@@ -981,7 +981,9 @@ a new id gets a lane, one that left loses it, and the others do not notice; at m
 time, and a list that fails or does not answer within 30 s changes nothing. `main` is opened at the
 start without waiting for the list. Every 10 s the worker writes `jobs.serves:<kind>` (a job cursor
 of the platform: its id, the time and the databases it serves, the sleeping ones it watches
-included), which the drain pass reads to leave those alone.
+included), which the drain pass reads to leave those alone. With more than one region (section
+20.18) the client's list holds its own region's databases only, a regional deployment opens nothing
+before its first list, and the cursor's name ends in the region (`jobs.serves:worker.na`).
 
 **The sealed dispatch credential.** `erp_dispatch` still reaches no platform database: it holds
 nothing on schema `platform_api` (tenancy §1.8), so it cannot read its own row. The process reads
@@ -4091,7 +4093,7 @@ Track T12H takes the staff API's reach into tenant databases away.
 
 ### Staff actions on a tenant of another region (track TS7B)
 
-`tenants.delete` and `tenants.export` answer `CONFLICT` `other_region` for a tenant another region serves, before anything is written: the staff server knows the EU's files bucket only (finding `TS7B-F4`, to be repaired before North America opens).
+`tenants.delete`, `tenants.export` and `tenantRestore.preview` and `.start` answer `CONFLICT` `other_region` for a tenant another region serves, before anything is written: the staff server knows the EU's files bucket only (finding `TS7B-F4`, to be repaired before North America opens). The runners say the same (`servedElsewhere`, `packages/server-admin/src/lifecycle/operations.ts`): an operation of kind `delete` or `export` of such a tenant ends `failed` `other_region` with nothing read or removed, and no automatic deletion is made for one.
 
 ### Data lifecycle (track T11F)
 
@@ -4645,7 +4647,7 @@ Track TS7B (regions; `.env.example`):
 - `APP_REGION` (client and portal projects, job worker; empty means `eu`; `na` on the North American client project; read by `appRegion()` of `packages/db/src/regions.ts`).
 - `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_PORTAL_PROJECT_ID_<REGION>`: once North America is open, `HOSTING_PROJECT_ID_NA` on the EU client project and the admin project; the admin project then also needs `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`. The North American project sets `HOSTING_PROJECT_ID` to its own id.
 - A regional deployment sets no `TENANT_DATABASE_URL`: `loadDbEnv` does not ask for it for the roles `client` and `dispatch` (`admin` and `migrator` ask as before), its databases are found through the registry and their sealed `client` credentials (`DATABASE_SECRET_KEYS`, the same key ring in every region), and the dispatcher needs a `DISPATCH_TENANT_DATABASE_URL_<ID>` for each.
-- North America is closed until tracks TS6B and TS6C have landed (section 1); no project sets these for it before then.
+- North America is closed until track TS6B has landed and the findings of section 1 are repaired; no project sets these for it before then.
 
 ## Outgoing calls and connectors (track T08A)
 
@@ -5583,9 +5585,10 @@ the later pages and rules still run, and the run then fails with the store's err
 
 ### 20.18 Loops per region (track TS7B)
 
-- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `localDispatchIds(env, role)` of `@erp/db/queue`. `assertSafeDbRole('client')` checks the databases its region serves.
-- Cursors are per region through `regionCursor`: `cron.sweep`, `billing.advance`, `feed.expire` (`<name>.na` in North America); `usage.sweep:<tenant>` and `money.rates.fetch` keep one name. Billing notices are claimed with `billing_notices_claim_region(appRegion(), 200)`.
-- With a list of databases that cannot be read (`regions.list_failed`) a process serves only the databases it knows to be its own (the control plane's also `main`); the worker asks again every 30 seconds while one its environment names is left out. A sealed credential that does not open leaves out that database alone.
+- Client code walks tenants with `sweepLocalTenants(after, limit, { role?, api?, env? })` of `@erp/db` (`packages/db/src/region-sweep.ts`); the role `admin` gets every region. It walks tenant databases with `localDatabaseIds({ role, env })` and job queues with `queueDatabases()` of `@erp/db/queue` (the lanes of a worker and the drain pass, track TS6C: the environment and the registry together, of the deployment's region only unless the role is `admin`; the credential of another region's database is never read) or `localDispatchIds(env, role)`, those of the environment alone. `assertSafeDbRole('client')` checks the databases its region serves.
+- Cursors are per region through `regionCursor`: `cron.sweep`, `billing.advance`, `feed.expire`, `jobs.serves:<kind>` (`<name>.na` in North America); `usage.sweep:<tenant>`, `jobs.sleep:<kind>:<database>`, `money.rates.fetch`, `billing.meter` and `billing.meter.after` keep one name: the first two belong to one tenant or database, the others to work on platform rows that whichever region comes first does for all. Billing notices are claimed with `billing_notices_claim_region(appRegion(), 200)`.
+- With a list of databases that cannot be read (`regions.list_failed`) a process serves only the databases it knows to be its own (the control plane's also `main`); the worker and the drain pass go on with the list they read last, and a worker that never read one asks again every 5 seconds, then every 60. A sealed credential that does not open leaves out that database alone.
+- A schedule is claimed only in the queue of a database the deployment's region serves (`servesDatabase` of `@erp/db`), so another region's never loses a turn.
 - `node tools/checks/region-sweeps.mjs` (in `pnpm check`) keeps the unregional names out of `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`. A regional deployment without a worker runs its jobs through its own cron route.
 
 Local stand-ins: the target `regions` (platform `erp_reg_platform`, `main` = `erp_reg_eu` in `eu`, `na1` = `erp_reg_na` in `na`, reached only by sealed credentials; `localDbEnv('regions')` does not name `na1`) and `pnpm dev:stack --regions` (`tools/dev/regions-stack.mjs`, `tools/dev/processes.mjs`, `tools/dev/region-router.mjs`).

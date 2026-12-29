@@ -10,6 +10,11 @@
 // An event of any other type is noted when it is about a payment our own tables can name, and it
 // changes nothing. One about something else leaves no trace: the tenant may sell elsewhere with the
 // same account, and every one of those sales would leave rows that nobody can delete.
+//
+// The provider sends the events of every connected account to each address it knows, so with an
+// address per region (docs/design/part-31.md 2.18) each deployment also gets those of the other's
+// tenants. They are dropped before anything of the tenant is read, and answered as taken: an error
+// would bring them again for days, and the provider switches off an address that keeps failing.
 import {
   type Actor,
   type Change,
@@ -22,6 +27,7 @@ import {
 import { scrubError } from '../adapters/scrub.ts';
 import { hostingRefusal } from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
+import { databaseElsewhere } from '../regions/guard.ts';
 import { refreshAccount } from './accounts.ts';
 import { applySnapshot, noteEvent, readLook } from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
@@ -134,6 +140,8 @@ async function workOff(
   if (owner === null) return 'ignored';
   const { tenantId } = owner;
   trace.tenantId = tenantId;
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  if (runtime !== null && (await databaseElsewhere(runtime.databaseId))) return 'ignored';
 
   const deauthorized = type === 'account.application.deauthorized';
   if (type === 'account.updated' || deauthorized) {
@@ -148,7 +156,7 @@ async function workOff(
   // not run, and its rows wait for the deletion (`lifecycle/delete.ts` of the staff app), which
   // empties the tables one after the other and expects nobody to write beside it. The account
   // events above write in the platform database only, where the deletion locks the tenant first.
-  if ((await platformApi().tenant_runtime(tenantId))?.status !== 'active') return 'ignored';
+  if (runtime?.status !== 'active') return 'ignored';
 
   const db = getTenantDb(tenantId);
   const actor: Actor = { userId: null, staffId: null, requestId: options.requestId };

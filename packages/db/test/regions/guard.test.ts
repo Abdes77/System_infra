@@ -32,7 +32,9 @@ vi.mock('postgres', async (importOriginal) => {
     const url = new URL(args[0]);
     const login = url.username;
     driver.every.push(url.pathname.slice(1));
-    if ((args[1] as { types?: unknown } | undefined)?.types) {
+    // A tenant pool, not a platform client (always of 4 connections) or a check's.
+    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
+    if (options?.idle_timeout !== undefined && options.max !== 4) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
     const unsafe = sql.unsafe;
@@ -509,14 +511,35 @@ describe('where the region is read', () => {
   });
 
   it('a first list that cannot be read refuses even a named database; the next call reads again', async () => {
-    deploy('eu');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('named', 'eu', 'shared', 'local', 'active')`,
+    );
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NAMED: euUrl() });
     driver.listFails = lost;
-    const error = await failure(read('eu'));
-    expect(error.code).toBe('ECONNREFUSED');
-    expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    for (const refused of [openTenantPool('named', 'client'), read('na')]) {
+      const error = await failure(refused);
+      expect(error.code).toBe('ECONNREFUSED');
+      expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    }
     expect(driver.made).toEqual([]);
     driver.listFails = null;
+    await openTenantPool('named', 'client');
+    expect(driver.made).toEqual([{ login: 'erp_client', database: regions.euDatabase }]);
+  });
+
+  it('`main` is the control plane’s own: there it needs no list, in a regional deployment it does', async () => {
+    driver.listFails = lost;
+    deploy('eu');
     expect(await read('eu')).toBe(regions.euDatabase);
+    // Not remembered: another deployment that reads the list later is judged by the row.
+    driver.made.length = 0;
+    deploy('na', { CLIENT_TENANT_DATABASE_URL: euUrl() });
+    expect((await failure(read('eu'))).code).toBe('ECONNREFUSED');
+    driver.listFails = null;
+    await wrongRegion(read('eu'), 'main', 'eu');
+    expect(driver.made).toEqual([]);
   });
 
   it('a list kept from before that does not name an id is read once more', async () => {

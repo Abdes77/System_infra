@@ -148,6 +148,22 @@ describe('the hourly part autoDeletions', () => {
     expect(message?.text).toContain('7 years');
   });
 
+  it('makes no deletion and tells nobody for a tenant another region serves, and does once the EU serves it', async () => {
+    const t = await tenant(at(-40 * DAY));
+    const since = Date.now();
+    const place = (region: string) =>
+      sql('update platform.tenants set region = $2 where id = $1::uuid', [t.id, region]);
+    // `ca` has no deployment of its own: the one of `na` serves it (finding TS7B-F4).
+    for (const region of ['na', 'ca']) {
+      await place(region);
+      expect((await run(T0, [t.id])).detail).toMatchObject({ created: 0, noticesSent: 0 });
+    }
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+    await place('eu');
+    expect((await run(T0, [t.id])).detail).toMatchObject({ created: 1, noticesSent: 1 });
+  });
+
   it('gives a tenant closed 25 days ago when the part first runs its day 7 days after the notice', async () => {
     const t = await tenant(at(-25 * DAY));
     const since = Date.now();

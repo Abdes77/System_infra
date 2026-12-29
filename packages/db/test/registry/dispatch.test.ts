@@ -280,13 +280,18 @@ describe('which databases a queue runs on', () => {
     await setState(retired, 'active');
     now += 60_000;
     expect(await idsOf(e)).toEqual(['main', retired]);
-    // `main` needs no row, but a row may forbid it.
+    // `main` needs no row, but a row may forbid it. An id never changes (migration 3114): the owner
+    // of the table sets its trigger aside for the case.
+    const idFixed = (how: 'enable' | 'disable') =>
+      owner.unsafe(`alter table platform.databases ${how} trigger databases_id_fixed`);
+    await idFixed('disable');
     await owner.unsafe(`update platform.databases set id = 'x' where id = 'main'`);
     try {
       now += 60_000;
       expect(await idsOf(e)).toEqual(['main', retired]);
     } finally {
       await owner.unsafe(`update platform.databases set id = 'main' where id = 'x'`);
+      await idFixed('enable');
     }
     await setState('main', 'disabled');
     try {

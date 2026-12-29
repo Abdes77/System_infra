@@ -24,9 +24,10 @@ import {
   PLATFORM_TABLES,
 } from '../../src/lifecycle/export.ts';
 import { TENANT_COLUMNS } from '../../src/lifecycle/export-columns.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import { createOperation, getOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { requestRun } from '../../src/restore/engine.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -677,6 +678,21 @@ describe('tenant export and deletion', () => {
         expect(await auditRows(action, far.tenantId)).toEqual([]);
       }
       const subscriptions = 'auth.subscription where reference_id = $1::uuid';
+      expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+      // An operation made in another way (a tool, a release from before) ends the same in its runner.
+      for (const kind of ['delete', 'export'] as const) {
+        const { id } = await createOperation(far.tenantId, kind, { notBefore: new Date(0) });
+        expect(await runOperationInline(id, 8_000)).toBe('failed');
+        expect(await getOperation(id)).toMatchObject({ errorCode: 'other_region' });
+      }
+      // Nor is it restored: its files would all count as missing.
+      const restore = requestRun(
+        { tenantId: far.tenantId, at: new Date(Date.now() - 60 * 60_000), reason: 'other region' },
+        { staffId: owner.staffId, requestId: newId(), via: 'api' },
+      );
+      await expect(restore).rejects.toMatchObject({ kind: 'CONFLICT', code: 'other_region' });
+      expect(await tenantCounts(far.tenantId)).toEqual(before);
+      expect(await store.read(object)).not.toBeNull();
       expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
     }
     // A tenant of the EU is answered as before.

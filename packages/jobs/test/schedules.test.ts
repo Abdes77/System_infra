@@ -59,6 +59,10 @@ vi.mock('@erp/db', async (importOriginal) => {
           platform.calls.push({ name: 'sweep_tenants', args: [after, limit] });
           return api.sweep_tenants(after, limit);
         },
+        async sweep_region_tenants(region: string, after: string | null, limit: number) {
+          platform.calls.push({ name: 'sweep_region_tenants', args: [region, after, limit] });
+          return api.sweep_region_tenants(region, after, limit);
+        },
         async database_tenants(databaseId: string, after: string | null, limit: number) {
           platform.calls.push({ name: 'database_tenants', args: [databaseId, after, limit] });
           if (platform.missing) {
@@ -438,7 +442,7 @@ describe('schedules', () => {
     expect(pages.length).toBeGreaterThan(0);
     for (const [databaseId, , limit] of pages) expect([databaseId, limit]).toEqual(['main', 500]);
     expect(pages[0]?.[1]).toBeNull();
-    expect(callsOf('sweep_tenants')).toEqual([]);
+    expect([...callsOf('sweep_tenants'), ...callsOf('sweep_region_tenants')]).toEqual([]);
     // The closed tenant is in no page: its runtime was never asked for.
     expect(callsOf('tenant_runtime').flat()).not.toContain(closed.tenantId);
 
@@ -449,7 +453,7 @@ describe('schedules', () => {
     expect(await runSchedules(other, options)).toEqual({ claimed: 1, sent: 0, waiting: 0 });
     expect(callsOf('database_tenants')).toEqual([[`other${suffix}`, null, 500]]);
     expect(callsOf('tenant_runtime')).toEqual([]);
-    expect(callsOf('sweep_tenants')).toEqual([]);
+    expect([...callsOf('sweep_tenants'), ...callsOf('sweep_region_tenants')]).toEqual([]);
 
     // A tenant that moved to another database after its page was read is left out.
     platform.moved = b.tenantId;
@@ -471,7 +475,9 @@ describe('schedules', () => {
         platform.calls = [];
         await makeDue(s.name);
         expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
-        expect(callsOf('sweep_tenants').length).toBeGreaterThan(0);
+        // The walk of the deployment's region (track TS7B), never of every region.
+        expect(callsOf('sweep_region_tenants').length).toBeGreaterThan(0);
+        expect(callsOf('sweep_tenants')).toEqual([]);
         const jobs = await fetchJobs(queue, s.job);
         expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(
           [a.tenantId, b.tenantId].sort(),
@@ -480,7 +486,7 @@ describe('schedules', () => {
       }
       const lines = warn.mock.calls.map((c) => String(c[0]));
       expect(lines.filter((l) => l.startsWith('schedules.fallback '))).toEqual([
-        'schedules.fallback {"databaseId":"main","missing":"platform_api.database_tenants","using":"platform_api.sweep_tenants"}',
+        'schedules.fallback {"databaseId":"main","missing":"platform_api.database_tenants","using":"platform_api.sweep_region_tenants"}',
       ]);
     } finally {
       warn.mockRestore();
@@ -490,7 +496,7 @@ describe('schedules', () => {
     platform.calls = [];
     await makeDue(s.name);
     expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
-    expect(callsOf('sweep_tenants')).toEqual([]);
+    expect([...callsOf('sweep_tenants'), ...callsOf('sweep_region_tenants')]).toEqual([]);
   });
 
   /** A schedule of a job on `feature`, with or without `mayWait`; its name. */
