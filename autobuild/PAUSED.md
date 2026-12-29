@@ -11,3 +11,11 @@ After a no: no build step is started from the old plan, whose briefs have known 
 
 Done: TS7ES01 (verify exit 0, gate, required review). `main` f91b68c12 merged, reviewed twice, full verify exit 0. Nothing is unpushed. More: autobuild/handoff/TS7E/HANDOVER.md.
 On a new machine first: points 1 and 2 of that hand-over.
+
+## State, 29 December 2026, 16:15 UTC (wins over what is above and in HANDOVER.md)
+
+- Taken over by chain A (session_016VpDmoyR56qxuJvPdT16kR, branch claude/final-build-ts7e-a) and paused by the script. The takeover un-issued TS7ES02a; it is still the step in progress, so `replan` still refuses. The question stands on the board since today. The chain session wakes this session when it is answered; the check-in is off until then.
+- Before the reset: compare `git show 1e8676ba1:autobuild/state.json` with the file of now. The old version names an older runner and check-in, so `node autobuild/ab.mjs takeover --lean` and `watchdog <id>` follow it. `ab.mjs start` or `next` before the reset would issue TS7ES02a from the old plan: do not run them.
+- `origin/main` is NOT merged (this branch holds f91b68c12). Wait until TS7B (pull request 192) is in main, then merge main once. Read with `git merge-tree`: main 3e7bada16 alone conflicts in 25 files; TS7B's head 88cb73c41 in 48; TS7B with main in none. So one merge of a main that holds TS7B settles all of it. TS7B joined its region code with main's registry, queue and worker on its own: prefer its version, carry over TS7ES01 (migration 3120, the marks) and the repairs of merges 1 and 2 (autobuild/reports/TS7E-merge-main-*.md).
+- After that merge: an independent review, one full `pnpm verify`, and the briefs of planfix/ compared with the code (they were checked against main 6dac108cf).
+- This machine counts as fast (3,148 ms in the test of HANDOVER.md, point 2).
