@@ -1,8 +1,8 @@
 # TS10BS33a · staff prepare, confirm, cancel and retry a move through their procedures, and the jobs answer
 
-**When: after TS10S is merged too** (the second hold of `autobuild/PLAN_REVIEW.md`; the merge is the orchestrator's,
-not a step). If `packages/server-admin/src/procedures/record-type-moves.ts` is missing, the step was started too
-early: change nothing and report `STATUS: BLOCKED`. Migrations 3300, 3301 and 3310 never change.
+**When:** after the fourth merge of `main` (`bb55015c0`, `autobuild/reports/TS10B.merge4.md`): TS10A and TS10S are in this
+branch. If `autobuild/archive/TS10A` or `autobuild/archive/TS10S` is missing, change nothing and report `STATUS: BLOCKED`.
+Migrations 3300, 3301 and 3310 never change.
 
 ## Outcome
 
@@ -10,19 +10,19 @@ What the steps before proved with requests written by SQL holds with the real st
 answered by the tenant's jobs, and the staff list shows every state of a move, also of one that was refused or taken
 back before it began. What the merge brought is checked against this track's rules.
 
-## Gate note (CHAIN_C.md, difference 8)
+## Gate note (`docs/DECISIONS.md`, "TS10B plan, 29 December 2026")
 
-The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
-`pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
-when" passes, run `pnpm verify` once to its end: in the background with `timeout` 7200000, then wait (3,349 s after
-the merge of 24 December). Only when it exits 0, write a line of its own in the report, exactly:
+The gate runs this step's own checks, `node tools/verify.mjs --only typecheck`, `lint` and `check`, and the complete test
+suites of every package this step changed, with the isolation suites. No step makes a full `pnpm verify` (5,392 s here on
+29 December): TS10BS35 does, once. Last, when all else under "Done when" passes, run
 
-    Verify: exit 0
+    node autobuild/steps/ts10b-suites.mjs TS10BS33a
 
-A failing test is not `exit 0`: fix the cause when it is yours; run one you did not touch alone, and when it passes
-alone, name it in the report and run `pnpm verify` again. Change nothing after the green run. `pg_ctlcluster 16 main
-start` before any database command; leave no process of yours running. **A reviewer** who changed something runs this
-step's tests and the three `--only` commands instead.
+in the background with `timeout` 7200000, then wait. It finds the folders itself and leaves a proof under `.tmp/`; the gate
+takes that proof while the code is the very same, so change no code after it. A test that fails: fix the cause when it is
+yours; run a file you did not touch alone, and when it passes alone, name it in the report and run the command again.
+`pg_ctlcluster 16 main start` before any database command; leave no process of yours running. **A reviewer** who changed
+something runs this step's tests and the three `--only` commands; the gate then runs the suites on the changed code.
 
 ## Read
 
@@ -35,7 +35,7 @@ step's tests and the three `--only` commands instead.
   `packages/server/test/background/record-type-moves-{support,e2e.test}.ts` (`staffRequest`, the form of the whole
   move)
 - `packages/records/src/move/{decide,clean}.ts`; `packages/db/src/generated/mirror.ts` (`reportPlacements`)
-- `autobuild/reports/TS10BS33.md`, "Plan changes needed:"; `autobuild/PLAN_REVIEW.md`, "The second hold"
+- `autobuild/reports/TS10BS33.md`, "Plan changes needed:"; `autobuild/reports/TS10B.merge4.md` and `TS10Bmerge4.review.md`
 
 ## Owns
 
@@ -43,30 +43,31 @@ step's tests and the three `--only` commands instead.
 - the source files of this track (`packages/records/src/move/**`, `packages/server/src/jobs/record-type-moves-*.ts`,
   `packages/db/src/generated/mirror.ts`) for a seam that does not fit, each named in the report with the case that
   shows it: TS10BS34 reads them
-- `tools/accept/suites.json`: time limits only, by the rule of TS10BS32, when the merge took a cap over its bound
 - `docs/DECISIONS.md`: lines `- TS10BSnn: ...` at the end of the section of track TS10B
 
 ## Do not change
 
 - The code, contract and tests of TS10S: a defect there is a line in the report and in `autobuild/FINDINGS.md` only if
   the orchestrator says so
+- `tools/accept/**`: the list is `main`'s, and the gate compares it (board order 764, 3)
 - Migrations; `docs/contracts/**`; frozen test files; `packages/server` never imports `packages/server-admin`
 
 ## Interfaces
 
-**First: what the merge brought** (as TS10BS08 did for TS10A, which is in `main` since 23 December 2026: only TS10S
-was missing). For the newest merge of `git log --first-parent --merges --oneline -5`, and any other since `73e7bb21d`
-(24 December, dealt with in `autobuild/reports/TS10B.merge2.md`), the difference is `git diff <merge>^1 <merge>`. `ls
-packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310; `pnpm install`, `pnpm db:migrate`, `--target test` and
+**First: what the merges brought.** TS10S came with the fourth merge (`bb55015c0`), which `autobuild/reports/TS10B.merge4.md`
+deals with: its list of new readers and writers was given to the steps before this one. Go through that list once and say per
+line where it was done. Then every merge since (`git log --first-parent --merges --oneline bb55015c0..HEAD`): the difference is
+`git diff <merge>^1 <merge>`; without one, say so. `ls packages/db/migrations/*/33*` shows 3300, 3301, 3302 and 3310;
+`pnpm install`, `pnpm db:migrate`, `--target test` and
 `--target moved --no-generated` exit 0. Then look in the difference the merge brought for: a new caller that writes
 records or names a record table in SQL without `tableOf` or `refuseWhileMoving`; code that takes its tables from the
 catalog, and so meets `rt_m_` tables; a new table of schema `tenant` that `rule_of_restore` must know
 (`packages/db/test/restore/rule.test.ts` says so; it happened with `country_pack_entities`, and 3813 is the pattern,
-3814 the last file that makes the function: under `Plan changes needed:`, since this step writes no migration); a
+3815 the last file that makes the function: under `Plan changes needed:`, since this step writes no migration); a
 skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs` does not have, in a folder the checks of the
-steps to come run; a clause of a frozen document both sides changed without a merge record line; the sums of
-`tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this track's; the rest goes under `Plan changes
-needed:`.
+steps to come run; a clause of a frozen document both sides changed without a merge record line; a new table with a
+column `version` or a new caller of `LOCK_WRITERS` (`packages/server-admin/src/restore/versions.ts`). Repair what is
+this track's; the rest goes under `Plan changes needed:`.
 
 **The test**, on `moved`, in `packages/server-admin`, which may use `@erp/server`, `@erp/jobs` and `@erp/records`. A
 tenant with a json type of 30,000 records seeded with one `insert ... select`; `TYPE_MOVE_FLAG_AT=1000000`, so that
@@ -91,8 +92,8 @@ an open transaction of another file wait for each other.
 Titles starting as written:
 
 - "staff prepare, confirm and the type moves, and the list shows every state": `prepare`; the watch;
-  `applyGeneratedMigrations`; the mover; `confirm`; `moved`. After each stage `recordTypeMoves.list` gives the state,
-  the counts and no label of the tenant;
+  `applyGeneratedMigrations`; the mover, with the phase again for the vacuum; `confirm`; `moved`. After each stage
+  `recordTypeMoves.list` gives the state, the counts and no label of the tenant;
 - "a request taken back before the job looked leaves the row cancelled, with and without a placement": the row must
   not stay `requested` for ever, also in a tenant that is not `split`;
 - "a request for an unknown or a small type is refused with its code, and may be made again";
@@ -116,8 +117,8 @@ smallest case in the step's own test file. The report has `Plan changes needed:`
   passes with every title above
 - `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `pnpm test:moved` exit 0 on the merged tree
 - the report has the sections `What the merge brought:` and `Plan changes needed:`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0, and the report has the line `Verify:
-  exit 0`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; `node
+  autobuild/steps/ts10b-suites.mjs TS10BS33a` exits 0
 
 ## Out of scope
 

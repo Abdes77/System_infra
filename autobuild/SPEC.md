@@ -3,10 +3,10 @@
 Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S11 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5.3, 6, 7, 9); it
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
-`Q33.40` to `Q33.69`; the 42 steps are `autobuild/plan.json` (`TS10BS01` to
-`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16a`, `28a` and `33a` between them). Migrations: tenant
-`3302`, and `3811` to `3814` in the block of part 38; no platform migration, no online step.
-Branch `claude/final-build-ts10b`.
+`Q33.40` to `Q33.69`; the 44 steps are `autobuild/plan.json` (`TS10BS01` to
+`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16b`, `28a`, `28b`, `33a` and `34a` between them). Migrations: tenant
+`3302`, and `3811` to `3815` in the block of part 38; no platform migration, no online step.
+Branch `claude/final-build-ts10b-e-a`.
 
 Words: a *json type* has `storage: 'json'`; its records live in `tenant.records_v2`. A *placement*
 (`tenant.record_type_placements` and `tenant.record_type_columns`) says, per tenant and type, where
@@ -18,9 +18,9 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 ## Where the track starts
 
 - Tracks T02A, T01B, T02B and, since 23 December 2026, **TS10A** are in `main`; `main` with TS6A, TS7A, TS9A, T12G and
-  T14K is merged into this branch (`c74b6ade9`). The steps to TS10BS33 need nothing more: a staff request is written into
-  `platform.record_type_moves` as staff code writes it. **TS10S** is not finished; TS10BS33a is the first step that needs
-  it: `autobuild/PLAN_REVIEW.md`, "The second hold, after TS10BS33".
+  T14K is merged into this branch (`c74b6ade9`). The steps to TS10BS33 write a staff request into
+  `platform.record_type_moves` as staff code writes it. **TS10S** is in `main` too since 25 December 2026, and both are in this branch
+  since the fourth merge (`bb55015c0`, 29 December); TS10BS33a is the first step that calls its procedures.
 - **Standbys and copies.** A standby (TS7A) takes no transaction of the application, and with one configured the generated
   phase is not run at all; the four open points of the finding "bundle of TS7A and TS10A" are track TS7C's. A reporting
   copy (TS9A) serves reads with `copy: 'reporting'` and may be behind: a transaction there uses the copy's own
@@ -82,13 +82,15 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   method is the same as before the move. `RECORDS_TEST_PLACEMENT=moved` and `pnpm test:moved`
   (design 2.15) run the record store suites, the frozen record and permission contract suites (also
   with `SAMPLE_FORCE_INDEXED=1`), the isolation suite and the permission matrix with the sample json
-  type moved, and exit 0. `test:moved` is an acceptance suite; the reason why it does not join
-  `pnpm verify` (its running time, design 2.15) is written in `docs/DECISIONS.md`.
+  type moved, and exit 0. `test:moved` stands outside the
+  acceptance list, which is full for good (board order 764, 3), and leaves a proof of each run that the gate of TS10BS35
+  asks for; the reason why it does not join `pnpm verify` (its running time, design 2.15) is written in
+  `docs/DECISIONS.md`.
 - **Q33.44 Saves refused in the window.** In `switching` and `reverting`, `create`, `update` and
   `remove` of that type throw `RecordTypeMovingError` (`RECORD_TYPE_MOVING`) before anything is
   written; other types and reads are untouched. The API answers 503 with `Retry-After: 5`. An import that was
   stopped half way (`records.importCsv`) names the rows it did not write, so sending them again makes no duplicate; an AI reply
-  asks before the model call (TS10BS16a). (The form, list, board and inline-edit blocks showing `blocks:records.typeMoving` and keeping the input are deferred to UI_DEFERRED.md, owner 9 December 2026.)
+  asks before the model call (TS10BS16b). (The form, list, board and inline-edit blocks showing `blocks:records.typeMoving` and keeping the input are deferred to UI_DEFERRED.md, owner 9 December 2026.)
 - **Q33.45 Lists on a moved type.** `planList` returns `native` for a moved type and never reads
   the shared index table; a text or a choice is indexed by its whole value up to 500 characters and by the md5 of any value (TS10BS13a), so a flagged `url` keeps its index and a value many records share is counted from the index alone, as today; only one of more than 500 characters shared by more than 20,000 records is slower; a sort by a text stays a scan; the guard counts a field as indexed when its column is `live` and its
   index `ready`; a formula field saved with its record gets a column like any other field; `suggestIndex` and `FILTER_INDEX_FILLING` follow; `maintainIndex` writes nothing
@@ -119,7 +121,10 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   every range of 1,000 ids by count and the order-free sum of 64-bit row hashes over system columns
   and full values; a differing range is copied again and checked again, three rounds at most, else
   `failed` (`check_failed`). A planted difference (a changed value, a missing row, an extra row, a
-  changed owner) is found and repaired. Then `ready` with `verified_seq`.
+  changed owner) is found and repaired. Then `ready` with `verified_seq`, but only on a
+  table that the generated phase (or autovacuum) has vacuumed and analyzed, measured in the catalog: without it number
+  lists are five to ten times slower. Until then the type stays `copying`; after three hours an alert says
+  `vacuum_waiting`.
 - **Q33.49 Keeping ready.** While `ready`, each run catches up; past 5,000 ids noted after
   `verified_seq` they are compared row by row, repaired, `verified_seq` advances and the dirty rows up
   to it are deleted. When a window is wanted, the rows of both sides are counted range by range,
@@ -171,8 +176,8 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 - **Q33.60 The window (KTM3).** The same run's window at most 5 s; the longest wait for the
   exclusive lock at most 500 ms. The revert time (KTM6) is recorded once, with `--revert`; other
   runs put the data set back as it was.
-- **Q33.61 The switch under load (KTM4).** `pnpm rehearse:typemove` (suite `rehearse:typemove`) as
-  design 9 passes.
+- **Q33.61 The switch under load (KTM4).** `pnpm rehearse:typemove` as
+  design 9 passes; outside the acceptance list, with a proof like that of `test:moved`.
 - **Q33.62 The cost of a save (KTM5).** `pnpm perf:save-cost`: save p95 (`pnpm perf:writes`, `split`,
   0, 3 and 6 indexed fields) with no move active at most 5 % above the code before this track
   (`git merge-base HEAD origin/main` when TS10A is in it, else the finished TS10A this branch merged), medians of alternating runs on one machine, each side on a fresh
@@ -187,9 +192,11 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   every report of a tenant read and mirror a placement under one lock, so `ddl_pending` is not lost when
   they overlap.
 - **Q33.66 Export and restore.** The archive of a tenant holds each record of a moved type once. A
-  restore (built in TS10BS28, before the first job that moves a type) brings the records of a moved type back, or refuses with a clear code; a moment before the last
+  restore (built in TS10BS28 and TS10BS28b, before the first job that moves a type) brings the records of a moved type back, or refuses with a clear code; a moment before the last
   change of the placement of a moved type is refused; a type that is only being prepared, or waits in
-  `ready`, is no obstacle: its live placement stays and the move goes on.
+  `ready`, is no obstacle: its live placement stays and the move goes on. Every restored record of a moved type gets a
+  version above any its table ever gave, so a save with a version read before the restore is refused; copy, compare and
+  move back keep every version as it is.
 - **Q33.67 The restore functions leave placements alone** (finding TS10A-F3). A staged row could set a
   placement or a column row to a state only the migrator may set, and an empty page could delete one.
   Migration 3812 gives `record_type_placements`, `record_type_columns` and `record_type_move_dirty` the
@@ -211,6 +218,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   Migration 3814 (TS10BS12a, board order 240) refuses by name `sites`, `site_versions`, `site_approvals` and `site_flags` of
   track TWS1: a trigger, not a revoke, keeps `erp_admin` from planting a yes there, and it lets the functions pass. The test of the
   manifest asks the same of every later table of kind `keep` or `transient` that has a trigger.
+  Migration 3815 (the fourth merge) compares `rt_invoice`, `rt_invoice_line`, `rt_invoice_tax` and `document_renders` and never writes them.
 
 ## KPIs of this track
 
@@ -231,8 +239,10 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 | K5 to K7 | not worse than `autobuild/kpi.json` at the start | `pnpm kpi:k5` to `pnpm kpi:k7` |
 | Browser suite | 100 % pass, none skipped | `pnpm test:e2e` |
 
-`pnpm kpi:typemove` is not in `tools/accept/suites.json` (it does not fit under the caps of the list);
-TS10BS35 runs it itself and its gate asks for the readings. Reason: `autobuild/PLAN_REVIEW.md`.
+`pnpm kpi:typemove`, `pnpm test:moved`, `pnpm rehearse:typemove` and `pnpm perf:save-cost` are not in
+`tools/accept/suites.json` (the list is full for good, board order 764, 3; no track adds a suite). TS10BS35 runs them
+itself, its gate asks for the readings and proofs, and the closing report names them as "not in the acceptance run yet".
+Reason: `autobuild/PLAN_REVIEW.md`.
 
 ## What changes for people using the app
 
@@ -283,9 +293,9 @@ helper `packages/records/test/contract/support.ts`, where it names the table of 
 
 ## Screens for later
 
-Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
-until the owner sends the mockups. The screens below were taken out of this track and are listed in
-`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
+The rule that took these screens out (9 December 2026, no new UI before the mock-ups) ended on 23 December; what it had put off is part 59. The
+screens below are built by its tracks TUI20 (staff) and TUI24 (the notice in the app), which need this track, as pages made of blocks (builder
+rule 17 of `autobuild/RULES.md`), and are listed in `autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
 Existing screens keep working and their tests stay as they are.
 
 | Old step | What the screen must do | API procedures |
@@ -297,10 +307,10 @@ Existing screens keep working and their tests stay as they are.
 
 The steps, their order, models, reviews and checks are `autobuild/plan.json`; what each one builds is
 `autobuild/steps/<id>.md`. M1 (TS10BS01 to 07a) needs neither TS10A nor TS10S; M2 (08) checks the merge of TS10A;
-M3 (09 to 19, with 09a and 16a) teaches database, store and suites a moved type; M4 (20 to 29, with 28a; 28 is built before
-26 and 27) is the move itself; M5 (30 to 33) is isolation cases, measurements and the review of the engine; then the
-second hold; M6 (33a to 36) is the staff procedures with the jobs, the last review, acceptance and documents. Fable is
-used only for the three independent isolation reviews TS10BS19, TS10BS33 and TS10BS34 (`autobuild/PLAN_REVIEW.md`, "Fable").
+M3 (09 to 19, with 09a and 16b) teaches database, store and suites a moved type; M4 (20 to 29, with 28a and 28b; 28 and 28b are built before
+26 and 27) is the move itself; M5 (30 to 33) is isolation cases, measurements and the review of the engine; M6 (33a to 36) is the staff
+procedures with the jobs, the last review, room in the acceptance budget (34a), acceptance and documents. Fable is used only for two of the three
+independent reviews, TS10BS19 and TS10BS34; TS10BS33 runs on Opus (`autobuild/PLAN_REVIEW.md`, "Fable").
 
 Shared files with other tracks: `packages/records/src/store/{get,write,list,totals,guard,index-plan,index-entries}.ts`,
 `packages/records/src/sql/field-sql.ts`, `packages/db/src/tenant-db.ts`, `docs/contracts/records.md`
