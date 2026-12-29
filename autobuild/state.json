@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:42:10Z",
-  "runner": "016RdqYifmTCuYVTNoJ5AhFY",
+  "runner": "016VpDmn2FvkGBbGRfhoNY2v",
   "lean": true,
   "current": null,
   "steps": {
@@ -201,8 +201,8 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": "trig_01A8YrTMZnqYdoedT1EemF7F",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-25T18:15:42Z",
+  "taken_over_at": "2026-12-29T12:17:26Z",
   "reason": "merge of main after S06"
 }
