@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADYS17",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e4ec927c4645581e40c2d635c1a64b685d84b470",
+    "issued": true,
+    "issued_at": "2026-12-29T22:09:52Z"
+  },
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -197,7 +204,7 @@
     },
     "TADYS17": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADYS09c": {
       "status": "done",
@@ -273,5 +280,6 @@
   ],
   "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
-  "taken_over_at": "2026-12-23T16:37:04Z"
+  "taken_over_at": "2026-12-23T16:37:04Z",
+  "reason": "Merge current main (order of the chain session, 29 December) before the documents step"
 }
