@@ -25,6 +25,8 @@
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
+// The row of a posted invoice names the check of its buyer's VAT number (`invoicing/post.ts`): that
+// there is one says that there is a number, so it is for a reader who sees the number there.
 // The name of an uploaded file is shown by the file's own procedures only, after the check of its
 // record and field: no reader of the log gets it.
 import {
@@ -39,6 +41,8 @@ import {
 } from '@erp/db';
 import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
 import { type InboxBindings, type InboxTypeKey, readBinding } from '../inbox/binding.ts';
+import { columns, invoicingTypes } from '../invoicing/context.ts';
+import { POST_ACTION } from '../invoicing/post.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { COUNTER_AUDIT_KIND, visibleCounterObjects } from '../money/numbering.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
@@ -201,6 +205,10 @@ async function aboutOf(
         objectId: typeof documentId === 'string' ? documentId : '',
         copies: { bytes: null, sha256: null },
       };
+    }
+    if (r.action === POST_ACTION) {
+      const types = invoicingTypes(t.schema);
+      return { copies: { vatCheck: (types && columns(types.invoice).buyer_vat_number) ?? null } };
     }
     if (r.object_kind === 'schedule_booking' && r.action === BOOK_ACTION) {
       const fields = booking?.typeId === typeIdIn(r.detail) ? booking?.fields : undefined;

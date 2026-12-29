@@ -216,7 +216,10 @@ const ROLES = {
   }),
   notSecret: patched('invoice', { read: only('invoice', 'order_reference', 'ne', SECRET) }),
   createsInvoices: patched('invoice', { create: only('invoice', 'kind', 'eq', 'invoice') }),
+  createsNoLines: patched('line', { create: no }),
   createsPairs: patched('line', { create: only('line', 'quantity', 'eq', 2) }),
+  // Reads the lines of drafts, and none that was posted.
+  noPostedLines: patched('line', { read: only('line', 'posted_tax_code', 'ne', 'S25') }),
   noVatNumber: adminWithout({ company: ['vat_number'] }),
   noCountry: adminWithout({ company: ['country'] }),
   noTaxCode: adminWithout({ product: ['tax_code'] }),
@@ -443,7 +446,8 @@ describe('part 15 K2 invoices and payments', () => {
       expect(await credit(byMember, mixed)).toMatchObject(FORBIDDEN);
       expect(await counts()).toEqual(before);
       // Nor does one who may not see all that is copied: nothing is left out in silence.
-      for (const role of ['noBuyerNumber', 'noUnitPrice'] as const) {
+      // Its copy would show a posted line their rules leave out.
+      for (const role of ['noBuyerNumber', 'noUnitPrice', 'noPostedLines'] as const) {
         await hold(role);
         expect(await credit(byMember, pairs), role).toMatchObject(FORBIDDEN);
       }
@@ -478,6 +482,12 @@ describe('part 15 K2 invoices and payments', () => {
         expect(issuesOf(await send(byAdmin)), name).toEqual([
           { path: 'commandId', code: 'key_reused' },
         ]);
+      }
+      // A credit asks for the right to create as well, of the lines too.
+      for (const role of ['createsNoLines', 'noUnitPrice'] as const) {
+        await hold(role);
+        const again = await byMember('invoicing.documents.credit', crediting);
+        expect(again, role).toMatchObject(FORBIDDEN);
       }
       expect(await counts()).toEqual(before);
     });
@@ -833,6 +843,24 @@ describe('part 15 K2 invoices and payments', () => {
         expect(JSON.stringify(tagged)).not.toContain(fieldId('invoice', key));
       }
       expect(JSON.stringify(tagged)).toContain(fieldId('invoice', 'net_total'));
+    });
+
+    it('part 15 K2 case 6: the log names the check of the VAT number of a buyer only to who sees that number on the invoice', async () => {
+      const customer = await to.company({ country: 'DE', vat_number: 'DE123456788' });
+      const id = await draft({ customer });
+      await done(post(byAdmin, id));
+      for (const [role, told] of [
+        ['noTotal', true],
+        ['noBuyerNumber', false],
+      ] as const) {
+        await hold(role);
+        for (const [way, items] of Object.entries(await log(w.ws.mover.session))) {
+          const rows = items.filter((i) => i.objectId === id && i.action === ACTIONS[0]);
+          expect(rows, `${role} ${way}`).toHaveLength(1);
+          // Whether there is a check says whether there is a number.
+          expect(Object.keys(rows[0]?.detail as object).includes('vatCheck'), way).toBe(told);
+        }
+      }
     });
 
     it('part 15 K2 case 6: no refusal tells a hidden figure: too much, another currency, a refund and a draft answer alike', async () => {

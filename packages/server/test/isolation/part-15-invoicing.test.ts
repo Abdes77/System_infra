@@ -8,6 +8,7 @@
 // they may read companies. Cases 8 to 11 post for companies of their own.
 // The cases of the other tracks of part 15 are in their own files.
 import './faults.ts';
+import { readdirSync, readFileSync } from 'node:fs';
 import { contract, procedurePaths } from '@erp/api-contract';
 import { commitChange, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -512,6 +513,71 @@ describe('part 15: the documents of another tenant', () => {
       audit: () => ({}),
       events: () => [{ topic: 'k1.part15.noise', payload: {} }],
     });
+});
+
+describe('part 15: the statements of invoicing', () => {
+  const code = (source: string) => source.replace(/^\s*(?:\/\/|\/?\*).*$/gm, '');
+  const NAMED = /(?<![\w.])tenant\.\w+/g;
+  /** The statements of `source` on tables of the tenant schema, each to the end of its template. */
+  function statementsOf(source: string): string[] {
+    const found: string[] = [];
+    for (const { index } of source.matchAll(/`\s*(?:select|insert|update|delete|with)\b/g)) {
+      // What is open: a template, or an expression in one, which may hold templates of its own.
+      const open = ['`'];
+      let at = index + 1;
+      for (; open.length > 0 && at < source.length; at += 1) {
+        const inText = open.at(-1) === '`';
+        const char = source[at];
+        if (char === '`') {
+          if (inText) open.pop();
+          else open.push('`');
+        } else if (inText ? source.startsWith('${', at) : char === '{') {
+          open.push('{');
+          if (inText) at += 1;
+        } else if (!inText && char === '}') open.pop();
+      }
+      const text = source.slice(index, at).replace(/\s+/g, ' ');
+      if (text.search(NAMED) >= 0) found.push(text);
+    }
+    return found;
+  }
+  /** The tables of a statement that it does not hold to one tenant itself. */
+  function openTables(statement: string): string[] {
+    return [...statement.matchAll(/(\w+) tenant\.(\w+)(?: (?:as )?(?!where\b|set\b|on\b)(\w+))?/g)]
+      .filter(([, verb, , alias]) => {
+        if (verb === 'into') {
+          return !/\( ?tenant_id,.*\) values \(\$1::uuid,/.test(statement);
+        }
+        const column = alias === undefined ? '(?<![\\w.])tenant_id' : `\\b${alias}\\.tenant_id`;
+        return !new RegExp(`${column} = (?:\\$1::uuid|\\w+\\.tenant_id)`).test(statement);
+      })
+      .map(([, , table]) => table as string);
+  }
+
+  // The row protection of the database refuses the rows of another tenant whatever a statement says
+  // (`tables.test.ts`), so no call can show that a condition is missing: the texts are read.
+  it('part 15 case 8 (statements): every statement of invoicing on a tenant table names the tenant itself', () => {
+    const folder = new URL('../../src/invoicing/', import.meta.url);
+    const sources = readdirSync(folder)
+      .filter((name) => name.endsWith('.ts'))
+      .map((name) => code(readFileSync(new URL(name, folder), 'utf8')));
+    const statements = sources.flatMap(statementsOf);
+    // None is left out: every table named in the code stands in one of them.
+    const named = (texts: string[]) => texts.join('\n').match(NAMED)?.sort();
+    expect(named(statements)?.length).toBeGreaterThanOrEqual(12);
+    expect(named(statements)).toEqual(named(sources));
+    expect(statements.filter((statement) => openTables(statement).length > 0)).toEqual([]);
+
+    // The reading finds what is missing.
+    for (const statement of [
+      '`select 1 from tenant.invoicing_payments where id = $2::uuid`',
+      '`select 1 from tenant.a p join tenant.b q on q.id = p.b_id where p.tenant_id = $1::uuid`',
+      '`update tenant.a set tenant_id = $2::uuid where id = $1::uuid`',
+      '`insert into tenant.a (id) values ($1::uuid)`',
+    ]) {
+      expect(openTables(statement), statement).toHaveLength(1);
+    }
+  });
 });
 
 describe('part 15: a customer of the portal', () => {

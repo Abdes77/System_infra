@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": {
-    "id": "T15IS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "16b153f44bd64796b78210aa80cc633acdb997c8",
-    "issued": false,
-    "issued_at": "2026-12-29T19:17:14Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -169,8 +160,12 @@
       "review": "applied"
     },
     "T15IS12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:25:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS13": {
       "status": "todo",
@@ -250,5 +245,6 @@
   ],
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-29T12:17:44Z"
+  "taken_over_at": "2026-12-29T12:17:44Z",
+  "reason": "brief of T15IS17: invoicing.recalc queued for every record"
 }
