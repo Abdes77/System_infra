@@ -8,8 +8,8 @@
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthBrand, AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter, useSearch } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRouter, useRouterState, useSearch } from '@tanstack/react-router';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import {
   goOnAfterSignIn,
   loginHref,
@@ -33,9 +33,12 @@ import { useFactorEnd } from '../use-factor-end';
 import { showSwitch } from './show-switch';
 import { SignInForm, type SigninNotice, UnderSignIn } from './sign-in-form';
 
-/** Of `/login` and of `/signed-in`, which share this chunk. */
-export function LoginPage() {
-  const [ended] = useState(() => window.location.pathname === SIGNED_IN_PATH);
+/**
+ * Of `/login` and of `/signed-in`, which share this chunk. The router keeps the component when one
+ * leads to the other, so the address of now decides, not the one it was first drawn for.
+ */
+export function LoginPage(): ReactElement {
+  const ended = useRouterState({ select: (s) => s.location.pathname === SIGNED_IN_PATH });
   return ended ? <SignedInPage /> : <SignIn />;
 }
 

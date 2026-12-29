@@ -497,10 +497,24 @@ describe('the methods of the platform address, from a workspace', () => {
     expect(count(ME)).toBe(0);
   });
 
+  it('says it also to whoever comes from the sign-in page of this tab', async () => {
+    server.session = null;
+    const app = await open('/login?again=1');
+    expect(app.host.querySelector('input[type="email"]')).not.toBeNull();
+    server.session = MIA;
+    await act(async () => app.router.history.push('/signed-in'));
+    await pass();
+    expect(app.page()).toContain(en.auth.signedIn.text);
+    expect(app.host.querySelector('input[type="email"]')).toBeNull();
+  });
+
   it('says so to nobody who is not signed in', async () => {
     server.session = null;
     const app = await open('/signed-in');
     expect(app.at()).toBe('/login');
+    // The page that is there now is the one to sign in on.
+    expect(app.host.querySelector('input[type="email"]')).not.toBeNull();
+    expect(app.page()).not.toContain(en.auth.secondFactor.hint.checking);
   });
 });
 
@@ -746,6 +760,17 @@ describe('a session that is good for the second factor alone, on an open page', 
       `/login/second-factor?next=${encodeURIComponent('/billing?tab=2')}`,
     ]);
     expect(app.box()).toBeNull();
+  });
+
+  it('takes the window away that was open over the page', async () => {
+    const app = await open('/billing?tab=2');
+    await app.save();
+    expect(app.box()).not.toBeNull();
+    server.wants = ['second-factor'];
+    await app.save();
+    expect(app.at()).toBe(`/login/second-factor?next=${encodeURIComponent('/billing?tab=2')}`);
+    expect(app.box()).toBeNull();
+    expect(app.page()).not.toContain(AGAIN.done);
   });
 
   it('asks first where the page asks before it is left, and not again for the next refusal', async () => {

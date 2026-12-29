@@ -15768,3 +15768,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI01S14: a refusal of `tenants.handoff` opens no window and leads nowhere by itself: whoever opened the workspace explains it (S11b).
 - TUI01S14: `forgetSession` moved from `views/root.tsx` to `api.ts`. The sign-in pages no longer pull the root view into a chunk of its own, which pays for this step's share of the first load.
 - TUI01S14: the meetings settings say "This was not saved, because it needs a new sign-in" in place of "Sign in again" when a sign-in was too old: the sentence stands behind the window and after it.
+- TUI01S14 (review): the window closes when the page behind it is left for a page of the sign-in (a session that is good for the second factor alone leads there): that page is the way on, and a rest the window began ends with one reading.
+- TUI01S14 (review): `/login` and `/signed-in` are drawn by one component, and the router keeps it when one leads to the other. The address of the moment says which of the two is shown, not the address the component was first drawn for.

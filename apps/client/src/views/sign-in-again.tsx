@@ -16,7 +16,7 @@ import {
   Input,
   Label,
 } from '@erp/ui';
-import { useRouter } from '@tanstack/react-router';
+import { useRouter, useRouterState } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { SIGNED_IN_PATH } from '../after-sign-in';
 import {
@@ -185,6 +185,15 @@ function Window({ shown }: { shown: AgainWindow }) {
       for (const stop of stops) stop();
     };
   }, []);
+
+  // The page behind was left for one of the sign-in (a session that is good for the second factor
+  // alone, sign-in-again.ts): that page is the way on, and this window was for the one before it.
+  const left = useRouterState({ select: (s) => /^\/login(\/|$)/.test(s.location.pathname) });
+  useEffect(() => {
+    if (!left) return;
+    closeAgain(false);
+    void wakeHere(false);
+  }, [left]);
 
   useEffect(() => {
     if (leaving) stay.current?.focus();
