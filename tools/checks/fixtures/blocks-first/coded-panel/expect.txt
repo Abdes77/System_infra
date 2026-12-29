@@ -1,0 +1,1 @@
+packages/blocks/src/standard.ts:3: panel unit money draws a component of its own, not `blockPanel(…)`.
