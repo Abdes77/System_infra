@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-29T21:33:38.275Z",
+   "beat": "2026-12-29T21:33:41.189Z",
    "slots": 14,
    "read": 1012
   },
@@ -397,8 +397,8 @@
   "TIP8": {
    "chain": "d",
    "at": "2026-12-29T21:31:30.038Z",
-   "branch": "claude/final-build-tip8-d",
-   "from": "f"
+   "session": "session_01Mqro97LF9DHkkWMMnYEmSh",
+   "branch": "claude/final-build-tip8-d"
   },
   "TUP5": {
    "chain": "a",
