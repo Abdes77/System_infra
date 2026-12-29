@@ -201,3 +201,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

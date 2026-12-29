@@ -7,7 +7,7 @@
 // rows are visible to the statement that reads them; one at or above it is delivered by a later
 // poll: nothing is skipped and nothing is delivered twice. Transaction numbers are 64-bit: they
 // travel as text in SQL and as `bigint` in JavaScript, never as a JavaScript number.
-import type { Change, Row, TenantReadTx } from './contract.ts';
+import type { Change, DbRole, Row, TenantReadTx } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
@@ -152,12 +152,12 @@ export async function expireFeed(databaseId: string): Promise<void> {
 }
 
 /**
- * The ids of the tenant databases configured in the environment (`main` first), without asking
- * the registry: what the expiry falls back to when `tenantDatabaseIds` (registry.ts) cannot
- * answer. Named `tenantDatabaseIds` until track TS6A took that name for the registry's list.
+ * The ids of the tenant databases configured in the environment of `role` (`main` first), without
+ * asking the registry: what `localDatabaseIds` (region-sweep.ts) falls back to when the registry
+ * cannot answer. Named `tenantDatabaseIds` until track TS6A took that name for the registry's list.
  */
-export function configuredDatabaseIds(env?: Env): string[] {
-  return Object.keys(loadDbEnv('client', commandEnv(undefined, env)).tenantUrls);
+export function configuredDatabaseIds(env?: Env, role: DbRole = 'client'): string[] {
+  return Object.keys(loadDbEnv(role, commandEnv(undefined, env)).tenantUrls);
 }
 
 // Raises the epoch by one, or writes 2 when the tenant has no row (no row means 1).

@@ -7,8 +7,9 @@ import {
   closeTenantToChanges,
   closeTenantUnless,
   TenantNotClosedError,
+  tenantIsOpen,
 } from '../../src/purge.ts';
-import { getTenantDb } from '../../src/tenant-db.ts';
+import { databaseIdOf, getTenantDb, openTenantPool } from '../../src/tenant-db.ts';
 import { createTestTenant, purgeTenant, withConn } from '../../src/testing.ts';
 
 let a = '';
@@ -87,6 +88,25 @@ describe('closeTenantToChanges', () => {
     expect((await row(a))?.state).toBe('read_only');
   }, 20_000);
 
+  it("leaves the session's own lock_timeout: the wait is for this one statement", async () => {
+    const pool = await openTenantPool(await databaseIdOf(a, 'admin'), 'admin');
+    // More at once than the pool has connections, so that each of them answers.
+    const waits = async () => {
+      const rows = await Promise.all(
+        Array.from({ length: 40 }, () =>
+          pool.unsafe(`select current_setting('lock_timeout') as wait, pg_sleep(0.02)`),
+        ),
+      );
+      return new Set(rows.map(([r]) => String(r?.wait)));
+    };
+    const [own] = await withConn('admin', 'tenant', (c) =>
+      c.query<{ wait: string }>(`select current_setting('lock_timeout') as wait`),
+    );
+    await setState(a, 'active');
+    expect(await closeTenantToChanges(a)).toBe(true);
+    expect(await waits()).toEqual(new Set([own?.wait]));
+  });
+
   it('is refused to the client role, and to a call without a tenant', async () => {
     await withConn('client', 'tenant', async (c) => {
       await expect(
@@ -127,8 +147,10 @@ describe('closeTenantUnless', () => {
       await setState(a, state);
       const before = await row(a);
       let asked = '';
+      let open: boolean | null = null;
       expect(
-        await closeTenantUnless(a, async (tx) => {
+        await closeTenantUnless(a, async (tx, wasOpen) => {
+          open = wasOpen;
           const [seen] = await tx.query<{ id: string }>(
             `select current_setting('app.tenant_id') as id`,
           );
@@ -136,7 +158,8 @@ describe('closeTenantUnless', () => {
           return true;
         }),
       ).toBe(false);
-      expect(asked).toBe(a);
+      expect([asked, open]).toEqual([a, true]);
+      expect(await tenantIsOpen(a)).toBe(true);
       expect(await row(a)).toEqual(before);
       // The tenant is proven to be open, and what failed is told.
       const failed = await failure(
@@ -151,7 +174,15 @@ describe('closeTenantUnless', () => {
       expect(await closeTenantUnless(a, async () => false)).toBe(true);
       expect((await row(a))?.state).toBe('read_only');
       // Closed before: it stays closed, whatever the answer.
-      expect(await closeTenantUnless(a, async () => true)).toBe(false);
+      expect(await tenantIsOpen(a)).toBe(false);
+      const seen: boolean[] = [];
+      expect(
+        await closeTenantUnless(a, async (_tx, wasOpen) => {
+          seen.push(wasOpen);
+          return true;
+        }),
+      ).toBe(false);
+      expect(seen).toEqual([false]);
       expect((await row(a))?.state).toBe('read_only');
     }
   });

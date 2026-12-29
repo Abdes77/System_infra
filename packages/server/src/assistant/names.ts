@@ -7,6 +7,7 @@ import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } f
 import { loadConfigInput } from '@erp/config/server';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
+import { isSystemField } from '@erp/records/model';
 import { parseSlotId } from '@erp/scheduling';
 import { ORPCError } from '@orpc/server';
 import { parseMentions } from '../comments/mentions.ts';
@@ -30,6 +31,7 @@ import { listHooks } from '../workflows/hooks.ts';
 import { textIn } from '../workflows/render.ts';
 import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
 import { callAsUser, contractProcedures, GateRefusedError } from './run.ts';
+import { screenRows } from './screen-rows.ts';
 import { type SettingNow, settingRows } from './setting-rows.ts';
 import { assistantText } from './text.ts';
 import { oneLine } from './unseen.ts';
@@ -135,7 +137,9 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     return {
       id: found.id,
       name: found.name,
-      fields: found.fields.filter((f) => !f.unpublished && !access.hidden.includes(f.id)),
+      fields: found.fields
+        .filter((f) => !f.unpublished && !access.hidden.includes(f.id))
+        .map((f) => (f.computed || isSystemField(found, f) ? { ...f, filled: true } : f)),
     };
   }
   async function values(typeId: string, id: unknown): Promise<Members> {
@@ -458,6 +462,21 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
       if (name !== null) return { value: name };
       return (await person(id)) ?? (await kinds.connection(id, {}));
     },
+    share: async (id) => {
+      const found = await inPages('screens.sharedList', 'items', 50, id);
+      if (!found) return null;
+      const recipients = found.recipients as { address: string }[];
+      return nameOf(found.title, [
+        row('kind', String(found.kind)),
+        row('createdAt', String(found.createdAt), 'dateTime'),
+        row(
+          'emails',
+          recipients.map(({ address }) => address),
+        ),
+      ]);
+    },
+    // Its own rows name it (`screenRows`); an id that comes here is one they left out.
+    block: async () => null,
     filter: async (id, beside) => {
       const field = fieldOf(String(beside.typeId), id);
       if (field) return field;
@@ -492,6 +511,11 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
     own,
     hide,
     name,
+    lockedThrough: async (legalEntityId, area) => {
+      const { locks } = await call<{ locks: Members[] }>('finance.periods.list', { legalEntityId });
+      return (byId(locks, String(area), 'area')?.lockedThrough as string | undefined) ?? null;
+    },
+    screen: (doc) => screenRows(ctx, doc, { name, hide }),
     setting: async (module, key, change) => {
       const view = await call<{ settings: SettingNow[] }>('settings.module.get', { module });
       const now = byId(view.settings, String(key), 'key');

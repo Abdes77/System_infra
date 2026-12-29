@@ -5,14 +5,21 @@
 // (never switched off) is the control: it is charged, refused and counted as before. Reversing the
 // order in `middleware/rpc.ts` (any limit before the sign-in check) fails each case.
 import type { UsageItem } from '@erp/db';
-import { withConn } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import type { FrontDoor } from '../../src/limits/front-door.ts';
 import { type MemoryRateStore, memoryRateStore, rateKey } from '../../src/limits/rate.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { post as authPost, codeBox, cookieOf, unique } from '../auth/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

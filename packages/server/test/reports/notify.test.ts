@@ -8,7 +8,7 @@
 // nothing is made.
 import { Buffer } from 'node:buffer';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { enqueueJob, jobByName } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,13 @@ import {
   STAGE,
   setFeatures,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Seams: the renderer may fail; `notify` of `report.ready` may throw after it wrote its row. */
 const seam = vi.hoisted(() => ({

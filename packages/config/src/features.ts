@@ -1,11 +1,14 @@
-// The feature keys of docs/ARCHITECTURE.md section 10. `pnpm seed:platform` copies them into
-// `platform.features`; a key is on for a tenant only through its plan or an override. Every block
+// The feature keys of docs/ARCHITECTURE.md section 10 with what each gives. `pnpm seed:platform`
+// copies them into `platform.features`; a key is on for a tenant only through its plan or an override. Every block
 // and API procedure names one (`pnpm check` runs `feature-keys`). A key added later starts off:
 // no plan has it until one is given it. Browser-safe; `@erp/api-contract` re-exports it.
+// The keys alone are in `./feature-keys.ts`. The client reads only those: `pnpm bundle:report`
+// refuses a first load that holds a text of this file (`featureTextsInShell`).
+import type { FeatureKey } from './feature-keys.ts';
 
 export interface FeatureInfo {
-  /** Matches `FEATURE_PATTERN`. */
-  key: string;
+  /** Matches `FEATURE_PATTERN`; a key that is not in `./feature-keys.ts` does not compile. */
+  key: FeatureKey;
   /** What the feature gives, for staff (platform data, not shown to tenants). */
   description: string;
 }
@@ -342,6 +345,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'intake.core',
+    description:
+      'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
+  },
+  {
     key: 'payments.tenant',
     description:
       'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
@@ -415,9 +423,24 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.airtable',
+    description:
+      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.airtable_token',
+    description:
+      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
+  },
+  {
     key: 'intake.notion',
     description:
       "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.jobber',
+    description:
+      "Reading a customer's lists from Jobber for an import, signed in at Jobber and never writing; off unless granted",
   },
   {
     key: 'ai.actions',
@@ -499,19 +522,19 @@ export const FEATURES = [
     description:
       "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
   },
+  {
+    key: 'intake.documents',
+    description:
+      'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
+  {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
-export type FeatureKey = (typeof FEATURES)[number]['key'];
-
-export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
-
-export function isFeatureKey(value: unknown): value is FeatureKey {
-  return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
-}
-
-/** Keys that are the platform's own switches: no answer to a customer names them. */
-export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
-
-/** `features` as a customer may read them. */
-export const customerFeatures = (features: readonly string[]): string[] =>
-  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));
+/** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
+export type EveryKeyHasText<
+  K extends never = Exclude<FeatureKey, (typeof FEATURES)[number]['key']>,
+> = K;

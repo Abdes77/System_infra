@@ -7,7 +7,7 @@
 import { commitChange, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { jobByName, jobEvent, registeredJobs, registeredSchedules } from '@erp/jobs';
+import { configureJobs, jobByName, jobEvent, registeredJobs, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ObjectStore, objectStore } from '../../src/adapters/object-store.ts';
@@ -33,6 +33,13 @@ import {
   writesOf,
 } from './jobs-support.ts';
 import { useLocalStore } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  vi.restoreAllMocks();
+});
 
 let store: ObjectStore;
 beforeEach(() => {

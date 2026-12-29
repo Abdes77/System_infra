@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type { AdsPaceTake } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADS_APP_RATE,
@@ -23,6 +23,15 @@ import {
   takeSlot,
 } from '../../../src/advertising/transport/pacing.ts';
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PLATFORMS = Object.keys(ADS_APP_RATE) as BuiltAdsPlatform[];
 /** What all normal calls together get in a second: the rate less a fifth, written out. */

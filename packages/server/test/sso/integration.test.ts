@@ -5,9 +5,11 @@
 // one story and run in order: a directory replay with a mapped group, a sign-in that links a
 // provisioned person by the mailed code, another map, a replay without that person, company sign-on
 // required. The second group looks at the seams between the two ways a person is made.
+
+import { closeConnections } from '@erp/db/testing';
 import { ROLE_CACHE_TTL_MS } from '@erp/permissions';
 import { createRoleCache } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { replayDirectory } from '../../../../tools/idp-mock/directory.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
@@ -46,6 +48,13 @@ import {
   userOf,
   verifyDomain,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KEYS = ['signin.sso', 'signin.scim', 'signin.policy', 'org.units'];
 const { sales, viewer } = ROLE_IDS;
