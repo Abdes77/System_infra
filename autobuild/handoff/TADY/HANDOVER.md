@@ -8,7 +8,9 @@ For a session that was not here. Written by chain C's track session; kept curren
 
 ## How far
 
-27 of 29 steps are closed; the last is TADYS15 (hardening), reviewed, its gate passed with KAD15 and KAD16 on the repaired code. No product code is left to write. Next: TADYS16 (acceptance: K1, K2, K4, K6, frozen files, licences; Sonnet), TADYS17 (documents, Sonnet), then the closing. If a step was issued and nothing of it is pushed, `ab.mjs start` issues it again. Points of the list below that the reports `autobuild/reports/TADYS15.md` and `TADYS15.review.md` settle: the second collection of a month after a stop and a new start, a stopped tenant with hundreds of invoices, `tax_above_rest`, the rate of a dispute, invoices older than 150 days.
+27 of 29 steps are closed and TADYS16 (acceptance) is built: every reading met, full verify exit 0 in 1914 s, all from 25 December, before the merge of the current main; its gate may still be missing (`state.json` says it). No product code is left to write. Next, in this order: merge current main (the chain session's order of 29 December; about 20 files conflict), TADYS17 (documents, Sonnet), then the closing with all readings on the merged head. Reports go to chain C's new chain session, session_01Mqro98Kq7gDPnuSxgDeFSm. The independent money review before the merge into main (orders 871 to 878) is not started.
+
+Points of the list below that the reports `autobuild/reports/TADYS15.md` and `TADYS15.review.md` settle: the second collection of a month after a stop and a new start, a stopped tenant with hundreds of invoices, `tax_above_rest`, the rate of a dispute, invoices older than 150 days.
 
 ## Reviews
 

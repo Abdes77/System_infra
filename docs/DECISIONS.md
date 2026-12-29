@@ -6086,6 +6086,7 @@ Choices of the steps:
 - TADYS13b: a tenant the platform does not know passes: a deletion may be run again after the tenant is gone.
 - TADYS13b: the row factories of `packages/db/test/tenant-rows.ts` give a tenant whose advertising money is settled (stopped in 2020, the refund arrived). The suites that delete a tenant with a row in every table expect one call to do it, and unsettled money now holds a deletion.
 - TADYS13b: `funds.adjust` with a `currency` checks it also when the tenant has one: an unknown one or another than the tenant's is refused, never ignored. The currency of a funding row without any booking counts as the tenant's.
+- TADYS16: acceptance does not run `accept:run --only verify`; its limit of 1,000 s cannot be met in this container and stays. The proof is one own full `pnpm verify` on a rebuilt test database (`autobuild/steps/verify-proof.mjs run TADYS16`), by autobuild/CHAIN_C.md differences 5 and 8; `pnpm test:e2e` is run by the orchestrator at closing.
 
 ## Preview repair for main
 
