@@ -7,9 +7,10 @@
 // and totals that were cut. Every read is the person's store; nothing reads as the system.
 
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { PrintNeed, PrintTotalsNeed, Scope } from '@erp/print/walk';
 import { GUARD_SLOW_FROM, type RecordRow, resetGuardLimits, setGuardLimits } from '@erp/records';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listPeople } from '../../src/notifications/people.ts';
 import { loadPrintCtx, PrintDeadlineError } from '../../src/print/index.ts';
 import { accessOf, type PrintWorkspace } from '../print/support.ts';
@@ -40,6 +41,15 @@ import {
   totalsNeed,
   totalsStore,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/notifications/people.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/notifications/people.ts')>()),

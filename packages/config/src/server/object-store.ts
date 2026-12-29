@@ -66,6 +66,7 @@ import {
   invalid,
   issuesOf,
   type Locked,
+  lastHeldIn,
   layerOf,
   layersOf,
   loadVersion,
@@ -73,6 +74,7 @@ import {
   noteOf,
   publishedEvents,
   runPublishCheck,
+  type Shown,
   STATE_COLUMNS,
   type State,
   shownOf,
@@ -81,6 +83,7 @@ import {
   versionsOf,
   viewOf,
 } from './tenant-store.ts';
+import { takeConfigTurn } from './turn.ts';
 import {
   ConfigStorageMoved,
   entriesOf,
@@ -218,9 +221,18 @@ export function wholeDoc(layers: readonly ConfigLayer[], stored: ConfigDoc): Con
  * only form of a storage-2 draft that leaves the store for the API.
  */
 export async function rowsViewOf(state: State, published: PublishedConfig): Promise<DraftView> {
-  const view = await viewOf(state, published);
-  return { ...view, doc: wholeDoc(await layersOf(view.pins), view.doc) };
+  return withWholeDoc(await viewOf(state, published));
 }
+
+/** What is shown of a storage-2 state, without its issues (`rowsViewOf`). */
+export async function rowsShownOf(state: State, published: PublishedConfig): Promise<Shown> {
+  return withWholeDoc(shownOf(state, published));
+}
+
+const withWholeDoc = async <T extends Shown>(shown: T): Promise<T> => ({
+  ...shown,
+  doc: wholeDoc(await layersOf(shown.pins), shown.doc),
+});
 
 /** For the dispatcher: the state and the published version of a storage-2 head (§7.11). */
 export async function draftOf(
@@ -268,6 +280,7 @@ export async function getDraft(db: TenantDb): Promise<DraftView | null> {
 
 /** Locks the state row (storage 2 only) and reads the published version and the draft. */
 async function lock(tx: TenantWriteTx): Promise<RowsLocked | null> {
+  await takeConfigTurn(tx);
   const rows = await tx.query(
     `select ${STATE_COLUMNS} from tenant.config_state where tenant_id = $1::uuid for update`,
     [tx.tenantId],
@@ -406,6 +419,7 @@ async function moveTo(tx: TenantWriteTx, from: RowsLocked, to: VersionInfo, doc:
       rebased,
       await layersOf(oldPins),
       await layersOf(to.pins),
+      doc,
     );
   }
   const ids = new Set([...from.entries.keys(), ...index(doc).keys(), ...index(rebased).keys()]);
@@ -439,7 +453,25 @@ export function applyDraftOps(
       const shown = shownOf(state, current.published);
       const layers = await layersOf(shown.pins);
       // The check reads whole bodies and the true kind of every entry, never a stored patch.
-      check?.({ doc: wholeDoc(layers, shown.doc), layers }, input.ops);
+      const whole = wholeDoc(layers, shown.doc);
+      const head = current.published;
+      // Without an open draft the document shown is the published one. The published document is
+      // made whole only when the check reads it.
+      const headLayers =
+        state.draft === null || same(shown.pins, head.pins) ? layers : await layersOf(head.pins);
+      let published = state.draft === null ? whole : undefined;
+      await check?.(
+        {
+          doc: whole,
+          layers,
+          get published() {
+            published ??= wholeDoc(headLayers, head.doc);
+            return published;
+          },
+          lastHeld: lastHeldIn(tx),
+        },
+        input.ops,
+      );
       try {
         const doc = applyOps(
           {

@@ -5,7 +5,7 @@
 // the stop is committed and counts for every tenant.
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -36,6 +36,15 @@ import { readPages } from '../../src/advertising/sync/pages.ts';
 import type { FigureLevel, WireFigure } from '../../src/advertising/wire.ts';
 import { figure, put, putAccount } from './figures-setup.ts';
 import { amounts, inTx, NOBODY, NOW, putBudget, setLimits } from './limits/setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const dbs = scratchDatabases('erp_tads_half_');
 let scratch: ScratchDb;

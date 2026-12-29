@@ -1,7 +1,8 @@
 // Keeps the local test database from growing. `pruneTestTenants` closes the active tenants that
 // earlier test runs left, so the tests that walk every active tenant (sweep_tenants) stay fast;
 // `deleteClosedTestTenants` then deletes closed test tenants with every row they own, except a
-// tenant with an open restore run, which it keeps (as `tenants.delete` refuses it). Deleting
+// tenant with an open restore run, which it keeps (as `tenants.delete` refuses it);
+// `deleteOldTestRows` deletes the old rows that outlive their tenant or never had one. Deleting
 // only ever runs against local test databases (`assertLocalTestDatabases`).
 //
 //   pnpm exec tsx tools/db/prune-test-tenants.mjs --all
@@ -9,7 +10,8 @@
 //     tenant failed or is left, or when the guard refused.
 import { pathToFileURL } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
-import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { JSON_TYPES } from '../../packages/db/src/json-types.ts';
+import { LOCAL_HOSTS, literal, lockedSql, psql, TEST_LOCKS, whyNotLocal } from './lib.mjs';
 
 export const STALE_AFTER_MINUTES = 5;
 
@@ -19,7 +21,20 @@ export function testPlatformDatabase() {
 }
 
 /**
- * Closes active tenants created more than `olderThanMinutes` ago; returns how many. Holds the
+ * The plan of the tenants of the restore tests (`RESTORE_TEST_PLAN` of
+ * `packages/server-admin/test/restore/support.ts`), which are made 10 minutes old at once, because
+ * a restore goes back only to a time at which its tenant existed.
+ */
+const BACKDATED_PLAN = 'restore-test';
+
+/** When the id of `t` was made: `newId()` writes the time in milliseconds into its first 48 bits. */
+const ID_TIME = `to_timestamp(('x' || lpad(left(replace(t.id::text, '-', ''), 12), 16, '0'))::bit(64)::bigint
+                     / 1000.0)`;
+
+/**
+ * Closes active tenants created more than `olderThanMinutes` ago; returns how many. A tenant of
+ * `BACKDATED_PLAN` is as old as its id: by its `created_at` a vitest process that starts would close
+ * the tenants of a restore test running in another one, whose jobs then end `skipped`. Holds the
  * prune lock of the database (`TEST_LOCKS`) for its one transaction.
  */
 export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTES) {
@@ -30,10 +45,12 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
     lockedSql(
       'prune',
       `with closed as (
-       update platform.tenants
+       update platform.tenants t
           set status = 'closed', closed_at = now()
-        where status = 'active'
-          and created_at < now() - make_interval(mins => ${olderThanMinutes})
+        where t.status = 'active'
+          and t.created_at < now() - make_interval(mins => ${olderThanMinutes})
+          and (t.plan_key <> ${literal(BACKDATED_PLAN)}
+               or ${ID_TIME} < now() - make_interval(mins => ${olderThanMinutes}))
         returning 1)
      select count(*) from closed`,
     ),
@@ -46,7 +63,6 @@ export function pruneTestTenants(database, olderThanMinutes = STALE_AFTER_MINUTE
 
 const PLATFORM_DATABASES = ['erp_test', 'erp_test_platform'];
 const TENANT_DATABASES = ['erp_test', 'erp_test_tenant', 'erp_test_tenant_b'];
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
 // Parameters of a connection URL that name another host or database than the URL itself.
 const REDIRECTING_PARAMS = ['host', 'hostaddr', 'service', 'servicefile', 'dbname', 'database'];
 
@@ -99,18 +115,8 @@ export function assertLocalTestDatabases(env) {
       throw refuse(`${name} names the database "${database}", not a local test database`);
     }
   }
-  for (const name of ['PGHOST', 'PGHOSTADDR']) {
-    const value = env[name];
-    // libpq takes a comma-separated list and tries the next host when one fails: every entry
-    // must be local.
-    const local = (host) => LOCAL_HOSTS.includes(host) || host.startsWith('/');
-    if (isSet(value) && !value.split(',').every(local)) {
-      throw refuse(`${name} is "${value}", not a local host`);
-    }
-  }
-  for (const name of ['PGSERVICE', 'PGSERVICEFILE']) {
-    if (isSet(env[name])) throw refuse(`${name} is set`);
-  }
+  const elsewhere = whyNotLocal(env);
+  if (elsewhere !== null) throw refuse(elsewhere);
   for (const name of ['APP_ENV', 'VERCEL_ENV', 'NODE_ENV']) {
     if ((env[name] ?? '').trim().toLowerCase() === 'production') {
       throw refuse(`${name} is production`);
@@ -150,13 +156,18 @@ function prepareLocalEnv() {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** The condition that keeps to the tenants of `among`; without it every tenant. */
+const isAmong = (among) =>
+  among === undefined ? '' : `and id = any(array[${among.map(literal).join(', ')}]::uuid[])`;
+
 /** Closed tenants past both cutoffs, oldest closed first, after the cursor `(closed_at, id)`. */
-function listClosed(platform, closedMinutes, createdMinutes, after, limit) {
+function listClosed(platform, closedMinutes, createdMinutes, among, after, limit) {
   const out = psql(
     `select id, closed_at::text from platform.tenants
       where status = 'closed'
         and closed_at < now() - make_interval(mins => ${closedMinutes})
         and created_at < now() - make_interval(mins => ${createdMinutes})
+        ${isAmong(among)}
         ${after ? `and (closed_at, id) > (${literal(after.closedAt)}::timestamptz, ${literal(after.id)}::uuid)` : ''}
       order by closed_at, id
       limit ${limit}`,
@@ -170,13 +181,14 @@ function listClosed(platform, closedMinutes, createdMinutes, after, limit) {
       });
 }
 
-function countClosed(platform, closedMinutes, createdMinutes) {
+function countClosed(platform, closedMinutes, createdMinutes, among) {
   return Number(
     psql(
       `select count(*) from platform.tenants
         where status = 'closed'
           and closed_at < now() - make_interval(mins => ${closedMinutes})
-          and created_at < now() - make_interval(mins => ${createdMinutes})`,
+          and created_at < now() - make_interval(mins => ${createdMinutes})
+          ${isAmong(among)}`,
       { db: platform },
     ),
   );
@@ -184,8 +196,8 @@ function countClosed(platform, closedMinutes, createdMinutes) {
 
 /**
  * Removes the pointers and failures of the tenants from `jobs.due` and `jobs.failures`, and their
- * `active` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves: a `moved`
- * row (or any other state) stays, since it is what refuses a stale route to the old copy.
+ * `active` and `read_only` rows of `hosting.tenants` (design part 30, 2.4), which `purge_tenant` leaves
+ * (`read_only`: a deletion past its line, chain F repairs 22): a `moved` row (or any other state) stays, since it is what refuses a stale route to the old copy.
  */
 function deleteJobRows(database, ids) {
   const list = `array[${ids.map(literal).join(', ')}]::uuid[]`;
@@ -198,7 +210,7 @@ function deleteJobRows(database, ids) {
          delete from jobs.failures where tenant_id = any(${list});
        end if;
        if to_regclass('hosting.tenants') is not null then
-         delete from hosting.tenants where tenant_id = any(${list}) and state = 'active';
+         delete from hosting.tenants where tenant_id = any(${list}) and state in ('active', 'read_only');
        end if;
      end $$`,
     { db: database },
@@ -244,7 +256,7 @@ function deleteStrayPlatformRows(platform, ids) {
  * `progressEvery` (default 1000) tenants; `clock` (default `Date.now`) is read for the time limit,
  * `groupSize` (default 25) tenants share one statement for their job rows. For each tenant, in this order: `tenant_fn.purge_tenant`
  * in every tenant database of the target, its rows of `jobs.due` and `jobs.failures` and its
- * `active` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
+ * `active` or `read_only` row of `hosting.tenants` (never a `moved` one) in every tenant database, then its platform and sign-in rows through `deleteTenant` (which also empties
  * its prefix of the local object store). A tenant that fails is skipped and counted; a second run
  * deletes what the first left. A tenant with an open restore run (`hasOpenRestoreRun`, the check
  * of `tenants.delete`) is kept untouched, its run and staged rows included: `onKept(id, reason)`
@@ -255,8 +267,10 @@ function deleteStrayPlatformRows(platform, ids) {
  * The whole run holds the delete lock of the platform database (`TEST_LOCKS`), so two processes
  * never delete at the same time: with `wait` (default true) it waits for the lock; without, it
  * deletes nothing when another process holds it and returns `{ deleted: 0, failed: 0, left, busy:
- * true }`. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
+ * true }`. With no tenant past both cutoffs it answers at once, without the lock. Within a group, `parallel` (default 4) tenants are checked, purged and deleted at once,
  * each tenant still in its own `purge_tenant` call and its own `deleteTenant`, in the order above.
+ * `among` (default: every tenant) keeps the run, and `left`, to the tenants of a list of ids: a
+ * test of the cutoffs is then not the one to delete the thousands an earlier run left.
  */
 export async function deleteClosedTestTenants(options = {}) {
   const {
@@ -271,6 +285,7 @@ export async function deleteClosedTestTenants(options = {}) {
     clock = Date.now,
     wait = true,
     parallel = 4,
+    among,
   } = options;
   for (const [name, value] of [
     ['closedMinutes', closedMinutes],
@@ -286,7 +301,15 @@ export async function deleteClosedTestTenants(options = {}) {
   if (!Number.isInteger(parallel) || parallel < 1) {
     throw new Error(`parallel must be a whole number from 1, got ${parallel}`);
   }
+  if (among !== undefined && !(Array.isArray(among) && among.every((id) => UUID.test(id)))) {
+    throw new Error('among must be a list of tenant ids');
+  }
   prepareLocalEnv();
+
+  // Most runs find nothing to delete: no lock and none of the server's modules then (3.5 s).
+  if (countClosed(testPlatformDatabase(), closedMinutes, createdMinutes) === 0) {
+    return { deleted: 0, failed: 0, left: 0 };
+  }
 
   // Loaded only now, after the guard: they read the URLs of the environment.
   const { tenantDatabases, withConn } = await import('../../packages/db/src/testing.ts');
@@ -306,7 +329,7 @@ export async function deleteClosedTestTenants(options = {}) {
         return {
           deleted: 0,
           failed: 0,
-          left: countClosed(platform, closedMinutes, createdMinutes),
+          left: countClosed(platform, closedMinutes, createdMinutes, among),
           busy: true,
         };
       }
@@ -318,6 +341,7 @@ export async function deleteClosedTestTenants(options = {}) {
       configured,
       closedMinutes,
       createdMinutes,
+      among,
       timeLimitMs,
       onProgress,
       progressEvery,
@@ -354,6 +378,7 @@ async function deleteLocked(o) {
     configured,
     closedMinutes,
     createdMinutes,
+    among,
     timeLimitMs,
     onProgress,
     progressEvery,
@@ -379,7 +404,7 @@ async function deleteLocked(o) {
   let after = null;
   let stopped = false;
   while (!stopped) {
-    const batch = listClosed(platform, closedMinutes, createdMinutes, after, groupSize);
+    const batch = listClosed(platform, closedMinutes, createdMinutes, among, after, groupSize);
     if (batch.length === 0) break;
     after = batch[batch.length - 1];
 
@@ -487,8 +512,258 @@ async function deleteLocked(o) {
   return {
     deleted,
     failed,
-    left: countClosed(platform, closedMinutes, createdMinutes),
+    left: countClosed(platform, closedMinutes, createdMinutes, among),
   };
+}
+
+// ---------- old rows ----------
+
+/**
+ * The cutoffs of the clean-up of old rows in the setup. A row goes only when it is more than 60
+ * minutes old: the longest run of the suite (`pnpm test:split`) took 28 minutes at most, so no
+ * process that is still running wrote it. `wait: false` as for the tenants (`SETUP_DELETE`).
+ */
+export const SETUP_OLD_ROWS = { olderThanMinutes: 60, timeLimitMs: 10_000, wait: false };
+
+/** No row of `platform.tenants` has the id in `column`: its tenant was deleted, or never made. */
+const noTenant = (column) => `not exists (select from platform.tenants t where t.id = x.${column})`;
+
+/**
+ * The organization in `column` was made before the cutoff `$1` too. Tests date the members and
+ * invitations of an organization of their own back (packages/db/test/auth-functions-org.test.ts),
+ * so the age of such a row alone does not say that its run is over.
+ */
+const oldOrganization = (column) =>
+  `exists (select from auth.organization o where o.id = x.${column} and o.created_at < $1)`;
+
+/** Someone still uses the account `x`: a session written after the cutoff `$1`. */
+const noYoungSession = (schema) =>
+  `not exists (select from ${schema}.session s
+                where s.user_id = x.id and greatest(s.created_at, s.updated_at) >= $1)`;
+
+/**
+ * The tables of the platform database that keep rows of earlier runs after their tenants are
+ * deleted, in the order of their foreign keys: `[table, condition]`, the condition on the row `x`
+ * with the cutoff `$1`. Every condition holds the age of the row, or of the row it belongs to
+ * when it has none; a row that names a tenant goes only when `platform.tenants` has no such
+ * tenant (whatever its status).
+ */
+const OLD_PLATFORM_ROWS = [
+  ['platform.service_credits', `x.computed_at < $1 and ${noTenant('tenant_id')}`],
+  [
+    'platform.staff_audit',
+    `x.at < $1 and not exists (select from platform.tenants t where t.id::text = x.target)`,
+  ],
+  ['platform.billing_events', 'x.received_at < $1'],
+  // A sign-up that never became a tenant, with its events.
+  [
+    'platform.funnel_events',
+    `x.at < $1 and ${noTenant('tenant_id')}
+      and not exists (select from platform.signups s
+                       where s.id = x.signup_id and s.tenant_id is not null)`,
+  ],
+  [
+    'platform.signups',
+    `x.created_at < $1 and x.tenant_id is null
+      and not exists (select from platform.funnel_events e where e.signup_id = x.id)`,
+  ],
+  // An organization has the id of its tenant.
+  [
+    'auth.invitation',
+    `x.created_at < $1 and ${oldOrganization('organization_id')} and ${noTenant('organization_id')}`,
+  ],
+  [
+    'auth.member',
+    `x.created_at < $1 and ${oldOrganization('organization_id')} and ${noTenant('organization_id')}`,
+  ],
+  // It has no time of its own; left behind, it would keep its organization for ever.
+  ['auth.subscription', `${oldOrganization('reference_id')} and ${noTenant('reference_id')}`],
+  [
+    'auth.organization',
+    `x.created_at < $1 and ${noTenant('id')}
+      and not exists (select from auth.invitation i where i.organization_id = x.id)
+      and not exists (select from auth.member m where m.organization_id = x.id)
+      and not exists (select from auth.subscription b where b.reference_id = x.id)`,
+  ],
+  // An account of no workspace; its credentials and sessions go with it (`on delete cascade`).
+  [
+    'auth."user"',
+    `x.created_at < $1 and ${noYoungSession('auth')}
+      and not exists (select from auth.member m where m.user_id = x.id)
+      and not exists (select from auth.invitation i where i.inviter_id = x.id)
+      and not exists (select from auth.session s join platform.tenants t on t.id = s.tenant_id
+                       where s.user_id = x.id)
+      and not exists (select from auth.session s
+                        join platform.tenants t on t.id = s.active_organization_id
+                       where s.user_id = x.id)
+      and not exists (select from platform.signups s where s.user_id = x.id)
+      and not exists (select from platform.handoffs h where h.user_id = x.id)
+      and not exists (select from platform.tenant_billing b where b.billing_user_id = x.id)`,
+  ],
+  ['auth.verification', 'greatest(x.created_at, x.updated_at, x.expires_at) < $1'],
+  // The second factor of a staff account does not go with it by itself.
+  [
+    'staff.two_factor',
+    `exists (select from staff."user" u where u.id = x.user_id and u.created_at < $1
+              and not exists (select from staff.session s
+                               where s.user_id = u.id
+                                 and greatest(s.created_at, s.updated_at) >= $1))`,
+  ],
+  [
+    'staff."user"',
+    `x.created_at < $1 and ${noYoungSession('staff')}
+      and not exists (select from staff.two_factor f where f.user_id = x.id)`,
+  ],
+  ['staff.verification', 'greatest(x.created_at, x.updated_at, x.expires_at) < $1'],
+];
+
+/** Deletes the rows of `table` that meet `condition` ($1: the cutoff), `size` at a time. */
+async function deleteInBatches(sql, table, condition, params, size, timeUp) {
+  let removed = 0;
+  while (!timeUp()) {
+    // `for update` looks again at a row another process changed meanwhile; one it holds is left.
+    const { count } = await sql.unsafe(
+      `delete from ${table} d
+        where d.ctid = any(array(select x.ctid from ${table} x where ${condition}
+                                  limit ${size} for update of x skip locked))`,
+      params,
+    );
+    removed += count;
+    if (count < size) break;
+  }
+  return removed;
+}
+
+/**
+ * The ticks of the change feed (`feed.ticks`, one row per write) in one tenant database: the old
+ * ones whose tenant is closed, deleted or was never made. A tick holds a tenant id and a
+ * transaction number, and the product itself drops it after two to three hours (`feed.expire`).
+ * The tenants are read from the platform database on its own connection, never in one statement
+ * with the ticks.
+ */
+async function deleteOldTicks(sql, platform, cutoff, size, timeUp) {
+  const owners = await sql.unsafe(
+    'select distinct tenant_id::text as id from feed.ticks where at < $1',
+    [cutoff],
+  );
+  if (owners.length === 0) return 0;
+  const living = await platform.unsafe(
+    `select id::text as id from platform.tenants where id = any($1::uuid[]) and status <> 'closed'`,
+    [owners.map((r) => r.id)],
+  );
+  const kept = new Set(living.map((r) => r.id));
+  const gone = owners.map((r) => r.id).filter((id) => !kept.has(id));
+  if (gone.length === 0) return 0;
+  const parts = await sql.unsafe(
+    `select inhrelid::regclass::text as name from pg_inherits
+      where inhparent = 'feed.ticks'::regclass order by 1`,
+  );
+  let removed = 0;
+  for (const { name } of parts) {
+    const condition = 'x.at < $1 and x.tenant_id = any($2::uuid[])';
+    removed += await deleteInBatches(sql, name, condition, [cutoff, gone], size, timeUp);
+  }
+  return removed;
+}
+
+/**
+ * Deletes the rows that earlier test runs left behind and that no tenant deletion reaches: the
+ * ticks of the change feed in every tenant database, then `OLD_PLATFORM_ROWS` in the platform
+ * database, as the local superuser. Only rows older than `olderThanMinutes` (default 60, measured
+ * on the server's clock) go, `batchSize` (default 20,000) to a statement; `timeLimitMs` (default
+ * none) stops the run between two statements and bounds each one, and a later run goes on. A
+ * table that fails is reported to `onError(table, error)`, counted in `failed` and does not stop
+ * the others. Refuses (throws, nothing deleted) unless every URL is local
+ * (`assertLocalTestDatabases`). Holds the delete lock like `deleteClosedTestTenants`, with the
+ * same `wait`. Returns `{ deleted, failed, tables }`, `tables` the rows deleted by table.
+ */
+export async function deleteOldTestRows(options = {}) {
+  const {
+    olderThanMinutes = SETUP_OLD_ROWS.olderThanMinutes,
+    timeLimitMs,
+    batchSize = 20_000,
+    onError,
+    clock = Date.now,
+    wait = true,
+  } = options;
+  for (const [name, value] of [
+    ['olderThanMinutes', olderThanMinutes],
+    ['batchSize', batchSize],
+  ]) {
+    if (!Number.isInteger(value) || value < 1) {
+      throw new Error(`${name} must be a whole number from 1, got ${value}`);
+    }
+  }
+  if (timeLimitMs !== undefined && !(timeLimitMs > 0)) {
+    throw new Error(`timeLimitMs must be a number above 0, got ${timeLimitMs}`);
+  }
+  prepareLocalEnv();
+
+  // Loaded only now, after the guard: they read the URLs of the environment.
+  const { tenantDatabases, unsafeDbEnv, withConn } = await import(
+    '../../packages/db/src/testing.ts'
+  );
+  const { default: postgres } = await import('postgres');
+  const urls = unsafeDbEnv('superuser');
+  const connect = (url) =>
+    postgres(url, {
+      max: 1,
+      onnotice: () => {},
+      types: JSON_TYPES,
+      connection: {
+        lock_timeout: 2_000,
+        statement_timeout: timeLimitMs === undefined ? 0 : Math.ceil(timeLimitMs),
+      },
+    });
+  return withConn('migrator', 'platform', async (lock) => {
+    const key = [TEST_LOCKS.namespace, TEST_LOCKS.delete];
+    if (wait) {
+      await lock.query('select pg_advisory_lock($1, $2)', key);
+    } else {
+      const [row] = await lock.query('select pg_try_advisory_lock($1, $2) as got', key);
+      if (!row?.got) return { deleted: 0, failed: 0, tables: {}, busy: true };
+    }
+    // The connection's end releases the lock, also when the run throws.
+    const started = clock();
+    const timeUp = () => timeLimitMs !== undefined && clock() - started >= timeLimitMs;
+    const [{ cutoff }] = await lock.query(
+      'select (now() - make_interval(mins => $1::int))::text as cutoff',
+      [olderThanMinutes],
+    );
+    const tables = {};
+    let failed = 0;
+    const clean = async (table, work) => {
+      if (timeUp()) return;
+      try {
+        const removed = await work();
+        if (removed > 0) tables[table] = (tables[table] ?? 0) + removed;
+      } catch (error) {
+        failed += 1;
+        onError?.(table, error);
+      }
+    };
+    const platform = connect(urls.ADMIN_PLATFORM_DATABASE_URL);
+    try {
+      for (const { id } of tenantDatabases()) {
+        const suffix = id === 'main' ? '' : `_${id.toUpperCase()}`;
+        const sql = connect(urls[`ADMIN_TENANT_DATABASE_URL${suffix}`]);
+        try {
+          await clean('feed.ticks', () => deleteOldTicks(sql, platform, cutoff, batchSize, timeUp));
+        } finally {
+          await sql.end({ timeout: 5 });
+        }
+      }
+      for (const [table, condition] of OLD_PLATFORM_ROWS) {
+        await clean(table, () =>
+          deleteInBatches(platform, table, condition, [cutoff], batchSize, timeUp),
+        );
+      }
+    } finally {
+      await platform.end({ timeout: 5 });
+    }
+    const deleted = Object.values(tables).reduce((sum, n) => sum + n, 0);
+    return { deleted, failed, tables };
+  });
 }
 
 // ---------- the command ----------

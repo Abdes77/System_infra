@@ -4,10 +4,11 @@
 // A9-8.
 import { spawnSync } from 'node:child_process';
 import type postgres from 'postgres';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformApi, SqlRunner } from '../../packages/db/src/contract.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import { type AuthDb, authDb, platformApi } from '../../packages/db/src/platform-api.ts';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
@@ -21,6 +22,19 @@ import {
   platformSwitchOverview,
 } from '../../packages/server-admin/src/advertising/switch.ts';
 import { parseSwitchArgs, runPlatformSwitch } from '../ads/platform-switch.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const STAFF = 'Switch@staff.test';
 const BANNED = 'gone@staff.test';

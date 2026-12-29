@@ -1,0 +1,1 @@
+packages/server/src/inbox/reply.ts:1: import * of the knowledge folder ('../knowledge/index.ts'): nobody can see what is used; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")

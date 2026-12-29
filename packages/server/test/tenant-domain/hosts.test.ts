@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PlatformApiError, platformApi, resolveTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { requestDomain } from '../../src/custom-domains.ts';
@@ -23,6 +23,17 @@ import {
   startSignup,
   unique,
 } from '../signup/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const APP_DOMAIN = APP_HOST.slice('app.'.length);
 const WS = `ws-${unique('d').slice(1, 9)}.example`;

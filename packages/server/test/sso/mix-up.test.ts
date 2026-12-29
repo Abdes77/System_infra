@@ -6,7 +6,8 @@
 // attacker's connection. It must never be sent to that connection's token endpoint: whoever runs it
 // would redeem the code in a sign-in of their own at the honest connection, and be that person.
 import { getTenantDb } from '@erp/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   type SaveSsoConnection,
@@ -32,6 +33,13 @@ import {
   type Tenant,
   verifyDomain,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ISSUER = `${IDP}/oidc/acme`;
 const EVIL = 'https://evil.test';
@@ -125,7 +133,11 @@ afterAll(async () => {
 
 describe('two connections of one workspace', () => {
   it("a code of the honest provider never reaches another connection's token endpoint, and signs nobody in", async () => {
-    const victim = { sub: unique('sub'), email: `${unique('boss')}@${DOMAIN}` };
+    const victim = {
+      sub: unique('sub'),
+      email: `${unique('boss')}@${DOMAIN}`,
+      emailVerified: true,
+    };
     const next = () =>
       provider.ask('POST', `${IDP}/control/next`, { provider: 'oidc:acme', ...victim });
     // The victim is known at the honest connection.

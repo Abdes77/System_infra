@@ -399,8 +399,8 @@ const nestedError: EntryError = (entry, response) => {
 
 /**
  * One place for each item that was sent. An error stands at its `Index`, never at its place in the
- * list; one without a usable `Index` stands at every place that has no error of its own. With `isOpen`
- * its outcome is `unknown`: it may mean one of the items, and nothing says whether the others are done.
+ * list; one without a usable `Index` stands at every place that has no error of its own. Of several
+ * items it may mean one only, and nothing says whether the others are done: its outcome is `unknown`.
  */
 function byIndex(
   list: unknown,
@@ -408,7 +408,6 @@ function byIndex(
   member: string,
   read: EntryError,
   response?: WireResponse,
-  isOpen = false,
 ): (WireError | null)[] {
   const own: (WireError | null)[] = Array.from({ length: count }, () => null);
   let everywhere: WireError | null = null;
@@ -417,7 +416,7 @@ function byIndex(
     const error = (isObject(entry) ? read(entry, response) : null) ?? unreadable(member);
     const index = isObject(entry) ? wholeNumber(entry.Index) : null;
     if (index !== null && index >= 0 && index < count) own[index] ??= error;
-    else everywhere ??= isOpen ? { ...error, outcome: 'unknown' } : error;
+    else everywhere ??= count > 1 ? { ...error, outcome: 'unknown' } : error;
   }
   return own.map((error) => error ?? everywhere);
 }
@@ -458,6 +457,5 @@ export function changeResult(
     (Array.isArray(list) && list.every((entry) => entry === null || isObject(entry)));
   if (!readable) return { ok: false, error: unreadable(member) };
   const read = member === 'PartialErrors' ? partialError : nestedError;
-  // No ids say here which of several items were done.
-  return { ok: true, errors: byIndex(list, count, member, read, response, count > 1) };
+  return { ok: true, errors: byIndex(list, count, member, read, response) };
 }

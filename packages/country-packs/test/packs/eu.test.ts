@@ -1,8 +1,7 @@
 // The EU layer `eu` (autobuild/SPEC.md Q14.70, design part 14 P6): the shipped entry of `PACKS` is
-// a sound layer of the 27 member states, its foreign rates agree with `starterCodes` of `@erp/tax`
-// on the day those were read, and a country pack extending it gets its mentions, its report and
-// one-stop-shop codes. Runs under happy-dom, the package default.
-import { EU_COUNTRIES, STARTER_CHECKED_ON, starterCodes } from '@erp/tax';
+// a sound layer of the 27 member states, its standard rates are the ones written out here,
+// and a country pack extending it gets its mentions, its report and one-stop-shop codes. Runs under happy-dom, the package default.
+import { EU_COUNTRIES } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
 import {
   type CountryPack,
@@ -20,8 +19,39 @@ import {
 } from '../../src/index.ts';
 import { FIXTURE_PACKS } from '../../src/testing.ts';
 
-/** The day `starter.ts` of `@erp/tax` was read. */
+/** The day the standard rates below are in force: the pack is asked for its rates on it. */
 const DAY = '2026-12-08';
+
+/** The standard rate of each member state on `DAY`, written here and not read from the pack. */
+const STANDARD: Record<string, string> = {
+  AT: '20',
+  BE: '21',
+  BG: '20',
+  CY: '19',
+  CZ: '21',
+  DE: '19',
+  DK: '25',
+  EE: '24',
+  GR: '24',
+  ES: '21',
+  FI: '25.5',
+  FR: '20',
+  HR: '25',
+  HU: '27',
+  IE: '23',
+  IT: '22',
+  LT: '21',
+  LU: '17',
+  LV: '21',
+  MT: '18',
+  NL: '21',
+  PL: '23',
+  PT: '23',
+  RO: '21',
+  SE: '25',
+  SI: '22',
+  SK: '23',
+};
 
 const ABBR: Record<string, string> = {
   standard: 'STD',
@@ -99,24 +129,15 @@ describe('the eu layer of PACKS', () => {
     expect(EU.countries).not.toContain('EL');
   });
 
-  it('the day of the starter rates is the day the standard rates are compared on', () => {
-    expect(STARTER_CHECKED_ON).toBe(DAY);
+  it('has a standard rate written in this test for each of the 27 states', () => {
+    expect(Object.keys(STANDARD).sort()).toEqual([...EU_COUNTRIES]);
   });
 
-  it.each([...EU_COUNTRIES])(
-    '%s: the standard rate on 2026-12-08 is the rate of starterCodes',
-    (cc) => {
-      const standard = FOREIGN.filter((f) => f.country === cc && f.rateClass === 'standard');
-      expect(standard).toHaveLength(1);
-      const starter = starterCodes(cc).find(
-        (c) => c.category === 'S' && c.rateClass === 'standard',
-      );
-      expect(starter).toBeDefined();
-      const want = on(starter?.rates ?? []);
-      expect(want).not.toBeNull();
-      expect(on(standard[0]?.rates ?? [])).toBe(want);
-    },
-  );
+  it.each([...EU_COUNTRIES])('%s: the standard rate on 2026-12-08', (cc) => {
+    const standard = FOREIGN.filter((f) => f.country === cc && f.rateClass === 'standard');
+    expect(standard).toHaveLength(1);
+    expect(on(standard[0]?.rates ?? [])).toBe(STANDARD[cc]);
+  });
 
   it('every foreign entry has a rate on 2026-12-08, of a rate class with a code abbreviation', () => {
     expect(FOREIGN.length).toBeGreaterThan(EU_COUNTRIES.length);

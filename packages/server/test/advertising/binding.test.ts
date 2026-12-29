@@ -6,8 +6,9 @@ import { readFileSync } from 'node:fs';
 import { CAPABILITIES } from '@erp/ads';
 import { schemas } from '@erp/api-contract';
 import { ADS_PLATFORM_KEYS } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { getTableColumns } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { adsObjects } from '../../../db/src/schema/tenant.ts';
 import {
   type AdsBinding,
@@ -30,6 +31,15 @@ import {
 import { AdsRefusal, refuse } from '../../src/advertising/core/refuse.ts';
 import type { WireContext, WireOperation } from '../../src/advertising/wire.ts';
 import { ADVERTISING, aBinding, PLATFORMS, type Source, serverSources } from './binding-setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   for (const platform of PLATFORMS) setAdsBindingForTests(platform, null);

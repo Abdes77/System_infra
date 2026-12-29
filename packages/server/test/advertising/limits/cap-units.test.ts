@@ -1,12 +1,22 @@
 // @vitest-environment node
 // Contract section 13 (step TADSS07d): the unit of a platform's limit is confirmed only while its filler says
 // exactly `true`, asked anew each time.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type CapUnits,
   capUnitsConfirmed,
   registerCapUnits,
 } from '../../../src/advertising/limits/cap-units.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let undo: (() => void)[] = [];
 const fill = (confirmed: () => unknown, platform: 'google' | 'meta' = 'meta') => {

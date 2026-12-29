@@ -4,7 +4,8 @@
 // `setSendObserverForTests` of `core/send.ts` joins the list with TADSS10b.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   adsBinding,
   markWrapped,
@@ -12,6 +13,19 @@ import {
   setAdsBindingForTests,
 } from '../../src/advertising/binding.ts';
 import { ADVERTISING, aBinding, filesNaming, type Source, serverSources } from './binding-setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => setAdsBindingForTests('google', null));
 

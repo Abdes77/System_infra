@@ -83,7 +83,9 @@ export const portalUsers = {
    * `record` `unknown_record` (the caller cannot read it), `roleIds` `not_portal_role` (for each id
    * that is no live portal role of the published configuration) or `out_of_range` (more than the
    * tenant's `portal.rolesPerUser`), `roleIds.<id>` `exceeds_own_rights` (the caller does not cover
-   * the role).
+   * the role). `QUOTA_EXCEEDED` (402) `{ key: 'portal.users', used, limit }`, after those checks,
+   * when limits are enforced and the tenant holds as many portal users, whatever their status, as
+   * its ceiling: nothing is made or sent.
    */
   invite: procedure({ ...manage, effect: 'change' })
     .input(
@@ -134,6 +136,15 @@ export const portalUsers = {
   resendInvitation: procedure({ ...manage, effect: 'change' })
     .input(idInput)
     .output(z.object({ sent: z.literal(true) })),
+  /**
+   * Lets the user ask for sign-in codes again when those of the hour are used up (somebody else
+   * may have asked for them): as many as in a fresh hour, and the open codes stop working. The
+   * sessions stay. At most 3 times in 60 minutes for one user (else `VALIDATION`, path `id`, code
+   * `rate_limited`).
+   */
+  resetSignIn: procedure({ ...manage, effect: 'change' })
+    .input(idInput)
+    .output(z.object({ reset: z.literal(true) })),
   /** Ends every session of the user; `ended` counts them. */
   sessionsEnd: procedure({ ...manage, effect: 'change' })
     .input(idInput)

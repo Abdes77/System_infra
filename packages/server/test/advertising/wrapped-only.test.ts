@@ -2,7 +2,8 @@
 // Contract section 15, "Registering": only the shared ground of the bindings, `advertising/platforms/`,
 // registers one or says that it is wrapped. The binding itself refuses a bare one (`binding.test.ts`);
 // here nobody else in the server so much as names the two functions.
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ADVERTISING,
   filesNaming,
@@ -10,6 +11,15 @@ import {
   serverSources,
   withoutComments,
 } from './binding-setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const problems = (sources: readonly Source[]): string[] =>
   filesNaming(

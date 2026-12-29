@@ -20,6 +20,7 @@ import {
   sharesMove,
   sharesQuestion,
   stageGate,
+  startForecast,
   startGate,
   startMove,
   startQuestion,
@@ -30,6 +31,7 @@ import {
 } from '@erp/server/experiments';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
+import { baselineOf } from './baseline.ts';
 
 const SCOPE = 'platform';
 
@@ -42,7 +44,12 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   stopped: 'experiments.stop',
 };
 
-async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
+/** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
+export async function findPlatformTest(
+  conn: SqlRunner,
+  testId: string,
+  lock = '',
+): Promise<TestRow | null> {
   if (!isTestId(testId)) return null;
   const [row] = await conn.query(
     `select ${TEST_COLUMNS} from platform.experiments where id = $1::uuid ${lock}`,
@@ -53,7 +60,7 @@ async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow
 
 /** The test with its row locked until the caller's transaction ends. */
 async function locked(tx: SqlRunner, testId: string): Promise<TestRow> {
-  const row = await find(tx, testId, 'for update');
+  const row = await findPlatformTest(tx, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
   return row;
 }
@@ -186,8 +193,11 @@ export async function startPlatformTest(
   const answer = await startGate(question, { tx, by, ...(confirm ? { confirm } : {}) });
   const move = startMove(row, question, answer, by, now);
   if (await subjectBusy(tx, row)) throw new ExperimentError('subject_busy');
+  const forecast = await startForecast(row, now, (goal) =>
+    baselineOf(row.kind, row.subject, { now, goal }),
+  );
   try {
-    await update(tx, row, move);
+    await update(tx, row, { ...move, set: { ...move.set, forecast: forecast && { ...forecast } } });
   } catch (error) {
     // The index has the last word, for a transaction whose snapshot is older than the other start.
     if ((error as { code?: unknown } | null)?.code !== '23505') throw error;
@@ -235,5 +245,5 @@ export async function stopPlatformTest(
 
 /** One test, or null. */
 export async function readPlatformTest(conn: SqlRunner, testId: string): Promise<TestRow | null> {
-  return find(conn, testId);
+  return findPlatformTest(conn, testId);
 }

@@ -4,13 +4,24 @@
 // row names the staff member; the shut stage refuses both procedures; a malformed, oversized or
 // look-alike key (41 characters, a path, upper case, `__proto__`, an object) is refused before any
 // write; a session of tenant A gets nothing on B's host and A's writes never reach B's row.
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { DESIGN_PACKS_FEATURE } from '../../src/design.ts';
 import { testApp, withPlatformDesignPack } from '../../src/testing.ts';
 import { redeemedSupportHandoff } from '../notifications/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PACK = 'compact-dark-topbar';
 

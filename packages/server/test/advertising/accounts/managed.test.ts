@@ -4,7 +4,8 @@
 import type { AdsPlatform } from '@erp/ads';
 import { type JsonObject, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { setAccountStatus } from '../../../src/advertising/accounts/life.ts';
 import {
   type ManagedAccountInput,
@@ -30,6 +31,15 @@ import {
   STAFF,
   tenant,
 } from '../support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(purgeAll);
 afterEach(() => {

@@ -3,7 +3,8 @@
 // they keep their shares when it changes, and the highest limit of a month is kept.
 import { type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { setAdsClockForTests } from '../../../src/advertising/core/clock.ts';
 import { lockSettings } from '../../../src/advertising/core/settings.ts';
 import type { Rates } from '../../../src/advertising/limits/money.ts';
@@ -34,6 +35,15 @@ import {
   tenant,
   world,
 } from './setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What lead finding claims while a test runs. */
 let claimed = 0;

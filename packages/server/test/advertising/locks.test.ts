@@ -5,6 +5,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Change, TenantDb, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { noteAccessError } from '../../src/advertising/accounts/life.ts';
 import { registerManagedAccount } from '../../src/advertising/accounts/managed.ts';
@@ -24,6 +25,15 @@ import {
 import { figure, MANAGED, put, putAccount } from './figures-setup.ts';
 import { inTx, NOBODY, NOW, purgeAll, putBudget, setLimits, tenant } from './limits/setup.ts';
 import { externalId, purgeAll as purgeRoutes, tenant as routedTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The order. What stands in one line is locked under the lock of the account, in any order. */
 const ORDER = [

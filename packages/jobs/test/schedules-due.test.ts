@@ -7,6 +7,7 @@
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -27,16 +28,31 @@ import {
   syncSchedules,
 } from '../src/index.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
 /** What `runSchedules` asked the platform, and the tenants the real platform does not hold. */
 const platform = vi.hoisted(() => ({
-  /** Walks over all tenants begun (`sweep_tenants` from the start). */
+  /** Walks over the tenants of a database begun (a first page). */
   walks: 0,
-  /** Any call of `sweep_tenants`. */
+  /** Any call that names a page of tenants. */
   sweeps: 0,
   /** The ids `tenant_runtime` was asked for. */
   asked: [] as string[],
   /** Tenants answered here with their database id, active and with feature `core`. */
   presented: new Map<string, string>(),
+  /** A tenant of the platform whose account is open. */
+  open: '',
+  /** Tenants whose account is shut: unpaid for long. */
+  shut: new Set<string>(),
+  /** Tenants deleted between the two reads of a schedule. */
+  deleted: new Set<string>(),
   /** Tenants whose `tenant_runtime` fails. */
   failing: new Set<string>(),
 }));
@@ -50,11 +66,34 @@ vi.mock('@erp/db', async (importOriginal) => {
     ...real,
     platformApi(...args: Parameters<typeof real.platformApi>) {
       const api = real.platformApi(...args);
-      const counted: Pick<typeof api, 'sweep_tenants' | 'tenant_runtime'> = {
-        async sweep_tenants(after, limit) {
-          platform.sweeps++;
-          if (after === null) platform.walks++;
-          return api.sweep_tenants(after, limit);
+      const page = <T>(after: string | null, read: () => Promise<T>): Promise<T> => {
+        platform.sweeps++;
+        if (after === null) platform.walks++;
+        return read();
+      };
+      const counted: Pick<
+        typeof api,
+        | 'billing_state'
+        | 'database_tenants'
+        | 'settling_tenants'
+        | 'sweep_region_tenants'
+        | 'sweep_tenants'
+        | 'tenant_runtime'
+      > = {
+        database_tenants: (databaseId, after, limit) =>
+          page(after, () => api.database_tenants(databaseId, after, limit)),
+        settling_tenants: (databaseId, after, limit) =>
+          page(after, () => api.settling_tenants(databaseId, after, limit)),
+        sweep_region_tenants: (region, after, limit) =>
+          page(after, () => api.sweep_region_tenants(region, after, limit)),
+        sweep_tenants: (after, limit) => page(after, () => api.sweep_tenants(after, limit)),
+        async billing_state(id) {
+          if (platform.deleted.has(id)) {
+            throw Object.assign(new Error('no such tenant'), { code: 'TENANT_NOT_FOUND' });
+          }
+          // A presented tenant has the billing state of `a`: its account is open.
+          const state = await api.billing_state(platform.presented.has(id) ? platform.open : id);
+          return platform.shut.has(id) ? { ...state, stage: 'shut' as const } : state;
         },
         async tenant_runtime(id) {
           platform.asked.push(id);
@@ -182,6 +221,7 @@ describe('schedules with due', () => {
       string,
       string,
     ];
+    platform.open = a;
   }, 30_000);
 
   afterEach(() => {
@@ -192,6 +232,8 @@ describe('schedules with due', () => {
     platform.asked = [];
     platform.presented.clear();
     platform.failing.clear();
+    platform.shut.clear();
+    platform.deleted.clear();
   });
 
   afterAll(async () => {
@@ -269,6 +311,40 @@ describe('schedules with due', () => {
     expect(await run(queue, [off.name])).toEqual({ claimed: 1, sent: 0, waiting: 0 });
     expect(await fetched(queue)).toEqual({});
     expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('a named tenant whose account is not open gets a job only when the job goes on there', async () => {
+    platform.shut.add(b);
+    const due = async () => [a, b];
+    const waits = scheduled({ due });
+    const records = defineJob({
+      name: uniqueName('records'),
+      queue: 'interactive',
+      feature: 'core',
+      account: 'records',
+      async handler() {},
+    });
+    const goesOn = uniqueName('every');
+    defineSchedule({ name: goesOn, job: records, everySeconds: 60, due });
+    expect(await run(queue, [waits.name, goesOn])).toEqual({ claimed: 2, sent: 3, waiting: 0 });
+    expect(await fetched(queue)).toEqual({
+      [waits.job.name]: [a],
+      [records.name]: [a, b].sort(),
+    });
+    expect(platform.sweeps).toBe(0);
+  });
+
+  it('a named tenant deleted between the two reads is passed by, the others keep theirs', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    platform.deleted.add(b);
+    const s = scheduled({ due: async () => [a, b, c] });
+    expect(await run(queue, [s.name])).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    expect(await fetched(queue)).toEqual({ [s.job.name]: [a, c].sort() });
+    expect(errors.mock.calls).toEqual([
+      [
+        `schedules.error {"schedule":null,"tenantId":"${b}","databaseId":"main","code":"TENANT_NOT_FOUND"}`,
+      ],
+    ]);
   });
 
   it('with tenantIds only those of the named tenants get a job', async () => {

@@ -1,8 +1,18 @@
 // @vitest-environment node
 // Q41.1102: the funds port holds the text of design 14.8 (TADY's Q41.523), and is one registration.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { type FundsPort, fundsPort, registerFundsPort } from '../../src/advertising/funds-port.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const INTERFACE = `
 /** TADY gives it, TADS takes it: packages/server/src/advertising/funds-port.ts, word for word in both; the later merged keeps one. */

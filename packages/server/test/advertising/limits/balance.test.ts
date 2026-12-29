@@ -2,13 +2,23 @@
 // Contract section 12, "Which protection" (step TADSS07d): the prepaid balance of an account as its filler says
 // it. What nobody can say is null, never 0 and never the answer of before.
 import type { TenantDb, TenantWriteTx } from '@erp/db';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type BalanceFiller,
   readBalance,
   refreshBalance,
   registerBalance,
 } from '../../../src/advertising/limits/balance.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = { tenantId: 't1' } as TenantDb;
 const tx = { tenantId: 't1' } as TenantWriteTx;

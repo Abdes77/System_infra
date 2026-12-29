@@ -1,12 +1,13 @@
 // @vitest-environment node
 // The statements of `src/advertising` that read many rows read each table once, whatever PostgreSQL
-// believes about its size (steps TADSS22a and TADSS00). After a large import the statistics say "empty" until the next analyze, and
-// a join or a correlated subquery may then read the whole table again for every row. The test takes the
-// planner's good ways out away (no index scans, no hash or merge joins) and asks how often each node of
-// the plan ran: a statement that needs one of them to be fast runs a node once per row. A parallel plan
-// would run a node once per worker, so there is none.
+// believes about its size (steps TADSS22a and TADSS00). After a large import the statistics say "empty"
+// until the next analyze, and a join or a correlated subquery may then read the whole table again for
+// every row. The test takes the planner's good ways out away (no index scans, no hash or merge joins)
+// and asks how often each node of the plan ran: a statement that needs one of them to be fast runs a
+// node once per row. A parallel plan would run a node once per worker, so there is none.
 import type { Change, Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { accountsIn, lockAccounts } from '../../src/advertising/accounts/rows.ts';
 import { cancelOpen, wakeWaiting } from '../../src/advertising/changes/journal.ts';
@@ -36,6 +37,15 @@ import {
   putAccount as putPlainAccount,
   tenant,
 } from './limits/setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface PlanNode {
   'Node Type': string;

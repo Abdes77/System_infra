@@ -8,7 +8,7 @@
 import type { AdsPlatform } from '@erp/ads';
 import { platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setAccountStatus } from '../../../src/advertising/accounts/life.ts';
 import { registerManagedAccount } from '../../../src/advertising/accounts/managed.ts';
@@ -43,6 +43,15 @@ import {
   SECOND,
   tenant,
 } from '../support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What was logged: only of a clean-up that failed. */
 let logged: string[] = [];

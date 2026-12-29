@@ -1,7 +1,8 @@
 // @vitest-environment node
 // Q41.1106: one clock, local days across changes of clocks, and no other reader of the time.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAst } from 'vitest/node';
 import {
   addDays,
@@ -12,6 +13,15 @@ import {
   notAfter,
   setAdsClockForTests,
 } from '../../src/advertising/core/clock.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

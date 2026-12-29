@@ -3,6 +3,7 @@
 // tenant and account or what this same change got back.
 import { platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AssetKind,
@@ -17,6 +18,15 @@ import {
 import { lockSettings } from '../../src/advertising/core/settings.ts';
 import { attackCase } from './attacks/cases.ts';
 import { claim, externalId, inTx, purgeAll, putAccount, refusal, tenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The routes that were asked for: `platformApi()` makes a new object at each call. */
 const asked = vi.hoisted((): string[] => []);

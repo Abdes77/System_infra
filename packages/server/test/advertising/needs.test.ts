@@ -4,6 +4,7 @@
 import { schemas } from '@erp/api-contract';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AdsNeed,
@@ -19,6 +20,15 @@ import {
   registerPlatformStates,
 } from '../../src/advertising/core/platform-states.ts';
 import { closeAccount, purgeAll, putAccount, tenant } from './limits/setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let undo: (() => void)[] = [];
 const after = (away: () => void) => {

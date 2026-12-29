@@ -4,7 +4,8 @@
 import { schemas } from '@erp/api-contract';
 import { ADS_PLATFORM_KEYS, type Json, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { clearOld } from '../../../src/advertising/core/keep.ts';
 import { type FundsPort, registerFundsPort } from '../../../src/advertising/funds-port.ts';
 import { figuresOf } from '../../../src/advertising/report/figures.ts';
@@ -24,6 +25,15 @@ import type { WireFigure } from '../../../src/advertising/wire.ts';
 import { attackCase } from '../attacks/cases.ts';
 import { figure, MANAGED, put, putAccount } from '../figures-setup.ts';
 import { inTx, NOBODY, NOW, purgeAll, seeded, tenant } from '../limits/setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2027-02-09';
 const ONE = { from: DAY, to: DAY };

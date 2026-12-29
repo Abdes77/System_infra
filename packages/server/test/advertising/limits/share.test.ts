@@ -3,7 +3,8 @@
 // months it is asked for, and the one place that takes it off the budget.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { TenantWriteTx } from '@erp/db';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { parseAst } from 'vitest/node';
 import { lockSettings } from '../../../src/advertising/core/settings.ts';
 import { type FundsPort, registerFundsPort } from '../../../src/advertising/funds-port.ts';
@@ -38,6 +39,15 @@ import {
   tenant,
   world,
 } from './setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Share = Awaited<ReturnType<BudgetSharePort['view']>>;
 const port = (view: BudgetSharePort['view']): BudgetSharePort => ({

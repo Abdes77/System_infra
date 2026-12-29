@@ -3,7 +3,8 @@
 // types promise stands in `src/advertising/ports.type-cases.ts`, which `pnpm typecheck` holds.
 import { readFileSync } from 'node:fs';
 import type { Actor, TenantDb } from '@erp/db';
-import { afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type FundsViewPort,
   fundsView,
@@ -15,6 +16,15 @@ import {
   caseTax,
   caseTotalChanged,
 } from '../../src/advertising/ports.type-cases.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let undo: (() => void)[] = [];
 const register = (port: FundsViewPort) => {

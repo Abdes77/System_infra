@@ -2,10 +2,20 @@
 // Q41.1133: the money received is read through the funds port, and what is left counts the figures
 // nobody has booked.
 import type { TenantDb } from '@erp/db';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { type FundsPort, registerFundsPort } from '../../../src/advertising/funds-port.ts';
 import { leftMinor, notBookedMinor, readFunds } from '../../../src/advertising/limits/funds.ts';
 import { type AccountOptions, inTx, purgeAll, putAccount, tenant } from './setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => registerFundsPort(null as never));
 afterAll(purgeAll);

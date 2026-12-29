@@ -3,12 +3,22 @@
 // and nothing goes that could be sent once more.
 import { readdirSync, readFileSync } from 'node:fs';
 import { getTenantDb, type Json, type TenantDb } from '@erp/db';
-import { afterAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { clearOld } from '../../src/advertising/core/keep.ts';
 import { lockSettings } from '../../src/advertising/core/settings.ts';
 import { accountSpent } from '../../src/advertising/sync/figures-store.ts';
 import { MANAGED, put, putAccount } from './figures-setup.ts';
 import { audits, inTx, NOBODY, NOW, purgeAll, seeded, tenant } from './limits/setup.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(purgeAll);
 
