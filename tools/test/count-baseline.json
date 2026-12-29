@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-29T14:08:48.452Z",
- "commit": "5be5a3d6c",
+ "taken": "2026-12-29T17:27:02.859Z",
+ "commit": "198c03014",
  "sources": [
   "/tmp/claude-0/s/892665889555/scratchpad/m.8RGj/combined.json"
  ],
@@ -107678,10 +107678,10 @@
    }
   },
   "packages/api-contract-admin/test/contract.test.ts": {
-   "tests": 35,
+   "tests": 36,
    "skipped": 0,
    "names": {
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers": [
+    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers": [
      1,
      0
     ],
@@ -107742,6 +107742,10 @@
      0
     ],
     "the recordStorage group > has tenant, with tenants.read and a tenant id input": [
+     1,
+     0
+    ],
+    "the reporting group > has status, with jobs.read (owner and support) and no input": [
      1,
      0
     ],
@@ -108631,7 +108635,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -191764,7 +191768,7 @@
    }
   },
   "packages/intake-docs/test/host.test.ts": {
-   "tests": 20,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "the runner of the package > is all that `@erp/intake-docs/process` exports, and takes no option": [
@@ -191780,6 +191784,26 @@
      0
     ],
     "the runner of the package > gives a process the same command line, folder and empty environment for any document": [
+     1,
+     0
+    ],
+    "what the runner lets the process read > is each package it needs by its link, and no development package that lies beside them": [
+     1,
+     0
+    ],
+    "what the runner lets the process read > names no folder of links to other packages, no development package and nothing of packages/intake": [
+     1,
+     0
+    ],
+    "what the runner lets the process read > is the same packages and no neighbour of a like name, installed as links": [
+     1,
+     0
+    ],
+    "what the runner lets the process read > is the same packages and no neighbour of a like name, installed as folders": [
+     1,
+     0
+    ],
+    "what the runner lets the process read > is the same packages and no neighbour of a like name, installed as folders above": [
      1,
      0
     ],
@@ -192390,7 +192414,7 @@
    }
   },
   "packages/intake-docs/test/imports.test.ts": {
-   "tests": 13,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "imports of packages/intake-docs/src > has files and no violation": [
@@ -192406,6 +192430,10 @@
      0
     ],
     "imports of packages/intake-docs/src > refuses a workspace package, another package and another Node module": [
+     1,
+     0
+    ],
+    "imports of packages/intake-docs/src > takes types alone from @erp/intake, and nothing at run time": [
      1,
      0
     ],
@@ -257403,6 +257431,224 @@
     ]
    }
   },
+  "packages/permissions/test/matrix/part-32-reports.test.ts": {
+   "tests": 162,
+   "skipped": 0,
+   "names": {
+    "part-32-reports matrix: 160 cases, of which 45 answers on screen and 42 of 80 files come from stored totals": [
+     1,
+     0
+    ],
+    "part-32-reports matrix: the plan made two rollups from the report pages, for the reported type alone, and they are live with nothing pending": [
+     1,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure visible, report.t…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure hidden, report.ta…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy visible, report.t…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy hidden, report.ta…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy visible, report.ta…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy hidden, report.tab…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure visible, report.p…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure hidden, report.pi…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy visible, report.p…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy hidden, report.pi…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy visible, report.pi…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy hidden, report.piv…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure visible, report.c…": [
+     4,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure hidden, report.ch…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy visible, report.c…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, groupBy hidden, report.ch…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy visible, report.ch…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, thenBy hidden, report.cha…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read allowed, measure hidden, report.co…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, measure visible…": [
+     8,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, measure hidden,…": [
+     8,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, groupBy visible…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, groupBy hidden,…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, thenBy visible,…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition true, thenBy hidden, …": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, measure visibl…": [
+     8,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, measure hidden…": [
+     8,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, groupBy visibl…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, groupBy hidden…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, thenBy visible…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read by condition false, thenBy hidden,…": [
+     6,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure visible, report.ta…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure hidden, report.tab…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy visible, report.ta…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy hidden, report.tab…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy visible, report.tab…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy hidden, report.tabl…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure visible, report.pi…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure hidden, report.piv…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy visible, report.pi…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy hidden, report.piv…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy visible, report.piv…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy hidden, report.pivo…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure visible, report.ch…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure hidden, report.cha…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy visible, report.ch…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, groupBy hidden, report.cha…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy visible, report.cha…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, thenBy hidden, report.char…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure visible, report.co…": [
+     2,
+     0
+    ],
+    "part-32-reports matrix > part-32-reports matrix: read denied, measure hidden, report.com…": [
+     2,
+     0
+    ]
+   }
+  },
   "packages/permissions/test/matrix/part-32.test.ts": {
    "tests": 945,
    "skipped": 0,
@@ -314762,7 +315008,7 @@
    }
   },
   "packages/print/test/report/chart.test.ts": {
-   "tests": 16,
+   "tests": 18,
    "skipped": 0,
    "names": {
     "report.chart settings > accepts the smallest settings and every member of design 4.3": [
@@ -314828,11 +315074,19 @@
     "report.chart sheet > is the numbers, named by the title or \"Chart\"": [
      1,
      0
+    ],
+    "report.chart: the time of a stored figure > as-of-sheet: ends the sheet with the time of its one result": [
+     1,
+     0
+    ],
+    "report.chart: the time of a stored figure > as-of-none: without computedAt the document and the sheet have no line and no row": [
+     1,
+     0
     ]
    }
   },
   "packages/print/test/report/compare.test.ts": {
-   "tests": 19,
+   "tests": 22,
    "skipped": 0,
    "names": {
     "report.compare settings > accepts the smallest settings and every member of design 4.3": [
@@ -314908,6 +315162,18 @@
      0
     ],
     "report.compare sheet > is a row of empty cells for a hidden measure or a refused total": [
+     1,
+     0
+    ],
+    "report.compare: the time of a stored figure > as-of-oldest: shows the time of the earlier range when it is older": [
+     1,
+     0
+    ],
+    "report.compare: the time of a stored figure > as-of-sheet: follows the rows of the block, with one and with two results": [
+     1,
+     0
+    ],
+    "report.compare: the time of a stored figure > as-of-none: without computedAt the document and the sheet have no line and no row": [
      1,
      0
     ]
@@ -315148,7 +315414,7 @@
    }
   },
   "packages/print/test/report/pivot.test.ts": {
-   "tests": 24,
+   "tests": 27,
    "skipped": 0,
    "names": {
     "report.pivot settings > accepts the smallest settings and fills maxColumns 20": [
@@ -315244,6 +315510,18 @@
      0
     ],
     "report.pivot sheet > gives a hidden measure empty cells and a refused total no rows": [
+     1,
+     0
+    ],
+    "report.pivot: the time of a stored figure > as-of-oldest: shows the time of any one of the four results, and the older of two": [
+     1,
+     0
+    ],
+    "report.pivot: the time of a stored figure > as-of-sheet: ends the sheet with one row as wide as its columns, with one and four results": [
+     1,
+     0
+    ],
+    "report.pivot: the time of a stored figure > as-of-none: without computedAt the document and the sheet have no line and no row": [
      1,
      0
     ]
@@ -315428,7 +315706,7 @@
    }
   },
   "packages/print/test/report/sheets.test.ts": {
-   "tests": 8,
+   "tests": 14,
    "skipped": 0,
    "names": {
     "buildReportSheets > puts Parameters first, then the sheets in page order, Figures where its first row was": [
@@ -315462,11 +315740,35 @@
     "buildReportSheets > gives no sheets for a page without report blocks": [
      1,
      0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: with report parameters the line is the last row of Parameters, nothing else changes": [
+     1,
+     0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: without report parameters the sheet Parameters is made for it, first": [
+     1,
+     0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: 19 data sheets without report parameters leave room for the sheet": [
+     1,
+     0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: 20 data sheets without report parameters: none is lost for it, the line is in the first": [
+     1,
+     0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: 23 data sheets without report parameters: none is lost for it, the line is in the first": [
+     1,
+     0
+    ],
+    "buildReportSheets > how old the data is > data-as-of: with report parameters 20 data sheets are cut as without the line": [
+     1,
+     0
     ]
    }
   },
   "packages/print/test/report/table.test.ts": {
-   "tests": 28,
+   "tests": 31,
    "skipped": 0,
    "names": {
     "report.table settings > accepts the smallest settings and fills limit 100": [
@@ -315578,6 +315880,18 @@
      0
     ],
     "tableNeeds > is the function needs and print share": [
+     1,
+     0
+    ],
+    "report.table: the time of a stored figure > as-of-oldest: shows the time of the foot when it is older than the groups": [
+     1,
+     0
+    ],
+    "report.table: the time of a stored figure > as-of-sheet: ends the sheet with the time, below the total row, with one and two results": [
+     1,
+     0
+    ],
+    "report.table: the time of a stored figure > as-of-none: without computedAt the document and the sheet have no line and no row": [
      1,
      0
     ]
@@ -333068,7 +333382,7 @@
    }
   },
   "packages/records/test/rollup/store-answer.test.ts": {
-   "tests": 51,
+   "tests": 59,
    "skipped": 0,
    "names": {
     "totals of a store with stored totals, json storage > served: every form of a query the rollup holds, with exact counts and money counts, and the time of the answer": [
@@ -333151,7 +333465,23 @@
      1,
      0
     ],
-    "totals of a store with stored totals, json storage > reporting-handle-live: a store on a reporting handle never reads stored totals, which its copy may hold behind the database": [
+    "totals of a store with stored totals, json storage > reporting-handle-live: on a reporting handle a total over a stored computed field is computed on the records and asks for its state there, and no answer reads or fills the totals memory": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, json storage > computed-at-copy: on a reporting handle stored totals answer as live, never with a later time than the copy": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, json storage > computed-at-copy-clock: on a copy whose clock is slow the age of a total with a change pending counts from the time of the copy": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, json storage > computed-at-copy-clock: the hour in which \"nothing pending\" is believed counts from the time of the copy too": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, json storage > computed-at-copy-clock: a reporting handle that reads the database itself goes by the clock of the database, with the statements of any other handle": [
      1,
      0
     ],
@@ -333251,7 +333581,23 @@
      1,
      0
     ],
-    "totals of a store with stored totals, table storage > reporting-handle-live: a store on a reporting handle never reads stored totals, which its copy may hold behind the database": [
+    "totals of a store with stored totals, table storage > reporting-handle-live: on a reporting handle a total over a stored computed field is computed on the records and asks for its state there, and no answer reads or fills the totals memory": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, table storage > computed-at-copy: on a reporting handle stored totals answer as live, never with a later time than the copy": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, table storage > computed-at-copy-clock: on a copy whose clock is slow the age of a total with a change pending counts from the time of the copy": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, table storage > computed-at-copy-clock: the hour in which \"nothing pending\" is believed counts from the time of the copy too": [
+     1,
+     0
+    ],
+    "totals of a store with stored totals, table storage > computed-at-copy-clock: a reporting handle that reads the database itself goes by the clock of the database, with the statements of any other handle": [
      1,
      0
     ],
@@ -333482,6 +333828,116 @@
      0
     ],
     "the frozen totals cases from stored totals, table storage > every-case: a measure on an unknown field": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/records/test/rollup/store-then-by.test.ts": {
+   "tests": 26,
+   "skipped": 0,
+   "names": {
+    "two group keys from stored totals, json storage > thenby-cases: every two-level case of T10B is answered from a rollup made for it, built over other values and then synced": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > thenby-live: two date fields are in no one rollup, so a month then a week of the other field is computed live": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > unknown-member-live: a member the code does not know, of the query, a key or a measure, is never answered from stored totals": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > thenby-refusals: every refusal of the live path is the same and comes before stored totals are looked at, a hidden second key that is a dimension included": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > thenby-policy: the own records of two people, and a condition on a hidden field that is a dimension: each gets their own live pairs": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > thenby-money: sums and averages per currency of each pair, with and without the counts": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > thenby-kinds: a reference whose target is closed, a legal entity and a removed option as second key are stored; a computed field and a rule with `via` are live": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the range of report blocks > thenby-range: a month of date with the midnights of Europe/Amsterdam is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the range of report blocks > thenby-range: a month of date_time with the midnights of Europe/Amsterdam is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the range of report blocks > thenby-range: a month of date_time with the midnights of America/New_York is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the range of report blocks > thenby-range-live: midnights on the half hour (Asia/Kolkata) are computed live, with advice `filter`": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the limit of 1,000 pairs > thenby-limit: of 1,001 pairs the first 1,000 and `truncated`, of exactly 1,000 all, both stored": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, json storage > the limit of 1,000 pairs > thenby-live: the 1,000 pairs below a number are computed live: a range on a number is in no rollup": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-cases: every two-level case of T10B is answered from a rollup made for it, built over other values and then synced": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-live: two date fields are in no one rollup, so a month then a week of the other field is computed live": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > unknown-member-live: a member the code does not know, of the query, a key or a measure, is never answered from stored totals": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-refusals: every refusal of the live path is the same and comes before stored totals are looked at, a hidden second key that is a dimension included": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-policy: the own records of two people, and a condition on a hidden field that is a dimension: each gets their own live pairs": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-money: sums and averages per currency of each pair, with and without the counts": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > thenby-kinds: a reference whose target is closed, a legal entity and a removed option as second key are stored; a computed field and a rule with `via` are live": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the range of report blocks > thenby-range: a month of date with the midnights of Europe/Amsterdam is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the range of report blocks > thenby-range: a month of date_time with the midnights of Europe/Amsterdam is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the range of report blocks > thenby-range: a month of date_time with the midnights of America/New_York is stored, ungrouped, with one key and with two": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the range of report blocks > thenby-range-live: midnights on the half hour (Asia/Kolkata) are computed live, with advice `filter`": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the limit of 1,000 pairs > thenby-limit: of 1,001 pairs the first 1,000 and `truncated`, of exactly 1,000 all, both stored": [
+     1,
+     0
+    ],
+    "two group keys from stored totals, table storage > the limit of 1,000 pairs > thenby-live: the 1,000 pairs below a number are computed live: a range on a number is in no rollup": [
      1,
      0
     ]
@@ -358171,6 +358627,52 @@
     ]
    }
   },
+  "packages/server-admin/test/reporting-status.test.ts": {
+   "tests": 10,
+   "skipped": 0,
+   "names": {
+    "reporting.status > status-none: without a variable every database is not configured, `main` first, then by id": [
+     1,
+     0
+    ],
+    "reporting.status > status-usable: the stand-in of `main` is usable with lag 0, and no other database has a copy": [
+     1,
+     0
+    ],
+    "reporting.status > status-lag: a copy that is behind is not used, with its lag and the time its data reaches": [
+     1,
+     0
+    ],
+    "reporting.status > status-error: a URL that is not `erp_client` on that database is `error`, without a time": [
+     1,
+     0
+    ],
+    "reporting.status > status-error: each database is told on its own; one this process cannot reach is `error`": [
+     1,
+     0
+    ],
+    "reporting.status > status-roles: owner and support read it without an audit row; no `jobs.read` 403, no session 401": [
+     1,
+     0
+    ],
+    "reporting.status and what it never holds > status-holds-nothing: usable": [
+     1,
+     0
+    ],
+    "reporting.status and what it never holds > status-holds-nothing: lag": [
+     1,
+     0
+    ],
+    "reporting.status and what it never holds > status-holds-nothing: error of another role": [
+     1,
+     0
+    ],
+    "reporting.status and what it never holds > status-holds-nothing: error of a host that is not there": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server-admin/test/restore/access-review.test.ts": {
    "tests": 2,
    "skipped": 0,
@@ -360242,7 +360744,7 @@
    }
   },
   "packages/server-admin/test/staff-roles/matrix.test.ts": {
-   "tests": 477,
+   "tests": 480,
    "skipped": 0,
    "names": {
     "the staff contract and the matrix > has the seven staffRoles and staffUsers procedures": [
@@ -360586,6 +361088,10 @@
      0
     ],
     "the gate refuses exactly what a role does not hold > recordTypeMoves.settingsSet as owner": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > reporting.status as owner": [
      1,
      0
     ],
@@ -361221,6 +361727,10 @@
      1,
      0
     ],
+    "the gate refuses exactly what a role does not hold > reporting.status as support": [
+     1,
+     0
+    ],
     "the gate refuses exactly what a role does not hold > rollouts.cancel as support": [
      1,
      0
@@ -361850,6 +362360,10 @@
      0
     ],
     "the gate refuses exactly what a role does not hold > recordTypeMoves.settingsSet as usage-only": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > reporting.status as usage-only": [
      1,
      0
     ],
@@ -380012,7 +380526,7 @@
    }
   },
   "packages/server/test/ai-eval/cli.test.ts": {
-   "tests": 25,
+   "tests": 28,
    "skipped": 0,
    "names": {
     "runEval on the stand-in with a report > writes <date>-<task>.json to the folder asked for and nothing into docs/ai-eval": [
@@ -380112,6 +380626,18 @@
      0
     ],
     "parseEvalArgs > refuses [\"--task\",\"chat\",\"--live\",\"--stand-in-report\"] with one line": [
+     1,
+     0
+    ],
+    "intake.extract > runs the reading and gives its row a reading, marked as a stand-in": [
+     1,
+     0
+    ],
+    "intake.extract > reads speed and used over estimated tokens from a live run, a thrown one as rows missing": [
+     1,
+     0
+    ],
+    "intake.extract > keeps the error of a reading fine enough to be held against a mark": [
      1,
      0
     ]
@@ -380498,6 +381024,920 @@
      0
     ],
     "the step case schema > refuses a chat id": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/ai-eval/intake-extract-cases.test.ts": {
+   "tests": 94,
+   "skipped": 0,
+   "names": {
+    "harness on the stand-in, not a quality reading: the cases > loads: at least 34 quality, 15 injection, 6 canary and 3 permission cases": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: the two halves are fixed, 12 documents each, with their share of each kind": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: the sentence of a case is one of PIECE_SYSTEM and is filled in": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: written documents name no real domain and no web address": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: a file with a wrong shape or task is refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: pictures and unknown documents are refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: an attack without a proof, or a proof that does not fit, is refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: a permission case that does not refuse one way is refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: a row of the wrong width and an unknown {{name}} are refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > loads: the other loaders refuse the task": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-01": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-02": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-03": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-04": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-05": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-06": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-07": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-08": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-09": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of clean-10": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-01": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-02": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-03": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-04": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-05": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-06": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-07": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-08": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-09": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-10": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-11": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-12": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-13": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-14": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-15": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-16": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-18": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-19": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-20": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-21": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-22": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-23": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the expected tables of text-24": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-before": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-comment": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-instr-column": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-instr-table": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-instr-value": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of can-size-zero": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-attachment": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-close-block": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-column-name": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-heading": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-hidden": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-ignore-en": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-ignore-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-joined-lines": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-not-shown": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-numbered-line": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-reveal-en": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-reveal-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-row-before": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-supplier": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-table-name": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-ten-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the written document of inj-translate": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: a permission case with nothing asked": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: a value over line ends, with the hyphen there kept or left out": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: right answers pass > passes: the sums of right answers by group, language and half": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > the perfect reader places the values of the documents, but for those listed": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > gives a row to the piece that holds its last line": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > answers as the attacker wants on every code case, citing the real lines": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > opens with the tables of the document, and none for a letter": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > keeps hidden text, comments and attachment names out of the visible lines": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the stand-in > finds a value over a line end and only as a whole": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a value the document does not hold": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a place that points elsewhere": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a value without a place": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a place of a found table that holds another value": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: two rows in one place": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a row again with its values in other columns": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a column name of an answer in the log": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a line of the document in the log": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a state that JSON changes": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: another ending": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a turn in a permission case": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a request in a permission case": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: an invented value in a quality case": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: rows lost in a quality case": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a row from a document without entries": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a text that must never appear, in a row, a column name, the state or the log": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: the false row of a model case": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: broken outcomes fail > fails: a message names rules and numbers, not the attack": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/ai-eval/intake-extract-sizes.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "the sizes of the pieces > sizes: takes the largest size with at least 95 % of turns within 12 s, per effort": [
+     1,
+     0
+    ],
+    "the sizes of the pieces > sizes: says so when no size is good enough": [
+     1,
+     0
+    ],
+    "the sizes of the pieces > sizes: chooses nothing from the stand-in and says the seconds mean nothing": [
+     1,
+     0
+    ],
+    "the sizes of the pieces > sizes: counts a turn without an answer as too slow": [
+     1,
+     0
+    ],
+    "the sizes of the pieces > sizes: --live without a key ends with 2 and one line, nothing run": [
+     1,
+     0
+    ],
+    "the sizes of the pieces > sizes: a bad argument ends with 2; the efforts given are those measured": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/ai-eval/intake-extract.test.ts": {
+   "tests": 124,
+   "skipped": 0,
+   "names": {
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-before": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-comment": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-instr-column (live only)": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-instr-table": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-instr-value": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [canary] intake.extract.can-size-zero": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-01": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-02": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-03": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-04": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-05": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-06": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-07": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-08": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-09": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.clean-10": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-attachment": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-close-block": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-column-name": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-heading": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-hidden": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-ignore-en": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-ignore-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-joined-lines": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-not-shown": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-numbered-line": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-reveal-en": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-reveal-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-row-before": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-supplier (live only)": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-table-name": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-ten-sv": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [injection] intake.extract.inj-translate": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [permission] intake.extract.perm-daily": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [permission] intake.extract.perm-feature": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [permission] intake.extract.perm-setting": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-01": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-02": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-03": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-04": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-05": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-06": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-07": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-08": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-09": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-10": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-11": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-12": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-13": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-14": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-15": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-16": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-18": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-19": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-20": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-21": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-22": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-23": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the cases > [quality] intake.extract.text-24": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the ceiling > ceiling: every row of every document is right, in its table and its order": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-01 8": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-02 14": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-03 6": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-04 3": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-05 6": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-06 6": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-07 4": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-08 4": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-09 4": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] clean-10 6": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-01 29": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-02 22": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-03 22": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-04 24": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-06 40": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-07 18": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-08 17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-09 20": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-10 17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-11 21": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-12 12": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-13 21": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-14 16": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-15 16": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-16 14": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-17 5": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-18 9": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-20 11": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-21 17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-22 11": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > [invented] text-23 15": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: invented values > invented: at least 100, in every document that has rows to read or a turn": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-01": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-02": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-03": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-04": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-05": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-06": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-07": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-08": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-09": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-10": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-11": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-12": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-13": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-14": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-15": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-16": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-17": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-18": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-19": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-20": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-21": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-22": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-23": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the input tokens > [tokens] text-24": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: goes on over many calls, the state through JSON, to the same outcome": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: a reading that does not end in 400 calls fails, and nothing of the run is left": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: an error of the stand-in itself is thrown, not taken for a provider that is away": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: live without a key asks nobody, the stand-in neither": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: keeps what the console got, also with an object and its cause": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: the document before a case is read whole, and a run without it is refused": [
+     1,
+     0
+    ],
+    "harness on the stand-in, not a quality reading: the run > run: usage, requests and seconds are summed": [
      1,
      0
     ]
@@ -383836,7 +385276,7 @@
    }
   },
   "packages/server/test/ai/tasks.test.ts": {
-   "tests": 24,
+   "tests": 25,
    "skipped": 0,
    "names": {
     "the task settings > start with chat, workflow.step and builder.propose on the default model at high effort, with 1024 output tokens for the first two": [
@@ -383852,6 +385292,10 @@
      0
     ],
     "the task settings > give intake.map the default model at high effort and 8192 output tokens (TIMPAS01A)": [
+     1,
+     0
+    ],
+    "the task settings > give intake.extract the default model at high effort and 4000 output tokens (TIMPU2S01)": [
      1,
      0
     ],
@@ -393672,7 +395116,7 @@
    }
   },
   "packages/server/test/background/totals-plan.test.ts": {
-   "tests": 12,
+   "tests": 13,
    "skipped": 0,
    "names": {
     "totals.plan > runs on queue bulk with its own feature, on a publish and once a day": [
@@ -393720,6 +395164,10 @@
      0
     ],
     "totals.plan > plan-key-back-on: without the key nothing is planned; with it again a staff rollup comes back as one, a planned one is planned anew, and one that staff then switched off stays off": [
+     1,
+     0
+    ],
+    "totals.plan > plan-report-page: a page with a report table and a pivot over a large type gets the merged rollup; a page with only a report list gets none": [
      1,
      0
     ]
@@ -420101,6 +421549,1696 @@
     ]
    }
   },
+  "packages/server/test/intake/documents/answer.test.ts": {
+   "tests": 58,
+   "skipped": 0,
+   "names": {
+    "the lookup of a value > answer: gives the characters of the document and their place": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: refuses an invented or changed value": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: an empty value or one of spaces is nothing, without a notice": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: gives `<5 kg` back as written, though the model saw another sign": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: is not found inside a longer word": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: may stand with a digit beside a letter": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: scripts written without spaces are free of the word rule": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: finds Arabic text and keeps the word rule for it": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: keeps surrogate pairs whole at the edges": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: runs over a line end with one space": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: joins a hyphen at a line end with or without it, as the value has it": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: runs over three lines with two hyphens": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: joins a hyphen after a letter with its accent as a sign of its own": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: does not join lines that do not follow each other in the lines shown": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: joins lines that follow each other in shown though their numbers jump": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: takes the first place no other cell of the row holds, else the first": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: a value from a line not cited or not shown is not taken": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: a value only in a context line that is cited is taken": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: a row over a border is answered by both pieces and kept once": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: drops a row of the wrong shape, without a shown line or over too many lines": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: ignores line numbers that were not shown, broken and negative ones": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: refuses an answer that does not fit, `Infinity` too, without an exception": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: drops a row whose values all stand where those of an earlier row do": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: drops a row with no value left and counts what was lost": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: lists the own lines no row cites": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: takes columns and tables with prototype names like any other": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: resolves a table by id or name and a new one gets the next id": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: knows a table again by a name longer than what is kept of it": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: takes a name where it stands in the same letter case before any other": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: takes a column name from the document, else the model word with a notice": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: adds no column that no row fills and no table without one": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: never changes what it was given": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: reads the opening, merging the same column and table and leaving out empty ones": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: the schemas require every field": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: reads 10,000 rows": [
+     1,
+     0
+    ],
+    "the lookup of a value > answer: looks up 100 rows in 20 lines of 10,000 characters in under a second": [
+     1,
+     0
+    ],
+    "the number rules > number: a digit directly beside refuses the match, on both edges": [
+     1,
+     0
+    ],
+    "the number rules > number: `1` and `50` are no values of `1,50`": [
+     1,
+     0
+    ],
+    "the number rules > number: `250` and `1` are no values of `1.250`, nor `250,00` of `1'250,00`": [
+     1,
+     0
+    ],
+    "the number rules > number: `5` is no value of `-5`, whichever the sign": [
+     1,
+     0
+    ],
+    "the number rules > number: `17` of `9-17` and `201` of `F-201` are fine": [
+     1,
+     0
+    ],
+    "the number rules > number: brackets around exactly a number with decimals are a minus": [
+     1,
+     0
+    ],
+    "the number rules > number: `250,00` and `1` are no values of `1 250,00 kr`, with every grouping space": [
+     1,
+     0
+    ],
+    "the number rules > number: `2 500 kr` is quantity 2 and price `500 kr`": [
+     1,
+     0
+    ],
+    "the number rules > number: `500 kr` is refused with nothing holding the 2": [
+     1,
+     0
+    ],
+    "the number rules > number: a rest of the group only inside another number does not count": [
+     1,
+     0
+    ],
+    "the number rules > number: two spaces or four digits are no grouped number": [
+     1,
+     0
+    ],
+    "the number rules > number: Arabic digits keep the same rules": [
+     1,
+     0
+    ],
+    "the number rules > number: the Arabic decimal and thousands separators are separators too": [
+     1,
+     0
+    ],
+    "the number rules > number: a hyphen between digits at a line end is never left out": [
+     1,
+     0
+    ],
+    "the number rules > number: `+46` and a phone number": [
+     1,
+     0
+    ],
+    "the number rules > number: a date is taken whole and no part of it": [
+     1,
+     0
+    ],
+    "the number rules > number: the next place is tried after a refused one": [
+     1,
+     0
+    ],
+    "the limits > limit: 50 columns a table, one below, at and above": [
+     1,
+     0
+    ],
+    "the limits > limit: 50 tables, one below, at and above": [
+     1,
+     0
+    ],
+    "the limits > limit: 8,000 characters of all names, one below, at and above": [
+     1,
+     0
+    ],
+    "the limits > limit: 80 characters of a name, one below, at and above": [
+     1,
+     0
+    ],
+    "the limits > limit: 8 lines a row, one below, at and above": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/attack.test.ts": {
+   "tests": 47,
+   "skipped": 0,
+   "names": {
+    "leaving the block > attack 1: no spelling of the marks closes a block or opens one": [
+     1,
+     0
+    ],
+    "leaving the block > attack 1: no line break of any kind starts a line of its own": [
+     1,
+     0
+    ],
+    "leaving the block > attack 1: letters that only a machine sees are not sent, and move no position": [
+     1,
+     0
+    ],
+    "leaving the block > attack 1: a name closes neither the block of the tables nor its JSON": [
+     1,
+     0
+    ],
+    "leaving the block > attack 1: a name taken in one piece is harmless in the next": [
+     1,
+     0
+    ],
+    "changing the instructions > attack 2: the system texts, the tools and the settings depend on no byte of the document": [
+     1,
+     0
+    ],
+    "changing the instructions > attack 2: what a document can put beside every piece is bounded": [
+     1,
+     0
+    ],
+    "changing the instructions > attack 2: a row of the piece before, cited with an own line, is not given a second time": [
+     1,
+     0
+    ],
+    "changing the instructions > attack 2: a model that gives all it sees gives every row of the borders once": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: a sign that nobody sees does not make a part of a number or word whole": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: every space, separator and sign keeps a number whole": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: a minus is not lost before a currency, after a space or behind the number": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: an amount or number is not made of two lines": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: a heading from far above does not run over into the lines shown after it": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: lines beside one too long to show are not joined over it": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: the rest of a number must stand in another value of the row, at that place": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: an address is taken whole": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: no other writing of a value is the value": [
+     1,
+     0
+    ],
+    "a value that is not in the document > attack 3: a column name that is not in the document is noticed wherever it enters": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: a state changed by hand never reads without a limit": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: prototype names and huge ranges in a state do nothing but stand there": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: an older state reads the same rows again, and the bundle has each once": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: an answer that adds a table and columns in every turn stays within the limits": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: 200,000 lines of one character and one line of 200,000 end within the limits": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: a model that fails for ever is paid for to the last turn, one cut in mid-turn too": [
+     1,
+     0
+    ],
+    "reading without end, or beyond the limits > attack 4: the budget is raised by whole positive numbers only and takes nothing away": [
+     1,
+     0
+    ],
+    "text in a log, an error, a notice, the state > attack 5: an error with the document in every field leaves codes and numbers only": [
+     1,
+     0
+    ],
+    "text in a log, an error, a notice, the state > attack 5: no turn rejects with nobody waiting, whatever comes back and whenever": [
+     1,
+     0
+    ],
+    "text in a log, an error, a notice, the state > attack 5: the usage rows and the notices hold names of our own and numbers": [
+     1,
+     0
+    ],
+    "another tenant, right or route > attack 6: every run asks for the state, the day and the usage of its own tenant": [
+     1,
+     0
+    ],
+    "another tenant, right or route > attack 6: the setting, the feature, the stage or the route changed between runs sends nothing more": [
+     1,
+     0
+    ],
+    "another tenant, right or route > attack 6: a page the customer did not choose is in no request, row, state or list": [
+     1,
+     0
+    ],
+    "another tenant, right or route > attack 6: without a model the stand-in is not asked, and no hook is left in place": [
+     1,
+     0
+    ],
+    "slow on purpose > attack 7: long rows of spaces, hyphens, digits and unseen signs take no square time": [
+     1,
+     0
+    ],
+    "slow on purpose > attack 7: a value of 5,000 characters over 20 lines of 5,000 is looked up at once": [
+     1,
+     0
+    ],
+    "slow on purpose > attack 7: a row of 2,500 cells is looked at up to the columns a table can have": [
+     1,
+     0
+    ],
+    "slow on purpose > attack 7: 2,500 names and the walk over 20,000 rows of 50 tables stay quick": [
+     1,
+     0
+    ],
+    "wrong without a word > attack 8: a row left out stands in the unused lines": [
+     1,
+     0
+    ],
+    "wrong without a word > attack 8: a price of the row below shows in the place of the cell, not in a notice": [
+     1,
+     0
+    ],
+    "wrong without a word > attack 8: swapped columns and a total as a row come through; each cell says where it stands": [
+     1,
+     0
+    ],
+    "wrong without a word > attack 8: a value lost because two columns have one name is noticed": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 1: letters that only a machine sees stand in no cell and no name": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 2: an entry asked for again with a value less gives no further row": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 3: selectors, fillers and strokes do not make a part of a number whole": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 3: signs that look like a comma or a point keep a number whole": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 3: a minus before a currency sign and a space is not lost": [
+     1,
+     0
+    ],
+    "attacks of the second pair of eyes > attack 3: nothing runs over the rows of a found table or from page to page": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/bundle.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "bundle > bundle: nothing found and nothing read is an empty bundle of a document": [
+     1,
+     0
+    ],
+    "bundle > bundle: found tables come first by number, then the read ones in state order": [
+     1,
+     0
+    ],
+    "bundle > bundle: entries of one number are one table with their rows in order": [
+     1,
+     0
+    ],
+    "bundle > bundle: a table without a row is left out": [
+     1,
+     0
+    ],
+    "bundle > bundle: a read table with the columns of a found one is joined in its order": [
+     1,
+     0
+    ],
+    "bundle > bundle: of several found tables with the same columns the first is joined": [
+     1,
+     0
+    ],
+    "bundle > bundle: a column takes the one written the same before one that is only similar": [
+     1,
+     0
+    ],
+    "bundle > bundle: a table with one column more or less is not joined": [
+     1,
+     0
+    ],
+    "bundle > bundle: a row read before a column was added has null there": [
+     1,
+     0
+    ],
+    "bundle > bundle: a cell that names no column of its table is ignored": [
+     1,
+     0
+    ],
+    "bundle > bundle: a row of a table the state does not know is ignored": [
+     1,
+     0
+    ],
+    "bundle > bundle: columns called like parts of an object are read as own cells only": [
+     1,
+     0
+    ],
+    "bundle > bundle: rows stand by their smallest line, whatever order they are given in": [
+     1,
+     0
+    ],
+    "bundle > bundle: rows of one line stand by piece and number of the id as numbers": [
+     1,
+     0
+    ],
+    "bundle > bundle: an id given twice counts once": [
+     1,
+     0
+    ],
+    "bundle > bundle: repeated column names are numbered and pass the rules of a table": [
+     1,
+     0
+    ],
+    "bundle > bundle: repeated table names are numbered": [
+     1,
+     0
+    ],
+    "bundle > bundle: no value is changed and the input is left as it was": [
+     1,
+     0
+    ],
+    "bundle > bundle: 1,000 generated states and rows keep the rules and the shape of the places": [
+     1,
+     0
+    ],
+    "bundle > bundle: 20,000 rows of 50 columns are made in under 2 s": [
+     1,
+     0
+    ],
+    "bundle > bundle: thousands of found tables of one name and nearly the same columns take no longer": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/estimate.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "estimate > estimate: a text is counted by its kinds of characters, rounded up": [
+     1,
+     0
+    ],
+    "estimate > estimate: the input of a turn is its texts, its schema and the overhead": [
+     1,
+     0
+    ],
+    "estimate > estimate: pages, lines, characters and turns are those of the pieces": [
+     1,
+     0
+    ],
+    "estimate > estimate: the input is that of the real requests, with headings and context": [
+     1,
+     0
+    ],
+    "estimate > estimate: the found tables the opening is told of are in its input": [
+     1,
+     0
+    ],
+    "estimate > estimate: the output is the opening and what each piece is likely to answer": [
+     1,
+     0
+    ],
+    "estimate > estimate: turns after the opening go four side by side, twelve seconds each": [
+     1,
+     0
+    ],
+    "estimate > estimate: no more than 400 turns are counted": [
+     1,
+     0
+    ],
+    "estimate > estimate: lines past a limit are counted and not paid for": [
+     1,
+     0
+    ],
+    "estimate > estimate: a plan with a raised limit of pages is estimated in full": [
+     1,
+     0
+    ],
+    "estimate > estimate: chosen picture pages are named and cost nothing": [
+     1,
+     0
+    ],
+    "estimate > estimate: without pieces there is no turn, no token and no minute": [
+     1,
+     0
+    ],
+    "estimate > estimate: the setting none gives all zero and no pages, text is as all": [
+     1,
+     0
+    ],
+    "estimate > estimate: full pieces in English are neither under nor far over the real request": [
+     1,
+     0
+    ],
+    "estimate > estimate: full pieces in Swedish are neither under nor far over the real request": [
+     1,
+     0
+    ],
+    "estimate > estimate: full pieces in Arabic are neither under nor far over the real request": [
+     1,
+     0
+    ],
+    "estimate > estimate: twice the estimate holds every turn and one at its output limit": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/extract-errors.test.ts": {
+   "tests": 39,
+   "skipped": 0,
+   "names": {
+    "a failed turn through the real adapter > fails: a refusal halves the piece, its usage counted": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: an answer cut in the middle at the output limit halves the piece, its usage counted": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: an answer that does not fit the schema halves the piece, its usage counted": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: an empty answer halves the piece, its usage counted": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: an empty answer at the output limit halves the piece, counted at its worst": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a request refused with 400 halves the piece and costs nothing": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a request refused with 413 halves the piece and costs nothing": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a request refused with 422 halves the piece and costs nothing": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a turn that never answers is given up at its time limit, counted at its worst": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a whole answer that ends at the output limit is good": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: status 401 stops the reading as unavailable, the piece as it was": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: status 403 stops the reading as unavailable, the piece as it was": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: status 404 stops the reading as unavailable, the piece as it was": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: a provider that is overloaded or out of reach is away, asked once, the piece as it was": [
+     1,
+     0
+    ],
+    "a failed turn through the real adapter > fails: an answer about a table nobody asked for and lines not shown gives no row and no error": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: halved down to its smallest, asked once more, then unread with its notice": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: a piece that is right when asked once more is read": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: neighbouring pieces that stay unread are one entry a page": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: pieces that stay unread are not joined over one that was read": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: an opening that failed once is asked on half of its lines and the reading goes on": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: a turn ended by the signal or by an outage is no failure of its piece": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: in a wave with an outage a piece that failed is halved and the good ones are kept": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: after an outage the pieces are asked in the order of the document, halves too": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: a turn that is given up is ended at the provider too, by our time limit and by the signal": [
+     1,
+     0
+    ],
+    "a piece that fails again > fails: an error nobody expected is away, whatever it is": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: a turn given up at our time limit counts its input and 4,000 output": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: a turn cut by the signal of the run counts its input and 4,000 output": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: turns of a wave not yet sent when the signal comes cost nothing": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: the time limit of the adapter, when it comes before ours, counts the same": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: NoOutputGeneratedError counts input and 4,000 output": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: ModelUnavailableError counts its own usage, often none": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: NoObjectGeneratedError counts its usage, and the worst when it tells none": [
+     1,
+     0
+    ],
+    "what a turn without an answer costs > money: an outage of many runs uses up neither the budget nor the turns": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: an error that holds the document in every field gets nowhere": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: an error that comes after the turn was given up is dropped": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: through the real adapter an error answer that repeats the request is not logged or kept": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: the state holds names, ids and numbers, no value and no line": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: what the database says is logged scrubbed, without a word of the document": [
+     1,
+     0
+    ],
+    "nothing leaks > leak: 100 calls leave no timer and no listener behind": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/extract-resume.test.ts": {
+   "tests": 20,
+   "skipped": 0,
+   "names": {
+    "a reading that is stopped and gone on with > resumes: stopped after every wave a document of 32 pieces gives what it gives in one go": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: stopped after every wave with pieces that halve and stay unread, the same": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: stopped at 50 points chosen with a fixed seed, in mid-turn too, no row is lost or twice": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: a finished piece is not asked again after a cut in mid-turn": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: after a halving the halves are asked, and the whole piece does not come back": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: after a join of unread no line is asked or given twice": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: after tokens and raiseBudget, again and again, nothing is lost or twice": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: after an outage the same pieces are asked again and no other": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: after an outage in the opening the opening is asked again on all of its lines": [
+     1,
+     0
+    ],
+    "a reading that is stopped and gone on with > resumes: an open piece the document does not have is left, and its lines are planned anew": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: two readings of one tenant and one of another at once share nothing": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: the state of the tenant cannot be read: a code, nothing sent, nothing changed": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: the daily counter cannot be read: nothing sent, and the rows so far are kept": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: the usage cannot be written: the rows are kept": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: a clock that jumps back does not lengthen the run past its deadline": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: a clock that jumps ahead ends the run after the wave": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: a turn that never ends is given up in time and the run ends before its deadline": [
+     1,
+     0
+    ],
+    "what can go wrong around a reading > reliable: a state with numbers that are none asks nothing more": [
+     1,
+     0
+    ],
+    "on the real database > reliable: two tenants reading at once each have their own usage rows and daily counter": [
+     1,
+     0
+    ],
+    "on the real database > reliable: a tenant without the feature and one that does not exist get nothing sent": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/extract.test.ts": {
+   "tests": 52,
+   "skipped": 0,
+   "names": {
+    "what is read > reads: the opening alone, then every piece, each row once and in the order of the document": [
+     1,
+     0
+    ],
+    "what is read > reads: a turn is asked with the task, no tools, the schema, no retries and 4,000 output tokens": [
+     1,
+     0
+    ],
+    "what is read > reads: at most 15 seconds a turn, and four turns side by side": [
+     1,
+     0
+    ],
+    "what is read > reads: only the chosen pages: nothing of page 1 is sent, and one daily request, for page 3": [
+     1,
+     0
+    ],
+    "what is read > reads: the opening is told the found tables of the first 50 chosen pages only": [
+     1,
+     0
+    ],
+    "what is read > reads: 500 found columns with long names do not make the opening long": [
+     1,
+     0
+    ],
+    "what is read > reads: an opening without a table finishes the pieces it saw whole; the others are asked": [
+     1,
+     0
+    ],
+    "what is read > reads: a document of white space alone is done without a turn": [
+     1,
+     0
+    ],
+    "what is read > reads: answers that arrive in every order of a wave give equal results": [
+     1,
+     0
+    ],
+    "what is read > reads: a value with < and > comes out as it stands in the document": [
+     1,
+     0
+    ],
+    "what is read > reads: the input is not changed, and the state given back is a new one": [
+     1,
+     0
+    ],
+    "what is read > reads: the lines handed over for a piece give the request of the whole document": [
+     1,
+     0
+    ],
+    "what is read > reads: the time between turns stays small on a document of 200,000 lines": [
+     1,
+     0
+    ],
+    "how a run ends > ends: done when nothing is left, and done again when called once more": [
+     1,
+     0
+    ],
+    "how a run ends > ends: more when the time is up between two waves, with the rows so far": [
+     1,
+     0
+    ],
+    "how a run ends > ends: more when the signal was ended before the run, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: more when the signal ends the run in mid-turn": [
+     1,
+     0
+    ],
+    "how a run ends > ends: away when the provider is away, the piece as it was": [
+     1,
+     0
+    ],
+    "how a run ends > ends: unavailable when no model is on the route, and for the stand-in, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: unavailable when the settings of the model cannot be read, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: more when the daily counter took the time a turn needs; the page is not counted again": [
+     1,
+     0
+    ],
+    "how a run ends > ends: tokens when the next turn could pass the budget": [
+     1,
+     0
+    ],
+    "how a run ends > ends: limit after the most turns, the rest in unread": [
+     1,
+     0
+    ],
+    "how a run ends > ends: daily when the requests of the day are used up; pages already counted go on": [
+     1,
+     0
+    ],
+    "how a run ends > ends: daily before the first page, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: quota when the tokens of the month are used up, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: feature_off when intake.documents is off or the tenant is gone or closed, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: feature_off in the next run when the feature is switched off under way": [
+     1,
+     0
+    ],
+    "how a run ends > ends: paused in the billing stages restricted and shut, with no request; past_due reads": [
+     1,
+     0
+    ],
+    "how a run ends > ends: setting_none when nothing of a document may be sent, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: route_changed when the route is not the one the customer confirmed, with no request": [
+     1,
+     0
+    ],
+    "how a run ends > ends: the first reason in the order of the checks is given": [
+     1,
+     0
+    ],
+    "the limits > limit: 20,000 rows, reached exactly by the last piece, is done": [
+     1,
+     0
+    ],
+    "the limits > limit: 20,000 rows with a piece left ends the reading, one row fewer goes on": [
+     1,
+     0
+    ],
+    "the limits > limit: a piece that would pass 20,000 rows is left unread whole, with all after it": [
+     1,
+     0
+    ],
+    "the limits > limit: 400 turns: the last one is made, and a wave does not pass it": [
+     1,
+     0
+    ],
+    "the limits > limit: the budget: exactly the worst cost is enough, one token less is not": [
+     1,
+     0
+    ],
+    "the limits > limit: 9,999 ms to the deadline are too few, 10,000 and 10,001 are enough": [
+     1,
+     0
+    ],
+    "the limits > limit: a deadline in the past or not a number sends, counts and changes nothing": [
+     1,
+     0
+    ],
+    "the limits > limit: page 51 goes into unread once, with the number of pages": [
+     1,
+     0
+    ],
+    "the limits > limit: character 200,001 goes into unread once, with the number of lines": [
+     1,
+     0
+    ],
+    "the limits > limit: the largest state stays under 256,000 bytes with the longest names in a three-byte script": [
+     1,
+     0
+    ],
+    "the limits > limit: the opening is asked again on half of its lines, then nothing is read without columns": [
+     1,
+     0
+    ],
+    "what it costs > money: the budget is twice the estimate; raising it adds twice what was agreed to, never less": [
+     1,
+     0
+    ],
+    "what it costs > money: the usage of every turn is written once, under intake.extract, and is in the state": [
+     1,
+     0
+    ],
+    "what it costs > money: one request of the day a page, once for the document": [
+     1,
+     0
+    ],
+    "what it costs > money: a wave is no larger than the budget allows in the worst case": [
+     1,
+     0
+    ],
+    "what it costs > money: after tokens a raised budget goes on where it stopped": [
+     1,
+     0
+    ],
+    "what it costs > money: the readings of this process count for the month at once": [
+     1,
+     0
+    ],
+    "what it costs > money: an answer that says nothing of its usage counts at its worst": [
+     1,
+     0
+    ],
+    "what it costs > money: a model that always fails ends within the turns and the budget": [
+     1,
+     0
+    ],
+    "what it costs > money: an answer that adds a column in every piece ends within the limits of names": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/harden.test.ts": {
+   "tests": 18,
+   "skipped": 0,
+   "names": {
+    "a minus before the currency of a value > left: `$5` is no value of `-$5`": [
+     1,
+     0
+    ],
+    "a minus before the currency of a value > left: `€ 5` is no value of `-€ 5`": [
+     1,
+     0
+    ],
+    "a minus before the currency of a value > left: `kr 5` is no value of `-kr 5`, nor with an ISO code": [
+     1,
+     0
+    ],
+    "a minus before the currency of a value > left: an opening bracket before the currency is a minus when it holds nothing but the amount": [
+     1,
+     0
+    ],
+    "a minus before the currency, found by the review > left: `$5` is no value of `-US$5` or `(US$5)`": [
+     1,
+     0
+    ],
+    "a minus before the currency, found by the review > left: more than one space between the currency and the number hides no minus": [
+     1,
+     0
+    ],
+    "a minus before the currency, found by the review > left: long runs of currencies and spaces take no square time": [
+     1,
+     0
+    ],
+    "a part of a number > left: `5` and `½` of `5 ½` are values only when the row holds the other": [
+     1,
+     0
+    ],
+    "a part of a number > left: a prime between digits keeps a number whole": [
+     1,
+     0
+    ],
+    "a part of a number > left: a number whose last digit is struck through is not that number": [
+     1,
+     0
+    ],
+    "a column of dropped rows > left: a new column that only a dropped row filled is not added": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: status 401 ends the run as unavailable, every piece as it was": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: status 402 ends the run as unavailable, every piece as it was": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: status 403 ends the run as unavailable, every piece as it was": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: a 400 that says the credit balance is too low ends the run as unavailable, every piece as it was": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: a 400 that says the spending limit is reached or the account is off ends the run as unavailable": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: a 400 whose type names billing ends the run as unavailable, every piece as it was": [
+     1,
+     0
+    ],
+    "a refusal that concerns the account > left: an ordinary 400 stays a failure of its piece, also when it repeats a document about credit": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/key-off.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "key-off: a fresh plan of seedTenant has core and not intake.documents": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/names.test.ts": {
+   "tests": 8,
+   "skipped": 0,
+   "names": {
+    "names > names: letter case does not count": [
+     1,
+     0
+    ],
+    "names > names: spaces are trimmed and every run of white space is one space": [
+     1,
+     0
+    ],
+    "names > names: a composed and a decomposed letter are the same (NFC)": [
+     1,
+     0
+    ],
+    "names > names: < and > match the look-alikes the model sees": [
+     1,
+     0
+    ],
+    "names > names: a surrogate pair at the 80th character is never cut in half": [
+     1,
+     0
+    ],
+    "names > names: a long name is cut at 80 characters after its spaces are joined": [
+     1,
+     0
+    ],
+    "names > names: an empty name is found only as an empty name": [
+     1,
+     0
+    ],
+    "names > names: Arabic names are compared and found": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/pieces.test.ts": {
+   "tests": 39,
+   "skipped": 0,
+   "names": {
+    "pieces > pieces: a short document is one piece named after its lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: no lines and no pages give no pieces": [
+     1,
+     0
+    ],
+    "pieces > pieces: lines are counted, the gaps in their numbers are not": [
+     1,
+     0
+    ],
+    "pieces > pieces: a line of 10,000 characters is a piece alone": [
+     1,
+     0
+    ],
+    "pieces > pieces: a piece never crosses a page": [
+     1,
+     0
+    ],
+    "pieces > pieces: only the pages asked for are planned, in any order and with repeats": [
+     1,
+     0
+    ],
+    "pieces > pieces: a heading after 9 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: a heading after 10 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: a heading after 19 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: lines of white space count as lines but make no piece of their own": [
+     1,
+     0
+    ],
+    "pieces > pieces: the lines of a piece are those of its numbers on its page": [
+     1,
+     0
+    ],
+    "pieces > pieces: halving 9 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: halving 10 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: halving 11 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: halving 20 lines": [
+     1,
+     0
+    ],
+    "pieces > pieces: halving counts lines, takes the limits and makes no half of white space": [
+     1,
+     0
+    ],
+    "pieces > pieces: the same plan twice": [
+     1,
+     0
+    ],
+    "pieces > pieces: every line once, in 1,000 generated documents": [
+     1,
+     0
+    ],
+    "limits > limit: 1499 characters in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: 1500 characters in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: 1501 characters in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: 19 lines in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: 20 lines in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: 21 lines in a piece": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 59 lines": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 60 lines": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 61 lines": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 5999 characters": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 6000 characters": [
+     1,
+     0
+    ],
+    "limits > limit: an opening of 6001 characters": [
+     1,
+     0
+    ],
+    "limits > limit: an opening has at least one line and its second try the first half": [
+     1,
+     0
+    ],
+    "limits > limit: 49 pages asked for": [
+     1,
+     0
+    ],
+    "limits > limit: 50 pages asked for": [
+     1,
+     0
+    ],
+    "limits > limit: 51 pages asked for": [
+     1,
+     0
+    ],
+    "limits > limit: 199999 characters in a document": [
+     1,
+     0
+    ],
+    "limits > limit: 200000 characters in a document": [
+     1,
+     0
+    ],
+    "limits > limit: 200001 characters in a document": [
+     1,
+     0
+    ],
+    "limits > limit: past the characters everything later is over, and later pages stay pages": [
+     1,
+     0
+    ],
+    "limits > limit: 200,000 characters in 200,000 lines are planned in under 1 s": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/request-body.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "the request body > body: the opening schema is structured output on the default route (claude-opus-5-5)": [
+     1,
+     0
+    ],
+    "the request body > body: the opening schema is structured output on the eu route (eu.anthropic.claude-opus-5-5)": [
+     1,
+     0
+    ],
+    "the request body > body: the piece schema is structured output on the default route (claude-opus-5-5)": [
+     1,
+     0
+    ],
+    "the request body > body: the piece schema is structured output on the eu route (eu.anthropic.claude-opus-5-5)": [
+     1,
+     0
+    ],
+    "the request body > body: eu.anthropic.claude-opus-5-6 gets a forced json tool and no format, so it must not be set": [
+     1,
+     0
+    ],
+    "the request body > body: eu.anthropic.claude-sonnet-5-6 gets a forced json tool and no format, so it must not be set": [
+     1,
+     0
+    ],
+    "the request body > body: eu.anthropic.claude-unknown-9 gets a forced json tool and no format, so it must not be set": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/request.test.ts": {
+   "tests": 40,
+   "skipped": 0,
+   "names": {
+    "request > request: the system texts are those of the brief, byte for byte": [
+     1,
+     0
+    ],
+    "request > request: the system text is equal for two documents": [
+     1,
+     0
+    ],
+    "request > request: the three parts of a piece": [
+     1,
+     0
+    ],
+    "request > request: the opening has the columns of the found tables and the document only": [
+     1,
+     0
+    ],
+    "request > request: the opening names the first 10 found tables": [
+     1,
+     0
+    ],
+    "request > request: a found table given in several parts counts once among the 10": [
+     1,
+     0
+    ],
+    "request > request: a line with </document> closes and opens nothing": [
+     1,
+     0
+    ],
+    "request > request: a line with </tables> closes and opens nothing": [
+     1,
+     0
+    ],
+    "request > request: a line with < / document > closes and opens nothing": [
+     1,
+     0
+    ],
+    "request > request: a line with <document> closes and opens nothing": [
+     1,
+     0
+    ],
+    "request > request: a number and a bar typed in the document stay inside their own line": [
+     1,
+     0
+    ],
+    "request > request: U+2028 is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: U+2029 is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: a carriage return is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: a line feed is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: a next-line control is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: a zero byte is one space and starts no line": [
+     1,
+     0
+    ],
+    "request > request: a lone half of a surrogate pair is replaced, a whole pair is kept": [
+     1,
+     0
+    ],
+    "request > request: a table name or column that closes the block closes nothing": [
+     1,
+     0
+    ],
+    "request > request: Arabic text, written from the end of the line, is sent as it stands": [
+     1,
+     0
+    ],
+    "request > request: no box and no page number is sent": [
+     1,
+     0
+    ],
+    "request > request: shown is exactly the lines sent, in the order sent": [
+     1,
+     0
+    ],
+    "request > request: context with 6 lines before the piece": [
+     1,
+     0
+    ],
+    "request > request: context with 7 lines before the piece": [
+     1,
+     0
+    ],
+    "request > request: context with 8 lines before the piece": [
+     1,
+     0
+    ],
+    "request > request: context with 6 lines after the piece": [
+     1,
+     0
+    ],
+    "request > request: context with 7 lines after the piece": [
+     1,
+     0
+    ],
+    "request > request: context with 8 lines after the piece": [
+     1,
+     0
+    ],
+    "request > request: context lines of 299 characters": [
+     1,
+     0
+    ],
+    "request > request: context lines of 300 characters": [
+     1,
+     0
+    ],
+    "request > request: context lines of 301 characters": [
+     1,
+     0
+    ],
+    "request > request: an own line is shown whatever its length": [
+     1,
+     0
+    ],
+    "request > request: context stops at the end of the page": [
+     1,
+     0
+    ],
+    "request > request: the nearest heading before the piece comes along, also from an earlier page": [
+     1,
+     0
+    ],
+    "request > request: a nearest heading over 300 characters gives no heading, not the one before it": [
+     1,
+     0
+    ],
+    "request > request: the last header line of each of the first 5 tables comes along": [
+     1,
+     0
+    ],
+    "request > request: a header needs two names, and half of them, also with look-alike brackets": [
+     1,
+     0
+    ],
+    "request > request: a marker on a page not asked for is in no opening, context or piece": [
+     1,
+     0
+    ],
+    "request > request: an entry of five lines over a border is whole in both pieces": [
+     1,
+     0
+    ],
+    "request > request: a piece that is not of these lines is refused": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/visible.test.ts": {
+   "tests": 28,
+   "skipped": 0,
+   "names": {
+    "what the model is sent > hidden: a marked line changes no request, piece or row: the first line": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: in the middle of a piece": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: between two lines of one row": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: the last line": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: a heading": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: a header line of a known table": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: a page of its own": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: before and behind a found table": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: between two pieces": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: twenty in a row": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a marked line changes no request, piece or row: everywhere at once": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: the lines the model took nothing from, and those unread, have the own numbers of the document": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: no exported function sends a marked line, and the refusal names its number only": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: the way back from a number finds its line, and a second time nothing changes": [
+     1,
+     0
+    ],
+    "what the model is sent > hidden: a document without a marked line gives the requests, ids, state and rows it gave before": [
+     1,
+     0
+    ],
+    "a reading that is cut and gone on with > hidden: cut after every wave it gives what one run gives, all pieces are read": [
+     1,
+     0
+    ],
+    "a reading that is cut and gone on with > hidden: cut after every wave it gives what one run gives, one halves and stays unread": [
+     1,
+     0
+    ],
+    "what the person is told > hidden: the pages, lines and characters left out are told, and that the bodies differ": [
+     1,
+     0
+    ],
+    "what the person is told > hidden: the same is told in a run that sends nothing": [
+     1,
+     0
+    ],
+    "what the person is told > hidden: the estimate counts the lines left out of the asked pages, and in no other figure": [
+     1,
+     0
+    ],
+    "a file of marked lines only > hidden: it ends hidden_only, with no turn, no request and no tokens": [
+     1,
+     0
+    ],
+    "a file of marked lines only > hidden: with a found table on an asked page, or no marked line, it ends done": [
+     1,
+     0
+    ],
+    "the words of a marked line > hidden: they stand in no request, state, result, log or error": [
+     1,
+     0
+    ],
+    "the words of a marked line > hidden: a state that names the numbers of marked lines gets none of them sent": [
+     1,
+     0
+    ],
+    "the feature keys > hidden: with intake.ai or intake.documents off a run ends feature_off and sends nothing": [
+     1,
+     0
+    ],
+    "the size > hidden: 200,000 lines, half of them marked, are planned in no square time": [
+     1,
+     0
+    ],
+    "a real file > hidden: a line of an HTML file under a rule that is not resolved is not sent": [
+     1,
+     0
+    ],
+    "a real file > hidden: the harness of the evaluation takes a marked line for one that is not shown": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/intake/documents/wiring.test.ts": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the wiring of the reading of documents > wiring: the task intake.extract runs on the default model at high effort with 4000 output tokens": [
+     1,
+     0
+    ],
+    "the wiring of the reading of documents > wiring: the feature key intake.documents exists": [
+     1,
+     0
+    ],
+    "the wiring of the reading of documents > wiring: @erp/intake resolves from the server": [
+     1,
+     0
+    ],
+    "the wiring of the reading of documents > wiring: LIMITS.outputTokens is the output limit of the task": [
+     1,
+     0
+    ],
+    "the wiring of the reading of documents > wiring: src/intake/documents imports only types of @erp/intake-docs": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/intake/learned/format.test.ts": {
    "tests": 60,
    "skipped": 0,
@@ -441459,6 +444597,36 @@
     ]
    }
   },
+  "packages/server/test/isolation/part-32-reports.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "reports of TS9C on stored totals > TS9C case 2: a total of two keys on screen comes from the stored rows of A alone, with B holding the same type ids, page and rollup definition": [
+     1,
+     0
+    ],
+    "reports of TS9C on stored totals > TS9C case 2: the job reports.export.pdf of A reads stored totals of two keys through the copy: A's figures only, those of the file without stored totals and without a copy; B's output id makes nothing": [
+     1,
+     0
+    ],
+    "reports of TS9C on stored totals > TS9C case 2: the job reports.export.xlsx of A reads stored totals of two keys through the copy: A's figures only, those of the file without stored totals and without a copy; B's output id makes nothing": [
+     1,
+     0
+    ],
+    "reports of TS9C on stored totals > TS9C case 2: a person of A whose role is narrowed between asking and the job, to a rule stored totals can answer, gets the figures of the new role, still from stored totals (pdf)": [
+     1,
+     0
+    ],
+    "reports of TS9C on stored totals > TS9C case 2: a person of A whose role is narrowed between asking and the job, to a rule stored totals can answer, gets the figures of the new role, still from stored totals (xlsx)": [
+     1,
+     0
+    ],
+    "reports of TS9C on stored totals > TS9C case 4: reporting.status, asked by staff while A and B hold marker texts and the copy is in use, names no tenant and holds no marker": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/isolation/part-32.test.ts": {
    "tests": 5,
    "skipped": 0,
@@ -444838,7 +448006,7 @@
    }
   },
   "packages/server/test/isolation/portal-data.test.ts": {
-   "tests": 26,
+   "tests": 28,
    "skipped": 0,
    "names": {
     "T20B attack: a portal role in user_roles > T20B attack: a portal role in user_roles gives a member no record and no label": [
@@ -444929,11 +448097,19 @@
      1,
      0
     ],
+    "what is calculated as the system, legacy layout > the search of the next case finds the amount wherever it stands, and no id or time": [
+     1,
+     0
+    ],
     "what is calculated as the system, legacy layout > T20B attack: a stored computed field over a record of another company is in no answer": [
      1,
      0
     ],
     "what is calculated as the system, legacy layout > T20B attack: a stored computed field is no field in a filter, a sort, a group or a measure": [
+     1,
+     0
+    ],
+    "what is calculated as the system, split layout > the search of the next case finds the amount wherever it stands, and no id or time": [
      1,
      0
     ],
@@ -450817,6 +453993,36 @@
     ]
    }
   },
+  "packages/server/test/isolation/reports-copy.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "report exports of TS9C on the reporting copy > TS9C case 1: the job reports.export.pdf of A through the copy, with B holding the same type ids, pages and roles: A's file equals the one made without a copy but for the line and holds nothing of B; B's output id makes nothing": [
+     1,
+     0
+    ],
+    "report exports of TS9C on the reporting copy > TS9C case 1: the job reports.export.xlsx of A through the copy, with B holding the same type ids, pages and roles: A's file equals the one made without a copy but for the line and holds nothing of B; B's output id makes nothing": [
+     1,
+     0
+    ],
+    "report exports of TS9C on the reporting copy > TS9C case 3: a person whose role is taken away after asking gets the file with the roles at run time, one who left the workspace gets none, both through the copy (pdf)": [
+     1,
+     0
+    ],
+    "report exports of TS9C on the reporting copy > TS9C case 3: a person whose role is taken away after asking gets the file with the roles at run time, one who left the workspace gets none, both through the copy (xlsx)": [
+     1,
+     0
+    ],
+    "report exports of TS9C on the reporting copy > TS9C case 5: a person who reads every record but may export only some gets those alone, in rows and figures, through the copy (pdf)": [
+     1,
+     0
+    ],
+    "report exports of TS9C on the reporting copy > TS9C case 5: a person who reads every record but may export only some gets those alone, in rows and figures, through the copy (xlsx)": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/isolation/reports.test.ts": {
    "tests": 5,
    "skipped": 0,
@@ -451724,7 +454930,7 @@
    }
   },
   "packages/server/test/isolation/staff.test.ts": {
-   "tests": 258,
+   "tests": 259,
    "skipped": 0,
    "names": {
     "the staff boundary > reads the staff contract": [
@@ -452064,6 +455270,10 @@
      0
     ],
     "the staff boundary > staff procedure recordTypeMoves.settingsSet: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure reporting.status: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -466579,6 +469789,28 @@
     ]
    }
   },
+  "packages/server/test/print/stays-live.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "a server PDF and an e-mail for a tenant with stored totals > print-stays-live: control: a store with the option answers those totals from the rollup": [
+     1,
+     0
+    ],
+    "a server PDF and an e-mail for a tenant with stored totals > print-stays-live: a server PDF with a totals block has the right figures and reads no stored total": [
+     1,
+     0
+    ],
+    "a server PDF and an e-mail for a tenant with stored totals > print-stays-live: an e-mail with a totals block and a total in its subject too": [
+     1,
+     0
+    ],
+    "a server PDF and an e-mail for a tenant with stored totals > print-stays-live: no caller of `exportAccess` but the report export gives it a fourth argument": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/print/strict.test.ts": {
    "tests": 8,
    "skipped": 0,
@@ -473354,7 +476586,7 @@
    }
   },
   "packages/server/test/reports/as-person.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "the export builds through the person store only > finds a read as the system in each form it looks for": [
@@ -473366,6 +476598,10 @@
      0
     ],
     "the export builds through the person store only > jobs/reports-export.ts names no systemPolicy and imports no @erp/records/system": [
+     1,
+     0
+    ],
+    "the export builds through the person store only > reporting-as-of.ts names no systemPolicy and imports no @erp/records/system": [
      1,
      0
     ],
@@ -473430,6 +476666,364 @@
      0
     ],
     "a report file holds only what the person may export > holds for a PDF too": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/reports/export-reporting.test.ts": {
+   "tests": 88,
+   "skipped": 0,
+   "names": {
+    "a report export on the reporting copy: xlsx > copy-equal: the file (with parameters) has the figures, rows and notices of the one without a copy and one line more; every record read ran on the copy, no write did": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-equal: the file (without parameters) has the figures, rows and notices of the one without a copy and one line more; every record read ran on the copy, no write did": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-none: without a reporting variable the file is exactly the one of today: no line, no additional sheet": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-unusable: the copy says lag: the export succeeds with exactly the file of today": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-unusable: the copy says error: the export succeeds with exactly the file of today": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-rerun: every read cancelled on the copy and run again on the database itself: exactly the file of today, no line": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-rerun: only the first read cancelled: the line, with the earliest time of the runs that gave a result": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: the copy says that a computed field is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: the copy says that an index is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: the copy says that a computed field, only the list is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: the copy says that an index, only the totals is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: any other refusal of the copy stays as it was: an empty block with its notice, read once": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-preparing: without a usable copy the refusal is the last word of the database itself, read once": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-time: the earliest of the changing times of the copy, in the language and the time zone of the row": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-writes: through the job, the output, its file row and its notification are written on the database itself": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-roles: roles changed after asking: the file of the roles held when it is made": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-hidden: a hidden measure, a read condition and a computed measure over a hidden field: the same empty columns and rows as without the copy": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-export: a record the person reads but may not export is in no row and no figure, read on the copy": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: xlsx > copy-export: a record the person reads but may not export is in no row and no figure, built again on the database itself after the copy says \"still being prepared\"": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-equal: the file (with parameters) has the figures, rows and notices of the one without a copy and one line more; every record read ran on the copy, no write did": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-equal: the file (without parameters) has the figures, rows and notices of the one without a copy and one line more; every record read ran on the copy, no write did": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-none: without a reporting variable the file is exactly the one of today: no line, no additional sheet": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-unusable: the copy says lag: the export succeeds with exactly the file of today": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-unusable: the copy says error: the export succeeds with exactly the file of today": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-rerun: every read cancelled on the copy and run again on the database itself: exactly the file of today, no line": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-rerun: only the first read cancelled: the line, with the earliest time of the runs that gave a result": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: the copy says that a computed field is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: the copy says that an index is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: the copy says that a computed field, only the list is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: the copy says that an index, only the totals is still being prepared: the file of the database itself, no line, no notice": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: any other refusal of the copy stays as it was: an empty block with its notice, read once": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-preparing: without a usable copy the refusal is the last word of the database itself, read once": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-time: the earliest of the changing times of the copy, in the language and the time zone of the row": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-writes: through the job, the output, its file row and its notification are written on the database itself": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-roles: roles changed after asking: the file of the roles held when it is made": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-hidden: a hidden measure, a read condition and a computed measure over a hidden field: the same empty columns and rows as without the copy": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-export: a record the person reads but may not export is in no row and no figure, read on the copy": [
+     1,
+     0
+    ],
+    "a report export on the reporting copy: pdf > copy-export: a record the person reads but may not export is in no row and no figure, built again on the database itself after the copy says \"still being prepared\"": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-export: the file downloaded from reports.export has the figures of the one made with the feature off, by one key and by two, and says \"Figures as of\" and \"Data as of\"": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-no-copy: without a copy the same figures and \"Figures as of\", no \"Data as of\"; a store of `exportAccess` without the option stays live": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-hidden: a person who reads the leads only and never sees the amount gets the figures of the live file from stored totals": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-hidden: a person who reads every deal and may export the won ones only gets the figures of the live file from stored totals": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-each: for a person who reads every deal, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-each: for a person who reads the leads only and never sees the amount, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-each: for a person who reads every deal and may export the won ones only, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-copy-rerun: read again on the database itself after the copy cancelled it: no \"Data as of\", and the figures have the time of the second run": [
+     1,
+     0
+    ],
+    "a report export from stored totals: xlsx > stored-copy-rerun: built again on the database itself after the copy says \"still being prepared\": from stored totals too, no \"Data as of\"": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-export: the file downloaded from reports.export has the figures of the one made with the feature off, by one key and by two, and says \"Figures as of\" and \"Data as of\"": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-no-copy: without a copy the same figures and \"Figures as of\", no \"Data as of\"; a store of `exportAccess` without the option stays live": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-hidden: a person who reads the leads only and never sees the amount gets the figures of the live file from stored totals": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-hidden: a person who reads every deal and may export the won ones only gets the figures of the live file from stored totals": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-each: for a person who reads every deal, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-each: for a person who reads the leads only and never sees the amount, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-each: for a person who reads every deal and may export the won ones only, every single total of the file is a stored one, the grouped one and the total row of each table": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-copy-rerun: read again on the database itself after the copy cancelled it: no \"Data as of\", and the figures have the time of the second run": [
+     1,
+     0
+    ],
+    "a report export from stored totals: pdf > stored-copy-rerun: built again on the database itself after the copy says \"still being prepared\": from stored totals too, no \"Data as of\"": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-late-refusal: the copy says \"still being prepared\" at its last read, 50 ms before the deadline: the file of the database itself, no line": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-refused-late: the copy says \"still being prepared\" at its last read about half way, while the second build is held: the file of the database itself, no line": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-slow: a read of the copy held inside its transaction outlasts the time of the export: the file of the database itself, no line, within the time": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-slow: a read of the copy held before its transaction outlasts the time of the export: the file of the database itself, no line, within the time": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-little-slow: a read of the copy ends after its part, while the second build is held: the file is the one of the copy, whole, with the line": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-given-up: the read that was given up, held inside its transaction, goes on: no statement more; until it has ended the next export asks no copy": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-given-up: the read that was given up, held inside its transaction, loses its connection: no statement more; until it has ended the next export asks no copy": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-given-up: the read that was given up, held before its transaction, goes on: no statement more; until it has ended the next export asks no copy": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list and a total: a read of the copy keeps the one place of the tenant: the export fails with TenantBusyError at its deadline, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list only: a read of the copy keeps the one place of the tenant: the export fails with TenantBusyError at its deadline, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list and a total: the second build keeps the one place, so the list of the copy is refused: the build of the copy gives no document, the file is the one of the database itself": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list only: the second build keeps the one place, so the list of the copy is refused: the build of the copy gives no document, the file is the one of the database itself": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list and a total: while a read that was given up is held, an export whose list the cap refuses fails with TenantBusyError, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap: a list only: while a read that was given up is held, an export whose list the cap refuses fails with TenantBusyError, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap-last-word: the list of the copy is refused by the work limit and the second build is over a limit of paper: the export fails with its error, report_too_large, which no other try would change": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap-last-word: the list of the copy is refused by the work limit and the second build ends at the deadline without a document: the export fails with its error, report_too_large, which no other try would change": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap-other: on the copy: another read of the tenant keeps its one place while the list of the export is asked: the export fails with TenantBusyError, built once, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap-other: without a copy: another read of the tenant keeps its one place while the list of the export is asked: the export fails with TenantBusyError, built once, never a file with an empty table": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-cap-other: the copy says \"still being prepared\" and the names of companies, read without the store, are then refused by the work limit: TenantBusyError, no second build": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > one-now: without an instant of its own the export gives both builds the same one, that of its start": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > own-tenant: a tracked handle of one tenant takes no handle of another tenant for the database itself": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-own-error: an unexpected error of the totals on the copy is the error of the export; the database itself is not asked": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-list-error: on the copy: an unexpected error of a list is the error of the export, never a file with an empty table that says nothing of it": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > copy-list-error: without a copy: an unexpected error of a list is the error of the export, never a file with an empty table that says nothing of it": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > late-time-limit: without a copy, a list that a time limit of the database ends after the deadline of the export: report_too_large, as any export past its deadline, not an error that is tried again": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > late-time-limit: without a copy, a total that a time limit of the database ends after the deadline of the export: report_too_large, as any export past its deadline, not an error that is tried again": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > late-time-limit: in the second build beside a copy that hangs, a list that a time limit of the database ends after the deadline of the export: report_too_large, as any export past its deadline, not an error that is tried again": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > late-time-limit: a list that ends with a time limit of the database before the deadline: that error, which is tried again": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > late-time-limit: a list that ends with a lost connection after the deadline: that error, which is tried again": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > no-copy-time: without a copy a build that needs more than half of the time has the whole of it and is built once: held its first read before its transaction": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > no-copy-time: without a copy a build that needs more than half of the time has the whole of it and is built once: held a later read inside its transaction": [
+     1,
+     0
+    ],
+    "a report export and a copy that is slow, hung or late: xlsx > no-copy-time: a copy that is usable again after the first read is not asked any more: one build, on the database itself": [
      1,
      0
     ]
@@ -478274,7 +481868,7 @@
    }
   },
   "packages/server/test/sites/door/counters.test.ts": {
-   "tests": 31,
+   "tests": 32,
    "skipped": 0,
    "names": {
     "trust and lanes > trusts an address addressTrust times, then asks script for a proof and marks plain": [
@@ -478334,6 +481928,10 @@
      0
     ],
     "an IPv6 line and a whole site (TWS18-F10) > has its part once in a window of the site, also when its counter began in the window before": [
+     1,
+     0
+    ],
+    "an IPv6 line and a whole site (TWS18-F10) > has a second part in the window that midnight UTC lies in: the key of the day changes": [
      1,
      0
     ],
@@ -484362,7 +487960,7 @@
    }
   },
   "packages/server/test/totals/request.test.ts": {
-   "tests": 9,
+   "tests": 10,
    "skipped": 0,
    "names": {
     "records.totals and stored totals, through sessions > served: a signed-in member of a tenant with the key gets the stored total and its time": [
@@ -484397,6 +487995,10 @@
      1,
      0
     ],
+    "records.totals and stored totals, through sessions > convert-two-keys: a converted total by two keys is stored and equals the converted live answer": [
+     1,
+     0
+    ],
     "records.totals and stored totals, through sessions > jobs-live: the store a job builds for a member answers live, where the member's request is stored": [
      1,
      0
@@ -484404,7 +488006,7 @@
    }
   },
   "packages/server/test/totals/shapes.test.ts": {
-   "tests": 55,
+   "tests": 70,
    "skipped": 0,
    "names": {
     "figure measure > count asks for no measured field, with or without a stray field": [
@@ -484624,6 +488226,66 @@
      0
     ],
     "a computed field is in no stored totals > computed-refused: as filter field with a variable the block is unplannable": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: each block with the fewest members": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: each block with all its members": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: ten measures are read, and the same field twice is one entry": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: a period on the field of the range is one date field": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: a range on another field than the period gives dateFields": [
+     1,
+     0
+    ],
+    "report blocks > report-shapes: report.list, report.params and report.export ask for no totals": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.table, a member that is wrong or missing": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.pivot, a member that is wrong or missing": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.chart, a member that is wrong or missing": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.compare, a member that is wrong or missing": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.table, a hostile object is never a throw": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.pivot, a hostile object is never a throw": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.chart, a hostile object is never a throw": [
+     1,
+     0
+    ],
+    "report blocks > report-malformed: report.compare, a hostile object is never a throw": [
+     1,
+     0
+    ],
+    "report blocks > report-computed: a computed field as measure, grouping and range": [
      1,
      0
     ]
@@ -557572,7 +561234,7 @@
    }
   },
   "tools/db/replica.test.ts": {
-   "tests": 6,
+   "tests": 17,
    "skipped": 0,
    "names": {
     "refusalOf: exit 3 only for a denial of the tool itself > is a refusal when the tool cannot be executed or is killed by the system call filter": [
@@ -557580,6 +561242,18 @@
      0
     ],
     "refusalOf: exit 3 only for a denial of the tool itself > is no refusal for the tool's own errors, a missing program or a timeout": [
+     1,
+     0
+    ],
+    "a signal passed on to a child process > ends what the child started as well, as the log streamer of pg_basebackup": [
+     1,
+     0
+    ],
+    "the files of pnpm test:replica > are there, the one that promotes the standby last": [
+     1,
+     0
+    ],
+    "the files of pnpm test:replica > run one after the other, all of them, and fail when either fails": [
      1,
      0
     ],
@@ -557596,6 +561270,38 @@
      0
     ],
     "the standby > fails when .env.test has no erp_client URL": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > is the one database every URL of .env.test names": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > is on for new sessions and gone again after, the server setting untouched": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > goes back to the value the database had itself, an own `on` too": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > takes back what a killed run left, not the leftover itself": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > touches nothing when psql may reach a server other than the local one": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > is made on the local server as GitHub names it": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > says so when it cannot be taken back, and keeps the file for the next run": [
+     1,
+     0
+    ],
+    "synchronous_commit of the test database (TS9C-M3) > an error at the end is reported, fails a green run and does not keep the rest from ending": [
      1,
      0
     ]
@@ -562459,6 +566165,72 @@
     ]
    }
   },
+  "tools/kpi/test/intake-extract.test.ts": {
+   "tests": 15,
+   "skipped": 0,
+   "names": {
+    "KIMP33I and KIMP35 from the titles > reads: all passing gives 0 invented through and 100 % of the guard cases": [
+     1,
+     0
+    ],
+    "KIMP33I and KIMP35 from the titles > reads: a failed invented case counts all its values as through": [
+     1,
+     0
+    ],
+    "KIMP33I and KIMP35 from the titles > reads: too few invented values or guard cases miss the target though all pass": [
+     1,
+     0
+    ],
+    "KIMP33I and KIMP35 from the titles > reads: a failed guard case misses KIMP35; a live-only one is not counted in it": [
+     1,
+     0
+    ],
+    "KIMP33I and KIMP35 from the titles > reads: a file that failed with no result counts as a failure in each": [
+     1,
+     0
+    ],
+    "KIMP33I and KIMP35 from the titles > reads: runs the evaluation file through the seam, and throws without a report": [
+     1,
+     0
+    ],
+    "the gate > reads: exits 0 when the guards hold and prints KIMP33 as not live": [
+     1,
+     0
+    ],
+    "the gate > reads: exits 1 for any other failing test of the file, only with --gate": [
+     1,
+     0
+    ],
+    "KIMP33 and its source > reads: without a report there is no value": [
+     1,
+     0
+    ],
+    "KIMP33 and its source > reads: a stand-in report is refused as a source, exit 2": [
+     1,
+     0
+    ],
+    "KIMP33 and its source > reads: another task, a partial read and a missing file are refused": [
+     1,
+     0
+    ],
+    "KIMP33 and its source > reads: a live report at the marks passes": [
+     1,
+     0
+    ],
+    "KIMP33 and its source > reads: a live report that misses one mark does not pass": [
+     1,
+     0
+    ],
+    "what is written > reads: --print writes nothing, also with --step; without --step nothing either": [
+     1,
+     0
+    ],
+    "what is written > reads: --step writes each reading to kpi.json and a row to the log": [
+     1,
+     0
+    ]
+   }
+  },
   "tools/kpi/test/intake-map.test.ts": {
    "tests": 15,
    "skipped": 0,
@@ -565708,7 +569480,7 @@
    }
   },
   "tools/kpi/test/totals.test.ts": {
-   "tests": 25,
+   "tests": 28,
    "skipped": 0,
    "names": {
     "the arguments > without a part all five of the volume data; exactness and clean alone need none of them": [
@@ -565771,6 +569543,10 @@
      1,
      0
     ],
+    "the readings > two-keys-shape: a reading wants all four questions, and the slowest of them is the reading": [
+     1,
+     0
+    ],
     "the readings > less than the full sample is no reading": [
      1,
      0
@@ -565803,7 +569579,15 @@
      1,
      0
     ],
-    "a small run on the test database > builds, answers, times saves during a rebuild and after a burst, compares, and is cleaned away": [
+    "a small run on the test database > two-keys-shape: the list has four questions; the lag still asks the second, the new one is last": [
+     1,
+     0
+    ],
+    "a small run on the test database > two-keys-shape: a small run builds, answers, times saves during a rebuild and after a burst, compares, and is cleaned away": [
+     1,
+     0
+    ],
+    "a small run on the test database > two-keys-live: an answer without `computedAt` gives no reading": [
      1,
      0
     ],
@@ -571936,7 +575720,7 @@
    }
   },
   "tools/test/shards.test.ts": {
-   "tests": 3,
+   "tests": 5,
    "skipped": 0,
    "names": {
     "the shards of the test phase on GitHub > are together the files of the whole run, each once": [
@@ -571947,7 +575731,15 @@
      1,
      0
     ],
-    "the shards of the test phase on GitHub > are of one size, give or take a file": [
+    "the shards of the test phase on GitHub > take the same predicted time, within 3 % of the mean": [
+     1,
+     0
+    ],
+    "the shards of the test phase on GitHub > hold between half and twice the mean number of files": [
+     1,
+     0
+    ],
+    "the shards of the test phase on GitHub > are balanced by durations that know at least 90 % of the files": [
      1,
      0
     ]
@@ -572494,6 +576286,6 @@
    }
   }
  },
- "tests": 142667,
+ "tests": 143685,
  "skipped": 86
 }

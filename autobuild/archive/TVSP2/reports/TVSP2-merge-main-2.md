@@ -1,4 +1,4 @@
-STATUS: WIP, not reviewed (see "Not proven" and "Open")
+STATUS: DONE; the parts after the independent review of 29 December (section "After the review") are not reviewed yet
 
 # TVSP2 · Third merge of main (5067f0a71), undo blocks, balanced shards
 
@@ -39,6 +39,8 @@ Tests of ours removed (10), both for code that is gone:
 - Nothing in sign-in, permissions or tenant isolation.
 
 ## Undo blocks
+
+The numbers of this section are those of 2ce908601; "After the review" has the last ones.
 
 467 files start and end with fresh modules now (`node-fresh`), 43 put back what they change (32 in `node` or `node-fresh`, 11 in `browser`): the same two blocks as TVSP2S06, put in by a script that reads the detector of `vitest.config.ts`.
 
@@ -91,13 +93,15 @@ Two causes found by running the files together:
 2. **`api-keys/usage.test.ts`** counted one use over `db.concurrent`: our `crmWorkspace` signed five members in at once, more than main's cap of 4 on a tenant's work at the same time. Two at a time now. The same cause made three files red on GitHub's runs of f20875b39 and 1e19d166a (`voice/recordings`, `voice/recordings-late`, `limits/main-paths`); all three pass here since the repair (34 tests).
 3. **`settings-module/registry.test.ts`** was red on GitHub once (1e19d166a): it counts the registered modules, and a file before it in the worker had loaded `isolation-inputs/settings.ts`, which registers one. It starts with fresh modules now. Main has the same gap.
 
-### GitHub's runs so far (none green yet)
+### GitHub's runs
 
 | Commit | Shards | Red |
 | --- | --- | --- |
 | f20875b39, the merge, Vitest's split | 560 to 942 s a job, mean 767 s | the three files of cause 2 |
 | 1e19d166a, blocks and balanced shards | 599 to 841 s a job, mean 684 s | the same three and `settings-module/registry` |
 | 5be5a3d6c, with the repair of `crmWorkspace` | 578 to 910 s a job, mean 715 s | `experiments/tenant-tick` (time limit), one unhandled error of `billing/revenue-webhook`; both have a process of their own again |
+| 7912b7840, main 7215d8ee0 merged | 595 to 925 s a job, mean 684 s | none: `verify` green (the browser parts were stopped by the next push) |
+| 35993d4b8 | not read | `isolation/portal-data`, main's own chance failure, see "After the review" |
 
 One run each, on machines of different speed; main's own two runs had shards of 624 to 1,125 s.
 
@@ -109,6 +113,26 @@ New baseline: 3,221 files, 142,667 tests, 86 skipped. It is put together: the na
 
 The check prints 528 accepted differences, each as "main's own". That label is wrong for 10: the 8 and 2 cases of ours named under "Merge".
 
+## After the review
+
+The review passed with notes. What became of them, and of two more merges of main (7215d8ee0 and 3e7bada16):
+
+- **Merges.** 7215d8ee0: conflicts in `docs/DECISIONS.md` (both sides) and `sites/door/counters.test.ts` (main's, with an undo block). Nine of main's new or changed files got a block; the 51 test files of that merge passed (1,822 tests). 3e7bada16: no conflict, no test file.
+- **Work that outlives a file.** A finder, not committed, noted every timer, socket, server and process a `node-fresh` file had made and that was still there 0.15 s after its last hook, over all 697 files (exit 0). Repaired, so that nothing is left: `db/test/reporting`, `server-admin/test/lifecycle/line-pool`, `server/test/email/dmarc`, `jobs/test/sleep-others` (timers), `advertising/transport/send-wire` (a socket). In a process of their own again: `assistant/card` and `assistant/grounds` (the isolation world's stand-in server is never closed), `tenant-payments/provider` (Stripe's client goes on with its retries after our time budget), `overrides/no-record-data` (a job queue stays open), `shell/registration` (esbuild's process). Left, because they start nothing: the time limits of requests that have ended (`AbortSignal.timeout`, they do not hold the process), the idle timers of database pools whose connections are closed, and in `procedures/signin` and `auth/signin-session` one idle connection each after a sign-in through a social account.
+- **What the finder cannot see:** work that waits on nothing but a promise, and code that ran less than it does on a slower machine.
+- **All 692 `node-fresh` files together,** in a shuffled order (seed 41), two workers, beside another run: 15,807 passed, 0 failed, no unhandled error, 2,009 s.
+- **Shard cases.** `shards.test.ts` says what it measures now, bounds the number of files, and finds a durations file that is stale, in the wrong unit, or holds something that is no number. Main's case "are of one size, give or take a file" is gone by name; `docs/DECISIONS.md` has the reason.
+- **Security suite.** `F-05…` and `F-11…` are main's again, byte for byte: isolated files need no undo block.
+- **`keepParsed`: no caller writes into the document.** With every kept document frozen to its depth, the 106 test files of configuration, builder, publishing, provisioning and template upgrades ran: 2,277 passed. The one failure is `keep-parsed.test.ts`, which writes into a document on purpose. `parseConfigDoc` gave the same object back before `keepParsed` too, so a caller that wrote would have spoiled main's own cache.
+- **`isolation/portal-data.test.ts`** looked for another company's amount, `90017`, in the whole answer, and found it in a random role id. Whole ids and whole times are left out of the search now. A new case finds the amount in 14 places; the role that may see it must show it; planted in the customer's answer, the case fails in both layouts. No other number is looked for in that file. **An isolation test: it needs its independent review.**
+
+| Project | Files now |
+| --- | --- |
+| `node` | 1,179 |
+| `node-fresh` | 692 |
+| `node-isolated` | 262 |
+| `node-alone` | 5 |
+
 ## Not proven
 
 - The speed on GitHub, and every test file that was not run here (list above).
@@ -116,7 +140,7 @@ The check prints 528 accepted differences, each as "main's own". That label is w
 
 ## Open
 
-1. No run of GitHub is green yet on the last commit; no whole verify ran on this tree.
+1. GitHub's run on the last commit; no whole verify ran here. The review of what came after the first one.
 2. The new `node-fresh` files have not all run in one single worker: a run of that kind was stopped for time after its first 28 files, all green.
 3. `contractToJson` runs three times each time the server loads (`middleware/rpc.ts`, `api-keys/stage.ts`, `portal/rpc.ts`), 0.13 to 0.2 s each here. Every fresh and every isolated server file pays it. The repair would be in the request path of sign-in, so it was left alone.
 4. The seven files under `tools/seed` could share a worker again if `inbox-demo.mjs` did not set `globalThis.Date`.

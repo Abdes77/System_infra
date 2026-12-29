@@ -1,15 +1,15 @@
 # TVSP2: handover note
 
-## 29 December 2026, 14:00 UTC: third merge of main, undo blocks, balanced shards
+## 29 December 2026, evening: main 3e7bada16 merged, undo blocks, balanced shards, repairs after the review
 
-Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a`, pull request 196. Nothing below is reviewed yet.
+Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a`, pull request 196.
 
-- **Done:** merge of main 5067f0a71 (typecheck, lint, check green); 509 more test files with an undo block; balanced shards; repair of the worker that got slower with every file (`closeConnections`).
+- **Done:** three merges of main (5067f0a71, 7215d8ee0, 3e7bada16); undo blocks for about 500 more test files; balanced shards; the repair of the worker that got slower with every file (`closeConnections`); no `node-fresh` file leaves a server, a request under way or a timer that does something to the next one; the count baseline.
+- **Reviewed:** everything up to 4e85cfd8f, pass with notes; the notes are repaired.
 - **Open, in this order:**
-  1. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree. The runs of f20875b39 and 1e19d166a were red in four files, both causes repaired. The run of 5be5a3d6c no longer had them, but two others (`experiments/tenant-tick`, `billing/revenue-webhook`), which have a process of their own again; GitHub has not run that yet. More files with work that outlives them may show up the same way: take their undo block out, or make them wait for their work.
-  2. An independent review of everything since 486ce89d9. No product code of sign-in, permissions or isolation differs from main, but about 40 test files of sign-in have a changed first hook.
-  3. The new `node-fresh` files ran once with two workers, all together, and not yet all in one worker (`vitest run --project node-fresh --maxWorkers=1`, over 40 minutes here).
-- **Done and checked:** the count baseline (3,221 files, 142,667 tests; all 142,611 of main are in it by name).
+  1. GitHub's run on the last commit. `verify` was green on 7912b7840.
+  2. An independent review of the commits after 4e85cfd8f, first of all `packages/server/test/isolation/portal-data.test.ts`.
+  3. The new `node-fresh` files have not all run in one single worker; they have in a shuffled order with two.
 - **Not touched:** the points of the older note below.
 
 ## 24 December 2026, before the pause to 29 December 16:00 UTC
