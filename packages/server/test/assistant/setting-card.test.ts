@@ -173,10 +173,13 @@ describe('every setting a workspace may change', () => {
   });
 
   it('has a card with its label and no key', async () => {
-    for (const { module, key, default: value } of editable) {
+    for (const { module, key, labelKey, default: value } of editable) {
       const rows = read(await setCard({ module, key }, value));
       expect(rows, key).toHaveLength(2);
-      expect(JSON.stringify(rows), key).not.toContain(key);
+      // The label may hold the word of the key ("Own layout"); nothing beside it does.
+      const label = assistantText(`assistant.card.settingTexts.${labelKey.replace(':', '.')}`);
+      expect(JSON.stringify(rows), key).toContain(label);
+      expect(JSON.stringify(rows).replaceAll(label, ''), key).not.toContain(key);
     }
   });
 });

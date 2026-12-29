@@ -101,7 +101,8 @@ const ACCESS_CODE = [
   'packages/records/src/store/',
   'packages/server/src/context.ts',
   // Every folder that decides what a caller gets, or copies record data to another place. The last
-  // nine since TUP5S09: none of them imported personal code, and none has a reason to.
+  // nine since TUP5S09, `finance` and `intake` since the merge of main 5067f0a71 (stored document
+  // files, staged rows): none of them imported personal code, and none has a reason to.
   ...[
     'ai',
     'assistant',
@@ -110,8 +111,10 @@ const ACCESS_CODE = [
     'device',
     'experiments',
     'feed',
+    'finance',
     'import-schedules',
     'imports',
+    'intake',
     'jobs',
     'knowledge',
     'offline',
