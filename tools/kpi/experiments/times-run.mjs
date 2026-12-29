@@ -25,6 +25,7 @@ import {
   ktb8Reading,
   ktb9Reading,
   LIMITS,
+  mustGoOn,
   notAsBefore,
   otherCause,
   othersUse,
@@ -254,6 +255,8 @@ class Times {
     this.has9 = ids.includes('KTB9');
     /** What was put into use and must be as it was: `{ home, about, wanted, answer, isChanged }`. */
     this.undos = [];
+    /** What was measured so far: a run that breaks later must not lose a challenger that came too late. */
+    this.seen = { touches: [], windows: [], figures: [], undos: [], stopped: [], slowest: 0 };
     /** How many tests were opened: each has a thing of its own. */
     this.opened = 0;
   }
@@ -517,10 +520,14 @@ class Times {
     }
 
     const asks = Map.groupBy(asksOf(logs), ({ test }) => test);
-    const readings = touches.map((touch) => ({
-      ...{ ...touch, waited: touch.answered - touch.began },
-      ...touchReading(touch, asks.get(touch.test) ?? []),
-    }));
+    const readings = this.seen.touches;
+    for (const touch of touches) {
+      const least = logs.filter(({ role }) => role.startsWith(`${touch.way}-`)).length;
+      readings.push({
+        ...{ ...touch, waited: touch.answered - touch.began },
+        ...touchReading(touch, asks.get(touch.test) ?? [], least),
+      });
+    }
     // The process of the touches forgets its list at each of them: the ages are those of the others.
     const lists = logs
       .filter(({ role }) => role !== 'kept-1')
@@ -528,12 +535,12 @@ class Times {
     // The ages are those of lists that live 10 seconds: with a fault they may live longer, and nothing is read.
     const kept = readings.filter(({ way }) => way === 'kept');
     const ages = this.isWhole ? agesMet(kept, lists) : [];
-    await this.returned(tests, ticker);
+    await this.returned(readings, tests, ticker);
     return { readings, ages, processes: logs.length };
   }
 
   /** The last winners go back; then the rows say that the touches moved the tests, and nothing else did. */
-  async returned(tests, ticker) {
+  async returned(readings, tests, ticker) {
     for (const i of TENANTS.touched) {
       await ticker.get('job', { tenantId: this.tenantIds[i], now: Date.now() });
     }
@@ -546,6 +553,10 @@ class Times {
         .get(testId)
         .events.filter(({ event }) => ['dropped', 'returned', 'stopped'].includes(event))
         .sort((x, y) => x.rev - y.rev);
+      const isInTime = readings.some(({ test, way, ms }) => test === no && ms <= LIMITS[way]);
+      if (!first && isInTime) {
+        throw new Error(`KTB8: the test ${no} stopped giving its version, and nothing moved it`);
+      }
       if (first && first.code !== 'price_floor') {
         throw new Error(`KTB8: the test ${no} was ${first.event} for ${first.code}, not its touch`);
       }
@@ -583,11 +594,18 @@ class Times {
       { name: 'all', from: everything, to, hits: beside, beside: new Set() },
     ];
     const last = asks.reduce((most, { asked }) => Math.max(most, asked), 0);
+    const read = [];
+    for (const window of windows) {
+      const reading = windowReading(window, asks);
+      read.push(reading);
+      this.seen.windows.push(reading);
+      const stopped = stoppedBeside(window, asks);
+      this.seen.stopped.push(...stopped.map((test) => `${window.name}: ${test}`));
+      mustGoOn(window, asks);
+    }
     return {
-      windows: windows.map((window) => windowReading(window, asks)),
-      stopped: windows.flatMap((window) =>
-        stoppedBeside(window, asks).map((test) => `${window.name}: ${test}`),
-      ),
+      windows: read,
+      stopped: this.seen.stopped,
       // Without the first seconds, in which the processes begin one after the other.
       rate: asks.filter(({ asked }) => asked > WARM_S * 1000).length / (last / 1000 - WARM_S),
     };
@@ -619,13 +637,19 @@ class Times {
     ];
     const backAfter = Object.fromEntries(
       ['fresh', 'kept', 'page'].map((way) => {
-        const first = asks.find((ask) => ask.way === way && ask.came > to && ask.gave);
-        return [way, first ? first.came - to : null];
+        const back = asks.filter((ask) => ask.way === way && ask.came > to && ask.gave);
+        const first = back.reduce((least, { came }) => Math.min(least, came), Infinity);
+        return [way, back.length > 0 ? first - to : null];
       }),
     );
+    const slowest = slowestAnswer(window, calls);
+    this.seen.slowest = slowest;
+    const reading = windowReading(window, asks);
+    this.seen.windows.push(reading);
+    mustGoOn(window, asks);
     return {
-      window: windowReading(window, asks),
-      slowest: slowestAnswer(window, calls),
+      window: reading,
+      slowest,
       ...{ backAfter, cut: { dropped, refused } },
     };
   }
@@ -919,6 +943,15 @@ function keepFindings(root, id, { misses, reading, seed, step, log }) {
   }
 }
 
+/** Keeps what a run saw for each KPI. One without a reading, because the run broke, closes nothing. */
+export function keepAll(root, ids, { seen, readings, ...about }) {
+  const misses = missesOf(seen);
+  for (const id of ids) {
+    const reading = readings[id] ?? { pass: false };
+    keepFindings(root, id, { misses: misses[id], reading, ...about });
+  }
+}
+
 /**
  * Measures KTB8, KTB9 or both in one run; answers a reading for each. `run`: `Child`, `sql`, `log`, `root` and the
  * database server (`target`) of the harness. With a fault it answers whether the times show it, and the parts that need
@@ -930,28 +963,28 @@ export async function measureTimes(run, options) {
   const { log, root } = run;
   const times = new Times(run, { ids, seed, fault, figures, forced });
   await times.begin();
-  const { touches, switches, outage, ticker } = await times.sideBySide();
-  const windows = switches ? [...switches.windows, outage.window] : [];
-  if (fault) return faultReading(fault, { touches, windows });
-
-  const readings = {};
-  const seen = {
-    ...{ touches: touches?.readings ?? [], windows, figures: [], undos: [] },
-    ...{ stopped: switches?.stopped ?? [], slowest: outage?.slowest ?? 0 },
+  const { seen } = times;
+  const keep = (readings) => {
+    if (!fault && figures === 'stored') keepAll(root, ids, { seen, readings, seed, step, log });
   };
-  if (switches) readings.KTB9 = ktb9Reading({ ...switches, ...outage, windows, forced });
-  if (touches) {
-    const worse = await times.worse(ticker);
-    Object.assign(seen, { figures: worse.figures, undos: await times.compared() });
-    const { ages, processes } = touches;
-    readings.KTB8 = ktb8Reading({ ...seen, ...worse, ages, processes, forced });
-  }
-  const misses = missesOf(seen);
-  if (figures === 'stored') {
-    for (const [id, reading] of Object.entries(readings)) {
-      keepFindings(root, id, { misses: misses[id], reading, seed, step, log });
+  const readings = {};
+  try {
+    const { touches, switches, outage, ticker } = await times.sideBySide();
+    const windows = switches ? [...switches.windows, outage.window] : [];
+    if (fault) return faultReading(fault, { touches, windows });
+    if (switches) readings.KTB9 = ktb9Reading({ ...switches, ...outage, windows, forced });
+    if (touches) {
+      const worse = await times.worse(ticker);
+      Object.assign(seen, { figures: worse.figures, undos: await times.compared() });
+      const { ages, processes } = touches;
+      readings.KTB8 = ktb8Reading({ ...seen, ...worse, ages, processes, forced });
     }
+  } catch (error) {
+    // Recorded as broken, and red all the same: a second run on this code must not wash it away.
+    keep({});
+    throw error;
   }
+  keep(readings);
   return readings;
 }
 

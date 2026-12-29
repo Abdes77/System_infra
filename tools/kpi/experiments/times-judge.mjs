@@ -34,7 +34,7 @@ export const AFTER_MS = 1_000;
 const SILENCE_MS = { fresh: 500, kept: 1_000 };
 /** The ages of a kept list, in steps of so much: a touch has to meet each. */
 const AGE_STEP_MS = 2_000;
-/** Of the asks about a test beside a switch, the part that must have got the challenger: a page asks again late. */
+/** Of the asks about a test beside a switch, the part that must get the challenger: a page asks again late. */
 const GOES_ON = 0.1;
 
 const n = (value) => value.toLocaleString('en-US');
@@ -69,9 +69,9 @@ export function othersUse(before, after, ownMs, seconds) {
  * How long after a touch the challenger was still given, by the answers of every process that asks about the test.
  * With `fresh` it counts from the begin of the act, so that a touch that waits for a lock is part of it; for the
  * others from its answer, because a list that was read just before the commit may live 10 seconds. The moment an
- * answer came counts, not the one it was asked at.
+ * answer came counts, not the one it was asked at. `least`: so many processes must have asked about the test.
  */
-export function touchReading({ test, way, began, answered, gave }, asks) {
+export function touchReading({ test, way, began, answered, gave }, asks, least = 1) {
   const from = way === 'fresh' ? began : answered;
   const end = answered + LIMITS[way] + AFTER_MS;
   let last = from;
@@ -79,6 +79,7 @@ export function touchReading({ test, way, began, answered, gave }, asks) {
   // The act that was refused must not have got the version itself.
   if (gave) last = Infinity;
   const byProcess = Map.groupBy(asks, ({ proc }) => proc);
+  mustReach(`KTB8, the test ${test}`, { processes: byProcess.size }, { processes: least });
   for (const [proc, own] of byProcess) {
     const came = own.map((ask) => ask.came).sort((x, y) => x - y);
     if (!own.some((ask) => ask.gave && ask.came < began && ask.came >= began - BEFORE_MS)) {
@@ -245,9 +246,32 @@ export function windowReading({ name, from, to, hits }, asks) {
   return found;
 }
 
-/** The tests beside a switch that no longer give the challenger, by the way they are asked. */
+/**
+ * Throws when a process that asked about a test before the window got no answer about it in a half of the time that is
+ * judged: the asks of the others would reach the number of a window without it.
+ */
+export function mustGoOn({ name, from, to, hits, beside = new Set() }, asks) {
+  const own = asks.filter(({ test }) => hits.has(test) || beside.has(test));
+  const groups = Map.groupBy(own, ({ proc, way, test }) => `${proc} ${way} ${test}`);
+  for (const [group, all] of groups) {
+    if (!all.some(({ asked }) => asked < from && asked >= from - BEFORE_MS)) continue;
+    const start = all[0].way === 'fresh' ? from : from + LIMITS.kept;
+    const middle = (start + to) / 2;
+    const isAnswered = (after, until) => all.some(({ came }) => came > after && came <= until);
+    if (!isAnswered(start, middle) || !isAnswered(middle, to)) {
+      throw new Error(`KTB9: ${group} got no answers any more after ${name}`);
+    }
+  }
+}
+
+/**
+ * The tests beside a switch that no longer give the challenger, by the way they are asked. The first 10 seconds do not
+ * count: a kept answer would give it then also when the switch had stopped them.
+ */
 export function stoppedBeside({ name, from, to, beside }, asks) {
-  const own = asks.filter(({ test, came }) => beside.has(test) && came > from && came <= to);
+  const own = asks.filter(
+    ({ test, came }) => beside.has(test) && came > from + LIMITS.kept && came <= to,
+  );
   const groups = Map.groupBy(own, ({ test, way }) => `${test} ${way}`);
   if (beside.size > 0 && new Set(own.map(({ test }) => test)).size < beside.size) {
     throw new Error(`KTB9: a test beside ${name} was not asked for`);

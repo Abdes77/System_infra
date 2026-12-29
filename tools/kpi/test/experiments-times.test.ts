@@ -4,10 +4,14 @@
 // were on their way at a switch; the way to the database that can be cut; the planted faults, whose text has to be in
 // the source; the findings, the deadline and the arguments. The measurement itself is not run here.
 import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { cutProxy } from '../experiments/cut-proxy.mjs';
 import { checkFault, FAULTS, TIMES_FAULTS } from '../experiments/guard-faults.mjs';
+import { findings, openFindings } from '../experiments/guard-run.mjs';
 import {
   ASKS_A_SECOND,
   agesMet,
@@ -15,6 +19,7 @@ import {
   ktb8Reading,
   ktb9Reading,
   LIMITS,
+  mustGoOn,
   notAsBefore,
   otherCause,
   othersUse,
@@ -24,7 +29,7 @@ import {
   WINDOW_ASKS,
   windowReading,
 } from '../experiments/times-judge.mjs';
-import { asksOf, faultReading, missesOf } from '../experiments/times-run.mjs';
+import { asksOf, faultReading, keepAll, missesOf } from '../experiments/times-run.mjs';
 import { DEADLINES_S, deadlineOf, KPIS, parseArgs, throughPort } from '../experiments.mjs';
 
 type Way = 'fresh' | 'kept' | 'page';
@@ -95,6 +100,11 @@ describe('a touch', () => {
     expect(() => touchReading(touch('kept'), ended)).toThrow('heard nothing about 1');
     const other = [...all, ...asks({ proc: 'p2' })];
     expect(() => touchReading(touch('kept'), other)).toThrow('p2 was not given the version of 1');
+  });
+  it('says nothing when a process never asked about the test, or nobody did', () => {
+    const all = asks({}, { until: ANSWERED });
+    expect(() => touchReading(touch('kept'), all, 3)).toThrow('processes 1, fewer than 3');
+    expect(() => touchReading(touch('kept'), [])).toThrow('processes 0, fewer than 1');
   });
 
   it('meets a kept list of every age, or the run says nothing', () => {
@@ -274,6 +284,23 @@ describe('a window of KTB9', () => {
     ]);
     expect(() => stoppedBeside(beside, all)).toThrow('beside all was not asked for');
   });
+  it('sees a test beside a short window that stops when its kept answer is over', () => {
+    const beside = { ...window, to: FROM + 28_000, beside: new Set([2]) };
+    const stops = asks({ test: 2 }, { until: FROM + LIMITS.kept });
+    expect(stoppedBeside(beside, [...all, ...stops])).toEqual(['2 kept']);
+  });
+  it('says nothing when one way of asking falls silent, however many the others are', () => {
+    const pages = asks({ way: 'page' }, { every: 10, until: FROM });
+    const after = (at: number) => all.filter(({ way, came }) => way !== 'kept' || came < at);
+    expect(() => mustGoOn(window, [...all, ...pages])).not.toThrow();
+    for (const at of [FROM + 5_000, FROM + 15_000]) {
+      const some = [...after(at), ...pages];
+      expect(windowReading(window, some).kept).toBeGreaterThan(WINDOW_ASKS);
+      expect(() => mustGoOn(window, some)).toThrow('p1 kept 1 got no answers any more after all');
+    }
+    const beside = { ...window, hits: new Set([2]), beside: new Set([1]) };
+    expect(() => mustGoOn(beside, after(FROM + 5_000))).toThrow('p1 kept 1 got no answers');
+  });
 });
 
 describe('KTB9', () => {
@@ -340,6 +367,39 @@ describe('the planted faults', () => {
       faultReading('no-valid-until', { touches: null, windows: [], ...seen });
     expect(page({ windows: late('page') }).found).toBe(true);
     expect(page({ windows: late('kept'), touches: touches(20_000) }).found).toBe(false);
+  });
+});
+
+describe('the findings', () => {
+  const ids = ['KTB8', 'KTB9'];
+  const seen = (late: object[]) => ({
+    ...{ touches: [], figures: [], undos: [], stopped: [], slowest: 0 },
+    windows: [{ name: 'all', late }],
+  });
+  const about = { seed: 1, step: 'TAB3S12', log: () => {} };
+  let root = '';
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('of a run that broke are kept, and only a whole run on other code closes them', () => {
+    root = mkdtempSync(join(tmpdir(), 'ktb9-'));
+    const [server, ...others] = [
+      ...['packages/server/src/experiments', 'packages/server-admin/src/experiments'],
+      ...['packages/experiment-rules/src', 'packages/experiments/src'],
+      ...['packages/db/migrations/platform', 'packages/db/migrations/tenant'],
+    ].map((dir) => join(root, dir)) as [string, ...string[]];
+    for (const dir of [server, ...others]) mkdirSync(dir, { recursive: true });
+    keepAll(root, ids, { ...about, seen: seen([{ test: 7 }]), readings: {} });
+    expect(openFindings(root, ids).same).toMatchObject([
+      { kpi: 'KTB9', rule: 'all', step: 'TAB3S12' },
+    ]);
+
+    writeFileSync(join(server, 'kept.ts'), 'repaired');
+    keepAll(root, ids, { ...about, seen: seen([]), readings: {} });
+    expect(openFindings(root, ids).older).toHaveLength(1);
+    const readings = { KTB8: { pass: true }, KTB9: { pass: true } };
+    keepAll(root, ids, { ...about, seen: seen([]), readings });
+    expect(openFindings(root, ids)).toMatchObject({ same: [], older: [] });
+    expect(findings(root)).toHaveLength(1);
   });
 });
 
