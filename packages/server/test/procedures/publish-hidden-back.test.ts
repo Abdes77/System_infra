@@ -83,7 +83,7 @@ describe('what was hidden from the publisher stays judged', () => {
   let deal = '';
   beforeAll(async () => {
     ws = await crmWorkspace('standard', extra);
-    await overrideFeatures(ws.tenantId, { 'records.formulas': true });
+    await overrideFeatures(ws.tenantId, { 'records.formulas': true, 'access.tags': true });
     admin = ws.members.admin;
     editor = ws.members.limited;
     desk = publishDesk(app, ws);
