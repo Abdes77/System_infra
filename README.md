@@ -1027,6 +1027,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 234, TIMPVG, chain d. Deploy: nothing
 3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
 4. Pull request 276, TIMPVH, chain a. Deploy: nothing
+5. Pull request 283, TAS5, chain a. Deploy: migration tenant/4640_shared_screens.sql (two new tables, additive); no new variable, no start-up check
 
 ## Who builds what
 
@@ -1095,7 +1096,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T17:29Z, orders read 1003 of 1003; 25 places
+- a: last heard from 2026-12-29T17:50Z, orders read 1003 of 1003; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1003; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 1003; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 1003; marked away until 2026-12-29T21:00Z; 12 places
