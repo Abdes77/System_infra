@@ -22,7 +22,9 @@
 //    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
 //    `records_copying` when the tenant's records are being moved, and `changed_since:
 //    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it);
+//    check phase's guard could not see a change made after it). For the same reason every `guard`
+//    table must still hold the snapshot's rows, and the same rows after the swap as before it, else
+//    the run is refused `changed_since:<table>`: an invoice posted after the check is never lost;
 //    Records that stay deleted (deleted.ts) are deleted again before anything counts them;
 // 4. the built-in replay step `records.versions.raise` (versions.ts): every replaced row that carries
 //    a version a client can hold gets one above all the tenant ever had, so a save based on what
@@ -59,7 +61,8 @@
 //   3. [the place of part 54's lock `erp.restore:<tenant>`, taken whole; it comes with that part];
 //   4. the tenant's records lock, exclusively (`LOCK_WRITERS`), 500 ms at a time;
 //   5. the rows of the tables marked `lockBeforeSwap`;
-//   6. the replaced rows, then the lock of the stored totals with the events set aside.
+//   6. the rows of the `guard` tables an app role may change, by id (`lockedGuardPrints`);
+//   7. the replaced rows, then the lock of the stored totals with the events set aside.
 // A write of the migrator takes no records lock, so it can meet the swap in a deadlock (KR3-20).
 import { setTimeout as pause } from 'node:timers/promises';
 import {
@@ -116,6 +119,8 @@ import {
   type GuardPrints,
   guardPrints,
   guardsChanged,
+  guardTableRewound,
+  lockedGuardPrints,
   RECORDS_COPYING,
   restoreReplays,
 } from './replay.ts';
@@ -636,6 +641,8 @@ function swapChange(
         const info = ctx.manifest[t];
         if (info?.restore === 'counter') merge[t] = [...(info.columns ?? [])];
       }
+      const guardTables = replace.filter((t) => ctx.manifest[t]?.restore === 'guard');
+      const guardedBefore = await lockedGuardPrints(q, guardTables, tx.tenantId);
       const versioned = await versionedNow(ctx, q, tx.storage.records);
       const held = await liveVersions(
         q,
@@ -680,6 +687,13 @@ function swapChange(
       if (layout?.value !== tx.storage.records) {
         throw new RestoreRefusal('changed_since:storage_state');
       }
+      const rewound = await guardTableRewound(
+        q,
+        guardedBefore,
+        (t) => Number(asObject(counts[t]).deleted),
+        tx.tenantId,
+      );
+      if (rewound !== null) throw new RestoreRefusal(`changed_since:${rewound}`);
       // The records that stay deleted, before anything counts the restored ones.
       const keptDeleted = await keepDeleted(tx, records, deletions, prepared.cascade);
       await checkFiles(q, tx.tenantId, files);

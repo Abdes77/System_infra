@@ -14,6 +14,7 @@ export {
 } from './call.ts';
 export {
   authorizeUrl,
+  clientSecretValues,
   DEFAULT_LIFETIME_SECONDS,
   MAX_TOKEN_BYTES,
   OAUTH_MAX_RESPONSE_BYTES,

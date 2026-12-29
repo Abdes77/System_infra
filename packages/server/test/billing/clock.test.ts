@@ -449,6 +449,28 @@ describe('a workspace whose subscriptions are not all as usual', () => {
     }
   });
 
+  it('staff corrected the workspace a hand-made one names, and older events come late: the right one gets it', async () => {
+    const wrong = await paidSignup();
+    await rig.mock.cancel(wrong.sub);
+    const right = await paidSignup();
+    await rig.mock.cancel(right.sub);
+    const next = byHand(right.sub, 'active', { tenantId: wrong.tenantId });
+    held(next).customer = `cus_new_${next}`;
+    const failed = await rig.hold(() => rig.mock.renew(next, 'failed'));
+    const late = [
+      about('invoice.payment_failed', failed.id),
+      buildEvent('customer.subscription.updated', held(next)),
+    ];
+    held(next).metadata = { tenantId: right.tenantId };
+    for (const event of late) {
+      await done(event);
+      expect(await clockOf(wrong.tenantId)).toBeNull();
+      expect(await subscriptionsOf(wrong.tenantId)).toHaveLength(1);
+      expect(await subscriptionsOf(right.tenantId)).toHaveLength(2);
+      expect(await clockOf(right.tenantId)).not.toBeNull();
+    }
+  });
+
   it('its own subscriptions are judged whatever Stripe customer they hang on', async () => {
     const { tenantId, sub, next } = await debit();
     held(next).customer = `cus_other_${next}`;
@@ -582,14 +604,56 @@ describe('what an event names', () => {
   });
 });
 
+describe('a subscription that Stripe says does not exist', () => {
+  const claimOf = async (event: string) =>
+    (
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select tries::int, claimed_at from platform.billing_event_claims where event_id = $1',
+          [event],
+        ),
+      )
+    )[0];
+
+  it('fails the event each time, open and to be seen, and it is done once the subscription is there', async () => {
+    const { sub } = await paidSignup();
+    const paid = await rig.hold(() => rig.mock.renew(sub, 'paid'));
+    for (const type of ['invoice.paid', 'invoice.payment_failed', 'invoice.voided']) {
+      const missing = `sub_${crypto.randomUUID().replaceAll('-', '')}`;
+      const event = buildEvent(type, {
+        ...structuredClone(rig.mock.state.invoices.get(paid.id)),
+        parent: { type: 'subscription_details', subscription_details: { subscription: missing } },
+      });
+      for (const tries of [1, 2, 3]) {
+        expect((await rig.post(event)).status, type).toBe(500);
+        expect(await claimOf(event.id), type).toEqual({ tries, claimed_at: null });
+      }
+      const rows = await withConn('migrator', 'platform', (c) =>
+        c.query('select 1 from platform.revenue_entries where source_id = $1', [paid.id]),
+      );
+      expect(rows, type).toEqual([]);
+      const there = {
+        ...structuredClone(held(sub)),
+        id: missing,
+        metadata: {},
+        status: 'canceled',
+      };
+      rig.mock.state.subscriptions.set(missing, there);
+      await done(event);
+      expect(await claimOf(event.id), type).toBeUndefined();
+    }
+  });
+});
+
 describe('a run that was taken over', () => {
   it('is not answered as processed: the event is the other run’s, and the sender comes again', async () => {
     const { tenantId, sub } = await paidSignup();
     const invoice = await rig.hold(() => rig.mock.renew(sub, 'failed'));
     const event = about('invoice.payment_failed', invoice.id);
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const finish = vi.fn(async (_event: string, _token: string) => false);
     const platform = new Proxy(platformApi(), {
-      get: (t, k) => (k === 'billing_event_finish' ? async () => false : Reflect.get(t, k)),
+      get: (t, k) => (k === 'billing_event_finish' ? finish : Reflect.get(t, k)),
     });
     await expect(onBillingEvent(event, { stripe: rig.stripe, platform })).rejects.toMatchObject({
       status: 409,
@@ -599,5 +663,10 @@ describe('a run that was taken over', () => {
     expect(await recorded(event.id)).toBe(false);
     // Its work was done, and is safe to do again.
     expect(await clockOf(tenantId)).not.toBeNull();
+    // The other run ends it. An event that stays open is an alert of the platform after an hour,
+    // which the tests of the alerts read in this same database.
+    const [id, token] = finish.mock.calls[0] ?? ['', ''];
+    expect(id).toBe(event.id);
+    expect(await platformApi().billing_event_finish(id, token)).toBe(true);
   });
 });

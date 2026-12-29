@@ -319,7 +319,19 @@ const tenants = {
     .input(tenantId)
     .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        confirmSubdomain: z.string(),
+        /**
+         * The number of posted financial documents staff read before they delete the tenant. Without it, or
+         * with another number than there are, a tenant that has any answers `CONFLICT`
+         * `posted_documents` with the number in `fields`; one whose database gives no answer
+         * `posted_unreadable`, whatever stands here.
+         */
+        confirmPostedDocuments: z.number().int().min(0).optional(),
+      }),
+    )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
@@ -1677,6 +1689,42 @@ const design = {
     .output(platformDesignSchema),
 };
 
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
+  set: adminProcedure('jobs.manage')
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
+    .output(assistantSwitchSchema),
+};
+
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
 // files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
 // 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
@@ -1755,7 +1803,10 @@ export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
 /** A retained file of a tenant (`platform.retained_archives`), not its content. */
 export const retainedArchiveSchema = z.object({
   id: z.string(),
-  /** What the file holds: `audit`. */
+  /**
+   * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them).
+   */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
   source: z.enum(['archive', 'deletion']),
@@ -2394,6 +2445,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  assistantSwitch,
   lifecycle,
   rollouts,
   changeSets,
