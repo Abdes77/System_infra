@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { closeConnections } from '../../packages/db/src/testing.ts';
 import { SlowFirstSequencer } from '../../vitest.config.ts';
-import { meanSeconds, readingsOf, whyNotWhole } from './shard-durations.mjs';
+import { meanSeconds, readingsOf, whyNotWhole, withMissing } from './shard-durations.mjs';
 import { DURATIONS_FILE, medianSeconds, readDurations, splitShards } from './shard-split.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
@@ -164,6 +164,15 @@ describe('the durations of the split', () => {
     expect(whyNotWhole({}, [])).toContain('only 0 of');
     expect(whyNotWhole(of(listed, 0), listed)).toBe('every duration is 0');
     expect(whyNotWhole({ ...of(listed, 0), 't4.test.ts': 0.1 }, listed)).toBeNull();
+  });
+
+  it('are only added to with --missing: what is known stays, a file that is gone is not added', () => {
+    const merged = withMissing({ b: 2, gone: 3 }, { a: 1, b: 9, old: 4 }, ['a', 'b', 'c', 'a']);
+    expect(Object.entries(merged)).toEqual([
+      ['a', 1],
+      ['b', 2],
+      ['gone', 3],
+    ]);
   });
 
   it('writes nothing for the log of one shard, and says why', () => {

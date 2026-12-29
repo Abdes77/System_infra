@@ -55,10 +55,17 @@ const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skip
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
 const split = process.env.ERP_TEST_ENV === 'split';
-const env = parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8'));
+const root = dirname(new URL(import.meta.url).pathname);
+const env = {
+  ...parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8')),
+  // Node keeps what V8 compiled of a package for the next process: a run starts 600 workers and
+  // hundreds of children, most of which load the whole server. An entry is taken only for the same
+  // text, version of Node and flags (docs/DECISIONS.md, "TVSP2, local time").
+  NODE_COMPILE_CACHE:
+    process.env.NODE_COMPILE_CACHE ?? join(root, 'node_modules', '.cache', 'erp-compile'),
+};
 const globalSetup = ['tools/db/global-setup.mjs'];
 
-const root = dirname(new URL(import.meta.url).pathname);
 const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `tools/${testFile}`];
 
 // ---------- which node files keep a fresh module context ----------

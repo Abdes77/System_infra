@@ -1,11 +1,13 @@
 // Writes tools/test/shard-durations.json, the seconds of each test file that `--shard` balances by
 // (shard-split.mjs):
-//   node tools/test/shard-durations.mjs <file>...
+//   node tools/test/shard-durations.mjs [--missing] <file>...
 // Each file is the log of a job `tests (<n>)` of GitHub's workflow (the lines
 // `✓  node  packages/x.test.ts (43 tests) 180ms`) or a report of Vitest's reporter `json`
 // (.tmp/verify/vitest.json). Give whole runs, best two of `main`, every shard of each: a file gets
 // the mean of its readings, and a file in none of them loses its entry. The logs of a run:
 //   gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs
+// `--missing` keeps the entries there are and adds only the files that have none (new test files, from
+// one run: its machines are of different speed, which the mean of several runs evens out).
 // Nothing is written when they cover too few of the test files (`whyNotWhole`): a shard is missing.
 // When to refresh it: NOTE below, which the file carries too.
 import { execFileSync } from 'node:child_process';
@@ -13,7 +15,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { DURATIONS_FILE } from './shard-split.mjs';
+import { DURATIONS_FILE, readDurations } from './shard-split.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
 const NOTE = [
@@ -59,6 +61,16 @@ export function meanSeconds(texts) {
   );
 }
 
+/** `known`, and of `seconds` the test files (`listed`) that have no entry there; sorted by path. */
+export function withMissing(known, seconds, listed) {
+  const added = [...new Set(listed)]
+    .filter((path) => !Object.hasOwn(known, path) && Object.hasOwn(seconds, path))
+    .map((path) => [path, seconds[path]]);
+  return Object.fromEntries(
+    [...Object.entries(known), ...added].sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
+}
+
 /** The part of the test files that need a duration of their own; the rest count as the median. */
 const COVERED = 0.8;
 
@@ -94,18 +106,21 @@ function testFiles() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const files = process.argv.slice(2);
+  const missing = process.argv[2] === '--missing';
+  const files = process.argv.slice(missing ? 3 : 2);
   if (files.length === 0) {
-    console.error('usage: node tools/test/shard-durations.mjs <log or report>...');
+    console.error('usage: node tools/test/shard-durations.mjs [--missing] <log or report>...');
     process.exit(1);
   }
-  const seconds = meanSeconds(files.map((f) => readFileSync(f, 'utf8')));
-  const count = Object.keys(seconds).length;
-  const why = whyNotWhole(seconds, testFiles());
+  const read = meanSeconds(files.map((f) => readFileSync(f, 'utf8')));
+  const listed = testFiles();
+  const why = whyNotWhole(read, listed);
   if (why !== null) {
     console.error(`shard-durations: ${why}; nothing written`);
     process.exit(1);
   }
+  const seconds = missing ? withMissing(readDurations(), read, listed) : read;
+  const count = Object.keys(seconds).length;
   writeFileSync(
     join(root, DURATIONS_FILE),
     `${JSON.stringify({ note: NOTE, unit: 'seconds', seconds }, null, 2)}\n`,
