@@ -61,15 +61,14 @@ The machine has 4 CPUs, 15 GB and one shared test database. Start it with `pg_ct
 
 ## 3. The gate, and the full verify
 
-The gate runs the commands of the step in the plan. It does not run `pnpm verify`, which takes long (1,150 to 1,400 s on other containers; 2,726 s, 3,075 s and 2,834 s in the three runs measured here on 25 December 2026, all exit 0; about 2,490 files, 110,000 tests): **it runs for every step, once, last, to its end, with nothing beside it** (no test, no check, no server, no second agent). Since 29 December 2026 (board order 1007; this wins over a brief that says the builder waits) **you start it as your very last command and end; the track session waits for it**, because an agent that asks every ten minutes pays its whole context again each time:
+The gate runs the commands of the step in the plan. It does not run `pnpm verify`, which takes long (1,150 to 1,400 s on other containers; 2,726 s, 3,075 s and 2,834 s in the three runs measured here on 25 December 2026, all exit 0; about 2,490 files, 110,000 tests): **the builder runs it for every step, once, last, to its end, with nothing beside it** (no test, no check, no server, no second agent):
 
 ```
 node autobuild/steps/tadr-checks.mjs start <step id>
+node autobuild/steps/tadr-checks.mjs wait <step id>      # tool timeout 600,000 ms; repeat while it prints STILL RUNNING; never end your turn meanwhile
 ```
 
-Order: everything else of the brief is done and green, the code is formatted, the report is written in full but **without any line that begins with `Verify:`**, then `start`, then end your turn at once with `VERIFY STARTED` as the first line of your final message. The session reads the result: at exit 0 it adds the line `Verify: exit 0` to your report and runs the gate; at a red it wakes you with what was red, and you go on by the list below, then start it again and end again. Never write the line yourself. This one command after the report is wanted, although your prompt says that the report is your last action. A step whose run is still open is not BLOCKED.
-
-`start` works in the background, refuses while another heavy command runs, and records exit code, times and what code it ran over. `node autobuild/steps/tadr-checks.mjs wait <step id>` prints how it stands and what was red.
+`start` works in the background, refuses while another heavy command runs, and records exit code, times and what code it ran over. `wait` prints what was red, and fails when the run died.
 
 **Long commands of a brief go the same way**, because a tool call ends after 10 minutes: `C start <step id> KAD2 KAD3 K1` runs the named ones one after another, each alone, with a log and a record of its own; `C start <step id> list` prints the names there are. For the sample of the KPI tool: `sample-KAD26`, `sample-KAD26-plant`. Do them **before** the full verify, and nothing of the code after either: a record counts only for exactly the code that stands at the gate.
 
@@ -85,7 +84,7 @@ Order: everything else of the brief is done and green, the code is formatted, th
   **The K1 gate** can go red by chance in `packages/server/test/isolation/lifecycle.test.ts`, before any answer is compared: name it in the report and run the gate once more. A K1 that is red in an answer that was compared is a leak, never chance.
 - An outside test that also fails alone, or no green run after four: `STATUS: BLOCKED` with tests and runs.
 
-**A reviewer** did not see the work: judge the diff, not the reasons. Run the step's commands (`C quick ...` or `C apart ...`). **When you changed any code file, also a test, the full verify is run again**: write your review report, then `start` with the step's id as your last command, and end at once with `VERIFY STARTED`; the track session waits for it and wakes you when it is red. The gate asks for its record. A frozen case that is wrong may be corrected by you, with the reason in your report. When you changed nothing but documents, no full verify is needed.
+**A reviewer** did not see the work: judge the diff, not the reasons. Run the step's commands (`C quick ...` or `C apart ...`). **When you changed any code file, also a test, the full verify is run again, by you**: `start` and `wait` with the step's id, last; the gate asks for its record. A frozen case that is wrong may be corrected by you, with the reason in your report. When you changed nothing but documents, no full verify is needed.
 
 ## 4. The report
 
