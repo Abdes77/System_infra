@@ -2098,3 +2098,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | S081 | K6 | navigation p95 86.5 ms; shell 321.54 kB gzip | target met; visited p95 86.5 ms, hovered p95 50.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | TADYS16 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 558 ms, p95 4550 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-29 | TADYS16 | K6 | navigation p95 66.2 ms; shell 321.54 kB gzip | target met; visited p95 66.2 ms, hovered p95 39.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1185 ms, p95 4559 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S081 | K6 | navigation p95 61.6 ms; shell 321.54 kB gzip | target met; visited p95 61.6 ms, hovered p95 47.6 ms; browser test e2e/perf/navigation.spec.ts |
