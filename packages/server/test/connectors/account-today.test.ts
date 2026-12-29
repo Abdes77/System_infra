@@ -13,6 +13,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressRequest } from '@erp/egress';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -46,6 +47,14 @@ import {
   stopBeforeClaim,
   TOKEN_PATHS,
 } from './account-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILE = fileURLToPath(new URL('./account-today.json', import.meta.url));
 const WRITE = process.env.WRITE_GOLDEN === '1';

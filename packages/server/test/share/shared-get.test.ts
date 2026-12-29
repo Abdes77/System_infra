@@ -7,10 +7,10 @@ import type { ScreenDoc } from '@erp/api-contract/screen';
 import type { BlockNode, ConfigObject } from '@erp/config';
 import { AUDIT_LOG_SOURCE, type Json, platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { ROLE_VARS_MAX_IDS } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import type { ScreenContext } from '../../src/assistant/screens.ts';
 import {
@@ -54,6 +54,18 @@ import {
   opensOf,
   personActor,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BRANCH = newId();
 const CLOSE = objectOf('field', 'expected_close', DEAL).id;

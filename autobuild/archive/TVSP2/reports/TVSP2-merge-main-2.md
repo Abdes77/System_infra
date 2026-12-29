@@ -189,6 +189,10 @@ Durations are fresh, from main 6e466b920 and ours 7912b7840 and 55c8762d1; predi
 
 The baseline has the new title of that case. `baseline-refresh` still names main's old one, as before.
 
+## Merge of main 217c2c8ae (pull request 284)
+
+One conflict, `docs/DECISIONS.md`: both sides. 13 of its new test files got an undo block, after a look for work that outlives them; new files that open a server, race or have cases near 5 s stay in a process of their own. The 53 test files of the merge passed but for one case: main's `apps/client/test/shared-list.test.tsx`, "asks once at a visit…" (4 calls for 3), which passed in 7 of 7 runs after that. Typecheck, lint and check are green. Baseline: 3,287 files, 144,907 tests; main's 144,847 are in it by name, but for the renamed shard case. The 34 new files count as the median duration.
+
 ## Not proven
 
 - The four newest `node-fresh` files ran with the other changed files only, not in the shuffled run, and not under the finder.

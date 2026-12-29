@@ -5,6 +5,7 @@
 Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a`, pull request 196.
 
 - **Done:** four merges of main (5067f0a71, 7215d8ee0, 3e7bada16, 6e466b920); undo blocks for about 500 more test files; balanced shards; the repair of the worker that got slower with every file (`closeConnections`); no `node-fresh` file leaves a server, a request under way or a timer that does something to the next one; the count baseline.
+- **Last merge of main:** 217c2c8ae (pull request 284); GitHub was green on ddd5322fb before it.
 - **Reviewed:** everything up to 55c8762d1, pass with notes; the notes are repaired.
 - **Open, in this order:**
   1. GitHub's run on the last commit. `verify` was green on 7912b7840; 55c8762d1 had one case out of time (`export-pieces`), repaired.

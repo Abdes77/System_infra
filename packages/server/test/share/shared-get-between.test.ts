@@ -4,11 +4,19 @@
 import type { ScreenDoc } from '@erp/api-contract/screen';
 import type { BlockNode } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, type Member, NAME, type Workspace } from '../procedures/support.ts';
 import { auditOf, screenBlock as block, eventsOf, opensOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** `before` runs once the row is read and before the cut; `failure` is what the store throws. */
 const between = vi.hoisted(() => ({

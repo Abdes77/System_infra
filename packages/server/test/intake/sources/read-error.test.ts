@@ -3,6 +3,7 @@
 // real; the sample connector's operations get a `readError` here, as a vendor's track writes one,
 // and the vendor of kit.ts refuses. Vitest loads this file's modules anew, so no other file sees it.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getConnector } from '../../../src/connectors/registry.ts';
@@ -17,6 +18,15 @@ import { monday } from '../../../src/intake/sources/monday.ts';
 import { mondayFake } from './fakes/monday.ts';
 import { sample, sampleFake } from './fakes/sample.ts';
 import { kitClock, prepareKit, type StartedSource, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type ReadError = (res: { status: number; body: Uint8Array }) => JsonObject | null;
 

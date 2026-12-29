@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-29T18:33:17.942Z",
- "commit": "55c8762d1b",
+ "taken": "2026-12-29T19:33:26.281Z",
+ "commit": "e3308caafc",
  "sources": [
   "/tmp/claude-0/s/892665889555/scratchpad/m.8RGj/combined.json"
  ],
@@ -5226,6 +5226,456 @@
      0
     ],
     "a refused call > gives the reason of a CONFLICT answer only": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/client/test/shared-list.test.tsx": {
+   "tests": 41,
+   "skipped": 0,
+   "names": {
+    "own shares > says the state open in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state sending in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state sent in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state partly_sent in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state not_sent in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state rights_changed in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state taken_back in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > says the state expired in words, and offers what it allows": [
+     1,
+     0
+    ],
+    "own shares > lists each address with its state in words, newest first, and names its buttons": [
+     1,
+     0
+    ],
+    "own shares > not_sent with an unconfirmed address: not every address is confirmed, never \"not sent\" of it": [
+     1,
+     0
+    ],
+    "own shares > partly_sent with an unconfirmed address: not every address is confirmed, never \"not sent\" of it": [
+     1,
+     0
+    ],
+    "own shares > shows a second page with \"Show more\", and puts the focus on its first row": [
+     1,
+     0
+    ],
+    "own shares > a second page that cannot be loaded is said by its own error, and can be asked again": [
+     1,
+     0
+    ],
+    "own shares > asks once at a visit, and once more at the next, whatever was loaded before": [
+     1,
+     0
+    ],
+    "own shares > asks every 5 s while a young share is sending: not when hidden, not afterwards": [
+     1,
+     0
+    ],
+    "own shares > asks every 60 s while the newest sending share is older than 2 minutes": [
+     1,
+     0
+    ],
+    "own shares > keeps the list and says no error when a round fails, and the next one comes": [
+     1,
+     0
+    ],
+    "own shares > says that nothing was shared, and how to": [
+     1,
+     0
+    ],
+    "own shares > says that it loads until the answer is there": [
+     1,
+     0
+    ],
+    "own shares > a list never loaded is an error with \"Try again\"": [
+     1,
+     0
+    ],
+    "own shares > tells a support session that shares are private": [
+     1,
+     0
+    ],
+    "own shares > is not there without the feature, and asks for nothing": [
+     1,
+     0
+    ],
+    "own shares > is not there on the app host, and asks for nothing": [
+     1,
+     0
+    ],
+    "own shares > copies and opens the address of a mailed link": [
+     1,
+     0
+    ],
+    "own shares > without a clipboard the address stands there, selected": [
+     1,
+     0
+    ],
+    "own shares > in the test language: the title and the address have their own direction": [
+     1,
+     0
+    ],
+    "own shares > takes a share back with 0 mails out, and says so": [
+     1,
+     0
+    ],
+    "own shares > takes a share back with 1 mails out, and says so": [
+     1,
+     0
+    ],
+    "own shares > takes a share back with 2 mails out, and says so": [
+     1,
+     0
+    ],
+    "own shares > with no mail out but an unconfirmed address says that it is not known": [
+     1,
+     0
+    ],
+    "own shares > cancelled: nothing is called, and the focus is back on the button": [
+     1,
+     0
+    ],
+    "own shares > a share gone meanwhile closes the confirmation and asks the list again": [
+     1,
+     0
+    ],
+    "own shares > asks before it takes a share back, naming it, and speaks of no link for a copy": [
+     1,
+     0
+    ],
+    "own shares > a failure (network) is not certain: the row stays, and a second press succeeds": [
+     1,
+     0
+    ],
+    "own shares > a failure (FORBIDDEN) is not certain: the row stays, and a second press succeeds": [
+     1,
+     0
+    ],
+    "own shares > without a connection it fails at once, and nothing is sent when it returns": [
+     1,
+     0
+    ],
+    "own shares > closed while the call runs: a failure is said on the page": [
+     1,
+     0
+    ],
+    "own shares > a failure that comes while the next share is asked about is still said after that one": [
+     1,
+     0
+    ],
+    "own shares > a round begun before the take back and answered after it changes nothing": [
+     1,
+     0
+    ],
+    "own shares > an answer (taken back) after somebody else signed in touches nothing of theirs": [
+     1,
+     0
+    ],
+    "own shares > an answer (gone) after somebody else signed in touches nothing of theirs": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/client/test/shared-screen.test.tsx": {
+   "tests": 42,
+   "skipped": 0,
+   "names": {
+    "the shared page > draws the screen, its title, who shared it and until when": [
+     1,
+     0
+    ],
+    "the shared page > says that it loads: one line for its code, a skeleton for the answer": [
+     1,
+     0
+    ],
+    "the shared page > shows a skeleton under the title while the code that draws the screen loads": [
+     1,
+     0
+    ],
+    "the shared page > says in a status that parts are missing: 1": [
+     1,
+     0
+    ],
+    "the shared page > says in a status that parts are missing: 2": [
+     1,
+     0
+    ],
+    "the shared page > says who shared it: the viewer himself, or a colleague without a name": [
+     1,
+     0
+    ],
+    "the shared page > with nothing left to show: the title, who shared it and one sentence, no number": [
+     1,
+     0
+    ],
+    "the shared page > refuses in one text and an alert, without a title or a name": [
+     1,
+     0
+    ],
+    "the shared page > refuses 7, which is no id, in the same text and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > refuses 01A2A0EB-D988-7462-A296-0A6F2349FDC3, which is no id, in the same text and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > refuses 01a2a0eb-d988-7462-a296-0a6f2349fdc30, which is no id, in the same text and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > refuses 01a2a0eb-d988-7462-a296-0a6f2349fdc3%2F, which is no id, in the same text and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > is not found without assistant.share, and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > is not found without assistant.screens, and asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > is not found on the app host": [
+     1,
+     0
+    ],
+    "the shared page > any other error is an alert with a button, and the page asks no second time itself": [
+     1,
+     0
+    ],
+    "the shared page > \"Try again\" keeps the focus while it loads and when it failed again": [
+     1,
+     0
+    ],
+    "the shared page > \"Try again\" gives the focus to the title when the screen came, and to the refusal": [
+     1,
+     0
+    ],
+    "the shared page > without a connection says so at once, and the returning one asks nothing by itself": [
+     1,
+     0
+    ],
+    "the shared page > in the test language: the date in it, the title and the name in their own direction": [
+     1,
+     0
+    ],
+    "the shared page > shows a long title and markup in the title and the name as text that may break": [
+     1,
+     0
+    ],
+    "the shared page > never writes the id, the title or the name into the log": [
+     1,
+     0
+    ],
+    "the shared page > the page calls `screens.sharedGet` alone; the blocks read through the runtime": [
+     1,
+     0
+    ],
+    "the shared page > asks once at the first visit and once more at the second": [
+     1,
+     0
+    ],
+    "the shared page > a share taken back since the last visit is refused, and nothing of it is shown": [
+     1,
+     0
+    ],
+    "the shared page > an error goes before an answer the cache still holds": [
+     1,
+     0
+    ],
+    "the shared page > from the address of one share to that of another: one call each, nothing left": [
+     1,
+     0
+    ],
+    "the shared page > a window that gets the focus again asks nothing": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > the owner shares the screen again, and gets a new address": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > is not there for a colleague": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > is not there when nothing of the screen is left": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > is not there in a read-only workspace": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > is not there in a support session": [
+     1,
+     0
+    ],
+    "the shared page > \"Share\" > from one share to another with the form open: the next one is closed and empty": [
+     1,
+     0
+    ],
+    "the shared page > \"What you have shared\" > leads the owner to the list ": [
+     1,
+     0
+    ],
+    "the shared page > \"What you have shared\" > leads the owner to the list when nothing of the screen is left": [
+     1,
+     0
+    ],
+    "the shared page > \"What you have shared\" > leads the owner to the list in a read-only workspace": [
+     1,
+     0
+    ],
+    "the shared page > \"What you have shared\" > is not there for a colleague": [
+     1,
+     0
+    ],
+    "the shared page > \"What you have shared\" > is not there in a support session, where the list is refused": [
+     1,
+     0
+    ],
+    "the shared page > an answer that comes after somebody else signed in is not drawn: they get their own": [
+     1,
+     0
+    ],
+    "the shared page > what was drawn and typed is gone in the moment somebody else is signed in": [
+     1,
+     0
+    ],
+    "the shared page > goes with the session: nothing of it stays in the cache": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/client/test/shared-sign-in.test.tsx": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "back to the shared screen after sign-in > signed out at /shared/01a2a0eb-d988-7462-a296-0a6f2349fdc3: the sign-in page keeps that path": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at /shared/01a2a0eb-d988-7462-a296-0a6f2349fdc3/: the sign-in page keeps that path": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > the code accepted leads to the shared screen, not to the first page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > a second factor asked for after the code comes first, then the shared screen": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at /: the sign-in page alone, and then the first page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at /p/7?view=1#row: the sign-in page alone, and then the first page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at /settings/members: the sign-in page alone, and then the first page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at /builder: the sign-in page alone, and then the first page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with an id in capitals: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with one with something behind it: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with one with more letters: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with one that is no UUID: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with one with braces: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed out at a shared address with one under another path: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > a search string and a hash behind the shared address are not taken along": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > says nothing about the share: the page is the same with and without one": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > on the app host: the sign-in page alone, and then the choice of workspaces": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > the session ends while the shared page is open: back to it after the sign-in": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > the session has ended when a link of the app leads to the shared page": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > the same when the guard of the pages finds it out": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > the session ends on another page: the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > signed in at the address of the sign-in page with a shared screen: sent on at once": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > a locked workspace opens its payment page and asks nothing about the share": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > a sign-out from the shared page ends at the sign-in page alone": [
+     1,
+     0
+    ],
+    "back to the shared screen after sign-in > also when a request is answered `UNAUTHENTICATED` while it runs": [
      1,
      0
     ]
@@ -108673,7 +109123,7 @@
      1,
      0
     ],
-    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, re-exported unchanged from @erp/config": [
+    "feature keys > has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core, schedule.calendly and schedule.calendars, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities, money.currencies and money.numbering, then the builder help key ai.builder, then the intake key intake.core, then the tenant payments key payments.tenant, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then money.packs, then the tests key experiments.core, then the playbook key knowledge.playbooks, then the assistant file key assistant.files, then the screen key assistant.screens, then the webhook key webhooks.core, then the stored totals key totals.rollups, then the import keys intake.pipedrive, intake.airtable, intake.airtable_token, intake.notion and intake.jobber, then the AI actions key ai.actions, then the intake AI key intake.ai, then the advertising keys advertising.core, advertising.google, advertising.meta, advertising.microsoft, advertising.tiktok, advertising.linkedin and advertising.managed, then the ad text key advertising.text, then the tax key finance.tax, then the staff-only key lifecycle.auto_delete, then the period lock key finance.periods, then the voice key assistant.voice, then the import key intake.monday, then the document intake key intake.documents, then the share key assistant.share, re-exported unchanged from @erp/config": [
      1,
      0
     ],
@@ -156125,6 +156575,112 @@
     ]
    }
   },
+  "packages/db/test/shared-screens-table.test.ts": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "tenant.shared_screens > takes the row of its factory, with the defaults of the table": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > accepts a full copy with every column at its limit": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > accepts each state": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses an unknown kind": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses an unknown state": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a 121-character title": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a 501-character note": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a screen of 65,537 bytes": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a screen over 65,536 bytes in fewer characters": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses recipients of 8,193 bytes": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses recipients over 8,192 bytes in fewer characters": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses recipients that are no array": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a 36-character lang": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a 65-character time zone": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a 61-character code": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a copy without a permissions version": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a second row with the same command id, but not in another tenant": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > has its five indexes": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > refuses a row of another tenant": [
+     1,
+     0
+    ],
+    "tenant.shared_screens > neither shows, changes nor deletes a row of another tenant": [
+     1,
+     0
+    ],
+    "tenant.shared_screen_opens > takes the row of its factory, with the time of the opening": [
+     1,
+     0
+    ],
+    "tenant.shared_screen_opens > keeps one row per share, person and day": [
+     1,
+     0
+    ],
+    "tenant.shared_screen_opens > refuses a row without a day": [
+     1,
+     0
+    ],
+    "tenant.shared_screen_opens > refuses a row of another tenant": [
+     1,
+     0
+    ],
+    "tenant.shared_screen_opens > neither shows, changes nor deletes a row of another tenant": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/signin-company.test.ts": {
    "tests": 48,
    "skipped": 0,
@@ -156749,11 +157305,11 @@
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 72 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8)": [
+    "the kinds of design part 38, 2.4 > keeps the change log and the feed epoch, 74 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E, T09E, TS9B, TAB1, T13B, T15K, TAS3, TAB2, TWS9, T15D, TAS8, TAS5)": [
      1,
      0
     ],
-    "the kinds of design part 38, 2.4 > has 65 restore, 67 keep, two counters, nine transient and seven guard": [
+    "the kinds of design part 38, 2.4 > has 65 restore, 69 keep, two counters, nine transient and seven guard": [
      1,
      0
     ]
@@ -315747,6 +316303,148 @@
     ]
    }
   },
+  "packages/print/test/report/screen.test.ts": {
+   "tests": 34,
+   "skipped": 0,
+   "names": {
+    "screen.figure > prints a count as one strong row, 0 as 0": [
+     1,
+     0
+    ],
+    "screen.figure > prints a sum and an average, the average to two decimals": [
+     1,
+     0
+    ],
+    "screen.figure > prints money one line for each currency, compact or not": [
+     1,
+     0
+    ],
+    "screen.figure > prints a hidden measure empty, even when a value came back": [
+     1,
+     0
+    ],
+    "screen.figure > prints the empty text for a refused or an empty total, never 0": [
+     1,
+     0
+    ],
+    "screen.figure > writes numbers compactly in the language of the context": [
+     1,
+     0
+    ],
+    "screen.figure > uses the label of the settings in another language": [
+     1,
+     0
+    ],
+    "screen.figure > asks one totals need with report: true, the one its print reads": [
+     1,
+     0
+    ],
+    "screen.figure > says the time of a total that was computed earlier": [
+     1,
+     0
+    ],
+    "screen.figure > refuses a sum without a field and an unknown format": [
+     1,
+     0
+    ],
+    "screen.chart > draws one currency, a count and an average as report.chart draws them": [
+     1,
+     0
+    ],
+    "screen.chart > draws two currencies apart, in code order, each named and with its own amounts": [
+     1,
+     0
+    ],
+    "screen.chart > names the currency alone without a title, and the time once at the end": [
+     1,
+     0
+    ],
+    "screen.chart > gives each currency its pie": [
+     1,
+     0
+    ],
+    "screen.chart > draws four currencies and names the others in one line": [
+     1,
+     0
+    ],
+    "screen.chart > says when groups are missing: not for 50, for 51 their number, for a cut answer more": [
+     1,
+     0
+    ],
+    "screen.chart > keeps a group without an amount in the currency as a gap": [
+     1,
+     0
+    ],
+    "screen.chart > passes over such a group when there are more than 50": [
+     1,
+     0
+    ],
+    "screen.chart > says of a cut answer that groups may be missing where fewer than 50 are left": [
+     1,
+     0
+    ],
+    "screen.chart > draws a count once and names no currency": [
+     1,
+     0
+    ],
+    "screen.chart > gives a hidden measure no value and no currency, and a refused total no drawing": [
+     1,
+     0
+    ],
+    "screen.chart > asks one totals need, the one its print reads": [
+     1,
+     0
+    ],
+    "screen.chart > knows no second grouping, range or height, and bar, line and pie only": [
+     1,
+     0
+    ],
+    "screen.text > prints a heading of each level and a paragraph": [
+     1,
+     0
+    ],
+    "screen.text > prints a list as one text for each item, with a bullet or its number": [
+     1,
+     0
+    ],
+    "screen.text > prints bold, italic, code and a link as their words, without the address": [
+     1,
+     0
+    ],
+    "screen.text > prints no image: only the words of one": [
+     1,
+     0
+    ],
+    "screen.text > leaves {= 1 } as typed and asks for no data": [
+     1,
+     0
+    ],
+    "screen.text > prints HTML as text, escaped in the document": [
+     1,
+     0
+    ],
+    "screen.text > prints nothing for an empty text": [
+     1,
+     0
+    ],
+    "screen.text > prints heading and muted as one node with the text as it is": [
+     1,
+     0
+    ],
+    "screen.text > prints a right to left text in its own language and direction": [
+     1,
+     0
+    ],
+    "screen.text > takes 20,000 characters in each language and not one more": [
+     1,
+     0
+    ],
+    "the three screen definitions > are version 1 of reports.pages, migrated by parsing, and no report blocks": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/print/test/report/settings-entry.test.ts": {
    "tests": 5,
    "skipped": 0,
@@ -348807,6 +349505,264 @@
     ]
    }
   },
+  "packages/runtime/test/share/share-screen.test.tsx": {
+   "tests": 63,
+   "skipped": 0,
+   "names": {
+    "the share form > a link: the exact input, without a title, addresses or a note": [
+     1,
+     0
+    ],
+    "the share form > a mailed link: the addresses, the title and the note": [
+     1,
+     0
+    ],
+    "the share form > a copy goes by mail alone and asks no \"how\"": [
+     1,
+     0
+    ],
+    "the share form > does not send what was typed in a field that is not shown any more": [
+     1,
+     0
+    ],
+    "the share form > says what each of the two means, and never puts the title of the screen in": [
+     1,
+     0
+    ],
+    "the share form > draws nothing without assistant.share": [
+     1,
+     0
+    ],
+    "the share form > draws nothing without assistant.screens": [
+     1,
+     0
+    ],
+    "the share form > draws nothing with a client that cannot share": [
+     1,
+     0
+    ],
+    "the share form > no address, only separators: said at the field, and nothing is sent": [
+     1,
+     0
+    ],
+    "the share form > five addresses with commas, semicolons and line breaks, each once, and the number left": [
+     1,
+     0
+    ],
+    "the share form > a sixth address is said at the field, and nothing is sent": [
+     1,
+     0
+    ],
+    "the share form > too long: the title, the note and an address, each at its field, and nothing is sent": [
+     1,
+     0
+    ],
+    "the share form > a refusal stands at the field it names, with the text of its code": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"screen\" (too_large) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"screen.root.settings.filter\" (filter) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"screen\" (share_day) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"timeZone\" (invalid) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"commandId\" (key_reused) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"title\" (too_big) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"screen\" (never_heard_of) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a refusal of \"\" (required) stands above the buttons": [
+     1,
+     0
+    ],
+    "the share form > a code of a field without a text gives the general one, at that field": [
+     1,
+     0
+    ],
+    "the share form > the third of four addresses is refused: that one is named and no other": [
+     1,
+     0
+    ],
+    "the share form > after share_no_export a link can be chosen": [
+     1,
+     0
+    ],
+    "the share form > after share_unavailable a link can be chosen": [
+     1,
+     0
+    ],
+    "the share form > FORBIDDEN: one general text, and what was typed stays": [
+     1,
+     0
+    ],
+    "the share form > NOT_FOUND: one general text, and what was typed stays": [
+     1,
+     0
+    ],
+    "the share form > TENANT_READ_ONLY: one general text, and what was typed stays": [
+     1,
+     0
+    ],
+    "the share form > RATE_LIMITED: one general text, and what was typed stays": [
+     1,
+     0
+    ],
+    "the share form > two quick presses and Enter give one call; the fields stand still while it is sent": [
+     1,
+     0
+    ],
+    "the share form > done with a link: its whole address, copied, and said that it was": [
+     1,
+     0
+    ],
+    "the share form > without a clipboard the address is selected, and that is said": [
+     1,
+     0
+    ],
+    "the share form > done by mail: the mails are being sent, never \"sent\", and no address": [
+     1,
+     0
+    ],
+    "the share form > opened, filled in, sent and closed by keyboard alone; the focus is back on the button": [
+     1,
+     0
+    ],
+    "the share form > closed with Escape and opened again it is empty": [
+     1,
+     0
+    ],
+    "the share form > closed with Cancel and opened again it is empty": [
+     1,
+     0
+    ],
+    "the share form > closed with Close and opened again it is empty": [
+     1,
+     0
+    ],
+    "the share form > opened again before the closing animation is over it is empty as well": [
+     1,
+     0
+    ],
+    "the share form > every field has its label and its hints, and every choice its name": [
+     1,
+     0
+    ],
+    "the share form > `ownSharesHref`: a link after sharing and when nobody knows, opened by the app": [
+     1,
+     0
+    ],
+    "the share form > without `ownSharesHref` there is no link, also when nobody knows": [
+     1,
+     0
+    ],
+    "the share form > nothing of it goes into a log line, the address or the browser, and nothing stays when closed": [
+     1,
+     0
+    ],
+    "the share form: the command > is the same after an error with nothing changed, also with an equal screen as a new object": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of the title, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of the addresses, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of the note, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of what is shared, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of how, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of the screen, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change of the language, and no promise stands there any more": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one after a change that was taken back": [
+     1,
+     0
+    ],
+    "the share form: the command > is a new one when the server refused the id itself": [
+     1,
+     0
+    ],
+    "the share form: the command > is another when the same is shared again in a new opening": [
+     1,
+     0
+    ],
+    "the share form: the command > a screen that changed while it was sent: the promise is not made": [
+     1,
+     0
+    ],
+    "the share form: the network > without a connection: one call at once, the text for no answer, and none later": [
+     1,
+     0
+    ],
+    "the share form: the network > a refusal does not say that nobody knows": [
+     1,
+     0
+    ],
+    "the share form: the network > 503: the same text, and the same command at the next press": [
+     1,
+     0
+    ],
+    "the share form: the network > 502 of a proxy: the same text, and the same command at the next press": [
+     1,
+     0
+    ],
+    "the share form: the network > an answer that is none: the same text, and the same command at the next press": [
+     1,
+     0
+    ],
+    "the share form: the network > the share that comes after the form was closed changes nothing in the next one": [
+     1,
+     0
+    ],
+    "the share form: the network > a refusal that comes after the form was closed changes nothing in the next one": [
+     1,
+     0
+    ],
+    "the share form: the network > no answer that comes after the form was closed changes nothing in the next one": [
+     1,
+     0
+    ],
+    "the share form: right to left > an address reads from the left, a title and a note as they are written": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/runtime/test/timeline.test.tsx": {
    "tests": 34,
    "skipped": 0,
@@ -350990,6 +351946,16 @@
      0
     ],
     "changeSets procedures > get, preview and apply; malformed ids and lists are 422, an unknown change set 404": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/connector-types/account-hosts.test.ts": {
+   "tests": 1,
+   "skipped": 0,
+   "names": {
+    "connectorTypes.list with account hosts > H18: the closed list, or * and the ending, then the sign-in hosts, each once": [
      1,
      0
     ]
@@ -387280,7 +388246,7 @@
    }
   },
   "packages/server/test/assistant/card.test.ts": {
-   "tests": 38,
+   "tests": 43,
    "skipped": 0,
    "names": {
     "the card of a record > shows a new deal: the type and every field by its name": [
@@ -387348,6 +388314,26 @@
      0
     ],
     "the card of every row that saves > F-59: never fails for a text that is no id, whatever the row": [
+     1,
+     0
+    ],
+    "the card of a screen to share > shows every block and setting below its place, each id by its name": [
+     1,
+     0
+    ],
+    "the card of a screen to share > F-TAS5-16: shows an address of two spellings once, as one mail goes to it": [
+     1,
+     0
+    ],
+    "the card of a screen to share > leaves out the title of the screen, which no share keeps": [
+     1,
+     0
+    ],
+    "the card of a screen to share > is hidden for a screen the action refuses and for what the caller cannot read": [
+     1,
+     0
+    ],
+    "the card of a screen to share > names a share to take back by its title, day and addresses, only to who made it": [
      1,
      0
     ],
@@ -388080,7 +389066,7 @@
    }
   },
   "packages/server/test/assistant/grounds.test.ts": {
-   "tests": 103,
+   "tests": 104,
    "skipped": 0,
    "names": {
     "every read row only reads > changes nothing of the tenant, in no table": [
@@ -388444,6 +389430,10 @@
      0
     ],
     "the grounds of every read row > screens.check answers something and names every record in it": [
+     1,
+     0
+    ],
+    "the grounds of every read row > screens.sharedList answers something and names every record in it": [
      1,
      0
     ],
@@ -398687,6 +399677,872 @@
     ]
    }
   },
+  "packages/server/test/connectors/account-oauth.test.ts": {
+   "tests": 83,
+   "skipped": 0,
+   "names": {
+    "the OAuth URLs of a definition > O01: {oauth} is the whole host of every URL; a path and a query may follow": [
+     1,
+     0
+    ],
+    "the OAuth URLs of a definition > O01: {api} stands for the sign-in host only where the form names none": [
+     1,
+     0
+    ],
+    "the OAuth URLs of a definition > O01: any other host, a placeholder elsewhere, a port or user info is refused": [
+     1,
+     0
+    ],
+    "the OAuth URLs of a definition > O01: a placeholder is refused with fixed hosts, and a host from a setting has no OAuth": [
+     1,
+     0
+    ],
+    "the OAuth URLs of a definition > O11: the platform's client signs in at no host whose name the tenant typed": [
+     1,
+     0
+    ],
+    "the OAuth URLs of a definition > O11: client_credentials with the platform's client is refused on account hosts": [
+     1,
+     0
+    ],
+    "the request builders > O01: fill the host from the settings, and name that host alone to the gate": [
+     1,
+     0
+    ],
+    "the request builders > O01: without the settings an account connector makes no request; a fixed one needs none": [
+     1,
+     0
+    ],
+    "the request builders > O01: settings that name no account are a ConnectorInputError": [
+     1,
+     0
+    ],
+    "the request builders > O01: a filled URL on another host makes no request, whatever the definition says": [
+     1,
+     0
+    ],
+    "the request builders > O10: 5,000 settings with the pattern .* over the four requests reach no host outside the constants": [
+     1,
+     0
+    ],
+    "the start and the finish > O02: go to the connection's own sign-in host, and the token to its API host": [
+     1,
+     0
+    ],
+    "the start and the finish > O02: the state names the connection, the connector and both hosts in a box of its own": [
+     1,
+     0
+    ],
+    "the start and the finish > O02: the longest hosts there are fit in the state row": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: the host changed by an update in between: oauth_state_invalid, and no token call": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: the host changed in the database only: oauth_state_invalid, and no token call": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a change that moves no host leaves the sign-in good": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a state of before the second box is good for fixed hosts only; a box that does not open, or names no connection, is refused for all": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a state led to another connection of the same account in the database: oauth_state_invalid, and no token call": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a box that names no connection is refused, for fixed hosts too, and no token call is made": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: the second box is that of the state as it was taken, not as it was looked up before": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a connector that is gone answers oauth_off, also for a state of before the second box": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a start and a move at once: the sign-in is good for the account of its address, or for none": [
+     1,
+     0
+    ],
+    "the start and the finish > O04: a connection disabled in between gets no token call, and the state is spent": [
+     1,
+     0
+    ],
+    "the start and the finish > O02: a redirect of the token address is not followed, and what is no token answer stores nothing": [
+     1,
+     0
+    ],
+    "the start and the finish > O02: the longest name there is signs in at its own account; a longer one is refused without being told": [
+     1,
+     0
+    ],
+    "the start and the finish > O05: the host changed by an update while the vendor answers: oauth_state_invalid, nothing stored": [
+     1,
+     0
+    ],
+    "the start and the finish > O05: the host changed in the database only while the vendor answers: the same": [
+     1,
+     0
+    ],
+    "the start and the finish > O05: a tenantId changed while the vendor answers moves no host: the token is stored for the row as it is": [
+     1,
+     0
+    ],
+    "the start and the finish > O05: storeTokens looks at the connector, the lease and the host in that order, before the box": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O03: go to the connection's own sign-in host, for several choices with one accounts host too": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O03: the removal of a connection revokes at its own host": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: the connection moved by an update while the vendor answers: busy, and nothing stored": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: the host changed in the database only while the vendor answers: secrets_unavailable, the lease given back": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: changed in the database only while the vendor refuses: nothing is marked, and nobody is told": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: changed in the database only while the vendor is away: no wait is written for the row": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: changed in the database only while the vendor refuses our client: nothing is paused, and staff hear nothing": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O03: a vendor's own word for a dead token counts by the host that answered": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: broken, paused and ended rows beside due ones: the job asks the vendor for the due ones alone": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: two updates at once while the vendor answers: one wins, and the tokens are those of its host": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: disabled while the vendor answers: the call goes nowhere, and the new token is kept for later": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: twenty broken rows, which stay due and come first, keep the job from no other connection": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: a box that does not open claims no lease, asks no vendor and writes nothing": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: the host changed between the first read and the claim: no host is asked for a token": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: moved and signed in anew between the first read and the claim: the new host gets the new token": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O06: the job goes on with the other connections, and its run does not throw": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O09: a moved connection loses its tokens and its OAuth row, and the vendor is not asked": [
+     1,
+     0
+    ],
+    "the refresh and the revoke > O09: a changed tenantId moves no host and keeps the tokens": [
+     1,
+     0
+    ],
+    "a connection removed and made again under its id > O12: between the start and the finish: oauth_state_invalid, and no token call": [
+     1,
+     0
+    ],
+    "a connection removed and made again under its id > O12: while the vendor answers: oauth_state_invalid, and nothing is stored": [
+     1,
+     0
+    ],
+    "a connection removed and made again under its id > O12: during a refresh: the new connection does not get the old vendor's token": [
+     1,
+     0
+    ],
+    "a client of the connection > K01: a client of the connection is accepted with account hosts of every form, and with fixed ones": [
+     1,
+     0
+    ],
+    "a client of the connection > K01: a mix with the platform client, the code flow and missing secrets are refused": [
+     1,
+     0
+    ],
+    "a client of the connection > K02: each connection signs in with its own client, and never with the platform one": [
+     1,
+     0
+    ],
+    "a client of the connection > K03: the client secret reaches the token and revoke address of the customer's host only": [
+     1,
+     0
+    ],
+    "a client of the connection > K04: a missing or blank client value: oauth_not_configured, no call, no lease, no audit or outbox row": [
+     1,
+     0
+    ],
+    "a client of the connection > K05: a client value given, the same one too, or cleared drops the token and the OAuth row": [
+     1,
+     0
+    ],
+    "a client of the connection > K05: any other update keeps the token, and nothing is said to be cleared where nothing was": [
+     1,
+     0
+    ],
+    "a client of the connection > K05: a connector with the platform's client and secrets of those names is untouched": [
+     1,
+     0
+    ],
+    "a client of the connection > K06: a wrong client secret corrected within 15 minutes of its refusal works at once": [
+     1,
+     0
+    ],
+    "a client of the connection > K06: what the vendor says of the customer's own client is the customer's: marked, told and asked again after 15 minutes, with no word to staff": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: changed while the vendor answers: oauth_refresh_busy, and nothing of the old client is kept": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: changed while the vendor refuses the old client: the new one's connection is not marked": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: changed between the first read and the claim: the refresh goes on with the new client": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: cleared between the first read and the claim: oauth_not_configured, and the lease is given back": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: changed between the claim and the token request: no client is sent": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: changed between the refresh and the second read: oauth_refresh_busy, no request to the API and no call record": [
+     1,
+     0
+    ],
+    "a client of the connection > K07: a connection moved there answers the same; a connector with neither keeps today's answer": [
+     1,
+     0
+    ],
+    "a client of the connection > K08: either client value echoed in an answer is cleaned, in every form it can come back in": [
+     1,
+     0
+    ],
+    "a client of the connection > K08: a read answered 401 as another caller refreshed the token goes out once more to its own host, and shows no value of either try": [
+     1,
+     0
+    ],
+    "a client of the connection > K08: a second try that the vendor redirects to an address with the first token in it: the record shows neither token": [
+     1,
+     0
+    ],
+    "a client of the connection > O07: a read answered 401 goes out no second time when its row was changed meanwhile, in the database only or by an update": [
+     1,
+     0
+    ],
+    "a client of the connection > K09: a request that names either client value is never filled, whoever names it": [
+     1,
+     0
+    ],
+    "a client of the connection > K09: with the platform's client, secrets of those names are the connector's own, as before": [
+     1,
+     0
+    ],
+    "a client of the connection > K10: the connector's own code sees no client value, and still gets the access token": [
+     1,
+     0
+    ],
+    "a client of the connection > K10: the refresh token of a sign-in is not shown to the code either, at an update that seals again": [
+     1,
+     0
+    ],
+    "a client of the connection > K11: the refresh job leaves such a connection out, with and without a token": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: the cleaning of an answer: each value, in each form, in a scope and in all of them joined": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: the longest tokens beside the most scopes one answer can hold are cleaned at once": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: the token of a client of the connection: a scope that repeats a secret is neither stored nor shown": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: the sign-in and its refresh, with the platform client: the same, for every token of the exchange": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: the code of a sign-in that comes back in a scope is neither stored nor shown": [
+     1,
+     0
+    ],
+    "a client of the connection > K13: a client secret or a client id that comes back as error is hidden from the row, the audit, the notice and the answer": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/connectors/account-today.test.ts": {
+   "tests": 49,
+   "skipped": 0,
+   "names": {
+    "the connectors of main, as they are today > has entries to compare, and is not being written over": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > http: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > slack: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > calendly: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > whatsapp_cloud: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_messaging: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_calendar: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_calendar: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > pipedrive: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_ads: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_ads: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_ads: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > tiktok_ads: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > linkedin_ads: its host and the policy of its calls": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > http: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > slack: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > calendly: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > whatsapp_cloud: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_messaging: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_calendar: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_calendar: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > pipedrive: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_ads: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_ads: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_ads: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > tiktok_ads: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > linkedin_ads: its entries in connections.types and in the staff list": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > http: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > slack: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > calendly: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > whatsapp_cloud: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_messaging: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_calendar: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_calendar: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > pipedrive: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > google_ads: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > meta_ads: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > microsoft_ads: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > tiktok_ads: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > linkedin_ads: what an update keeps and drops": [
+     1,
+     0
+    ],
+    "the connectors of main, as they are today > a signed-in connection: which update keeps the tokens and which drops them": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > the cases: 67 ids, none twice, each with a step and a text": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 1. the vendor of several hosts: the code goes to its sign-in host, the call to its API host": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 2. a held token answer: a rename meanwhile succeeds, and the token is stored after it": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 3. a stop before the claim: a refresh by another caller meanwhile is used, not repeated": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 4. several clients: each connection calls with a token of its own client": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 5. the addresses that take JSON: a JSON body signs in and revokes, the form of today is refused": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 6. two workspaces: neither sees the other, and a row changed only in the database sends nothing": [
+     1,
+     0
+    ],
+    "the fixtures of the track, each on the code of today > 7. hostile and generated names: the policy is one exact host, and no setting moves a fixed one": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/connectors/account.test.ts": {
+   "tests": 80,
+   "skipped": 0,
+   "names": {
+    "the hosts of an account > H01: each choice gives its listed hosts, and the policy is the api host alone on port 443": [
+     1,
+     0
+    ],
+    "the hosts of an account > H01: the finished hosts are proven for a constant too, in a form that is never registered": [
+     1,
+     0
+    ],
+    "the hosts of an account > H01: a call reaches the host of its choice, with its secret, and no other": [
+     1,
+     0
+    ],
+    "the hosts of an account > H02: a good name gives the name and the ending; oauth is the fixed host, or the api host": [
+     1,
+     0
+    ],
+    "the hosts of an account > H02: a name the connector's pattern does not match as a whole is refused": [
+     1,
+     0
+    ],
+    "the hosts of an account > H02: a listed second part, and a box name with two hyphens, called through the gate": [
+     1,
+     0
+    ],
+    "the hosts of an account > H03: a name with a dot": [
+     1,
+     0
+    ],
+    "the hosts of an account > H04: a name with a slash or a backslash": [
+     1,
+     0
+    ],
+    "the hosts of an account > H05: a name with @, # or ?": [
+     1,
+     0
+    ],
+    "the hosts of an account > H06: a name with a port or a trailing dot, and an address": [
+     1,
+     0
+    ],
+    "the hosts of an account > H07: a dot written another way, a percent sign and a letter no one sees": [
+     1,
+     0
+    ],
+    "the hosts of an account > H08: punycode and letters outside ASCII": [
+     1,
+     0
+    ],
+    "the hosts of an account > H09: capitals, white space, control characters, _, a placeholder, a hyphen first or last": [
+     1,
+     0
+    ],
+    "the hosts of an account > H10: an empty name, 64 characters, and a host of more than 253": [
+     1,
+     0
+    ],
+    "the hosts of an account > H10: a value that is no text, or none at all": [
+     1,
+     0
+    ],
+    "the hosts of an account > H11: a choice outside the list, and the names every object has": [
+     1,
+     0
+    ],
+    "the hosts of an account > H11: create and update refuse every such value at its setting, and nothing is asked": [
+     1,
+     0
+    ],
+    "the hosts of an account > H11: the name of the fixed sign-in host is no account": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H12: a wildcard, a bare domain, a missing setting, a setting that is not required": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: both or neither of choices and label, and account hosts beside another form": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: hosts in no known form, which would else be read as a URL the tenant gives": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: the sign-in host of one choice that is the api host of another": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: options that differ from the keys, and a setting of another type": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: two choices with one api host, and hosts that are no full name": [
+     1,
+     0
+    ],
+    "the definitions that are refused > H13: a pattern that is too wide, or none, and seconds that are no parts": [
+     1,
+     0
+    ],
+    "a connection of an account > H15: another account asks for the secrets again": [
+     1,
+     0
+    ],
+    "a connection of an account > H16: another tenantId moves no host and keeps the secrets": [
+     1,
+     0
+    ],
+    "a connection of an account > H17: a host of the platform itself is refused for api and for oauth, at the account's setting": [
+     1,
+     0
+    ],
+    "a connection of an account > H18: connections.types shows the closed list, or the ending, then the sign-in hosts": [
+     1,
+     0
+    ],
+    "a connection of an account > H20: a blocked host is refused at create and at a move, the sign-in host too": [
+     1,
+     0
+    ],
+    "a connection of an account > H21: an API call to the sign-in host is not sent, nor to the host of another account": [
+     1,
+     0
+    ],
+    "a connection of an account > H21: a redirect to the sign-in host is not followed": [
+     1,
+     0
+    ],
+    "generated settings > H19: 5,000 settings with the pattern .* reach no host outside the constants": [
+     1,
+     0
+    ],
+    "generated settings > H19: 5,000 settings of a closed list reach only the hosts of the list": [
+     1,
+     0
+    ],
+    "generated settings > H19: a hostile setting written into the row reaches no host through callConnector": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: two environments with one app key: it goes to the API host alone, beside the token of the customer": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: an echo in any form is in no answer, call record, audit row, outbox row or output, used by the request or not": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a redirect that names it, in the path, the query or the host, is recorded without it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a token answer that names it in scope: no OAuth row, audit row or status has it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a token answer that names it as error; a value that is missing or blank is not looked for": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: no list names the value, its name or its variable": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a derived value of the same name loses, and white space around the value is no part of it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a client id or secret that overlaps the value changes no answer and no record": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: what a caller asks to have cleaned does not cut the value either, nor a form that JSON hides": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: the size in the record is that of the answer without the value; without values it is as received": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a read sent once more after a 401: no value of either try shows, the size is without ours, and a client secret that overlaps ours tells nothing": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V02: a value that is missing by the time a read was answered 401: it goes out no second time": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: every form of the value is found, character by character": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a value that begins or holds another is found whole": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a value is found behind any number of backslashes, and only the four nearest go with it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: 5 MB made to keep the search busy are cleaned in under a second": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a form that begins with its own character is found whole at the end of a value too": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: no sign a value may have lets a URL change it beyond finding": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V02: a missing or blank value answers oauth_not_configured before the refresh, and nothing is written or sent": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V02: a value in a form that cannot be cleaned is no value, but a token answer is cleaned of it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V02: two values of which one holds the other make no call, for the gate would cut the longer": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V01: a typed secret a box still holds from before the connector had platform values stays here": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V02: the connector's own code gets neither the value nor its name, at create, at update and at a call": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V03: refused definitions": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V03: accepted with fixed hosts and with choices, beside either client or none": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V04: a setting that could name one is refused at create and at update, at its own path": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V04: a setting changed only in the database is refused at the call, before the refresh and before build": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V04: a setting changed in the database while the token is fetched: no token is stored and nothing goes to the API": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: an input that could name one is refused before the refresh and before build": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: cut in two at any place, and joined by the operation with nothing between": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: a % and at most one hex digit straight before a placeholder is refused, for the vendor would read into the value": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: a .. in a path that holds a placeholder is refused, for it takes a part of a value with a slash": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: a vendor's cursor that is JSON text ending in }} arrives unchanged": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: an input as deep as JSON gets, and one with members that are undefined, are looked at whole": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V05: a tenant's own secret with a placeholder in it goes out as that text": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > V06: without platform values a placeholder in a setting or an input is what it was: the own secret": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: a secret is found character by character, whatever stands before it": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: the largest answer, 2,048 scopes beside long tokens outside ASCII, is cleaned in under 200 ms": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: a client secret joined to the platform's value tells nothing: that scope goes first": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: scopes and tokens made to keep the search busy end it in under 200 ms, without scopes": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: the steps a client secret takes are not counted with those of the platform's value": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: the scopes of a refresh are cleaned before the list is cut, so no secret is cut in two there": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: a refresh with the largest answer, made to keep the search busy, ends it in under 200 ms": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: in the answer to a refresh too a client secret joined to the platform's value tells nothing": [
+     1,
+     0
+    ],
+    "the platform's values for the gate > K13: a scope and a lifetime nobody can read cost a refresh neither its tokens nor the scopes held": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/connectors/ads-connectors.test.ts": {
    "tests": 35,
    "skipped": 0,
@@ -400562,7 +402418,7 @@
    }
   },
   "packages/server/test/connectors/oauth-job.test.ts": {
-   "tests": 16,
+   "tests": 17,
    "skipped": 0,
    "names": {
     "which rows are refreshed > refreshes a row that expires in 40 minutes with its refresh token, not one that expires in 2 hours": [
@@ -400618,6 +402474,10 @@
      0
     ],
     "a refused refresh > asks a connection marked after such a day again when its six hours are over": [
+     1,
+     0
+    ],
+    "a refused refresh > leaves out connections marked more than 60 days ago: they take no place of the 20": [
      1,
      0
     ],
@@ -401239,6 +403099,60 @@
     ]
    }
   },
+  "packages/server/test/connectors/oauth-token-body.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "token requests as JSON > B01: a built-in connector and one of the flow client_credentials send the form as before": [
+     1,
+     0
+    ],
+    "token requests as JSON > B02: a token request with the client in the body goes out as one JSON object of texts": [
+     1,
+     0
+    ],
+    "token requests as JSON > B03: with the client proof basic the client stays in the header and is not in the body": [
+     1,
+     0
+    ],
+    "token requests as JSON > B04: the refresh and the revoke follow, and no value of a JSON body is kept or logged": [
+     1,
+     0
+    ],
+    "token requests as JSON > B04: a refused JSON refresh whose answer repeats the body keeps and logs its code alone": [
+     1,
+     0
+    ],
+    "the lifetime a vendor does not name > B05: the default counts for a token with a refresh token, and a named lifetime wins": [
+     1,
+     0
+    ],
+    "the lifetime a vendor does not name > B06: an answer of the TikTok dialect, which names no lifetime, gets the default too": [
+     1,
+     0
+    ],
+    "the lifetime a vendor does not name > B06: the default counts without a refresh token, and client_credentials asks again": [
+     1,
+     0
+    ],
+    "the lifetime a vendor does not name > B06: a code-flow token without a refresh token is used to its end, also once marked": [
+     1,
+     0
+    ],
+    "the lifetime a vendor does not name > B06: a refresh answer that names neither a lifetime nor a refresh token gets the default": [
+     1,
+     0
+    ],
+    "the two members of a definition > B07: a bad tokenBody or defaultLifetimeSeconds is refused": [
+     1,
+     0
+    ],
+    "the two members of a definition > B07: a tokenBody beside a dialect with its own token request is refused": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/connectors/oauth-waits.test.ts": {
    "tests": 43,
    "skipped": 0,
@@ -401566,6 +403480,100 @@
      0
     ],
     "KO1 code flow: nothing secret leaves > no state, code, verifier or token in an answer, location, audit or outbox row, or log": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/connectors/operation-sources.test.ts": {
+   "tests": 22,
+   "skipped": 0,
+   "names": {
+    "a caller that is not listed > P01: invalid_input, with nothing sent and no call record": [
+     1,
+     0
+    ],
+    "a caller that is not listed > P01: no token is refreshed for it": [
+     1,
+     0
+    ],
+    "a listed caller > P02: calls the operation, and every caller calls one without a list": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: every import_* operation lists exactly ['import']": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: Pipedrive's connection test stays open": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: the connection test of monday stays open too": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: the connection test of notion stays open too": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: the connection test of airtable stays open too": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: the connection test of airtable_signin stays open too": [
+     1,
+     0
+    ],
+    "the built-in connectors > P03: the connection test of jobber stays open too": [
+     1,
+     0
+    ],
+    "the lists > P04: connections.types leaves out what a workflow may not call": [
+     1,
+     0
+    ],
+    "the lists > P04: the staff list shows all of them": [
+     1,
+     0
+    ],
+    "a definition > P05: with an empty list is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with a word in place of a list is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with null is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with an unknown word is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with a prototype name is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with a list in the list is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: with a repeated word is refused": [
+     1,
+     0
+    ],
+    "a definition > P05: whose tested operation does not list test is refused": [
+     1,
+     0
+    ],
+    "the rows of data sources > P08: no import_* operation may be read for rows": [
+     1,
+     0
+    ],
+    "the rows of data sources > P08: a data source or an import schedule reaches none of them": [
      1,
      0
     ]
@@ -404583,6 +406591,96 @@
     ]
    }
   },
+  "packages/server/test/email/key-taken.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "a key the provider holds > used with another payload: told as other_payload, transient, no row, not counted": [
+     1,
+     0
+    ],
+    "a key the provider holds > with a call under way: told as in_flight, also with the option transient and no row": [
+     1,
+     0
+    ],
+    "a key the provider holds > no name: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > a name nobody knows: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > a name that is not text: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > no JSON: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > JSON null: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > no body: no conflict is told, and the option changes nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > a body of 1 MB is not read to its end, and tells nothing": [
+     1,
+     0
+    ],
+    "a key the provider holds > a 409 whose body never ends holds no caller up": [
+     1,
+     0
+    ],
+    "a key the provider holds > nothing of the body is logged or kept in the error": [
+     1,
+     0
+    ],
+    "a key the provider holds > with the option: one sent row without a provider id, counted once, and a repeat answers it": [
+     1,
+     0
+    ],
+    "a key the provider holds > with the option: an unchanged mail still answers the id of its first attempt": [
+     1,
+     0
+    ],
+    "a key the provider holds > with the option: a row another call wrote first is the answer, and nothing is counted twice": [
+     1,
+     0
+    ],
+    "a key the provider holds > platform mail: the conflict is told and stays a refusal, whatever the option": [
+     1,
+     0
+    ],
+    "a key the provider holds > another status tells no conflict, whatever its body says": [
+     1,
+     0
+    ],
+    "a call that never answers > ends at the signal: transient network_error, no row, not counted": [
+     1,
+     0
+    ],
+    "a call that never answers > ends platform mail at the signal too": [
+     1,
+     0
+    ],
+    "a call that never answers > aborted before the call: the same error, and no call is made": [
+     1,
+     0
+    ],
+    "a call that never answers > an answer that came is still written when the signal fires after it": [
+     1,
+     0
+    ],
+    "a call that never answers > a mail the provider accepted is written although the signal cuts the body off": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/email/limit.test.ts": {
    "tests": 2,
    "skipped": 0,
@@ -404592,6 +406690,60 @@
      0
     ],
     "email.perDay > at 2: yesterday does not count, the third external message today is limited, members go on": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/email/message-id.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "a given message id > is the id of the row, of the header and of the tag": [
+     1,
+     0
+    ],
+    "a given message id > two attempts of one mail send equal bytes under one key": [
+     1,
+     0
+    ],
+    "a given message id > gives way to a key that is itself an id": [
+     1,
+     0
+    ],
+    "a given message id > is the key of a message without one, so a repeat sends once": [
+     1,
+     0
+    ],
+    "a given message id > that a row of another key holds gives way to a new one": [
+     1,
+     0
+    ],
+    "a given message id > that is not a UUID is refused, with no call and no row: text": [
+     1,
+     0
+    ],
+    "a given message id > that is not a UUID is refused, with no call and no row: empty": [
+     1,
+     0
+    ],
+    "a given message id > that is not a UUID is refused, with no call and no row: an id in capitals": [
+     1,
+     0
+    ],
+    "a given message id > that is not a UUID is refused, with no call and no row: an id with a line break": [
+     1,
+     0
+    ],
+    "a given message id > that is not a UUID is refused, with no call and no row: not text": [
+     1,
+     0
+    ],
+    "a given message id > that is absent is a new one at each attempt": [
+     1,
+     0
+    ],
+    "a given message id > is not part of platform mail, which has no id": [
      1,
      0
     ]
@@ -425511,7 +427663,7 @@
      1,
      0
     ],
-    "switches > known gap: with the key of the token alone a connection is made, tested, and read by a workflow (turn round when repaired)": [
+    "switches > with the key of the token alone a connection is made and tested, and read by no workflow": [
      1,
      0
     ],
@@ -426551,15 +428703,15 @@
      1,
      0
     ],
-    "H15 direct calls > known gap: H15 a workflow step reads a page with a colleague's sign-in (turn round when repaired)": [
+    "H15 direct calls > H15 a workflow step does not read a page with a colleague's sign-in": [
      1,
      0
     ],
-    "H15 direct calls > known gap: H15 a full page is asked for, and is then too large for the run (turn round when repaired)": [
+    "H15 direct calls > H15 a workflow step does not read a full page with a colleague's sign-in": [
      1,
      0
     ],
-    "H15 direct calls > known gap: H15 without intake.airtable a pasted token is taken, tested and read (turn round when repaired)": [
+    "H15 direct calls > H15 without intake.airtable a pasted token is taken and tested, and read by no workflow": [
      1,
      0
     ],
@@ -439215,6 +441367,104 @@
     ]
    }
   },
+  "packages/server/test/intake/sources/read-error.test.ts": {
+   "tests": 23,
+   "skipped": 0,
+   "names": {
+    "a failed call with a detail > P06: a 403 whose detail says rate_limited is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a 403 whose detail says quota_spent is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a 400 whose detail says cursor_expired is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a 429 whose detail says quota_spent is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a 500 whose detail says signed_out is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a 502 whose detail says not_found is that": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: a first page too dear, refused with 429 and too_large, is asked for with half the size": [
+     1,
+     0
+    ],
+    "a failed call with a detail > P06: the same 429 without a detail waits as before": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: an unknown word keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: a prototype name keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: a number keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: an object keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: a list keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: no member error keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: the word bad_answer keeps today's code and is neither shown nor logged": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: no detail keeps today's code": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 502 with \"<html><body>Bad gateway</body></html>\" is unavailable": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 502 with \"\" is unavailable": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 429 with \"<html><body>Bad gateway</body></html>\" is rate_limited": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 429 with \"\" is rate_limited": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 403 with \"<html><body>Bad gateway</body></html>\" is not_allowed": [
+     1,
+     0
+    ],
+    "a failed call with any other detail > P07: readAnswer on a 403 with \"\" is not_allowed": [
+     1,
+     0
+    ],
+    "the detail a built-in connector gives > P06: the monday connector's own readError reaches the runner: a spent day ends a read at once, also with HTTP 429": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/intake/sources/registry.test.ts": {
    "tests": 1,
    "skipped": 0,
@@ -440363,6 +442613,112 @@
     ]
    }
   },
+  "packages/server/test/isolation/account-hosts.test.ts": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "a connection changed in its row only > H14: a typed name, with a secret box: secrets_unavailable, and nothing is sent": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: a closed list, with a secret box: secrets_unavailable, and nothing is sent": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: a typed name, without a secret box: secrets_unavailable, and nothing is sent": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: a closed list, without a secret box: secrets_unavailable, and nothing is sent": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: the whole row moved to the other customer's account: its box opens nowhere": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: a row without a secret moved as a whole reaches a host of the constants, with nothing": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: the other tenant's connection is none of this tenant's, and stays as it was": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: an update of a changed row keeps no secret for it and ends in no unnamed error": [
+     1,
+     0
+    ],
+    "a connection changed in its row only > H14: the token store opens the box of a row only on the host its settings give": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a typed name: the call, the refresh, the start, the finish and the revoke are refused, and nothing is sent": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a typed name: a refresh of a row that fits no host claims no lease and writes nothing": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a typed name: the row as it was works again, at its own host": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a closed list: the call, the refresh, the start, the finish and the revoke are refused, and nothing is sent": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a closed list: a refresh of a row that fits no host claims no lease and writes nothing": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a closed list: the row as it was works again, at its own host": [
+     1,
+     0
+    ],
+    "a signed-in connection changed in its row only > O07: a sign-in anew on a row moved to the other customer's account keeps no token": [
+     1,
+     0
+    ],
+    "two tenants with one account at the vendor > O08: neither reads, refreshes, revokes, leases or writes the other's connection": [
+     1,
+     0
+    ],
+    "two tenants with one account at the vendor > O08: a state of the one finishes nothing in the other's workspace, and stays good in its own": [
+     1,
+     0
+    ],
+    "two tenants with one account at the vendor > O08: the hosts sealed in the one tenant's state open in no state of the other": [
+     1,
+     0
+    ],
+    "two tenants with one account at the vendor > O08: a refresh of the one holds no lease of the other, and each sends its own token": [
+     1,
+     0
+    ],
+    "two tenants with one account at the vendor > O08: the box of the one opens nowhere in the other's row, though id, connector, host and settings are the same": [
+     1,
+     0
+    ],
+    "a client of the connection > K12: two tenants with one account name, with two clients, share no token and no lease": [
+     1,
+     0
+    ],
+    "a client of the connection > K12: two tenants with one account name, with one client, share no token and no lease": [
+     1,
+     0
+    ],
+    "a client of the connection > a tenantId changed in the database only: secrets_unavailable, with no lease, no audit row and nothing sent": [
+     1,
+     0
+    ],
+    "a client of the connection > a tenantId changed in the database only between the first read and the claim: the same, the lease given back": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/isolation/advertising-transport.test.ts": {
    "tests": 96,
    "skipped": 0,
@@ -441361,11 +443717,11 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.render to signin.ssoSave": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: print.render to signin.scimTokens": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: staffAccess.list to workflows.start": [
+    "cross-cutting attacks > signin: 11. a session without a second factor whose user has an authenticator > signin: 11. 401 on every tenant procedure: signin.sessionsEnd to workflows.start": [
      1,
      0
     ],
@@ -441389,11 +443745,11 @@
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.render to signin.ssoSave": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: print.render to signin.scimTokens": [
      1,
      0
     ],
-    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: staffAccess.list to workflows.start": [
+    "cross-cutting attacks > signin: 12. an enrolment-only session > signin: 12. SIGNIN_REQUIRED on every tenant procedure: signin.sessionsEnd to workflows.start": [
      1,
      0
     ],
@@ -442776,7 +445132,7 @@
    }
   },
   "packages/server/test/isolation/jobs.test.ts": {
-   "tests": 80,
+   "tests": 82,
    "skipped": 0,
    "names": {
     "tenant jobs > tenant job auth.invitation.email: A's invitation is mailed with A's data only; B's and C's are neither read nor changed, and A's event naming B's invitation sends nothing": [
@@ -443024,6 +445380,14 @@
      0
     ],
     "tenant jobs > tenant job schedule.holds.sweep: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job screens.share.expire: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
+     1,
+     0
+    ],
+    "tenant jobs > tenant job screens.share.send: runs for A while B and C hold marked rows; nothing of B or C is read into what it produces or changed": [
      1,
      0
     ],
@@ -448924,7 +451288,7 @@
    }
   },
   "packages/server/test/isolation/procedures-2.test.ts": {
-   "tests": 527,
+   "tests": 534,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure ai.actionConfirm: A's member with B's aiProposalId in place of A's aiProposalId": [
@@ -450663,6 +453027,34 @@
      1,
      0
     ],
+    "the tenant API > tenant procedure screens.share: A's member with B's typeId in place of A's typeId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.share: A's member with B's fieldId in place of A's fieldId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.share: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.share: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedList: A's member, with no id to swap, makes the valid call (200) and gets nothing of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedList: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedList: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
     "the tenant API > tenant procedure settings.module.get: A's member, with no id to swap, makes the valid call (200) and gets nothing of B": [
      1,
      0
@@ -451038,7 +453430,7 @@
    }
   },
   "packages/server/test/isolation/procedures-valid.test.ts": {
-   "tests": 197,
+   "tests": 200,
    "skipped": 0,
    "names": {
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure access.explain: the valid call as A answers 200": [
@@ -451701,6 +454093,18 @@
      1,
      0
     ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure screens.share: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure screens.sharedGet: the valid call as A answers 200": [
+     1,
+     0
+    ],
+    "the valid calls as A of the procedures with ids, in registry order > tenant procedure screens.sharedRevoke: the valid call as A answers 200": [
+     1,
+     0
+    ],
     "the valid calls as A of the procedures with ids, in registry order > tenant procedure screens.check: the valid call as A answers 200": [
      1,
      0
@@ -451832,7 +454236,7 @@
    }
   },
   "packages/server/test/isolation/procedures.test.ts": {
-   "tests": 534,
+   "tests": 540,
    "skipped": 0,
    "names": {
     "the tenant API > tenant procedure access.explain: A's member with B's memberId in place of A's memberId": [
@@ -453620,6 +456024,30 @@
      0
     ],
     "the tenant API > tenant procedure screens.check: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedGet: A's member with B's sharedScreenId in place of A's sharedScreenId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedGet: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedGet: a user signed in on B's host who is no member of B": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedRevoke: A's member with B's spareSharedScreenId in place of A's spareSharedScreenId": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedRevoke: A's session on B's host, with B's ids": [
+     1,
+     0
+    ],
+    "the tenant API > tenant procedure screens.sharedRevoke: a user signed in on B's host who is no member of B": [
      1,
      0
     ],
@@ -456298,7 +458726,7 @@
    }
   },
   "packages/server/test/isolation/tables.test.ts": {
-   "tests": 620,
+   "tests": 628,
    "skipped": 0,
    "names": {
     "the tenant tables, as erp_client > tenant table activity: with A's tenant set, B's rows are not read, changed, deleted or added to": [
@@ -458298,6 +460726,38 @@
      0
     ],
     "the tenant tables, as erp_client > tenant table search_index: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screen_opens: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screen_opens: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screen_opens: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screen_opens: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screens: with A's tenant set, B's rows are not read, changed, deleted or added to": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screens: with no tenant set, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screens: with the empty setting an earlier transaction left, no row is reached": [
+     1,
+     0
+    ],
+    "the tenant tables, as erp_client > tenant table shared_screens: with the setting changed in the middle of a transaction, only the new tenant's rows are reached": [
      1,
      0
     ],
@@ -466268,7 +468728,7 @@
    }
   },
   "packages/server/test/notifications/kinds.test.ts": {
-   "tests": 10,
+   "tests": 13,
    "skipped": 0,
    "names": {
     "the kinds > defines system.test with its defaults, feature and no link": [
@@ -466280,6 +468740,18 @@
      0
     ],
     "the kinds > defines staff.read_tests with its defaults, no link and texts that name nobody": [
+     1,
+     0
+    ],
+    "the kinds > defines screens.share.rights_changed for the inbox only, leading to own shares, with its four texts": [
+     1,
+     0
+    ],
+    "the kinds > defines screens.share.not_sent for the inbox only, leading to own shares, with its four texts": [
+     1,
+     0
+    ],
+    "the kinds > claims of no share more than is known about its mails": [
      1,
      0
     ],
@@ -469869,6 +472341,60 @@
     ]
    }
   },
+  "packages/server/test/print/given-page.test.ts": {
+   "tests": 12,
+   "skipped": 0,
+   "names": {
+    "a given page > in no configuration prints a table, a figure and a text for admin": [
+     1,
+     0
+    ],
+    "a given page > prints the amount empty for a role that never sees it, and the document holds none": [
+     1,
+     0
+    ],
+    "a given page > asks the store of the person for exact totals only": [
+     1,
+     0
+    ],
+    "a given page > is the same document for a tenant without reports.pages": [
+     1,
+     0
+    ],
+    "a given page > throws when both or neither of pageId and page are given, for every root": [
+     1,
+     0
+    ],
+    "a given page > throws with another root than report": [
+     1,
+     0
+    ],
+    "a given page > throws PrintDeadlineError past its deadline": [
+     1,
+     0
+    ],
+    "a given page > leaves a screen.figure of a page by id out and counts it": [
+     1,
+     0
+    ],
+    "a given page > counts a block it has no paper form for, and needs no report block": [
+     1,
+     0
+    ],
+    "a given page > does not change the caller's page object": [
+     1,
+     0
+    ],
+    "a read that fails > stops a given page with that error, and not the same page by its id": [
+     1,
+     0
+    ],
+    "a read that fails > is no limit: a list the guard stopped is counted on a given page as on one by id": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/print/images.test.ts": {
    "tests": 14,
    "skipped": 0,
@@ -469980,7 +472506,7 @@
    }
   },
   "packages/server/test/print/load.test.ts": {
-   "tests": 8,
+   "tests": 16,
    "skipped": 0,
    "names": {
     "loadPrintCtx: lists > reads pages of 200 until max and counts a list with more rows as truncated": [
@@ -469992,6 +472518,10 @@
      0
     ],
     "loadPrintCtx: lists > counts one row over max as truncated": [
+     1,
+     0
+    ],
+    "loadPrintCtx: lists > holds a record once that moves from the first page to the second between two reads": [
      1,
      0
     ],
@@ -470012,6 +472542,34 @@
      0
     ],
     "loadPrintCtx: records > holds image, refFieldId, sort and formula fields in usedFieldIds": [
+     1,
+     0
+    ],
+    "a read that fails > of a list stops the load with that error": [
+     1,
+     0
+    ],
+    "a read that fails > of a record stops it, the printed one and one behind a reference": [
+     1,
+     0
+    ],
+    "a read that fails > of the labels stops it": [
+     1,
+     0
+    ],
+    "a read that fails > of a formula stops it, for a record and for the rows of a list": [
+     1,
+     0
+    ],
+    "a read that fails > is not an error of the formula itself, whose value stays empty": [
+     1,
+     0
+    ],
+    "a read that fails > is not a limit or a refusal: a list is empty and counted, the rest falls back": [
+     1,
+     0
+    ],
+    "a read that fails > prints empty without the option: a list, a record, a label and a formula": [
      1,
      0
     ]
@@ -481289,8 +483847,2138 @@
     ]
    }
   },
-  "packages/server/test/shell/entries.test.ts": {
+  "packages/server/test/share/addresses.test.ts": {
+   "tests": 11,
+   "skipped": 0,
+   "names": {
+    "addresses > takes one to five addresses in their order, trimmed": [
+     1,
+     0
+    ],
+    "addresses > refuses a line break inside an address": [
+     1,
+     0
+    ],
+    "addresses > refuses a header smuggled in behind an address": [
+     1,
+     0
+    ],
+    "addresses > refuses a second @, and one with nothing on a side": [
+     1,
+     0
+    ],
+    "addresses > refuses angle brackets, so no display name either": [
+     1,
+     0
+    ],
+    "addresses > refuses what is empty, too long or no text": [
+     1,
+     0
+    ],
+    "addresses > names each bad place and no address, before it counts": [
+     1,
+     0
+    ],
+    "addresses > refuses six different addresses and an empty list": [
+     1,
+     0
+    ],
+    "addresses > takes two spellings of one address once, the first as it was typed": [
+     1,
+     0
+    ],
+    "addresses > takes a domain of another script, and says it as it was written": [
+     1,
+     0
+    ],
+    "addresses > says of the addresses how many, their domains once and sorted, and their fingerprints": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/codes.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "the texts of the share codes > en.json has a text for every refusal of screens.share": [
+     1,
+     0
+    ],
+    "the texts of the share codes > ar-XB.json has a text for every refusal of screens.share": [
+     1,
+     0
+    ],
+    "the texts of the share codes > has no text for a code that is not in the list": [
+     1,
+     0
+    ],
+    "the texts of the share codes > names each refusal once": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/copy.test.ts": {
    "tests": 34,
+   "skipped": 0,
+   "names": {
+    "mayExport > is true with records.csv": [
+     1,
+     0
+    ],
+    "mayExport > is true with reports.export": [
+     1,
+     0
+    ],
+    "mayExport > is false without features": [
+     1,
+     0
+    ],
+    "mayExport > is false with other report or file features": [
+     1,
+     0
+    ],
+    "the copy > is made for a workspace that has records.csv and no report feature": [
+     1,
+     0
+    ],
+    "the copy > holds the values admin sees": [
+     1,
+     0
+    ],
+    "the copy > holds no amount for a person who never sees one, in text or attribute": [
+     1,
+     0
+    ],
+    "the copy > holds no row and no figure of a record the person reads but may not export": [
+     1,
+     0
+    ],
+    "the copy > reads a condition on user.id as the given person": [
+     1,
+     0
+    ],
+    "the copy > prints of a detail the named record only": [
+     1,
+     0
+    ],
+    "the copy > prints no row for a condition on a field the person never sees": [
+     1,
+     0
+    ],
+    "the copy > prints the sender's texts as text, not as HTML": [
+     1,
+     0
+    ],
+    "the copy > counts what is missing: parts with no paper form and reads that are refused": [
+     1,
+     0
+    ],
+    "the copy > is too_large when the deadline has passed, and nothing is rendered": [
+     1,
+     0
+    ],
+    "the copy > is too_large for more on paper than one document may hold, and nothing is rendered": [
+     1,
+     0
+    ],
+    "the copy > says renderer_missing without a renderer": [
+     1,
+     0
+    ],
+    "the copy > says renderer_refused, and the error holds nothing of the screen": [
+     1,
+     0
+    ],
+    "the copy > is too_large for a PDF above the attachment limit": [
+     1,
+     0
+    ],
+    "the copy > ends with a line on records that may not be exported, for a sender whose right is narrower": [
+     1,
+     0
+    ],
+    "the copy > has no such line for a sender who may export all they read": [
+     1,
+     0
+    ],
+    "the copy > gives no row of a type of which nothing may be exported, says so and counts it": [
+     1,
+     0
+    ],
+    "the copy > has no such line when the right is narrower only for a type that is not on the screen": [
+     1,
+     0
+    ],
+    "the copy > has the line when the right is narrower for the type of a reference on the screen": [
+     1,
+     0
+    ],
+    "the copy > counts a rule for all types for each type of the screen": [
+     1,
+     0
+    ],
+    "the copy > has the line when a formula over such a type is on the screen": [
+     1,
+     0
+    ],
+    "the copy > has the line when the records of the screen are read through such a type": [
+     1,
+     0
+    ],
+    "the copy > holds the entries of a calendar whose end field the policy alone hides": [
+     1,
+     0
+    ],
+    "the copy > holds the entry of today behind 1,001 entries of last year, and none of those": [
+     1,
+     0
+    ],
+    "the copy > holds an entry that began last month and reaches into this one": [
+     1,
+     0
+    ],
+    "the copy > prints amounts as entered where the screen converts them, and says so": [
+     1,
+     0
+    ],
+    "the copy > is not made when a board, a list on paper, cannot be read: the error comes out as it is": [
+     1,
+     0
+    ],
+    "the right to export a type > is there with one of two types, also when only some of its records may be exported": [
+     1,
+     0
+    ],
+    "the right to export a type > is not there with none of the types: unreadable, not exportable or unknown": [
+     1,
+     0
+    ],
+    "the right to export a type > is there when no type is named": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/crash.test.ts": {
+   "tests": 48,
+   "skipped": 0,
+   "names": {
+    "crash points > link: killed before the claim commits": [
+     1,
+     0
+    ],
+    "crash points > copy: killed before the claim commits": [
+     1,
+     0
+    ],
+    "crash points > link: killed after the claim, before the provider has it": [
+     1,
+     0
+    ],
+    "crash points > copy: killed after the claim, before the provider has it": [
+     1,
+     0
+    ],
+    "crash points > link: killed while the provider works on it": [
+     1,
+     0
+    ],
+    "crash points > copy: killed while the provider works on it": [
+     1,
+     0
+    ],
+    "crash points > link: killed after the provider took it, before the row of the log": [
+     1,
+     0
+    ],
+    "crash points > copy: killed after the provider took it, before the row of the log": [
+     1,
+     0
+    ],
+    "crash points > link: killed after the row of the log, before the record": [
+     1,
+     0
+    ],
+    "crash points > copy: killed after the row of the log, before the record": [
+     1,
+     0
+    ],
+    "crash points > link: killed after the record": [
+     1,
+     0
+    ],
+    "crash points > copy: killed after the record": [
+     1,
+     0
+    ],
+    "two runs > on one ended lease: one takes it": [
+     1,
+     0
+    ],
+    "two runs > of a fresh share: each address once": [
+     1,
+     0
+    ],
+    "two runs > a record under an old lease writes nothing": [
+     1,
+     0
+    ],
+    "two runs > a record after the share has ended writes nothing": [
+     1,
+     0
+    ],
+    "two runs > a first call that fails after `in_flight`: the mail goes out later, no `sent` before": [
+     1,
+     0
+    ],
+    "two runs > of the same share through the queue: the second finds it ended": [
+     1,
+     0
+    ],
+    "a provider that never answers > is given up 2 seconds before the end of the run; the lease runs on": [
+     1,
+     0
+    ],
+    "a provider that never answers > is given up when the run is cut off": [
+     1,
+     0
+    ],
+    "a provider that never answers > on the last attempt leaves the address unconfirmed and goes on with the next": [
+     1,
+     0
+    ],
+    "a provider that never answers > but one that answers 429 lets the next run act at once": [
+     1,
+     0
+    ],
+    "a provider that never answers > but one that answers 500 lets the next run act at once": [
+     1,
+     0
+    ],
+    "a provider that never answers > but one that answers 503 lets the next run act at once": [
+     1,
+     0
+    ],
+    "a provider that never answers > and that still answers 429 on the last attempt leaves failed": [
+     1,
+     0
+    ],
+    "a provider that never answers > and that still answers 500 on the last attempt leaves unconfirmed": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > 23 hours old, without a row: unconfirmed, and never sent again": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > tried eight times, without a row: unconfirmed, and never sent again": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > 23 hours old, with a row { …(2) }: delivered": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > 23 hours old, with a row { …(2) }: failed": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > tried eight times, with a row { …(2) }: sent": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > tried eight times, with a row { …(2) }: held": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > is sent once more just before both limits": [
+     1,
+     0
+    ],
+    "a claim nobody can confirm > makes no PDF for a run that has nobody to send to": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then 429 on the last attempt: one mail, unconfirmed, and nothing outside the row tells of the mark": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then refused as suppressed: one mail, unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then refused as paused: one mail, unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then refused as held: one mail, unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then refused as limited: one mail, unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a 422: one mail, unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a 429 that gives the lease back, then a 422: the mark stays": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > a 5xx, then 429 on the last attempt: unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a refusal whose run is killed before it records, then given up: unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a refusal whose run is killed before it records, then ended by the daily job: unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a refusal whose run is killed before it records, then taken back: unconfirmed": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > then a repeat whose run is killed before it records, then given up: sent, as the log says": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > but a first attempt that was refused itself and killed before it records stays held": [
+     1,
+     0
+    ],
+    "a mail nobody answered for > but 429 at every attempt stays failed": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/expire.test.ts": {
+   "tests": 24,
+   "skipped": 0,
+   "names": {
+    "screens.share.expire > removes a share a second past its end with its openings, and leaves one that ends now": [
+     1,
+     0
+    ],
+    "screens.share.expire > empties addresses and note a second after 30 days from sending, not from creating": [
+     1,
+     0
+    ],
+    "screens.share.expire > leaves a link of 31 days that opens as before and lists no address": [
+     1,
+     0
+    ],
+    "screens.share.expire > closes a share queued for a second more than a day, tells the sender, and leaves a younger one": [
+     1,
+     0
+    ],
+    "screens.share.expire > settles a recipient whose run died as the message log knows its mail": [
+     1,
+     0
+    ],
+    "screens.share.expire > leaves a share while a lease ended less than an hour ago": [
+     1,
+     0
+    ],
+    "screens.share.expire > sees a claim that was made while it waited for the row": [
+     1,
+     0
+    ],
+    "screens.share.expire > closes a share queued for more than 30 days without its addresses": [
+     1,
+     0
+    ],
+    "screens.share.expire > takes an opening with the share that was being written while the share went": [
+     1,
+     0
+    ],
+    "screens.share.expire > changes at most 1,000 shares a run: 1,001 take two": [
+     1,
+     0
+    ],
+    "screens.share.expire > closes at most 100 shares a run and comes back for the rest": [
+     1,
+     0
+    ],
+    "screens.share.expire > leaves another tenant's shares, writes counts only, and changes nothing the second time": [
+     1,
+     0
+    ],
+    "screens.share.expire > is a daily job of `core`: it runs for a tenant without `assistant.share` and tells nobody": [
+     1,
+     0
+    ],
+    "openings in slices > takes two runs for a share with 10,001 openings, which stays until the second": [
+     1,
+     0
+    ],
+    "openings in slices > removes a share with 9,999 openings in one run, and one with 10,000 in the next": [
+     1,
+     0
+    ],
+    "openings in slices > clears an old address and a stuck share in the run whose slice was full, beside 1,000 due": [
+     1,
+     0
+    ],
+    "openings in slices > leaves the openings of a share that stands, and another tenant's": [
+     1,
+     0
+    ],
+    "openings in slices > called twice at the same moment, removes nothing twice and no share with openings left": [
+     1,
+     0
+    ],
+    "what the statements of a run read > the rule on old addresses is bounded by the time in its index": [
+     1,
+     0
+    ],
+    "what the statements of a run read > the openings are found and removed through the primary key": [
+     1,
+     0
+    ],
+    "screens.share.expire beside the send job > takes recipient 1 away before its claim: nothing goes to it": [
+     1,
+     0
+    ],
+    "screens.share.expire beside the send job > takes recipient 2 away before its claim: nothing goes to it": [
+     1,
+     0
+    ],
+    "screens.share.expire beside the send job > leaves a share whose mail is on its way; the send job ends it": [
+     1,
+     0
+    ],
+    "screens.share.expire beside the send job > started at the same moment, sends nothing twice and leaves no recipient waiting": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/generated.test.ts": {
+   "tests": 36,
+   "skipped": 0,
+   "names": {
+    "generated viewers > each viewer gets only what they may see: part 0 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 1 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 2 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 3 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 4 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 5 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 6 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 7 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 8 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 9 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 10 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 11 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 12 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 13 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 14 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 15 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 16 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 17 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 18 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 19 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 20 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 21 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 22 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 23 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > each viewer gets only what they may see: part 24 of 200 pairs": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 0 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 1 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 2 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 3 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 4 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > nor from further screens that hold a marker: part 5 of 6": [
+     1,
+     0
+    ],
+    "generated viewers > the proof is not empty": [
+     1,
+     0
+    ],
+    "generated viewers > prints the reading: no type, field, text or value that the viewer may not see": [
+     1,
+     0
+    ],
+    "the judge of the viewers notices > texts, when the sender's words are not left out": [
+     1,
+     0
+    ],
+    "the judge of the viewers notices > fields, when a hidden column is kept": [
+     1,
+     0
+    ],
+    "the judge of the viewers notices > values, when the record a person does not read is kept": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/mail.test.ts": {
+   "tests": 59,
+   "skipped": 0,
+   "names": {
+    "the share mail > tells a member who shares what, with the button and the address below it": [
+     1,
+     0
+    ],
+    "the share mail > tells an outsider that only people of the workspace can open the link": [
+     1,
+     0
+    ],
+    "the share mail > says what a copy shows, with no link and nothing about missing parts at 0": [
+     1,
+     0
+    ],
+    "the share mail > counts the parts a copy lacks, and still says what the sender may export": [
+     1,
+     0
+    ],
+    "the share mail > keeps the sentence on exporting and the count out of a link": [
+     1,
+     0
+    ],
+    "the share mail > makes no link for a copy even when it is handed one": [
+     1,
+     0
+    ],
+    "the share mail > leaves out the quote without a note, and with a note of nothing to see": [
+     1,
+     0
+    ],
+    "the share mail > is written right to left when the language is": [
+     1,
+     0
+    ],
+    "the share mail > falls back to English for a language without a catalog, the default title too": [
+     1,
+     0
+    ],
+    "the share mail > gives one clean subject line for breaks and turned text in title and sender": [
+     1,
+     0
+    ],
+    "the share mail > keeps markup and placeholders typed by the sender as text": [
+     1,
+     0
+    ],
+    "the share mail > quotes each of the 30 lines of a note in the text part": [
+     1,
+     0
+    ],
+    "the share mail > keeps a note that repeats our sentences and a foreign address inside the quote": [
+     1,
+     0
+    ],
+    "the share mail > has one link target for a link and none for a copy, whatever is typed": [
+     1,
+     0
+    ],
+    "the share mail > takes a title of 120 and a note of 500 characters whole": [
+     1,
+     0
+    ],
+    "the share mail > cuts a title of 500 characters to the longest line, never inside a character": [
+     1,
+     0
+    ],
+    "the share mail > quotes a typed title under the sentence that names the sender, before the note": [
+     1,
+     0
+    ],
+    "the share mail > has no line on a title for a share with the title of the catalog": [
+     1,
+     0
+    ],
+    "the share mail > says one part and two parts apart": [
+     1,
+     0
+    ],
+    "the share mail > takes a title of nothing to see for none": [
+     1,
+     0
+    ],
+    "the share mail > gives a note of nothing to see no quote, and keeps an emoji whole": [
+     1,
+     0
+    ],
+    "the share mail > keeps a title with a web address in the quote and nowhere else": [
+     1,
+     0
+    ],
+    "the share mail > leaves https://evil.test/login out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves HTTPS://EVIL.TEST out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves ftp://files out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves www.evil.test out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves WwW.Evil.Test out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves evil.test/login out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves Evil.TEST/Login out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves evil.test:8080 out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves evil.test?x=1 out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves evil.test#top out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves Sign in @evil.test/login out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves Sign in now...evil.test/login out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > leaves .evil.test/a out of the subject, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > reads \"https:／／evil.test\" as a mail program would, and quotes it as typed": [
+     1,
+     0
+    ],
+    "the share mail > reads \"evil。test/login\" as a mail program would, and quotes it as typed": [
+     1,
+     0
+    ],
+    "the share mail > reads \"w​ww.evil.test\" as a mail program would, and quotes it as typed": [
+     1,
+     0
+    ],
+    "the share mail > reads \"https:⁠//evil.test\" as a mail program would, and quotes it as typed": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves evil.test./login out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves evil.test.:8080 out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves 1.2.3.4/login out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves 1.2.3.4:8080 out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves Sign in now...1.2.3.4/login out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves evil.test\\a out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves \\\\evil.test\\share out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves \\\\1.2.3.4\\share out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves https:\\\\evil.test out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > F-TAS5-14: leaves evil。test。／login out of the subject too": [
+     1,
+     0
+    ],
+    "the share mail > takes Report v2.final for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Node.js for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Meeting 12.30/13.00 for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes ada@example.test for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Plans for March. and/or April? for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes evil.test for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Release 1.2.3.4 for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Rows 1.2.3/4 for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes Sales etc./returns for no address, as a title and as a name": [
+     1,
+     0
+    ],
+    "the share mail > takes North\\South for no address, as a title and as a name": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/member.test.ts": {
+   "tests": 7,
+   "skipped": 0,
+   "names": {
+    "member or not > finds a member by the address, with the row `tenantMember` gives": [
+     1,
+     0
+    ],
+    "member or not > finds the same member for another spelling of the address": [
+     1,
+     0
+    ],
+    "member or not > ignores blanks around the address and none inside it": [
+     1,
+     0
+    ],
+    "member or not > is null for a member of another tenant only": [
+     1,
+     0
+    ],
+    "member or not > is null for an invited person who has not accepted, with or without a user": [
+     1,
+     0
+    ],
+    "member or not > is null for an address nobody has": [
+     1,
+     0
+    ],
+    "member or not > is null for a member removed a moment ago": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/page.test.ts": {
+   "tests": 32,
+   "skipped": 0,
+   "names": {
+    "screen to page > a figure is a screen.figure with the same settings": [
+     1,
+     0
+    ],
+    "screen to page > a chart is a screen.chart whose title is the label": [
+     1,
+     0
+    ],
+    "screen to page > a list is a report.list with its columns, filter and sort": [
+     1,
+     0
+    ],
+    "screen to page > a column total is a figure after the list, with the list filter": [
+     1,
+     0
+    ],
+    "screen to page > a board is a list of its fields, once each, sorted by the column field": [
+     1,
+     0
+    ],
+    "screen to page > a calendar is its label, its period and a list for each source": [
+     1,
+     0
+    ],
+    "screen to page > a calendar of a month or an agenda, or of a view nobody knows, holds the month of today": [
+     1,
+     0
+    ],
+    "screen to page > a calendar of a week holds the week of today, from Monday or from Sunday": [
+     1,
+     0
+    ],
+    "screen to page > a week starts by the language of the share, else on Monday": [
+     1,
+     0
+    ],
+    "screen to page > half past midnight on the first of a month in Stockholm belongs to that month": [
+     1,
+     0
+    ],
+    "screen to page > an end field the sender does not see, or of another type, is not in the filter": [
+     1,
+     0
+    ],
+    "screen to page > a calendar whose filter has a wrong form is left out and counted, on a known type too": [
+     1,
+     0
+    ],
+    "screen to page > a source without a date the sender sees prints as it is, above the line of the period": [
+     1,
+     0
+    ],
+    "screen to page > a detail with two sections is a list of that record for each": [
+     1,
+     0
+    ],
+    "screen to page > a detail of a page variable is not part": [
+     1,
+     0
+    ],
+    "screen to page > a text is a screen.text with the same words": [
+     1,
+     0
+    ],
+    "screen to page > tabs are each a heading and then their content, nested ones too": [
+     1,
+     0
+    ],
+    "screen to page > tabs that repeat an id do not fit: one part not in the copy, the content printed once": [
+     1,
+     0
+    ],
+    "screen to page > keeps document order, a block before its children": [
+     1,
+     0
+    ],
+    "screen to page > an unknown type says so and keeps what is inside it": [
+     1,
+     0
+    ],
+    "screen to page > 21 columns: the first 20 and one part not in the copy": [
+     1,
+     0
+    ],
+    "screen to page > 30 columns are still one part, and totals past the 20th are not made": [
+     1,
+     0
+    ],
+    "screen to page > is landscape only for a list of more than 6 columns": [
+     1,
+     0
+    ],
+    "screen to page > never throws for settings of the wrong form": [
+     1,
+     0
+    ],
+    "screen to page > leaves a whole block out when its filter or measure does not fit, never dropping them": [
+     1,
+     0
+    ],
+    "screen to page > loses and changes no filter": [
+     1,
+     0
+    ],
+    "screen to page > says once that amounts are not converted where the screen converts them": [
+     1,
+     0
+    ],
+    "screen to page > has no such line where the screen converts nothing": [
+     1,
+     0
+    ],
+    "screen to page > has no such line for a field the sender does not see or a block left out whole": [
+     1,
+     0
+    ],
+    "screen to page > leaves a block as it is whatever stands in `convertMoney`": [
+     1,
+     0
+    ],
+    "screen to page > keeps the condition of a block around it and what is inside": [
+     1,
+     0
+    ],
+    "screen to page > has the given title, never the screen title, new ids, and leaves the input unchanged": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/procedures.test.ts": {
+   "tests": 21,
+   "skipped": 0,
+   "names": {
+    "screens.sharedList > gives the own shares only, newest first": [
+     1,
+     0
+    ],
+    "screens.sharedList > answers a link with its path and a copy without one, and no key beyond these": [
+     1,
+     0
+    ],
+    "screens.sharedList > pages 5 shares of one moment by 2, each once": [
+     1,
+     0
+    ],
+    "screens.sharedList > gives 20 without a limit and takes 1 to 50": [
+     1,
+     0
+    ],
+    "screens.sharedList > refuses a cursor from anywhere else": [
+     1,
+     0
+    ],
+    "screens.sharedList > gives the eleven states of a recipient as four words and no reason": [
+     1,
+     0
+    ],
+    "screens.sharedList > names each state of a share": [
+     1,
+     0
+    ],
+    "screens.sharedList > claims nothing about mails once the addresses are gone: the link is open": [
+     1,
+     0
+    ],
+    "screens.sharedList > gives the catalog title for a share without a typed one": [
+     1,
+     0
+    ],
+    "screens.sharedList > is NOT_FOUND without the feature and FORBIDDEN to a support session": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > takes an own share back; the list says so": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > answers the first time when asked twice, and writes once": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > counts the mails that went out and stops the rest": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > answers NOT_FOUND for a colleague's, another tenant's and an unknown id alike": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > takes back an expired share": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > takes a share back without the feature too, and never a colleague's": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > takes a link back in the stage shut, where nothing else of a share answers": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > takes a link back in the stage restricted, where links open and none is made": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > frees nothing else: the feature of sharing is not one of the lock-exempt ones": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > is FORBIDDEN under an honoured preview; a header that is not honoured changes nothing": [
+     1,
+     0
+    ],
+    "screens.sharedRevoke > is FORBIDDEN to a support session, and the share stays": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/send.test.ts": {
+   "tests": 64,
+   "skipped": 0,
+   "names": {
+    "the send job > is defined once, on queue bulk and of the feature assistant.share": [
+     1,
+     0
+    ],
+    "the send job > mails a link to a member and to an outsider, who is told that they cannot open it": [
+     1,
+     0
+    ],
+    "the send job > names a sender whose name holds a web address by their e-mail address": [
+     1,
+     0
+    ],
+    "the send job > names a sender whose name shows nothing by their e-mail address": [
+     1,
+     0
+    ],
+    "the send job > mails five addresses once each": [
+     1,
+     0
+    ],
+    "the send job > mails a copy as one PDF with the values of now, no link in the mail": [
+     1,
+     0
+    ],
+    "the send job > cuts the stored screen with the rights of the sender and says in the mail what is gone": [
+     1,
+     0
+    ],
+    "the send job > is written in the language of the share": [
+     1,
+     0
+    ],
+    "the send job > ends without a word when the sender has left": [
+     1,
+     0
+    ],
+    "the send job > sends nothing of a share taken back before the run": [
+     1,
+     0
+    ],
+    "the send job > sends nothing of an expired share": [
+     1,
+     0
+    ],
+    "the send job > sends no copy from a workspace that may not export any more, and still a link": [
+     1,
+     0
+    ],
+    "the send job > ends a copy rights_changed after a role change, whatever the shared caches hold": [
+     1,
+     0
+    ],
+    "the send job > ends a copy rights_changed after an attribute change, whatever the shared caches hold": [
+     1,
+     0
+    ],
+    "the send job > ends a copy rights_changed after a label was published, and claims no lost right": [
+     1,
+     0
+    ],
+    "the send job > stops at the next run when the rights change after two of four were sent": [
+     1,
+     0
+    ],
+    "the send job > ends a copy of which nothing is left": [
+     1,
+     0
+    ],
+    "the send job > ends a copy at once that is too large or has no renderer": [
+     1,
+     0
+    ],
+    "the send job > tries a copy again whose renderer fails, and ends it on the last attempt": [
+     1,
+     0
+    ],
+    "the send job > ends a copy that cannot be cut on the last attempt": [
+     1,
+     0
+    ],
+    "the send job > ends no copy because the database of the workspace was busy, also on the last attempt": [
+     1,
+     0
+    ],
+    "the send job > ends a link of a workspace without a host, and nothing is mailed": [
+     1,
+     0
+    ],
+    "the send job > goes on after a 422 on the first of three": [
+     1,
+     0
+    ],
+    "the send job > goes on after the repeat of a mail whose log row is failed": [
+     1,
+     0
+    ],
+    "the send job > keeps what the mail path refused as the end of that address": [
+     1,
+     0
+    ],
+    "the send job > sends no further mail once the share is taken back between two addresses": [
+     1,
+     0
+    ],
+    "the send job > never sends again to one at `sending` once the rights changed: waits, then asks the log": [
+     1,
+     0
+    ],
+    "the send job > is skipped while the feature is off, and stays unsent when it comes back": [
+     1,
+     0
+    ],
+    "the send job > does nothing for a share that has ended, one without mails and an unknown one": [
+     1,
+     0
+    ],
+    "the send job > claims nothing more once its signal is aborted": [
+     1,
+     0
+    ],
+    "the send job > leaves the next address to another run with less than 5 seconds left": [
+     1,
+     0
+    ],
+    "the send job > writes no address, title, note or screen into the audit log, an event or a log line": [
+     1,
+     0
+    ],
+    "the send job > puts only the deals the sender may export into rows and figures, and says so": [
+     1,
+     0
+    ],
+    "the send job > makes no copy for a sender who may export nothing of the types of the screen": [
+     1,
+     0
+    ],
+    "the send job > sends the link of that same sender": [
+     1,
+     0
+    ],
+    "the send job > ends rights_changed when a published role takes the right to export away": [
+     1,
+     0
+    ],
+    "the send job > ends rights_changed when another role takes the right to export away": [
+     1,
+     0
+    ],
+    "the send job > leaves out a deal that may not be exported any more when the PDF is made": [
+     1,
+     0
+    ],
+    "the send job > shows an amount the sender never sees neither in the PDF nor in the mail": [
+     1,
+     0
+    ],
+    "the send job > mails a screen that names no record type, whatever the sender may export": [
+     1,
+     0
+    ],
+    "the send job > asks the platform for nothing while the row of a share that ends is locked": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends no link once assistant.screens is off": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends no copy once assistant.screens is off": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing when a trial's offer takes assistant.share away": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends no copy, and still a link, when a trial's offer takes the export away": [
+     1,
+     0
+    ],
+    "asked again before each mail > cuts the screen by the features a trial's offer leaves": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing from a read-only workspace that keeps every feature": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing from a read-only workspace that keeps none of sharing": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing from a workspace that is shut": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing from a workspace whose trial has ended": [
+     1,
+     0
+    ],
+    "asked again before each mail > waits for a mail under way when the account closes, and never calls it \"not sent\"": [
+     1,
+     0
+    ],
+    "asked again before each mail > stops between two addresses when the workspace becomes read-only": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing when the sender is removed while the PDF is made": [
+     1,
+     0
+    ],
+    "asked again before each mail > sends nothing when the role of the sender changes while the PDF is made": [
+     1,
+     0
+    ],
+    "asked again before each mail > stops a copy between two addresses when an attribute of the sender changes": [
+     1,
+     0
+    ],
+    "asked again before each mail > stops a link between two addresses when its sender is removed": [
+     1,
+     0
+    ],
+    "asked again before each mail > mails every address and makes one PDF when nothing changed": [
+     1,
+     0
+    ],
+    "asked again before each mail > ends a share done whose mails are all out, whatever changed since": [
+     1,
+     0
+    ],
+    "asked again before each mail > fails a run whose question is slow every time, five times and no more": [
+     1,
+     0
+    ],
+    "asked again before each mail > says too_slow, not too_large, when the question at the start took the time of the PDF": [
+     1,
+     0
+    ],
+    "asked again before each mail > comes again when the question is slow after the first of two addresses": [
+     1,
+     0
+    ],
+    "asked again before each mail > throws an error of the question on, and ends the share check_failed on the last attempt": [
+     1,
+     0
+    ],
+    "asked again before each mail > ends check_failed too when the question at the start fails, but not for a busy database": [
+     1,
+     0
+    ],
+    "asked again before each mail > ends done on the last attempt when the question fails and every mail is out": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/share.test.ts": {
+   "tests": 35,
+   "skipped": 0,
+   "names": {
+    "screens.share > keeps a link: the row, the audit row and one event, and no mail": [
+     1,
+     0
+    ],
+    "screens.share > stores the checked screen: new ids and not its own title": [
+     1,
+     0
+    ],
+    "screens.share > mails a link: queued with its addresses, and still a link": [
+     1,
+     0
+    ],
+    "screens.share > mails a copy: no path, the version of the rights, and hashes in the audit row": [
+     1,
+     0
+    ],
+    "screens.share > names the record types of a screen wherever they stand, each once": [
+     1,
+     0
+    ],
+    "screens.share > refuses a hidden field as a column like an invented one": [
+     1,
+     0
+    ],
+    "screens.share > refuses a hidden field as the order like an invented one": [
+     1,
+     0
+    ],
+    "screens.share > refuses a hidden field as a filter like an invented one": [
+     1,
+     0
+    ],
+    "screens.share > refuses a record type the sender may not read like an invented one": [
+     1,
+     0
+    ],
+    "screens.share > refuses an unpublished field, and every share from a preview": [
+     1,
+     0
+    ],
+    "screens.share > refuses members that do not go together": [
+     1,
+     0
+    ],
+    "screens.share > refuses an address that is none, by its place": [
+     1,
+     0
+    ],
+    "screens.share > takes the language of a catalog, else English, and refuses an unknown time zone": [
+     1,
+     0
+    ],
+    "screens.share > refuses a copy where data may not leave as a file or no renderer is set, never a link": [
+     1,
+     0
+    ],
+    "screens.share > refuses a copy of what the sender reads and may not export; a link of it is taken": [
+     1,
+     0
+    ],
+    "screens.share > takes a copy of a sender who may export the won deals only": [
+     1,
+     0
+    ],
+    "screens.share > takes a copy of two types of which the sender may export one": [
+     1,
+     0
+    ],
+    "screens.share > refuses a screen that is not one of the parts a screen may have, by place and code": [
+     1,
+     0
+    ],
+    "screens.share > refuses a filter with a date of the year 0000": [
+     1,
+     0
+    ],
+    "screens.share > refuses a zero character and half a surrogate pair in a text, a caption or a filter": [
+     1,
+     0
+    ],
+    "screens.share > takes what cannot be seen or stored out of the title and the note": [
+     1,
+     0
+    ],
+    "screens.share > stores a title and a note of nothing to see as null, and an emoji whole": [
+     1,
+     0
+    ],
+    "screens.share > refuses what is no screen or too large, without a word of the input": [
+     1,
+     0
+    ],
+    "screens.share > refuses a screen that is too large once it has the ids made here": [
+     1,
+     0
+    ],
+    "screens.share > answers a repeat with the first share, whatever else it says and wherever the mails are": [
+     1,
+     0
+    ],
+    "screens.share > refuses a command id that is none, or was used for something else": [
+     1,
+     0
+    ],
+    "screens.share > refuses a repeat of a sender who lost the right since": [
+     1,
+     0
+    ],
+    "screens.share > makes one share of ten equal commands at once": [
+     1,
+     0
+    ],
+    "screens.share > refuses the 51st share of a day; a colleague still shares": [
+     1,
+     0
+    ],
+    "screens.share > writes no title, note, address or word of the screen but in the row": [
+     1,
+     0
+    ],
+    "screens.share > is not there for an API key of a role that may do all": [
+     1,
+     0
+    ],
+    "screens.share > is there for a member who came in by company sign-on": [
+     1,
+     0
+    ],
+    "screens.share > is refused to a caller who is not signed in here and to a support session": [
+     1,
+     0
+    ],
+    "screens.share > is not there without assistant.share, nor without assistant.screens": [
+     1,
+     0
+    ],
+    "screens.share > gives every refusal of its list, and no other": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/shared-get-between.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "screens.sharedGet between the row and the answer > answers an error of the record store as an error without a word of it": [
+     1,
+     0
+    ],
+    "screens.sharedGet between the row and the answer > lets a request in flight answer when the link is taken back, and refuses the next": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/shared-get.test.ts": {
+   "tests": 46,
+   "skipped": 0,
+   "names": {
+    "screens.sharedGet > gives the owner their screen with their own words, and notes no opening": [
+     1,
+     0
+    ],
+    "screens.sharedGet > gives a colleague the same parts without a word of the sender but the title": [
+     1,
+     0
+    ],
+    "screens.sharedGet > has no key beyond those of the contract, and never an address": [
+     1,
+     0
+    ],
+    "screens.sharedGet > calls a sender without a name by none, not by their address": [
+     1,
+     0
+    ],
+    "screens.sharedGet > gives the catalog title for a link without a typed one": [
+     1,
+     0
+    ],
+    "screens.sharedGet > says how many parts are missing for the person who asks": [
+     1,
+     0
+    ],
+    "screens.sharedGet > gives null when nothing is left for the person who asks": [
+     1,
+     0
+    ],
+    "screens.sharedGet > goes by the rights of the moment, for a colleague": [
+     1,
+     0
+    ],
+    "screens.sharedGet > goes by the rights of the moment for the owner too, who keeps their own words": [
+     1,
+     0
+    ],
+    "screens.sharedGet > notes an opening once a person and day, however often it is opened": [
+     1,
+     0
+    ],
+    "screens.sharedGet > answers when the opening cannot be noted, and logs the code alone": [
+     1,
+     0
+    ],
+    "screens.sharedGet > is one NOT_FOUND, whatever stands in the way": [
+     1,
+     0
+    ],
+    "screens.sharedGet > counts a revocation at the next request": [
+     1,
+     0
+    ],
+    "screens.sharedGet > is NOT_FOUND without assistant.share and without assistant.screens, for every id": [
+     1,
+     0
+    ],
+    "screens.sharedGet > answers in the read-only stage of an unpaid workspace, and notes the opening": [
+     1,
+     0
+    ],
+    "screens.sharedGet > is null and one part missing for a stored screen that has no longer its shape": [
+     1,
+     0
+    ],
+    "screens.sharedGet > throws an error of the record store on, instead of an empty screen": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens for a support session as for its member, and notes who of the staff it was": [
+     1,
+     0
+    ],
+    "screens.sharedGet > takes a support session of the owner for the owner, and notes no opening": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens no more in the preview 1 with the role publisher, and notes it": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens no more in the preview live with the role publisher, and notes it": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens no more in the preview 1 with the role author, and notes it": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens no more in the preview live with the role author, and notes it": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens no more in a preview as the roles of an admin, and notes it": [
+     1,
+     0
+    ],
+    "screens.sharedGet > gives the owner their own screen in a preview too, and notes no opening": [
+     1,
+     0
+    ],
+    "screens.sharedGet > is refused to a caller who is not signed in here": [
+     1,
+     0
+    ],
+    "screens.sharedGet > who may open: no API key, however much its role may read": [
+     1,
+     0
+    ],
+    "screens.sharedGet > is refused to a person who is signed in to the customer portal only": [
+     1,
+     0
+    ],
+    "screens.sharedGet > who may open: a colleague who came in by company sign-on, as after any sign-in": [
+     1,
+     0
+    ],
+    "screens.sharedGet > who may open: nobody once the directory took the owner out, who is out as well": [
+     1,
+     0
+    ],
+    "screens.sharedGet > opens again once the owner is made a member again, for what is left of its days": [
+     1,
+     0
+    ],
+    "TAS5 case 4 > tenant B's member with an id of A is told nothing, on either host": [
+     1,
+     0
+    ],
+    "TAS5 case 4 > A's colleague gets their own view: a record only the sender reads takes its part along": [
+     1,
+     0
+    ],
+    "TAS5 case 4 > a colleague cannot take the link back, and it goes on opening": [
+     1,
+     0
+    ],
+    "TAS5 case 12 > a colleague without the record type: the part is missing and counted": [
+     1,
+     0
+    ],
+    "TAS5 case 12 > a colleague without a field: the column and the sum are missing and counted": [
+     1,
+     0
+    ],
+    "TAS5 case 12 > a filter on a hidden field takes the whole part along": [
+     1,
+     0
+    ],
+    "TAS5 case 12 > a field only the policy hides is missing too, also where the configuration shows it": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a list sorted by a hidden field is gone, whichever way it is sorted": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a filter with a typed date, a time or an option stays for who sees the field": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > the same date in a filter on a field hidden from the viewer takes its part along": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a marker word in every text of a screen is nowhere in the answer": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a filter with a typed text takes its part along, whoever may read the field": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a value compared with no field takes its part along, beside whatever may stay": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a text in the place of a date, a time or a yes or no is stored by nobody": [
+     1,
+     0
+    ],
+    "TAS5 case 18 > a filter with a typed number or amount of money takes its part along": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/store.test.ts": {
+   "tests": 49,
+   "skipped": 0,
+   "names": {
+    "creating a share > keeps a link without mail as ready, for 90 days": [
+     1,
+     0
+    ],
+    "creating a share > keeps a copy as queued for 30 days, with the version of the rights": [
+     1,
+     0
+    ],
+    "creating a share > numbers the recipients from 1, each queued, equal addresses once": [
+     1,
+     0
+    ],
+    "creating a share > starts the job only when somebody is mailed, and the events carry the id alone": [
+     1,
+     0
+    ],
+    "creating a share > writes one audit row of ids, counts, domains and fingerprints": [
+     1,
+     0
+    ],
+    "creating a share > refuses addresses that are none, too many, or missing for a copy": [
+     1,
+     0
+    ],
+    "creating a share > takes a title and a note at their limit, counted in characters, and refuses one more": [
+     1,
+     0
+    ],
+    "creating a share > refuses a screen above the size of the column": [
+     1,
+     0
+    ],
+    "creating a share > needs a person as the owner": [
+     1,
+     0
+    ],
+    "a repeated command > sent twice in a row answers the first share and writes nothing": [
+     1,
+     0
+    ],
+    "a repeated command > sent ten times at once makes one share, one job and one audit row": [
+     1,
+     0
+    ],
+    "a repeated command > refuses another person's command, also at the same moment": [
+     1,
+     0
+    ],
+    "a repeated command > refuses the command for another kind, and for a link that is mailed": [
+     1,
+     0
+    ],
+    "a repeated command > is free again after a first attempt that failed": [
+     1,
+     0
+    ],
+    "a repeated command > is still answered when the log has forgotten it, with the state the share has now": [
+     1,
+     0
+    ],
+    "a repeated command > is refused for another person, kind or way when the log has forgotten it": [
+     1,
+     0
+    ],
+    "a repeated command > tells a mailed link from a copy, with the log and without it": [
+     1,
+     0
+    ],
+    "a repeated command > answers all of ten at once when the log has forgotten it": [
+     1,
+     0
+    ],
+    "a repeated command > is refused, not made a second time, when its share is gone and the log still knows it": [
+     1,
+     0
+    ],
+    "a repeated command of a share that is over > F-TAS5-15: is refused once the share was taken back, with the log and without it": [
+     1,
+     0
+    ],
+    "a repeated command of a share that is over > F-TAS5-15: is refused once the share has expired, and answered until then": [
+     1,
+     0
+    ],
+    "the daily limit > refuses the 51st share of a day": [
+     1,
+     0
+    ],
+    "the daily limit > leaves exactly 50 when 60 are sent at once from 45": [
+     1,
+     0
+    ],
+    "the daily limit > answers the 50th again": [
+     1,
+     0
+    ],
+    "the daily limit > starts anew with the UTC day": [
+     1,
+     0
+    ],
+    "the daily limit > counts each person alone": [
+     1,
+     0
+    ],
+    "reading a share > gives the row with its times as UTC texts": [
+     1,
+     0
+    ],
+    "reading a share > answers null for an unknown id, for what is no UUID and in another tenant": [
+     1,
+     0
+    ],
+    "reading a share > opens a link of a member until the moment it expires": [
+     1,
+     0
+    ],
+    "reading a share > opens no copy": [
+     1,
+     0
+    ],
+    "reading a share > opens nothing that was taken back": [
+     1,
+     0
+    ],
+    "reading a share > opens nothing once the owner is no member, from the next call on": [
+     1,
+     0
+    ],
+    "reading a share > lists a person's own shares, newest first, ended ones too": [
+     1,
+     0
+    ],
+    "reading a share > reads the stored screen to open a share, never for a list, a lock or a close": [
+     1,
+     0
+    ],
+    "reading a share > pages without a gap or a repeat over equal times and microseconds": [
+     1,
+     0
+    ],
+    "reading a share > refuses a cursor it did not write, also one of a moment that does not exist": [
+     1,
+     0
+    ],
+    "taking back > sets the time and cancels who was not mailed yet, and leaves the others": [
+     1,
+     0
+    ],
+    "taking back > writes one audit row and one event, ids and a count only": [
+     1,
+     0
+    ],
+    "taking back > answers the first time when it is repeated, and writes nothing": [
+     1,
+     0
+    ],
+    "taking back > called ten times at once has one time and one audit row": [
+     1,
+     0
+    ],
+    "taking back > is null for a colleague's, another tenant's and an unknown share, which all stay": [
+     1,
+     0
+    ],
+    "opens > notes the first opening of a day and none after it": [
+     1,
+     0
+    ],
+    "opens > writes one row and one audit row for 20 at once": [
+     1,
+     0
+    ],
+    "opens > notes the next UTC day and another person of their own": [
+     1,
+     0
+    ],
+    "opens > notes nothing for a share that is not there or an id that is none": [
+     1,
+     0
+    ],
+    "what is written down > holds no word of the sender after creating, repeating, opening and taking back": [
+     1,
+     0
+    ],
+    "what is written down > says no word of the sender when it refuses": [
+     1,
+     0
+    ],
+    "what is written down > passes on no error of PostgreSQL, whose detail quotes the row": [
+     1,
+     0
+    ],
+    "what is written down > prints no word of the sender": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/time.test.ts": {
+   "tests": 4,
+   "skipped": 0,
+   "names": {
+    "time of opening and copying > the measured screen has 12 blocks, and the viewer gets all but the text": [
+     1,
+     0
+    ],
+    "time of opening and copying > measures opening as the viewer": [
+     1,
+     0
+    ],
+    "time of opening and copying > measures a copy, the slowest of them": [
+     1,
+     0
+    ],
+    "time of opening and copying > prints its reading, judged only when it runs alone": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/share/wired.test.ts": {
+   "tests": 31,
+   "skipped": 0,
+   "names": {
+    "the copy from end to end > mails what the admin shares: the names, the amounts and the figures of the screen": [
+     1,
+     0
+    ],
+    "the copy from end to end > mails what `limited` sees: no amount, and none can be asked for": [
+     1,
+     0
+    ],
+    "the copy from end to end > prints all eight blocks of a screen, the calendar with the entry of today": [
+     1,
+     0
+    ],
+    "the copy from end to end > mails a chart with every currency: a drawing for each, its sums right": [
+     1,
+     0
+    ],
+    "the copy from end to end > mails a calendar of the month of today in the zone of the share, and names it": [
+     1,
+     0
+    ],
+    "the copy from end to end > leaves out and counts a record deleted and one no longer readable since the press": [
+     1,
+     0
+    ],
+    "the copy from end to end > holds only the won deals of a sender who may export no others, and says so": [
+     1,
+     0
+    ],
+    "the copy from end to end > is not sent when the published role lost the right to export since the press": [
+     1,
+     0
+    ],
+    "the copy from end to end > is not sent when the sender holds other roles than at the press": [
+     1,
+     0
+    ],
+    "the copy from end to end > goes by the attributes of the membership: sent while they stand, not after a change": [
+     1,
+     0
+    ],
+    "the copy from end to end > holds the value of the moment of sending, not of the press": [
+     1,
+     0
+    ],
+    "the copy from end to end > needs `records.csv` alone of the features that let data out": [
+     1,
+     0
+    ],
+    "the copy from end to end > is kept nowhere: no file, no row and no event holds the PDF": [
+     1,
+     0
+    ],
+    "the copy from end to end > leaves one row in the mail log: `screen_share`, one attachment, no title": [
+     1,
+     0
+    ],
+    "the copy from end to end > cuts nothing out of a stored value that is no screen": [
+     1,
+     0
+    ],
+    "a list that cannot be read > because the database is busy: nothing is sent, and the next run sends the rows": [
+     1,
+     0
+    ],
+    "a list that cannot be read > because the database is busy on the last attempt: the share does not end": [
+     1,
+     0
+    ],
+    "a list that cannot be read > because the connection broke: the run fails, and the next one sends the rows": [
+     1,
+     0
+    ],
+    "a list that cannot be read > because the connection broke on the last attempt: the share ends, the sender is told": [
+     1,
+     0
+    ],
+    "a list that cannot be read > the second of two, after the first was read: nothing is sent": [
+     1,
+     0
+    ],
+    "the link from end to end > reaches the member and not the outsider where no external mail may go, without a reason": [
+     1,
+     0
+    ],
+    "the link from end to end > is the address of the workspace, and opens for the colleague who follows it": [
+     1,
+     0
+    ],
+    "the link from end to end > tells an outsider that only people of the workspace can open it, and a member not": [
+     1,
+     0
+    ],
+    "the link from end to end > is not mailed when it was taken back before the job ran": [
+     1,
+     0
+    ],
+    "the link from end to end > opens no more once it is taken back, though the mail is out": [
+     1,
+     0
+    ],
+    "the link from end to end > is mailed as it is although the role of the sender changed: it holds no record": [
+     1,
+     0
+    ],
+    "TAS5 case 13 > nothing but the procedure `screens.share` makes a share, and nothing else asks for its mail": [
+     1,
+     0
+    ],
+    "TAS5 case 13 > a preview and a support session send nothing": [
+     1,
+     0
+    ],
+    "TAS5 case 13 > a screen that asks to be sent to somebody is checked and opened, and sends nothing": [
+     1,
+     0
+    ],
+    "TAS5 case 13 > a copy of such a screen goes to the address of the press alone": [
+     1,
+     0
+    ],
+    "TAS5 case 13 > one press is one mail, however often the call is repeated": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server/test/shell/entries.test.ts": {
+   "tests": 36,
    "skipped": 0,
    "names": {
     "me.get shell > features on: all": [
@@ -481349,6 +486037,10 @@
      1,
      0
     ],
+    "me.get shell > features on: only assistant.share": [
+     1,
+     0
+    ],
     "me.get shell > features on: only device.copy": [
      1,
      0
@@ -481402,6 +486094,10 @@
      0
     ],
     "me.get shell > features on: all but assistant.voice": [
+     1,
+     0
+    ],
+    "me.get shell > features on: all but assistant.share": [
      1,
      0
     ],
@@ -576718,6 +581414,6 @@
    }
   }
  },
- "tests": 143784,
+ "tests": 144907,
  "skipped": 86
 }
