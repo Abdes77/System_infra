@@ -21,12 +21,14 @@ export function AddButtons({
   });
   if (shown.length === 0) return null;
   return (
-    <div data-slot="timeline-add" className="ms-auto flex flex-wrap justify-end gap-2">
+    <div data-slot="timeline-add" className="ms-auto flex max-w-full flex-wrap justify-end gap-2">
       {shown.map(({ button, type, index }) => (
         <Button
           key={index}
           type="button"
           variant="outline"
+          // A long label wraps in its button: it never makes the page scroll sideways.
+          className="h-auto min-h-9 max-w-full min-w-0 py-[7px] wrap-anywhere whitespace-normal"
           onClick={() => emit('add', { typeId: button.typeId, value: button.value ?? null })}
         >
           {pickText(button.label, i18n.language) || pickText(type.name, i18n.language)}

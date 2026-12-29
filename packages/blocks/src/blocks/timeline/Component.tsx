@@ -387,7 +387,11 @@ function Timeline({
           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />
         ))}
         {loading ? <Loading /> : null}
-        {empty ? <p className="text-sm text-muted-foreground">{t('timeline.empty')}</p> : null}
+        {empty ? (
+          <p data-slot="timeline-empty" className="text-sm text-muted-foreground">
+            {t('timeline.empty')}
+          </p>
+        ) : null}
         {threads.length > 0 ? (
           <ol className="flex flex-col gap-3.5">
             {threads.map((thread) => (

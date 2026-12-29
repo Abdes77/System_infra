@@ -33,6 +33,10 @@ export const GALLERY_FEATURES = [
   'connectors.http',
   'records.csv',
   'email.domains',
+  // The page `Timeline`. Without the last nobody is told of a mention.
+  'records.comments',
+  'records.history',
+  'notifications.inbox',
 ];
 
 export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };

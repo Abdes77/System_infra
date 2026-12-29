@@ -95,6 +95,7 @@ describe('a related entry', () => {
     expect(item?.querySelector('[data-slot="timeline-title"]')?.textContent).toBe('Subject rec-1');
     expect(item?.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-15T09:30:00.000Z');
     const open = item?.querySelector('[data-slot="timeline-open"]');
+    expect(open?.classList.contains('min-h-9')).toBe(true);
     expect(open?.textContent).toBe('Label rec-1');
     await click(open);
     expect(emit.mock.calls).toEqual([['openRelated', { id: 'rec-1', typeId: CALL }]]);
@@ -296,6 +297,19 @@ describe('the add buttons', () => {
       ['add', { typeId: CALL, value: 'call' }],
       ['add', { typeId: CALL, value: null }],
     ]);
+  });
+
+  // Seen in a browser at 390 px (TUI09S11): the label ran out of the card and the page scrolled.
+  it('wrap a long label inside the card and stay as high as a finger needs', async () => {
+    const h = await show(timelineRuntime({ types: types() }), { add });
+    const head = h.querySelector('[data-slot="timeline-add"]');
+    expect(head?.classList.contains('max-w-full')).toBe(true);
+    for (const b of adds(h)) {
+      for (const c of ['whitespace-normal', 'max-w-full', 'h-auto', 'min-h-9']) {
+        expect(b.classList.contains(c), c).toBe(true);
+      }
+      for (const c of ['whitespace-nowrap', 'h-9']) expect(b.classList.contains(c), c).toBe(false);
+    }
   });
 
   it('are absent without the create right', async () => {

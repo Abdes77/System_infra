@@ -8,13 +8,13 @@
 //   acme, globex  the newest CRM template, users admin@, sales@, viewer@<name>.test with the role
 //                 of that name, ten records per record type; acme also has sales2@acme.test
 //                 (for tests that change roles), names for all of these but the administrator
-//                 (`PEOPLE`; no other user has one), branding (logo and two colours) and a working
-//                 inbox and schedule (tools/seed/inbox-demo.mjs), whose record types get no
-//                 generic records
+//                 (`PEOPLE`), branding (logo and two colours) and a working inbox and schedule
+//                 (tools/seed/inbox-demo.mjs), whose record types get no generic records
 //   basic         the same users and records as globex on the plan `basic` (BASIC_PLAN: `builder`,
 //                 `core` and `org.units`, not public) without an override: the browser tests that
 //                 need a workspace without a feature sign in here (e2e/README.md)
-//   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@
+//   gallery       CRM plus its own layer (tools/seed/gallery.mjs), users admin@ and member@ (the
+//                 member has a name of `PEOPLE`; no other user outside acme has one)
 //   multi@demo.test belongs to acme and globex
 //   staff         owner@staff.test and support@staff.test (roles owner and support) for the admin
 //                 app, each with an enrolled authenticator whose known Base32 test secret is in
@@ -55,13 +55,15 @@ const LOGO_PNG = Buffer.from(
   'base64',
 );
 const ACME_COLORS = { primary: '#0f766e', accent: '#f59e0b' };
-// The made-up names of acme's members. Every other user has none, as after a sign-up by email; nor
-// has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a name that no record
-// holds for a text that was not translated.
+// The made-up names of acme's members and of the member of gallery, whom the page `Timeline` mentions
+// (the people lookup finds nobody without a name). Every other user has none, as after a sign-up by
+// email; nor has admin@acme.test, who owns the generic records: `e2e/rtl.spec.ts` takes a name that
+// no record holds for a text that was not translated.
 const PEOPLE = {
   'sales@acme.test': 'Marcus Feld',
   'viewer@acme.test': 'Priya Raman',
   'sales2@acme.test': 'Elena Duarte',
+  'member@gallery.test': 'Nora Lind',
 };
 
 const pad = (n, w = 2) => String(n).padStart(w, '0');

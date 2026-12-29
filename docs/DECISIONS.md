@@ -13283,6 +13283,12 @@ Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.
 - TUI09S10: No browser spec of its own: the brief owns none and no page of a template or the gallery has `related` or `add` yet (TUI09S13 sets them on the CRM pages).
 - TUI09S10 (review): `related[].fieldId` is a `reference` field and `titleFieldId` a custom field: `eq` on a `multiReference` is refused by the server and a system field is not among the fields of a type, so either would only lose the source.
 - TUI09S10 (review): A related source that is refused after it was read hides its loaded entries until a read succeeds, as the comments do; `useRecords` keeps the rows.
+- TUI09S11: `member@gallery.test` has a made-up name in the seed (Nora Lind): the people lookup finds nobody without a name, so nobody of the gallery could be mentioned. Seeded, not given by the test, because the server keeps the names for 30 seconds.
+- TUI09S11: The three features of the gallery stand in `GALLERY_FEATURES` of `tools/seed/gallery.mjs`, where the override of `tools/seed/index.mjs` has been read from since TUI06.
+- TUI09S11: The empty state cannot be reached with a real record while field changes show (its creation is an entry), so the journey answers `records.history` of one item with no entry in the browser, as for a record from before the history was kept; everything else is the server's answer.
+- TUI09S11: The two people of the journey work side by side in their contexts and the empty state is scanned with the mention list open above it (one scan for both, at the two settings of the brief; of the four of the timeline itself one is on the member's page): one after the other, with a scan each, the same walk takes 21 s of the 15 allowed.
+- TUI09S11: The journey scans with `findings` as its brief says, not with `scanState` of `e2e/journey.ts`, whose quiet time it has no room for; the delete dialog's place is read with `placesOf`.
+- TUI09S11: Buttons of the timeline are at least 36 px high at every width, also the link of a related record; a long label of an `add` button wraps in the card.
 - TUI09 (merge): the timeline shows an amount as it was stored, without the value in the base currency that `FieldValue` shows by default since TUI06S05: today's rate says nothing of an old field change. The title of a related record goes the same way, as on a board card; design part 14 names only the money input and the detail block for the converted amount.
 
 ## Final build, track TIMPL1

@@ -119,6 +119,7 @@ describe('its states', () => {
   it('is empty, under its heading', async () => {
     const h = await show(timelineRuntime(), { compose: false });
     expect(h.textContent).toBe(`Latest activity${EMPTY}`);
+    expect(h.querySelector('[data-slot="timeline-empty"]')?.textContent).toBe(EMPTY);
     expect(h.querySelector('ol')).toBeNull();
     expect(more(h)).toBeNull();
     const heading = h.querySelector('h3');

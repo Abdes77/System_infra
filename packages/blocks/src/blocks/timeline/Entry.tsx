@@ -290,7 +290,7 @@ function Related({
         type="button"
         variant="link"
         data-slot="timeline-open"
-        className="h-auto min-h-6 max-w-full justify-start self-start p-0 text-start whitespace-normal"
+        className="h-auto min-h-9 max-w-full justify-start self-start p-0 text-start whitespace-normal"
         onClick={() => tools.onOpenRelated(entry.recordId, entry.typeId)}
       >
         <bdi>{labels[entry.recordId] || t('timeline.open')}</bdi>

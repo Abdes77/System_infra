@@ -82,7 +82,10 @@ describe('seed gallery features', () => {
       'money.currencies',
       'money.entities',
       'money.packs',
+      'notifications.inbox',
+      'records.comments',
       'records.csv',
+      'records.history',
       'settings.module',
     ]);
     expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
