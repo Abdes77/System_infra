@@ -74,6 +74,20 @@ export class QueueFiguresMissingError extends Error {
   }
 }
 
+/**
+ * The policy `due_figures` shows the pointers to a session that signed in as `erp_client` or
+ * `erp_admin` and to no other. A login of another name that may run the functions all the same (a
+ * member of the role, a role that was set) would be told "no pointer" without an error, which reads
+ * as an empty queue: its figures are not known.
+ */
+function assertLogin(login: string | undefined, role: 'client' | 'admin'): void {
+  if (login === `erp_${role}`) return;
+  throw Object.assign(
+    new Error(`the figures of the queue need a connection that signed in as erp_${role}`),
+    { code: 'QUEUE_FIGURES_LOGIN' },
+  );
+}
+
 /** The databases this process has logged as behind. */
 const behind = new Set<string>();
 
@@ -135,11 +149,18 @@ export async function readinessFigures(
 ): Promise<ReadinessFigures | null> {
   try {
     const [row] = await within(databaseId, 'client', 'read only', options, (ask) =>
-      ask<{ lag_seconds: number; dead_jobs: number; worker_seen_seconds: number | null }>(
-        'select lag_seconds, dead_jobs, worker_seen_seconds from jobs.readiness_figures()',
+      ask<{
+        lag_seconds: number;
+        dead_jobs: number;
+        worker_seen_seconds: number | null;
+        login: string;
+      }>(
+        `select lag_seconds, dead_jobs, worker_seen_seconds, session_user::text as login
+           from jobs.readiness_figures()`,
       ),
     );
     if (!row) throw new Error('jobs.readiness_figures answered no row');
+    assertLogin(row.login, 'client');
     return {
       lagSeconds: row.lag_seconds,
       deadJobs: row.dead_jobs,
@@ -197,9 +218,10 @@ export function queueReader(databaseId: string, options: QueueFiguresOptions = {
 
     async stats(): Promise<QueueOverview> {
       const [figures, workers] = await read(async (ask) => {
-        const [row] = await ask<{ figures: FiguresDoc }>(
-          'select jobs.staff_queue_figures() as figures',
+        const [row] = await ask<{ figures: FiguresDoc; login: string }>(
+          'select jobs.staff_queue_figures() as figures, session_user::text as login',
         );
+        assertLogin(row?.login, 'admin');
         return [row?.figures, await ask<WorkerDbRow>(WORKERS, [WORKER_WINDOW_SECONDS, null])];
       });
       if (!figures) throw new Error('jobs.staff_queue_figures answered nothing');

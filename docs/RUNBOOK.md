@@ -2197,6 +2197,9 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   hours and then nothing for 5 minutes. Background jobs of that database are not running. Follow "Run
   the job workers" and "When no worker is alive (drain mode)"; the alert resolves by itself a minute
   after the worker reports again.
+  It also ends when the worker has been silent for 24 hours, which is no repair: where the queue's
+  login was taken out of the projects, nobody runs the jobs then. For `worker` readiness names the
+  job queue as missing from that time on; for `staff` nothing does, so look at Operations.
 - `jobs_failing` (warning): 20 or more failed jobs are open across all tenant databases. Open
   "Failed jobs", find the common cause, fix it, retry or close the failures. It resolves when fewer
   than 20 are open.

@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { LOCAL_SUPERUSER } from '../src/local-superuser.ts';
 import { openQueue, type Queue } from '../src/queue.ts';
 import {
   QUEUE_FIGURES_TIMEOUT_MS,
@@ -216,6 +217,47 @@ describe('the functions of migration 3011', () => {
     } finally {
       clear();
     }
+  });
+});
+
+describe('a login the policy on the pointers does not name', () => {
+  // Another login that became the app role: the database lets it run the functions, and they count
+  // no pointer for it. No role is created, for the roles of the server are common to all files.
+  let other: ReturnType<typeof envFor>;
+
+  beforeAll(() => {
+    const asOther = (value: string | undefined, role: string) => {
+      const url = new URL(value as string);
+      url.username = LOCAL_SUPERUSER.name;
+      url.password = LOCAL_SUPERUSER.password;
+      url.searchParams.set('role', role);
+      return url.toString();
+    };
+    other = {
+      ...env,
+      CLIENT_TENANT_DATABASE_URL: asOther(env.CLIENT_TENANT_DATABASE_URL, 'erp_client'),
+      ADMIN_TENANT_DATABASE_URL: asOther(env.ADMIN_TENANT_DATABASE_URL, 'erp_admin'),
+    };
+  });
+  afterAll(async () => {
+    for (const role of ['client', 'admin'] as const) {
+      await (await openTenantPool('main', role, other)).end({ timeout: 5 });
+    }
+    clear();
+  });
+
+  it('is told that the figures are not known, never that the queue is empty', async () => {
+    pointer(randomUUID(), '-200 seconds', '-1 hour');
+    // What the functions themselves say to it: no pointer, and no error.
+    const pool = await openTenantPool('main', 'admin', other);
+    const [said] = await pool`select current_user::text as role, session_user::text as login,
+      jobs.staff_queue_figures() -> 'due' ->> 'count' as n`;
+    expect({ ...said }).toEqual({ role: 'erp_admin', login: LOCAL_SUPERUSER.name, n: '0' });
+
+    expect(await codeOf(readinessFigures('main', { env: other }))).toBe('QUEUE_FIGURES_LOGIN');
+    expect(await codeOf(queueReader('main', { env: other }).stats())).toBe('QUEUE_FIGURES_LOGIN');
+    // The failures have no policy: they are counted for whoever may run the function.
+    expect((await queueReader('main', { env: other }).failures.openCounts()).total).toBe(0);
   });
 });
 

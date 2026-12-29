@@ -121,7 +121,8 @@
 //                                   the pointers of `jobs.due` (a claimed one counts at the time it
 //                                   comes back), the waiting jobs of the named queues (0 when one
 //                                   runs) and the named schedules. At most 0 when something is due,
-//                                   null when there is nothing. What is not named is not seen: a
+//                                   null when there is nothing, or nothing with a time that ever
+//                                   comes. What is not named is not seen: a
 //                                   caller that takes final failures names `dead` too. One
 //                                   statement, no write. `tenantIds` (a test seam) limits the
 //                                   pointers only; a scoped queue sees only its own tenants'
@@ -1631,8 +1632,10 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       // A scoped queue never takes another tenant's pointer or job, so neither is work for it.
       const pointersOf = narrowScope(scope, tenantIds?.map((id) => id.toLowerCase()) ?? null);
       // `least` leaves nulls out. Rounded up, so that work is due once that time has passed.
+      // Counted in seconds: `erp_client` may insert a pointer of an infinite time, with which
+      // PostgreSQL cannot subtract times. One that is never due is no work; one of `-infinity` is due.
       const { rows } = await db.executeSql(
-        `select ceil(extract(epoch from least(
+        `select ceil((extract(epoch from least(
                   (select min(run_at) from jobs.due
                     where $3::uuid[] is null or tenant_id = any($3::uuid[])),
                   (select min(case when state = 'active' then now() else start_after end)
@@ -1640,10 +1643,11 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
                     where name = any($1::text[]) and state in ('created', 'retry', 'active')
                       and ($4::text[] is null or data->>'tenantId' = any($4::text[]))),
                   (select min(next_run_at) from jobs.schedules where name = any($2::text[]))
-                ) - now()) * 1000)::float8 as ms`,
+                )) - extract(epoch from now())) * 1000)::float8 as ms`,
         [[...queues], [...schedules], pointersOf, scope],
       );
-      return (rows[0] as { ms: number | null } | undefined)?.ms ?? null;
+      const ms = (rows[0] as { ms: number | null } | undefined)?.ms ?? null;
+      return ms === Number.POSITIVE_INFINITY ? null : ms;
     },
 
     failures: {
