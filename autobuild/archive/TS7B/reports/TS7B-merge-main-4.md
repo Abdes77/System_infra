@@ -59,3 +59,25 @@ Sums of the limits: core 12,594 of 12,600 s, all 15,849 of 16,200 s, the same as
 4. `jobs:rebuild --staff` stops the switch's stage `after` when a database of another region does not answer (as for any registry database since TS6C); `--resume` runs it again.
 
 Not checked: full verify, the browser suites, `test:split`, and the acceptance suites not named here. `packages/jobs/test/sleep.test.ts` ran into its 5 s limit once beside other files and passed in every later run.
+
+## Merge of 7215d8ee and the last repairs
+Commits: `046aeee3` (repairs), `88cb73c4` (main 7215d8ee), `010a9292` (test of F1), `0dddf9dc` (main 3e7bada1), `ad04a901` (F9).
+- **F1, F3** (fifth review): one case in `region-databases.test.ts`, one count in `export-delete.test.ts`; each red with its rule taken out, the rule put back. GitHub's `static` was red once: the case of F1 named a connection variable (`db-access`); it now proves its precondition by the admin's own list.
+- **F2**: `jobs:rebuild --staff` goes on past a database another region serves that fails, for whatever reason, names it in one line (id, region, error code, no message), does the rest and exits 75; the stage `after` takes 75 of that one command as a line of its report with the command to run again, and goes on to `feed:reset`. Any other code, a failure of the EU's own database first of all, stops the stage. In packages/jobs only a hook `visit` came (10 lines); an EU-only switch makes the same calls in the same order. Cases: `tools/standby/test/regions.test.ts` and the command itself on two regions in `tools/jobs/test/rebuild.test.ts`.
+- **Conflicts**: both sides in the documents; `kpi.json` and `suites.json`: main's entry where both had measured, the only new one where one side had.
+- **Main's new code** (reports on the reporting copy, `reporting.status`, document intake): no region rule was missing. Exports read through `getTenantDb(..., { copy: 'reporting' })` and `reportingState`, both behind `guardRegion`; intake opens nothing of its own and nothing calls it yet; `region-sweeps ok: 1125 files`. Named only: `reporting.status` calls the copy of a database of `na` `error` (TS7B-F10, low).
+- **TS7B-F9** is repaired on main (3e7bada1): `pnpm rehearse:restore` exits 0 here.
+
+Verify: exit 0 `pnpm verify` on ad04a901e, nothing beside it: 6,459.8 s, 144,090 passed, 0 failed, 86 skipped (3,234 files passed, 39 skipped).
+
+Not 0 on the way: `--only check` once (`db-access`, above); `rehearse:restore` once, on the code before main's repair; `git merge -F -` once (it does not read a message from standard input). One call to edit files through a shell script was refused because the safety check could not read it; it deleted nothing, and the edits were made with the Edit tool.
+
+## Merge of 6e466b92 (TWS9-F1, platform migration 4534)
+Commits `a2106c72`, `95f0ba6a`. A closed workspace now settles its payments until its deletion begins.
+- **Walk over closed tenants** (`packages/jobs/src/schedules.ts`): `settling_tenants` gets the id of the queue's own database, after `servesDatabase` said the deployment serves it; it has no fallback on a sweep, and each tenant's database is looked at again. `sweepLocalTenants` keeps to active tenants. Its user `jobs:rebuild` therefore passes a closed tenant by, as on main; the daily comparison picks an overdue refund up.
+- **Events** (`tenant-payments/events.ts`): `databaseElsewhere` first, then main's `takesEvents`.
+- **Staff**: `payments.refunds.open` and `.cancel` are allowed for a tenant of another region: its own database and the one platform account, no file store. A deletion there stays refused (`other_region`), so nothing waits for refunds and a closed tenant of `na` goes on settling until TS7B-F4 is repaired.
+- **Tests**: a closed tenant that settles gets its schedule from its own region's deployment only (`region-loops.test.ts`); its event is worked off there and reaches nothing elsewhere (`isolation/regions.test.ts`). Both red with the region rule taken out. The case of F3 settles its planted refund before the EU's deletion, which now waits for one.
+- **Contract**: `docs/contracts/tenancy.md` joined unchanged from both sides (`14235770`), merge line at the end. The line of `1e698245` became a change record with its existing review, because a merge line of main names the same parent.
+- Exit 0: `db:setup`, `db:migrate` (4534), typecheck, lint, `--only check`, `frozen --reviewed`, `e2e-gate --reviewed`, `report.mjs`. Not 0 first: `frozen` and so `--only check` (the merge line), the named tests (1 of 2,358 failed: the case of F3; the file passes since, 39). No full verify on this head: GitHub's.
+- **Independent look**: `runSchedules` and `workOff` as joined; the decision to allow `payments.refunds.*` for another region; the joined contract text.
