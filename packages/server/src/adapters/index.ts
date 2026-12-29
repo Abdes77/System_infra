@@ -149,9 +149,11 @@ export {
 export {
   containsEicar,
   EICAR_TEST_STRING,
+  NO_SCANNER,
   type ScanResult,
   type ScanVerdict,
   scanFile,
+  scanMode,
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
 export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './stripe-decimals.ts';

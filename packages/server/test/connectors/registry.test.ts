@@ -32,8 +32,11 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  'airtable_signin',
+  'airtable',
   'monday',
   'notion',
+  'jobber',
   ...ADS,
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
@@ -41,6 +44,8 @@ const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
   'google_calendar',
   'microsoft_calendar',
+  'airtable_signin',
+  'jobber',
   ...ADS,
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */

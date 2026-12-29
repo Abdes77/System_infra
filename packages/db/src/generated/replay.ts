@@ -290,7 +290,7 @@ export async function replayGeneratedMigrations(
     busy: () => new GeneratedReplayError('lock_busy', `the lock ${lock} stayed taken`),
   };
   const replay = async (source: LockedSession, target: LockedSession): Promise<void> => {
-    await ensureMetaTables(to, schema);
+    await ensureMetaTables(to, schema, target.lockHolder);
     const rows = (await locked(from, source, (tx) =>
       tx.unsafe(
         `select name, tenant_id::text as tenant_id, type_id::text as type_id, kind, sql, checksum
@@ -328,13 +328,17 @@ export async function replayGeneratedMigrations(
     await readyInStateB(to, {
       pending: todo.length > 0,
       log: reachLines(databaseName(toUrl), { log }).log,
+      lockHolder: target.lockHolder,
     });
     for (const v of todo) {
       await runEntry(to, v, tenantId, schema, target);
       result.applied.push(v.row.name);
       log(`replay: generated applied ${v.row.name}`);
     }
-    await reachPass(to, reachLines(databaseName(toUrl), { log }));
+    await reachPass(to, {
+      ...reachLines(databaseName(toUrl), { log }),
+      lockHolder: target.lockHolder,
+    });
   };
   try {
     await withTryLock(

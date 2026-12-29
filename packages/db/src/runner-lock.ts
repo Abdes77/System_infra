@@ -1,16 +1,16 @@
 // The lock of a migrate run (`erp:migrate:<schema>`): who holds it may change the structure of a
 // database. The files' run, the generated phase, the replay and the two changes of a database's state
-// (ops-reach.ts) take it.
+// (ops-reach.ts) take it. An online run takes one of its own the same way (`erp:online:<schema>`).
 import type postgres from 'postgres';
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /** The connection that held a session advisory lock is gone, and the lock with it. */
 export class LockLostError extends Error {
-  /** One of the driver's connection codes: such an error ends a run and is never retried. */
+  /** One of the driver's connection codes: no statement is tried again after it. */
   readonly code = 'CONNECTION_LOCK_LOST';
   constructor() {
-    super('the connection that held the migration lock was lost');
+    super('the connection that held the lock of this run was lost');
     this.name = 'LockLostError';
   }
 }
@@ -58,4 +58,13 @@ export async function withTryLock<T>(
 /** Throws `LockLostError` unless `backend`, read on the connection now, is the lock's holder. */
 export function assertLockHolder(holder: number, backend: unknown): void {
   if (Number(backend) !== holder) throw new LockLostError();
+}
+
+/** Throws `LockLostError` when the connection is no longer the one that took the lock. */
+export async function requireLock(
+  sql: postgres.Sql | postgres.TransactionSql,
+  holder: number,
+): Promise<void> {
+  const [row] = await sql.unsafe('select pg_backend_pid() as backend');
+  assertLockHolder(holder, row?.backend);
 }

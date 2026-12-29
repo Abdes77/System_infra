@@ -89,6 +89,19 @@ export function platformFrom(): string {
   return process.env.EMAIL_FROM || DEFAULT_FROM;
 }
 
+/**
+ * The settings `env` lacks to bring platform mail (a sign-in code) to anybody: the provider's key,
+ * without which a message only lands in a folder, and a sender of our own; the default one, on
+ * the provider's test domain, reaches nobody but the owner of the provider's account.
+ */
+export function missingMailSettings(env: NodeJS.ProcessEnv = process.env): string[] {
+  const out: string[] = [];
+  if ((env.RESEND_API_KEY ?? '').trim() === '') out.push('RESEND_API_KEY');
+  const from = (env.EMAIL_FROM ?? '').trim();
+  if (from === '' || /@resend\.dev>?$/i.test(from)) out.push('EMAIL_FROM');
+  return out;
+}
+
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
 /** Sends one message through `emailProvider()`; resolves its result or throws `EmailSendError`. */

@@ -48,6 +48,8 @@ let tenantId = '';
 let queue: Queue;
 /** What each run of the job `sees` saw: the tenant's role, by `ctx.db` and by a handle of its own. */
 const seen: string[][] = [];
+/** What the `failed` hook of the job `fails` and of `sees` saw, with the code it was given. */
+const hooked: string[][] = [];
 let sees: JobDef;
 let fails: JobDef;
 let workers: WorkerHandle[] = [];
@@ -173,6 +175,11 @@ beforeAll(async () => {
   await queue.ensureQueues();
   // Staff jobs of the test only (staff code defines the real ones in packages/server-admin).
   const names = ['sees', 'fails'].map((what) => `staff.reachtest.${what}`);
+  const failed: JobDef['failed'] = async (ctx) => {
+    const own = await getTenantDb(ctx.tenantId).read((tx) => tx.query(WHO));
+    const [row] = await ctx.db.read((tx) => tx.query(WHO));
+    hooked.push([ctx.code, String(row?.name), String(own[0]?.name)]);
+  };
   sees = defineJob({
     name: names[0] ?? '',
     queue: 'staff',
@@ -183,6 +190,7 @@ beforeAll(async () => {
       const platform = String((await authDb().query(WHO))[0]?.name);
       seen.push([await name(ctx.db), await name(getTenantDb(ctx.tenantId)), platform]);
     },
+    failed,
   });
   fails = defineJob({
     name: names[1] ?? '',
@@ -191,11 +199,13 @@ beforeAll(async () => {
     async handler() {
       throw new Error('it fails');
     },
+    failed,
   });
 }, HOOK_MS);
 
 beforeEach(async () => {
   seen.length = 0;
+  hooked.length = 0;
   forgetReach('main');
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -321,6 +331,7 @@ describe('the final failure of a staff job', () => {
     const ref = await send(fails);
     await owned(`update pgboss.job set retry_limit = 0`);
     expect(await drain()).toMatchObject({ jobs: 1, failed: 1 });
+    expect(hooked).toEqual([['error', 'erp_ops', 'erp_ops']]);
     // erp_admin holds nothing on the outbox of this database: only erp_ops can have written it.
     expect((await eventOf(ref)).attempts).toBeGreaterThanOrEqual(10);
   });
@@ -337,8 +348,11 @@ describe('the final failure of a staff job', () => {
     host(false);
     expect(await consumeDead(queue, { role: 'admin', tenantRole: 'reach' })).toBe(0);
     expect(await eventOf(ref)).toEqual({ attempts: 0, closed: false });
+    expect(hooked).toEqual([]);
     host(true);
     expect(await consumeDead(queue, { role: 'admin', tenantRole: 'reach' })).toBe(1);
+    // The job's own "failed for good" (failed.ts) opens the tenant the same way.
+    expect(hooked).toEqual([['expired', 'erp_ops', 'erp_ops']]);
     expect((await eventOf(ref)).attempts).toBeGreaterThanOrEqual(10);
   });
 });

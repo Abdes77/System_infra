@@ -108,7 +108,9 @@
    "part": 58,
    "name": "Planning a post for a later time on a calendar, as an option; posting at once stays the simple way",
    "needs": [
-    "TPO2"
+    "TPO2",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tpo4",
@@ -135,7 +137,9 @@
    "needs": [
     "TPO2",
     "TADI",
-    "TUI17"
+    "TUI17",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tpo6",
@@ -147,7 +151,9 @@
    "name": "Results per post and channel: reach and clicks as each network gives and allows them, and the leads a post brought, from our own origins",
    "needs": [
     "TPO2",
-    "TADI"
+    "TADI",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo7",

@@ -14,6 +14,8 @@ import { setDbRole } from '../../src/db-role.ts';
 import {
   authDb,
   closeSnapshot,
+  closeTenantToChanges,
+  closeTenantUnless,
   commitChange,
   datedPartsByDatabase,
   datedPartsStatus,
@@ -29,6 +31,7 @@ import {
   type TenantReach,
   TenantReachOffError,
   tenantReach,
+  tenantRowsLeft,
   withTickReach,
 } from '../../src/index.ts';
 import { flipToOps, giveBack } from '../../src/ops-reach.ts';
@@ -282,6 +285,9 @@ describe('tenantReach, by the state of the database', () => {
         () => purgeTenantData(tenantId, both),
         () => purgeOrder('main', both),
         () => purgeTenantBatch(tenantId, 'audit_log', 10, both),
+        () => closeTenantToChanges(tenantId, both),
+        () => closeTenantUnless(tenantId, async () => false, both),
+        () => tenantRowsLeft(tenantId, undefined, both),
       ]) {
         const error = await rejection(purge());
         expect(error).toBeInstanceOf(TenantReachOffError);
@@ -304,6 +310,39 @@ describe('tenantReach, by the state of the database', () => {
     expect(await purgeOrder('main', env)).not.toEqual([]);
     await purgeTenantData(tenantId, env);
     expect(await auditRows(env, tenantId)).toBe(0);
+  });
+
+  it('closes a tenant to changes and looks for its last rows in both states as erp_ops', async () => {
+    for (const env of [states.A, states.B] as Env[]) {
+      const tenantId = await on(platformUrl(env), tenantIn);
+      const db = tenantDbFor(tenantId, 'ops', env);
+      await commitChange(db, change());
+      const held = await tenantRowsLeft(tenantId, undefined, env);
+      expect(held.length).toBeGreaterThan(0);
+      expect(await auditRows(env, tenantId)).toBeGreaterThan(0); // the look removed nothing
+
+      const roles: string[] = [];
+      const kept = (keep: boolean) =>
+        closeTenantUnless(
+          tenantId,
+          async (tx) => {
+            roles.push(String((await tx.query(WHO))[0]?.name));
+            return keep;
+          },
+          env,
+        );
+      expect(await kept(true)).toBe(false);
+      await commitChange(db, change()); // still open
+      expect(await kept(false)).toBe(true);
+      expect(roles).toEqual(['erp_ops', 'erp_ops']);
+      expect(await rejection(commitChange(db, change()))).toMatchObject({
+        name: 'TenantMovingError',
+      });
+      expect(await closeTenantToChanges(tenantId, env)).toBe(false); // closed already
+
+      await purgeTenantData(tenantId, env);
+      expect(await tenantRowsLeft(tenantId, undefined, env)).toEqual([]);
+    }
   });
 
   it('two targets that both call their database main never share an answer', async () => {
@@ -523,6 +562,49 @@ describe('a state that changes under a running process', () => {
     expect(await datedPartsStatus('main')).not.toEqual([]);
     expect((await tenantReach('main')).role).toBe('ops');
     await back();
+  });
+
+  it('follows with each part of a deletion that is a transaction or closes the tenant', async () => {
+    processEnv(env);
+    const gone = await on(platformUrl(env), tenantIn);
+    await commitChange(tenantDbFor(gone, 'admin', env), change());
+    let asked = 0;
+    const keep = async () => {
+      asked++;
+      return true;
+    };
+    for (const part of [
+      async () => expect(await closeTenantUnless(gone, keep)).toBe(false),
+      async () => expect(await tenantRowsLeft(gone)).not.toEqual([]),
+      async () => expect(await closeTenantToChanges(gone)).toBe(true),
+    ]) {
+      await policy(env, 'without');
+      forgetReach('main');
+      expect((await tenantReach('main')).role).toBe('admin');
+      await policy(env, 'with');
+      await flip(); // the kept answer is wrong now
+      await part();
+      expect(await tenantReach('main')).toEqual({ role: 'ops', state: 'B' });
+      await back();
+      forgetReach('main');
+    }
+    expect(asked).toBe(1);
+  });
+
+  it('asks once what may keep a tenant open, also when that meets a refusal itself', async () => {
+    processEnv(env);
+    const open = await on(platformUrl(env), tenantIn);
+    let asked = 0;
+    const error = await rejection(
+      closeTenantUnless(open, async (tx) => {
+        asked++;
+        await tx.query('select 1 from staff_reach.record');
+        return false;
+      }),
+    );
+    // Proven open afterwards, over the pool of the reach.
+    expect(error.name).toBe('TenantNotClosedError');
+    expect([(error.cause as { code?: string }).code, asked]).toEqual(['42501', 1]);
   });
 
   it('never runs a function again that itself met a refusal', async () => {

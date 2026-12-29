@@ -26,7 +26,7 @@
 import type postgres from 'postgres';
 import type { ISql } from 'postgres';
 import { plainRoleProblem, roleAdministrators, unsafeRoleReason } from './role-safety.ts';
-import { assertLockHolder, withTryLock } from './runner-lock.ts';
+import { requireLock, withTryLock } from './runner-lock.ts';
 
 type Tx = postgres.TransactionSql;
 
@@ -92,7 +92,7 @@ async function readState(sql: ISql, lock: boolean): Promise<ReachState | null> {
 /**
  * Begins a transaction that writes rights: the fixed lock, then the row of the record, whose state
  * it answers. The lock is asked for again and again, never waited for inside one statement, whose
- * snapshot a `create index concurrently` would wait for (`withAdvisoryLock` of migrate.ts). Call it
+ * snapshot a `create index concurrently` would wait for (`withTryLock` of runner-lock.ts). Call it
  * before any `lock_timeout` is set: the wait is no failure and no retry of the caller.
  */
 export async function lockReach(tx: Tx): Promise<ReachState | null> {
@@ -593,6 +593,8 @@ export interface ReachPassOptions {
   tries?: number;
   /** The pause between two tries, in milliseconds. */
   pauseMs?: number;
+  /** The backend that took the lock of the run: on another one nothing is written (`LockLostError`). */
+  lockHolder?: number;
 }
 
 export interface ReachPassResult {
@@ -605,7 +607,8 @@ export interface ReachPassResult {
   notes?: string[];
 }
 
-async function passOnce(tx: Tx): Promise<ReachPassResult> {
+async function passOnce(tx: Tx, lockHolder?: number): Promise<ReachPassResult> {
+  if (lockHolder !== undefined) await requireLock(tx, lockHolder);
   const state = await lockReach(tx);
   // For a catalog row or a table another session holds; the policies have their own, shorter one.
   await tx.unsafe(`set local lock_timeout = '1s'`);
@@ -670,12 +673,12 @@ export async function reachPass(
   sql: postgres.Sql,
   options: ReachPassOptions = {},
 ): Promise<ReachPassResult> {
-  const { log = () => {}, tries = 20, pauseMs = 500 } = options;
+  const { log = () => {}, tries = 20, pauseMs = 500, lockHolder } = options;
   const warn = options.warn ?? log;
   let result: ReachPassResult | undefined;
   for (let attempt = 1; !result; attempt++) {
     try {
-      result = (await sql.begin(passOnce)) as ReachPassResult;
+      result = (await sql.begin((tx) => passOnce(tx, lockHolder))) as ReachPassResult;
     } catch (error) {
       if (!isBusy(error)) throw error;
       if (attempt < tries) {
@@ -1343,16 +1346,23 @@ export class ReachStoppedError extends Error {
  * again, or a dump restored elsewhere) is given its list, so that the files narrow what it holds and
  * new tables reach it. With `pending` work a role that is missing, or made anew and not safe, stops
  * the run (`ReachStoppedError`): what a file takes from a role that holds nothing would be given back
- * later. Without pending work the pass at the end tells it.
+ * later. Without pending work the pass at the end tells it. `lockHolder` as that of `reachPass`.
  */
 export async function readyInStateB(
   sql: postgres.Sql,
-  options: { pending: boolean; log?: (line: string) => void; tries?: number; pauseMs?: number },
+  options: {
+    pending: boolean;
+    log?: (line: string) => void;
+    tries?: number;
+    pauseMs?: number;
+    lockHolder?: number;
+  },
 ): Promise<void> {
-  const { pending, log = () => {}, tries = 20, pauseMs = 500 } = options;
+  const { pending, log = () => {}, tries = 20, pauseMs = 500, lockHolder } = options;
   for (let attempt = 1; ; attempt++) {
     try {
       const line = (await sql.begin(async (tx) => {
+        if (lockHolder !== undefined) await requireLock(tx, lockHolder);
         if ((await lockReach(tx)) !== 'B') return null;
         const { list, role, remade } = await onCatalogPath(tx, () => readRecord(tx));
         if (role && !remade) return null;
@@ -1486,8 +1496,7 @@ async function changeState(
   let notes: string[] = [];
   const once = async (tx: Tx, lockHolder: number): Promise<ChangedState> => {
     notes = [];
-    const [backend] = await tx.unsafe('select pg_catalog.pg_backend_pid() as id');
-    assertLockHolder(lockHolder, backend?.id);
+    await requireLock(tx, lockHolder);
     const state = await lockReach(tx);
     if (state === null) {
       throw new ReachRefusedError(

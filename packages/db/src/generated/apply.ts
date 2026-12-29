@@ -1241,12 +1241,16 @@ async function applyDatabase(
       await parityDatabase(sql, platform, databaseIds, base, tenantIds, metLock, locked, result);
     };
     await withTryLock(sql, `erp:migrate:${s.schema}`, async (lockHolder) => {
-      await ensureMetaTables(sql, s.schema);
+      await ensureMetaTables(sql, s.schema, lockHolder);
       // In state B a new table reaches `erp_ops` by the default privileges it must hold by now.
-      await readyInStateB(sql, { pending: rows.length > 0, log: reachLines(database, s).log });
+      await readyInStateB(sql, {
+        pending: rows.length > 0,
+        log: reachLines(database, s).log,
+        lockHolder,
+      });
       await work(lockHolder);
       // `--generated` runs this phase alone: the end of the files' run is not there to do it.
-      await reachPass(sql, reachLines(database, s));
+      await reachPass(sql, { ...reachLines(database, s), lockHolder });
     });
   } finally {
     await sql.end({ timeout: 5 });

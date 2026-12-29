@@ -91,6 +91,18 @@ export function refusalApplies(env: NodeJS.ProcessEnv = process.env): boolean {
 }
 
 /**
+ * Whether this process is a local run or a software test, where no proxy names the client and a
+ * request without an address is not counted. Never in production, and never on a host that only
+ * says or forgot what it is: the app must serve `localhost`, in a test also a reserved `.test` name.
+ */
+export function localRun(): boolean {
+  const mode = (process.env.NODE_ENV ?? '').trim().toLowerCase();
+  if (mode === 'production' || refusalApplies()) return false;
+  const domain = `.${appDomain()}`;
+  return domain.endsWith('.localhost') || (mode === 'test' && domain.endsWith('.test'));
+}
+
+/**
  * Why the domain settings are unfit for production, or null. Only in production (`APP_ENV` is
  * `production`, or `VERCEL_ENV` is): both `APP_DOMAIN` and `TENANT_DOMAIN` must be set and be
  * hostnames, they must differ, and neither may lie under the other. A missing or malformed

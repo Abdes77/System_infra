@@ -336,8 +336,9 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
  * credential and answers the pool of the credential read once more; else undefined. A pool a
  * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
  * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ * Internal to this package (purge.ts, for a transaction of its own).
  */
-async function poolAfterAuthFailure(
+export async function poolAfterAuthFailure(
   sql: Sql,
   failure: unknown,
   databaseId: string,
@@ -503,6 +504,40 @@ export async function reachStatement(
     if (!isPermissionDenied(failure)) throw failure;
     forgetReach(databaseId, env);
     return run();
+  }
+}
+
+/**
+ * `reachStatement` for one transaction: `fn` makes every statement of it on the `tx` it is given. A
+ * kept answer that is wrong by now, or a rotated password, undoes the transaction whole, and `fn`
+ * runs once more from its start, but never once `ran()` is true: a refusal met after that is the
+ * caller's own. Internal to this package.
+ */
+export async function reachTransaction(
+  databaseId: string,
+  env: Env | undefined,
+  fn: (tx: postgres.TransactionSql) => Promise<void>,
+  ran: () => boolean = () => false,
+): Promise<void> {
+  const run = async (): Promise<void> => {
+    const role = await reachRole(databaseId, env);
+    const sql = await openTenantPool(databaseId, role, env);
+    try {
+      await sql.begin(fn);
+    } catch (failure) {
+      const again = ran()
+        ? undefined
+        : await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+      if (!again) throw failure;
+      await again.begin(fn);
+    }
+  };
+  try {
+    await run();
+  } catch (failure) {
+    if (ran() || !isPermissionDenied(failure)) throw failure;
+    forgetReach(databaseId, env);
+    await run();
   }
 }
 
@@ -1018,6 +1053,8 @@ async function transactionOn<T>(
   if (placeHolder === 'self') scope.placeHolder = scope;
   let result: T;
   try {
+    // Read committed, the server's own level, and it must stay so: `hosting.enter` sees a mark set while
+    // it waited for the hosting lock only because its look takes a new snapshot.
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
       const beganAt = new Date();

@@ -128,6 +128,8 @@ export function registerVoiceRecordingsSweepJob(): void {
     name: VOICE_RECORDINGS_SWEEP_JOB,
     queue: 'bulk',
     feature: 'core',
+    // Retention by date goes on for an account that does not pay (jobs/accounts.ts).
+    account: 'records',
     handler: (ctx) => voiceRecordingsSweepRun(ctx),
   });
   defineSchedule({ name: VOICE_RECORDINGS_SWEEP_JOB, job, everySeconds: 86_400 });

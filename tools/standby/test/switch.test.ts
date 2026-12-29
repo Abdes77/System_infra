@@ -596,11 +596,11 @@ describe('the role checks of the opening', () => {
     const answer = async (text: string, params: unknown[]) => {
       if (text.includes('from standby.state')) return [{ role: 'standby', pair: 'main' }];
       if (text.includes('current_database() as db')) return [{ db: 'st' }];
+      if (text.includes('select r.rolname from')) return roles.map((rolname) => ({ rolname }));
       if (text.includes('select 1 from pg_catalog.pg_roles')) {
         return roles.includes(String(params[0])) ? [{}] : [];
       }
       if (text.includes('with recursive members')) return [ops];
-      if (text.includes('has_database_privilege')) return roles.map((rolname) => ({ rolname }));
       if (/rolsuper/.test(text)) return [params[0] === 'erp_ops' ? ops : {}];
       return [];
     };

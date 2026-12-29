@@ -32,6 +32,7 @@ export const GALLERY_FEATURES = [
   'connectors.core',
   'connectors.http',
   'records.csv',
+  'email.domains',
 ];
 
 export const ADMIN_GROUP = { key: 'x_nav_admin_area', label: 'Admin area' };

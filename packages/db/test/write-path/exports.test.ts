@@ -30,10 +30,10 @@ const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f)
 // Code that opens a transaction or reaches the connection pools directly, also through the pool
 // seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool` and `tenantStatement`, one
 // statement on a role's pool outside any tenant transaction and so without `hosting.enter`; T12HS03:
-// `tenantReachPool` and `reachStatement`, the same on the pool a database is reached by): a file that
-// reaches a pool through them stays on the list below.
+// `tenantReachPool`, `reachStatement` and `reachTransaction`, the same on the pool a database is
+// reached by): a file that reaches a pool through them stays on the list below.
 const opensTransactions =
-  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantReachPool|tenantStatement|reachStatement)\(/;
+  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantReachPool|tenantStatement|reachStatement|reachTransaction)\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
@@ -63,6 +63,12 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes`, as the
+  // role of the database's reach: the mark that ends every write of one tenant; it hands out no row and no handle.
+  'closeTenantToChanges',
+  // Step S4 of chain-f-lifecycle-1: the same mark, undone when the caller's question, asked in the same
+  // transaction after it was set read only, says so.
+  'closeTenantUnless',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
@@ -138,6 +144,8 @@ const ENTRY_FUNCTIONS = [
   'plainRoleProblem',
   'planHash',
   'platformApi',
+  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
+  'positiveIntegerOr',
   'probeIsolation',
   'processOutbox',
   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
@@ -211,6 +219,10 @@ const ENTRY_FUNCTIONS = [
   // T12HS03: fixed reads of `staff_reach.state()` and the role catalog on the `erp_ops` and `erp_admin`
   // pools of one tenant database; it answers a role's name and no handle.
   'tenantReach',
+  // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
+  // the owner function of `purgeTenantBatch`, as the role of the database's reach, in a transaction
+  // it always rolls back; it hands out no row and no handle.
+  'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -441,7 +453,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // changes the state (not exported from the entry); no row of a tenant is read or written.
         'ops-reach.ts',
         'platform-api.ts',
-        // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
+        // T11FS01: the owner-function calls of the batch deletion, as the role of the reach.
         'purge.ts',
         // T12HS03: the look that decides as which role a tenant database is opened for background
         // work: fixed reads of its reach record and the role catalog, no row of a tenant.
