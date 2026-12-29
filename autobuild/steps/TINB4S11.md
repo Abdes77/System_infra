@@ -21,7 +21,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   the forced tool `record_lead_facts` over the last 200 messages, quotes verified, no lead field
   sent to the model, the `update_lead_fields` hook); the job `inbox.leads.assess` (the 60 s fold,
   ids first, member edits from record history against `written_values`, won/lost/merged untouched,
-  the `inbox_ai_turns` row); migrations `3630` to `3635`; the notices to staff (`inbox.unanswered`, the three caps, a marked message); the nine procedures in one table (feature,
+  the `inbox_ai_turns` row); migrations `3630` to `3638` and `3734`; what each of the two jobs does for a workspace whose account is not open (`account` of `defineJob`); the notices to staff (`inbox.unanswered`, the three caps, a marked message, a stranger's emergency); to whom `unconfirmed` is told (TINB4S08j); files from outside and the storage limit (TINB4S08g); the nine procedures in one table (feature,
   grant, effect, input → output; the section 10 rows exist since TINB4S08, so this section adds
   prose); and what main had that was reused instead of ported (the `docs/DECISIONS.md` lines that
   start `- TINB4 (`).
@@ -42,14 +42,14 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   to the merged one, so until that second merge the AI neither names nor cancels those meetings; a member does, in the schedule.
 - `docs/BUILD_REPORT.md`: "## Final build, track TINB4" (as the last such section): what was built; what main already had and
   was reused instead of ported (each DECISIONS line); the KPI readings of TINB4S10; what is not
-  verified (no live model call: no Anthropic key in the build); the reviews done on Opus with Fable
-  owed. The row for the suite `kpi:ai` in the report's suite table came with TINB2: add no second one.
+  verified (no live model call: no Anthropic key in the build); which reviews ran on Fable (TINB4S08e, S08f, S08j, S09, as their reports say) and which on Opus with Fable
+  owed (`autobuild/FABLE_OWED.TINB4.md`). The row for the suite `kpi:ai` in the report's suite table came with TINB2: add no second one.
 - `docs/BUILD_REPORT.md`, in the same part: a subsection "### Screens still open". No new row goes into `autobuild/UI_DEFERRED.md` (builder rule 16 of
   `autobuild/RULES.md` since 23 December 2026); main's tracks list the screens they left out in their own part of this report. Say first that the three
-  screens of this track are built in a second run of TINB4, once TUI01 (the shared shell) and TUI17 (the inbox) are in main: the assessment panel with 'Assess now',
+  screens of this track are built in a second run of TINB4, on the shared shell (TUI01) and the inbox (TUI17), which are in main now, after builder rule 17 ("Blocks first"; the settings in the settings registry): the assessment panel with 'Assess now',
   possible duplicates with the merge dialog, and the lead qualification settings. Then a table with the columns Step, What the screen must do, API procedures: the
-  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and every `UI_DEFERRED:` line of the step reports (TINB4S08, S08b, and any of S08c, S08d, S08e, S08f, S08g, S08i,
-  S09, S10 and the two merge reports), none left out or shortened.
+  rows of "Screens for later" of `autobuild/SPEC.md` as they stand there, and every `UI_DEFERRED:` line of the step reports (TINB4S08, S08b, and any of S08c, S08d, S08e, S08f, S08g, S08h, S08i, S08j,
+  S09, S10 and the merge reports `TINB4mergeTINB2.md`, `TINB4mergeMain.md` and `TINB4mergemain2.md`), none left out or shortened.
 - `THIRD_PARTY.md`: complete; one row per ported file (`inbox/leads/contract.ts`, `assess/*.ts`,
   `fields.ts`, `settings.ts`, `write.ts`, `job.ts` and the ported tests and labelled
   conversations), no empty cell; every file under `packages/server/src/inbox/leads/` and
@@ -58,8 +58,9 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   there (TINB4S01 two, S02 three, S03 one, S04 one, S05 two, S06 five, S07a two, S07b two, S08 two,
   S09 one); add at the end, in the same format, any that a step left out, a line for each part of
   the spec that was dropped or shrunk because main had it, and the line `- TINB4 (18 December
-  2026), plan: the plan's models are haiku, sonnet and opus only, so no retry is sent to fable
-  (owner, 9 December 2026: Fable reviews wait; as the archived TSCH plan).`
+  2026), plan: the plan builds on sonnet and opus only, so no retry of a build is sent to
+  fable; Fable did the reviews of S08e, S08f, S08j and S09 and is owed those of autobuild/FABLE_OWED.TINB4.md (as the archived TSCH plan).`
+  Name only the steps whose review did run on Fable (their review reports and that file say it).
 
 ## Read
 
@@ -67,7 +68,7 @@ wrote is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 - `autobuild/SPEC.md` "Screens for later", QINB.71; `docs/DECISIONS.md` lines starting `- TINB4`
 - `autobuild/reports/TINB4S*.md` (their `Deviations:`, `Skipped:`, `UI_DEFERRED:` lines), `autobuild/reports/TINB4S10.md` (readings)
 - `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TINB3 sections as the model (`## AI replies and takeover in the inbox (track TINB3)`, `## Final build, track TINB3`)
-- `docs/BUILD_REPORT.md`, "### Screens left out" of the part of track T12E (how main lists open screens); `autobuild/RULES.md`, builder rule 16
+- `docs/BUILD_REPORT.md`, "### Screens left out" of the part of track T12E (how main lists open screens); `autobuild/RULES.md`, builder rules 16 and 17
 
 ## Owns
 

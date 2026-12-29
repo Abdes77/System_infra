@@ -5,19 +5,25 @@
 The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI of
 `autobuild/SPEC.md` on this branch, and the readings are recorded. Run, and record:
 
-1. The full `pnpm verify`, alone, to its end with exit 0 (common file section 1). It is not run
-   through `pnpm accept:run --only verify`: that suite stops at its fixed 1,000 s
-   (`tools/accept/suites.json`, never raised), which main's own suite exceeds on these containers.
-   Then `K4_STEP=TINB4S10 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai --strict`
-   (long: run it in the background and wait; `kpi:ai` because TINB4S06 changed the adapter it measures).
+1. **The full `pnpm verify`: mandatory, one complete run, alone, to its end, with exit 0**, started as common file
+   section 1 says, on a test database built anew (its point 0) and on the final tree: after it no code, test, tool or
+   configuration changes, only the report and the files of readings; otherwise it is run again. The gate does not run it
+   (about 3,500 s on the merged main, `docs/DECISIONS.md`, "TINB4S10, full verify"), and this step has no reviewer, so this run is the only proof:
+   the report quotes from its log the last line (`exit 0 in <n> s`) and the counts of test files and of tests passed, failed and
+   skipped, and holds `Verify: exit 0 in <n> s` with the same `<n>`. A run that was stopped, cut or put together from parts is not such a run.
+   It is not run through `pnpm accept:run --only verify`: that suite stops at its fixed 1,000 s (`tools/accept/suites.json`, never raised).
+   Then, one at a time, `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate`, each to its end, not through `accept:run`, whose suites stop at 240 s and 100 s
+   (never raised): over that time and complete, the reading is written as "target met; <n> s, over the suite's <240 or 100> s: missed on time, complete run passed", never as in time.
+   Then `K4_STEP=TINB4S10 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k4,kpi:ai --strict`
+   (all long: run them in the background and wait; `kpi:ai` because TINB4S06 changed the adapter it measures).
    If `git rev-parse --is-shallow-repository` says `true`, first run `git fetch --unshallow origin`:
    on a shallow clone `frozen:reviewed` fails on merge records of other tracks (T10D, TADN-F2).
    K1: 0 leaks; `tenant tables covered n of n` with `inbox_lead_assessments`, `inbox_merge_suggestions` and `inbox_identity_confirmations`; the nine new procedures
    (`inbox.settings.bindLeads`, `inbox.leads.settings.get`, `.set`, `inbox.leads.assessment.get`,
    `inbox.leads.assessNow`, `inbox.leads.suggestions.list`, `.accept`, `.dismiss`,
    `inbox.leads.merge`) and the jobs `inbox.leads.assess` and `inbox.leads.merge` covered (3
-   tables, 9 procedures, 2 jobs more than `main`; `autobuild/reports/TINB4mergeMain.md` has the counts of the merge: a later count is not lower). K2: 100 % with `part-36.test.ts`. K4: passes
-   with tenant `3630` to `3635` among the migrations it applies under load while they are not on `main`.
+   tables, 9 procedures, 2 jobs more than `main`; `autobuild/reports/TINB4mergemain2.md` has the counts of the last merge: a later count is not lower). K2: 100 % with `part-36.test.ts`. K4: passes
+   with tenant `3630` to `3638` and `3734` among the migrations it applies under load while they are not on `main`.
 2. `K3_STEP=TINB4S10 K5_STEP=TINB4S10 K6_STEP=TINB4S10 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7`:
    not worse than `main` (a K3 reading without a ready record index is "not measured", never a reading).
 3. The track's KPIs, full form, one at a time: `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts`
@@ -34,14 +40,14 @@ The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI
 5. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema` exit 0;
    no finding of the track open at high.
 6. Each independent review happened: `autobuild/reports/<id>.review.md` exists and is not empty for
-   TINB4S01, S03, S04, S06, S06b, S06c, S06d, S07a, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h, S08i and S09 (a check of this step). The orchestrator writes
+   TINB4S01, S03, S04, S06, S06b, S06c, S06d, S07a, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h, S08i, S08j and S09 (a check of this step). The orchestrator writes
    the `| <id> |` rows of `autobuild/FABLE_OWED.TINB4.md`; you do not edit that file: list each
    missing row in the report under `For the orchestrator:`. A missing review report is reported,
    never written.
 7. Each requirement of `autobuild/SPEC.md` (QINB.60 to QINB.71): one line in the report naming the
    test or file that proves it.
 8. The time of the full `pnpm verify` on this branch against the 1,000 s of its acceptance suite and
-   against TINB4S01's baseline, reported as measured (over it is "missed", never "pass"); name the
+   against TINB4S01's baseline, reported as measured (over 1,000 s it is "missed" on time, never "pass"); name the
    new test files that take longest (`node tools/test/count.mjs --slowest 15 .tmp/tinb4-verify-TINB4S10.json`).
    A time over the limit is a `FINDINGS:` line, not a reason to stop.
 
@@ -84,8 +90,9 @@ Other repairs (a flaky wait in a test of this track) are made with a test.
 
 ## Done when
 
-- the full `pnpm verify` exited 0 (the report's `Verify:` line; the gate runs it again) and the
-  acceptance command of item 1 exits 0
+- the full `pnpm verify` of item 1 ran to its end and exited 0: the report has the line `Verify: exit 0 in <n> s` (the gate asks for it and
+  does not run it again), the exit code and the test counts of the log, and the time as missed against 1,000 s if it is
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0 (the gate runs both to their end), and the acceptance command of item 1 exits 0
 - the command of item 2 exits 0, each reading not worse than `main`
 - the three KPI tests of item 3 and KINB13 pass, KINB1 is measured; `git diff --stat $(git merge-base origin/main HEAD) -- e2e` prints nothing
 - `node tools/checks/frozen.mjs --reviewed` exits 0; every review report of item 6 exists; missing FABLE_OWED rows listed
@@ -95,5 +102,5 @@ Other repairs (a flaky wait in a test of this track) are made with a test.
 
 - The documents (TINB4S11); merging a newer `main` (the closing of the track session).
 
-This step has no review: every reading is a command the gate repeats. The duplicate-of-main
+This step has no review: every reading but the full verify is a command the gate repeats; that one stands on the log the report quotes. The duplicate-of-main
 check of the track is TINB4S09's review and TINB4S11's.

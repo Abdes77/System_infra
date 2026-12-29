@@ -58,10 +58,16 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   file section 2), `"step": "TINB4S09"` with `closedBy` naming the test file that
   contains the id when repaired, else `"step": "open"` with a reason that cites its
   `docs/HUMAN_TODO.md` item (`9.3630` first, digits only) and `node tools/checks/findings.mjs --report
-  --write` (`docs/HOWTO.md` "Close a security finding"); `docs/security/findings.lock.json` the same.
+  --write` (`docs/HOWTO.md` "Close a security finding"); `docs/security/findings.lock.json` the same. The check of main is stricter
+  now: the file of `closedBy` holds the id in its code or a case the finding names, and a case that a finding's `test` names
+  (`TINB4 attack 11`) must stand in that file as a test that runs, not in a comment and not skipped.
 - Problems outside this track, flaky tests outside it and timings near a limit go into your report
   under `FINDINGS:` (one line each, `F-TINB4-S09-<n>`: where, what); the orchestrator copies them into
   `autobuild/FINDINGS.md` (`autobuild/CHAIN.md` "Keep going"). They are not repaired here.
+- F-TINB4-S08i-8 (inbox, reply job, low to medium, read and not run): a reply run whose worker dies in its last attempt, and that had booked nothing,
+  leaves the customer's message without an answer and staff are not told. Show it with a test first; then staff are told once, by the notice for unanswered messages, whichever of job and sweep finds it.
+- Also in this step: the open findings F-TINB4-S08i-2, -3 and -5 (low) and -4 (low to medium), unless TINB4S08i or a later step settled them
+  (`docs/DECISIONS.md`): repair each, or say in the report why not. Their details come from the orchestrator, never into a file of the repository.
 
 
 **From the build of TINB4S08 (orchestrator, 23 December): the attacks on AI replies with assessment on.** The TINB3 attack cases of
@@ -75,7 +81,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
 - `autobuild/SPEC.md` QINB.70; `docs/design/part-36.md` 6, 13 L7
-- `packages/server/test/isolation/inbox.test.ts` lines 1-60, 2430-2800 (`TINB2 attack 17` and the TINB3 attack pattern); `packages/server/test/inbox/widget/http-support.ts`
+- `packages/server/test/isolation/inbox.test.ts` lines 1-80 and, found by their titles (the lines moved with the merge), `TINB2 attack 17` and `TINB3 attack 1` with the comment on the TINB3 pattern above it; `packages/server/test/inbox/widget/http-support.ts`
 - `packages/permissions/test/matrix/part-36.test.ts`, `part-36-oracle.ts`
 - `packages/server/src/inbox/leads/**`, `packages/server/src/inbox/leads-resolve.ts`, `packages/server/src/inbox/lead-scope.ts`, the lead procedures in `packages/server/src/procedures/inbox.ts`
 - `docs/HOWTO.md` "Close a security finding"; `node tools/checks/findings.mjs` header (lines 1-40)
@@ -83,14 +89,16 @@ or of a person outside the scope, no reply and no record field carries it, and t
 ## Owns
 
 - `packages/server/test/isolation/inbox.test.ts` (added cases), `packages/permissions/test/matrix/part-36*.ts`
-- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3636_…` or the next free one; `3630` to `3637` and `3734` are used) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3639_…` or the next free one; `3630` to `3638` and `3734` are used) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- With such a migration only, what main asks of a new tenant table or column: its line in `packages/server-admin/src/lifecycle/export-columns.ts` (`TENANT_COLUMNS`, or `COLUMNS_LEFT_OUT` with a reason; `packages/server/test/export/export-secrets.test.ts` fails without it), for a table its restore kind in
+  `packages/db/src/tenant-tables.ts`, and `packages/db/src/schema/tenant.ts`. A test file that builds an index concurrently calls `ownDatabase()` (`packages/db/test/migrate/support.ts`)
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
 
 - Every frozen file; `tools/kpi/**`, `tools/checks/**`; the test files of TINB4S02 to TINB4S08
   (`packages/server/test/inbox/leads/**` and `procedures/inbox-leads.test.ts`: add cases in the
-  files this step owns or in new files, never edit theirs); applied migrations; `e2e/**`.
+  files this step owns or in new files, never edit theirs); the test files of TINB4S08g and S08j; applied migrations; `e2e/**`.
 
 ## Interfaces
 
@@ -100,7 +108,9 @@ or of a person outside the scope, no reply and no record field carries it, and t
   existing isolation suites and the part-36 permission matrix instead of new suites: ...`.
 
 - Track TEVL2 already builds on `extractLeadFacts`, `assessLead`, the lead settings, `decideTurn` and `ReplyContext`: builder and reviewer name every change to one of the five in their report under `SHARED WITH TEVL2:` (or "none").
-- Nothing that sends to a customer or asks a model starts outside a job (`runJob`; board order 652).
+- Nothing that sends to a customer or asks a model starts outside a job (`runJob`), and every job has an `account` (`waits`, `drops` or `records`: `packages/jobs/src/account.ts`), named at `defineJob` for a new job (the check `job-account`), for the older ones in `packages/server/src/jobs/accounts.ts`. A job that asks a model
+  asks `refuseAiCall` first (`packages/server/src/ai/allowance.ts`: the month's tokens, then the day). The reviewer checks both for `inbox.leads.assess`, `inbox.leads.merge` and `inbox.reply`.
+- A stored limit of 0 is a limit that allows none; "no limit" is a limit that is not there (`isLimitValue`, `packages/config/src/limits.ts`). An address is parsed with `parseUrl` of `@erp/egress` or `new URL` in a `try`, never `URL.canParse` (the check `url-can-parse`).
 
 ## Done when
 
@@ -119,10 +129,11 @@ or of a person outside the scope, no reply and no record field carries it, and t
 
 You are the independent review of the whole track (`docs/REQUIREMENTS.md` section 12) and saw none
 of the work. Form your own findings first; only then read the review reports of TINB4S01,
-S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h and S08i (`autobuild/reports/*.review.md`) to see what they covered.
+S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08, S08b, S08c, S08d, S08e, S08f, S08g, S08h, S08i and S08j (`autobuild/reports/*.review.md`) to see what they covered.
 Focus on what had no independent review (S02, S05, this step's attack cases and repairs) and on the
-seams between steps, from `git diff d156b873f --stat` (main as it was merged into this branch, which holds TINB2 and the bundle with the booking tools; what is
-theirs is not yours to review, but how the two were joined is: `autobuild/reports/TINB4mergeMain.md`, point 7):
+seams between steps, from `git diff $(git merge-base origin/main HEAD) --stat` (the last main merged into this branch, which holds TINB2 and the bundle with the booking tools; what is
+theirs is not yours to review, but how the two were joined is, at both merges: `autobuild/reports/TINB4mergeMain.md` (d156b873f) and
+`autobuild/reports/TINB4mergemain2.md` (44bf6a0d12), point 7):
 
 1. The merge and the assessment: the merge's last step queues one assessment of the kept lead
    (S07b's line in `merge.ts`); a pending write of the merged lead is finished, never moved.
@@ -140,15 +151,18 @@ theirs is not yours to review, but how the two were joined is: `autobuild/report
 6. Duplicates of main's code (a MUST): a second binding resolver, settings registry, model
    client, tool loop, quote check, money parser, ZIP or text helper, US state list, daily counter; each "reuse
    existing … instead of port" line in `docs/DECISIONS.md` true of the code.
-7. The merge with main: `ai/reply/{job,generate,handoff,claim}.ts` (a marked message, the cap, an emergency in a mail that proves nobody, the tools after hours),
-   and the bookings of a merged lead (`moveCallerHolds`, `leadMergedAway`, the order of the locks in step 2 of `leads/merge.ts`).
+7. The merges with main: `ai/reply/{job,generate,handoff,claim}.ts` (a marked message, the cap, an emergency in a mail that proves nobody, the tools after hours),
+   and the bookings of a merged lead (`moveCallerHolds`, `leadMergedAway`, the order of the locks in step 2 of `leads/merge.ts`);
+   at the second merge the `account` of the two lead jobs, the month's AI quota before a model call, and who is told of a sender's proof (`inbox/leads.ts`).
 Spot-check: for attack cases 1, 2, 5, 6, 9, 10, 11 and 16, revert the guarding line, see the case fail,
 restore it (name the line). Repair each defect with a failing-first test; record findings as above
 (`"step": "TINB4S09"` when repaired). Your report lists the seven points with what you checked.
 
 ## For the orchestrator
 
-After this review, add one row to the track's `autobuild/FABLE_OWED.TINB4.md`, in its format: `|
+Hand the builder the details of F-TINB4-S08i-2 to -5 (item above). After the review send the head to track TEVL2 (chain E).
+The review runs on Fable at high (permissions and isolation). Only if it had to run on another model,
+add one row to the track's `autobuild/FABLE_OWED.TINB4.md`, in its format: `|
 TINB4S09 | independent whole-track review (merges, suggestions, lead writes, model input,
 conversation keys, permissions) done, on the model that `autobuild/state.json` names | git log --oneline
 --grep '^TINB4S09' |`. Copy the `FINDINGS:` lines of both reports into `autobuild/FINDINGS.md`.

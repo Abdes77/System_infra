@@ -4,9 +4,10 @@ Read this file whole beside your brief. Where they differ, your brief wins.
 
 ## 1. The gate and the full verify
 
-The gate does not run `pnpm verify`: with every test passing it takes 1,000 to 2,300 s on these
-4-CPU containers (2,239 s after main was merged in, section 7), against a gate limit of 1,000 s (`autobuild/COORDINATION.md` section 7,
-`autobuild/CHAIN_C.md` difference 8). The gate runs instead:
+The gate does not run `pnpm verify`: with every test passing it takes 2,900 to 3,550 s on these
+4-CPU containers since the merge of main 44bf6a0d12 (section 7; main's own runs of 25 December: 2,943 to 3,435 s, track TEVL2's on
+a merge of main: 3,541 s; ours was 2,239 s before), against a gate limit of 1,000 s (`autobuild/COORDINATION.md` section 7,
+`autobuild/CHAIN_C.md` difference 8). Plan about an hour for one run. The gate runs instead:
 
 1. your step's new test files (all must pass, none skipped or `todo`), then the time budget: they
    take at most 20 s together in the full verify you ran (`.tmp/tinb4-verify-<step id>.json`; when
@@ -25,11 +26,13 @@ run): tests fail under load. With `ID` your step id:
 1. Start it detached (the command returns at once):
    `pg_ctlcluster 16 main start; ID=TINB4S01; mkdir -p .tmp && rm -f .tmp/tinb4-verify-$ID.* && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/tinb4-verify-'$ID'.log 2>&1; c=$?; [ $c -eq 0 ] && cp .tmp/verify/vitest.json .tmp/tinb4-verify-'$ID'.json; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/tinb4-verify-'$ID'.log' >/dev/null 2>&1 &`
    The copy is needed: every later `node tools/verify.mjs`, also with `--only`, empties `.tmp/verify/`.
-2. Repeat this (each call ends within 9 minutes, under the 10-minute tool limit) until it prints
-   `exit <code> in <n> s`:
-   `ID=TINB4S01; for i in $(seq 1 17); do tail -n 1 .tmp/tinb4-verify-$ID.log | grep -qE '^exit [0-9]+ in [0-9]+ s$' && break; sleep 30; done; tail -n 1 .tmp/tinb4-verify-$ID.log`
-3. What it printed decides:
-   - `exit 0`: add the line `Verify: exit 0 in <n> s` (the same `<n>`) to the report as its last
+2. **Do not wait for it** (`autobuild/handoff/START_29DEC.md`, last section). Leave the first line of the
+   report at `STATUS: DONE`, add the line `Verify runs: <log path>` and end your turn with "verify runs", the log path and the process id. The
+   session waits for the last line `exit <code> in <n> s` and changes no file under test meanwhile. A
+   reviewer never runs a full verify: it reads, runs the tests of what it doubts once the run is over, and
+   names the ones it wants run.
+3. What it printed decides (the session acts on it; for a red run it starts a fresh builder with the failing part of the log):
+   - `exit 0`: the session adds the line `Verify: exit 0 in <n> s` (the same `<n>`) to the report as its last
      change. It is written only after such a run, without exception.
    - A test of this track, or one your change broke, typecheck, lint or check is red: repair the code
      and run again. Never loosen a test.
@@ -67,8 +70,8 @@ process you started still runs. Commands of your brief marked "background" are s
 - An AI turn runs on the tenant's route: `routeOf(features)` of `packages/server/src/ai/route.ts`,
   passed as `route` (a tenant with `ai.route_eu` is served in the EU or not at all).
 - TINB2 (WhatsApp, Messenger, Instagram, chat widget) is merged into this branch (section 5), and so is
-  main of 24 December 2026 (section 7), with matching rows by a field (T09F, part 40): use them. Lead
-  finding (part 39) is not on main: port or import nothing from it.
+  main of 25 December 2026 (section 7), with matching rows by a field (T09F, part 40): use them. Lead
+  finding (part 39: `packages/finder`, `tools/finder`) is another track's: port or import nothing from it.
 - `docs/DECISIONS.md` is very large: `tail -n 20` and append at the very end, never open it whole.
   Every reuse line has the form `- TINB4 (<date>), <step id>: reuse existing <thing> instead of port …`.
 - The source `cs-src` in the scratchpad can be gone after a container change; then `git clone
@@ -163,9 +166,10 @@ The command is not in the gate: a slow hour of these machines turns it red for t
 change too, so it would say nothing about the step. The gate runs the short form
 (`packages/server/test/inbox`).
 
-## 7. main is merged in (d156b873f, 24 December 2026)
+## 7. main is merged in (d156b873f, 24 December 2026, and 44bf6a0d12, 25 December 2026)
 
-`autobuild/reports/TINB4mergeMain.md` says how the two were joined. What a step meets:
+`autobuild/reports/TINB4mergeMain.md` (the first) and `autobuild/reports/TINB4mergemain2.md` (the second; mind the small m) say how the two were
+joined. What is main's and what is ours: `git diff $(git merge-base origin/main HEAD)`. What a step meets from the first:
 
 | What | Where |
 | --- | --- |
@@ -188,6 +192,23 @@ change too, so it would say nothing about the step. The gate runs the short form
 - Builder rule 16 of `autobuild/RULES.md` is another one now: a feature's screen is built with it, and
   no new row goes into `autobuild/UI_DEFERRED.md`. The three screens of this track (the assessment
   panel with 'Assess now', possible duplicates with the merge dialog, the lead qualification settings)
-  come in a second run of TINB4, once TUI01 and TUI17 are in main. No step of this run builds one; a
+  come in a second run of TINB4, on TUI17 and the shell of TUI01, which are in main now. No step of this run builds one; a
   step that finds something they need writes a `UI_DEFERRED:` line into its report, and TINB4S11 collects
   them. The first load, the client and the screens are not touched.
+
+And from the second:
+
+| What | Where |
+| --- | --- |
+| Every job says what it does for an account that is not open: `account` is `waits`, `drops` or `records` | `packages/jobs/src/account.ts`; named at `defineJob` for a new job (check `job-account`), for the older ones in `packages/server/src/jobs/accounts.ts`; `packages/server/test/jobs/accounts.test.ts`. `inbox.leads.assess` waits, `inbox.leads.merge` records |
+| A job that asks a model asks `refuseAiCall` first (the month's tokens, then the day) | `packages/server/src/ai/allowance.ts`; `docs/HOWTO.md` |
+| A caller from whom the text of messages is hidden is told nothing of a sender's proof (`senderProven` null) | `hidesText`, `messageItems` of `inbox/leads.ts`; `packages/server/test/procedures/inbox-sender.test.ts` |
+| A new tenant table or column has its line in the export's lists | `packages/server-admin/src/lifecycle/export-columns.ts`; `packages/server/test/export/export-secrets.test.ts` |
+| A stored limit of 0 allows none; "no limit" is the key not being there | `isLimitValue` of `packages/config/src/limits.ts` |
+| A test file that builds an index concurrently has a database of its own | `ownDatabase()` of `packages/db/test/migrate/support.ts` |
+| An address is parsed with `parseUrl` of `@erp/egress` or `new URL` in a `try`, never `URL.canParse` | check `url-can-parse` (tests and tools too) |
+
+- Lint refuses a promise that is neither awaited nor returned in product code too.
+- Builder rule 17 of `autobuild/RULES.md` ("Blocks first") and the settings registry hold for the second run's screens.
+- The client's first load has about 2 kB left of its 350 kB (K6): a step that adds to the contract adds no text and no import there.
+- Free migration: tenant `3639` (`3630` to `3638` and `3734` are used).

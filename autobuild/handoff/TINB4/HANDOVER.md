@@ -2,15 +2,18 @@
 
 Branch `claude/final-build-tinb4-e-f` (chain F, copy of chain E's `claude/final-build-tinb4-e`; push to neither of the older two). The state is `autobuild/state.json`; the order of work is `autobuild/plan.json`; `autobuild/ORCHESTRATOR.md` is the loop, `autobuild/CHAIN_F.md` (branch `claude/compassionate-lovelace-r7jxjf`) the chain's rules.
 
-## 29 December 2026, 13:40 UTC: chain A has the track
-Branch `claude/final-build-tinb4-e-f-a` (push only here). Taken over, databases migrated, check-in `trig_01P1cPKEBdK54t2o34kumEiN`. S08i's third reviewer (Opus) is at work; `TINB4S08i.review.patch` is its working tree at this moment on top of abaaca78a: WIP, not reviewed, no full verify green yet. After S08i: the merge in the bundle, then the newer commits of main (5067f0a71). The older notes below on chain F's branch, session and dates are history.
+## 29 December 2026, 20:35 UTC: chain A has the track (this section wins over the older notes)
+- Branch `claude/final-build-tinb4-e-f-a` (push only here), chain session `session_016VpDmofqeEMTHahKnhzyj4`, check-in `trig_01P1cPKEBdK54t2o34kumEiN`.
+- Done: S08i with its gate (19 of 23); main 44bf6a0d12 and then main 3e7bada168 merged, the second reviewed blind (`autobuild/reports/TINB4mergemain3.review.md`), its findings R1 to R3 repaired (`TINB4mergemain3.repair.md`); the corrected briefs and plan of `next/` applied; commit 6aaa9b1a4 picked.
+- Open: the full verify of the merge (started 19:59 UTC, before the repairs) and the database tests the repair report lists. Then S08g, S08j, S09, S10, S11, the closing. Main is merged once more only at the closing.
+- Nobody but the session waits for a full verify (`START_29DEC.md`, last section; `TINB4-common.md` section 1). It takes about two hours on this container.
 
 ## To go on
 1. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`; `git fetch --unshallow origin` where shallow, `git fetch origin main`.
 2. Same session: `node autobuild/ab.mjs start`. Another session: `takeover --lean` first. Do what it prints.
 3. If a build would escalate to Fable (attempt 3), start it on Opus: `COORDINATION.md` section 13.
 
-## State on 25 December 2026, 20:45 UTC (chain F; the account opens again Thursday 31 December, 13:00 UTC)
+## HISTORY, all done: state on 25 December 2026, 20:45 UTC (chain F; the account opens again Thursday 31 December, 13:00 UTC)
 
 <!-- S08I -->
 - **S08i** (built, 86858b625): its review is in work. WIP, not reviewed: `TINB4S08i.review.patch` holds the first and the second reviewer's repairs, made against the tree of 308991f96. If `state.json` does not say done: `git apply --binary` it when the tree lacks it, then a review agent on Opus finishes. **Read `TINB4S08i.review-note.md` first:** the full verify of 25 December ended red (two files, both green alone; one is this track's `leads/unconfirmed-facts.test.ts`, cause unknown), and the four files `unsent-meeting`, `lost-turn`, `stranger-in-thread`, `visitor-bookings` took 48.3 s of 45. Find the cause, make the set-up cheaper, a new full verify, the report with its `Verify:` line, then the gate.
