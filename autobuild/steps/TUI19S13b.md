@@ -56,6 +56,8 @@ A check fails when a staff block reaches the customers' app, when console code r
 - check:markers builds client and workspace app one after the other and fails when `STAFF_ONLY::` is in either, `STAFF_WORKSPACE::` is in the client, or `STAFF_WORKSPACE::blocks-staff::7f3a` and `STAFF_WORKSPACE::workspace::7f3a` are not in the workspace app, or `apps/workspace/src` holds a file but `main.tsx`, `index.ts`, `marker.ts`. Fixtures: `workspace-leak`, `client-has-workspace`, `workspace-marker-absent`, `workspace-own-code`.
 - Import bans, a fixture each: `apps/workspace` importing `@erp/blocks-staff` or another entry of it than `/workspace`; the client importing `@erp/blocks-staff/workspace`; another app importing `apps/workspace`; `apps/workspace` importing `api-contract-admin` or `server-admin`. Its `vite.config.ts` alone may import `apps/client/vite.config.ts`, and its `server/` alone `apps/client/server/index.ts` (S13a). What the client and the console may import is every folder but those left out by name (`staff`, `serverOnly`), so a new folder is allowed to both until it is left out too.
 
+- Standing since S13a: the import rules `workspace-client-app`, `workspace-client-build`, `workspace-client-server`, `workspace-server-only-in-entry` and `subpath:workspace->blocks-staff`, all without fixtures: this step gives each its fixture and builds none a second time. Still missing: `apps/workspace` left out of what the client and the console may import. `apps/workspace/test/app-files.test.ts` already holds `src` to its three files; the rule in check:markers is still to be built.
+
 ## Done when
 
 - `pnpm verify` was run as the gate note says, and its one line stands in the report
