@@ -3,7 +3,13 @@
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import { vi } from 'vitest';
-import { type AskPart, type BlockRuntime, BlockRuntimeContext, type RecordState } from '../../src';
+import {
+  type AskPart,
+  type BlockRuntime,
+  BlockRuntimeContext,
+  type LabelsState,
+  type RecordState,
+} from '../../src';
 import { AnswerParts } from '../../src/blocks/chat/AnswerParts.tsx';
 import type { Decisions } from '../../src/blocks/chat/decisions.ts';
 import type { ProposalPart } from '../../src/blocks/chat/proposal.ts';
@@ -37,6 +43,8 @@ export interface World {
   /** What `useRecord` answers beside the row. */
   status: RecordState['status'];
   labels: Record<string, string>;
+  /** What `useLabels` answers beside the labels. */
+  labelStatus: LabelsState['status'];
   refetch: ReturnType<typeof vi.fn<() => void>>;
   runtime: BlockRuntime;
 }
@@ -51,13 +59,21 @@ export function world(options: { type?: ResolvedRecordType; rows?: RecordRow[] }
     rows,
     status: 'success',
     labels: Object.fromEntries(rows.map((r) => [r.id, String(r.values[TITLE])])),
+    labelStatus: 'success',
     refetch: vi.fn<() => void>(),
     runtime: undefined as unknown as BlockRuntime,
   };
   out.runtime = {
     features: ['core', 'ai.chat'],
     recordTypes: [out.type],
-    useRecords: unused,
+    useRecords: () => ({
+      status: out.status,
+      rows: out.rows,
+      error: null,
+      hasMore: false,
+      loadMore: () => {},
+      refetch: out.refetch,
+    }),
     useRecord: (_typeId, id) => ({
       status: id === null ? 'success' : out.status,
       row:
@@ -68,7 +84,7 @@ export function world(options: { type?: ResolvedRecordType; rows?: RecordRow[] }
       refetch: out.refetch,
     }),
     useLabels: (_typeId, ids) => ({
-      status: 'success',
+      status: out.labelStatus,
       labels: Object.fromEntries(
         ids.flatMap((id) => (out.labels[id] ? [[id, out.labels[id] ?? '']] : [])),
       ),

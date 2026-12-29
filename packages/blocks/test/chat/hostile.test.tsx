@@ -70,6 +70,26 @@ describe('attacks on an answer', () => {
       );
       expect(card(page)).toBeNull();
       expect(page.host.querySelector('button, [data-variant]')).toBeNull();
+
+      // In a table the title is a cell; without an opener it has no button at all.
+      await show(
+        page,
+        [{ kind: 'table', typeId: TYPE, ids: [record.id], fieldIds: [TITLE] }],
+        world({ rows: [record] }),
+      );
+      expect(cells(page)).toEqual([[title]]);
+      expect(card(page)).toBeNull();
+      expect(page.host.querySelector('button, [data-variant]')).toBeNull();
+
+      // Where the page opens records, its button is named "Open" and its type.
+      const w = world({ rows: [record] });
+      w.runtime.useRecordOpener = () => ({ hrefOf: () => '/r', open: () => {} });
+      await show(page, [{ kind: 'table', typeId: TYPE, ids: [record.id], fieldIds: [TITLE] }], w);
+      const names = [...page.host.querySelectorAll('button')].map(
+        (b) => b.getAttribute('aria-label') ?? b.textContent,
+      );
+      expect(names).toEqual([`Open ${title} (Item)`]);
+      expect(card(page)).toBeNull();
     }
   });
 

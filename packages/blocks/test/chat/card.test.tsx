@@ -138,6 +138,31 @@ describe('the card of a proposal', () => {
     expect(buttons()).toEqual(['Dismiss']);
   });
 
+  it('does not say that it cannot be shown while a name is still read', async () => {
+    const field = extraField(1, 'reference', 'Parent', { targetTypeId: TYPE });
+    const w = world({ type: typeWith(field) });
+    const part = proposal({
+      action: 'create',
+      recordId: undefined,
+      values: { [field.id]: OTHER },
+    });
+    w.labelStatus = 'pending';
+    await show(page, [part], w);
+    expect(text()).not.toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss']);
+
+    w.labelStatus = 'success';
+    await show(page, [part], w);
+    expect(text()).toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss']);
+
+    w.labels = { [OTHER]: 'Item 9' };
+    await show(page, [part], w);
+    expect(cells(page)).toEqual([['Parent', 'Item 9']]);
+    expect(text()).not.toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+  });
+
   it('a current value that cannot be said does not stop Confirm', async () => {
     const record = row(1);
     Object.assign(record.values, { [STATUS]: 'gone' });
@@ -158,7 +183,7 @@ describe('the card of a proposal', () => {
     expect(page.host.querySelector('h3')?.textContent).toBe('Start Close the task');
     expect(page.host.querySelector('h3 bdi')?.textContent).toBe('Close the task');
     expect(text()).toContain('This starts the workflow Close the task.');
-    expect(page.host.querySelector('table, dl')).toBeNull();
+    expect(page.host.querySelector('table, dl, [data-slot="proposal-record"]')).toBeNull();
     expect(buttons()).toEqual(['Dismiss', 'Confirm']);
 
     await show(page, [{ ...run, typeId: TYPE, recordId: row(1).id } as typeof run]);

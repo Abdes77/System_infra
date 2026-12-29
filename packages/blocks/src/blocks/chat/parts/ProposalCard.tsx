@@ -94,7 +94,7 @@ function ReadOne({ line, children }: { line: CardLine; children: (w: ValueWords)
 
 export function ProposalCard(props: ProposalCardProps) {
   const { part } = props;
-  const { t, i18n } = useTranslation('records');
+  const { i18n } = useTranslation('records');
   const type = useRecordTypes().find((r) => r.id === part.typeId);
   const recordId = type === undefined ? undefined : part.recordId;
   const wantsNow = showsNow(part) && recordId !== undefined;
@@ -122,6 +122,7 @@ export function ProposalCard(props: ProposalCardProps) {
           {...props}
           card={cardOf(part, type, row, { ...words, proposed })}
           loading={loading}
+          naming={lines.some((l) => proposed.get(l.fieldId)?.status === 'pending')}
           gone={read && row === null}
           retry={failed ? record.refetch : null}
         />
@@ -134,13 +135,15 @@ interface ShownProps extends ProposalCardProps {
   card: ProposalCardContent;
   /** The record is being read. */
   loading: boolean;
+  /** The names a proposed value stands for are being read. */
+  naming: boolean;
   /** The record to be changed is not there for this person. */
   gone: boolean;
   /** Set when the record could not be read. */
   retry: (() => void) | null;
 }
 
-function Shown({ part, seq, decisions, card, loading, gone, retry }: ShownProps) {
+function Shown({ part, seq, decisions, card, loading, naming, gone, retry }: ShownProps) {
   const { t, i18n } = useTranslation('records');
   const headingId = useId();
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
@@ -160,12 +163,12 @@ function Shown({ part, seq, decisions, card, loading, gone, retry }: ShownProps)
   );
   const open = isOpen(part);
   const busy = (decisions?.of(part.proposalId)?.busy ?? null) !== null;
-  const known = !loading && retry === null;
+  const known = !loading && !naming && retry === null;
   const confirmable = card.complete && known;
   const chip = card.chip ? (
     <RecordChip typeId={card.chip.typeId} id={card.chip.id} show={visibleText} />
   ) : null;
-  // While the record is read or could not be, nothing is known to be missing yet.
+  // While the record or a name is read, or could not be, nothing is known to be missing yet.
   const notes = card.notes.filter((key) => key !== 'proposal.incomplete' || known);
 
   return (
@@ -195,20 +198,23 @@ function Shown({ part, seq, decisions, card, loading, gone, retry }: ShownProps)
             {part.state === 'confirmed' ? null : chip}
           </div>
 
-          {/* Stays while the record is read again, so that "Try again" keeps the focus. */}
-          <PartRoot slot="proposal-record">
-            {loading ? (
-              <div className="w-full">
-                <span className="sr-only">{t('chat.proposal.loading')}</span>
-                <Skeleton className="h-8 w-full" />
-              </div>
-            ) : null}
-            {retry ? <PartFailed text={t('chat.proposal.recordFailed')} retry={retry} /> : null}
-            {gone ? <p className="text-muted-foreground text-sm">{notAvailable}</p> : null}
-            {card.lines.length > 0 ? (
-              <Fields part={part} lines={card.lines} loading={loading} long={long} />
-            ) : null}
-          </PartRoot>
+          {/* Stays while the record is read again, so that "Try again" keeps the focus. A
+              workflow has no fields: only the name of its record is waited for. */}
+          {workflow && !loading ? null : (
+            <PartRoot slot="proposal-record">
+              {loading ? (
+                <div className="w-full">
+                  <span className="sr-only">{t('chat.proposal.loading')}</span>
+                  <Skeleton className="h-8 w-full" />
+                </div>
+              ) : null}
+              {retry ? <PartFailed text={t('chat.proposal.recordFailed')} retry={retry} /> : null}
+              {gone ? <p className="text-muted-foreground text-sm">{notAvailable}</p> : null}
+              {card.lines.length > 0 ? (
+                <Fields part={part} lines={card.lines} loading={loading} long={long} />
+              ) : null}
+            </PartRoot>
+          )}
 
           {notes.map((key) => (
             <p key={key} className="text-muted-foreground text-sm">
