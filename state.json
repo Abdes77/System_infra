@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T16:23:39.843Z",
+   "beat": "2026-12-29T16:59:55.942Z",
    "slots": 25,
    "read": 1001
   },
@@ -616,6 +616,14 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
+  },
+  {
+   "pr": 282,
+   "what": "TWS9-F1: refunds of a closed workspace are sent, and its deletion waits for them",
+   "branch": "claude/chain-f-tws9f1-a",
+   "chain": "a",
+   "deploy": "platform migration 4534 first, additive; no variable needed to start; set STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on",
+   "at": "2026-12-29T16:59:55.942Z"
   }
  ],
  "laneHeadSince": "2026-12-29T16:06:25.472Z",
