@@ -116,8 +116,9 @@ describe('the check', () => {
   });
 });
 
-// TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed by the last
-// deploy step of job deploy, before the release is noted as ended, and only when its secret is set; without that step no rule of a region is broken.
+// TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed after the EU's
+// in job deploy, before the release is noted as ended, and only when this commit may go live and its
+// secret is set; without that step no rule of a region is broken.
 // `ci-workflow` asks these rules of the live file beside its comparison with the reviewed copy, so a
 // changed file has the line of the comparison and, when a rule is broken, the line of that rule.
 describe('ci-workflow: the North American step of job deploy', () => {
@@ -146,7 +147,7 @@ describe('ci-workflow: the North American step of job deploy', () => {
     return brokenBy([...lines.slice(0, at), ...to, ...lines.slice(at + 1)]);
   }
 
-  it('is the last deploy step of the workflow, and its secret is not one the gate asks for', () => {
+  it('is the last step that deploys, only the note of the end comes after it, and its secret is not one the gate asks for', () => {
     const lines = own();
     const at = lines.indexOf(NAME);
     expect(at).toBeGreaterThan(0);
@@ -505,7 +506,7 @@ const hosting = (name: string, app: string, run: string) =>
     env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) },
   });
 
-/** Last: it rewrites the region of the checkout. Skipped while its project does not exist. */
+/** After the EU's: it rewrites the region of the checkout. Skipped while its project does not exist. */
 const NA_PROJECT = 'VERCEL_CLIENT_NA_PROJECT_ID';
 const deployNorthAmerica: Tree = {
   name: 'Deploy the North American client app',
@@ -1086,9 +1087,9 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
           asks >= 0 &&
           acts.length > 0 &&
           acts.every(
+            // The North American project has no other way in than the answer, and its own secret.
             (s) =>
-              (s.if === ASKED.if ||
-                (s.if === deployNorthAmerica.if && s.name === deployNorthAmerica.name)) &&
+              s.if === (s.name === deployNorthAmerica.name ? deployNorthAmerica.if : ASKED.if) &&
               steps.indexOf(s) > asks,
           )
         );

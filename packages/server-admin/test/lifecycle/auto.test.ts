@@ -6,7 +6,7 @@
 // auto-switch.test.ts). The notice goes to the fake
 // inbox, read with `readFakeInboxSince`; a failing `send` is the part's seam.
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { readFakeInboxSince, type sendEmail } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { afterAll, describe, expect, it, vi } from 'vitest';
@@ -16,6 +16,19 @@ import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
 import { cancelOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { setAutoDelete, stubStores, useFakeInbox } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 useFakeInbox();
 
@@ -146,6 +159,22 @@ describe('the hourly part autoDeletions', () => {
     expect(message?.text).toContain(day(deleteAt));
     expect(message?.text).toContain(t.subdomain);
     expect(message?.text).toContain('7 years');
+  });
+
+  it('makes no deletion and tells nobody for a tenant another region serves, and does once the EU serves it', async () => {
+    const t = await tenant(at(-40 * DAY));
+    const since = Date.now();
+    const place = (region: string) =>
+      sql('update platform.tenants set region = $2 where id = $1::uuid', [t.id, region]);
+    // `ca` has no deployment of its own: the one of `na` serves it (finding TS7B-F4).
+    for (const region of ['na', 'ca']) {
+      await place(region);
+      expect((await run(T0, [t.id])).detail).toMatchObject({ created: 0, noticesSent: 0 });
+    }
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+    await place('eu');
+    expect((await run(T0, [t.id])).detail).toMatchObject({ created: 1, noticesSent: 1 });
   });
 
   it('gives a tenant closed 25 days ago when the part first runs its day 7 days after the notice', async () => {

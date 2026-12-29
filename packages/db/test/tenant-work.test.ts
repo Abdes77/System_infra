@@ -24,13 +24,29 @@ import {
 } from '../src/index.ts';
 import { takeTenantWorkPlace } from '../src/tenant-work.ts';
 import {
+  closeConnections,
   createTestTenant,
   newTenantId,
   purgeTenant,
+  restoreProcessEnv,
   setTenantWorkWaitMs,
   withConn,
 } from '../src/testing.ts';
 import { randomRun } from './tenant-work.random.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const WAIT_MS = 150;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

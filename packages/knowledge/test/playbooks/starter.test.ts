@@ -1,6 +1,6 @@
 // Adapted from the starter case of packages/knowledge/src/playbooks/document.test.ts of the owner's
 // repository (THIRD_PARTY.md).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   completenessIssues,
@@ -9,6 +9,12 @@ import {
   placeholderPlaybook,
   starterPlaybook,
 } from '../../src/playbooks/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 describe('starterPlaybook', () => {
   it.each([...PLACEHOLDER_PLAYBOOK_SLUGS, 'pest-control'])(

@@ -6,6 +6,7 @@
 // databases (`stubWithHelpers`), so only the registry tells whose they are.
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { defineJob, type JobDef, jobEvent } from '@erp/jobs';
 import { resetDrainLists } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,15 @@ import {
 } from '../../../db/test/regions/two-regions.ts';
 import { gatherReadinessFacts } from '../../src/health/facts.ts';
 import { NOTHING, runCron, touched } from './cron-run.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('postgres', async (importOriginal) =>
   (await import('../../../db/test/regions/recording.ts')).recordPostgres(
@@ -245,6 +255,8 @@ describe('the scheduled call of each region', () => {
     const later = 'databases_list_later';
     const rename = (from: string, to: string) =>
       db.sql('platform', `alter function platform_api.${from}() rename to ${to}`);
+    // Processes that never read a list: a drain goes on with the last one it read (TS6CS08).
+    resetDrainLists();
     await rename(now, later);
     try {
       const eu = await cron('eu', db.stub('eu'));
@@ -267,8 +279,9 @@ describe('the scheduled call of each region', () => {
       expect(touched(db, 'eu')).toEqual(NOTHING);
       // One line of the sweeps, and the drain's own (TS6C); its pass for `webhooks` is left out.
       expect(lineOf('regions.list_failed')).toHaveLength(1);
-      const drained = lineOf('drain.error').filter((l) => l.includes('"step":"databases"'));
-      expect(drained).toHaveLength(1);
+      expect(lineOf('drain.error')).toEqual([
+        expect.stringContaining('"step":"databases","code":"42883"'),
+      ]);
     } finally {
       await rename(later, now);
     }

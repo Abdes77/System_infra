@@ -9,8 +9,9 @@
 // workflows as the first argument; the copies are always the repository's.
 // The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
 // its rules here, so they also hold when both files are changed together. It is optional; when there
-// is one it rewrites the region first, comes after the EU's steps and runs only when no newer commit
-// is live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client project also compares the variables it pulled with its
+// is one it rewrites the region first, comes after the EU's steps and runs only when this commit may
+// go live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client
+// project also compares the variables it pulled with its
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.

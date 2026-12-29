@@ -12,9 +12,19 @@ import { UnsafeDbRoleError } from '../../src/contract.ts';
 import { REGISTRY_LIST_TTL_MS, resetRegistryCaches, setRegistryClock } from '../../src/registry.ts';
 import { assertSafeDbRole } from '../../src/role-safety.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../src/seal.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { psql } from '../dated/scratch.ts';
 import { recorded, resetRecorded } from './recording.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('postgres', async (importOriginal) =>
   (await import('./recording.ts')).recordPostgres(await importOriginal<{ default: unknown }>()),

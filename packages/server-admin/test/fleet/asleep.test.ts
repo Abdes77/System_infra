@@ -14,7 +14,7 @@ import {
 import { newId } from '@erp/db/id';
 import type { FailureRow, ListFailuresOptions, Queue } from '@erp/db/queue';
 import { QueueFiguresMissingError } from '@erp/db/queue-figures';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type SleepNote, servesCursor, sleepCursor, writeSleepNote } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
@@ -25,6 +25,15 @@ import {
 } from '../../src/fleet/alert-rules.ts';
 import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The notes of the workers stand in cursors that every test file with a worker writes, so this file
 // reads its own in their place (`notes`), by the names the workers write them under.

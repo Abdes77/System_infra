@@ -11,7 +11,7 @@ import { gunzipSync } from 'node:zlib';
 import { type DbTarget, platformApi, type RevenueRowInput } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,9 +24,10 @@ import {
   PLATFORM_TABLES,
 } from '../../src/lifecycle/export.ts';
 import { TENANT_COLUMNS } from '../../src/lifecycle/export-columns.ts';
-import { createOperation } from '../../src/lifecycle/operations.ts';
+import { createOperation, getOperation } from '../../src/lifecycle/operations.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
+import { requestRun } from '../../src/restore/engine.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
@@ -34,6 +35,13 @@ import {
   staffApp,
 } from '../../src/testing.ts';
 import { exportFile, lines, tableEntries, tableLines, untar } from './archive.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -661,9 +669,13 @@ describe('tenant export and deletion', () => {
     // `ca` has no deployment of its own: the one of `na` serves it.
     for (const region of ['na', 'ca']) {
       await inRegion(region);
+      const deletions = `platform.tenant_operations where kind = 'delete' and tenant_id = $1::uuid`;
+      const asked = await platformCount(deletions, far.tenantId);
       const refused = await del(owner, far.tenantId, far.subdomain);
       expect(refused.status).toBe(409);
       expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
+      // Refused by the procedure itself, not by the runner of an operation it wrote first.
+      expect(await platformCount(deletions, far.tenantId)).toBe(asked);
       const archive = await exportOf(owner, far.tenantId);
       expect(archive.status).toBe(409);
       expect(archive.headers.get('content-disposition')).toBeNull();
@@ -682,12 +694,38 @@ describe('tenant export and deletion', () => {
       ).toBe(0);
       const subscriptions = 'auth.subscription where reference_id = $1::uuid';
       expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
+      // An operation made in another way (a tool, a release from before) ends the same in its runner.
+      for (const kind of ['delete', 'export'] as const) {
+        const { id } = await createOperation(far.tenantId, kind, { notBefore: new Date(0) });
+        expect(await runOperationInline(id, 8_000)).toBe('failed');
+        expect(await getOperation(id)).toMatchObject({ errorCode: 'other_region' });
+      }
+      // Nor is it restored: its files would all count as missing.
+      const restore = requestRun(
+        { tenantId: far.tenantId, at: new Date(Date.now() - 60 * 60_000), reason: 'other region' },
+        { staffId: owner.staffId, requestId: newId(), via: 'api' },
+      );
+      await expect(restore).rejects.toMatchObject({ kind: 'CONFLICT', code: 'other_region' });
+      expect(await tenantCounts(far.tenantId)).toEqual(before);
+      expect(await store.read(object)).not.toBeNull();
+      expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
     }
     // A tenant of the EU is answered as before.
     await inRegion('eu');
     const archive = await exportOf(owner, far.tenantId);
     expect(archive.status).toBe(200);
     await archive.arrayBuffer();
+    // Its planted refund that is `asked` would hold the deletion (TWS9-F1; the case of A below).
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [far.tenantId]);
+      await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked'`,
+        [far.tenantId],
+      );
+      await c.query('commit');
+    });
     expect((await del(owner, far.tenantId, far.subdomain)).status).toBe(200);
     expect(await store.read(object)).toBeNull();
   });
@@ -729,6 +767,25 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The planted rows hold a refund that is `asked`: the deletion waits until it is settled.
+    const { operationId } = res.data as { operationId: string };
+    expect(await runOperationInline(operationId, 20_000)).toBe('queued');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      const settled = await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked' returning id`,
+        [a.tenantId],
+      );
+      await c.query('commit');
+      expect(settled.length).toBeGreaterThan(0);
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_operations set not_before = now() where id = $1::uuid', [
+        operationId,
+      ]),
+    );
     deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.

@@ -9,14 +9,14 @@ import { toSchemaView } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { jobEvent } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordTypeDef } from '@erp/records';
 import { type StoredRollup, setRollupState, storedRollups } from '@erp/records/rollup-maintenance';
 import { planRollups } from '@erp/records/rollup-plan';
 import { publishedConfigOf, registerServerJobs } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   buildAll,
   definition,
@@ -26,6 +26,13 @@ import {
   underLock,
 } from '../../records/test/rollup/support.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const staff = staffApp();
 const ACTOR = { userId: null, staffId: null, requestId: 'totals-staff-test' };

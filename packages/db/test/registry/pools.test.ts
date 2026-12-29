@@ -32,6 +32,7 @@ import {
   tenantPool,
   tenantStatement,
 } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import {
   createScratch,
   dropScratch,
@@ -40,6 +41,15 @@ import {
   SCRATCH_TIMEOUT_MS,
   superuserSql,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_pools_';
 const run = `r${randomBytes(4).toString('hex')}`;

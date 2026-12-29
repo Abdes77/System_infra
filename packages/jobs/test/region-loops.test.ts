@@ -7,7 +7,7 @@
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
-import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
+import { closeConnections, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
 import {
@@ -23,6 +23,15 @@ import {
   syncSchedules,
 } from '../src/index.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
 const PLAN = 'region-loops';
 const suffix = newId().replaceAll('-', '').slice(-12);
 
@@ -36,6 +45,8 @@ const databaseOf = new Map<string, string>();
 /** The active tenants each deployment serves, in id order. */
 let eu: string[];
 let na: string[];
+/** A closed tenant of each region, whose deletion has not begun. */
+let closed: { eu: string; na: string };
 
 /** This process is `region`'s deployment from here on; `undefined`: `APP_REGION` is unset. */
 function deploy(region: string | undefined): void {
@@ -76,8 +87,7 @@ beforeAll(async () => {
   );
   eu = [await tenant('eu'), await tenant('eu')].sort();
   na = [await tenant('na'), await tenant('ca')].sort();
-  await tenant('eu', 'closed');
-  await tenant('na', 'closed');
+  closed = { eu: await tenant('eu', 'closed'), na: await tenant('na', 'closed') };
   deploy(undefined);
   for (const databaseId of Object.keys(DATABASES))
     scratches.push(await scratchQueue({ databaseId }));
@@ -113,7 +123,6 @@ describe('schedules', () => {
       ['eu', eu, ['main']],
     ] as const) {
       deploy(region);
-      // A schedule of a database the region does not serve is not claimed: it stays due there.
       const queued: string[] = [];
       for (const { queue: own } of scratches) {
         const target = DATABASES[own.databaseId as keyof typeof DATABASES];
@@ -124,6 +133,7 @@ describe('schedules', () => {
           ),
         );
         const here = served.filter((id) => databaseOf.get(id) === own.databaseId);
+        // In the queue of another region's database nothing is claimed either: the turn stays its own.
         expect(await runSchedules(own, options)).toEqual({
           claimed: databases.some((id) => id === own.databaseId) ? 1 : 0,
           sent: here.length,
@@ -136,6 +146,43 @@ describe('schedules', () => {
         for (const j of jobs) await own.complete('interactive', j.id);
       }
       expect(queued.sort()).toEqual(served);
+    }
+  });
+
+  it('a closed tenant that settles gets its schedule from the deployment of its region and from no other', async () => {
+    const job = defineJob({
+      name: `regionloops.${suffix}.settles`,
+      queue: 'interactive',
+      feature: 'core',
+      account: 'settles',
+      handler: async () => {},
+    });
+    const name = `regionloops.${suffix}.settles-every`;
+    defineSchedule({ name, job, everySeconds: 60 });
+    const options = { scheduleNames: [name] };
+    for (const q of scratches) await syncSchedules(q.queue, options);
+    for (const [region, active, own] of [
+      [undefined, eu, closed.eu],
+      ['na', na, closed.na],
+    ] as const) {
+      deploy(region);
+      const queued: string[] = [];
+      for (const { queue: at } of scratches) {
+        await withConn('migrator', DATABASES[at.databaseId as keyof typeof DATABASES], (c) =>
+          c.query(
+            `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
+            [name],
+          ),
+        );
+        await runSchedules(at, options);
+        for (const j of await at.fetch('interactive', { batchSize: 50 })) {
+          const { tenantId } = j.data as { tenantId: string };
+          expect(databaseOf.get(tenantId)).toBe(at.databaseId);
+          queued.push(tenantId);
+          await at.complete('interactive', j.id);
+        }
+      }
+      expect(queued.sort()).toEqual([...active, own].sort());
     }
   });
 
@@ -204,8 +251,7 @@ describe('schedules while the list of the databases cannot be read', () => {
       deploy('na');
       // A process that never read the list.
       resetRegistryCaches();
-      expect(await runSchedules(own, options)).toEqual({ claimed: 0, sent: 0, waiting: 0 });
-      expect(log.mock.calls.flat().join(' ')).toContain('regions.list_failed');
+      await expect(runSchedules(own, options)).rejects.toMatchObject({ code: '57P03' });
       expect(await nextRun()).toEqual(due);
     } finally {
       log.mockRestore();

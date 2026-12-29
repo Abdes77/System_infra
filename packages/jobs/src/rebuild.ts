@@ -31,6 +31,8 @@ export interface RebuildOptions {
   role?: 'client' | 'admin';
   /** Called once per tenant that got pointers. */
   onTenant?: (tenantId: string, pointers: number) => void;
+  /** Runs the work of each tenant (default: `run()`); an error it passes on ends the rebuild. */
+  visit?: (tenantId: string, run: () => Promise<void>) => Promise<void>;
 }
 
 export interface RebuildResult {
@@ -117,7 +119,7 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
   }
   const tenants = given ?? (await activeTenants(role));
   const result: RebuildResult = { tenants: 0, pointers: 0 };
-  for (const tenantId of tenants) {
+  const rebuildTenant = async (tenantId: string): Promise<void> => {
     const db = getTenantDb(tenantId, role);
     const found = await db.read(async (tx: TenantReadTx) => {
       const rows = await tx.query<{ found: boolean }>(
@@ -126,12 +128,16 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
       );
       return rows[0]?.found === true;
     });
-    if (!found) continue;
+    if (!found) return;
     const pointers = await commitChange(db, rebuildChange(tenantId, role));
-    if (pointers === 0) continue;
+    if (pointers === 0) return;
     result.tenants++;
     result.pointers += pointers;
     options.onTenant?.(tenantId, pointers);
+  };
+  for (const tenantId of tenants) {
+    const run = () => rebuildTenant(tenantId);
+    await (options.visit ? options.visit(tenantId, run) : run());
   }
   return result;
 }

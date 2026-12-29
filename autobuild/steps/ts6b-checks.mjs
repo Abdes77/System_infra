@@ -309,9 +309,16 @@ function regions13b(step) {
     if (!has('TS6C') && !existsSync(at('autobuild/archive/TS6C'))) bad.push("OPENING_WAITS_FOR lost 'TS6C', but track TS6C is not in this tree");
     for (const name of ['TS7B-F2', 'TS7B-F4']) if (!has(name)) bad.push(`OPENING_WAITS_FOR lost '${name}': this track does not repair it`);
     // The finding of the merges' review on the first OAuth hop: its id is read where it was recorded.
-    const oauth = /\bTS6B-F\d+\b/.exec((text('autobuild/FINDINGS.md') ?? '').split('\n').find((l) => l.includes('oauthForward') && /\bTS6B-F\d+\b/.test(l)) ?? '')?.[0];
+    const line = (text('autobuild/FINDINGS.md') ?? '').split('\n').find((l) => l.includes('oauthForward') && /\bTS6B-F\d+\b/.test(l)) ?? '';
+    const oauth = /\bTS6B-F\d+\b/.exec(line)?.[0];
+    const repaired = /\bREPAIRED by track TS7B\b/.test(line);
     if (!oauth) bad.push('autobuild/FINDINGS.md has no TS6B finding that names oauthForward: the orchestrator records it before this step');
-    else {
+    else if (repaired) {
+      // Main's TS7B repaired it: the name is gone, and the case that shows the repair is there.
+      if (has(oauth)) bad.push(`OPENING_WAITS_FOR still names '${oauth}', which autobuild/FINDINGS.md calls repaired`);
+      const cases = text('packages/server/test/isolation/regions.test.ts') ?? '';
+      if (!cases.includes('the callback of an OAuth sign-in sends the code of a tenant of the other region on')) bad.push(`packages/server/test/isolation/regions.test.ts lost the case that shows the repair of ${oauth}`);
+    } else {
       if (!has(oauth)) bad.push(`OPENING_WAITS_FOR does not name '${oauth}' (oauthForward, a tenant of another region gets a 500)`);
       if (!(text('tools/regions/test/set.test.ts') ?? '').includes(oauth)) bad.push(`tools/regions/test/set.test.ts does not name ${oauth}`);
     }

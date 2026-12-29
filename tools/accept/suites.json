@@ -28,7 +28,7 @@
       "command": "pnpm test:a11y",
       "step": "S080",
       "timeout": 566,
-      "minPassed": 34
+      "minPassed": 46
     },
     {
       "id": "test:pwa",
@@ -58,7 +58,7 @@
       "id": "check:selftest",
       "command": "pnpm check:selftest",
       "step": "S003",
-      "timeout": 70
+      "timeout": 45
     },
     {
       "id": "rehearse:restore",
@@ -223,7 +223,7 @@
       "id": "egress:attacks",
       "command": "pnpm test packages/egress/test/attacks.test.ts",
       "step": "T08AS03",
-      "timeout": 40
+      "timeout": 25
     },
     {
       "id": "connectors:leak",
@@ -509,7 +509,7 @@
       "id": "workflow-permissions",
       "command": "pnpm test packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/workflows/check-procedure.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/workflow-kind.test.ts packages/config/test/workflow-check.test.ts",
       "step": "T08CS09",
-      "timeout": 71
+      "timeout": 70
     },
     {
       "id": "workflow-engine",
@@ -668,7 +668,7 @@
       "id": "hosting",
       "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
       "step": "TS6AS10",
-      "timeout": 60
+      "timeout": 45
     },
     {
       "id": "standby",
@@ -681,18 +681,6 @@
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
       "timeout": 116
-    },
-    {
-      "id": "regions-guard",
-      "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
-      "step": "TS7BS16",
-      "timeout": 83
-    },
-    {
-      "id": "regions-signup",
-      "command": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
-      "step": "TS7BS15",
-      "timeout": 41
     },
     {
       "id": "api-keys:safety",
@@ -729,6 +717,18 @@
       "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
       "step": "T09ES06",
       "timeout": 120
+    },
+    {
+      "id": "regions-guard",
+      "command": "pnpm test packages/server/test/isolation/regions.test.ts packages/db/test/regions packages/server/test/regions packages/jobs/test/region-databases.test.ts packages/jobs/test/region-loops.test.ts packages/server-admin/test/tenants/region-closed.test.ts tools/regions/test",
+      "step": "TS7BS16",
+      "timeout": 88
+    },
+    {
+      "id": "regions-signup",
+      "command": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
+      "step": "TS7BS15",
+      "timeout": 41
     }
   ]
 }

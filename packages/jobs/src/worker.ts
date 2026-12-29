@@ -78,7 +78,10 @@ export const DATABASES_EVERY_MS = 60_000;
 export const TOUCH_POLL_MS = 10_000;
 /** After this long one such read counts as failed; the sleeping ones still wake by time. */
 const TOUCH_WAIT_MS = 10_000;
-/** The database that is served whatever the platform answers, unless its registry row forbids it. */
+/**
+ * The database the control plane's deployment serves whatever the platform answers, unless its
+ * registry row forbids it.
+ */
 const MAIN = 'main';
 /** After this long a question to the platform counts as failed. */
 const PLATFORM_WAIT_MS = 30_000;
@@ -132,9 +135,9 @@ export interface StartWorkerOptions {
    */
   databases?: () => Promise<readonly string[]>;
   /**
-   * Test seam: a fixed list of tenant databases of the environment or the registry, never asked
-   * for again (not with `databases`). A scratch `schema` exists in one database only, so a test
-   * that passes `schema` names that database.
+   * Test seam: a fixed list of tenant databases of the environment or the registry, whatever their
+   * region, never asked for again (not with `databases`). A scratch `schema` exists in one database
+   * only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
   /** Test seam: the pause between two looks at `databases` (default `DATABASES_EVERY_MS`). */
@@ -219,10 +222,12 @@ export async function reportStray(
 }
 
 /**
- * Starts the worker loop in this process. Resolves once every tenant database of the list was
+ * Starts the worker loop in this process, on the tenant databases the deployment's region serves
+ * (as `admin`: on all of them). Resolves once every tenant database of the list was
  * tried once, but does not wait for a slow platform: 5 seconds after `main` was tried it resolves
  * all the same. A database that could not be reached is tried again every 5 seconds, a list that
- * could not be read likewise until it was read once. Throws `DbEnvError` (from
+ * could not be read likewise until it was read once: until then only what is known to be the
+ * deployment's own is open (`main`; in a regional one nothing). Throws `DbEnvError` (from
  * `assertDispatchConfigured`) when the queue's connection URL is not set, and `TypeError` for an id
  * of `databaseIds` nobody knows. A regional deployment passes without the URL: with no database of
  * its region yet the worker waits, and opens one within 60 seconds of its entry in the registry.

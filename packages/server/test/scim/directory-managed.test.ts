@@ -2,9 +2,9 @@
 // `org.groupMembersSet` refuse a change of that kind by hand for a member the directory manages
 // (`directory_managed`; docs/design/part-12.md 2.22, 4.3; SPEC Q12.62). Other members and kinds that
 // are not mapped work as before, and `members.list` shows who is managed.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setGroupMembers, setMembership, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { rows, sql } from '../sso/support.ts';
@@ -24,6 +24,13 @@ import {
   userGroup,
   userGroupEntry,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { sales, viewer } = ROLE_IDS;
 const app = testApp();

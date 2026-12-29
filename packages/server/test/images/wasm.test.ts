@@ -1,8 +1,17 @@
 // What a server without one of the files of the pictures answers (Q45.1804): `picture_unavailable`,
 // at once, for as long as it is missing. The mocks take files away; the same with real ones, in a
 // hosted function, is in tools/build/test/picture-worker.test.ts.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pngOfRaster, quarters } from './files.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const disk = vi.hoisted(() => ({
   /** What reading a file whose path ends so gives instead of it. */

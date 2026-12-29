@@ -1,6 +1,7 @@
 // The return address of a sign-in (`?next=<path>`), and the way to the second-factor page. The page
 // is named by its address, not by its typed route, so the callers do not depend on it.
 import type { RouterHistory } from '@tanstack/react-router';
+import { isAppHost } from './host';
 
 /** The page that asks for the authenticator, or sets it up. */
 export const SECOND_FACTOR_PATH = '/login/second-factor';
@@ -62,6 +63,16 @@ export const secondFactorHref = (next?: string): string => withNext(SECOND_FACTO
 
 /** The address of the sign-in page that leads on to `next`. */
 export const loginHref = (next?: string): string => withNext('/login', next);
+
+/**
+ * `pathname` when it is the address of a shared screen (`/shared/<id>`, the id as the server writes
+ * it, at most one slash behind it), else undefined: the one page that is asked for again after a
+ * sign-in. Nothing on the app host, where no share opens. Give it to `loginHref`.
+ */
+export function sharedNext(pathname: string): string | undefined {
+  const shared = /^\/shared\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/;
+  return !isAppHost() && shared.test(pathname) ? pathname : undefined;
+}
 
 /** After a first factor the server answered with a challenge: on to the second-factor page. */
 export function toChallenge(history: RouterHistory, next?: string): void {

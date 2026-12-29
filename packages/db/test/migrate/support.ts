@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll } from 'vitest';
-import { type Env, localDbEnv } from '../../src/env.ts';
+import { type Env, localDbEnv, type MigrateTarget } from '../../src/env.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from '../dated/scratch.ts';
 
 let env: Env = localDbEnv('test');
@@ -33,7 +33,14 @@ export function ownDatabase(): void {
   });
 }
 
-export function scratch(): {
+const urlOf = (target: MigrateTarget): string =>
+  localDbEnv(target).MIGRATOR_PLATFORM_DATABASE_URL ?? '';
+
+/**
+ * A scratch folder and scratch schemas in the platform database of `target`, the one a test gives
+ * its own run (`split` under pnpm test:split); without it in the database of `dbUrl`.
+ */
+export function scratch(target?: MigrateTarget): {
   dir: string;
   meta: string;
   schema: string;
@@ -43,7 +50,7 @@ export function scratch(): {
 } {
   const tag = randomBytes(4).toString('hex');
   const dir = mkdtempSync(join(tmpdir(), 'erp-migrate-'));
-  const sql = postgres(dbUrl(), { max: 1, onnotice: () => {} });
+  const sql = postgres(target ? urlOf(target) : dbUrl(), { max: 1, onnotice: () => {} });
   const meta = `meta_t_${tag}`;
   const schema = `t_${tag}`;
   return {

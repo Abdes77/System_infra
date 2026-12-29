@@ -1,9 +1,17 @@
 // The stand-in's meter (T06DS01c): what it refuses, what it takes and never counts, how long an
 // identifier counts, the failures a test can order, and what GET /mock/meter-events tells.
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient } from '../../../packages/server/src/billing/index.ts';
 import { startStripeMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400;
 type Fields = Record<string, string>;

@@ -9,7 +9,7 @@ import { FEATURES, type FeatureKey, type Json, type JsonObject } from '@erp/conf
 import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -58,6 +58,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = `https://${AIRTABLE_HOST}`;
 const { BOAT_YARD, PRIVATE, CLUBHOUSE, BOATS, VISITS, ODDITIES } = AIRTABLE;
@@ -1043,7 +1051,7 @@ describe('switches', () => {
     airtable_signin: { source: ['the source alone', 'both'], direct: ['the source alone', 'both'] },
     airtable: {
       source: ['both', 'both without connectors.oauth'],
-      // `the token alone` and the one without `connectors.core` are the known gap below.
+      // `the token alone` and the one without `connectors.core` are in the test below.
       direct: [
         'the token alone',
         'both',
@@ -1116,10 +1124,9 @@ describe('switches', () => {
   });
 
   // Airtable's terms forbid this use without its permission. `createConnection` and `callConnector` ask
-  // for the connector's own key only, and both are closed to this track. TIMPVH closes the reading, with
-  // `sources: ['import']` on every `import_*`: then the call of `import_page` by a workflow is refused
-  // and nothing is asked. The way through the settings page is in airtable-signin-harden.test.ts.
-  it('known gap: with the key of the token alone a connection is made, tested, and read by a workflow (turn round when repaired)', async () => {
+  // for the connector's own key only; the reading is closed by `sources: ['import']` on every
+  // `import_*` (TIMPVH). The way through the settings page is in airtable-signin-harden.test.ts.
+  it('with the key of the token alone a connection is made and tested, and read by no workflow', async () => {
     await begin('airtable');
     const alone = ['connectors.core', TOKEN];
     const connectionId = newId();
@@ -1139,8 +1146,13 @@ describe('switches', () => {
     const direct = (operation: string, input: JsonObject, source: ConnectorCallSource) =>
       callConnector(s.db, s.actor, { connectionId, operation, input, source, features: alone });
     expect(await direct('current_user', {}, 'test')).toMatchObject({ ok: true, status: 200 });
-    const got = await direct('import_page', PAGE_INPUT, 'workflow');
-    expect(got.ok && (got.output.rows as Json[]).length).toBe(100);
+    const before = s.requests.length;
+    expect(await direct('import_page', PAGE_INPUT, 'workflow')).toMatchObject({
+      ok: false,
+      code: 'invalid_input',
+      transient: false,
+    });
+    expect(s.requests).toHaveLength(before);
     // The source itself stays shut.
     const input = { connectionId, source: reader, features: alone };
     expect(await openSource(s.db, s.actor, input)).toEqual({ ok: false, code: 'connection_off' });

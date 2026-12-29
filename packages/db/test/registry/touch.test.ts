@@ -202,12 +202,23 @@ describe('which writes touch', () => {
     expect(failures()).toEqual([]);
   });
 
+  // The region guard (track TS7B) reads a database's region from the list, once: after this it is known.
+  const knowRegions = async (): Promise<void> => {
+    await listDatabases({ role: 'client', env });
+    seam.lists = 0;
+  };
+
   it('touch-read: a read of a dedicated database calls nothing', async () => {
     // The region guard reads the list once, for a database this process does not know yet.
     await dbOf(D1).read((tx) => tx.query('select 1'));
     await dbOf(D1).read((tx) => tx.query('select 1'));
     await touchesEnded();
     expect([seam.lists, seam.touches]).toEqual([1, []]);
+    // Of one whose region a list has told, nothing is read.
+    await knowRegions();
+    await dbOf(D1).read((tx) => tx.query('select 1'));
+    await touchesEnded();
+    expect([seam.lists, seam.touches]).toEqual([0, []]);
     // Staff reads have no region guard.
     resetRegistryCaches();
     seam.lists = 0;
@@ -553,7 +564,9 @@ describe('a touch is really sent', () => {
       },
     );
     expect(child.stderr).toBe('');
-    expect(child.stdout).toContain(`jobs:rebuild ok tenant=${tenants[D2]} (client): 1 tenant(s)`);
+    expect(child.stdout).toContain(
+      `jobs:rebuild ok tenant=${tenants[D2]} (client): 1 tenant(s), 2 pointer(s)`,
+    );
     expect(child.status).toBe(0);
     expect((await rowOf(D2)).touched_at).not.toBeNull();
   });
