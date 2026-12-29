@@ -123,3 +123,52 @@ Compared: the briefs, `plan.json`, the notes and `ts6b-checks.mjs` of 877f09afa4
 
 - The new cases: `packages/db/test/migrate/lock-lost.test.ts`, `packages/jobs/test/region-loops.test.ts`, `packages/server-admin/test/fleet/signin-rules.test.ts` (it puts an active database into the shared test database for a moment: watch files that walk every database beside it), `packages/server/test/regions/pool-guard.test.ts`, `tools/signin/test/rules.test.ts`, `tools/checks/test/ci-workflow`.
 - The new step on GitHub.
+
+# Third round
+
+SOUND: no MUST, two SHOULD (both low). Read: a97b327036, `git diff 3f7cd69b68 c6c77e3361`, and the join 3f7cd69b68 with `--remerge-diff`. By reading, comparing files and trying the one pattern of T1 by itself; no test, check or database command ran, because a long run was using this tree.
+
+## Findings
+
+**T1, SHOULD, low. The check's list of foreign commands misses forms with an option in between.**
+`tools/checks/ci-workflow.mjs:73-74` (`FOREIGN`).
+- The pattern wants the second word right after the first. Tried by itself, it does not match `pnpm --silent dlx x`, `pnpm --package=a dlx x`, `npm --yes exec x`, `yarn create x`, `pnpm install --no-frozen-lockfile`, `pnpm install x`, `pnpm update x` or `curl ... | sh`. One of these in a step before the look passes `checkLastLook`. It reads no `uses:` either (said in the second round).
+- Nothing gets through today. The live file must equal its copy, and the copy must equal the literal in `ci-workflow.test.ts` ("say what was reviewed, key by key"). Somebody would have to change all three. The rule in the test also finds every `dlx`, wherever its options stand.
+- Repair: allow options between the two words, add `yarn create`, and count an installation that is not exactly `pnpm install --frozen-lockfile`. Test cases: `pnpm --silent dlx some-tool` and `pnpm install some-tool` beside the three of `refuses %s before the last look`. Or say in the comment that the list names the usual forms and that the literal is the wall.
+
+**T2, SHOULD, low. Three notes still call a repaired test red.**
+`autobuild/HANDOVER.md:11`, `autobuild/PAUSED.md:27`, `autobuild/steps/ORCHESTRATOR_NOTES.md:108`.
+- FINDINGS now says TS6B-F9 is repaired by main in ebd081779a. That is right: the commit is in this history and gives the owner run the time of the ticks. The notes still speak of `stack.slow.test.ts` as red in the last week of a month, so a true failure there would be waved through.
+- Repair: take F9 out of the three notes.
+
+## M1 and M2: both hold
+
+- **M1, the place**: in job `deploy` the look stands after "Ask whether a newer commit is live" and before "Build the client app". Before it run only the gate, the three pinned actions, `pnpm install --frozen-lockfile` and `release.mjs ask`; the first `pnpm dlx` comes after it.
+- **M1, the check**: `checkLastLook` takes the first step that is foreign or deploys, and wants the whole look before it. A job that deploys and has no look is still refused; a job that only builds is left alone, as before. The new fixture `deploy-gate-after-build` is the old place, and it is refused.
+- **M1, the documents**: ARCHITECTURE, RUNBOOK, DECISIONS, the briefs of TS6BS15 and TS6BS16 and the notes tell the new place. DECISIONS names the price (the window is longer by one build) and says that a step's `env` is no wall.
+- **M2**: the cases of `suites` are back as `autobuild/steps/ts6b-suites-cases.mjs`. Against the old file only the frame changed: a scratch clone that is removed, a count, and exit 1 when a case ends otherwise. The cases themselves are the same. I did not run it. The four `two-users-*` files are byte for byte those of main 5067f0a71.
+
+## Secrets
+
+The migrator's two addresses and `DATABASE_SECRET_KEYS` stand in the `env` of that one step of job `deploy`, not in the job's. The rule "deploy gives the migrator's secrets to that look and to nothing else" is unchanged.
+
+## Is a test loosened? No
+
+- The rule of the look dropped "the next step notes the release", which the move makes impossible. It now asks for the look before the first `dlx`, `vercel` or note, which is stricter. Four cases are new: three commands before the look, and a `pnpm dlx` before the question. The literal moved with the file.
+- `ts6b-checks.mjs ci` asks for more: before the first `dlx`, and a sixth fixture.
+- `registry-rows.slow.test.ts`: no expectation changed; `summary.errors` and the failed rules must still be empty. The client's real app answers `/api/signin/options`, as in `signin-rules.test.ts`, and every other call goes out. A question to a wrong host would still fail, because `askClientMethods` compares the host in the answer. The spy is taken back also when the tick fails.
+- `kpi.json`: K1 has 4569 cases (main 4280, the track 4035) and K2 24383 (23904 and 23864), 0 failed. More tables, procedures and jobs are covered than on either side.
+
+## Copies and fixtures
+
+`.github/workflows/ci.yml` and `tools/checks/ci-workflow/ci.yml` are equal byte for byte. The 10 `deploy-*` fixtures differ from the live file by their own fault only.
+
+## The join 3f7cd69b68
+
+- `docs/DECISIONS.md` was the only conflict. Counted line by line against both parents and their base: every line of both sides is there, as often as it should be, and no conflict mark is left. Lines of one parent that are missing were removed or reworded by the other one.
+- The join also adds `autobuild/HANDOVER.md`, which is in neither parent. It is a note only.
+- No frozen contract file differs between the main side and the join, or between the join and c6c77e3361. The record of `docs/contracts/tenancy.md` names the sum the file has.
+
+## Needs a test run to know
+
+`tools/checks/test/ci-workflow`, `registry-rows.slow.test.ts` (ERP_SLOW_TESTS=1), `node autobuild/steps/ts6b-suites-cases.mjs`, and the step on GitHub.
