@@ -16,12 +16,14 @@ import {
   listCalls,
   listConnections,
   MAX_TESTS_PER_HOUR,
+  mayCall,
   readConnection,
   readOAuthStatus,
   recentTestCount,
   recordTest,
   removeConnection,
   revokeTokens,
+  shownHosts,
   startOAuthFlow,
   type TestOutcome,
   updateConnection,
@@ -77,19 +79,19 @@ export const connections = {
         key: def.key,
         nameKey: def.nameKey,
         enabled: t.features.includes(def.feature),
-        hosts:
-          'fixed' in def.hosts
-            ? { fixed: [...def.hosts.fixed] }
-            : { fromSetting: 'baseUrl' as const },
+        hosts: shownHosts(def),
         settings: def.settings.map((f) => ({ ...f })),
         secrets: def.secrets.map((s) => ({ name: s.name, labelKey: s.labelKey })),
-        operations: def.operations.map((op) => ({
-          key: op.key,
-          labelKey: op.labelKey,
-          input: op.input.map((f) => ({ ...f })),
-          output:
-            op.output === 'declared' ? ('declared' as const) : op.output.map((o) => ({ ...o })),
-        })),
+        // What the app offers is what a workflow can call.
+        operations: def.operations
+          .filter((op) => mayCall(op, 'workflow'))
+          .map((op) => ({
+            key: op.key,
+            labelKey: op.labelKey,
+            input: op.input.map((f) => ({ ...f })),
+            output:
+              op.output === 'declared' ? ('declared' as const) : op.output.map((o) => ({ ...o })),
+          })),
       })),
     };
   }),

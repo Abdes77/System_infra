@@ -18,7 +18,7 @@
 import { format } from 'node:util';
 import { registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { unsafeDbEnv, withConn } from '@erp/db/testing';
+import { closeConnections, unsafeDbEnv, withConn } from '@erp/db/testing';
 import { configureJobs, enqueueJob, registerOutboxHandlers } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -43,6 +43,15 @@ import {
   READER_ROLE,
   seedDeliveries,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Every signing secret the process made, those of a `create` or a rotation that failed included. */
 const made = vi.hoisted((): string[] => []);

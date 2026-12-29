@@ -13,7 +13,13 @@ import {
   type TestTenant,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  tenantDatabases,
+  withConn,
+} from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import {
@@ -47,6 +53,16 @@ import {
   traces,
 } from './planted-tests.ts';
 import { standIns } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Measure = NonNullable<TestKind['measure']>;
 

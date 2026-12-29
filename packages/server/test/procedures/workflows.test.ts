@@ -10,10 +10,11 @@
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { reducedOutput } from '../../src/procedures/workflows.ts';
@@ -37,6 +38,12 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  configureJobs({});
+});
 
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;

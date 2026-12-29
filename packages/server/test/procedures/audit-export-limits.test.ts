@@ -4,14 +4,22 @@
 // export leaves no `audit.export` row. The wait of the cap is shortened with the test seam.
 import { AUDIT_LOG_SOURCE, getTenantDb, TenantBusyError, tenantWorkInUse } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, setTenantWorkWaitMs, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryRateStore, rateKey } from '../../src/limits/rate.ts';
 import { AUDIT_EXPORT_PAGE } from '../../src/routes/audit-export.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { inTenant } from '../print/support.ts';
 import { crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 

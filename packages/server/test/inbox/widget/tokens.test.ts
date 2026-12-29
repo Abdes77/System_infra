@@ -8,7 +8,8 @@
 // staged. A live token is accepted on both routes, so the cases reach the routes.
 import { createHmac } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rotateWidgetKey } from '../../../src/inbox/widget/connection.ts';
 import { peekWidgetToken, signWidgetToken } from '../../../src/inbox/widget/token.ts';
 import type { TestApp } from '../../../src/testing.ts';
@@ -27,6 +28,13 @@ import {
   widgetApp,
   widgetChannel,
 } from './http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-widget-kinb6' };
 const DAY = 24 * 60 * 60;

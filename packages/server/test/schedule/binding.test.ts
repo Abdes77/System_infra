@@ -5,8 +5,9 @@
 import { type ConfigObject, effectiveConfig, toSchemaView } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { type TenantDb, ValidationError } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type { FieldTypeKey, SchemaView } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { resolveBinding } from '../../src/inbox/binding.ts';
 import {
@@ -29,6 +30,13 @@ import {
   type ScheduleTenant,
   scheduleTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const crmSchema = (): SchemaView =>
   toSchemaView(

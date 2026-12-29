@@ -357,7 +357,10 @@
         "remove": "Delete a scheduled import"
       },
       "screens": {
-        "check": "Check a screen"
+        "check": "Check a screen",
+        "share": "Share a screen",
+        "sharedList": "List the screens you shared",
+        "sharedRevoke": "Take back a shared screen"
       },
       "webhooks": {
         "events": "List the events of outgoing webhooks",
@@ -640,7 +643,12 @@
       "areaLedger": "general ledger",
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
-      "periodOpens": "This lock no longer stops what is dated after that day"
+      "periodOpens": "This lock no longer stops what is dated after that day",
+      "share": "Shared screen",
+      "screen": "Screen",
+      "to": "Shared by",
+      "emails": "Email addresses",
+      "createdAt": "Created"
     },
     "statement": {
       "create": "To be created: {{what}}.",

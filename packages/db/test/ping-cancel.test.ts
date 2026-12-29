@@ -5,7 +5,13 @@
 // postgres.js does (`pool.withdraw`), or it is granted in the moment the limit passes, too late to
 // be withdrawn.
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const pool = vi.hoisted(() => ({
   grant: true as boolean | 'late',

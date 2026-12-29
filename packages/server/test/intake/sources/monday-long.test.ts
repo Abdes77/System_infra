@@ -4,8 +4,9 @@
 // made-up monday.com of fakes/monday.ts, asked in this process (`near`): a case asks for more than
 // a hundred pages, each with its call record. A case reads one long board once.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import * as fc from 'fast-check';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getIntakeSource, SOURCE_LIMITS } from '../../../src/intake/sources/index.ts';
 import { cursorOf, type Place, placeIn } from '../../../src/intake/sources/monday.ts';
 import {
@@ -25,6 +26,14 @@ import {
   type StartedSource,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('monday');
 if (found === undefined) throw new Error('the source monday is not registered');

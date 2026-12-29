@@ -7,7 +7,7 @@
 import { type ConfigObject, type DraftOp, effectiveConfig } from '@erp/config';
 import { applyDraftOps, getDraft, loadConfigInput, publish, rolesOf } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   createRoleCache,
   getMembership,
@@ -23,6 +23,14 @@ import { supportSession } from '../device/support.ts';
 import { unique } from '../request-path/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { answer, crmWorkspace, DEAL, type Member, ROLE_IDS, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

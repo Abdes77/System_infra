@@ -4,7 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REMEMBERED, rememberedCounters } from '../../../src/sites/door/counters.ts';
 import {
   type DoorDeps,
@@ -28,6 +29,14 @@ import {
   sending,
   ticketOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The door with the memory of another process: a second copy of its modules. */
 async function otherProcess(): Promise<{ openDoor: typeof openDoor }> {
