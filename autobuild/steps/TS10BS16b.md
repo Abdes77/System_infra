@@ -1,8 +1,8 @@
-# TS10BS16a · an import and an AI reply that meet a moving type repeat nothing and cost nothing
+# TS10BS16b · an import and an AI reply that meet a moving type repeat nothing and cost nothing
 
-**When: after TS10A is merged into this branch** (the merge is the orchestrator's, not a step). If
-`autobuild/archive/TS10A` is missing, the step was started too early: change nothing and report `STATUS: BLOCKED`.
-Migrations 3300 and 3301 never change. TS10S (the staff procedures) may still be missing: nothing here needs it.
+**When:** after the fourth merge of `main` (`bb55015c0`, `autobuild/reports/TS10B.merge4.md`): TS10A and TS10S are in this
+branch. If `autobuild/archive/TS10A` or `autobuild/archive/TS10S` is missing, change nothing and report `STATUS: BLOCKED`.
+Migrations 3300, 3301 and 3310 never change.
 
 ## Outcome
 
@@ -10,23 +10,38 @@ When a type starts to move in the middle of `records.importCsv`, the answer says
 were not, so sending the rest again makes no duplicate. An AI reply to a conversation whose message type is moving
 waits without calling the model.
 
-## Gate note (CHAIN_C.md, difference 8)
+## Gate note (`docs/DECISIONS.md`, "TS10B plan, 29 December 2026")
 
-The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
-`pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
-when" passes, run `pnpm verify` once to its end: in the background with `timeout` 7200000, then wait (3,349 s after
-the merge of 24 December). Only when it exits 0, write a line of its own in the report, exactly:
+The gate runs this step's own checks, `node tools/verify.mjs --only typecheck`, `lint` and `check`, and the complete test
+suites of every package this step changed, with the isolation suites. No step makes a full `pnpm verify` (5,392 s here on
+29 December): TS10BS35 does, once. Last, when all else under "Done when" passes, run
 
-    Verify: exit 0
+    node autobuild/steps/ts10b-suites.mjs TS10BS16b
 
-A failing test is not `exit 0`: fix the cause when it is yours; run one you did not touch alone, and when it passes
-alone, name it in the report and run `pnpm verify` again. Change nothing after the green run. `pg_ctlcluster 16 main
-start` before any database command; leave no process of yours running. **A reviewer** who changed something runs this
-step's tests and the three `--only` commands instead.
+in the background with `timeout` 7200000, then wait. It finds the folders itself and leaves a proof under `.tmp/`; the gate
+takes that proof while the code is the very same, so change no code after it. A test that fails: fix the cause when it is
+yours; run a file you did not touch alone, and when it passes alone, name it in the report and run the command again.
+`pg_ctlcluster 16 main start` before any database command; leave no process of yours running. **A reviewer** who changed
+something runs this step's tests and the three `--only` commands; the gate then runs the suites on the changed code.
+
+## The work that is there
+
+This step was begun as `TS10BS16a` before the fourth merge of `main`; nothing of it was proven or reviewed.
+`autobuild/handoff/TS10B/TS10BS16a-work.patch.gz` holds it. Use it as a source and judge every line; it does **not** apply
+as a whole. `gzip -dc <file> | git apply --include='<path>' -` works for `docs/API.md`, the two files of
+`packages/api-contract/src`, `reply/job.ts`, `callers.test.ts` and `support.ts` (tried on the merged tree). By hand:
+
+- `procedures/csv.ts`: `main` rewrote the loop (`importRow`, `again`, `onVersion`). See "The import" below.
+- `packages/records/src/index.ts`: one line, the export of `isMoving` beside its neighbours of today.
+- `docs/DECISIONS.md`: its two lines, corrected, at the end of the section of track TS10B.
+
+What the merge did already: the refused procedure as `RECORD_TYPE_MOVING` on every path, the assistant's too
+(`retryRefusal`), with its sentence in the import dialog, the inbox and the meetings; `refuseWhileMoving` in the new
+writers of documents. Not to be built again. Nothing of this step's own two behaviours is in the tree.
 
 ## Read
 
-- `packages/server/src/procedures/csv.ts` (`importCsv`: the loop over the rows),
+- `packages/server/src/procedures/csv.ts` (its head comment and `importCsv`: `importRow`, `again`, the loop over the rows),
   `packages/server/src/procedures/csv-import.ts` (`rowErrors`, which throws what it does not know)
 - `packages/server/src/inbox/ai/reply/job.ts` (the head comment, `runReply`, `REPLY_MOVING_WAIT_SECONDS`, `giveUp`,
   `againAfterMove`); `packages/server/src/inbox/records.ts` (`inboxRecords`); `packages/server/src/schedule/book.ts`
@@ -40,6 +55,7 @@ step's tests and the three `--only` commands instead.
 ## Owns
 
 - `packages/server/src/procedures/csv.ts`, `packages/server/src/inbox/ai/reply/job.ts`;
+  `packages/i18n/locales/{en,ar-XB}.json` (one key);
   `packages/records/src/index.ts` (one export, `isMoving`, if it is missing)
 - `packages/server/test/records-moving/callers.test.ts` (new), `support.ts`
 - the two comments in `packages/api-contract/src` and the sentence in `docs/API.md` named under "Read";
@@ -62,9 +78,14 @@ writes the first 79 rows twice. Now:
 - When at least one row of this call was **written** before the error, the loop ends there and the call answers its
   ordinary 200 result: `created` and `updated` as they are, `failed` with every row that was not written from the
   refused one on (blank rows not counted), and for each of them, up to `IMPORT_MAX_ERRORS`, an error `{ row, field:
-  null, message: 'record_type_moving' }`. `message` is a free reason code in the contract, so no schema changes; the
-  import dialog shows a code it has no text for as it is (its text is a line in `docs/DECISIONS.md` for the screens to
-  come, no change here).
+  null, message: 'record_type_moving' }`. `message` is a free reason code in the contract, so no schema changes. The error can come out of
+  `importRow` at its first try and out of `again`, which writes a row once more after a publish: both ends are the same.
+  `importRow` counts a row as failed before `rowErrors` hands an unknown error on, so look for the move before that count,
+  or the refused row counts twice. As for `schema_changed` beside it, the reason is named even when the rows before filled
+  the list (`found.length` cut to one place less). `schema_changed` itself stays as it is.
+- The import dialog has a sentence for every reason of a row since the merge: add `records.list.csv.issue.record_type_moving`
+  to `packages/i18n/locales/en.json` ("Not saved yet: these records are being reorganised. Import these rows again in a few
+  minutes.") and run `pnpm i18n:test-language`. It is a text of an existing block; no other change of a screen.
 - When nothing was written yet, the error goes on as today: 503, and the whole file may be sent again. A dry run
   writes nothing and never meets the error.
 
@@ -90,12 +111,12 @@ model call"; "the same reply is given once when the type is back".
 
 - `pnpm test packages/server/test/records-moving packages/server/test/csv packages/server/test/inbox` passes, with
   every title above, the old cases unchanged
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0, and the report has the line `Verify:
-  exit 0`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; `node
+  autobuild/steps/ts10b-suites.mjs TS10BS16b` exits 0
 
 ## Out of scope
 
-- A text for the new reason code in the import dialog (screens are deferred); the job `records.import`.
+- The job `records.import`.
 - Screens (part 59, tracks TUI20 and TUI24): no change under `apps/` or `e2e/`, no new browser test; no limit raised, no
   test or check made weaker or skipped.
 

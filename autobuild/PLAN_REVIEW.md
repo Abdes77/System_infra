@@ -1,9 +1,9 @@
 # Plan review of track TS10B (22 December 2026)
 
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
-steps. Each finding was checked against the code and then applied or rejected. The plan now has 42 steps. The numbers of
+steps. Each finding was checked against the code and then applied or rejected. The plan now has 44 steps. The numbers of
 round four stay; a step put in later has the number before it and an "a". `S08` means `TS10BS08`; `S06` is
-`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13`, `S13a`, `S14` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
+`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13`, `S13a`, `S14` to `S16`, `S16b` (was `S16a`), `S17` to `S25`, **`S28`**, **`S28b`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34`, `S34a`, `S35`, `S36`.
 
 ## The hold after TS10BS07a
 
@@ -42,42 +42,47 @@ If a step was issued by accident before its merge: **never `block` it**. `block`
 (it changes nothing and reports `BLOCKED`), then the run is in rescue: merge, and `node autobuild/ab.mjs retry "the merge is done"`.
 If the agent has not started yet: `pause`, merge, `resume`, `next` (the same step is printed again; an attempt may be lost to the guard).
 
-## The second hold, after TS10BS33
+## The second hold, after TS10BS33: over
 
-`S33a` is the first step that needs TS10S: it calls the staff procedures. Everything before it writes a staff request into `platform.record_type_moves` as staff code does.
-`S33` is an integrate step since round five, so nothing is issued after its gate by itself. At that stop:
-
-1. Take `fable` out of the plan ("Fable", 4), `validate`, `replan`. Then, whether TS10S is ready or not:
-
-       node autobuild/ab.mjs pause "waits for TS10S, in main or finished in the lane; then autobuild/PLAN_REVIEW.md, The second hold"
-
-2. When the chain session says that TS10S is in `main`: `git fetch origin main && git merge --no-edit origin/main`. When it is finished and waits in the lane:
-   `git fetch origin claude/final-build-ts10s && git merge --no-ff --no-edit FETCH_HEAD`. Then `pnpm install` and the rules of `autobuild/CHAIN.md` for merges of `main`. In `docs/DECISIONS.md` both sides are kept;
-   in `tools/accept/suites.json` both tracks changed time limits: keep every suite and the larger limit (`S33a` checks the caps). A new skip on `main` in a folder the gates run: "Tests main skips" below. Run `pnpm test packages/db/test/restore/rule.test.ts` on the merged tree: a new table a restore must replace needs one more migration after 3813, made with the merge as 3813 was, and reviewed (`S33a` writes none).
-3. `validate`, as in the first hold; 4. `resume`, then `next`: it issues `S33a`, on Opus. Its gate and those of `S34` to `S36` ask for TS10S (archived, or its branch merged, with the finished procedures).
-   `S33a` is an integrate step: after its gate read `Plan changes needed:`, set `S34` to Fable ("Fable", 2), and `next`.
+It waited for TS10S. TS10S is in `main` since 25 December 2026 and in this branch since the fourth merge (`bb55015c0`), so nothing waits any
+more. `S33` stays an integrate step: read its `Plan changes needed:`, then `next`. What an older line here or in a brief calls "the
+second hold" means nothing now. A later merge of `main`: the rules of `autobuild/CHAIN.md`, `rule.test.ts` for a new table a restore must
+replace (one more migration after 3815, reviewed), and "Tests main skips" below.
 
 ## Fable
 
-**The rule.** Section 13 of `autobuild/COORDINATION.md` (22 December 2026; it wins over "no Fable" in `CHAIN.md` and `CHAIN_C.md`, difference 4): Fable is
-required for, and only for, the independent review before the merge of a change to tenant isolation, sign-in or permissions (and three cases this track does
-not have). Everything else runs on Opus at high, and that is final. In this track that is three reviews, each a step of its own over a list of files: `S19` (where records are read and
-written: prologue, cache, trigger, store, and what the restore functions may write), `S33` (the engine that copies and switches) and `S34` (phase as the migrator, fields, cleaning, way back, jobs, export and restore). Alerts and
-end-to-end tests are in none of them.
+**The rule.** Section 13 of `autobuild/COORDINATION.md` and board order 871: Fable is required for, and only for, the independent review before the
+merge of a change to tenant isolation, sign-in or permissions (and three cases this track does not have), **one such review per change**. All else
+runs on Opus at high, and that is final.
 
-**Why they are steps and why `plan.json` says `opus` for them.** `ab.mjs` moves a third build attempt one tier up, and a fourth attempt, `retry` and a third review try to the strongest model
-in `plan.models`. The only way to stop that is `plan.models` itself. With `fable` in it, any build that fails twice would run on Fable, against section 13. So `plan.models` is
-`haiku, sonnet, opus`, and `fable` is in it only while one of the three steps runs. A `review` inside another step could not be switched that way, because `replan` refuses while a step is under way.
+**Decided on 29 December 2026.** The track has three independent reviews, each a step of its own over a list of files, and keeps all three. It makes
+two distinct changes to isolation, so two run on Fable:
 
-**What the orchestrator does.** `S18`, `S32` and `S33a` are integrate steps, so nothing is issued after them. At that stop, before `next`:
+| Step | Change | Model |
+| --- | --- | --- |
+| `S19` | where a tenant's records are read and written: prologue, cache, guard trigger, store, what the restore functions may write | Fable, high |
+| `S33` | the engine that copies and switches; it runs as the app role inside what `S19` examined, so a mistake there loses data and does not cross a workspace | Opus, high, final |
+| `S34` | what runs as the migrator or the admin role over tables named at run time (phase, way back, export, restore, cleaning, jobs), and the last look at the finished whole, with every difference since `S19` and `S33` | Fable, high |
+
+`S33` therefore owes nothing to `autobuild/FABLE_OWED.md`. Its gate asks for Opus or Fable at high and for the line in `docs/DECISIONS.md`.
+
+**Why `plan.json` says `opus` for `S19` and `S34` until they run.** `ab.mjs` knows the tiers `haiku`, `sonnet`, `opus`, `fable` in this order, and a step may name only a tier that is in
+`plan.models`. It moves a third build attempt one tier up, and a fourth attempt, `retry` and a third review try to the strongest tier in `plan.models`. With
+`fable` in it, any build that fails twice would run on Fable, against section 13. So `plan.models` is `haiku, sonnet, opus`, and `fable` is in it only while one
+of the two steps runs.
+
+**What the orchestrator does.** `S18` and `S33a` are integrate steps, so nothing is issued after them. At that stop, before `next`:
 
 1. Read the week's Fable usage from the session's own rate-limit events (the coordinator's runbook says how).
-2. **Under 70 %, or no reading:** in `autobuild/plan.json` add `"fable"` to `models` and set `"model": "fable"` for `S19` (after `S18`), `S33` (after `S32`) or `S34` (after `S33a`); effort stays `high`. `validate`, `replan`. It issues the step on Fable.
-3. **At 70 % or more, or Fable cannot be used:** change nothing (the step stays `opus` at `high`), and add a line to `autobuild/FABLE_OWED.md` before the step's gate: `TS10B`, the step, "independent isolation review, done on Opus at high", the files of its brief, the commits. It is done again on Fable after the reset; the merge does not wait.
-4. `S19`, `S33` and `S34` are integrate steps too: at the stop after each, take `"fable"` out of `models`, set the step's `model` back to `"opus"` (`validate` refuses a model that is not in the list, also for a finished step), `replan`. The review reports say which model did the work.
+2. **Under 70 %, or no reading:** in `autobuild/plan.json` add `"fable"` to `models` and set `"model": "fable"` for `S19` (after `S18`) or `S34` (after `S33a`); effort stays
+   `high`. `validate`, `replan`. It issues the step on Fable.
+3. **At 70 % or more, or Fable cannot be used:** change nothing (the step stays `opus` at `high`), and add a line to `autobuild/FABLE_OWED.md` before the step's gate: `TS10B`, the step,
+   "independent isolation review, done on Opus at high", the files of its brief, the commits. It is done again on Fable after the reset; the merge does not wait.
+4. `S19` and `S34` are integrate steps too: at the stop after each, take `"fable"` out of `models`, set the step's `model` back to `"opus"` (`validate` refuses a model that is not in
+   the list, also for a finished step), `replan`. The review reports say which model did the work.
 
-If a Fable agent ends on a usage limit, start the same printed agent on `opus` at `high` and write the line. The gate of each of the three
-steps fails when `plan.json` does not say `fable` for it and `FABLE_OWED.md` has no line for it, so neither can be forgotten.
+If a Fable agent ends on a usage limit, start the same printed agent on `opus` at `high` and write the line. The gate of each of the two steps fails when `plan.json` does not say
+`fable` for it and `FABLE_OWED.md` has no line for it, so neither can be forgotten.
 
 **After `S34` no product code changes.** The gate of `S35` fails when a commit after `S34` touched `packages/*/src`, the migrations, `apps`, `templates` or `tools/db` (merges of `main` do not count). A repair found by the acceptance run becomes a step added by `replan` between `S34` and `S35` with, when it touches tenant
 isolation, a review of that difference alone under the rule above; `S35`'s check then names that step. A merge of `main` with a conflict in product code after `S34` is reviewed the same way.
@@ -87,6 +92,8 @@ isolation, a review of that difference alone under the rule above; `S35`'s check
 `pnpm kpi:typemove` moves 2,000,000 records. KTM2 may take 30 minutes and still pass; with the K3 query set (about 10 minutes) and putting the data set back it needs far more than fits at 1.5 times its time: lowering every suite to 1.5 times its measured time frees about 2,200 s under the core cap (12,600 s) and 2,900 s under the second (16,200 s). The caps do not move, and `extras: true` breaks
 `tools/accept/test/accept.test.ts`, which allows S093 to S099 only. So the command stays out of `tools/accept/suites.json`, as `kpi:feed` and `kpi:limits` do. Nothing is lost: `S35` runs `pnpm kpi:typemove --gate` itself on the finished code, and its gate asks for KTM1, KTM2 and KTM3 with `pass` in `autobuild/kpi.json` **and** a row of `S35` for each in `docs/KPI_LOG.md`. The targets are
 unchanged and no test is touched. The full revert (KTM6, no target) is measured once, in `S31`, because it empties the shared index of the K3 type. `S31` writes the line into `docs/DECISIONS.md`.
+
+Since 25 December 2026 the list is full for good (board order 764, 3): `test:moved`, `rehearse:typemove` and `perf:save-cost` stand outside it in the same way. See round eleven.
 
 ## Findings: architecture
 
@@ -336,8 +343,111 @@ added or split (42). The gates ask for five titles more, two existing ones, and 
    `moved`. **`S27`**: `again` without `loop`, because a move has an end.
 4. **`S19`** named the merges by a command that lists 286 of them; now by their ids. `S33a` compares the merge with its first parent.
 5. A full `pnpm verify` takes about an hour now, longer than the default limit of a command in the background: every gate note says so.
-6. **Open, to be decided before `S32`:** the acceptance caps. The core list has 6 s of room and about 720 s of air; `test:legacy` alone needs some 530 s
+6. **Decided in round eleven, 1.** The acceptance caps. The core list has 6 s of room and about 720 s of air; `test:legacy` alone needs some 530 s
    more than its 225 s (501 s measured), before `test:moved` and `rehearse:typemove`.
+
+## Round eleven (25 December 2026, `main` 9d38f8b31, while S15 was being built)
+
+No step was added or split (42); no target changed. The merge of `main` stays at the stop after `S18`; what a brief takes from it
+says "after the merge of `main` at the stop after TS10BS18".
+
+1. **The acceptance list is full for good** (board order 764, 3; it settles round ten, 6). `S32` adds no suite and lowers no
+   limit; its gate proves that no commit and no file of the tree touches `tools/accept` or `docs/acceptance` since `S31`.
+   `test:moved` (`S17`) and `rehearse:typemove` (`S32`) leave a proof of each run; `autobuild/steps/ts10b-proof.mjs` judges it,
+   hashed in every gate that calls it as `ts10b-tests.mjs` is. `S17`, `S18` and `S32` try the format before `S35` needs it. For
+   these two suites the gate of `S35` asks for more than the entry of `docs/acceptance/suites.json` did: a passing run after
+   `S34`, on the very files of the tree, with Vitest's own reports of every folder, or with the counts of the rehearsal; and for
+   KTM4 a row of `S35` in `docs/KPI_LOG.md`. `S33a` compares `suites.json` with `main`'s instead of adding up its limits (the test
+   in `tools/accept/test` still does that in `pnpm verify`). `S36` names the four commands as "not in the acceptance run yet".
+2. **A restore gives new versions** (board order 810; `packages/server-admin/src/restore/versions.ts`). `S28`: a generated table
+   is found only through the run's manifest; the rows left behind are not raised (3302 would refuse the update and the restore
+   with it, and raised they would stop the cleaning); five sentences and four titles. `S20`, `S21`, `S22`, `S25`: `version`, owner
+   and times stay as they are, a title each where none said so.
+3. **The swap's lock is ours** (same key, shared to exclusive, 500 ms a try, as `commitFenced`). No ring was found: every write of
+   an app role takes the lock before its first row, the migrator's fences take it before theirs, and `S28` reads the placements
+   behind it, without a row lock, before any other row. `S20` and `S27`: a slice held up by it (`isWriteHeldUp`) waits and fails
+   nothing. `S22`, `S28`: a window and a swap that meet, with a title in `S28`. `S33` asks it again.
+4. **`castFields`** (review of `S14a`). Forward copying ends with `switching`, so `S20`, `S21` and `S22` only say so and look at
+   the state in the same transaction. `S25` may not call the three forward functions. **`S23` owns the change**: its backfill
+   reads the key in `extra`, for which `move/sql.ts` has no statement.
+
+**The merge at the stop after `S18`** (read, and tried with `git merge-tree`, not run):
+
+- Conflicts in code: `packages/db/src/tenant-db.ts`, `packages/server-admin/src/restore/swap.ts` (the head comment: both sides),
+  `packages/server/src/middleware/procedure-errors.ts`; besides them `docs/DECISIONS.md` and the generated
+  `tools/contract-frozen.json`. `docs/contracts/tenancy.md` merges by itself and needs its merge record line. `S19` reads the
+  merge, now with `packages/server-admin/src/restore`.
+- Migrations: tenant 1500 to 1502, platform 4030 to 4034; none meets 3302 or 3811 to 3814. `tax_entity_settings` and
+  `tax_registrations` (kind `restore`) leave `erp_admin` both rights, `tax_vat_checks` (kind `keep`) takes `DELETE` away: the rule
+  answers `replace` and `refuse` as it stands, no 3815. `rule.test.ts` proves it.
+- Writers of record rows: none new in SQL; the new ones (`tools/seed/inbox-demo.mjs`) go through the store. `lifecycle/export.ts`
+  is unchanged; `lifecycle/delete.ts` changed on the platform side only.
+- `packages/records/test/rollup/isolation.test.ts`: `main` takes the statistics of the shared table after its own rows now.
+  Without that the planner may expect no row and choose no workers: probably the cause of the four cases that failed once here.
+  After the merge the finding can be closed when the file stays green.
+- `docs/HOWTO.md` of `main`: a column `version` outside the primary key is taken as the lock of a save. Our tables of the
+  placements call theirs `rev`.
+
+**Open before TS10BS35**: settled in round twelve, 4 ("The stop after TS10BS34a").
+
+**After `S15` was built** (its report, "Plan changes needed"):
+
+5. **Vacuum before the switch** belongs to `S21`, where `ready` is made. The generated phase does it, for only the owner of a
+   table may (tried on a PostgreSQL 16 of its own: for an app role the table is skipped with a warning; beside an old snapshot the
+   command ends well and marks no page; an app role can read `relallvisible` and the time of the last `analyze`). So `ready` asks
+   for the measured state and not for a mark, an autovacuum counts too, and nothing is added to the window, which only looks
+   before its fence (`S22`). The price: a type may wait up to an hour for the phase. `S27`, `S28a`, `S29`, `S31`, `S32`, `S33a`,
+   `S34` and `S36` follow; KTM2 now contains the vacuum.
+6. **The whole published schema** for `columnsOf`: `S23` and `S26`, a title each. `S25` analyzes the shared parts before the index
+   is filled again.
+7. **The restore guard stays whole and unchanged.** `S26` keeps the version it last compared in the memory of the process and
+   writes nothing on the placement; the first look of a new process compares once more. No migration, no table. What still moves
+   the row of a moved type is a real change, or the daily new try of a value that does not fit (an alert stands for it already);
+   the runbook says so.
+
+## Round twelve (29 December 2026, chain A, after the fourth merge of `main` 3e7bada16 as `bb55015c0`)
+
+The plan change of round eleven is applied. Every brief not yet done was compared with the merged tree and with `reports/TS10B.merge4.md`. Nothing
+required changed, no check became weaker but where point 2 says how a full run is replaced. Two steps more: 44.
+
+1. **`S16a` is `S16b`** (at the end of this file). Its unproven work is a source for the builder; what applies and what does not was tried file by file.
+2. **Gates.** A full `pnpm verify` takes 5,392 s here. Each of 18 steps asked for one run to its end, and a red one for a second. `START_29DEC.md` (points 6 and
+   7), COORDINATION section 7 and `CHAIN_C.md`, difference 8, agree on: own checks and typecheck, lint and check in a step, the full run in the acceptance step and at closing. So the
+   line `Verify: exit 0` is asked for once, in `S35`, and each step's gate runs instead **`autobuild/steps/ts10b-suites.mjs`**: the complete suites of every package, app and tool folder the
+   step changed, found from the difference itself, and the isolation suites when a package that touches tenant data changed. It accepts the builder's run while the code is the very
+   same and runs again after any change, so also what a reviewer changed is tested whole, which it was not before. The three review steps run it too. No test is removed.
+   The price: a change that breaks a test of a package the step did not touch shows in `S35` and not before. `S17` changes the shared test helpers, so `packages/permissions` is added there.
+3. **New readers and writers of record rows** (the list of the merge report):
+
+| New with the fourth merge | Step |
+| --- | --- |
+| `restore/deleted.ts` (ten functions that name the shared table) with `count.ts` | new **`S28b`**, before the first job that moves a type |
+| `restore/versions.ts`, the second look of the swap at its guards (`guardsChanged`, `lockedGuardPrints`), the written order of its locks | `S28` |
+| `lifecycle/export-columns.ts`; `exportOmissions` would name the tables of other workspaces in the manifest | `S28` |
+| `store/documents.ts`, `document-locks.ts`, `system-fields.ts`, `written.ts`, `counts.ts`, `assistant/run.ts`, 3815 | `S19`, `S34` |
+| `fieldsWithValues` for a field in `filling` | `S23` |
+| `importCsv` rewritten; a sentence per reason in the import dialog | `S16b` |
+| suites that name record tables themselves (`records/test/documents`, `written`, `fields-with-values`) | `S18` |
+
+   `S28b` is a step of its own because `S28` already holds export, guard, versions and locks with 19 titles, and `deleted.ts` (850 lines) has rules of its own.
+   Not of this track: typed document tables never move (`SPEC.md`, "Out of scope"), so the guards of posted documents and the cleaning do not meet.
+4. **The acceptance caps** (the open point of the hand-over). New step **`S34a`**, after the last product change: it measures the four suites at their limit and moves room by the rule in
+   `CHAIN.md`; `ts10b-room.mjs` checks it. Found by reading every version of the records: 455 s can be freed at 1.5 times the slowest passed run, and 6 s are free. `test:legacy` alone
+   needs some 527 s more, so it will probably not fit, and `kpi:k1` goes first. Board order 764 forbids a new suite and a raised cap; moving room inside the cap is what
+   `CHAIN.md` provides, as T12C and T11F did.
+   **The stop after TS10BS34a** (an integrate step). Without a line `Not met on time:` in its report: `next`. With one: in the check of `S35` in `plan.json` that reads `docs/acceptance/suites.json`,
+   replace `r.result!=='pass')bad.push(id+': '+r.result)` by `r.result!=='pass'&&!(r.timedOut===true&&late(id)))bad.push(id+': '+r.result)`, and put
+   `const late=(id)=>new RegExp('^Not met on time: '+id+' [0-9]+ s of [0-9]+ s, whole run exit 0$','m').test(require('fs').readFileSync('autobuild/reports/TS10BS34a.md','utf8'));` before
+   `const bad=[];` (tried). Then one line in `docs/DECISIONS.md`, `validate`, `replan`, `next`. It excuses only a suite that was stopped by the clock and is green in a whole run, and the closing report says
+   "not met on time". Any other red suite still fails `S35`.
+5. **Jobs** name what they do for an account that is not open (check `job-account`): `records` for both of ours. `records.counts` has `mayWait` now, so on a sleeping
+   database a click of staff is answered by the hourly job, which does not wait (`S26`, `S27`).
+6. **The local server commits without waiting for its log.** A vacuum right after the rows marks nothing: `S21`, `S29`, `S31`, `S32` make one waiting commit first, in tests and tools only.
+7. **Screens.** Builder rules 16 and 17 and `docs/REQUIREMENTS.md` 4.2 and 23 ask a step that a person uses for its screen. The staff procedures came with TS10S; their page is given to track TUI20
+   and the sentence of the paused form to TUI24 (part 59, both need TS10B), with their own plans under "blocks first". No step here codes a screen, so there is no `NOT FROM BLOCKS` line. One text
+   of an existing block comes with its feature: the reason of an import row (`S16b`).
+8. **Fable**: two of the three reviews ("Fable" above). The second hold is over.
+9. **Skips**: the merge brought none into a folder a gate runs; `KNOWN_SKIPS` and its hash stay. The commit trailer in `plan.json` names the session that builds now.
 
 ## Warnings `ab.mjs validate` still gives
 
@@ -363,3 +473,9 @@ added or split (42). The gates ask for five titles more, two existing ones, and 
 `ab.mjs` had issued TS10BS14 before `main` f4948a84c was merged and the briefs were corrected. No builder was started. Its
 guard held the old plan and briefs, and its review would have read all of `main`. The step got a new id, so that it is
 issued fresh on the merged tree; brief, checks and dependencies are the same. Older reports say TS10BS14.
+
+## TS10BS16a is TS10BS16b (29 December 2026)
+
+`ab.mjs` had issued TS10BS16a on 25 December, before `main` 3e7bada16 was merged. Its builder was stopped, its guard holds the old plan, and its review would have read all of
+`main`. The step got a new id, so that it is issued fresh on the merged tree; requirement, checks and dependencies are the same, and the work is a source, not a state
+(`autobuild/handoff/TS10B/TS10BS16a-work.patch.gz`). Older reports say TS10BS16a.
