@@ -3198,3 +3198,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TS9CS10 | K6 | navigation p95 92.9 ms; shell 323.38 kB gzip | target met; visited p95 92.9 ms, hovered p95 55.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TS9C-closing | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
 | 2026-12-29 | manual | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
+| 2026-12-25 | TIMPU2S09a | KIMP33 | not live: no model key; quality with a real model is not measured | not measured; tools/kpi/intake-extract.mjs |
+| 2026-12-25 | TIMPU2S09a | KIMP33I | 0 (0 of 438 invented values count as through; at least 100 required; on built wrong answers, no model) | target met; tools/kpi/intake-extract.mjs |
+| 2026-12-25 | TIMPU2S09a | KIMP35 | 100 % (24 of 24 cases pass; at least 22 required; 2 cases wait for a live run; the picture cases are TIMPU3's; the name of a column is the one place where a model's own words can reach the bundle) | target met; tools/kpi/intake-extract.mjs |
+| 2026-12-29 | TIMPU2S09a | K6 | navigation p95 84.3 ms; shell 344.24 kB gzip | target met; visited p95 84.3 ms, hovered p95 79 ms; browser test e2e/perf/navigation.spec.ts |
