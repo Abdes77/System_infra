@@ -53,6 +53,7 @@
     "@erp/einvoice": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/intake": "workspace:*",
+    "@erp/intake-docs": "workspace:*",
     "@erp/intake-files": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",

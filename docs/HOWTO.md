@@ -2022,6 +2022,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
+- The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
+- The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
+- A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -2373,11 +2377,19 @@ decides a write.
 2. Read record data through a second record store built with the request's own dependencies and only
    the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
    the actor again. Other queries of the same result go through the same reporting handle.
+   **A file that is an export** may hold only what the person may export, and that store reads what
+   they may read. Read through `exportAccess(copy.db, access, actor)`
+   (`packages/server/src/print/access.ts`), its `store` and its `policy`, as
+   `packages/server/src/reports/export.ts` does; or name `action: 'export'` on every `list` and read
+   record data in no other way, as `records.exportCsv` does (`totals`, `get`, `getMany`, `labels`
+   and `computed` take no action). The second read on the database itself (step 5) uses the same
+   export access, never the person's reading store.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
-   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
-   again). Show "Data as of" where the result is shown or in the file.
+   `trackingAsOf` in `packages/server/src/reporting-as-of.ts` keeps it (`earliest`; `dataAsOf` is
+   null unless a read got its result on the copy). Show "Data as of" where the result is shown or in
+   the file.
 5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
    itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
 6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
@@ -2387,7 +2399,8 @@ decides a write.
 database under `application_name=erp_reporting`; `current_setting('application_name')` or
 `tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
 afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
-result on the database itself for a caller with a hidden field and a read condition. Put the
+result on the database itself for a caller with a hidden field and a read condition, and for an
+export also for a caller with an `export` rule narrower than their `read`. Put the
 isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
 run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
 
