@@ -620,7 +620,7 @@
     {
       "kind": "table",
       "name": "assistant_settings",
-      "reason": "What each member chose for the assistant (ask before saving, speak answers): two values per person, for the settings registry.",
+      "reason": "What each member chose for the assistant (ask before saving, speak answers): two values per person, which stay here; a bound module holds values of the company only.",
       "track": "TBLK12"
     },
     {

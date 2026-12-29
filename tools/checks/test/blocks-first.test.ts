@@ -79,6 +79,23 @@ describe('blocks-first: what passes', () => {
     passes();
   });
 
+  it('an address that redirects by a function of another file, and one that only holds others', () => {
+    put(
+      'apps/client/src/away.ts',
+      `import { redirect } from '@tanstack/react-router';
+export const away = (to: string) => { throw redirect({ to }); };
+`,
+    );
+    put(
+      ROUTER,
+      `${ROOT}import { away } from './away';
+const up = createRoute({ getParentRoute: () => rootRoute, path: '/x' });
+export const r = createRoute({ getParentRoute: () => up, path: '/', beforeLoad: () => away('/') });
+`,
+    );
+    passes();
+  });
+
   it.each([
     ['PageView by name', 'component: PageView'],
     ['PageView or not found', 'component: () => (isAppHost() ? <NotFound /> : <PageView />)'],
@@ -102,6 +119,29 @@ registerRecordPanel({ on: 'unit', key: 'money', Component: blockPanel('summary',
 `,
     );
     passes();
+  });
+
+  it('a part of a document template, which the catalogue holds but standard.ts does not', () => {
+    const settings = { type: 'object', properties: {} };
+    const types = ['list', 'print.divider'].map((type) => ({
+      type,
+      settings: type === 'list' ? { ...settings, properties: { sort: {} } } : settings,
+    }));
+    put('packages/server/src/ai/block-catalogue.json', JSON.stringify(types));
+    const standard = (folder: string) =>
+      put(
+        'packages/blocks/src/standard.ts',
+        `import { listBlock } from './blocks/${folder}/definition.ts';
+export const all = (registry) => { registry.register(listBlock); };
+`,
+      );
+    standard('list');
+    passes();
+    // A type the check cannot match to its folder is said, not left out.
+    standard('table');
+    expect(failures()).toEqual([
+      expect.stringContaining('registers 1 block types, but 0 of the catalogue come from a folder'),
+    ]);
   });
 
   it('a new line that stays, with its reason and an unchanged ceiling', () => {
@@ -128,6 +168,12 @@ describe('blocks-first: a screen drawn by code is found', () => {
     ['a component loaded later', ROOT, "component: lazy(() => import('./views/members'))"],
     ['a component given by .lazy', '', "beforeLoad: go }).lazy(() => import('./late')); void ({"],
     ['a component given by .update', '', 'beforeLoad: go }); r.update({ component: MembersPage'],
+    [
+      'a component given by ?.update',
+      '',
+      "beforeLoad: go }); r?.['update']({ component: MembersPage",
+    ],
+    ['neither a component nor a redirect', '', 'loader: load'],
     [
       'a component of the name PageView',
       "import { PageView } from './mine';\n",
@@ -195,6 +241,63 @@ export const r = createRoute({ getParentRoute: () => up, path: 'users/$id/', com
     ]);
   });
 
+  const helper = (calls: string) => {
+    put(
+      'apps/client/src/care.tsx',
+      `import { createRoute } from '@tanstack/react-router';
+import { AlertsPage } from './alerts';
+export const careRoutes = <P,>(parent: P) => [
+  createRoute({ getParentRoute: () => parent, path: '/alerts', component: AlertsPage }),
+];
+`,
+    );
+    put(
+      ROUTER,
+      `${ROOT}import { careRoutes } from './care';
+const one = createRoute({ getParentRoute: () => rootRoute, path: '/one' });
+const two = createRoute({ getParentRoute: () => rootRoute, path: '/two' });
+export const all = [one.addChildren([two]), two.addChildren([one]), ${calls}];
+const kept = [
+  createRoute({ getParentRoute: () => one, path: 'a', component: PageView }),
+  createRoute({ getParentRoute: () => two, path: 'a', component: PageView }),
+];
+`,
+    );
+    return failures();
+  };
+
+  it('built by a helper that is given the route above it', () => {
+    expect(helper('...careRoutes(one)')).toEqual([
+      expect.stringMatching(/^apps\/client\/src\/care\.tsx:4: route client \/one\/alerts draws /),
+    ]);
+  });
+
+  it.each([
+    ['two routes', '...careRoutes(one), ...careRoutes(two)'],
+    ['one that cannot be followed', '...careRoutes(one), ...[two].flatMap(careRoutes)'],
+    ['none', ''],
+  ])('or refused when the helper is given %s', (_name, calls) => {
+    expect(helper(calls)).toEqual([
+      expect.stringContaining('care.tsx:4: the address of a page cannot be read'),
+    ]);
+  });
+
+  it('a second screen behind the line of another one with the same address', () => {
+    put(
+      ROUTER,
+      `${ROOT}const frame = createRoute({ getParentRoute: () => rootRoute, path: '/x', component: MembersPage });
+export const r = createRoute({ getParentRoute: () => frame, path: '/', component: () => <h1>x</h1> });
+`,
+    );
+    const reason = 'An editor, which no block can hold.';
+    allow([{ kind: 'route', name: 'client /x', reason, stays: true }]);
+    expect(failures()).toEqual([
+      expect.stringContaining(
+        'router.tsx:9: route client /x draws <h1>, a text by code, and so does',
+      ),
+    ]);
+  });
+
   it.each([
     ['createRoute under another name', 'const make = createRoute;'],
     ['createRoute handed on', 'export const all = [MembersPage].map(createRoute);'],
@@ -239,6 +342,17 @@ for (const p of list) add(p);
     expect(coded).toContain('standard.ts:3: panel unit money draws a component of its own');
   });
 
+  it('a panel registered beside registerRecordPanel itself', () => {
+    put(
+      'packages/blocks/src/panels.ts',
+      `import { Money } from './Money.tsx';
+export function registerRecordPanel(panel) { return panel; }
+registerRecordPanel({ on: 'unit', key: 'money', Component: Money });
+`,
+    );
+    expect(failures()).toEqual([expect.stringContaining('panels.ts:3: panel unit money draws')]);
+  });
+
   it('a staff block without settings, and one named after a folder of templates/modules', () => {
     put('templates/modules/tyre-hotel/module.json', '{}\n');
     put(
@@ -281,6 +395,9 @@ describe('blocks-first: the file', () => {
     expect(failures()).toEqual([
       expect.stringContaining('"route client /a" stands after "route client /b": sort the lines'),
     ]);
+    // "expected" is compared with the finished tracks, so anything else would never be missed.
+    allow([{ ...line, name: 'client /a', expected: true }], { route: 1 });
+    expect(failures()).toEqual([expect.stringContaining('"expected": true, which is no track')]);
     rmSync(join(root, ALLOW));
     expect(failures()[0]).toContain(`${ALLOW}: cannot be read`);
   });

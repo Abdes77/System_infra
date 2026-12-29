@@ -3,8 +3,9 @@
 // - route: an address of apps/client or apps/admin (every `createRoute` with a `path`, and every
 //   file of the folder given to `screenRoutes(import.meta.glob(...))`) whose component draws
 //   anything but `PageView` or `StandardPage` beside `NotFound` and `ModuleView`. An address
-//   without a component only redirects and is not counted.
-// - block: a block type without settings, or named after a module ("inboxLeads", "invoicing.lines").
+//   that only redirects, or only holds the addresses under it, is not counted.
+// - block: a type of `standard.ts` or packages/blocks-staff without settings, or named after a
+//   module ("inboxLeads", "invoicing.lines").
 // - panel: a `registerRecordPanel` whose `Component` is not `blockPanel(...)`.
 // - table: a tenant table for settings, by the end of its name; not `module_settings`.
 // Each needs one line in tools/checks/blocks-first-allow.json that says why it stays or which track
@@ -12,8 +13,9 @@
 // `findingsOf` reads the tree, `judge` holds what was found against the file.
 // Not seen, and so left to a reader: a page without a path that draws something around the pages
 // under it (the shell does), a view that a component picks by the address it reads itself, a
-// component handed to `PageView` as a value, a block type registered outside `standard.ts` and
-// packages/blocks-staff, and a file of the apps named like a test.
+// component handed to `PageView` as a value, a component written into the options of a finished
+// route, a block type registered outside `standard.ts` and packages/blocks-staff, and a file of the
+// apps named like a test.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -34,7 +36,7 @@ const KINDS = ['block', 'panel', 'route', 'table'];
 const APPS = ['client', 'admin'];
 const CATALOGUE = 'packages/server/src/ai/block-catalogue.json';
 const TABLES = 'packages/db/src/tenant-tables.ts';
-const PANELS = 'packages/blocks/src/panels.ts';
+const STANDARD = 'packages/blocks/src/standard.ts';
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -164,7 +166,7 @@ function sourceReader(root, errors) {
   return { namesIn, declared, load, target, lookup, exported, follow };
 }
 
-/** The bare expression: without brackets, casts, `await`. */
+/** The bare expression: without brackets, casts, `await`, `?.`. */
 const bare = (node) =>
   [
     'ParenthesisExpression',
@@ -173,8 +175,9 @@ const bare = (node) =>
     'TsNonNullExpression',
     'TsSatisfiesExpression',
     'TsConstAssertion',
+    'OptionalChainingExpression',
   ].includes(node?.type)
-    ? bare(node.expression ?? node.argument)
+    ? bare(node.expression ?? node.argument ?? node.base)
     : node;
 
 const isFunction = (node) =>
@@ -211,8 +214,11 @@ function innerScope(src, node, scope) {
   if (Array.isArray(node.params) && 'body' in node) {
     if (node.type === 'FunctionExpression' && node.identifier)
       names.set(node.identifier.value, { kind: 'function', node });
-    for (const p of node.params)
-      for (const n of src.namesIn(p.pat ?? p)) names.set(n, { kind: 'other' });
+    for (const [index, p] of node.params.entries()) {
+      const pat = p.pat ?? p;
+      const param = pat.type === 'Identifier' ? { fn: node, index } : undefined;
+      for (const n of src.namesIn(pat)) names.set(n, { kind: 'other', param });
+    }
   } else if (Array.isArray(statements)) {
     for (const [n, d] of src.declared(statements)) names.set(n, d);
   } else {
@@ -244,6 +250,10 @@ function textOf(src, node, scope, depth = 0) {
   }
   return undefined;
 }
+
+/** The name of the member a `MemberExpression` takes, also of one in brackets. */
+const memberOf = (src, { property: p }, scope) =>
+  p.type === 'Computed' ? textOf(src, p.expression, scope) : p.value;
 
 /** The members of an object: `Map(key → { value, scope })`; null when one cannot be read. */
 function membersOf(src, node, scope, depth = 0) {
@@ -278,10 +288,7 @@ function callsOf(src, file, name, bad) {
   const calls = [];
   const known = new Set();
   const isIt = (node, scope) => {
-    if (node?.type === 'MemberExpression') {
-      const { property: p } = node;
-      return (p.type === 'Computed' ? textOf(src, p.expression, scope) : p.value) === name;
-    }
+    if (node?.type === 'MemberExpression') return memberOf(src, node, scope) === name;
     if (node?.type !== 'Identifier') return false;
     const d = src.lookup(node.value, scope);
     if (d?.kind === 'import') return d.name === name;
@@ -482,12 +489,50 @@ function routeFindings(root, src, app, errors) {
       lists.push({ ...c, file });
   }
 
+  const given = new Map(); // a function and the place of a parameter → the route it is given
+  /** The one route every call hands to a parameter (`careRoutes(authRoute)`), or null. */
+  function routeGiven({ fn, index }, file, depth) {
+    const key = `${file.rel} ${fn.span.start} ${index}`;
+    if (given.has(key)) return given.get(key);
+    given.set(key, null);
+    const name = [...file.scope.names].find(([, d]) => bare(d.node) === fn)?.[0];
+    if (name === undefined) return null;
+    const isFn = (n, scope) =>
+      n?.type === 'Identifier' && bare(src.follow(src.lookup(n.value, scope))?.node) === fn;
+    const known = new Set(); // where it is declared or called; any other use could hide a call
+    const got = new Set();
+    for (const rel of sourceFiles(root, {
+      extensions: codeExtensions,
+      folders: [folder],
+      skip: isTestFile,
+    })) {
+      const user = read(root, rel).includes(name) ? src.load(rel) : null;
+      if (user === null) continue;
+      walk(src, user.tree.body, user.scope, (node, scope) => {
+        if (/^(ImportDeclaration|ExportNamedDeclaration|TsTypeQuery)$/.test(node.type))
+          return false;
+        if (node.type === 'VariableDeclarator') known.add(node.id);
+        if (isFunction(node) && node.identifier) known.add(node.identifier);
+        if (node.type === 'CallExpression' && isFn(bare(node.callee), scope)) {
+          known.add(bare(node.callee));
+          const args = node.arguments;
+          const plain = args.every((a) => !a.spread) && args[index];
+          got.add(plain ? routeOf(args[index].expression, scope, depth + 1) : null);
+        } else if (!known.has(node) && isFn(node, scope)) got.add(null);
+        return undefined;
+      });
+    }
+    if (got.size === 1) given.set(key, [...got][0]);
+    return given.get(key);
+  }
+
   /** The route an expression means: a route of `routes`, 'root', or null. */
   function routeOf(node, scope, depth = 0) {
     const e = bare(node);
     if (depth > 20) return null;
     if (e?.type === 'Identifier') {
       const d = src.follow(src.lookup(e.value, scope));
+      if (d?.param) return routeGiven(d.param, d.scope.file, depth);
       return d?.kind === 'const' ? routeOf(d.node, d.scope, depth + 1) : null;
     }
     if (e?.type !== 'CallExpression') return null;
@@ -524,10 +569,31 @@ function routeFindings(root, src, app, errors) {
     walk(src, file.tree.body, file.scope, (node, scope) => {
       const callee = node.type === 'CallExpression' ? bare(node.callee) : null;
       if (callee?.type !== 'MemberExpression') return;
-      if (!['lazy', 'update'].includes(callee.property.value)) return;
+      if (!['lazy', 'update'].includes(memberOf(src, callee, scope))) return;
       const route = routeOf(callee.object, scope);
       if (route !== null && route !== 'root') route.late = true;
     });
+  }
+
+  /** Whether a route sends on to another address, itself or by a function of this tree. */
+  function redirects(route) {
+    const seen = new Set();
+    let found = false;
+    const look = (node, at) =>
+      walk(src, node, at, (n, scope) => {
+        if (n.type === 'MemberExpression' && memberOf(src, n, scope) === 'redirect') found = true;
+        if (n.type !== 'Identifier' || found) return !found;
+        const d = src.follow(src.lookup(n.value, scope));
+        if (d?.kind === 'import') found = d.name === 'redirect' && isRouter(d.from);
+        else if (d?.node && d.kind !== 'other' && !seen.has(d.node)) {
+          seen.add(d.node);
+          look(d.node, d.scope);
+        }
+        return !found;
+      });
+    for (const m of ['beforeLoad', 'loader'].map((k) => route.members.get(k)))
+      if (m) look(m.value, m.scope);
+    return found;
   }
 
   /** The one `createRoute` of `screenRoutes` stands for the files of its folder. */
@@ -547,9 +613,14 @@ function routeFindings(root, src, app, errors) {
       why,
     });
   const pathless = [];
+  const empty = []; // addresses without a component
+  let mechanism = null;
   for (const route of routes.values()) {
     const { file, node, members, late } = route;
-    if (isMechanism(route)) continue;
+    if (mechanism === null && isMechanism(route)) {
+      mechanism = route;
+      continue;
+    }
     const path = addressOf(route);
     const component = members.get('component');
     const states = ['pendingComponent', 'errorComponent', 'notFoundComponent'];
@@ -560,6 +631,7 @@ function routeFindings(root, src, app, errors) {
     if (path === null) cannot(file, node, 'its `path` or the route above it is not plain');
     else if (!members.has('path')) pathless.push({ route, why });
     else if (why !== null) add(file, node, path, why);
+    else if (!component) empty.push({ route, path });
   }
 
   for (const { file, node, scope } of lists) {
@@ -591,6 +663,10 @@ function routeFindings(root, src, app, errors) {
     }
   }
 
+  // Without a component the router draws the pages under it; with none, what stands above it.
+  for (const { route, path } of empty)
+    if (!parents.has(route) && !redirects(route))
+      add(route.file, route.node, path, 'has no component, no page under it and no `redirect`');
   for (const { route, why } of pathless)
     if (why !== null && !parents.has(route))
       cannot(route.file, route.node, 'it has an `id` but no `path`, and no page stands under it');
@@ -614,7 +690,7 @@ function panelFindings(root, src, errors) {
       errors.push(
         `${rel}: makes a route outside the apps, where its address is not counted; write it in the app's src folder`,
       );
-    if (rel === PANELS || !text.includes('registerRecordPanel')) continue;
+    if (!text.includes('registerRecordPanel')) continue;
     const file = src.load(rel);
     if (file === null) continue;
     const cannot = (node, why) =>
@@ -703,11 +779,24 @@ const hasMember = (schema) =>
   Object.keys(schema?.properties ?? {}).length > 0 ||
   ['anyOf', 'oneOf', 'allOf'].some((k) => schema?.[k]?.some(hasMember));
 
-async function blockFindings(root, alsoCounted) {
+async function blockFindings(root, alsoCounted, errors) {
   const types = [];
-  if (existsSync(join(root, CATALOGUE)))
-    for (const b of JSON.parse(read(root, CATALOGUE)))
-      types.push({ type: b.type, settings: b.settings, where: CATALOGUE });
+  if (existsSync(join(root, CATALOGUE))) {
+    let all = JSON.parse(read(root, CATALOGUE));
+    // The catalogue may also hold the parts of a document template, which stand on no screen: a
+    // block type is one `standard.ts` registers, each from the folder of its name.
+    if (existsSync(join(root, STANDARD))) {
+      const standard = read(root, STANDARD);
+      all = all.filter((b) => standard.includes(`/blocks/${b.type}/`));
+      const n = standard.match(/\bregister\(\w+\)/g)?.length ?? 0;
+      if (n !== all.length)
+        errors.push(
+          `${STANDARD}: registers ${n} block types, but ${all.length} of the catalogue come from a folder ` +
+            'of their name; import each from `./blocks/<type>/`, and run `pnpm ai:catalogue`',
+        );
+    }
+    for (const b of all) types.push({ type: b.type, settings: b.settings, where: CATALOGUE });
+  }
   const staff = 'packages/blocks-staff/src/index.ts';
   if (existsSync(join(root, staff))) {
     const defs = [];
@@ -754,10 +843,20 @@ async function findingsOf(root, alsoCounted, errors) {
   const all = [
     ...APPS.flatMap((app) => routeFindings(root, src, app, errors)),
     ...panelFindings(root, src, errors),
-    ...(await blockFindings(root, alsoCounted)),
+    ...(await blockFindings(root, alsoCounted, errors)),
     ...(await tableFindings(root)),
   ];
-  return [...new Map(all.map((f) => [`${f.kind} ${f.name}`, f])).values()];
+  const once = new Map();
+  for (const f of all) {
+    const first = once.get(`${f.kind} ${f.name}`);
+    if (first === undefined) once.set(`${f.kind} ${f.name}`, f);
+    else
+      errors.push(
+        `${f.where}: ${f.kind} ${f.name} ${f.why}, and so does ${first.where}: one line cannot stand for ` +
+          'two screens. Make one of them from blocks, or draw both as one',
+      );
+  }
+  return [...once.values()];
 }
 
 // ---------- the file ----------
@@ -787,6 +886,7 @@ function allowOf(root, errors) {
   return { ceiling: file?.ceiling ?? {}, alsoCounted: file?.alsoCounted ?? [], lines: good };
 }
 
+const isTrack = (name) => /^T[A-Z0-9]+$/.test(name);
 const namesTrack = (line) => typeof line.track === 'string' && line.track !== '';
 
 /** Holds what was found against the allow file; returns what is wrong, one sentence each. */
@@ -807,10 +907,15 @@ function judge(findings, { ceiling, alsoCounted, lines }, isArchived) {
       say('needs a reason of at least 20 characters: why it is drawn by code');
     if (namesTrack(line) === (line.stays === true))
       say('needs one of the two: "track" (who converts it) or "stays": true (why it stays code)');
+    for (const k of ['track', 'expected'])
+      if (line[k] !== undefined && !isTrack(line[k]))
+        say(
+          `has "${k}": ${JSON.stringify(line[k])}, which is no track: write its id, like "TBLK12"`,
+        );
     if (found.has(key)) continue;
-    if (!line.expected) {
+    if (line.expected === undefined) {
       say('has a line, but no such screen drawn by code exists: remove the line');
-    } else if (isArchived(line.expected)) {
+    } else if (isTrack(line.expected) && isArchived(line.expected)) {
       say(
         `is expected of ${line.expected}, which is finished without it: remove the line, or give it the name the screen was built under`,
       );
