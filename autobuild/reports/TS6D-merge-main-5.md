@@ -98,8 +98,8 @@ main changes both without a time a round could see.
 | `packages/server/test/{isolation,billing-stage,assistant,limits,procedures,feed}` | 233 files passed, 5 red; 7,856 tests passed, 20 red. One cause, `hosting.notice`: the assistant had no title for it, its line was too long, and `grounds.test.ts` had no reason for its empty answer. Repaired; the second run is left |
 | after the repairs: `packages/server/test/{hosting/signin-moving.test.ts,tenant-payments,workflows,jobs}`, `background/records-formula-failed.test.ts` | exit 0; 59 files, 1,089 tests passed, 2 skipped |
 | after the repairs: `packages/server/test/assistant`, `packages/i18n`, `lifecycle/line.test.ts`, `tools/db/test/move.test.ts` | 1,641 tests passed, 2 red: the two named above ("keeps both windows" 5,622 ms, still too slow; the case of `line.test.ts` corrected once more, not run since) |
-| `pnpm typecheck`, `pnpm lint`, `pnpm check` on the repaired tree | running |
-| `pnpm kpi:k1 --gate` | left, starts after them |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check` on the repaired tree | 0, 0, 0 |
+| `pnpm kpi:k1 --gate` | **exit 0: 0 leaks** (4,541 cases, 0 failed; tables 155 of 155, procedures 350 of 350, jobs 78 of 78) |
 
 ## Briefs that no longer match
 
