@@ -14,10 +14,21 @@
 #       last one or the last one was cut off; --new starts one in any case.
 #   bash autobuild/steps/tblk1.sh ran <name>
 #       Fails unless that run ended with exit 0 on the code as it is now.
-#   bash autobuild/steps/tblk1.sh verify <step> [--new]    the same as run, for `pnpm verify`
+#   bash autobuild/steps/tblk1.sh start <step>
+#       Begins the step's one full `pnpm verify` and comes back: in a git worktree of its own (a
+#       fresh checkout of the commit), so that this tree can be read and edited meanwhile. In the
+#       review of a step it runs on the commit the build gate made.
+#   bash autobuild/steps/tblk1.sh verify <step> [--new]
+#       Waits up to 9.5 minutes for that run and shows its end; begins it when there is none or it
+#       was cut off. After a red run it takes the code as it is in this tree now, once that was
+#       repaired; on unchanged code only --new runs again. Earlier logs are kept beside it.
 #   bash autobuild/steps/tblk1.sh verified <step>
-#       Fails unless the report has its line `Verify: exit 0 in <n> s` and, until the review
-#       report exists, that run was whole, ended with exit 0 and the code is still the same.
+#       While a step is built: says that the full verify follows (TBLK1S09 has no review and needs
+#       it at once). In its review: fails unless the last run was whole, ended with exit 0 and its
+#       code is the step's built code, or the code as the reviewer repaired it. Red, cut off,
+#       unfinished and missing all fail.
+#   While that run goes, nothing else may use a test database, a browser, a port or many CPUs: the
+#   worktrees share erp_test and the machine. `lanes` and `run` wait for its end by themselves.
 #   bash autobuild/steps/tblk1.sh accepted
 #       Reads the records of the acceptance (TBLK1S09): every suite a pass on this code. A suite the
 #       runner stopped on time alone counts only with a run of the same tests to their end.
@@ -26,9 +37,23 @@ what=$1; shift
 dir=.tmp/tblk1; mkdir -p "$dir"
 
 # The content of all code, tracked or new, not its times: a deleted file changes it, `touch` does not.
+# Without an argument that of this tree, with a commit that of the commit; the two compare.
 fp() {
-  { git -c core.quotepath=off ls-files -z -co --exclude-standard -- . ':!docs' ':!autobuild'
-    printf 'autobuild/coord.mjs\0'; } | xargs -0 sha256sum 2> /dev/null | sha256sum
+  local index list
+  if [ -n "$1" ]; then
+    list=$(git -c core.quotepath=off ls-tree -r "$1" | sed -E 's/^([0-9]+) [a-z]+ /\1 /')
+  else
+    index=$(tree_index) || return 1
+    list=$(GIT_INDEX_FILE=$index git -c core.quotepath=off ls-files -s | sed -E 's/^([0-9]+ [0-9a-f]+) 0\t/\1\t/')
+    rm -f "$index"
+  fi
+  [ -n "$list" ] || return 1
+  printf '%s\n' "$list" | awk -F '\t' '$2 == "autobuild/coord.mjs" || $2 !~ /^(docs|autobuild)\//' | sha256sum
+}
+tree_index() { # an index of this tree as it is now, beside git's own, which stays as it is
+  local index; index=$(mktemp) || return 1
+  cp "$(git rev-parse --git-path index)" "$index" && GIT_INDEX_FILE=$index git add -A 2> /dev/null \
+    && echo "$index" || { rm -f "$index"; return 1; }
 }
 same() { [ -f "$dir/$1.start" ] && [ "$(fp)" = "$(cat "$dir/$1.start")" ]; }
 alive() { # <name>: its run is still going (the name in the command line tells it from a reused pid)
@@ -37,19 +62,30 @@ alive() { # <name>: its run is still going (the name in the command line tells i
 }
 ended() { grep -qaE '^(VERIFY|RUN)-END exit' "$dir/$1.log" 2> /dev/null; }
 
+# Waits until no other long run goes (up to 9.3 minutes); fails when one still does.
+idle() { # [the name that may go on]
+  local until=$(( $(date +%s) + 560 )) other busy
+  while :; do
+    busy=
+    for other in "$dir"/*.pid; do
+      other=$(basename "$other" .pid)
+      [ "$other" != "$1" ] && alive "$other" && busy=$other
+    done
+    [ -z "$busy" ] && return 0
+    [ "$(date +%s)" -ge "$until" ] && { echo "$busy is still running, and nothing heavy runs beside it: give the same command again"; return 1; }
+    sleep 3
+  done
+}
+
 run() { # <name> <command> [--new]
-  local name=$1 command=$2 new=$3 log=$dir/$1.log other word=RUN-END
-  case "$name" in verify-*) word=VERIFY-END ;; esac
+  local name=$1 command=$2 new=$3 log=$dir/$1.log word=RUN-END
   if alive "$name"; then
     [ "$new" = --new ] && { echo "$name is still running: wait for its end"; return 1; }
   else
     if [ -f "$log" ] && ! ended "$name"; then echo "the last run of $name was cut off: starting another"; new=--new; fi
     if [ -f "$log" ] && ended "$name" && ! same "$name"; then echo "the code changed since the last run of $name: starting another"; new=--new; fi
     if [ "$new" = --new ] || [ ! -f "$log" ]; then
-      for other in "$dir"/*.pid; do
-        other=$(basename "$other" .pid)
-        if alive "$other"; then echo "$other is running: nothing runs beside it, wait for its end"; return 1; fi
-      done
+      idle "$name" || return 1
       if pgrep -f 'node tools/verify.mjs' > /dev/null; then echo 'a verify is running: wait for its end'; return 1; fi
       : > "$dir/$name.pid"; : > "$log"; fp > "$dir/$name.start"
       nohup setsid bash -c '
@@ -61,11 +97,82 @@ run() { # <name> <command> [--new]
   fi
   local until=$(( $(date +%s) + 560 ))
   while ! ended "$name" && alive "$name" && [ "$(date +%s)" -lt "$until" ]; do sleep 3; done
-  if [ "$word" = VERIFY-END ]; then grep -aE '^(verify: |VERIFY-END| *FAIL )' "$log" | tail -n 25; else tail -n 25 "$log"; fi
+  tail -n 25 "$log"
   echo "whole log: $log"
   if ended "$name"; then
     same "$name" || echo 'the code changed while it ran: give the same command again for a new run'
   elif alive "$name"; then echo 'still running: give the same command again'
+  else echo 'the run was cut off: give the same command again for a new run'; return 1; fi
+}
+
+# ---------- the full verify of a step, in a worktree of its own ----------
+
+TREE=${TBLK1_WORKTREE:-/home/user/tblk1-verify}
+current() { # <key>: phase or built, of the step in progress when it is <step>
+  node -e 'const c=JSON.parse(require("fs").readFileSync("autobuild/state.json","utf8")).current;process.stdout.write(String((c&&c.id===process.argv[1]&&c[process.argv[2]])||""))' "$1" "$2"
+}
+green() { # <step>: the last run was whole and ended with exit 0
+  grep -qaE '^VERIFY-END exit 0 in' "$dir/verify-$1.log" 2> /dev/null && grep -qaE '^verify: pnpm test ok in' "$dir/verify-$1.log"
+}
+
+# Begins the full verify when it is needed; does not wait for its end.
+start() { # <step> [--new]
+  local step=$1 name=verify-$1 new=$2 log=$dir/verify-$1.log phase built commit want last n=1 index
+  if alive "$name"; then echo "the full verify of $step is running: $(cat "$dir/$name.commit")"; return 0; fi
+  phase=$(current "$step" phase)
+  if [ "$step" = TBLK1S09 ]; then built=HEAD
+  elif [ "$phase" = review ]; then built=$(current "$step" built); [ -n "$built" ] || built=HEAD
+  else echo "$step is not in review: its full verify begins when the gate has committed what was built"; return 1; fi
+  last=$(cat "$dir/$name.start" 2> /dev/null)
+  want=$(fp "$built") || return 1; commit=$built
+  if [ -n "$last" ] && ended "$name"; then
+    if green "$step"; then
+      # A green run of the built code, or of the code as repaired, stands.
+      if [ "$last" = "$want" ] || [ "$last" = "$(fp)" ]; then [ "$new" = --new ] || return 0; fi
+    else
+      # After a red one what is in this tree now is judged: the repair, or the same code again.
+      want=$(fp) || return 1
+      if [ "$last" = "$want" ] && [ "$new" != --new ]; then return 0; fi
+      if [ "$want" != "$(fp "$built")" ]; then commit=; fi
+    fi
+  elif [ -f "$log" ]; then
+    echo "the last full verify of $step was cut off: starting another"
+    # It ran on the repaired code: the next one does too.
+    if [ -n "$last" ] && [ "$last" != "$want" ]; then want=$(fp) || return 1; commit=; fi
+  fi
+  if [ "$step" = TBLK1S09 ] && [ "$(fp)" != "$(fp HEAD)" ]; then echo 'TBLK1S09 changes no code, but the code of this tree differs from the last commit'; return 1; fi
+  idle || return 1
+  if pgrep -f 'vitest\.mjs run|node tools/verify\.mjs|playwright.* test' > /dev/null; then echo 'tests are running: wait for their end, then give the same command again'; return 1; fi
+  if [ -z "$commit" ]; then
+    # The tree as it is now, as a commit no branch holds.
+    index=$(tree_index) || return 1
+    commit=$(git commit-tree "$(GIT_INDEX_FILE=$index git write-tree)" -p HEAD -m "$step: the repaired code, for its full verify")
+    rm -f "$index"; [ -n "$commit" ] || return 1
+  fi
+  commit=$(git rev-parse "$commit") || return 1
+  [ "$(fp "$commit")" = "$want" ] || { echo 'the code changed just now: give the same command again'; return 1; }
+  if [ -f "$log" ]; then while [ -e "$log.$n" ]; do n=$((n + 1)); done; mv "$log" "$log.$n"; fi
+  git worktree remove --force "$TREE" 2> /dev/null; git worktree prune
+  [ -e "$TREE" ] && { echo "$TREE is there and is no worktree of this repository: not touched"; return 1; }
+  git worktree add -q --detach "$TREE" "$commit" || return 1
+  : > "$dir/$name.pid"; : > "$log"; echo "$want" > "$dir/$name.start"; echo "$commit" > "$dir/$name.commit"
+  nohup setsid bash -c '
+    echo $$ > "$2"; s=$(date +%s); cd "$3" || exit 1
+    { pnpm install --offline --frozen-lockfile && pnpm verify; } >> "$1" 2>&1; c=$?
+    echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> "$1"; exit $c' \
+    "tblk1-run:$name" "$PWD/$log" "$PWD/$dir/$name.pid" "$TREE" > /dev/null 2>&1 &
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$dir/$name.pid" ] && break; sleep 0.5; done
+  echo "the full verify of $step runs in $TREE on $commit"
+}
+
+verify() { # <step> [--new]
+  local name=verify-$1 log=$dir/verify-$1.log until=$(( $(date +%s) + 560 ))
+  start "$1" "$2" || return 1
+  while ! ended "$name" && alive "$name" && [ "$(date +%s)" -lt "$until" ]; do sleep 3; done
+  grep -aE '^(verify: |VERIFY-END| *FAIL )' "$log" | tail -n 25
+  echo "test files done: $(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -acE '^ *(✓|❯|×) .*\.test\.tsx? \('); whole log: $log"
+  if ended "$name"; then green "$1"
+  elif alive "$name"; then echo 'still running: give the same command again'; return 3
   else echo 'the run was cut off: give the same command again for a new run'; return 1; fi
 }
 
@@ -78,6 +185,7 @@ ran() { # <name>
 
 case "$what" in
   lanes)
+    idle || exit 75
     work=$(mktemp -d) || exit 1
     pids=(); n=0
     for lane in "$@"; do
@@ -101,18 +209,29 @@ case "$what" in
     run "$1" "$2" "$3"
     ;;
   ran) ran "$1" ;;
-  verify)
-    [ -n "$1" ] || { echo 'verify: which step?'; exit 2; }
-    run "verify-$1" 'pnpm verify' "$2"
+  start | verify)
+    [ -n "$1" ] || { echo "$what: which step?"; exit 2; }
+    "$what" "$1" "$2"
     ;;
   verified)
-    bad=0
-    grep -qE '^Verify: exit 0 in [0-9.]+ s' "autobuild/reports/$1.md" \
-      || { echo "the report lacks the line: Verify: exit 0 in <n> s"; bad=1; }
-    # The review comes later, perhaps in a new container without .tmp: the run was judged by then.
-    [ -f "autobuild/reports/$1.review.md" ] && exit $bad
-    ran "verify-$1" || bad=1
-    grep -qaE '^verify: pnpm test ok in' "$dir/verify-$1.log" 2> /dev/null || { echo "$dir/verify-$1.log holds no whole run"; bad=1; }
+    [ -n "$1" ] || { echo 'verified: which step?'; exit 2; }
+    if [ "$(current "$1" phase)" = build ] && [ "$1" != TBLK1S09 ]; then
+      # ab.mjs keeps a build whose review failed three times and goes on: without its green run, not here.
+      kept=$(node -e 'const s=JSON.parse(require("fs").readFileSync("autobuild/state.json","utf8")).steps;process.stdout.write(Object.keys(s).filter((k)=>s[k].review==="dropped"&&k!=="TBLK1S01").join(" "))') || exit 1
+      for k in $kept; do
+        green "$k" && ! alive "verify-$k" || { echo "$k was kept without a passed review and has no green full verify: nothing is built on it"; exit 1; }
+      done
+      echo "The full verify of $1 begins when this gate has committed it: tblk1.sh start $1. The gate of the review asks for its end."
+      exit 0
+    fi
+    bad=0; name=verify-$1; at=$(cat "$dir/$name.start" 2> /dev/null)
+    alive "$name" && { echo "the full verify of $1 has not finished"; bad=1; }
+    green "$1" || { echo "no whole full verify of $1 with exit 0: $dir/$name.log"; grep -aE '^(verify: FAILED|VERIFY-END| *FAIL )' "$dir/$name.log" 2> /dev/null | head -n 40; bad=1; }
+    built=$(current "$1" built); [ "$1" = TBLK1S09 ] && built=HEAD
+    if [ -z "$at" ] || { [ "$at" != "$(fp "${built:-HEAD}")" ] && [ "$at" != "$(fp)" ]; }; then
+      echo "the last full verify is not one of the code of $1"; bad=1
+    fi
+    [ $bad = 0 ] && echo "full verify of $1 green on $(cat "$dir/$name.commit"): $(grep -a '^VERIFY-END' "$dir/$name.log")"
     exit $bad
     ;;
   accepted)

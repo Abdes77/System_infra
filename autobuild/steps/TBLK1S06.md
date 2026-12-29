@@ -38,29 +38,32 @@ One command writes, for the client and for the staff app, a file that says for e
 - catalogue.test.ts: entries for made-up parts over made-up procedures of both contracts, the order, what is left out, each problem once, a retired part, no effect in the meta, a part with its own `toInput`, labels of params and args; `catalogueProcedures` with a retired entry
 - `pnpm check:selftest` passes in under 50 s here (`tools/accept/suites.json` gives it 70 s; that number is not changed)
 - the client bundle is untouched: nothing of apps/ or packages/runtime imports the files yet
-- the gate's commands exit 0 and the full verify ran to its end (below)
+- the gate's commands exit 0; the full verify follows (below)
 
 ## Commands
 
 While you build, run only this step's own tests. May run together in one call: `pnpm test tools/modules` beside `pnpm check:selftest`; never `pnpm modules:catalogue` beside `pnpm check` or `pnpm lint` (it rewrites files they read).
 Never together: two commands of the browser stack (ports 3000 and up, database `erp_e2e`: `pnpm test:e2e`, `test:a11y`), two that write
-`apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`), and anything beside a full verify.
+`apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`).
 `pg_ctlcluster 16 main start` first if PostgreSQL is down.
 
-Give long calls `timeout: 600000`. A call that is cut off does not stop the verify below.
+Give long calls `timeout: 600000`.
 
-Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S06`. It runs in the background (up to 75 minutes); give the
-same command again until it shows `VERIFY-END`, and edit nothing meanwhile. With `exit 0` the report gets the line `Verify: exit 0 in <n> s`. After a
-repair the same command starts a new run by itself (it compares the content of the code, not its times); a run that was cut off too. A test of another subject that
-fails: run it alone, then verify once more with `--new`; if it fails again, `STATUS: BLOCKED` with
-both outputs. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
-A line the gate looks for in the report (`Verify:`, and those named under "Done when") starts at the first column, without markup.
+Last, when every code file is final, run every command named under "Done when" once more. **You do not run `pnpm verify`.** The step's one full verify starts when the gate has committed your work, in a
+worktree of its own, and the step does not end before it is green. A red one costs an hour and more, so look beyond your own package first: `grep -rl` who imports or lists what you changed, and run
+those tests too. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
+A line the gate looks for in the report (those named under "Done when") starts at the first column, without markup.
 
 ## For the reviewer
 
 You did not see the work. Register a part of your own in a scratch copy and try to get a wrong right into the file, or a right that differs from the procedure's `meta`. Do the hooks and the builder find in the file everything design 4.1 to 4.3 lets them ask? Is a removed name noticed after a merge of main?
-If you changed a file: this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass. You do not
-run the full `pnpm verify`; TBLK1S09 runs it on the final code.
+**The full verify of the built code runs beside you** in a worktree of its own (`/home/user/tblk1-verify`: leave it alone). Meanwhile read and edit here as you like, but start nothing that uses a test
+database, a browser, a port or many CPUs (`pnpm test`, `test:e2e`, `typecheck`, `lint`, `check`, `check:selftest`, `bundle:report`, `modules:catalogue`): it would disturb the run and give false failures.
+Do all your reading first. Then `bash autobuild/steps/tblk1.sh verify TBLK1S06` (`timeout: 600000`; the same call again while it exits 3) until it shows `VERIFY-END`, and then your own commands.
+If it is red: repair the cause, prove it with the test that failed, say so in the review, and give the same command again; it then runs on your repaired code. A test of another subject that fails: run
+it alone, then once more with `--new`, and write both outputs into the review.
+If you changed a file: after `VERIFY-END` this step's tests, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` in turn until they pass. After a green run you do not run the
+full verify again; TBLK1S09 runs it on the final code.
 
 ## Out of scope
 

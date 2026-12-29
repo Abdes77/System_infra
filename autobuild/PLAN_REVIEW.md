@@ -51,6 +51,10 @@ One round, three critics (opus, high), read-only; findings worked in by the plan
 13. SHOULD, repeated tests: changed; only the time is corrected (75 minutes). Builders still run the package tests as often as before.
 14. SHOULD, Fable: applied (note in the plan; S10 tells the chain session about TBLK2S11).
 
+## Changed after the review, 29 December 2026
+
+- The full verify of TBLK1S02 to TBLK1S08 runs on the committed code in a git worktree of its own while the step is reviewed, no longer in the main tree before the gate. The first run of TBLK1S01 had done 1,908 of 3,272 test files after 98 minutes and was cut off when the container stopped; its builder could only wait. Same command and tests, once per step as before; no step ends on a red, cut off, unfinished or missing run. This replaces "up to 75 minutes" (cost 1 and 13).
+
 ## Warnings of `ab.mjs validate`
 
 - No step of kind "harden": the track has no server code, no right and no tenant data; the reviewers of S01, S02 and S07 are told to break what they review.
