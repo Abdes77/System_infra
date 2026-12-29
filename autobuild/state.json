@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T23:52:01Z",
-  "runner": "016RdqYh99g942KikmZkmKss",
+  "runner": "016VpDmp58cV4L5Xu48h17sJ",
   "lean": true,
   "current": {
     "id": "TAS1S04c",
     "phase": "review",
     "attempt": 1,
     "base": "9b85449b87d01b70d8efb59ccd04bbdc5b46773a",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T23:52:46Z",
     "idle": 0,
     "review_try": 1,
@@ -234,7 +234,8 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": "trig_01ApYesNBSEYR22zMpqQSwJ1",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "reason": "weekly limit: no agent before Thursday 31 December 2026 13:00 UTC"
+  "reason": "weekly limit: no agent before Thursday 31 December 2026 13:00 UTC",
+  "taken_over_at": "2026-12-29T17:22:08Z"
 }
