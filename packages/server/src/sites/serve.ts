@@ -1,9 +1,10 @@
 // May a website be shown, and which version (track TWS1, docs/design/part-45.md 5; autobuild/SPEC.md
-// Q45.106, Q45.107, Q45.115, Q45.116). One order for every address of a site: host, switch, feature,
-// billing stage, the site's status, the version. Every "off" has to be seen everywhere within 90 s
-// and the hosting network keeps a page for 60 s, so what is kept here is kept shorter than elsewhere:
-// features and stage 20 s, the switch and the site's row 10 s. The host's 30 s decide no "off" but a
-// removed name; whether a tenant is closed is asked of the runtime, never of the kept host.
+// Q45.106, Q45.107, Q45.115, Q45.116). One order for every address of a site: host, switch, region,
+// feature, billing stage, the site's status, the version. Every "off" has to be seen everywhere
+// within 90 s and the hosting network keeps a page for 60 s, so what is kept here is kept shorter
+// than elsewhere: features and stage 20 s, the switch and the site's row 10 s. The host's 30 s decide
+// no "off" but a removed name; whether a tenant is closed is asked of the runtime, never of the kept
+// host.
 //
 // An "off" is an answer; an error is none. A database that does not answer throws, is not kept, and
 // the caller answers 5xx, so that the network goes on showing the page it has.
@@ -15,6 +16,7 @@ import { clientIp } from '../middleware/client-ip.ts';
 import { hostnameOf } from '../middleware/host.ts';
 import { addressKey, createMemoryRateLimiter } from '../middleware/route-limiter.ts';
 import { type AllowanceOf, runtimeReaderWith } from '../middleware/runtime.ts';
+import { databaseElsewhere } from '../regions/guard.ts';
 import { NETWORK_CACHE, notFound, plainAnswer } from './headers.ts';
 import { processSiteHosts, type SiteHostResolver, type SiteRef } from './host.ts';
 
@@ -171,6 +173,9 @@ export function createSiteGate(
     // The tenant's own cap on database work, before its first transaction (as `portalStateStage`).
     setTenantWorkLimit(tenantId, tenantWorkSettingsOf(runtime?.limits ?? {}));
     if (runtime === null) return { answer: 'off', why: 'closed' };
+    // A tenant another region's deployment serves is an unknown host here (part 31, 2.18), before
+    // anything of it is read; `site_host` tells no region, its database does.
+    if (await databaseElsewhere(runtime.databaseId)) return { answer: 'unknown' };
     const features: ReadonlySet<string> = new Set(runtime.features);
     if (!features.has(SITES_FEATURE)) return { answer: 'off', why: 'feature' };
     const ownDomains = features.has(SITES_DOMAINS_FEATURE);
