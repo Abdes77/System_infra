@@ -30,10 +30,15 @@ async function visited(w: World) {
 }
 
 /** Pages of the same visitor, none of which knows the name; the panel is closed in each. */
-async function tabsOf(w: World, storage: ReturnType<typeof memoryStorage>, count: number) {
+async function tabsOf(
+  w: World,
+  storage: ReturnType<typeof memoryStorage>,
+  count: number,
+  through: (handle: Handle) => Handle = (handle) => handle,
+) {
   const tabs: Page[] = [];
   for (let i = 0; i < count; i++) {
-    const tab = w.page({ storage, address: ADDRESS, nameRequired: true });
+    const tab = w.page({ storage, address: ADDRESS, nameRequired: true, through });
     await tab.open();
     tab.client.setVisible(false);
     // No call is answered before the others of the same moment went out.
@@ -78,6 +83,75 @@ describe('many tabs of one visitor', () => {
     await w.advance(5 * MINUTE);
     expect(other.texts()).toEqual(['hello again', 'Good morning']);
     for (const tab of tabs) tab.client.stop();
+  });
+
+  it('without a network for longer than a day: closed chats spend no new session, and the one that is opened is asked for the name at once', async () => {
+    const w = createWorld();
+    const { storage } = await visited(w);
+    let down = false;
+    const through =
+      (handle: Handle): Handle =>
+      async (request) => {
+        if (down) throw new TypeError('Failed to fetch');
+        return handle(request);
+      };
+    const tabs = await tabsOf(w, storage, 12, through);
+    down = true;
+    await w.advance(5 * MINUTE);
+    expect(new Set(tabs.map((tab) => tab.status()))).toEqual(new Set(['reconnecting']));
+    // The night is slept through, so the waits of before are due at the same moment.
+    w.sleep(25 * HOUR);
+    down = false;
+    await w.advance(20 * MINUTE);
+    expect(await w.server.sessions()).toBe(1);
+
+    const [one, other] = tabs as [Page, Page];
+    one.client.setVisible(true);
+    await w.advance(SECOND);
+    expect(one.status()).toBe('profile');
+    const started = one.client.start({ name: 'Ada' });
+    await w.advance(SECOND);
+    expect(await started).toMatchObject({ resumed: false, profileTaken: true });
+    await w.advance(5 * MINUTE);
+    expect(other.status()).toBe('live');
+    expect(await w.server.sessions()).toBe(3);
+    for (const tab of tabs) tab.client.stop();
+  });
+
+  it('a closed chat whose visitor gave the name in it is not asleep: a day later it goes on with a new session', async () => {
+    const w = createWorld();
+    const tab = w.page({ address: ADDRESS, nameRequired: true });
+    await tab.open({ name: 'Ada' });
+    tab.client.setVisible(false);
+    w.sleep(25 * HOUR);
+    await w.advance(MINUTE);
+    expect(tab.status()).toBe('live');
+    expect(await w.server.sessions()).toBe(2);
+    tab.client.stop();
+  });
+
+  it('told to wait before it slept: once that wait is over, opening the chat asks at once', async () => {
+    const w = createWorld();
+    const { storage } = await visited(w);
+    const [tab] = (await tabsOf(w, storage, 1)) as [Page];
+    let limited = 0;
+    tab.wire.via = async (kind, go) => {
+      if (kind !== 'session') return go();
+      limited++;
+      return { status: 429, headers: { get: () => '600' }, json: async () => null };
+    };
+    // The session is renewed after half a day.
+    await w.advance(12 * HOUR + MINUTE);
+    expect(limited).toBe(1);
+    expect(tab.status()).toBe('reconnecting');
+    w.sleep(25 * HOUR);
+    await w.advance(10 * MINUTE);
+    expect(limited).toBe(1);
+    tab.wire.via = (_kind, go) => go();
+    tab.client.setVisible(true);
+    await w.advance(SECOND);
+    expect(tab.status()).toBe('profile');
+    tab.client.stop();
   });
 
   it('a closed chat beside one that is in use is not asleep: after more than a day it still hears of an answer', async () => {

@@ -109,8 +109,10 @@ export function createTokenStore({ storage, origin, key }: TokenStoreOptions): T
       const entry = load();
       if (!entry || !seenOf(cursor)) return;
       ours.add(cursor);
+      // Another tab renewed the session: its token is known before it reads on.
+      if (ours.has(entry.seen)) ours.add(entry.token);
       if (!shown || entry.seen === cursor) return;
-      if (ours.has(entry.token) || ours.has(entry.seen)) write(entry.token, cursor);
+      if (ours.has(entry.token)) write(entry.token, cursor);
     },
     clear,
   };

@@ -508,9 +508,25 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.askAgain = false;
   };
 
+  /**
+   * Its session has ended, and the next one needs a name nobody here can be asked for now. Every tab
+   * that slept for a day, or had no network for one, would else spend one of the new sessions an
+   * address has.
+   */
+  const asleep = (): boolean => {
+    meet();
+    return !visible && nameRequired && !profile.name && clock.now() - metAt >= TOKEN_TTL_MS;
+  };
+
   /** One session call of a running conversation. */
   async function check(r: Run): Promise<void> {
     if (r.checking) return;
+    if (asleep()) {
+      // Until it is seen, or another tab has a newer session. The wait of a 429 is over by now.
+      r.checkLimited = false;
+      checkPause.set(HIDDEN_PAUSE, () => void check(r));
+      return;
+    }
     r.checking = true;
     checkPause.clear();
     endList(r);
@@ -568,14 +584,6 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   };
 
   const renew = (r: Run): void => {
-    meet();
-    const over = clock.now() - metAt >= TOKEN_TTL_MS;
-    if (over && !visible && nameRequired && !profile.name) {
-      // Its session has ended, and the next one needs a name nobody here can be asked for now. Every
-      // tab that slept for a day would else spend one of the new sessions an address has.
-      pollAfter(r, HIDDEN_PAUSE);
-      return;
-    }
     r.renewing = true;
     void check(r);
   };

@@ -374,18 +374,24 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   window.addEventListener('online', see, { signal });
   if (client.hasStoredSession()) void glance();
 
-  const { body, documentElement } = document;
-  body.appendChild(host);
+  document.body.appendChild(host);
   // Nobody can reach a chat that is no longer in the page: a page that draws itself anew without
   // being loaded again would else keep one more of them, with its calls, each time.
-  const watch = new window.MutationObserver(() => {
-    if (host.isConnected) return;
+  const stay = (): void => {
+    if (host.isConnected) {
+      // What it stands in now: the page may have moved it into a new body, or be written anew.
+      for (const node of [document, document.documentElement, host.parentNode as Node]) {
+        watch.observe(node, { childList: true });
+      }
+      return;
+    }
     watch.disconnect();
     off.abort();
     open = false;
     client.stop();
     // Ends the countdown, and lets the page behind a full screen panel move again.
     wait(0);
-  });
-  for (const node of [documentElement, body]) watch.observe(node, { childList: true });
+  };
+  const watch = new window.MutationObserver(stay);
+  stay();
 }

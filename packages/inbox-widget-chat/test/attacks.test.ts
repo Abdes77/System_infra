@@ -336,6 +336,41 @@ describe('a chat that is taken out of the page', () => {
     expect(chat.document.adoptedStyleSheets).toHaveLength(0);
   });
 
+  it.each<[string, (document: Chat['document']) => void]>([
+    [
+      'the whole page written anew, as by document.open',
+      (document) => {
+        document.documentElement.remove();
+        document.appendChild(document.createElement('html'));
+      },
+    ],
+    ['head and body removed', (document) => document.documentElement.replaceChildren()],
+  ])('%s: it ends', async (_what, change) => {
+    const world = createWorld();
+    const chat = await talking(world);
+    change(chat.document);
+    await world.settle();
+    const calls = chat.calls.length;
+    await world.advance(10 * MINUTE);
+    expect([chat.calls.length - calls, world.timers.size]).toEqual([0, 0]);
+  });
+
+  it('carried into a new body it goes on, and taken out of that one it ends', async () => {
+    const world = createWorld();
+    const chat = await talking(world);
+    const { document } = chat;
+    const body = document.createElement('body');
+    body.append(document.querySelector('vanyre-chat') as HTMLElement);
+    document.documentElement.replaceChild(body, document.body);
+    await chat.write('Hello');
+    expect(chat.lines()).toEqual(['Hello']);
+    body.replaceChildren();
+    await world.settle();
+    const calls = chat.calls.length;
+    await world.advance(10 * MINUTE);
+    expect([chat.calls.length - calls, world.timers.size]).toEqual([0, 0]);
+  });
+
   it('during a countdown: that ends too', async () => {
     const world = createWorld();
     const chat = await talking(world);

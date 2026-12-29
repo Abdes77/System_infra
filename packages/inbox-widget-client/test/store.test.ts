@@ -164,6 +164,20 @@ describe('token store', () => {
     expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"c2"}');
   });
 
+  it('store-seen: a session another tab renewed is known at the next look, and its place is written after the other tab read on', () => {
+    const { data, storage } = memoryStorage();
+    const store = createTokenStore({ storage, origin, key });
+    store.write('a.b');
+    store.see('c1');
+    const other = createTokenStore({ storage, origin, key });
+    other.write('other.tab', 'c1');
+    // This page is behind and has nothing new; the other one then shows what came.
+    store.see('c1', false);
+    other.see('c2');
+    store.see('c3');
+    expect(data.get(entry)).toBe('{"v":1,"token":"other.tab","seen":"c3"}');
+  });
+
   it('store-seen: 200 characters are kept, and what is no cursor changes nothing', () => {
     const { data, storage } = memoryStorage();
     const store = createTokenStore({ storage, origin, key });
