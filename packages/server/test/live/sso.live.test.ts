@@ -4,7 +4,7 @@
 // SSO_LIVE_ENTRA_ISSUER, SSO_LIVE_ENTRA_CLIENT_ID, SSO_LIVE_ENTRA_CLIENT_SECRET, and the same with
 // OKTA. The application at the vendor has the redirect address
 // `https://app.<LIVE_APP_DOMAIN>/api/sso/oidc/callback/<LIVE_CONNECTION_ID>` (LIVE_APP_DOMAIN defaults
-// to vanyretechnologies.com; every connection has an address of its own, so this check uses one fixed
+// to vanyre.ai; every connection has an address of its own, so this check uses one fixed
 // connection id). Per vendor: discovery of the issuer works; the vendor accepts the
 // authorization address the product builds; a made-up code is refused as `invalid_grant` (a wrong
 // client id or secret would be `invalid_client`). Nobody signs in and SAML is not checked here:
@@ -18,7 +18,7 @@ import { SsoRefused } from '../../src/sso/refusal.ts';
 import { sealClientSecret } from '../../src/sso/secrets.ts';
 
 const setting = (name: string): string => (process.env[name] ?? '').trim();
-const domain = setting('LIVE_APP_DOMAIN') || 'vanyretechnologies.com';
+const domain = setting('LIVE_APP_DOMAIN') || 'vanyre.ai';
 const origin = `https://app.${domain}`;
 
 /** The connection of this check: its id is part of the redirect address registered at the vendor. */

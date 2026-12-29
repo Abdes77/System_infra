@@ -336,7 +336,7 @@
     "TAS5S16r",
     "TAS5S17r"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01BiwCnf22yDAzTET8GbZL7G",
   "runner_started_at": "2026-12-23T08:18:41Z",
   "taken_over_at": "2026-12-29T12:18:15Z",
   "reason": "TAS5S14r: Fable usage"
