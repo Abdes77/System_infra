@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-29T21:31:27.296Z",
+   "beat": "2026-12-29T21:31:30.038Z",
    "slots": 14,
    "read": 1012
   },
@@ -395,9 +395,10 @@
    "branch": "claude/final-build-tadi-e"
   },
   "TIP8": {
-   "chain": "f",
-   "at": "2026-12-25T13:10:14.961Z",
-   "branch": "claude/final-build-tip8"
+   "chain": "d",
+   "at": "2026-12-29T21:31:30.038Z",
+   "branch": "claude/final-build-tip8-d",
+   "from": "f"
   },
   "TUP5": {
    "chain": "a",
