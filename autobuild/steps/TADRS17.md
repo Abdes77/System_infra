@@ -9,7 +9,7 @@ Every finding of TADRS15 and TADRS16, and every attack TADRS14 left `open`, is r
 ## Read
 
 - `autobuild/steps/TADR-common.md`; `autobuild/reports/TADRS15.md`, `autobuild/reports/TADRS16.md`; of `autobuild/reports/TADRS14.md` the attacks marked `open`; the files the findings name
-- **how each of them is done stands outside the repository**, under the same numbers: `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS14.md`, `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS15.md`, `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS16.md`. A file is there only when its report names one. One that is named and missing (a new container): `STATUS: BLOCKED` with its name at once; the track session has the text by message and puts it back
+- **how each of them is done stands outside the repository**, under the same numbers: `/tmp/claude-0/s/043801484806/scratchpad/private/TADRS14.md`, `/tmp/claude-0/s/043801484806/scratchpad/private/TADRS15.md`, `/tmp/claude-0/s/043801484806/scratchpad/private/TADRS16.md`. A file is there only when its report names one. One that is named and missing (a new container): `STATUS: BLOCKED` with its name at once; the track session has the text by message and puts it back
 
 ## Owns
 
@@ -22,7 +22,7 @@ Every finding of TADRS15 and TADRS16, and every attack TADRS14 left `open`, is r
 ## Settled
 
 - A frozen case changes only where a finding says it is wrong; then the report names it under `Cases changed:` with the clause of the spec.
-- A finding in another track's code: its case is written down for the chain session in `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS17.md`, not repaired; the report has number, area, how serious and who repairs it.
+- A finding in another track's code: its case is written down for the chain session in `/tmp/claude-0/s/043801484806/scratchpad/private/TADRS17.md`, not repaired; the report has number, area, how serious and who repairs it.
 - A finding repaired here may be described by its repair and its test. One that is answered and not repaired is described no further than number, area and the reason why it is none.
 - No finding at all: the step changes nothing, and the report says so; the full verify is run all the same.
 

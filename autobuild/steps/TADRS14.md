@@ -25,7 +25,7 @@ Somebody who did not see the work tried to get past the shared ground: a speaker
   that disconnects and connects a hundred times; a place whose label ends in `US` and lies elsewhere; a plan of a managed campaign changed abroad after its launch, also while the start is in doubt; an ad group a person moved abroad at the platform; another tenant's id under a right kind, and our own under a wrong one; against the confirmed cap rule (not confirmed yet, see TADRS02g) a limit written from the counter of the moment and, with a fact open, a cap that leaves by any way; `confirmed` that throws, hangs or answers something else than true; a pause of a campaign abroad.
 - A frozen case is changed only where the attack shows it is wrong; the report names it (`Cases changed:`).
 - A hole in another track's code: its case goes to the chain session, not repaired.
-- **The repository is public** (common file, section 1). The list of attacks planned goes first into `/tmp/claude-0/s/215165835495/scratchpad/private/TADRS14.md`. The pushed report has for every attack its number, the area, the result and, for one that is `open` or belongs to another track, how serious it is and who repairs it, and nothing of how it is done; that stands in the private file under the same number. No test of an open one is pushed.
+- **The repository is public** (common file, section 1). The list of attacks planned goes first into `/tmp/claude-0/s/043801484806/scratchpad/private/TADRS14.md`. The pushed report has for every attack its number, the area, the result and, for one that is `open` or belongs to another track, how serious it is and who repairs it, and nothing of how it is done; that stands in the private file under the same number. No test of an open one is pushed.
 
 ## Done when
 
