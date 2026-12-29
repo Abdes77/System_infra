@@ -1030,6 +1030,96 @@
       ]
     },
     {
+      "id": "T15US05a",
+      "title": "A job of a feature the workspace lacks is not queued (repair of KINB9)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes what the dispatcher shared by all tenants queues and the format of its data; a mistake loses or blocks jobs of every tenant. Opus at high with an independent review.",
+      "depends_on": [
+        "T15US05"
+      ],
+      "covers": [],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs verified T15US05a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^- T15US05a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T15US05a:'; exit 1; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for f in packages/jobs/src/gate.ts packages/jobs/test/gate.test.ts packages/server/test/invoicing/recalc-queue.test.ts; do test -f $f || { echo \"$f is missing\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/t15u-checks.mjs beside packages/server/test/invoicing packages/jobs packages/db/test/queue.test.ts packages/server/test/inbox/ai/kpi.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        ".claude",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "e2e",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/ACCOUNTS.md",
+        "tools",
+        "docs/contracts",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "pnpm-lock.yaml",
+        "apps",
+        "templates",
+        "packages/tax",
+        "packages/country-packs",
+        "autobuild/steps/t15u-checks.mjs",
+        "packages/server/src/adapters",
+        "packages/server/src/finance",
+        "packages/records",
+        "packages/permissions",
+        "packages/db/migrations",
+        "packages/db/src/schema",
+        "packages/server/test/inbox"
+      ]
+    },
+    {
       "id": "T15US06",
       "title": "The provider engine [waits: T15I]",
       "milestone": "M2",
@@ -1041,7 +1131,8 @@
         "T15US02",
         "T15US04",
         "T15US04a",
-        "T15US05"
+        "T15US05",
+        "T15US05a"
       ],
       "covers": [
         "Q15.132",

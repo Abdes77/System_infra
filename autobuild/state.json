@@ -49,7 +49,8 @@
     },
     "T15US06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "T15US07": {
       "status": "todo",
@@ -114,6 +115,11 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "T15US05a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -125,6 +131,7 @@
     "T15US04b",
     "T15US04c",
     "T15US05",
+    "T15US05a",
     "T15US06",
     "T15US07",
     "T15US08",
@@ -139,5 +146,13 @@
   ],
   "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-29T12:17:50Z"
+  "taken_over_at": "2026-12-29T12:17:50Z",
+  "last_failure": {
+    "id": "T15US06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15US06.md) says:\nFull verify: not started; the replacement of `takes` is ready but not in the tree (see \"Repair: KINB9\")\n\nA coordinator message during the step changed who waits for the full verify (autobuild/handoff/START_29DEC.md on `claude/final-build`): it is started once\nafter this report and nobody waited for it here. So **`verified T15US06` is not proven yet**; it needs the `Verify:` line from that log.\nEverything else below was run and passed.\n\n## Done when\n\n| Item | Proof, 29 December 2026 |\n| --- | --- |\n| `beside packages/server/test/invoicing` | exit 0: \"typecheck, lint, check and the tests passed\"; 23 files, 623 tests. T15I's tests are unchanged except the one set-up in calculate.test.ts |\n| `engine.test.ts` | 42 tests; run alone three times (the first run was red, then two green in a row), then in the folder run |\n| CA, NY, TX, exempt class, exempt buyer, foreign buyer, `DE` + software, no sales tax, no registration, mixed lines, foreign currency | \"the tax of a US invoice\"; each answered invoice goes through `expectProviderBalance` |\n| 101 lines, each failure of points 1 to 9 | \"what stands against the question\", \"a failure of the provider\" |\n| the group rule | \"of the invoice is one",
+    "log": null,
+    "at": "2026-12-29T22:41:26Z"
+  }
 }
