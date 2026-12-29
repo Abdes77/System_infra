@@ -255,7 +255,10 @@ describe('a server PDF and an e-mail for a tenant with stored totals', () => {
       'print/email.ts': [3],
       'print/render.ts': [3],
       'procedures/print.ts': [3],
+      'procedures/screens-shared.ts': [3],
       'reports/export.ts': [4, 4],
+      'share/copy.ts': [3],
+      'share/send.ts': [3],
     });
   });
 });
