@@ -135,6 +135,7 @@ export {
 export { crossRegionRefusal, tenantHasFiles } from './move-rules.ts';
 // TS6DS08b (part 30, 2.23): the rules of a move's schedule, for the staff API and `pnpm db:move`.
 export {
+  lockMoveDatabases,
   type MoveProblem,
   type MoveProblemCode,
   rescheduleTenantMove,

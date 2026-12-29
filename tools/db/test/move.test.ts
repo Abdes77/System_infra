@@ -411,6 +411,38 @@ describe('the command line', () => {
     expect((await move(moveId)).state).toBe('scheduled');
   });
 
+  it('of two tenants scheduled to one dedicated database at the same moment one is refused', async () => {
+    const kind = (is: string) =>
+      multi.platform.psql(`update platform.databases set kind = '${is}' where id = 'b'`);
+    onTestFinished(() => void kind('shared'));
+    kind('dedicated');
+    await seeWorker(multi.env, 'tenant:b');
+    const tenants = [await tenantIn(), await tenantIn()];
+    const waiting = () =>
+      multi.platform.psql(
+        `select count(*) from pg_stat_activity
+          where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+    let both: ReturnType<typeof inProcess>[] = [];
+    await withConn(
+      'migrator',
+      'platform',
+      async (gate) => {
+        await gate.query('begin');
+        await gate.query(`select 1 from platform.databases where id = 'b' for update`);
+        const options = ['--to', 'b', '--window', iso(3 * DAY), '--reason', 'a test'];
+        both = tenants.map((id) => inProcess(['schedule', '--tenant', id, ...options]));
+        // Both have looked at the target and measured by now.
+        await pollUntil(async () => waiting() === '2');
+        await gate.query('commit');
+      },
+      multi.env,
+    );
+    const ended = await Promise.all(both);
+    expect(ended.map(({ code }) => code).sort()).toEqual([0, 1]);
+    expect(ended.find(({ code }) => code === 1)?.text).toContain('target_not_empty: ');
+  });
+
   it('but a tenant that cannot save is helped without them', async () => {
     const { moveId, tenantId } = await plantReady(multi.env, 'read_only');
     await setHosted(multi.env, tenantId, 'read_only');

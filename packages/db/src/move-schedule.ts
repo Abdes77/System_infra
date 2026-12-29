@@ -216,6 +216,25 @@ export async function moveProblems(
 }
 
 /**
+ * Locks the database the move goes to until the transaction ends, so that of two tenants scheduled to
+ * it at the same moment the second is judged after the first is written. The caller holds the tenant's
+ * row by then, and calls `scheduleTenantMove` in the same transaction. The source is locked with it, both
+ * by their id as the look at capacity locks them: the foreign key of the move's row asks for it too.
+ */
+export async function lockMoveDatabases(
+  tx: SqlRunner,
+  tenantId: string,
+  toDatabaseId: string,
+): Promise<void> {
+  await tx.query(
+    `select 1 from platform.databases
+      where id = $2 or id = (select database_id from platform.tenants where id = $1::uuid)
+      order by id for no key update`,
+    [tenantId, toDatabaseId],
+  );
+}
+
+/**
  * Schedules a move of the tenant from the database it lives in now, or answers every reason against
  * it, with nothing written. Of two calls at once the unique index lets one through; the other gets
  * `open_move`, and no error that would end the caller's transaction. The insert locks the tenant's

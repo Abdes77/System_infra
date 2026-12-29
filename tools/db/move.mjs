@@ -31,6 +31,7 @@ import { connect } from '../../packages/db/src/migrate.ts';
 import { platformRunner } from '../../packages/db/src/move-guard.ts';
 import { tenantHasFiles } from '../../packages/db/src/move-rules.ts';
 import {
+  lockMoveDatabases,
   moveProblems,
   NOTICE_HOURS,
   scheduleTenantMove,
@@ -41,6 +42,7 @@ import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
 import { databaseAsleep } from '../../packages/jobs/src/sleep.ts';
+import { lockTenant } from '../../packages/server-admin/src/tenant-lock.ts';
 import { rebuildEnv } from '../jobs/rebuild.ts';
 import { setDatabase } from './databases.mjs';
 import { watchMoves } from './move-watch.mjs';
@@ -290,7 +292,13 @@ async function scheduleOne(ctx, input) {
   const problems = await moveProblems(ctx.platform, input, deps);
   if (problems.length > 0) return { problems };
   const { size, minutes } = await measureOn(ctx, place.from, tenantId);
-  const made = await scheduleTenantMove(ctx.platform, { ...input, expectedMinutes: minutes }, deps);
+  const made = await ctx.sql.begin(async (tx) => {
+    const platform = platformRunner(tx);
+    // The order of tenant-lock.ts: the tenant, then the databases, then the move.
+    await lockTenant(platform, tenantId, 'no key update');
+    await lockMoveDatabases(platform, tenantId, to);
+    return scheduleTenantMove(platform, { ...input, expectedMinutes: minutes }, deps);
+  });
   if ('problems' in made) return made;
   ctx.say(
     `move ${made.id} scheduled: tenant ${tenantId} from ${place.from} to ${to}, window ` +

@@ -119,6 +119,9 @@ const ENTRY_FUNCTIONS = [
   'listDatabases',
   // TS6AS03: pure (see credentialAad).
   'loadSecretKeys',
+  // TS6DS11a (part 30, 2.23): locks two rows of `platform.databases` in the platform transaction the
+  // caller gives; no tenant database.
+  'lockMoveDatabases',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
   // transaction; opens nothing.
   'logTables',

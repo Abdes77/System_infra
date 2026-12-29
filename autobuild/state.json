@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6DS11a",
+    "phase": "build",
+    "attempt": 2,
+    "base": "20472f6747f80c96ccab20c323a47d7782401539",
+    "issued": false,
+    "issued_at": "2026-12-29T19:54:49Z",
+    "top": true
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -145,7 +153,9 @@
     },
     "TS6DS11a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TS6DS11b": {
       "status": "todo",
@@ -289,8 +299,15 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-29T12:23:05Z",
-  "reason": "parked by chain E at 95 % of the week, 25 December 2026 15:05 UTC; next: K1 and the independent review of the merge of main fd342940e, then the briefs, then TS6DS11a"
+  "taken_over_at": "2026-12-29T19:55:18Z",
+  "last_failure": {
+    "id": "TS6DS11a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6DS11a.md) says:\n# TS6DS11a: staff procedures for moves and the permission `databases.move`\n\nThe step is built and its own checks pass. One \"Done when\" item does not hold: **no full `pnpm verify` has ended with\nexit 0**. On this machine (4 CPUs) it does not finish within the longest time a command may run here (7,200 s).\nWhat is missing: one full `pnpm verify` of this working tree, where it can run for about 2.5 hours, or on a faster machine.\n\n## Built\n- Router `moves` (`list`, `schedule`, `reschedule`, `cancel`): `packages/api-contract-admin/src/contract.ts`,\n  `packages/server-admin/src/procedures/moves.ts`. No page.\n- Permissions `databases.read` (did not exist: added here) and `databases.move`, `owner` only, before the three\n  `advertising` names, with their catalog texts. No migration.\n- `STAFF_TENANT_ACCESS` has `move`; `moves.list` is in `READ_ONLY_PROCEDURES`.\n- Locks: tenant, target in `platform.databases`, move. `lockMoveDatabases` (`packages/db/src/move-schedule.ts`) is used by\n  `moves.schedule` and by `pnpm db:move schedule` and `drain`, now in one transaction with the insert.\n- `docs/ARCHITECTURE.md` (a paragraph, the row `move` of the access table), four lines in `docs/DECISIONS.md`.",
+    "log": null,
+    "at": "2026-12-29T19:54:31Z"
+  }
 }

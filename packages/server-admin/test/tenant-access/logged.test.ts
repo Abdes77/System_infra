@@ -3,8 +3,8 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the seven moved files name none of
-//   the tenant openers at all.
+//   below, each a file and the exact expression with its reason; the moved files name none of the
+//   tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
 //   the role the site had before (the helper's test seam records it).
@@ -426,6 +426,7 @@ const MOVED = [
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
+  'procedures/moves.ts',
 ];
 
 /**
@@ -680,7 +681,7 @@ describe('the source guard', () => {
     }
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('the moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -720,6 +721,21 @@ describe('the source guard', () => {
     }
   });
 
+  it('moves.schedule asks about the files after the log row, before the platform transaction', () => {
+    const text = files.find((f) => f.rel === 'procedures/moves.ts')?.text ?? '';
+    const body = text.slice(text.indexOf('async function mayLeaveFiles('));
+    const logged = body.indexOf('await staffTenantDb(');
+    expect(logged).toBeGreaterThan(0);
+    expect(body.indexOf('.read(tenantHasFiles)')).toBeGreaterThan(logged);
+    // The one place of the file that opens a tenant, and that asks.
+    expect(text.match(/\bstaffTenantDb\(/g)).toHaveLength(1);
+    expect(text.match(/\bmayLeaveFiles\(/g)).toHaveLength(2);
+    const handler = text.slice(text.indexOf('export const movesSchedule'));
+    const looked = handler.indexOf('await mayLeaveFiles(');
+    expect(looked).toBeGreaterThan(0);
+    expect(handler.indexOf('.transaction(')).toBeGreaterThan(looked);
+  });
+
   it('names each request path through a background folder or another package', () => {
     for (const path of REQUEST_PATHS) {
       const file = files.find((f) => f.rel === path.file);
@@ -749,6 +765,8 @@ let templateId: string;
 const tenants: TestTenant[] = [];
 const scratch: ScratchQueue[] = [];
 const opened: StaffTenantAccessEntry[] = [];
+/** A database of another region that takes no tenant: `moves.schedule` looks, and then refuses. */
+const ABROAD = `lg${newId().replaceAll('-', '').slice(-12)}`;
 
 interface LogRow extends Row {
   id: string;
@@ -898,6 +916,13 @@ beforeAll(async () => {
   ]);
   tenants.push(a, b, c, r);
   await grantTenantFeature(a.tenantId, 'experiments.core');
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query(
+      `insert into platform.databases (id, region, state, accepts_new)
+       values ($1, 'logged-test', 'retired', false)`,
+      [ABROAD],
+    ),
+  );
   // The restore tenant was made 10 minutes ago, as far as a restore sees.
   await withConn('migrator', 'platform', (conn) =>
     conn.query(
@@ -975,6 +1000,9 @@ afterAll(async () => {
     );
   }
   for (const t of tenants) await purgeTenant(t.tenantId);
+  await withConn('migrator', 'platform', (conn) =>
+    conn.query('delete from platform.databases where id = $1', [ABROAD]),
+  );
   vi.unstubAllEnvs();
   for (const dir of [stores.opsDir, stores.objectsDir]) {
     rmSync(dir, { recursive: true, force: true });
@@ -991,6 +1019,14 @@ interface Case {
 }
 
 const target = () => ({ templateId, version: 1 });
+
+/** A schedule of tenant A that is refused whatever the look finds: its window has passed. */
+const moveTo = (to: string) => ({
+  tenantId: a.tenantId,
+  to,
+  windowAt: '2020-01-01T00:00:00Z',
+  reason: 'a logged move',
+});
 
 const CASES: Case[] = [
   {
@@ -1184,6 +1220,12 @@ const CASES: Case[] = [
     role: 'client',
     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
   },
+  {
+    procedure: 'moves.schedule',
+    access: 'move',
+    role: 'admin',
+    input: () => moveTo(ABROAD),
+  },
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
@@ -1237,6 +1279,17 @@ describe('each moved procedure logs in its tenant first', () => {
     }
     // The second tenant's log holds nothing of it.
     expect(await accessRows(b.tenantId)).toEqual([]);
+  });
+
+  it('moves.schedule within one region opens no tenant and writes no row', async () => {
+    const before = await accessRows(a.tenantId);
+    const from = opened.length;
+    for (const to of [a.databaseId, 'lg_no_such_database']) {
+      const res = await staff.call('moves.schedule', moveTo(to), owner.cookie);
+      expect(res.status, JSON.stringify(res.data)).toBe(422);
+    }
+    expect(opened.slice(from)).toEqual([]);
+    expect(await accessRows(a.tenantId)).toEqual(before);
   });
 
   it('writes the event staff_access.logged with the access, once per row', async () => {
@@ -1332,6 +1385,7 @@ describe('while the deletion of the tenant runs', () => {
       for (const [procedure, input] of [
         ['audit.list', { tenantId: a.tenantId }],
         ['lifecycle.archiveLink', { archiveId }],
+        ['moves.schedule', moveTo(ABROAD)],
       ] as const) {
         const res = await staff.call(procedure, input, owner.cookie);
         expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(409);
@@ -1682,7 +1736,8 @@ describe('fail closed', () => {
       expect(draft.status).toBeGreaterThanOrEqual(400);
       const tests = await call('experiments.list', { tenantId: a.tenantId });
       expect(tests).toBeGreaterThanOrEqual(400);
-      expect(tried).toBe(3);
+      expect(await call('moves.schedule', moveTo(ABROAD))).toBeGreaterThanOrEqual(500);
+      expect(tried).toBe(4);
       // No database was handed out, so no tenant reader ran; nothing of the rows committed.
       expect(opened.slice(from)).toEqual([]);
       expect(await accessRows(a.tenantId)).toHaveLength(before);

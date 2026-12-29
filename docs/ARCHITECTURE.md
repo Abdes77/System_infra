@@ -761,6 +761,17 @@ last in the next run. The procedure `hosting.notice` (feature `core`, every memb
 own move from 24 hours before the window until the switch, else null; its texts are the catalog namespace
 `hosting`.
 
+Staff plan moves through `moves.*` of the staff API (`packages/server-admin/src/procedures/moves.ts`, feature
+`admin.core`): `list` (`databases.read`), `schedule`, `reschedule` and `cancel` (`databases.move`); both permissions
+are held by `owner` alone. The rules are those of `pnpm db:move` (`packages/db/src/move-schedule.ts`), each a `VALIDATION`
+issue with its code. Each change is one transaction with its staff audit row, and locks the tenant's row, then
+the target's in `platform.databases`, then the move, as the switch does; so of two tenants scheduled to one target at the same
+moment the second is judged after the first (`lockMoveDatabases`, in the command too). `cancel` ends a `scheduled` move
+itself and stores `abort_requested` for one that is `copying` or `ready`; the runner ends that. Nobody is told that a move
+was cancelled. The staff API does not import `@erp/db/copy`, so it knows no hook that takes files along and refuses a move
+of a tenant with files to another region; it looks for them in the tenant's database, after the row
+`staff_access.move` in the tenant's log.
+
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
 region or else that of the named database: (1) the named database when it is `shared`, `active`,
@@ -4066,6 +4077,7 @@ The runners open the tenant themselves (`getTenantDb`).
 | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
 | `tests_read` | `experiments.list`, `get`, `events`, `report`, `forecast` with a tenant |
 | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
+| `move` | `moves.schedule` to a database in another region (whether the tenant has stored files) |
 
 `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
 that opens a tenant database. These write no such row, and why:

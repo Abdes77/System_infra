@@ -110,8 +110,11 @@ the decision in `docs/DECISIONS.md` and cover it with a case.
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (2,448 s at the last measured merge of main), in the background
-  with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
+- After your last change, one full verify, **in parts**: as one command it needs more than the 7,200 s a command may run here (29
+  December 2026). The parts are `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `--only test --shard
+  <n>/8` for n = 1 to 8, as on GitHub: the shards one after the other in the background, at most four in one command, each with its
+  own log and exit code; the three static parts at the same time as the first shards. All eleven exit 0 on the same tree, or the
+  verify has not passed; any change afterwards starts it over. Report each part with its exit code and time. It contains typecheck, lint, check and all tests: after it
   passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
   and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
   tests fail that this change cannot touch, run it once more and put both runs and the tests under `Findings:`; red
@@ -120,7 +123,7 @@ the decision in `docs/DECISIONS.md` and cover it with a case.
   check`; read each exit code). Two vitest processes never run at once: a full verify, `pnpm test` and `pnpm kpi:k1`
   each are one.
 - **A reviewer** who changed nothing writes the line `No changes needed.` alone on its line, then what was
-  checked. One who changed anything runs the step's checks and one full `pnpm verify`, and writes `Verify: exit
+  checked. One who changed anything runs the step's checks and one full verify in parts, and writes `Verify: exit
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built

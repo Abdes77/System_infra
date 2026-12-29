@@ -32,6 +32,8 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'intake.profiles',
   'recordTypeMoves.read',
   'recordTypeMoves.manage',
+  'databases.read',
+  'databases.move',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
