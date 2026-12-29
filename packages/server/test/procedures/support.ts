@@ -139,15 +139,20 @@ export async function crmWorkspace(
   const userIdOf = (role: RoleName | 'mover') => tenant.users[emails[role]] as string;
   const everyone = [...ROLE_NAMES, 'mover'] as const;
   for (const role of everyone) await setUserRoles(db, seedActor, userIdOf(role), [roleOf[role]]);
-  // Five people sign in, each with their own address, code and session: side by side.
+  // Each signs in with their own address, code and session: two at a time. All at once would pass the
+  // cap on a tenant's work at the same time (`db.concurrent`, 4), which counts in its usage.
   const member = async (role: RoleName | 'mover'): Promise<Member> => ({
     role: role as RoleName,
     email: emails[role],
     userId: userIdOf(role),
     session: await signInAs(emails[role], tenant.host),
   });
-  const [mover, ...others] = await Promise.all([member('mover'), ...ROLE_NAMES.map(member)]);
-  const members = Object.fromEntries(others.map((m) => [m.role, m])) as Record<RoleName, Member>;
+  const signedIn: Member[] = [];
+  for (let i = 0; i < everyone.length; i += 2) {
+    signedIn.push(...(await Promise.all(everyone.slice(i, i + 2).map(member))));
+  }
+  const mover = signedIn.pop() as Member;
+  const members = Object.fromEntries(signedIn.map((m) => [m.role, m])) as Record<RoleName, Member>;
   return {
     tenantId: tenant.tenantId,
     host: tenant.host,
