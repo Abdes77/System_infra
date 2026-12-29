@@ -11,6 +11,11 @@
 // Each needs one line in tools/checks/blocks-first-allow.json that says why it stays or which track
 // converts it. An address or a panel the check cannot read is an error of its own, never silence.
 // `findingsOf` reads the tree, `judge` holds what was found against the file.
+// The number to convert only falls: `onlyDown` holds the file against `main`'s. A new line with a
+// "track" passes only as the exception of rule R-B (design section 11): "track": "TBLK12" with
+// "added": "<track id>", until TBLK12 is finished.
+//   node tools/checks/blocks-first.mjs [root] [--count [--blocks]]
+// `--count` prints the figures and `--blocks` the pages of each general block; neither judges.
 // Not seen, and so left to a reader: a page without a path that draws something around the pages
 // under it (the shell does), a view that a component picks by the address it reads itself, a
 // component handed to `PageView` as a value, a component written into the options of a finished
@@ -20,19 +25,16 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseSync } from '@swc/core';
-import {
-  codeExtensions,
-  finish,
-  isTestPath,
-  read,
-  repoRoot,
-  rootFromArgs,
-  sourceFiles,
-} from './lib.mjs';
+import { codeExtensions, finish, isTestPath, read, repoRoot, sourceFiles } from './lib.mjs';
+import { mainVersionOf, newestMainVersionOf } from './main-version.mjs';
 
 const ALLOW = 'tools/checks/blocks-first-allow.json';
 const RULE = 'docs/REQUIREMENTS.md section 4.2';
 const KINDS = ['block', 'panel', 'route', 'table'];
+// The order in which the figures are printed.
+const SHOWN = ['route', 'block', 'panel', 'table'];
+// The track that converts what rule R-B let others build as planned (design 4.10).
+const LAST_TRACK = 'TBLK12';
 const APPS = ['client', 'admin'];
 const CATALOGUE = 'packages/server/src/ai/block-catalogue.json';
 const TABLES = 'packages/db/src/tenant-tables.ts';
@@ -779,7 +781,8 @@ const hasMember = (schema) =>
   Object.keys(schema?.properties ?? {}).length > 0 ||
   ['anyOf', 'oneOf', 'allOf'].some((k) => schema?.[k]?.some(hasMember));
 
-async function blockFindings(root, alsoCounted, errors) {
+/** Every block type of the tree: `{ type, settings, where }`. */
+async function blockTypes(root, errors) {
   const types = [];
   if (existsSync(join(root, CATALOGUE))) {
     let all = JSON.parse(read(root, CATALOGUE));
@@ -812,6 +815,11 @@ async function blockFindings(root, alsoCounted, errors) {
         types.push({ type: d.type, settings: settingsJsonSchema(d), where: staff });
     }
   }
+  return types;
+}
+
+async function blockFindings(root, alsoCounted, errors) {
+  const types = await blockTypes(root, errors);
   if (types.length === 0) return [];
   const modules = [...(await moduleNames(root))].map((name) => ({ name, words: wordsOf(name) }));
   return types.flatMap(({ type, settings, where }) => {
@@ -943,23 +951,172 @@ function judge(findings, { ceiling, alsoCounted, lines }, isArchived) {
   return errors;
 }
 
-const root = rootFromArgs();
+// ---------- only down ----------
+
+/** Main's allow file as `{ file }`, `{}` when main has none yet, or `{ why }` it cannot be said. */
+function allowOfMain(version) {
+  if (version.state === 'absent') return {};
+  if (version.state === 'unknown') return { why: version.why };
+  let file;
+  try {
+    file = JSON.parse(version.text);
+  } catch {
+    return { why: 'the file there is not JSON' };
+  }
+  const good =
+    Array.isArray(file?.lines) && KINDS.every((k) => typeof file.ceiling?.[k] === 'number');
+  return good ? { file } : { why: 'the file there has no "lines" and "ceiling"' };
+}
+
+/**
+ * What goes up compared with main's file: the new lines to convert that are no exception, and the
+ * kinds whose ceiling is above main's by more than the new lines that are the exception.
+ */
+function onlyDown(main, { ceiling, lines }, exceptionOpen) {
+  const keyOf = (l) => `${l.kind} ${l.name}`;
+  const had = new Set(main.lines.filter((l) => l && namesTrack(l)).map(keyOf));
+  const added = lines.filter((l) => namesTrack(l) && !had.has(keyOf(l)));
+  const excepted = (l) =>
+    exceptionOpen && l.track === LAST_TRACK && typeof l.added === 'string' && isTrack(l.added);
+  return {
+    refused: added.filter((l) => !excepted(l)).map(keyOf),
+    raised: SHOWN.filter(
+      (kind) =>
+        ceiling[kind] - main.ceiling[kind] >
+        added.filter((l) => l.kind === kind && excepted(l)).length,
+    ).map((kind) => ({ kind, here: ceiling[kind], main: main.ceiling[kind] })),
+  };
+}
+
+/** What `onlyDown` says against the file: errors, and what to say when there are none. */
+function compareWithMain(root, allow, exceptionOpen) {
+  const errors = [];
+  const base = allowOfMain(mainVersionOf(root, ALLOW));
+  if (base.why !== undefined)
+    return { errors, note: `; not compared with main (${base.why})`, warning: null };
+  if (base.file) {
+    const { refused, raised } = onlyDown(base.file, allow, exceptionOpen);
+    const exception = exceptionOpen
+      ? `, or (until ${LAST_TRACK} is finished) "track": "${LAST_TRACK}" with "added": "<your track id>"`
+      : '';
+    for (const key of refused)
+      errors.push(
+        `${ALLOW}: "${key}" is a new line to convert, which main does not have: the screens to convert ` +
+          `only fall. Make it from blocks, or give it "stays": true with its reason${exception}`,
+      );
+    for (const r of raised)
+      errors.push(
+        `${ALLOW}: the ceiling of ${r.kind} is ${r.here}, above the ${r.main} of main: the screens ` +
+          'to convert only fall',
+      );
+  }
+  const newest = allowOfMain(newestMainVersionOf(root, ALLOW)).file;
+  const behind = newest ? onlyDown(newest, allow, exceptionOpen).raised : [];
+  const figures = behind.map((r) => `${r.kind} ${r.here} here, ${r.main} in origin/main`);
+  const warning =
+    figures.length === 0
+      ? null
+      : `blocks-first warning: origin/main has moved on and has fewer screens to convert (${figures.join('; ')}). ` +
+        'The merge gate will refuse this until main is merged and the ceiling set.';
+  return { errors, note: '', warning };
+}
+
+// ---------- the figures ----------
+
+/** Per kind what is to convert and what stays, then the one line the progress report has too. */
+function countText(findings, lines) {
+  const found = new Set(findings.map((f) => `${f.kind} ${f.name}`));
+  const out = SHOWN.map((kind) => {
+    const own = lines.filter((l) => l.kind === kind);
+    const convert = own.filter(namesTrack);
+    const only = convert.filter((l) => !found.has(`${l.kind} ${l.name}`)).length;
+    const stay = own.filter((l) => l.stays === true).length;
+    return `${kind}: ${convert.length} to convert (${only} only expected, no such screen yet), ${stay} stay`;
+  });
+  const convert = lines.filter(namesTrack).length;
+  const stay = lines.filter((l) => l.stays === true).length;
+  out.push(`Hand-coded screens: ${convert} to convert, ${stay} stay`);
+  return out;
+}
+
+/** Every page of the configuration that ships: of the templates and the standard pages. */
+function pagesOf(root, errors) {
+  const folders = (dir) => (existsSync(join(root, dir)) ? readdirSync(join(root, dir)).sort() : []);
+  const files = folders('templates')
+    .map((t) => `templates/${t}/objects/pages.json`)
+    .filter((rel) => existsSync(join(root, rel)));
+  for (const app of folders('apps'))
+    for (const n of folders(`apps/${app}/src/pages`))
+      if (n.endsWith('.json')) files.push(`apps/${app}/src/pages/${n}`);
+  return files.flatMap((rel) => {
+    try {
+      const data = JSON.parse(read(root, rel));
+      return (data.objects ?? [data])
+        .map((o) => (o.body ?? o).root)
+        .filter((node) => node !== undefined);
+    } catch (e) {
+      errors.push(`${rel}: cannot be read (${e.message})`);
+      return [];
+    }
+  });
+}
+
+/** On how many pages each general block stands: each block type that no line converts. */
+async function blockUse(root, lines, errors) {
+  const converted = new Set(
+    lines.filter((l) => l.kind === 'block' && namesTrack(l)).map((l) => l.name),
+  );
+  const used = pagesOf(root, errors).map((page) => {
+    const types = new Set();
+    const look = (node) => {
+      if (typeof node?.type === 'string') types.add(node.type);
+      for (const under of [node?.children, ...Object.values(node?.slots ?? {})])
+        for (const n of [under ?? []].flat()) look(n);
+    };
+    look(page);
+    return types;
+  });
+  const general = (await blockTypes(root, errors))
+    .map((b) => b.type)
+    .filter((type) => !converted.has(type))
+    .sort();
+  return [
+    `Pages per general block (${used.length} pages):`,
+    ...general.map((type) => `  ${type}: ${used.filter((p) => p.has(type)).length}`),
+  ];
+}
+
+// ---------- the run ----------
+
+const args = process.argv.slice(2);
+const root = args.find((a) => !a.startsWith('--')) ?? repoRoot;
 const errors = [];
 const allow = allowOf(root, errors);
 const findings = await findingsOf(root, allow.alsoCounted, errors);
-errors.push(
-  ...judge(findings, allow, (track) => existsSync(join(root, 'autobuild/archive', track))),
-);
-const found = new Set(findings.map((f) => `${f.kind} ${f.name}`));
-const stands = (l) => found.has(`${l.kind} ${l.name}`);
-const figures = ['route', 'block', 'panel', 'table'].map((kind) => {
-  const own = allow.lines.filter((l) => l.kind === kind && namesTrack(l));
-  const today = own.filter(stands).length;
-  return `${kind} ${own.length} (${today} today, ${own.length - today} expected)`;
-});
-const stay = allow.lines.filter((l) => l.stays === true);
-finish(
-  'blocks-first',
-  errors,
-  `to convert: ${figures.join(', ')}; ${stay.filter(stands).length} stay today, ${stay.length - stay.filter(stands).length} more are expected to`,
-);
+const isArchived = (track) => existsSync(join(root, 'autobuild/archive', track));
+
+if (args.includes('--count')) {
+  const out = countText(findings, allow.lines);
+  if (args.includes('--blocks')) out.push(...(await blockUse(root, allow.lines, errors)));
+  console.log(out.join('\n'));
+  // Nothing is judged; what could not be read is still said, for the figures lack it.
+  if (errors.length > 0) console.error(errors.join('\n'));
+} else {
+  errors.push(...judge(findings, allow, isArchived));
+  const main = compareWithMain(root, allow, !isArchived(LAST_TRACK));
+  errors.push(...main.errors);
+  const found = new Set(findings.map((f) => `${f.kind} ${f.name}`));
+  const stands = (l) => found.has(`${l.kind} ${l.name}`);
+  const figures = SHOWN.map((kind) => {
+    const own = allow.lines.filter((l) => l.kind === kind && namesTrack(l));
+    const today = own.filter(stands).length;
+    return `${kind} ${own.length} (${today} today, ${own.length - today} expected)`;
+  });
+  const stay = allow.lines.filter((l) => l.stays === true);
+  finish(
+    'blocks-first',
+    errors,
+    `to convert: ${figures.join(', ')}; ${stay.filter(stands).length} stay today, ${stay.length - stay.filter(stands).length} more are expected to${main.note}`,
+  );
+  if (main.warning !== null) console.log(main.warning);
+}

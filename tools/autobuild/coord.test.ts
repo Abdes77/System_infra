@@ -71,6 +71,7 @@ type View = {
   branches: Record<string, string>;
   progress?: Record<string, { done: number; total: number }>;
   landed: Set<string>;
+  screens?: unknown;
 };
 const view = (h = 0, extra: Partial<View> = {}): View => ({
   now: at(h),
@@ -665,6 +666,23 @@ describe('progress for the owner', () => {
     expect(text).toContain('Not counted: screens put off until the mock-ups');
   });
 
+  it('has one line with the figure of the hand-coded screens', () => {
+    const state = seed(view());
+    const screens = {
+      lines: [{ track: 'TBLK7' }, { track: 'TBLK12' }, { stays: true }],
+    };
+    const v = view(0, { catalog: sized, parts, screens });
+    expect(progress(state, v).screens).toEqual({ convert: 2, stay: 1 });
+    const lines = progressText(state, v).split('\n');
+    const main = lines.findIndex((l: string) => l.startsWith('In main: '));
+    expect(lines[main + 1]).toBe('Hand-coded screens: 2 to convert, 1 stay');
+    for (const none of [null, undefined, {}]) {
+      const without = view(0, { catalog: sized, screens: none });
+      expect(progress(state, without).screens).toBeNull();
+      expect(progressText(state, without)).not.toContain('Hand-coded');
+    }
+  });
+
   it('says so when no usage figure is known', () => {
     const state = seed(view());
     const text = progressText(state, view(0, { catalog: sized }));
@@ -943,6 +961,28 @@ describe('two chains on one repository', () => {
     expect(text).toContain('e  heard from 0.0 h ago; orders read 0 of 1');
     expect(text).toContain('second  chain b and e, weekly limit resets thu 21:00 UTC, next in ');
     expect(Object.keys(store(one).read().state.chains)).toEqual(['e']);
+  });
+
+  it('reads the figure of the hand-coded screens from main, and does without it', () => {
+    const { one, two } = chains();
+    const file = join(one, 'tools', 'checks', 'blocks-first-allow.json');
+    const push = (text: string) => {
+      mkdirSync(join(one, 'tools', 'checks'), { recursive: true });
+      writeFileSync(file, text);
+      sh(one, 'add', '.');
+      sh(one, 'commit', '--quiet', '-m', 'screens');
+      sh(one, 'push', '--quiet', 'origin', 'HEAD:main');
+    };
+    const report = () => {
+      const r = coord(two, 'progress');
+      expect(r.code).toBe(0);
+      return r.out;
+    };
+    expect(report()).not.toContain('Hand-coded');
+    push(JSON.stringify({ lines: [{ track: 'TBLK7' }, { stays: true }, { stays: true }] }));
+    expect(report()).toContain('Hand-coded screens: 1 to convert, 2 stay');
+    push('{');
+    expect(report()).not.toContain('Hand-coded');
   });
 
   it('reads and writes a board that has grown past 1 MiB', () => {

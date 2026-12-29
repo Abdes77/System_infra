@@ -402,3 +402,210 @@ describe('blocks-first: the file', () => {
     expect(failures()[0]).toContain(`${ALLOW}: cannot be read`);
   });
 });
+
+/** A page of one route that stays, a standard page, two blocks and two templates with pages. */
+const smallRoot = () => {
+  const type = (name: string) => ({
+    type: name,
+    settings: { type: 'object', properties: { sort: {} } },
+  });
+  put(
+    'packages/server/src/ai/block-catalogue.json',
+    JSON.stringify(['list', 'figure', 'inboxLeads'].map(type)),
+  );
+  put('packages/config/src/feature-keys.ts', "export const FEATURE_KEYS = ['inbox.view'];\n");
+  put(ROUTER, route('component: MembersPage'));
+  const reason = 'Planned before blocks came first.';
+  allow(
+    [
+      { kind: 'block', name: 'inboxLeads', reason, track: 'TBLK12' },
+      { kind: 'route', name: 'client /later', reason, track: 'TBLK12', expected: 'TUI02' },
+      { kind: 'route', name: 'client /x', reason, stays: true },
+    ],
+    { block: 1, route: 1 },
+  );
+  const page = (node: object) => ({ kind: 'page', body: { root: node } });
+  const pages = (name: string, list: object[]) =>
+    put(`templates/${name}/objects/pages.json`, JSON.stringify({ objects: list }));
+  pages('a', [
+    page({ type: 'list', children: [{ type: 'list' }, { type: 'inboxLeads' }] }),
+    page({ type: 'text', slots: { side: [{ type: 'figure', children: [{ type: 'list' }] }] } }),
+  ]);
+  pages('b', [page({ type: 'list' })]);
+  put('apps/client/src/pages/members.json', JSON.stringify({ root: { type: 'figure' } }));
+};
+
+const COUNT = `route: 1 to convert (1 only expected, no such screen yet), 1 stay
+block: 1 to convert (0 only expected, no such screen yet), 0 stay
+panel: 0 to convert (0 only expected, no such screen yet), 0 stay
+table: 0 to convert (0 only expected, no such screen yet), 0 stay
+Hand-coded screens: 2 to convert, 1 stay
+`;
+
+describe('blocks-first: the figures', () => {
+  it('--count prints what is to convert and what stays', () => {
+    smallRoot();
+    const r = run(root, '--count', '--no-build');
+    expect([r.status, r.stderr, r.stdout]).toEqual([0, '', COUNT]);
+  });
+
+  it('--count --blocks also prints on how many pages each general block stands', () => {
+    smallRoot();
+    const r = run(root, '--count', '--blocks');
+    expect([r.status, r.stderr]).toEqual([0, '']);
+    expect(r.stdout).toBe(`${COUNT}Pages per general block (4 pages):
+  figure: 2
+  list: 3
+`);
+  });
+
+  it('--count judges nothing', () => {
+    allow([], { route: 7 });
+    put(ROUTER, route('component: MembersPage'));
+    expect(run(root, '--count').status).toBe(0);
+  });
+});
+
+describe('blocks-first: only down, compared with main', () => {
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 't',
+    GIT_AUTHOR_EMAIL: 't@localhost',
+    GIT_COMMITTER_NAME: 't',
+    GIT_COMMITTER_EMAIL: 't@localhost',
+    GIT_CONFIG_GLOBAL: '/dev/null',
+    GIT_CONFIG_NOSYSTEM: '1',
+  };
+  const git = (...args: string[]) => {
+    const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', env });
+    expect(r.status, r.stderr).toBe(0);
+    return r.stdout.trim();
+  };
+  const commit = (message: string) => {
+    git('add', '-A');
+    git('commit', '--quiet', '--allow-empty', '-m', message);
+  };
+  const reason = 'A list with operations, planned before blocks.';
+  const later = (name: string, more: object = {}) => ({
+    kind: 'route',
+    name: `client /${name}`,
+    reason,
+    track: 'TBLK12',
+    expected: 'TUI02',
+    ...more,
+  });
+  const stays = (name: string) => ({
+    kind: 'route',
+    name: `client /${name}`,
+    reason,
+    stays: true,
+    expected: 'TUI02',
+  });
+  const two = [later('a'), later('b')];
+  /** A repository whose origin/main is its first commit, on a branch of its own. */
+  const repository = (withFile = true) => {
+    git('init', '--quiet', '--initial-branch=main');
+    if (!withFile) rmSync(join(root, ALLOW));
+    else allow(two, { route: 2 });
+    commit('main');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '--quiet', '-b', 'track');
+  };
+
+  it('passes when main has no such file yet, and when the file is the same', () => {
+    repository(false);
+    allow(two, { route: 2 });
+    expect(passes()).not.toContain('not compared');
+    commit('the first list');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    expect(passes()).not.toContain('not compared');
+  });
+
+  it('passes with a lower ceiling, a new line that stays and a line that now stays', () => {
+    repository();
+    allow([later('a')], { route: 1 });
+    passes();
+    allow([later('a'), stays('b'), stays('c')], { route: 1 });
+    passes();
+  });
+
+  it('takes the exception of TBLK12, and nothing else that is new', () => {
+    repository();
+    const added = later('c', { added: 'TUI02' });
+    allow([...two, added], { route: 3 });
+    expect(passes()).toContain('route 3');
+    // Renamed, moved to another kind, or no longer staying: each is a new line.
+    allow([later('a'), later('z')], { route: 2 });
+    expect(failures()).toEqual([expect.stringContaining('"route client /z" is a new line')]);
+    allow([{ ...later('b'), kind: 'panel' }, later('a')], { route: 1, panel: 1 });
+    expect(failures()).toEqual([
+      expect.stringContaining('"panel client /b" is a new line'),
+      expect.stringContaining('the ceiling of panel is 1, above the 0 of main'),
+    ]);
+    put('autobuild/archive/TBLK12/SUMMARY.md', '# TBLK12\n');
+    allow([...two, added], { route: 3 });
+    const [line, ceiling, ...more] = failures();
+    expect(line).toMatch(/"route client \/c" is a new line .* "stays": true with its reason$/);
+    expect(ceiling).toContain('the ceiling of route is 3, above the 2 of main');
+    expect(more).toEqual([]);
+  });
+
+  it('compares with the main it holds, and warns when the newest has fewer', () => {
+    repository();
+    git('checkout', '--quiet', 'main');
+    allow([later('a')], { route: 1 });
+    commit('another track converts one');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    git('checkout', '--quiet', 'track');
+    commit('own work');
+    const out = passes();
+    expect(out).toContain('route 2 here, 1 in origin/main');
+    expect(out).toContain('The merge gate will refuse this until main is merged');
+    // Once main is merged in, the comparison is with origin/main itself.
+    git('merge', '--quiet', '--no-edit', 'origin/main');
+    allow(two, { route: 2 });
+    expect(failures()).toEqual([
+      expect.stringContaining('"route client /b" is a new line'),
+      expect.stringContaining('the ceiling of route is 2, above the 1 of main'),
+    ]);
+  });
+
+  it('says so when there is no origin/main', () => {
+    repository();
+    git('update-ref', '-d', 'refs/remotes/origin/main');
+    allow([...two, later('c')], { route: 3 });
+    expect(passes()).toContain('not compared with main (no ref origin/main)');
+  });
+
+  it('says so in a shallow clone without a common commit', () => {
+    repository();
+    commit('own work');
+    git('checkout', '--quiet', 'main');
+    commit('main goes on');
+    const origin = root;
+    const clone = mkdtempSync(join(tmpdir(), 'blocks-first-clone-'));
+    try {
+      git('clone', '--quiet', '--depth=1', '--no-single-branch', `file://${origin}`, clone);
+      root = clone;
+      git('checkout', '--quiet', 'track');
+      put(
+        'packages/config/src/feature-keys.ts',
+        "export const FEATURE_KEYS = ['calendar.view'];\n",
+      );
+      allow([...two, later('c')], { route: 3 });
+      expect(passes()).toContain('not compared with main (no common commit with origin/main');
+    } finally {
+      root = origin;
+      rmSync(clone, { recursive: true, force: true });
+    }
+  });
+
+  it('says so when the file on main is not JSON', () => {
+    git('init', '--quiet', '--initial-branch=main');
+    put(ALLOW, '{');
+    commit('broken');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    allow(two, { route: 2 });
+    expect(passes()).toContain('not compared with main (the file there is not JSON)');
+  });
+});
