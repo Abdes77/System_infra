@@ -1056,7 +1056,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADT2: chain e, since 2026-12-23T00:48Z
 - TADV: chain e, since 2026-12-22T22:34Z
 - TADY: chain c, since 2026-12-23T16:35Z
-- TAS1: chain f, since 2026-12-24T23:12Z
+- TAS1: chain a, since 2026-12-29T17:14Z
 - TAS5: chain a, since 2026-12-29T12:12Z
 - TBLK1: chain a, since 2026-12-29T12:10Z
 - TEVL2: chain a, since 2026-12-29T12:12Z
