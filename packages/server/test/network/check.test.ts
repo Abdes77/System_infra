@@ -13,7 +13,7 @@ import {
   type TenantReadTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
@@ -62,6 +62,14 @@ import {
   signInFrom,
   storedNetworkPolicy,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 

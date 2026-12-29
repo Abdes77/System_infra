@@ -87,6 +87,27 @@ export const databaseCredentials = platformSchema.table(
   ],
 );
 
+/**
+ * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only
+ * the migrator writes here.
+ */
+export const regions = platformSchema.table(
+  'regions',
+  {
+    id: text('id').primaryKey(),
+    servingRegion: text('serving_region')
+      .notNull()
+      .references((): AnyPgColumn => regions.id),
+    open: boolean('open').notNull().default(false),
+    hostingRegion: text('hosting_region'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('regions_id_check', sql`${t.id} ~ '^[a-z]{2,8}$'`),
+    check('regions_hosting_region_check', sql`${t.hostingRegion} ~ '^[a-z]{3}[0-9]$'`),
+  ],
+);
+
 export const features = platformSchema.table('features', {
   key: text('key').primaryKey(),
   description: text('description'),
@@ -198,6 +219,8 @@ export const signups = platformSchema.table('signups', {
     .default('started'),
   tenantId: uuid('tenant_id').references(() => tenants.id),
   createdAt: at('created_at').notNull().defaultNow(),
+  /** The region its workspace will live in, set by `signup_set_region` (migration 3110). */
+  region: text('region').notNull().default('eu'),
 });
 
 /**
@@ -489,6 +512,28 @@ export const finderRemovals = platformSchema.table(
     unique('finder_removals_place_key').on(t.placeId),
     unique('finder_removals_record_key').on(t.source, t.recordId),
     index('finder_removals_newest_idx').on(t.at.desc(), t.id.desc()),
+  ],
+);
+
+/**
+ * The assistant's stop for everyone (track TAS8, migration 4601): one row at most, set by staff.
+ * erp_client reads only its mode, through `platform_api.assistant_mode()`.
+ */
+export const assistantSwitch = platformSchema.table(
+  'assistant_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    mode: text('mode').notNull().default('on'),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [
+    check('assistant_switch_id_check', sql`${t.id} = 1`),
+    check(
+      'assistant_switch_mode_check',
+      sql`${t.mode} in ('on', 'ask_always', 'read_only', 'off')`,
+    ),
   ],
 );
 

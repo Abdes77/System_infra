@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
+
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
 
 | Track | Step | What Fable was to do | Commits / where |
@@ -447,6 +449,8 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+| TVSP2 | TVSP2S04 | independent review (section 12): the client API entry loads the server after the role check (apps/client/server/index.ts), tenant isolation; `assertSafeDbRole('client')` runs before `@erp/server` is imported and the app built, the same refusal message and exit 1, the safe start unchanged; done on Opus at high, Fable second look owed; withdrawn 22 December 2026: the file is main's version again | commits: 3d1cd28b (TVSP2S03), the TVSP2S04 commit (filled at build) |
+| TVSP2 | TVSP2S06c (review) | independent review of how `METAS` is filled in the request path of sign-in and permissions (done on opus at high) | `packages/server/src/middleware/rpc.ts`, `packages/server/test/request-path/procedure-metas.test.ts` |
 | T14K | T14KS01 | independent review of `tenant.country_pack_entities` and its revoked DELETE (tenant isolation, frozen clause tenancy.md §1.4; done on Opus at high) | 62c499b6f, 1fb89b790 |
 | T14K | T14KS02 | independent review of the server module `packages/server/src/packs/` (the gate, and appliers run in the caller's transaction; design P11; done on Opus at high) | da85b4382, 197b40d20 |
 | T14K | T14KS03 | independent review of the `money.packs.*` procedures, their isolation inputs and K1 cases (isolation and permissions; done on Opus at high) | 06996ee2f, 1105b64f6 |
@@ -507,6 +511,8 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
 | TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
 | TIMPK | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPK/PLAN_REVIEW.md` |
+- TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
+| T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
 | TIMPP | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPP/PLAN_REVIEW.md` |
 | T11F | plan review | completeness and architecture critic of the plan: done on Opus, sufficient by the rule of 22 December 2026 | `autobuild/archive/T11F/PLAN_REVIEW.md` |
 | T11F | T11FS01 (review) | independent isolation review of `purge_order`, `purge_tenant_batch` and tenancy §1.7 and §2.5: done on Opus at high; reviewed on Fable at high on 23 December 2026 at commit 41ba16ad3: no must-fix finding, three findings of the track repaired as C, D and E (`autobuild/archive/T11F/reports/T11F-second-look.md`) | 1cca86991, 22ff24dd4 |
@@ -518,6 +524,7 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | T11F | T11FS14a (review) | independent review of the archive drop's new lock order: done on Opus, sufficient by the rule of 22 December 2026 | 20cb8bd3f, 62abd3b87 |
 - TIMPCB plan review: completeness and architecture critic of the plan, run on opus high instead of fable — no commits (plan)
 | T14N | T14NS02 | independent review of the counters, their procedures and the fiscal-year lock (permissions and isolation; done on Opus at high) | `git log --oneline --grep '^T14NS02'` |
+| T15D | T15DS11 | second look at the whole track, whose reviews were done on Opus at high: the guards (T15DS01, migrations 1510 and 1515), the tables (T15DS02) with the restore change under `packages/server-admin/src/restore`, the registry and schema rule (T15DS04), the store writes (T15DS06, T15DS07), the system writes (T15DS08, T15DS08b), the isolation and permission cases (T15DS10), the dry run and the number rules of T15DS11 | 64456f2ec d6726c82e (S01), cfb0813d3 3b1fec3e1 (S02), ffc633ffa a5e93cce4 (S04), 89ce83e24 bdbe4e508 (S06), cccd4231d 406b51fac 49ef60310 (S07), ccdf08c2b add2dcb3b (S08), a300ef2d5 62a61e0a1 6694df5e0 (S08b), 66a44082b 81414c9e8 (S10), with the commits of T15DS11 |
 
 ## Track TS9B: stored totals in the record store
 
@@ -538,10 +545,22 @@ Planned on Opus at high; the commits are filled in at closing.
 | TIMPV1 | TIMPV1S04 (review) | independent review of the runner `packages/server/src/intake/sources/run.ts` and the word `import` in `ConnectorCallSource`: which connection, tenant and operation a source can reach, the V lines of the design review (runs on Opus at high) | 1cca0c6ee, 58f89f525 |
 | TIMPV1 | TIMPV1S05a (review) | review of the Pipedrive connector: a token with write rights, only GET, only the fixed host (runs on Opus at high) | 30e93cac4, 051083250; done on Opus, sufficient by the rule of 22 December 2026 |
 | TIMPV1 | TIMPV1S08 (review) | independent review of the hardening of the runner, the kit and Pipedrive, by an agent that saw neither the build nor the step (runs on Opus at high) | af18fa096, 73f6cced3 |
+| TIMPVJ | TIMPVJS08 (review) | independent review of the sign-in entry of jobber (review runs on Opus at high) | passed on 25 December 2026: no fault found in the sign-in entry, the connector or the source; two tests added, 60 planted faults each turn a test red; P1 of the shared code stays open at high; commits: 3583631c6, 3550d6f78 |
 
 ## TIMPA
 
 | TIMPA | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/TIMPA/PLAN_REVIEW.md` |
+| part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
+| TIMPS1 | TIMPS1S02 | the independent isolation review of the nine tables (migrations 4000 to 4003), done on Opus at high | `git log --oneline --grep '^TIMPS1S02'`: 8fa2cec9d, 100c3010f |
+| TIMPS1 | TIMPS1S04 | the independent permissions review of whose project it is (projects, runs, procedures), done on Opus at high | `git log --oneline --grep '^TIMPS1S04'`: ae248e887, b02a93b00 |
+| TIMPS1 | TIMPS1S05 | the independent isolation review of the file kind of a source and its uploads, done on Opus at high | `git log --oneline --grep '^TIMPS1S05'`: 77fa5f813, 6d4bc2c31 |
+| TIMPS1 | TIMPS1S06d | the independent review of reading a scanned file into staging and showing staging, done on Opus at high | `git log --oneline --grep '^TIMPS1S06d'`: f9a83d1c9, 3268dbc5e |
+| TIMPS1 | TIMPS1S07 | the independent permissions review of the targets of a plan and of saving it, done on Opus at high | `git log --oneline --grep '^TIMPS1S07'`: ac11258ba, e6b2a7131 |
+| TIMPS1 | TIMPS1S09a | the independent review of the mark: who can write it, what it makes quiet, done on Opus at high | `git log --oneline --grep '^TIMPS1S09a'`: a972a268b, bbedf38c5 |
+| TIMPS1 | TIMPS1S09b | the independent review of settling the ledger of a run, done on Opus at high | `git log --oneline --grep '^TIMPS1S09b'`: c85cb389f, 01511729d |
+| TIMPS1 | TIMPS1S10b | the independent isolation review of what a restore does with imports, done on Opus at high | `git log --oneline --grep '^TIMPS1S10b'`: 9e7b09ed9, 07dd6a17a |
+| TIMPS1 | TIMPS1S11 | the independent review of the whole track (isolation, permissions, the mark) and its repairs, done on Opus at high | `git log --oneline --grep '^TIMPS1S11'`: c238cb8e3 and its review |
+| TIMPS1 | all of the above | **Done on Fable on 25 December 2026** by an agent that did not see the work: the whole track at 556afb7fa and the repairs at 27e80fea0, no MUST. It did not read `propose.ts`, the second half of `plan.ts`, nor most isolation cases; those stand on the Opus reviews | `autobuild/archive/TIMPS1/reports/TIMPS1-isolation.review.md` |
 - TLFC (part 39, the catalogue of businesses): combined independent review of isolation and permissions, steps TLFCS05, 06, 07 and 15 and the import's store (was fable high, ran on opus high, verdict pass: `autobuild/reviews/TLFC-isolation-permissions.md`) — commits: 1d96aa28, d3c9f381, 0199d42b, 90cd0a9e, their review commits c3e49fcc, 52b2f64b, e7fd25e5, 3713892a, and the commit `TLFC: independent review of isolation and permissions`
 - TLFC repair (part 39): the database role `erp_finder_import`, the removal list and its staff procedures (TLFCS21), and the check of the import's bucket key (TLFCS22) (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS21.review.md`, `TLFCS22.review.md`) — commit: `TLFCS21, TLFCS22: the import with little power, a checked index, removals`
 - TLFC second repair (part 39): TLFCS23, bounds and grants of migration 3902, clause 1.10 of `docs/contracts/tenancy.md`, the seven questions about the import's bucket key (was fable high, ran on opus high, verdict pass: `autobuild/archive/TLFC/reports/TLFCS23.review.md`) — commits: `TLFCS23: built, not yet reviewed` and `TLFCS23: the independent review and its repairs`

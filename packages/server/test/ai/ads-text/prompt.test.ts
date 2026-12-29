@@ -2,8 +2,8 @@
 // as `lengthRules` gives them, and the brief as data that cannot close its marker. No model is asked.
 import { type AdsPlatform, checkAdText, lengthRules, type TextKind } from '@erp/ads-text';
 import { FEATURES } from '@erp/config';
-import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput } from '../../../src/adapters/model.ts';
 import { boundedInput } from '../../../src/ai/ads-text/input.ts';
 import {
@@ -16,6 +16,13 @@ import { seedTenant } from '../../../src/testing.ts';
 import { ensureStandardPlan } from '../../billing/support.ts';
 import { unique } from '../../request-path/support.ts';
 import { adsInput, adText, mapStrings, stringsOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PAIRS: [AdsPlatform, TextKind][] = [
   ['google', 'search'],

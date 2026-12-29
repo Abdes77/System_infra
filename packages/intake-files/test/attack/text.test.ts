@@ -3,7 +3,7 @@
 // is what the file took before its repair.
 import { parse } from 'csv-parse/sync';
 import iconv from 'iconv-lite';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { piecesOf, readCsv, rowsOf } from '../../src/csv.ts';
 import { type ReadLimits, readSource } from '../../src/index.ts';
 import { Budget, effectiveLimits } from '../../src/limits.ts';
@@ -12,6 +12,11 @@ import { decodeText } from '../../src/text.ts';
 import { readVcard } from '../../src/vcard.ts';
 import { lines, utf8 } from '../make/bytes.ts';
 import { random } from '../random.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 async function read(bytes: Uint8Array | string, limits: Partial<ReadLimits> = {}) {
   const result = await readSource({

@@ -1,20 +1,18 @@
 # Hand-over of track TIP10
 
-Session `session_016RdqYjjaQxgH3BgHzgpWfJ`, chain F, branch `claude/final-build-tip10`. `autobuild/state.json` says how far the
+Begun by chain F on `claude/final-build-tip10`; now chain C, branch `claude/final-build-tip10-c`. `autobuild/state.json` says how far the
 steps are and `node autobuild/ab.mjs start` gives the next action; this file holds only what they do not say.
 
 - 25 December 2026, 03:45 UTC: the corrected ten-step plan is applied (`autobuild/PLAN_REVIEW.md`, five rounds) and TIP1's KPI
   runner is in the tree unchanged (commit 61163375c of `claude/final-build-tip1`).
 - 25 December 2026, 20:00 UTC: S01 to S05 and S09 done and reviewed, briefs corrected (round 8 of `PLAN_REVIEW.md`); `main` (cf5644d00) merged between S03 and S04 (conflict only in
   `docs/DECISIONS.md`, both sides kept). Then `main` (44bf6a0d1, with TAS3) merged after S09. Next: S10. What S03 cannot read is listed in `autobuild/reports/TIP10S03.review.md`.
-- **25 December 2026, 20:45 UTC, stopped by the account's weekly limit (open again on 31 December, 13:00 UTC).** Done and reviewed: S01 to
-  S05, S09 (6 of 10). S10 is built, its full verify ended with exit 0
-  (138,938 tests) and its gate passed at about 22:00 UTC; **its review has not begun**.
-  - **Go on:** `pg_ctlcluster 16 main start`; `node autobuild/ab.mjs next` prints the review of S10 (base `29ee75d56`): start it. Then S07, S06,
-    S08 and the closing.
-  - The merge of `main` (fbaad2be6) was read independently: sound. Its two small text corrections are still to be made between two
-    steps: in `docs/DECISIONS.md` ("eleven fixtures": the client's file holds both devices in all thirteen but for the one fault of three)
-    and in `docs/ARCHITECTURE.md` (the line that names only `microphone=(self)` names the camera too).
+- **29 December 2026: chain C carries the track on** on the copy `claude/final-build-tip10-c` (session `session_01Mqro95h5DyKhWk1rccZrkk`, check-in at
+  minute 56). Nothing waits for 31 December or for chain F any more, and chain F's branch is not written to.
+  - S10 is reviewed and closed (7 of 10). Then `main` (4117a9995) was merged: four conflicts, both sides kept, and the two text corrections of the earlier
+    merge's reader made. Next: S07, S06, S08, the closing (`autobuild/CHAIN_C.md`, difference 6: no pull request, one message to the chain session).
+  - A builder starts its full `pnpm verify` detached in a worktree of its commit and ends; the session waits for it and writes `Verify: exit <n>`.
+  - At the closing: `tools/test/count-baseline.json` gets the track's tests from the last full run.
 - To change the plan between two steps: `ab.mjs pause <reason>` before the gate that closes a step, the gate, edit, `ab.mjs replan`,
   `ab.mjs resume`, `ab.mjs next`.
 - **TAS3** is in `main` and joined: the client sends camera and microphone `(self)`; `docs/THREAT_MODEL.md` says it.

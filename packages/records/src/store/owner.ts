@@ -32,6 +32,7 @@ import {
 } from './computed.ts';
 import { type StoreContext, toRow, typeOf, UUID } from './get.ts';
 import { callerVersion } from './history.ts';
+import { dropSystem, refuseSystemRows } from './system-fields.ts';
 import { totalsKeyPrefix } from './totals.ts';
 import { asJson, expectedVersionIssues, idsOf, locked, readAgain, storedOf } from './write.ts';
 
@@ -76,6 +77,7 @@ export async function setRecordOwner(
     ...(deps.beforeWrite ? { beforeWrite: deps.beforeWrite } : {}),
   };
   const type = typeOf(ctx, typeId);
+  refuseSystemRows(type);
   const step = locked(ctx, type, id, 'update');
   type Stored = NonNullable<typeof step.state.raw>;
 
@@ -91,7 +93,9 @@ export async function setRecordOwner(
       const user = ctx.actor.userId;
       if (typeof user !== 'string' || maker !== user || owner !== user) throw new ForbiddenError();
     },
-    validate: async () => {
+    validate: async (tx) => {
+      // A document that is not a draft keeps its owner, and so does a line of one.
+      await step.refuseFixed(tx, 'id');
       const issues: ValidationIssue[] = expectedVersionIssues(input.expectedVersion);
       if (typeof input.ownerId !== 'string' || !UUID.test(input.ownerId)) {
         issues.push({ path: 'ownerId', code: 'invalid_id' });
@@ -117,7 +121,10 @@ export async function setRecordOwner(
           version: cur + 1,
           values: storedOf(stored, computed),
         });
-        if (saves) computed = changedComputed(stored, computeStored(ctx, type, next()));
+        if (saves) {
+          const all = changedComputed(stored, computeStored(ctx, type, next()));
+          computed = dropSystem(type, all);
+        }
         if (ruled) await checkRules(ctx, tx, type, next());
       }
       const params: unknown[] = [ctx.actor.userId, input.ownerId];

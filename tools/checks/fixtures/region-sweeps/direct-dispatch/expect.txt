@@ -1,0 +1,3 @@
+region-sweeps check failed:
+  packages/jobs/src/lanes.ts:1: dispatchDatabaseIds reaches the databases of every region (use localDispatchIds of @erp/db/queue)
+  packages/jobs/src/lanes.ts:4: dispatchDatabaseIds reaches the databases of every region (use localDispatchIds of @erp/db/queue)

@@ -5,7 +5,7 @@
 import { gunzipSync } from 'node:zlib';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createLocalObjectStore } from '@erp/server/adapters';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
@@ -34,6 +34,19 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { fakeS3, tempDir } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date();
 const platform = (text: string, params: unknown[]) =>
@@ -227,6 +240,42 @@ describe('a deleted tenant that a restore of the platform database brings back',
     expect(await entryOf(tenantId, last.id)).toMatchObject({ rows, filesRemoved: 2, retained });
     expect(last.row?.result).toMatchObject({ filesRemoved: 2, retainedFiles: kept.length });
   }, 90_000);
+
+  it('names no file of an earlier deletion that ended before its line', async () => {
+    const { tenantId } = await newTenant('dlh');
+    await plantAudit(tenantId, [
+      { table: 'audit_log_v2', id: newId(), at: '2025-03-05T10:00:00Z' },
+    ]);
+    // Its audit log is kept and registered; then a restore run stops it before it removes anything.
+    const first = await remove(tenantId, {
+      afterPhase: async (next) => {
+        if (next !== 'objects') return;
+        await platform(
+          `insert into platform.tenant_restore_runs
+             (id, tenant_id, at, dry_run, reason, requested_by, via)
+           values ($1, $2, now(), true, 'certificate test', $3, 'api')`,
+          [newId(), tenantId, newId()],
+        );
+      },
+    });
+    expect([first.state, first.row?.error_code]).toEqual(['failed', 'restore_open']);
+    const before = (await registered(tenantId)).map((f) => f.object_key);
+    expect(before.some((key) => key.includes(first.id))).toBe(true);
+    await platform(
+      `update platform.tenant_restore_runs set state = 'cancelled' where tenant_id = $1::uuid`,
+      [tenantId],
+    );
+    const last = await remove(tenantId);
+    expect(last.state).toBe('done');
+    const [certificate] = await platform(
+      'select retained from platform.deletion_certificates where tenant_id = $1::uuid',
+      [tenantId],
+    );
+    const keys = ((certificate?.retained ?? []) as { key: string }[]).map((f) => f.key);
+    expect(keys.some((key) => key.includes(last.id))).toBe(true);
+    expect(keys.filter((key) => key.includes(first.id))).toEqual([]);
+    expect(JSON.stringify(await entryOf(tenantId, last.id))).not.toContain(first.id);
+  }, 60_000);
 
   it('counts a file once when the first deletion failed before its row went', async () => {
     const { tenantId } = await newTenant('dlg');

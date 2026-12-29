@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import type { Actor, SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressPolicy } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -31,6 +31,14 @@ import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const LIMIT = 262_144;
 const HOST = 'api.tadhs02.example.com';

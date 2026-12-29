@@ -87,6 +87,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'ROUTE_TAKEN',
   'ACCOUNT_TAKEN',
   'SIGNUP_NOT_STARTED',
+  'SIGNUP_PROVISIONED',
+  'REGION_CLOSED',
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
@@ -204,6 +206,9 @@ export const PING_LIMIT_MS = 5000;
 
 /** How long `database_touch` waits for an answer, in milliseconds. */
 export const TOUCH_LIMIT_MS = 5000;
+
+/** How long `assistant_mode` waits for an answer, in milliseconds. */
+export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
@@ -557,6 +562,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         }),
       );
     },
+    async billing_notices_claim_region(region, limit) {
+      const list = await rows(
+        'select * from platform_api.billing_notices_claim_region($1::text, $2::int)',
+        [region, limit],
+      );
+      return list.map(
+        (r): BillingNotice => ({
+          tenantId: r.tenant_id as string,
+          key: r.key as string,
+          kind: r.kind as BillingNoticeKind,
+        }),
+      );
+    },
     async billing_notice_sent(tenantId, key) {
       await rows('select platform_api.billing_notice_sent($1::uuid, $2::text)', [tenantId, key]);
     },
@@ -676,6 +694,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         offerId,
       ]);
       return signupOf(r as Row);
+    },
+    async regions_open() {
+      const result = await rows('select id from platform_api.regions_open()');
+      return result.map((r) => r.id as string);
+    },
+    async signup_set_region(signupId, region) {
+      await rows('select platform_api.signup_set_region($1::uuid, $2::text)', [signupId, region]);
     },
     async signup_mark_trial(signupId, ipHash) {
       const r = await first('select platform_api.signup_mark_trial($1::uuid, $2::text) as marked', [
@@ -1034,9 +1059,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       return result.map((r) => Object.values(r)[0] as string);
     },
+    async sweep_region_tenants(region, after, limit) {
+      const result = await rows(
+        'select * from platform_api.sweep_region_tenants($1::text, $2::uuid, $3::int)',
+        [region, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
     async database_tenants(databaseId, after, limit) {
       const result = await rows(
         'select * from platform_api.database_tenants($1::text, $2::uuid, $3::int)',
+        [databaseId, after, limit],
+      );
+      return result.map((r) => Object.values(r)[0] as string);
+    },
+    async tenant_settles(tenantId) {
+      const r = await first('select platform_api.tenant_settles($1::uuid) as settles', [tenantId]);
+      return r?.settles === true;
+    },
+    async settling_tenants(databaseId, after, limit) {
+      const result = await rows(
+        'select * from platform_api.settling_tenants($1::text, $2::uuid, $3::int)',
         [databaseId, after, limit],
       );
       return result.map((r) => Object.values(r)[0] as string);
@@ -1338,6 +1381,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         acceptsNew: r.accepts_new as boolean,
         touchedAt: r.touched_at as Date | null,
       }));
+    },
+    async database_region(databaseId) {
+      const r = await first('select platform_api.database_region($1::text) as region', [
+        databaseId,
+      ]);
+      return (r?.region as string | null | undefined) ?? null;
     },
     async database_endpoint(databaseId) {
       const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
@@ -1666,6 +1715,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async finder_removed(ids) {
       const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
       return (r as Row).removed as string[];
+    },
+    async assistant_mode() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select platform_api.assistant_mode() as mode';
+      const [r] = await rows(text, [], ASSISTANT_MODE_LIMIT_MS);
+      return String((r as Row).mode);
     },
     async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
       await rows(

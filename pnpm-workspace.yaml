@@ -150,7 +150,8 @@ catalog:
   # Draws the codes of the reader's tests (TIP10S03; MIT, development only). Not `bwip-js`: that one
   # is the same code with the font Inconsolata, whose licence (OFL-1.1) is not on our list.
   "@bwip-js/generic": 4.11.4
-  # Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  # Checks the query texts of the monday.com and Jobber fakes against a schema (TIMPVDS01b, TIMPVJS02; MIT,
+  # development only).
   graphql: 17.1.0
   # The open-source Workers runtime: runs the script runtime's own files as Cloudflare does
   # (packages/script-sdk/test/workerd.test.ts; Apache-2.0, development only; no install script runs).

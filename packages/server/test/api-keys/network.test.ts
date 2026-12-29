@@ -6,9 +6,9 @@
 import { contract, publicPaths } from '@erp/api-contract';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineApiCredentialKind } from '../../src/api-keys/credentials.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
@@ -30,6 +30,15 @@ import {
 } from '../procedures/support.ts';
 import { closeTenant, lockTenant } from '../request-path/support.ts';
 import { keyFor, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const wire = vi.hoisted(() => ({
   on: false,

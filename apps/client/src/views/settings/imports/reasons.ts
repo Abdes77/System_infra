@@ -81,12 +81,17 @@ const GROUPS: Record<string, readonly string[]> = {
   invalid_schedule: ['invalid_schedule'],
   row_data: [
     'conflict',
+    'document_parent',
+    'document_posted',
     'id_taken',
     'invalid_format',
     'invalid_id',
     'invalid_row',
     'invalid_type',
     'key_reused',
+    'number_taken',
+    'period_locked',
+    'system_column',
     'too_many_cells',
   ],
 };

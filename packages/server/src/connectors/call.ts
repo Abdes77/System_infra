@@ -18,8 +18,12 @@
 // before the call when it runs out within 60 seconds (`oauth/refresh.ts`). A read that the vendor
 // answers 401 while another caller refreshes the token is sent once more with the new one
 // (`changedToken`); a write never is. Of the
-// platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
-// from the answer and the record like the values a connector names.
+// platform's OAuth names only the access token is handed to the gate; the refresh token and a
+// client of the connection (`splitSecrets`) are cleaned from the answer and the record like the
+// values a connector names. The platform's values (`platformSecrets`) are handed to the gate and to
+// no code of the connector, and are always cleaned, whether or not the request named one: in a pass
+// of their own before every other value, for some of the others are typed by the tenant, and one that
+// overlaps a platform value would show where it was right (`platformCleaner`, TIMPVHS04c).
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
 // `read` makes of it is cleaned once more, also of the secrets the request itself carried.
 import { randomInt, randomUUID } from 'node:crypto';
@@ -33,7 +37,7 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
-  redactSecrets,
+  secretRedactor,
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
@@ -42,29 +46,30 @@ import { clientSecretValues } from './oauth/flow.ts';
 import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
 import { readOAuthStatus } from './oauth/store.ts';
 import {
+  accountHosts,
+  type ConnectorCallSource,
   type ConnectorDef,
   ConnectorInputError,
   type ConnectorOperation,
   type DeclaredOutput,
   getConnector,
   hostOf,
-  OAUTH_SECRET_NAMES,
+  hostsForm,
+  mayCall,
+  namesGateValue,
+  OAUTH_GATE_NAME,
   oauthFlowUsable,
   oauthUsable,
+  platformCleaner,
+  platformValues,
   policyFor,
+  splitSecrets,
 } from './registry.ts';
+import { retryAfterOf } from './retry-after.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
 import { boxOwner, type ConnectionRow, connectionPin, readConnection } from './store.ts';
 
-/** Who caused a call; `connector_calls_source_check` holds these and later tracks' values. */
-export type ConnectorCallSource =
-  | 'test'
-  | 'workflow'
-  | 'schedule'
-  | 'datasource'
-  | 'import'
-  | 'script'
-  | 'inbox';
+export type { ConnectorCallSource };
 
 /** The most bytes of an answer a caller can ask for with `ConnectorCallInput.body`. */
 export const CONNECTOR_BODY_MAX_BYTES = 5_242_880;
@@ -141,28 +146,6 @@ const SENT_CODES: ReadonlySet<string> = new Set([
 
 const isTransientStatus = (status: number): boolean => status === 429 || status >= 500;
 
-const MAX_RETRY_AFTER_SECONDS = 86_400;
-
-/** The three forms of an HTTP date (RFC 9110 5.6.7); the last one names no zone and is UTC too. */
-const HTTP_DATES = [
-  /^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/,
-  /^[A-Z][a-z]{2,5}day, \d{2}-[A-Z][a-z]{2}-\d{2} \d{2}:\d{2}:\d{2} GMT$/,
-  /^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/,
-];
-
-/**
- * The seconds a `Retry-After` header asks to wait, a number or an HTTP date; undefined when it is
- * neither, or when none are left.
- */
-function retryAfterOf(value: string | undefined): number | undefined {
-  const text = value?.trim() ?? '';
-  let seconds = 0;
-  if (/^\d{1,12}(\.\d{1,9})?$/.test(text)) seconds = Number(text);
-  else if (HTTP_DATES.some((form) => form.test(text)))
-    seconds = (Date.parse(text.endsWith('GMT') ? text : `${text} GMT`) - Date.now()) / 1000;
-  return seconds > 0 ? Math.min(Math.ceil(seconds), MAX_RETRY_AFTER_SECONDS) : undefined;
-}
-
 /** The most characters of a detail as JSON; a larger one is left out. */
 const MAX_DETAIL_CHARS = 2048;
 /** The content type of a `raw` answer that names none. */
@@ -170,11 +153,11 @@ const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 
 /** A token that runs out within this many seconds is refreshed before the call. */
 export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
-/** The one OAuth name handed to the gate; the platform's other names never are. */
-const OAUTH_GATE_NAME = 'oauthAccessToken';
-const OAUTH_KEPT_NAMES: readonly string[] = OAUTH_SECRET_NAMES.filter((n) => n !== OAUTH_GATE_NAME);
 
-/** Cleans every form of the values a connector names from a text; the identity when none. */
+/**
+ * Cleans a text of the platform's values, then of every form of the other values a call knows; the
+ * identity when there are none.
+ */
 type Clean = (text: string) => string;
 
 /**
@@ -196,24 +179,20 @@ function cleanFormsOf(value: string): string[] {
 }
 
 /**
- * The cleaning of the non-empty values `def.cleanSecrets` names for the opened `values`, and of
- * the `extra` values (the platform's OAuth values the gate is not handed, and the values the caller
- * names in `ConnectorCallInput.clean`).
+ * The cleaning of the non-empty `values`: those `def.cleanSecrets` names for the opened ones, the
+ * platform's OAuth values the gate is not handed, and those the caller names in
+ * `ConnectorCallInput.clean`. The second of the two passes: `platformSecrets` go first.
  */
-function cleanOf(
-  def: ConnectorDef,
-  values: Readonly<Record<string, string>>,
-  extra: readonly string[] = [],
-): Clean {
-  const named = [...(def.cleanSecrets?.(values) ?? []), ...extra].filter(
-    (v): v is string => typeof v === 'string' && v !== '',
-  );
+function cleanOf(values: readonly string[]): Clean {
+  const named = values.filter((v): v is string => typeof v === 'string' && v !== '');
   if (named.length === 0) return (text) => text;
-  const forms: Record<string, string> = {};
-  named.flatMap(cleanFormsOf).forEach((form, i) => {
-    forms[`f${i}`] = form;
-  });
-  return (text) => redactSecrets(text, forms);
+  // The search is built once, when the first text comes, for every text of the call: building it
+  // reads every form of every value, cleaning a short text next to nothing.
+  let search: Clean | undefined;
+  return (text) => {
+    search ??= secretRedactor(named.flatMap(cleanFormsOf));
+    return search(text);
+  };
 }
 
 /** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
@@ -231,10 +210,9 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 }
 
 /**
- * What `body.read` made of an answer, cleaned with `cleanJson`. All its texts are searched at once,
- * joined by a mark no answer can foresee: a cleaning builds its search anew for every text, which
- * for the cells of thousands of rows would hold the one thread for minutes. A number that holds a
- * value (a secret of digits, echoed in escapes and converted) becomes null.
+ * What `read` of an operation or of `body` made of an answer, cleaned with `cleanJson`. All its texts
+ * are searched at once, joined by a mark no answer can foresee. A number that holds a value (a secret
+ * of digits, echoed in escapes and converted) becomes null.
  */
 function cleanData(data: Json, clean: Clean): Json {
   const texts: string[] = [];
@@ -290,8 +268,8 @@ function errorDetail(
   }
 }
 
-function refused(code: string, started: number): ConnectorCallResult {
-  return { ok: false, code, ms: Date.now() - started, transient: false };
+function refused(code: string, started: number, transient = false): ConnectorCallResult {
+  return { ok: false, code, ms: Date.now() - started, transient };
 }
 
 function bodyBytes(body: EgressRequest['body']): number {
@@ -351,6 +329,26 @@ function pathWithPlaceholders(url: string): string {
     new RegExp(`${token}(\\d+)x`, 'g'),
     (_m, i: string) => `{{secret:${names[Number(i)] ?? ''}}}`,
   );
+}
+
+/**
+ * A `.` or `..` of a path as the URL parser knows them: with `%2e` for a dot and `\` for a slash, also
+ * before the spaces and control characters it drops at the end of a URL. One straight after a
+ * placeholder counts too, for the value may end with a `/`.
+ */
+const DOT_SEGMENT = /(?:[\\/]|\}\})(?:\.|%2e){1,2}(?:[\\/]|[^!-\uffff]*$)/i;
+
+/**
+ * Whether a built URL would make the vendor see a part of a value: a `%`, alone or with one hex digit,
+ * straight before the placeholder is read as one character with the first of the value, and a `..` in
+ * the path takes the last part of a value that holds a `/`. The vendor could name the rest, which no
+ * cleaning finds. Tabs and line ends are passed over, for the URL parser drops them.
+ */
+function cutsPlaceholder(url: string): boolean {
+  const text = url.replace(/[\t\r\n]/g, '');
+  if (/%[0-9a-f]?\{\{secret:/i.test(text)) return true;
+  const [path = ''] = text.split(/[?#]/);
+  return path.includes('{{secret:') && DOT_SEGMENT.test(path);
 }
 
 /** What a call is remembered as when the gate made no record: the built request, no query. */
@@ -464,6 +462,41 @@ interface Prepared {
   connection: ConnectionRow;
   def: ConnectorDef;
   op: ConnectorOperation;
+  /** The connector's `platformSecrets`, by name; empty for a connector without. */
+  platform: Record<string, string>;
+}
+
+/**
+ * The platform's values for this call, or the refusal: `invalid_input` when a text of the settings
+ * or the input could name one (`build` puts them into the request, where the gate fills any
+ * placeholder), `oauth_not_configured` when one is missing. Other connectors have none and are asked
+ * nothing: there a placeholder can only name the tenant's own secret.
+ */
+function platformOf(
+  def: ConnectorDef,
+  settings: JsonObject,
+  input: JsonObject,
+): { platform: Record<string, string> } | { refusal: string } {
+  if (def.platformSecrets === undefined) return { platform: {} };
+  if (namesGateValue(settings) || namesGateValue(input)) return { refusal: 'invalid_input' };
+  const { values, complete } = platformValues(def);
+  return complete ? { platform: values } : { refusal: 'oauth_not_configured' };
+}
+
+/**
+ * Whether the stored row still names the host its settings give, asked of account hosts only: the
+ * settings are what the call goes by and the `host` column is what `connections.list` shows, so a
+ * row where they differ, or whose settings name no host of the connector, was changed by something
+ * other than the store. For `http` a changed column alone means nothing: its base URL decides.
+ */
+function accountHostFits(connection: ConnectionRow, def: ConnectorDef): boolean {
+  if (hostsForm(def).form !== 'account') return true;
+  try {
+    return accountHosts(def, connection.settings).api === connection.host;
+  } catch (error) {
+    if (error instanceof ConnectorInputError) return false;
+    throw error;
+  }
 }
 
 /** Step 1: the connection, its connector and the operation, or the refusal (no call record). */
@@ -474,30 +507,56 @@ async function prepare(
   const found = usableConnection(await readConnection(db, c.connectionId), c.features);
   if ('refusal' in found) return found;
   const { connection, def } = found;
+  // Before the token refresh, and also for a connection without a secret box.
+  if (!accountHostFits(connection, def)) return { refusal: 'secrets_unavailable' };
   const op = def.operations.find((o) => o.key === c.operation);
-  if (op === undefined) return { refusal: 'invalid_input' };
-  return { connection, def, op };
+  // An operation closed to this caller is answered like one the connector does not have.
+  if (op === undefined || !mayCall(op, c.source)) return { refusal: 'invalid_input' };
+  // Asked again after a refresh, of the row as it is then.
+  const own = platformOf(def, connection.settings, c.input);
+  return 'refusal' in own ? own : { connection, def, op, platform: own.platform };
+}
+
+/**
+ * After a refresh that answered `refreshed`: whether the row read since then lost the token again,
+ * to an update that moved the connection or gave it another client. Without this the gate would
+ * answer `secret_unknown`, which ends an import; the next try gets a new token. Asked only of the
+ * connectors whose updates can do that beside a refresh: account hosts and a client of their own.
+ */
+function tokenGone(connection: ConnectionRow, def: ConnectorDef): boolean {
+  const own = hostsForm(def).form === 'account' || def.oauth?.client === 'connection';
+  // Written in one statement with the box, always.
+  return own && !connection.secretNames.includes(OAUTH_GATE_NAME);
 }
 
 interface Opened {
   secrets: Record<string, string>;
+  /** The first pass: the platform's values alone; null for a connector without. */
+  ours: Clean | null;
+  /** The second pass alone, for what the first has been over. */
+  others: Clean;
+  /** Both passes. */
   clean: Clean;
-  /** `clean` that also cleans the `more` values. */
+  /** `clean` that also cleans the `more` values, in its second pass. */
   cleanWith: (more: readonly string[]) => Clean;
-  /** The platform's OAuth values the gate is not handed (our client's secret too): only cleaned. */
-  kept: readonly string[];
+  /**
+   * The access token, what was derived and the values only cleaned, none of the platform's: a second
+   * try cleans those of the first and its own in its second pass (`changedToken`).
+   */
+  known: readonly string[];
 }
 
 /**
  * Step 2: the opened and derived secrets, or the refusal (no call record). The box opens only for
  * the host this call goes to and the way of sending the settings name (`boxOwner`): a row whose
  * base URL, connector or `auth` was changed by anything but `updateConnection` keeps a box that
- * was sealed for another place, and its secrets go nowhere (`secrets_unavailable`).
+ * was sealed for another place, and its secrets go nowhere (`secrets_unavailable`). `before` is the
+ * first try when this is the second: the vendor may still name its values.
  */
 function secretsOf(
-  connection: ConnectionRow,
-  def: ConnectorDef,
+  { connection, def, platform }: Prepared,
   fromCaller: readonly string[],
+  before?: Opened,
 ): Opened | { refusal: string } {
   let values: Record<string, string> = {};
   try {
@@ -516,22 +575,51 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token, and the secret of
-  // our client, which is in no box) stay here: they are never handed to the gate or to the
-  // connector's code, only cleaned from what comes back.
-  const own: Record<string, string> = {};
-  const kept: string[] = clientSecretValues(def);
-  for (const [name, value] of Object.entries(values)) {
-    if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
-    else own[name] = value;
+  // The kept values (the refresh token, a client of the connection) stay here: they are never
+  // handed to the gate or to the connector's code, only cleaned from what comes back; so is the
+  // secret of the platform's client, which is in no box. Of either client also as a form and as the
+  // Basic header write it.
+  const { seen: own, kept } = splitSecrets(def, values);
+  const { clientId = '', clientSecret = '' } = values;
+  const ownClient = def.oauth?.client === 'connection';
+  kept.push(
+    ...clientSecretValues(def, ownClient ? { id: clientId, secret: clientSecret } : undefined),
+  );
+  if (def.platformSecrets !== undefined) {
+    // Such a connector declares no secret but its client, yet a box sealed before it had values of
+    // the platform may still hold one that was typed: that must not stand beside them either.
+    for (const [name, value] of Object.entries(own)) {
+      if (name === OAUTH_GATE_NAME) continue;
+      kept.push(value);
+      delete own[name];
+    }
   }
   try {
-    // Derived names are added; an opened value of the same name is never replaced.
-    const secrets: Record<string, string> = { ...(def.deriveSecrets?.(own) ?? {}), ...own };
-    for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
-    const cleanWith = (more: readonly string[]) =>
-      cleanOf(def, own, [...kept, ...fromCaller, ...more]);
-    return { secrets, clean: cleanWith([]), cleanWith, kept };
+    // Derived names are added, but none of the kept ones; an opened value is never replaced, and a
+    // value of the platform by neither.
+    const derived = splitSecrets(def, def.deriveSecrets?.(own) ?? {}).seen;
+    const secrets: Record<string, string> = { ...derived, ...own, ...platform };
+    const token = own[OAUTH_GATE_NAME];
+    const named = [...(def.cleanSecrets?.(own) ?? []), ...kept];
+    const known = [...named, ...Object.values(derived), ...(token === undefined ? [] : [token])];
+    const tried = before === undefined ? [] : [...before.known, ...known];
+    // Two passes, never one: `kept` and `fromCaller` may hold what a tenant typed.
+    const ours = platformCleaner(Object.values(platform));
+    const secondPass = (more: readonly string[]) =>
+      cleanOf([...named, ...fromCaller, ...tried, ...more]);
+    const both =
+      (others: Clean): Clean =>
+      (text) =>
+        others(ours(text));
+    const others = secondPass([]);
+    return {
+      secrets,
+      ours: def.platformSecrets === undefined ? null : ours,
+      others,
+      clean: both(others),
+      cleanWith: (more) => both(secondPass(more)),
+      known,
+    };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
@@ -550,9 +638,12 @@ const REPEATABLE: readonly EgressMethod[] = ['GET', 'HEAD'];
  * proxy or a system behind it can answer it after the write. A write done twice shows nowhere,
  * one that failed is seen and can be done again by whoever asked for it.
  *
- * Everything is asked again as before the first call (the connection is there, active and on for
- * the tenant, its box opens for its host), and the connection must be the very one the request was
- * built for (`connectionPin`; a token write does not change it), still under the same sign-in: a
+ * Everything is asked again as before the first call (`prepare`: the connection is there, active and
+ * on for the tenant, its host is the one its settings give, the operation is open to the caller, the
+ * platform's values are complete; `secretsOf`: its box opens for its host), and the connection must be
+ * the very one the request was built for (`connectionPin`; a token write does not change it) with
+ * connector, host and settings as they were (`boxOwner`: something other than `updateConnection` may
+ * have changed them, which leaves the pin as it is), still under the same sign-in: a
  * person may have signed it in to another account meanwhile, whose rows are not what this request
  * asked for. A token that did not change is the vendor's refusal and stays one. The vendor's token
  * address is not called here.
@@ -565,20 +656,17 @@ async function changedToken(
 ): Promise<Opened | null> {
   if (!(await refreshSettled(db, sent.connection.id))) return null;
   const now = await prepare(db, c);
-  if ('refusal' in now || connectionPin(now.connection) !== connectionPin(sent.connection)) {
-    return null;
-  }
+  if ('refusal' in now) return null;
+  const [row, was] = [now.connection, sent.connection];
+  if (connectionPin(row) !== connectionPin(was) || boxOwner(row) !== boxOwner(was)) return null;
   // A sign-in writes its time and the row's `updated_at` at once, so one the call's own row already
   // held is not later than that row.
   const signedIn = (await readOAuthStatus(db, sent.connection.id))?.connectedAt ?? null;
   if (signedIn === null || signedIn > sent.connection.updatedAt) return null;
-  // The values of before stay known to the cleaning: the vendor may still name the old token.
-  const old = opened.secrets[OAUTH_GATE_NAME];
-  const known = [...(c.clean ?? []), ...opened.kept, ...(old === undefined ? [] : [old])];
-  const next = secretsOf(now.connection, now.def, known);
+  const next = secretsOf(now, c.clean ?? [], opened);
   if ('refusal' in next) return null;
   const token = next.secrets[OAUTH_GATE_NAME];
-  return token === undefined || token === old ? null : next;
+  return token === undefined || token === opened.secrets[OAUTH_GATE_NAME] ? null : next;
 }
 
 /** Calls an operation of a tenant's connection through the gate and records the call. */
@@ -614,12 +702,15 @@ export async function callConnector(
     if (fresh.refreshed) {
       prepared = await prepare(db, c);
       if ('refusal' in prepared) return refused(prepared.refusal, started);
+      if (tokenGone(prepared.connection, prepared.def)) {
+        return refused('oauth_refresh_busy', started, true);
+      }
     }
   }
   const { connection, def, op } = prepared;
 
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
-  const first = secretsOf(connection, def, c.clean ?? []);
+  const first = secretsOf(prepared, c.clean ?? []);
   if ('refusal' in first) return refused(first.refusal, started);
   let opened = first;
   const record = (row: CallRow) =>
@@ -639,6 +730,9 @@ export async function callConnector(
     ...rest,
     headers: withIdempotencyKey(rest.headers, c.idempotencyKey),
   };
+  if (def.platformSecrets !== undefined && cutsPlaceholder(req.url)) {
+    return refused('invalid_input', started);
+  }
   const requestBytes = bodyBytes(req.body);
 
   // 4. Never the platform's own hosts; then the gate, with no transaction open.
@@ -711,9 +805,15 @@ export async function callConnector(
     return { ok: false, code: error.code, ms, transient: TRANSIENT_CODES.has(error.code) };
   }
 
-  // 5. The answer, cleaned of the values the connector names, recorded before it is read.
-  const { secrets, clean, cleanWith } = opened;
-  const res = cleanResponse(received, clean);
+  // 5. The answer, cleaned of the values the connector names, recorded before it is read. The size in
+  //    the record is that of the answer as the gate gave it; with values of the platform that of the
+  //    answer without them, or the difference to what the caller sees would tell how long one is.
+  // `cleanRead` is for what a parser made of the answer: it turns `\u0041` into the letter, so a secret
+  // echoed in escapes shows only there, and the secrets the request carried are cleaned too.
+  const { secrets, ours, others, cleanWith } = opened;
+  const cleanRead = cleanWith(sentSecrets(req, secrets));
+  const answered = ours === null ? received : cleanResponse(received, ours);
+  const res = cleanResponse(answered, others);
   const failed = res.status >= 400;
   const code = failed ? `http_${res.status}` : null;
   await record({
@@ -722,10 +822,10 @@ export async function callConnector(
     code,
     ms: res.ms,
     requestBytes,
-    responseBytes: received.body.byteLength,
+    responseBytes: answered.body.byteLength,
   });
   if (code !== null) {
-    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const detail = errorDetail(op, res, cleanRead);
     const transient = isTransientStatus(res.status);
     const retryAfterSeconds = transient ? retryAfterOf(res.headers['retry-after']) : undefined;
     return {
@@ -748,7 +848,7 @@ export async function callConnector(
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(answer, clean) as Record<string, Json>;
+  const output = cleanData(answer, cleanRead) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -758,13 +858,12 @@ export async function callConnector(
     return { ...done, body: res.body, contentType };
   }
 
-  // 7. The body the caller asked for. A parser turns `\u0041` into the letter, so a secret echoed in
-  //    escapes shows only in what `read` made: there the secrets the request carried are cleaned too.
+  // 7. The body the caller asked for, and what `read` made of it, cleaned again.
   const contentType = res.headers['content-type'] ?? '';
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
   try {
-    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)));
+    const data = cleanData(read(res.body, contentType), cleanRead);
     return { ...done, contentType, data };
   } catch {
     // Whatever the answer made of the reader (a `RangeError` of deep nesting too).

@@ -18,7 +18,7 @@ import {
 
 const KEY = 'neon-test-key-SECRET-0123456789';
 const API = 'https://console.neon.tech/api/v2';
-const PROJECT = 'restless-cell-39913324';
+const PROJECT = 'example-cell-00000000';
 const OTHER_PROJECT = 'other-project-12345';
 const RUN = '00000000-0000-4000-8000-000000000001';
 const BRANCH = 'br-quiet-moon-a1b2c3';
@@ -581,7 +581,7 @@ describe('neonSource', () => {
       expect(message).toContain('HTTP 500');
       expect(message).not.toContain(KEY);
       expect(message).not.toContain('RECORDED-SECRET-BODY');
-      expect(message).not.toMatch(/https?:|console\.neon\.tech|restless-cell/);
+      expect(message).not.toMatch(/https?:|console\.neon\.tech|example-cell/);
     }
     // A network failure says no more.
     const down = neonSource({

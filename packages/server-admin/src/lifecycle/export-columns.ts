@@ -31,6 +31,7 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id name role_id last4 status expires_at audited_until version created_at created_by revoked_at revoked_by',
   assistant_files:
     'tenant_id file_id user_id kind state code sha256 pages lines notices created_at expires_at',
+  assistant_settings: 'tenant_id user_id ask_before_saving speak_answers updated_at',
   audit_log:
     'tenant_id id at actor_user_id actor_staff_id action object_kind object_id detail request_id',
   audit_log_v2:
@@ -60,6 +61,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   directory_groups: 'tenant_id id external_id display_name version created_at updated_at',
   directory_users:
     'tenant_id id user_id external_id user_name active given_name family_name display_name version created_at updated_at deleted_at',
+  document_renders:
+    'tenant_id id type_id document_id kind file_id content_type bytes sha256 pdfa used_field_ids issues rendered_by created_at',
   email_messages:
     'tenant_id id idempotency_key kind audience ref_kind ref_id recipient recipient_hash sender via status status_at provider_id error_code attachments bytes created_at',
   email_senders:
@@ -101,10 +104,20 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id channel_id name language status category components external_id rejection_reason synced_at',
   inbox_widget_sessions:
     'tenant_id id channel_id visitor_id identity_id conversation_id origin ip_hash profile expires_at revoked_at last_seen_at last_message_at pending_files created_at',
+  intake_links:
+    'tenant_id project_id source_object source_key type_id record_id record_version content_hash source_owner source_changed_at run_id',
+  intake_projects:
+    'tenant_id id name owner_user_id source_kind connection_id source_config state options plan plan_open plan_to_ask version preview_run_id created_at touched_at plan_checks plan_settled',
+  intake_runs:
+    'tenant_id id project_id kind state phase cursor progress cancel_requested plan plan_version sets_off leave_out counts error_code batch_import_id undoes_run_id undone_by_run_id created_at started_at progress_at finished_at asked_at',
+  intake_sources:
+    'tenant_id id project_id file_id name size state error_code notices asked_scan_at created_at',
+  intake_writes:
+    'tenant_id command_id run_id seq import_id line object_no row_no pass type_id record_id source_object source_key state action written_version undo_command_id kept_reason',
   integration_connections:
     'tenant_id id key name connector host settings secret_names status version created_at updated_at created_by updated_by last_test_at last_test_ok last_test_code',
   integration_oauth:
-    'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code version updated_at',
+    'tenant_id connection_id flow expires_at scopes connected_at connected_by refreshed_at refresh_failed_at refresh_failed_code refresh_lease_id refresh_lease_until refresh_retry_at refresh_tries refresh_refused_since refresh_refused_code refresh_away_since version updated_at',
   jobs_done: 'tenant_id outbox_id job done_at',
   knowledge_crawl_pages:
     'tenant_id source_id url_hash url state depth fetched_at content_hash error_code',
@@ -140,6 +153,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id payment_id command_id amount_minor state error_code provider_refund_id created_by created_at updated_at',
   payments:
     'tenant_id id purpose reference_id command_id amount_minor currency lines email automatic_tax success_url cancel_url account_id pay_until session_id intent_id paid_at expired_at waiting_at received_minor received_currency refunded_minor refund_pending refunds_listed refunds_failed refunded_at dispute state alarm_code merged_look_at looked_at look_at created_at updated_at',
+  period_locks:
+    'tenant_id legal_entity_id area locked_through reason version updated_at updated_by',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
   portal_sessions: 'tenant_id id portal_user_id host remember user_agent created_at expires_at',
   portal_settings:
@@ -166,6 +181,12 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at data',
   records_v2:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at data data_long',
+  rt_invoice:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at kind status number legal_entity_id customer_id credits_id issue_date delivery_date due_date currency buyer_reference order_reference note buyer_name buyer_vat_number buyer_registration_number buyer_country buyer_peppol_id buyer_address buyer_email seller_name seller_vat_number seller_registration_number seller_country seller_peppol_id payment_account payment_reference seller_address exchange_rate net_total net_total_currency tax_total tax_total_currency total total_currency net_total_base net_total_base_currency tax_total_base tax_total_base_currency total_base total_base_currency paid_amount paid_amount_currency credited_amount credited_amount_currency open_amount open_amount_currency payment_state render_state delivery_state posted_at posted_by extra',
+  rt_invoice_line:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id position product_id description quantity unit unit_price unit_price_currency discount_percent tax_code supply net_amount net_amount_currency net_base net_base_currency tax_category tax_rate extra posted_tax_code service_place',
+  rt_invoice_tax:
+    'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at invoice_id tax_code category rate taxable taxable_currency tax tax_currency taxable_base taxable_base_currency tax_base tax_base_currency exemption_code exemption_text extra',
   rt_sample:
     'tenant_id id type_id owner_id created_at created_by updated_at updated_by version deleted_at c_text c_numeric c_money c_money_currency c_date c_timestamptz c_boolean c_jsonb c_uuid extra',
   schedule_calendars:
@@ -180,6 +201,9 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   script_invocations:
     'tenant_id id script_id version_id script_key number trigger trigger_ref started_by read_only status error_code error_detail token_expires_at started_at finished_at duration_ms cpu_ms api_calls connector_calls hosts input_bytes output_bytes output logs',
   search_index: 'tenant_id type_id record_id tsv',
+  shared_screen_opens: 'tenant_id share_id user_id opened_on opened_at',
+  shared_screens:
+    'tenant_id id owner_id kind title note screen permissions_version lang time_zone state code recipients command_id created_at sent_at expires_at revoked_at',
   signin_policy:
     'tenant_id methods second_factor idle_minutes remember_idle_days absolute_hours version updated_at updated_by sso_required break_glass_user_id',
   sso_connections:
