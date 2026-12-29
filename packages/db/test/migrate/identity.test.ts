@@ -5,7 +5,7 @@
 // database), created in `beforeAll` and dropped in `afterAll`; never on `multi`, `erp_test` or the
 // split databases.
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DatabaseIdentityError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import {
@@ -22,6 +22,11 @@ import {
   SCRATCH_TIMEOUT_MS,
   superuserSql,
 } from '../registry/scratch.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_identity_';
 const PASSWORD = 'erp_migrator_local';

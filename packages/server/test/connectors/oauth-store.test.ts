@@ -8,8 +8,8 @@
 // or answer (the forms of `needles.ts`).
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   boxOwner,
   ConnectionInputError,
@@ -38,6 +38,15 @@ import { openTokens } from '../../src/connectors/oauth/store.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The administrators for one case, instead of the real ones: more than one `notify` takes. */
 const crowd = vi.hoisted(() => ({ userIds: null as string[] | null }));

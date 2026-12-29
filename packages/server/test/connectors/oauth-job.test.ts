@@ -8,7 +8,7 @@
 // leave `again`. No token or vendor text reaches a notification or an audit row.
 import { commitChange, getTenantDb, type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
@@ -42,6 +42,18 @@ import { grantFeatures } from '../inbox/support.ts';
 import { rowsOf } from '../notifications/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus07.example.test';
 const codeDef = defineFakeOAuthConnector({ key: 'toaus07_code', host: VENDOR_HOST, flow: 'code' });
@@ -548,6 +560,19 @@ describe('a refused refresh', () => {
       refresh_failed_at: null,
       refresh_failed_code: null,
     });
+  });
+
+  it('leaves out connections marked more than 60 days ago: they take no place of the 20', async () => {
+    for (let n = 0; n < 21; n += 1) await connect(await connectionOf(), 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'http_403',
+              refresh_retry_at = now(), refresh_failed_at = now() - interval '61 days'`,
+    );
+    await connect(await connectionOf(), 40 * MINUTE);
+    // `again` would say that due rows were left behind.
+    expect((await run()).map((r) => r.outcome)).toEqual(['done']);
+    expect(tokenRequests()).toHaveLength(1);
   });
 
   it('asks again for a row an earlier version marked for a fault of ours', async () => {

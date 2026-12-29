@@ -3,8 +3,9 @@
 import { CONFIG_SCHEMA_VERSION } from '@erp/config';
 import { getPublished } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { provision } from '../../src/provision.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import {
@@ -18,6 +19,13 @@ import {
   signupOf,
   startSignup,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 beforeAll(async () => {
   await ensureStandardPlan();

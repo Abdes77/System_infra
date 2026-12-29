@@ -11,7 +11,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import {
   type AccessPolicy,
   createRecordStore,
@@ -34,6 +34,14 @@ import {
   storeDocumentFile,
 } from '../../src/finance/renders.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Run around the write of the object and after the commit, for the cases of a failure there. */
 const hook = vi.hoisted(() => ({

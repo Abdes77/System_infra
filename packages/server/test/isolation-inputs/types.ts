@@ -238,6 +238,17 @@ export interface TenantIds {
   reportPdfOutputId: string;
   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
   reportXlsxOutputId: string;
+  /** A link the owner shared (`tenant.shared_screens`), nobody mailed; its title, note and screen carry the sentinel. */
+  sharedScreenId: string;
+  /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
+  spareSharedScreenId: string;
+  /**
+   * A link of the owner to be mailed to `link.<sentinel>@example.test`, `queued` without the event
+   * of its job; its address, title, note and a text carry the sentinel.
+   */
+  sharedScreenMailId: string;
+  /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
+  sharedScreenCopyId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).

@@ -13,6 +13,7 @@ import {
   tenantRowsLeft,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
@@ -44,6 +45,18 @@ import {
   triesOf,
 } from './payments-rig.ts';
 import type { Delivered, PayingTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./refund-child.ts', import.meta.url));

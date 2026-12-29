@@ -32,6 +32,7 @@ export {
 export {
   canSendEmail,
   type EmailAttachment,
+  type EmailKeyConflict,
   type EmailProvider,
   EmailProviderError,
   emailProvider,
@@ -74,9 +75,13 @@ export {
   type DnsRecord,
   type DomainCheck,
   HostingConflictError,
+  type HostingProject,
+  HostingUnavailableError,
+  hostingFor,
   type MockDomain,
   type MockDomains,
   mockHostedDomains,
+  type ProjectHosting,
   removeDomain,
   setMockDomains,
 } from './hosting.ts';

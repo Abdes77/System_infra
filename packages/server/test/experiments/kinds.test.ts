@@ -1,8 +1,9 @@
 // The registry of kinds: what `defineTestKind` refuses, in a software test and in a hosted app.
 import { readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExperimentError } from '../../src/experiments/errors.ts';
 import {
   defineTestKind,
@@ -12,6 +13,15 @@ import {
   testKinds,
 } from '../../src/experiments/kinds.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const base = (over: Partial<TestKind> = {}): TestKind => ({
   ...standIns().platform,

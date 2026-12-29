@@ -2,7 +2,8 @@
 // schema, the version and its conflict, the booking lock that leaves the version alone, the audit.
 import { schemas } from '@erp/api-contract';
 import { type TenantDb, ValidationError } from '@erp/db';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import {
   readScheduleSettings,
@@ -17,6 +18,13 @@ import {
   scheduleTenant,
   storeDayLimit,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { scheduleRulesSchema } = schemas;
 

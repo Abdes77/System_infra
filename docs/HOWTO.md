@@ -550,9 +550,131 @@ then these.
    (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
    (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
    whose vendor account is chosen by a tenant setting needs its own review.
+   (track TIMPVH) A host or a client that belongs to the customer: see "Add a connector whose host belongs to the
+   customer" below, which replaces the fixed-host rule of point 2 and the platform's app of this point there.
 7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
+
+## Add a connector whose host belongs to the customer
+
+(track TIMPVH) For a vendor that gives every customer a host of its own, a client (id and secret) of its own, or
+gives us an app key that every tenant's call carries. Do the steps of "Add a connector" and, for OAuth, of "Add a
+connector with OAuth", with what follows instead of the fixed hosts. No connector of `main` uses these members yet.
+
+**Hosts** (`hosts.account`, type `AccountHosts` in `packages/server/src/connectors/account.ts`). `setting` names a
+required setting. Then exactly one of:
+
+- `choices`: when the vendor has a closed list of hosts (one per region). The setting is of type `choice`, its
+  `options` are the keys, each entry is `{ api, oauth? }`, full host names.
+- `label`: when every customer has a name before a fixed ending. The setting is of type `text`. `pattern` judges
+  the first part of the name, `suffix` is the ending with its first dot, `oauth` is the one sign-in host of all
+  accounts when the vendor has one, and `seconds` lists the second parts a name may have (`name.sandbox`); declare
+  every one the vendor documents, for no other dot passes. The finished host is checked whatever the pattern lets
+  through: capitals, punycode and the name of the sign-in host are refused, nothing is repaired, `--` passes.
+
+`defineConnector` refuses: hosts in two forms, in none or in an unknown one; both or neither of `choices` and
+`label`; a setting that is missing, declared twice, not required or of the other type; no choice; options that
+differ from the keys; two choices with one `api` host; a choice whose sign-in host is another choice's `api` host;
+a host that is no full name (a wildcard, a single word, capitals, a port, an address); a `suffix` that is not a dot
+and a full name of two parts or more; `seconds` that are empty or no single host parts; a pattern that is missing,
+no regular expression or too wide (it passes a dot, a slash, an `@`, a capital, 64 characters and the like).
+
+**Sign-in.** Every OAuth URL is written `https://{oauth}/path`; `{api}` only where the form names no `oauth` host
+at all. A written host is refused, also one of the list, and so is a placeholder in the path. The platform's client
+is refused with `label` without a fixed `oauth` host (its secret would go to a host a tenant typed) and with
+`client_credentials` on account hosts (the setting would choose another customer's account).
+
+**The customer's own client** (`oauth.client: 'connection'`): `flow` is `client_credentials`, no `clientIdEnv` or
+`clientSecretEnv`, and the connector declares the secrets `clientId` and `clientSecret`. They reach the token and
+revoke requests only; `build`, `deriveSecrets`, `cleanSecrets` and an API call never get them. The client id is
+cleaned from every answer (design part 40, sources, 6.2), so a short numeric id also blanks numbers that contain
+it: the track that writes the first connector with `client: 'connection'` decides whether the id needs hiding.
+
+**Values of the platform** (`platformSecrets`, name to an `OAUTH_*` variable; used as `{{secret:<name>}}`):
+
+- `defineConnector` allows them only with fixed hosts that are all full names (no wildcard) or account hosts by
+  `choices`; never with `label` or `fromSetting`. It also refuses an empty map, a name the placeholder cannot hold,
+  a name of `OAUTH_SECRET_NAMES` or of a declared secret, a variable that is not `OAUTH_*` or is the platform
+  client's, and any secret a person types beside them other than the connection's own client. A vendor that needs
+  both a typed token and a value of ours, or lets its customer choose the text of an access token, cannot have them.
+- A value (white space around it dropped) has 8 to 200 printable ASCII characters; no space, `\`, `#`, `?`, `%`
+  or `&`; no dot segment (`.` or `..` between slashes or at an end); no `u00` followed by a digit 2 to 7 and a hex
+  digit; its first 4 characters do not stand a second time in it (case ignored) (`cleanable`). No value holds
+  another of the connector's values, case ignored (`oneHoldsAnother`). Else, and when one is missing, a call is
+  `oauth_not_configured`. Add each variable to `.env.example`.
+
+**Token requests.** `oauth.tokenBody: 'json'` when the vendor wants JSON (default `'form'`; refused beside a
+dialect with its own token request). `oauth.defaultLifetimeSeconds` (300 to 31,536,000): name it when a vendor may
+leave the lifetime out of a token answer, with the shortest time a customer can set there. It is wrong for a vendor
+whose tokens never end: with it no token is stored without an end.
+
+**Operations.** `sources` lists who may call one (`test`, `workflow`, `schedule`, `datasource`, `import`,
+`script`, `inbox`); give an `import_*` operation `sources: ['import']`. `build` encodes every input into the URL,
+header or body it puts it in. With `platformSecrets` a setting or an input that holds `{{` or `{secret:` is refused
+(nested, as a member's name, or cut in two), cursors included, so a vendor cursor that holds one ends a read as
+`refused`. For that to be enough, `build` never joins two texts of settings or input, or one and a brace of its own,
+with nothing between them, puts none straight before or after the placeholder of a platform value, and never
+decodes, normalizes or cuts characters out of one. The full rule is the comment at `ConnectorDef.platformSecrets`.
+
+A short example (made-up vendor; its feature key and texts are added as in "Add a connector"):
+
+```ts
+defineConnector({
+  key: 'examplecrm',
+  feature: 'connectors.examplecrm', // a new key of packages/config/src/features.ts
+  nameKey: 'connectors:examplecrm.name',
+  hosts: {
+    account: {
+      setting: 'account',
+      label: {
+        pattern: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',
+        suffix: '.my.examplecrm.example',
+        seconds: ['sandbox'],
+      },
+    },
+  },
+  settings: [{ name: 'account', type: 'text', required: true, labelKey: 'connectors:examplecrm.account' }],
+  secrets: [
+    { name: 'clientId', labelKey: 'connectors:examplecrm.clientId' },
+    { name: 'clientSecret', labelKey: 'connectors:examplecrm.clientSecret' },
+  ],
+  oauth: {
+    client: 'connection',
+    flow: 'client_credentials',
+    tokenUrl: 'https://{oauth}/oauth/token',
+    scopes: [],
+    clientAuth: 'body',
+    defaultLifetimeSeconds: 900,
+  },
+  operations: [
+    {
+      key: 'import_contacts',
+      labelKey: 'connectors:examplecrm.importContacts',
+      input: [{ name: 'cursor', type: 'text', labelKey: 'connectors:examplecrm.cursor' }],
+      output: [{ name: 'next', type: 'text', labelKey: 'connectors:examplecrm.next' }],
+      sources: ['import'],
+      build: (conn, input) => ({
+        method: 'GET',
+        url: `https://${conn.host}/v1/contacts?cursor=${encodeURIComponent(String(input.cursor ?? ''))}`,
+        headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
+      }),
+      read: (res) => ({ next: res.headers['x-next'] ?? '' }),
+    },
+  ],
+});
+```
+
+**What the gate then guarantees.** An API call goes to the `api` host alone, port 443: not to a sign-in host
+that is another one, and no redirect leaves it. A token or revoke call goes to the sign-in host of the connection's
+settings alone, with no redirect. A host of the platform or a blocked one is refused when the connection is saved. A secret is filled in
+only where a `{{secret:<name>}}` of the gate's map stands, and the map of an API call holds no client value.
+
+**Cases to copy** (ids of `packages/server/test/connectors/account-cases.ts`; made-up vendor in
+`account-support.ts`): hosts H01, H02, H19, H21 (`account.test.ts`) and H14 (`test/isolation/account-hosts.test.ts`);
+sign-in O02 to O06 and a client per connection K02, K03, K05, K08 (`account-oauth.test.ts`); platform values V01,
+V02, V04, V05 (`account.test.ts`); token bodies B02 to B06 (`oauth-token-body.test.ts`); callers P01, P03
+(`operation-sources.test.ts`).
 
 ## Say that your module uses a connection
 
@@ -657,6 +779,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
 | `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
+| `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until track TS6B has landed) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -880,6 +1004,62 @@ feature), and for closed ones when the job says `account: 'settles'`. The run ha
    after the database woke, after a write, and an hour after its last run. Read the handler before
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
+
+## Loop over tenants or databases in client code
+
+A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
+tenant is best a schedule ("Add a schedule"), which is regional already. A loop of your own takes its
+list from one of these, never from the platform function or the environment:
+
+| You loop over | Use | From |
+| --- | --- | --- |
+| active tenants | `sweepLocalTenants(after, limit)`, page by page until it is empty | `@erp/db` |
+| tenant databases | `localDatabaseIds({ role, env })` | `@erp/db` |
+| job queues | `queueDatabases()`: the environment and the registry together, what a worker serves; `localDispatchIds(env, role)`: those the environment names | `@erp/db/queue` |
+| due billing notices | `billing_notices_claim_region(appRegion(), limit)` of `platformApi()` | `@erp/db` |
+
+1. A position you store (`job_cursor_get`, `job_cursor_set`) is kept under `regionCursor(name)`: two
+   regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
+2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
+   lists do the same: a sealed credential that does not open leaves out that database alone, with the
+   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and, of the
+   ids the environment names, only those known to be this deployment's own.
+3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
+   `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
+   in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
+   tests are free.
+4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
+   region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
+5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`
+   and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
+   and show that each run does its own work and touches nothing of the other.
+   `packages/server/test/regions/database-loops.test.ts` is the example.
+
+More on two regions (track TS7B):
+
+- A test's own helpers need every role's URL of every database: stub `twoRegions().stubWithHelpers(region)`, make a tenant with `createTenant(region)` or `createTestTenant({ database: 'na1' })`, and read across regions as `admin`. A test that only needs a region opened uses `regionScratch()` (`packages/db/test/regions/scratch.ts`), never the shared test database.
+- A cron job whose work is the deployment's, not a tenant's, sets `perDeployment: true` (`packages/server/src/cron.ts`): it also runs when the region has no active tenant.
+- Slow tests of the local target `regions` (`ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`, `tools/dev/test/regions-signup.slow.test.ts`) wait for each other; the first drops its databases, so stop a `pnpm dev:stack --regions` run by hand first. `pnpm typecheck` does not cover tests under `tools/`.
+- Locally, `pnpm db:setup` creates the three databases empty and `pnpm exec tsx tools/db/regions-target.mjs` migrates and registers them (safe to run again). `tools/dev/region-router.mjs` (`--upstream eu=... --upstream na=...`, default port 3200) stands in for the hosting provider's routing; a new local proxy uses `forwardRequest` of `tools/dev/forward.mjs`.
+- A process given only `CLIENT_PLATFORM_DATABASE_URL` can fall back to the local `erp_dev`: set the plain names, or the migrator's or dispatcher's too.
+
+## Add another way to share
+
+For example by chat or by telephone ("Sharing a screen (track TAS5)" in `docs/ARCHITECTURE.md`).
+
+1. A new way to send is a new recipient channel behind the same row of `tenant.shared_screens`: no second table and no second store.
+2. A share is created only by `createShare` (`packages/server/src/share/store.ts`), with a screen that came from `checkScreen` for the sender. A test searches the imports and names the only files that use `createShare`, the job and the mail kind (case 13 of `packages/server/test/share/wired.test.ts`): change it, so the new way is seen.
+3. Before each recipient ask again whether the share may go out, as `ask` in `packages/server/src/share/send.ts` does: the sender still a member, the share not taken back, the account open, the features on. A link then goes out as it is. A copy goes out only after `mayExport`, `mayExportTypes` and a comparison of `permissionsVersion` too, and is made only by `makeScreenCopy`.
+4. For each recipient: claim it (`takeRecipient`), send with a key that never changes (`shareMailKey`), record under your own lease (`recordRecipient`). After an attempt nobody answered for, never say "not sent".
+5. A message may say who shares, the workspace, and the sender's title and note quoted under the sender's name. Make no link from typed text; leave a title or name with a web address out of the subject or headline (`holdsWebAddress`).
+6. Audit with counts and fingerprints only (`addressFacts`); no address, title, note or screen in an audit row, event or log line.
+7. Map each new recipient state to one of the four words of `publicState`: `waiting`, `sent`, `not_sent`, `unconfirmed`.
+8. An action of the assistant that sends or takes back is the class `always` (`packages/server/src/assistant/rules/screens.ts`).
+9. Extend the tests: the crash points (`packages/server/test/share/crash.test.ts`), the kill test `packages/server/test/share/kill.slow.test.ts` (KAS15) and the markers of `generated.test.ts`.
+
+To put the form beside a screen, use `<ShareScreen screen={screen} />` from `@erp/runtime`, beside `AnswerScreen` and never inside it, in its own `Suspense`; leave it out in a read-only workspace and in a support session. A second screen at the same place needs a `key`.
+
+A new block type of a screen also needs its row in `screenPage` (`packages/server/src/share/page.ts`), beside what "Let a block be used in a screen" asks for; without it the copy counts the part as missing.
 
 ## How to add a definer function
 
@@ -1239,6 +1419,41 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
    parser of your own.
 
+## Add an open webhook route
+
+A provider's webhook arrives without a session and on one address for every customer, so it can
+reach the deployment of a region that does not serve the tenant it is for.
+
+1. Put the route limiter in front of it ("Put the route limiter in front of a new open route").
+2. Find the tenant through what the provider sent (an account id, a message id, a key in the path),
+   never through the hostname, and change nothing before the signature is checked. Open its data
+   with `getTenantDb` as everywhere: the first read of a tenant another region serves rejects with
+   `WrongRegionError`, before a connection is made. Let that error pass to `onError` of
+   `packages/server/src/app.ts`, which answers `404 NOT_FOUND` and writes `region.misrouted`. A
+   handler that catches errors asks `wrongRegionRefusal(error)`
+   (`packages/server/src/middleware/hosting.ts`) first and throws again.
+3. **An open route that is not a GET fails `packages/server/test/isolation/regions.test.ts` until its
+   valid, signed delivery stands in `DELIVERIES` there.** The key is the method and the path,
+   `POST ${YOUR_PATH}`; the entry has:
+   - `deliver(side, app)`: sends one delivery the provider could have sent. `side` is a tenant of one
+     region with all it was seeded with (`tenantId`, `channel`, `whatsapp`, `widget`, `calendly`, ...;
+     add your account and secret to `Side` and to `seedSide`), `app` the API of one region's
+     deployment: `app.fetch(requestTo('POST ' + path, APP_HOST, signedHeaders, body))`.
+   - `served`: the route's own success where the tenant is served. `204` for most; write the status
+     your route answers when it is another (`200` for the website chat).
+   - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
+   - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
+     foreign part and answers its success with an empty body (the test asks for both), because a
+     `404` would bring the whole body again. Say so in `docs/DECISIONS.md`; every other route leaves
+     this out.
+4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
+   database and no row changed, and to the tenant's own region and expects `served`.
+5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
+   beside `POST /api/internal/cron` in the same test, and give it a case of its own that shows it
+   touches its own region only (`touched(regions, 'na')` equals `NOTHING`).
+
+Prove it: `pnpm test packages/server/test/isolation/regions.test.ts`, `node tools/checks/region-sweeps.mjs`.
+
 ## Add a tenant table
 
 A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
@@ -1373,7 +1588,7 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job. The shards are balanced by the seconds each file took on GitHub (`tools/test/shard-durations.json`; a file that is not in it counts as the median). Make that file anew when the slowest job takes over a quarter longer than the mean in several runs in a row, from the logs of all shards of one to three whole runs: `node tools/test/shard-durations.mjs <logs>`. New test files need nothing. The machines of GitHub differ in speed by up to a third, so one slow shard in one run says little.
 - **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 2 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
@@ -2487,6 +2702,18 @@ A test reaches a second database through the local target `multi` (`erp_multi_pl
 setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
 `packages/db/test/multi.ts` gives `multiEnv()` and
 `createMultiTenant(env, 'b')`.
+
+## Add a region
+
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until track TS6B has landed.
+
+1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
+2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
+3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+
+Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 
 ## Write a test that makes a generated table
 

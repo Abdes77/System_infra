@@ -4,7 +4,7 @@
 //
 // A process without the key or the secret answers as for an unknown path, before the body is read.
 // 400: the signature is missing, wrong or older than five minutes; nothing was read or written.
-// 200: worked off, or not ours. 500: nothing was stored, and the provider sends the event again.
+// 200: worked off, or not ours (another region's tenant too). 500: nothing was stored, and the provider sends the event again.
 // These answers are empty, and nothing of the body is logged but the type of the event.
 import { scrubError } from '../adapters/scrub.ts';
 import { fail } from '../middleware/errors.ts';

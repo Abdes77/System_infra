@@ -6,7 +6,7 @@
 // `sales`, `viewer`, `limited` and `mover` have addresses in it and `admin` has not.
 import { getTenantDb, platformApi, type SigninProof } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
@@ -33,6 +33,14 @@ import { addDomain, markFound, verifiedDomains } from '../../src/sso/domains.ts'
 import { signInAs, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { codeBox, post, sql, unique } from '../auth/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The read of the verified domains as a spy over the real one, to see when the policy asks for it.
 vi.mock('../../src/sso/domains.ts', async (importOriginal) => {

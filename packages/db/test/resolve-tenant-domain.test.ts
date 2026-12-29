@@ -7,7 +7,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestTenant } from '../src/contract.ts';
 import { RESERVED_SUBDOMAINS, resolveTenant } from '../src/index.ts';
-import { createTestTenant, withConn } from '../src/testing.ts';
+import { closeConnections, createTestTenant, withConn } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).

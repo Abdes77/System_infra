@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../../packages/db/src/env.ts';
 import { newId } from '../../packages/db/src/id.ts';
 import { credentialAad, loadSecretKeys, openSecret } from '../../packages/db/src/seal.ts';
@@ -19,6 +19,11 @@ import {
   SCRATCH_TIMEOUT_MS,
 } from '../../packages/db/test/registry/scratch.ts';
 import { main, parseDatabasesArgs } from './databases.mjs';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_dbcmd_';
 const run = `c${randomBytes(4).toString('hex')}`;

@@ -9,11 +9,11 @@ import type { ConfigObject, DraftOp } from '@erp/config';
 import { applyDraftOps, commitVersion, publish } from '@erp/config/server';
 import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { saveOrgUnit, setUserRoles } from '@erp/permissions/server';
 import { call, type Router } from '@orpc/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { createEntity } from '../../src/money/entities.ts';
@@ -34,6 +34,13 @@ import { setStepRuntime, setTriggerRuntime } from '../../src/workflows/testing.t
 import { callAs } from '../isolation/api.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Body = Record<string, unknown>;
 interface Row {

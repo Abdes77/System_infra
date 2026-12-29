@@ -11,9 +11,9 @@ import {
   TenantMovingError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decide } from '../../src/assistant/decide.ts';
 import {
   type ActionResult,
@@ -39,6 +39,17 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { type AnyRouter, asSent, contextOf, overHttp } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const doubles = vi.hoisted(() => ({
   mode: 'on' as string,
