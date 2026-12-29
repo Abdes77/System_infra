@@ -74,7 +74,7 @@ const balanceOf = (balanceMinor: number) => max(0n, big(balanceMinor));
  * until then, and for an entry that says that nothing arrived, the higher of what was asked for and what was
  * taken. Money back: the smallest of all that is known.
  */
-function sizeOf(row: DepositFact): bigint {
+export function sizeOf(row: DepositFact): bigint {
   const delta = big(row.deltaMinor);
   const moved = row.movedMinor === null ? delta : big(row.movedMinor);
   const net = row.netMinor === null ? null : big(row.netMinor);

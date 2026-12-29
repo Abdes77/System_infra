@@ -1,0 +1,16 @@
+{
+ "step": "TADMS18d",
+ "at": "2026-12-29T23:04:11.025Z",
+ "exit": 0,
+ "seconds": 2958,
+ "files": 2561,
+ "tests": 112938,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "4da88b465b9e30048ca4ff38c2a0fad5b65820b1fb0e0e2d715b12d82a29f396",
+ "code": {
+  "packages/server/src/advertising/managed/deposit-amount.ts": "c0b5f6bdedb1d1592d6015887425064f4666b8b2e745db7fd92bbe64a6ea83a0",
+  "packages/server/src/advertising/managed/deposit-store.ts": "f4bcee57ffda0bad4500c49fb0e0c1143af21094c112a630cbc9c0eb0504b7c1",
+  "packages/server/test/advertising/managed/deposit-store.test.ts": "2da9ce21fc7a017086eefc468e23d8704136da29b5f9620cca5986e4d836e46c"
+ }
+}
