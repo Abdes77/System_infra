@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { otherTab } from './session-channel.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -20,6 +21,8 @@ const fake = vi.hoisted(() => ({
   /** The error `tenants.handoff` answers with. */
   handoff: null as Record<string, unknown> | null,
   emit: null as (() => void) | null,
+  /** Runs when a sign-in route is asked, before its answer; an error is no answer. */
+  arrives: null as (() => Error | undefined) | null,
 }));
 
 const refusal = (code: string, data?: unknown) => Object.assign(new Error(code), { code, data });
@@ -71,9 +74,15 @@ async function fetchFake(input: unknown): Promise<Response> {
   switch (path) {
     case '/api/auth/email-otp/send-verification-otp':
       return reply('{}');
-    case '/api/auth/sign-in/email-otp':
+    case '/api/auth/two-factor/verify-totp':
+      fake.session = 'full';
+      return reply('{}');
+    case '/api/auth/sign-in/email-otp': {
+      const none = fake.arrives?.();
+      if (none) throw none;
       fake.session = fake.signIn.session;
       return reply(fake.signIn.body, fake.signIn.status);
+    }
     case '/api/auth/organization/accept-invitation':
       if (fake.session === 'none') return reply('{}', 401);
       if (fake.session === 'pending') return reply(PENDING.body, PENDING.status);
@@ -147,7 +156,7 @@ async function open(path: string) {
     const { pathname, href, state } = router.state.location;
     return { pathname, next: new URL(href, 'http://x').searchParams.get('next'), state };
   };
-  return { host, router, emitAppEvent, visited, signIn, at };
+  return { host, router, emitAppEvent, visited, type, signIn, at };
 }
 
 async function unmount(): Promise<void> {
@@ -184,6 +193,7 @@ beforeEach(() => {
     accept: { status: 200, body: '{}' },
     handoff: null,
     emit: null,
+    arrives: null,
   });
 });
 
@@ -275,6 +285,68 @@ describe('the sign-in page', () => {
     vi.resetModules();
     const other = await open('/login?next=%2F%5Cevil.example');
     expect(other.at().pathname).toBe('/billing');
+  });
+});
+
+describe('a fresh sign-in on a page of its own (`again`), while other tabs are open', () => {
+  let tabs: ReturnType<typeof otherTab>;
+  const told = () =>
+    tabs.sent.flatMap((m) => (m as { factor?: string } | null)?.factor ?? ([] as string[]));
+  beforeEach(() => {
+    tabs = otherTab();
+  });
+
+  it('tells them before the first factor goes out, and that it is over with the code', async () => {
+    const app = await open('/login?again=1&next=%2Fsignup');
+    let before: string[] = [];
+    fake.arrives = () => {
+      before = told();
+      return undefined;
+    };
+    await app.signIn();
+    expect(before).toEqual(['begins']);
+    expect(app.at().pathname).toBe(PAGE);
+    expect(told()).toEqual(['begins']);
+    await app.type('#second-factor-field', '123456');
+    expect(app.at().pathname).toBe('/signup');
+    expect(told()).toEqual(['begins', 'ends']);
+  });
+
+  it('a session at once and a refusal are the end too; without an answer nobody knows', async () => {
+    fake.arrives = () => new TypeError('no network');
+    const app = await open('/login?again=1&next=%2Fsignup');
+    await app.signIn();
+    expect(told()).toEqual(['begins']);
+    fake.arrives = null;
+    fake.signIn = { status: 400, body: '{"code":"INVALID_OTP"}', session: 'none' };
+    await app.type('#code', '000000');
+    expect(told()).toEqual(['begins', 'begins', 'ends']);
+    fake.signIn = signedInAs('full');
+    await app.type('#code', '123456');
+    expect(app.at().pathname).toBe('/signup');
+    expect(told()).toEqual(['begins', 'begins', 'ends', 'begins', 'ends']);
+  });
+
+  it.each([
+    ['starts again', 'Start again'],
+    ['goes to another page', null],
+  ])('giving up at the code is the end: the person %s', async (_name, label) => {
+    const app = await open('/login?again=1&next=%2Fsignup');
+    await app.signIn();
+    await act(async () => {
+      if (label === null) app.router.history.push('/signup');
+      else [...app.host.querySelectorAll('button')].find((b) => b.textContent === label)?.click();
+    });
+    await settle();
+    expect(app.at().pathname).toBe(label ? '/login' : '/signup');
+    expect(told()).toEqual(['begins', 'ends']);
+  });
+
+  it('a page without `again` tells nothing: whoever is there has no session to lose', async () => {
+    const app = await open('/login?next=%2Fsignup');
+    await app.signIn();
+    await app.type('#second-factor-field', '123456');
+    expect(told()).toEqual([]);
   });
 });
 

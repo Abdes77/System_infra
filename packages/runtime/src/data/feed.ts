@@ -12,6 +12,7 @@ import type { ContractRouterClient } from '@orpc/contract';
 import { focusManager, onlineManager, type Query, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { DATA_SOURCES_KEY } from './keys.ts';
+import { whenAwake } from './live/rest.ts';
 
 /** The part of the API client the feed uses. */
 export type FeedApi = {
@@ -337,8 +338,8 @@ const refusedCode = (error: unknown): FeedRefusedCode | null => {
  * Asks `changes.since` on its own clock: every 15 seconds while there was input in the last 2
  * minutes, else every 60, never faster than the answer's `pollSeconds`; never while the tab is
  * hidden; at once when it becomes visible or the network returns; after errors 30, 60, then 120
- * seconds ±10 %. The first poll sends `options.cursor` (none by default); each answer's cursor
- * is used for the next.
+ * seconds ±10 %. Between the two factors of a sign-in it waits (`whenAwake`). The first poll sends
+ * `options.cursor` (none by default); each answer's cursor is used for the next.
  * Returns `stop()`.
  */
 export function createFeedPoller(options: FeedPollerOptions): () => void {
@@ -387,7 +388,7 @@ export function createFeedPoller(options: FeedPollerOptions): () => void {
     let answer: FeedAnswer | undefined;
     let failed = false;
     try {
-      answer = await options.api.changes.since({ cursor });
+      answer = await whenAwake(() => options.api.changes.since({ cursor }));
     } catch (error) {
       failed = true;
       const code = refusedCode(error);

@@ -1,5 +1,5 @@
 // The outermost layout: the tenant's colours and design pack, the refresh prompt and the way back
-// to sign-in.
+// to sign-in, and the window that asks to sign in again over the page.
 import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
 import {
@@ -13,26 +13,21 @@ import {
 } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   brandingQuery,
   designDefaultQuery,
+  forgetSession,
   keepWanted,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
-  queryClient,
   sessionSignal,
 } from '../api';
 import { isAppHost } from '../host';
 import { PASSWORD_PATH, SECOND_FACTOR_PATH } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
-
-/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
-export function forgetSession(): void {
-  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
-}
 
 /** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
 const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
@@ -116,6 +111,8 @@ export function Root() {
     [router, appHost],
   );
 
+  /** The window that asks to sign in again, once something was refused for want of it. */
+  const [over, setOver] = useState<ReactNode>();
   // Another tab told of a sign-in or sign-out, or the user came back to the window.
   useEffect(() => {
     let stop: (() => void) | undefined;
@@ -123,7 +120,7 @@ export function Root() {
     // A chunk that cannot be loaded raises the refresh prompt by itself (`vite:preloadError`).
     void sessionSignal().then(
       ({ followSession }) => {
-        if (!gone) stop = followSession(() => router.state.location.pathname);
+        if (!gone) stop = followSession(() => router.state.location.pathname, { router, setOver });
       },
       () => {},
     );
@@ -184,6 +181,7 @@ export function Root() {
       <Fragment key={drawn}>
         <Outlet />
       </Fragment>
+      {over}
     </ThemeProvider>
   );
 }

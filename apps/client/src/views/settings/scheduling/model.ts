@@ -315,6 +315,8 @@ export const namesCause = (code: string | undefined): boolean => NAMED.includes(
 export function refusalTextKey(code: string | undefined): string {
   if (code === 'FORBIDDEN') return 'settings.forbidden';
   if (code === 'NOT_FOUND' || code === 'CONFLICT') return 'error.general';
+  // The window to sign in again stands over the page: this sentence is true before and after it.
+  if (code === 'SIGNIN_REQUIRED') return 'settings.signInOld';
   return meetingRefusalKey({ code: code ?? '', noAnswer: !namesCause(code) });
 }
 

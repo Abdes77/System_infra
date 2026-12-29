@@ -5,6 +5,7 @@
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ME_KEY } from '../../src/data/keys.ts';
+import { beginRest, endRest } from '../../src/data/live/resting.ts';
 import {
   type Connection,
   type ConnectionState,
@@ -249,6 +250,75 @@ describe('the question before a send', () => {
     await vi.advanceTimersByTimeAsync(10_000);
     await until(() => binding.queue.items().length === 0, 'asked again and sent');
     expect(calls).toEqual([{ kind: 'create', id: 'r1', under: A.userId }]);
+  });
+});
+
+describe('between the two factors of a sign-in', () => {
+  const refuse = () => {
+    throw Object.assign(new Error('x'), { code: 'UNAUTHENTICATED', status: 401 });
+  };
+
+  it('asks nothing, sends nothing and keeps what is saved; afterwards it is sent', async () => {
+    await open();
+    beginRest();
+    let asked = 0;
+    onMe = () => {
+      asked += 1;
+      return refuse();
+    };
+    expect(await create('r1')).toMatchObject({ kind: 'queued' });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    set('offline');
+    set('online');
+    await quiet();
+    expect(asked).toBe(0);
+    expect(calls).toEqual([]);
+    expect(await stored()).toEqual([['r1', 'pending']]);
+    expect(onAuth).not.toHaveBeenCalled();
+    onMe = (answer) => answer();
+    await endRest(async () => true);
+    await until(() => binding.queue.items().length === 0, 'sent after the rest');
+    expect(calls).toEqual([{ kind: 'create', id: 'r1', under: A.userId }]);
+    expect(onAuth).not.toHaveBeenCalled();
+  });
+
+  it.each(['the question before it', 'the change itself'])(
+    'a send it overtakes is no end of the session: %s is refused',
+    async (which) => {
+      await open();
+      const overtaken = () => {
+        beginRest();
+        return refuse();
+      };
+      if (which === 'the change itself') onRecord = overtaken;
+      else onMe = overtaken;
+      expect(await create('r1')).toMatchObject({ kind: 'queued' });
+      await quiet();
+      expect(onAuth).not.toHaveBeenCalled();
+      expect(await stored()).toEqual([['r1', 'pending']]);
+      onRecord = () => undefined;
+      onMe = (answer) => answer();
+      await endRest(async () => true);
+      await until(() => binding.queue.items().length === 0, 'sent after the rest');
+      expect(onAuth).not.toHaveBeenCalled();
+    },
+  );
+
+  it('sends nothing for somebody else who signed in, nor for nobody', async () => {
+    await open();
+    beginRest();
+    await create('r1');
+    await endRest(async () => false);
+    await quiet();
+    expect(calls).toEqual([]);
+    beginRest();
+    session = { ...A, userId: 'user-b' };
+    await endRest(async () => true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    await quiet();
+    expect(calls).toEqual([]);
+    expect(await stored()).toEqual([['r1', 'pending']]);
+    expect(onAuth).not.toHaveBeenCalled();
   });
 });
 

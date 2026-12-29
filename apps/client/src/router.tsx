@@ -1,4 +1,4 @@
-// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/password`, `/login/second-factor`, `/accept-invitation`
+// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/signed-in`, `/login/password`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
 // `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
@@ -147,6 +147,15 @@ const loginRoute = createRoute({
       throw redirect({ href: wantedPath(withKept(search, location.state)) ?? '/' });
     }
   },
+  loader: () => LoginPage.load(),
+  component: LoginPage,
+});
+
+// The last words in a tab that a workspace's page opened for a sign-in (`SignedInPage` of
+// login.tsx): the path is one a hand-off may lead to, which `/login` is not.
+const signedInRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/signed-in',
   loader: () => LoginPage.load(),
   component: LoginPage,
 });
@@ -402,6 +411,7 @@ const signupDoneRoute = createRoute({
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
+    signedInRoute,
     secondFactorRoute,
     passwordRoute,
     acceptInvitationRoute,

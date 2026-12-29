@@ -19,6 +19,8 @@ import { goOnAfterSignIn, loginHref, passwordHref } from '../after-sign-in';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
 import { forgetLeft, type SigninSearch } from '../next-path';
+import { tellFactor } from '../session-signal';
+import { useFactorEnd } from '../use-factor-end';
 import {
   type Account,
   appCode,
@@ -96,6 +98,7 @@ export function SecondFactorPage() {
   const ownWill = useRef(false);
   const shown = useRef(view);
   shown.current = view;
+  useFactorEnd();
 
   /** The field holds what is typed, and nothing else does: React would copy a state into its markup. */
   const typed = () => field.current?.value ?? '';
@@ -107,6 +110,8 @@ export function SecondFactorPage() {
   function show(to: View): void {
     if (to.name === 'scan') maybeAccepted.current = false;
     savedNow.current = to.name !== 'codes';
+    // A fresh sign-in the other tabs wait for (`again` of the page before) came to nothing.
+    if (to.name === 'ended') tellFactor(false);
     setSaved(false);
     setReminded(0);
     emptyField();
@@ -142,6 +147,7 @@ export function SecondFactorPage() {
 
   /** Signed in: on to the wanted page, with nothing left of the person before. */
   function goOn(): void {
+    tellFactor(false);
     show({ name: 'checking' });
     void goOnAfterSignIn(router, { ...search, next: search.next ?? '/' });
   }
@@ -169,6 +175,7 @@ export function SecondFactorPage() {
 
   /** To the sign-in page, which must not lead on by itself where a session is still there. */
   function signInAgain(): void {
+    tellFactor(false);
     const again = search.workspace || ownWill.current ? 1 : undefined;
     show({ name: 'checking' });
     router.history.replace(loginHref({ ...search, again }));

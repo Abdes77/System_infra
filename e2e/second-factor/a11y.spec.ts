@@ -3,9 +3,9 @@
 // the second-factor page, in the default language and in the right-to-left test language, light in a
 // wide window and dark at phone width.
 import { expect, type Page, test } from '@playwright/test';
-import { scanBoth } from '../a11y/scan';
+import { scanBoth, scan as scanOnce } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
-import { messagesTo, signInOnPage } from '../ui';
+import { emailedCode, messagesTo, signInOnPage } from '../ui';
 import {
   ACME,
   APP,
@@ -41,6 +41,28 @@ async function expectNoSideways(page: Page): Promise<void> {
     scroll: document.documentElement.scrollWidth,
   }));
   expect(scroll).toBeLessThanOrEqual(inner);
+}
+
+/**
+ * As `scanBoth`, over a page of a workspace: the language is chosen in its header, which has no room
+ * for that at phone width.
+ */
+async function scanOverPage(page: Page, label: string): Promise<void> {
+  const size = page.viewportSize() ?? { width: 1280, height: 844 };
+  const choose = async (lang: string, dir: string) => {
+    await page.setViewportSize({ ...size, width: 1280 });
+    await page.locator('select[aria-label]').filter({ hasText: 'ar-XB' }).selectOption(lang);
+    await expect(page.locator('html')).toHaveAttribute('dir', dir);
+    await page.setViewportSize(size);
+    await page.mouse.move(0, 0);
+  };
+  await page.mouse.move(0, 0);
+  await scanOnce(page, `${label} (en)`);
+  await expectNoSideways(page);
+  await choose('ar-XB', 'rtl');
+  await scanOnce(page, `${label} (ar-XB)`);
+  await expectNoSideways(page);
+  await choose('en', 'ltr');
 }
 
 for (const mode of ['light', 'dark'] as const) {
@@ -130,6 +152,55 @@ for (const mode of ['light', 'dark'] as const) {
       await page.goto(`http://${APP}/login/password`);
       await expect(page.getByText('Passwords are not used here.')).toBeVisible();
       await scan('set a password, not accepted');
+    });
+
+    test(`the window to sign in again, over a page (${mode})`, async ({ page }) => {
+      const email = newMember('acme');
+      const { secret } = await enrolThroughApi(page, ACME, email);
+      if (mode === 'dark') await darken(page);
+      await signInOnPage(page, ACME, email);
+      await enter(page, totpCode(secret));
+      await inside(page, ACME);
+      // The page has read who is signed in: the refusal is not of the one it opens with.
+      await expect(page.locator('[data-slot="user-menu"]')).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      // Whatever this page asks next is refused; no way of signing in is left out.
+      const methods = ['email-code', 'password', 'passkey', 'google', 'microsoft'];
+      await page.route(
+        '**/api/rpc/me/get',
+        (route) =>
+          route.fulfill({
+            status: 403,
+            json: {
+              json: {
+                ...{ defined: true, code: 'SIGNIN_REQUIRED', status: 403, message: '' },
+                data: { reason: 'policy', methods },
+              },
+            },
+          }),
+        { times: 1 },
+      );
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+      const dialog = page.getByRole('dialog', { name: 'Sign in again' });
+      await expect(dialog.getByRole('link', { name: 'Sign in with Google' })).toBeVisible();
+      await scanOverPage(page, `sign in again, ${mode}`);
+      const before = messagesTo(email).length;
+      await dialog.getByRole('button', { name: 'Send code' }).click();
+      await dialog.getByLabel('Code').fill(await emailedCode(email, before));
+      await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await dialog.getByLabel('Code from the app').fill(wrongCode(secret));
+      await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(dialog.getByRole('alert')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog.getByRole('button', { name: 'Leave this page' })).toBeVisible();
+      await scanOverPage(page, `sign in again, closed at the code, ${mode}`);
+      await dialog.getByLabel('Code from the app').fill(totpCode(secret));
+      await dialog.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      if (mode === 'dark') return;
+      await page.goto(`http://${ACME}/signed-in`);
+      await expect(page.getByRole('status')).toContainText('Close this tab');
+      await scanBoth(page, 'signed in, in a tab opened for it');
     });
 
     test(`the passkey, and after a refused sign-in at Google (${mode})`, async ({ page }) => {

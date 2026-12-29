@@ -6,7 +6,7 @@
 // workspace knows that the person signed in just now, or has asked them.
 import { ownCache } from '@erp/runtime';
 import type { RegisteredRouter } from '@tanstack/react-router';
-import { api, errorCode, queryClient } from './api';
+import { api, errorCode, forgetSession, queryClient } from './api';
 import { redeemUrl } from './host';
 import {
   LONG_NEXT_KEY,
@@ -20,7 +20,6 @@ import {
 } from './next-path';
 import { announceSession, ownerQuery } from './session-signal';
 import { readOptions } from './signin-options';
-import { forgetSession } from './views/root';
 
 /** Why a workspace did not open, as the picker says it. */
 export interface WorkspaceRefusal {
@@ -201,6 +200,12 @@ export async function goOnAfterSignIn(
   router.history.replace('/', owner?.id ? { signinRefused: { ...opened, user: owner.id } } : {});
   return true;
 }
+
+/**
+ * Where a sign-in on the platform address ends in a workspace whose page opened a tab for it: that
+ * page waits, and this one only says so (login.tsx).
+ */
+export const SIGNED_IN_PATH = '/signed-in';
 
 /** The longest path a provider or the platform page is given to come back with, once encoded. */
 const CALLBACK_MAX_LENGTH = 512;

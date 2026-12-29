@@ -40,6 +40,20 @@ export function newMember(...workspaces: ('acme' | 'globex')[]): string {
   return email;
 }
 
+/** Gives the person the roles the admin of acme has there. */
+export function makeAdmin(email: string): void {
+  psql(
+    `insert into tenant.user_roles (tenant_id, user_id, role_id)
+     select held.tenant_id, own.id, held.role_id
+       from tenant.user_roles held
+       join auth."user" admin on admin.id = held.user_id and admin.email = 'admin@acme.test'
+      cross join auth."user" own
+      where own.email = ${literal(email)}
+     on conflict do nothing`,
+    db,
+  );
+}
+
 /**
  * Leaves the person as a first code refused with `policy_changed` does (the sign-in policy changed
  * while it was checked): marked as having an authenticator that was never confirmed.
@@ -216,6 +230,17 @@ export async function atProvider(
 export interface Authenticator {
   /** Whether it recognises the person; without that the dialog ends as when it is closed. */
   recognises(yes: boolean): Promise<void>;
+  /** Gives its passkeys to that of another page: the tabs of a browser share one. */
+  shareWith(other: Authenticator): Promise<void>;
+  take(credential: WebAuthnCredential): Promise<void>;
+}
+interface WebAuthnCredential {
+  credentialId: string;
+  isResidentCredential: boolean;
+  rpId?: string;
+  privateKey: string;
+  userHandle?: string;
+  signCount: number;
 }
 
 export async function authenticator(page: Page): Promise<Authenticator> {
@@ -234,6 +259,13 @@ export async function authenticator(page: Page): Promise<Authenticator> {
   return {
     recognises: async (yes) => {
       await cdp.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified: yes });
+    },
+    shareWith: async (other) => {
+      const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+      for (const credential of credentials) await other.take(credential);
+    },
+    take: async (credential) => {
+      await cdp.send('WebAuthn.addCredential', { authenticatorId, credential });
     },
   };
 }

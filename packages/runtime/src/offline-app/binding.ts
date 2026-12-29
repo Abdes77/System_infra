@@ -50,6 +50,8 @@ import { markFresh, ownerOf } from '../data/cache.ts';
 import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
 import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
+import { isResting, restedSince, restMark } from '../data/live/rest.ts';
+import { onRest } from '../data/live/resting.ts';
 import { dropRow, replaceRow } from '../data/optimistic.ts';
 import { refusesUser } from '../device/boot.ts';
 import { retryDelay } from '../offline/backoff.ts';
@@ -449,6 +451,21 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     tellLink();
   }
 
+  /**
+   * What `call` answers. Between the two factors of a sign-in nothing is asked, and an answer from
+   * then says nothing: it counts as none, and what asked tries again later.
+   */
+  async function awake<T>(call: () => Promise<T>): Promise<T> {
+    if (isResting()) throw new OfflineError();
+    const mark = restMark();
+    try {
+      return await call();
+    } catch (error) {
+      if (errorCodeOf(error) === 'UNAUTHENTICATED' && restedSince(mark)) throw new OfflineError();
+      throw error;
+    }
+  }
+
   /** What `call` answers; after `ms` its signal is aborted and this rejects. */
   async function within<T>(ms: number, call: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const abort = new AbortController();
@@ -467,7 +484,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     }
   }
 
-  const askMe = () => within(REPLAY_TIMEOUT_MS, (signal) => api.me.get(undefined, { signal }));
+  const askMe = () =>
+    awake(() => within(REPLAY_TIMEOUT_MS, (signal) => api.me.get(undefined, { signal })));
 
   /**
    * The `permissionsVersion` of the session, when the server says now that it is this profile's.
@@ -483,7 +501,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** Asks the server who the session is; the replay runs only once it is the queue's profile. */
   async function confirm(): Promise<void> {
-    if (stopped || closed || !ready || confirmed || confirming || outdated) return;
+    if (stopped || closed || !ready || confirmed || confirming || outdated || isResting()) return;
     if (connection.state() === 'offline') return;
     cancelConfirm();
     confirming = true;
@@ -554,6 +572,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let sending: string | null = null;
   /** Ends the send under way; no promise, though the lint rule takes it for one (hence `void`). */
   let abortSend = noop;
+  /** When the last command was sent, for a refusal between the two factors of a sign-in. */
+  let sentAt = 0;
   /** The error each command's last send ended in, until its outcome is stored. */
   const sendErrors = new Map<string, unknown>();
 
@@ -577,6 +597,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
    * have revoked it meanwhile, and then nothing may go out.
    */
   async function confirmSession(item: QueueItem, signal?: AbortSignal): Promise<void> {
+    sentAt = restMark();
     checkProfile(item);
     let askedAt = now();
     let me: Me;
@@ -693,7 +714,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       if (outcome.kind === 'applied') merged.delete(item.commandId);
     },
     onAuth() {
-      const refused = !turnedAway;
+      const refused = !turnedAway && !restedSince(sentAt);
       turnedAway = false;
       setConfirmed(false);
       release();
@@ -841,7 +862,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** True when `item` may be sent within the time a submit waits. */
   function goesNow(item: QueueItem): boolean {
-    if (stopped || outdated || connection.state() === 'offline') return false;
+    if (stopped || outdated || isResting() || connection.state() === 'offline') return false;
     if (item.state !== 'pending') return false;
     const { nextAttemptAt } = item;
     return nextAttemptAt === null || Date.parse(nextAttemptAt) <= now() + REPLAY_TIMEOUT_MS;
@@ -1031,6 +1052,19 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     void device.reread();
   });
 
+  // Between the two factors of a sign-in there is no session to ask or to send under: as without a
+  // connection the changes wait here, and who the session is, is asked anew afterwards.
+  const unrest = onRest((rests) => {
+    if (rests) {
+      epoch += 1;
+      setConfirmed(false);
+      release();
+    } else {
+      confirmTries = 0;
+      void confirm();
+    }
+  });
+
   // ---------- the working sets ----------
 
   const askPolicy = options.policy;
@@ -1040,7 +1074,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       (async (input, ms) => {
         const asked = epoch;
         try {
-          const answer = await within(ms, (signal) => offline.check(input, { signal }));
+          const answer = await awake(() =>
+            within(ms, (signal) => offline.check(input, { signal })),
+          );
           // Only the device's own user is ever answered `active`.
           if (answer.grant.state === 'active') {
             heardIn = asked;
@@ -1054,7 +1090,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       }),
     profile,
     sets: options.workingSets,
-    policy: askPolicy && (() => within(REPLAY_TIMEOUT_MS, () => askPolicy())),
+    policy: askPolicy && (() => awake(() => within(REPLAY_TIMEOUT_MS, () => askPolicy()))),
     now,
     scope: device.source.scope,
     typeOf: device.source.type,
@@ -1197,6 +1233,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     replayer.stop();
     void abortSend();
     unfollow();
+    unrest();
     unhear();
     schedule.stop();
     const freshEnded = fresh.stop();

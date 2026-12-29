@@ -10,14 +10,13 @@ import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
-import { brandingQuery, type SigninRefusal } from '../api';
+import { brandingQuery, forgetSession, type SigninRefusal } from '../api';
 import { isAppHost } from '../host';
 import { forgetLeft, type SigninSearch, wantedPath, withKept } from '../next-path';
 import { brokenRule, type PasswordRule, requestPasswordCode, setPassword } from '../password-calls';
 import { announceSession } from '../session-signal';
 import { readOptions, type SigninOptions } from '../signin-options';
 import { appCode } from './login-second-factor-calls';
-import { forgetSession } from './root';
 import { showSwitch } from './show-switch';
 import { PasswordField } from './sign-in-form';
 

@@ -4,9 +4,8 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type SigninRefusal, sendCode, signInWithCode } from '../../api';
+import { api, forgetSession, type SigninRefusal, sendCode, signInWithCode } from '../../api';
 import { secondFactorTo, toChallenge } from '../../next-path';
-import { forgetSession } from '../root';
 import { showSwitch } from '../show-switch';
 import { issuesOf, subdomainProblem, suggestSubdomain } from './rules';
 

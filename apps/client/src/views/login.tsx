@@ -2,23 +2,44 @@
 // the sign-in form with what this address accepts. With `workspace` on the platform address, a
 // session that is there may be somebody else's: the page says whose it is and asks, unless the
 // person is just back from Google or Microsoft with it. A sign-in these refused comes back with
-// `error`: the page says why. A chunk of its own.
+// `error`: the page says why. With `again` a fresh sign-in is asked for, perhaps while other tabs of
+// this address are open: they are told, because they have no session until it is done. A chunk of
+// its own, also of the last words in a tab that a workspace's page opened for it (`SignedInPage`).
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthBrand, AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { goOnAfterSignIn, loginHref, passwordHref, secondFactorHref } from '../after-sign-in';
+import {
+  goOnAfterSignIn,
+  loginHref,
+  passwordHref,
+  SIGNED_IN_PATH,
+  secondFactorHref,
+} from '../after-sign-in';
 import { brandingQuery, signOut } from '../api';
 import { isAppHost } from '../host';
 import { forgetLeft, type SigninSearch, takeLongNext, toChallenge, withKept } from '../next-path';
-import { type PlatformOwner, platformOwner, platformSession } from '../session-signal';
+import {
+  announceSession,
+  type PlatformOwner,
+  platformOwner,
+  platformSession,
+  tellFactor,
+} from '../session-signal';
 import { useSigninOptions } from '../signin-options';
 import { isBack, readLeft, socialRefusal } from '../social-calls';
+import { useFactorEnd } from '../use-factor-end';
 import { showSwitch } from './show-switch';
 import { SignInForm, type SigninNotice, UnderSignIn } from './sign-in-form';
 
+/** Of `/login` and of `/signed-in`, which share this chunk. */
 export function LoginPage() {
+  const [ended] = useState(() => window.location.pathname === SIGNED_IN_PATH);
+  return ended ? <SignedInPage /> : <SignIn />;
+}
+
+function SignIn() {
   const { t } = useTranslation(['auth', 'common']);
   const router = useRouter();
   const search: SigninSearch = useSearch({ strict: false });
@@ -109,7 +130,9 @@ export function LoginPage() {
     const next = left?.workspace === workspace ? left?.next : undefined;
     return { ...kept, next: kept.next ?? next };
   }
+  useFactorEnd();
   async function goOn(): Promise<void> {
+    tellFactor(false);
     forgetLeft();
     if (await goOnAfterSignIn(router, wanted())) return;
     setRefused(undefined);
@@ -168,12 +191,55 @@ export function LoginPage() {
             beginWith={search.method}
             onLeave={() => search.method && readdress({ ...search, method: undefined })}
             notice={refused}
+            onFactor={again ? () => tellFactor(true) : undefined}
+            // Without an answer the session of before may be gone: the other tabs wait on.
+            onNoFactor={(why) => why !== 'lost' && tellFactor(false)}
             onSession={goOn}
             onChallenge={() => toChallenge(router.history, secondFactorHref(wanted()))}
             onOutdated={read}
           />
         </div>
       ) : null}
+      <LanguageSwitch appEnv={showSwitch} />
+    </AuthLayout>
+  );
+}
+
+/**
+ * `/signed-in` of a workspace: where the tab ends that its page opened for a fresh sign-in on the
+ * platform address. The page that waits is told, and reads for itself who is signed in.
+ */
+function SignedInPage() {
+  const { t } = useTranslation(['auth', 'common']);
+  const router = useRouter();
+  const branding = useQuery({ ...brandingQuery(), enabled: !isAppHost() });
+  const [isIn, setIsIn] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void platformSession().then((now) => {
+      if (!live) return;
+      // Nobody came from a sign-in: somebody opened this address by themselves.
+      if (now === null) return router.history.replace('/login');
+      announceSession();
+      setIsIn(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [router]);
+  return (
+    <AuthLayout
+      logo={
+        <AuthBrand
+          name={branding.data?.name ?? t('common:brand')}
+          logoUrl={branding.data?.logoUrl}
+        />
+      }
+      title={<h1>{t(isIn ? 'signedIn.title' : 'signIn')}</h1>}
+    >
+      <p role="status" className="text-sm text-muted-foreground">
+        {t(isIn ? 'signedIn.text' : 'secondFactor.hint.checking')}
+      </p>
       <LanguageSwitch appEnv={showSwitch} />
     </AuthLayout>
   );

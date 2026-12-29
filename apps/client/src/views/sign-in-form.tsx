@@ -46,7 +46,8 @@ export interface SigninNotice {
 const hasPasskeys = () => typeof globalThis.PublicKeyCredential === 'function';
 
 /** Whether the page runs as the installed app, in a window of its own. */
-const isInstalled = () => globalThis.matchMedia?.('(display-mode: standalone)').matches === true;
+export const isInstalled = () =>
+  globalThis.matchMedia?.('(display-mode: standalone)').matches === true;
 
 /** So long the page waits to be left; then its buttons work again. */
 const LEAVE_MS = 8_000;
@@ -74,6 +75,12 @@ export interface SignInFormProps {
   fixedEmail?: string;
   /** Signed in. The form stays busy until it is done. */
   onSession: () => void | Promise<void>;
+  /** Before the ids of the fields: over a page with fields of its own none may be there twice. */
+  idPrefix?: string;
+  /** A first factor is about to go out: with its answer the session of before may be gone. */
+  onFactor?: (() => void) | undefined;
+  /** It came to neither a session nor a challenge. */
+  onNoFactor?: ((why: SigninRefusal | 'closed') => void) | undefined;
   /** The first factor was right and the authenticator is asked for next; there is no session yet. */
   onChallenge: () => void;
   /** The view to begin with, instead of the one used last here. */
@@ -86,7 +93,9 @@ export interface SignInFormProps {
    * Where the sign-in leads, for the links to the platform address and for Google and Microsoft,
    * which leave the page. Without it neither is offered.
    */
-  search?: SigninSearch;
+  search?: SigninSearch | undefined;
+  /** A workspace's links open a tab of their own, so that the page with the form stays. */
+  inNewTab?: boolean;
   /** The platform's method to begin with: a provider starts by itself, once. */
   beginWith?: PlatformMethod | undefined;
   /** A provider is about to be started. */
@@ -100,6 +109,7 @@ export interface SignInFormProps {
 export function SignInForm(props: SignInFormProps) {
   const { options, fixedEmail, onSession, onChallenge, onOutdated, search } = props;
   const { t } = useTranslation('auth');
+  const id = (name: string) => `${props.idPrefix ?? ''}${name}`;
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [typedEmail, setEmail] = useState(props.initialEmail ?? '');
   const [code, setCode] = useState('');
@@ -169,6 +179,16 @@ export function SignInForm(props: SignInFormProps) {
     }
   }
 
+  /** Sends a first factor; the caller hears of it before, and when it came to nothing. */
+  async function factor<R extends 'session' | 'challenge' | 'closed' | SigninRefusal>(
+    send: () => Promise<R>,
+  ): Promise<R> {
+    props.onFactor?.();
+    const result = await send();
+    if (result !== 'session' && result !== 'challenge') props.onNoFactor?.(result);
+    return result;
+  }
+
   /** Keeps the view used last on the device. */
   function keepMethod(method: SigninView): void {
     if (choice.method === method) return;
@@ -198,7 +218,9 @@ export function SignInForm(props: SignInFormProps) {
 
   const signIn = () =>
     run(async () => {
-      const result = await signInWithCode(email, appCode(code), offersRemember && choice.remember);
+      const result = await factor(() =>
+        signInWithCode(email, appCode(code), offersRemember && choice.remember),
+      );
       if (result === 'session') return onSession();
       if (result === 'challenge') return onChallenge();
       if (result === 'refused') return setProblem('codeRefused');
@@ -211,7 +233,9 @@ export function SignInForm(props: SignInFormProps) {
     run(async () => {
       const typed = password.current?.value ?? '';
       keepMethod('password');
-      const result = await signInWithPassword(email, typed, offersRemember && choice.remember);
+      const result = await factor(() =>
+        signInWithPassword(email, typed, offersRemember && choice.remember),
+      );
       if (result === 'session') return onSession();
       if (result === 'challenge') return onChallenge();
       if (result === 'refused') return setProblem('passwordRefused');
@@ -225,7 +249,7 @@ export function SignInForm(props: SignInFormProps) {
   const byPasskey = () =>
     run(async () => {
       const calls = await import('../passkey').catch(() => null);
-      const result = calls ? await calls.signInWithPasskey(staysOnPlatform) : 'lost';
+      const result = calls ? await factor(() => calls.signInWithPasskey(staysOnPlatform)) : 'lost';
       if (result === 'session') return onSession();
       if (result === 'challenge') return onChallenge();
       if (result === 'closed' || result === 'refused') {
@@ -285,7 +309,10 @@ export function SignInForm(props: SignInFormProps) {
   );
   const others = ways.filter((method) => !first.includes(method));
   /** Those that leave the installed app: a provider's page, and from a workspace every one. */
-  const leaves = (method: PlatformMethod) => installed && (!onPlatform || method !== 'passkey');
+  const leaves = (method: PlatformMethod) =>
+    (installed || props.inNewTab === true) && (!onPlatform || method !== 'passkey');
+  /** Those that open a tab of their own. */
+  const opens = props.inNewTab === true && !onPlatform;
   const leaver = [...first, ...others].find(leaves);
 
   const buttons = (methods: PlatformMethod[]) =>
@@ -298,7 +325,7 @@ export function SignInForm(props: SignInFormProps) {
             variant: large ? 'default' : 'outline',
             size: large ? 'lg' : 'default',
             className: 'h-auto min-h-9 whitespace-normal',
-            'aria-describedby': leaves(method) ? 'leaves-app' : undefined,
+            'aria-describedby': leaves(method) ? id('leaves-app') : undefined,
           } as const;
           const label = (
             <>
@@ -309,8 +336,8 @@ export function SignInForm(props: SignInFormProps) {
           return (
             <Fragment key={method}>
               {method === leaver ? (
-                <p id="leaves-app" className="text-sm text-muted-foreground">
-                  {t('leavesApp')}
+                <p id={id('leaves-app')} className="text-sm text-muted-foreground">
+                  {t(opens ? 'again.newTab' : 'leavesApp')}
                 </p>
               ) : null}
               {onPlatform ? (
@@ -333,6 +360,7 @@ export function SignInForm(props: SignInFormProps) {
                     remember: offersRemember && choice.remember,
                   }}
                   look={look}
+                  inNewTab={opens}
                 >
                   {label}
                 </PlatformAnchor>
@@ -346,7 +374,7 @@ export function SignInForm(props: SignInFormProps) {
   const box = offersRemember ? (
     <div className="flex items-center gap-2">
       <Checkbox
-        id="stay-signed-in"
+        id={id('stay-signed-in')}
         checked={choice.remember}
         onCheckedChange={(on) => {
           const next = { ...choice, remember: on === true };
@@ -354,7 +382,7 @@ export function SignInForm(props: SignInFormProps) {
           keepChoice(next);
         }}
       />
-      <Label htmlFor="stay-signed-in">{t('staySignedIn')}</Label>
+      <Label htmlFor={id('stay-signed-in')}>{t('staySignedIn')}</Label>
     </div>
   ) : null;
 
@@ -392,12 +420,12 @@ export function SignInForm(props: SignInFormProps) {
         <form onSubmit={submit} className="flex flex-col gap-5">
           {step === 'email' ? (
             <div className="flex flex-col gap-2">
-              <Label htmlFor="email" className="font-semibold">
+              <Label htmlFor={id('email')} className="font-semibold">
                 {t('email')}
               </Label>
               <Input
                 ref={field}
-                id="email"
+                id={id('email')}
                 type="email"
                 autoComplete={byPassword ? 'username' : 'email'}
                 placeholder={t('emailPlaceholder')}
@@ -410,19 +438,19 @@ export function SignInForm(props: SignInFormProps) {
             </div>
           ) : (
             <>
-              <p id="code-sent" className="text-sm break-words text-muted-foreground">
+              <p id={id('code-sent')} className="text-sm break-words text-muted-foreground">
                 {t('codeSentTo', { email })}
               </p>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="code" className="font-semibold">
+                <Label htmlFor={id('code')} className="font-semibold">
                   {t('code')}
                 </Label>
                 <Input
                   ref={field}
-                  id="code"
+                  id={id('code')}
                   inputMode="numeric"
                   autoComplete="one-time-code"
-                  aria-describedby="code-sent"
+                  aria-describedby={id('code-sent')}
                   required
                   className="md:text-base"
                   value={code}
@@ -433,7 +461,7 @@ export function SignInForm(props: SignInFormProps) {
           )}
           {byPassword ? (
             <PasswordField
-              id="password"
+              id={id('password')}
               label={t('password')}
               autoComplete="current-password"
               inputRef={password}
@@ -505,16 +533,18 @@ interface PlatformAnchorProps {
   method: PlatformMethod;
   options: PlatformLinkOptions;
   look: Omit<ComponentProps<typeof Button>, 'children'>;
+  inNewTab: boolean;
   children: ReactNode;
 }
 
 /** A workspace's link to a method that works on the platform address. */
-function PlatformAnchor({ method, options, look, children }: PlatformAnchorProps) {
+function PlatformAnchor({ method, options, look, inNewTab, children }: PlatformAnchorProps) {
   return (
     <Button asChild {...look}>
       {/* A wanted path the link has no room for is kept when the person goes, not before. */}
       <a
         href={platformHref(method, options).href}
+        {...(inNewTab ? { target: '_blank', rel: 'noopener' } : {})}
         onClick={() => void platformLink(method, options)}
       >
         {children}

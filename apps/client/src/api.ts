@@ -10,6 +10,10 @@ import {
   followOwner,
   leaveTo,
   onOtherUser,
+  readsByItself,
+  restedSince,
+  restMark,
+  restReads,
   wipeOnSignOut,
   wipeOnUnauthenticated,
 } from '@erp/runtime';
@@ -24,6 +28,10 @@ export type AppEventName =
   | 'unauthenticated'
   /** `device.open` refused the user while the app is open (device.ts). */
   | 'user-refused'
+  /** A request was answered while the person is between the two factors of a sign-in. */
+  | 'between-factors'
+  /** The server wants another sign-in for what was asked; the detail is the refusal's data. */
+  | 'signin-again'
   | 'signed-out'
   /** The platform address learned that somebody else is signed in; the client is emptied. */
   | 'other-person'
@@ -155,6 +163,8 @@ const interceptors = [
     signal?: AbortSignal | undefined;
   }) => {
     const began = Date.now();
+    const mark = restMark();
+    const pressed = !readsByItself();
     try {
       const answer = await next();
       watcher?.answered(Date.now() - began);
@@ -165,7 +175,14 @@ const interceptors = [
       if (!givenUp(signal)) watcher?.failed(error);
       const code = errorCode(error);
       if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
-      if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
+      if (code === 'UNAUTHENTICATED') {
+        if (!restedSince(mark)) emitAppEvent('unauthenticated');
+        else if (pressed) emitAppEvent('between-factors');
+      }
+      // Whoever opens a workspace explains its refusal in the same place (after-sign-in.ts).
+      if (code === 'SIGNIN_REQUIRED' && path?.[1] !== 'handoff') {
+        emitAppEvent('signin-again', errorData(error));
+      }
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
       // The database refused the connection for a moment (design part 31, 2.10): one toast.
@@ -265,6 +282,9 @@ export const queryClient = new QueryClient({
   },
 });
 
+// Between the two factors of a sign-in nothing is read (session-signal.ts).
+restReads(queryClient);
+
 /** Keeps `me`, and the branding, which is the workspace's. */
 const isUsers = ({ queryKey: [key] }: { queryKey: QueryKey }) => key !== 'me' && key !== 'branding';
 
@@ -281,6 +301,11 @@ followOwner(queryClient, {
 // client goes with it in the same tick and reads `me` itself, so no name, menu or list of the user
 // before stands beside the records of the next.
 onOtherUser((now) => leaveTo(queryClient, now));
+
+/** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
+export function forgetSession(): void {
+  queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
+}
 
 /** What tells the tabs of a sign-in and a sign-out, and who is signed in on the platform (K6). */
 export const sessionSignal = () => import('./session-signal');

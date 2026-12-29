@@ -241,6 +241,124 @@ describe('a tab of a workspace hears another', () => {
   });
 });
 
+describe('a second factor is being entered in another tab', () => {
+  const begins = (tab = 'x') => tabs.tell({ factor: 'begins', tab });
+  const ends = (tab = 'x') => tabs.tell({ factor: 'ends', tab });
+  // On screen, as in the app: nothing goes because nobody looked at it for 5 minutes.
+  beforeEach(() => {
+    for (const key of ['me', 'members']) {
+      app.queryClient.setQueryDefaults([key], { gcTime: Number.POSITIVE_INFINITY });
+    }
+  });
+
+  it('nothing is read until it is over, then once; the same person changes nothing', async () => {
+    await heldByFirst();
+    const me = app.queryClient.getQueryData(['me']);
+    follow();
+    // A focus just before it is not read either.
+    focus();
+    begins();
+    tabs.tell(null);
+    focus();
+    void app.queryClient.refetchQueries({ queryKey: ['me'] });
+    await pass(9 * 60_000);
+    focus();
+    await pass(10_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+    ends();
+    // The sign-in itself is told in the same moment.
+    tabs.tell();
+    await pass(4_000);
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+    expect(app.queryClient.getQueryData(['me'])).toBe(me);
+    expect(members()).toEqual(['seen by the first']);
+    expect(events).toEqual([]);
+    // It is awake again.
+    await pass(10_000);
+    focus();
+    await pass();
+    expect(fake.api.me.get).toHaveBeenCalledTimes(2);
+  });
+
+  it('a tab that never says that it is over is waited for 10 minutes, from its last word', async () => {
+    await heldByFirst();
+    follow();
+    begins();
+    await pass(6 * 60_000);
+    begins();
+    await pass(9 * 60_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+    fake.api.me.get.mockResolvedValue(meOf('u2'));
+    await pass(61_000);
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+    expect(app.queryClient.getQueryData(['me'])).toEqual(meOf('u2'));
+    expect(members()).toBeUndefined();
+  });
+
+  it('two at once: the first to end wakes nobody', async () => {
+    await heldByFirst();
+    follow();
+    begins('x');
+    begins('y');
+    ends('x');
+    ends('unknown');
+    await pass(1_000);
+    expect(fake.api.me.get).not.toHaveBeenCalled();
+    ends('y');
+    await pass();
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('a reading that is still under way keeps the rest of the page waiting', async () => {
+    await heldByFirst();
+    follow();
+    begins();
+    const list = vi.fn(async () => 'rows');
+    void app.queryClient.fetchQuery({ queryKey: ['list'], queryFn: list });
+    let answer: (me: unknown) => void = () => {};
+    fake.api.me.get.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    ends();
+    await pass();
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    answer(meOf('u1'));
+    await pass();
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['/login', '/login/second-factor'])('a tab on %s does not rest', async (path) => {
+    await heldByFirst();
+    follow(path);
+    begins();
+    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 });
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tab that holds nobody does not rest', async () => {
+    follow('/accept-invitation');
+    begins();
+    await app.queryClient.fetchQuery(app.meQuery());
+    expect(fake.api.me.get).toHaveBeenCalledTimes(1);
+  });
+
+  it('this tab says so without a name, and that it is over once: also when it is left', async () => {
+    await heldByFirst();
+    tabs.sent.length = 0;
+    app.tellFactor(false);
+    app.tellFactor(true);
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new Event('pagehide'));
+    app.tellFactor(false);
+    app.tellFactor(true);
+    app.tellFactor(false);
+    const said = tabs.sent as { factor: string; tab: string }[];
+    expect(said.map(({ factor }) => factor)).toEqual(['begins', 'ends', 'begins', 'ends']);
+    for (const message of said) expect(Object.keys(message)).toEqual(['factor', 'tab']);
+    expect(new Set(said.map(({ tab }) => tab)).size).toBe(1);
+    expect(JSON.stringify(said)).not.toMatch(/u1|b\.c/);
+  });
+});
+
 describe('me is refused, but not for want of a session', () => {
   it.each([
     ['somebody else, who may not come in here', () => Response.json(sessionOf('u2')), true],

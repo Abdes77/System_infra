@@ -185,9 +185,11 @@ export function TenantShell() {
     [runtimeQueries],
   );
   const locked = me.data?.locked === true;
-  // A workspace that locks while it is open goes to the payment page.
+  // A workspace that locks while it is open goes to the payment page, but for a page of the sign-in
+  // that is being opened: this shell is drawn until it is there.
   useEffect(() => {
-    if (locked && pathname !== '/billing') void router.navigate({ to: '/billing' });
+    if (locked && pathname !== '/billing' && !pathname.startsWith('/login'))
+      void router.navigate({ to: '/billing' });
   }, [locked, pathname, router]);
 
   // Paid again while looking at the payment page: the workspace opens on its first page.
