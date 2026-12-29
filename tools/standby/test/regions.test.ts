@@ -18,7 +18,8 @@ import {
   regionScratch,
   SCRATCH_TIMEOUT_MS,
 } from '../../../packages/db/test/regions/scratch.ts';
-import { afterEnv, afterStage } from '../after-switch.mjs';
+import { REGION_LEFT_OUT as REBUILD_LEFT_OUT } from '../../jobs/rebuild.ts';
+import { afterEnv, afterStage, REGION_LEFT_OUT } from '../after-switch.mjs';
 import { checkTargets, prepareHosting, readTargets, runCommand, TIMED_OUT } from '../hosting.mjs';
 import { runCheck } from '../roles.mjs';
 import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
@@ -421,6 +422,39 @@ describe('the after-commands of a switch, per region', () => {
     const eu = await go({ env: envNa(), code: (c) => (c.env.APP_REGION === 'eu' ? 3 : 0) });
     expect(eu.code).toBe(1);
     expect(eu.text).toContain('stopped at after: pnpm jobs:rebuild exited with 3');
+  });
+
+  it('a database of na that does not answer the staff run stops nothing: one line of the report; the EU’s own failure stops the stage (F2)', async () => {
+    // One number in both files: the command's code and the one the stage goes on after.
+    expect(REGION_LEFT_OUT).toBe(REBUILD_LEFT_OUT);
+    const staff = (c: Ran) => c.shown === 'pnpm jobs:rebuild --staff';
+    for (const all of [env(), envNa()]) {
+      const r = await go({ env: all, code: (c) => (staff(c) ? REGION_LEFT_OUT : 0) });
+      expect(r.code, r.text).toBe(0);
+      expect(r.ran.map((c) => c.shown).slice(0, 3)).toEqual([
+        'pnpm jobs:rebuild',
+        'pnpm jobs:rebuild --staff',
+        'pnpm feed:reset -- --all',
+      ]);
+      expect(r.asked).toContain('https://app.example.test/api/health');
+      expect(r.report.filter((l) => l.includes('after jobs:rebuild --staff'))).toEqual([
+        '  after jobs:rebuild --staff failed (a database another region serves did not answer): waiting jobs of that region may not run until it has; with DATABASE_SECRET_KEYS set, run: ' +
+          'env ADMIN_PLATFORM_DATABASE_URL="$SWITCH_ADMIN_PLATFORM_DATABASE_URL" ' +
+          'ADMIN_TENANT_DATABASE_URL="$SWITCH_ADMIN_TENANT_DATABASE_URL" pnpm jobs:rebuild --staff',
+      ]);
+    }
+    const eu = await go({ env: envNa(), code: (c) => (staff(c) ? 1 : 0) });
+    expect(eu.code).toBe(1);
+    expect(eu.text).toContain('stopped at after: pnpm jobs:rebuild --staff exited with 1');
+    expect(eu.ran.map((c) => c.shown)).not.toContain('pnpm feed:reset -- --all');
+    // The code is the staff run's alone: any other command that ends with it stops the stage.
+    const other = await go({
+      env: envNa(),
+      code: (c) => (c.shown === 'pnpm jobs:rebuild' ? REGION_LEFT_OUT : 0),
+    });
+    expect(other.text).toContain(
+      `stopped at after: pnpm jobs:rebuild exited with ${REGION_LEFT_OUT}`,
+    );
   });
 
   it('the command to run by hand drops every tenant database the shell names', async () => {

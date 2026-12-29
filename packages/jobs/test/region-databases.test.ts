@@ -6,7 +6,7 @@
 // TS6C the list is `queueDatabases`, the environment and the registry together, asked for again
 // while the worker runs. The file has databases of its own (`twoRegions`), with no other worker in
 // them.
-import { DbEnvError } from '@erp/db/queue';
+import { DbEnvError, queueDatabases } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
@@ -282,6 +282,32 @@ describe('the databases only the registry knows, by their sealed dispatch creden
       expect([...opened].sort(), region).toEqual([...own]);
       expect(lines.filter((l) => l.startsWith('worker.database_closed '))).toEqual([]);
       await worker.stop();
+    }
+  });
+});
+
+describe('a regional deployment whose environment names a `main` the list leaves out', () => {
+  it('has no lane for it, and says so; the admin role keeps it (fifth security review, F1)', async () => {
+    deploy('na');
+    // Only a retired database has a row and is not listed.
+    const setMain = async (state: string, acceptsNew: boolean) => {
+      await db.sql(
+        'platform',
+        `update platform.databases set state = $1, accepts_new = $2 where id = 'main'`,
+        [state, acceptsNew],
+      );
+      resetRegistryCaches();
+    };
+    await setMain('retired', false);
+    try {
+      const ids = async (role: 'client' | 'admin') =>
+        (await queueDatabases({ role })).map(({ id }) => id).sort();
+      expect(process.env.DISPATCH_TENANT_DATABASE_URL).toBeTruthy();
+      expect(await ids('client')).toEqual(['ca1', 'na1']);
+      expect(problems()).toEqual(['queue.database_unlisted {"id":"main"}']);
+      expect(await ids('admin')).toEqual(['ca1', 'main', 'na1']);
+    } finally {
+      await setMain('active', true);
     }
   });
 });

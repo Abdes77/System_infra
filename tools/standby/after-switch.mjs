@@ -17,7 +17,9 @@
 // databases come from the registry); `jobs:rebuild --staff` runs once, for it walks every region.
 // The extra run never stops the stage, and ends after `waits.regionRebuildMs`: its job pointers live
 // in databases this switch did not move, so a failure is a line of the report with the command to
-// run by hand.
+// run by hand. For the same reason `jobs:rebuild --staff` goes on past a database another region
+// serves that fails and then exits with `REGION_LEFT_OUT`: such a line too, and the stage goes on.
+// Any other code of it, a failure of the EU's own part first of all, stops the stage.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_HOSTING_WAITS, runCommand, switchVariable, TIMED_OUT } from './hosting.mjs';
@@ -26,6 +28,9 @@ import { StandbyError } from './secrets.mjs';
 export const DEFAULT_AFTER_SWITCH = 'jobs:rebuild,jobs:rebuild --staff,feed:reset -- --all';
 
 const REBUILD = 'jobs:rebuild';
+const STAFF = '--staff';
+/** `REGION_LEFT_OUT` of tools/jobs/rebuild.ts: all done but the failing databases of other regions. */
+export const REGION_LEFT_OUT = 75;
 /** The tenant database URLs `loadDbEnv('client')` reads. */
 const TENANT_URL = /^(?:CLIENT_)?TENANT_DATABASE_URL(?:_[A-Z0-9_]+)?$/;
 
@@ -113,6 +118,13 @@ function byHand(target, env) {
   );
 }
 
+/** The staff run by hand, with the new values of the target `admin`; it names variables, never a value. */
+function staffByHand(prepared) {
+  const names = Object.keys(prepared.find((target) => target.name === 'admin')?.variables ?? {});
+  const set = names.map((name) => `ADMIN_${name}="$${switchVariable('admin', name)}"`);
+  return [...(set.length > 0 ? ['env', ...set] : []), 'pnpm', REBUILD, STAFF].join(' ');
+}
+
 /** The scripts of `root`/package.json. */
 function scriptsOf(root) {
   const file = join(root, 'package.json');
@@ -129,7 +141,8 @@ function scriptsOf(root) {
  * `afterEnv`), `root` (whose package.json and folder), `run` (`runCommand`), `log`, `waits`
  * (`regionRebuildMs`). Returns the outcome by entry: `ran` or `skipped` (no such script); throws a
  * StandbyError at the first failing command. The extra `jobs:rebuild` of a region is the entry
- * `jobs:rebuild (<region>)`, and `failed` with the command to run by hand when it fails.
+ * `jobs:rebuild (<region>)`, and `failed` with the command to run by hand when it fails; so is
+ * `jobs:rebuild --staff` when it left out a database of another region (`REGION_LEFT_OUT`).
  */
 export async function afterStage(
   prepared,
@@ -152,6 +165,14 @@ export async function afterStage(
       env: commandEnv,
       log: (line) => log(`after: ${line}`),
     });
+    if (code === REGION_LEFT_OUT && script === REBUILD && args.includes(STAFF)) {
+      result[entry] = {
+        result: 'failed',
+        reason: 'a database another region serves did not answer',
+        byHand: staffByHand(prepared),
+      };
+      continue;
+    }
     if (code !== 0) {
       throw new StandbyError('AFTER', `pnpm ${entry} exited with ${code}`);
     }
