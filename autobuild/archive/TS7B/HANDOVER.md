@@ -6,7 +6,7 @@ Every step (21 of 21) is built, reviewed and archived here. Nothing is half done
 
 - Pull request 192, branch `claude/final-build-ts7b`. Head of the code: `95f0ba6ac`; the commit after it changes only documents. It holds `main` `6e466b920` (platform migration 4534).
 - TS6C is joined (merge `b57e42c36`): the workers' lists of databases know the region. TS6C is gone from `OPENING_WAITS_FOR`. How: `reports/TS7B-merge-main-4.md`.
-- Five security reviews; the fifth covers the head `ca9bbc496`. Its three low findings are repaired. The joined contract `docs/contracts/tenancy.md` was reviewed in the state `1e698245` (`TS7BmergeMain5.review.md`).
+- Six security reviews, nothing above low open. The fifth covers the head `ca9bbc496`, the sixth everything after it (the repairs and the joins with `main` `6e466b920`); its two low points stand under TS7B-F4. The joined contract `docs/contracts/tenancy.md` was reviewed in the state `1e698245` (`TS7BmergeMain5.review.md`).
 
 ## Measured
 
@@ -18,7 +18,6 @@ Every step (21 of 21) is built, reviewed and archived here. Nothing is half done
 ## Not measured, not done
 
 - No full verify and no KPI on `95f0ba6ac`; GitHub's run on the head counts. No browser suite here since `main` `5067f0a71` came in.
-- No independent review since `ca9bbc496`: the repair of F2 (`tools/jobs/rebuild.ts`, `tools/standby/after-switch.mjs`), the joins of `packages/jobs/src/schedules.ts` and `packages/server/src/tenant-payments/events.ts` with `main` `6e466b920`, and that staff may cancel a refund of a tenant another region serves.
 - Nothing hosted (Vercel, Neon, DNS), nothing with TS6B.
 
 ## Open findings (autobuild/FINDINGS.md)
