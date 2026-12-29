@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
-  "runner": "01LiNewzsregN9UaHT8MzNgx",
+  "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
   "current": {
     "id": "TADSS07d",
@@ -497,8 +497,8 @@
     "TADSS33",
     "TADSS32"
   ],
-  "watchdog": "trig_01CSGNTCkrEJ95HuphqidXRf",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-25T08:30:04Z",
+  "taken_over_at": "2026-12-29T21:24:26Z",
   "reason": "parked: the account is at its weekly limit; the review of TADSS07d is next"
 }
