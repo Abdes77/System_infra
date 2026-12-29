@@ -878,32 +878,27 @@ describe('what a card never leaves out', () => {
     }
   });
 
-  // Who confirms a merge reads both leads and, for two people nobody proved to be one, that too.
-  it('a merge of leads names both, and says when nobody proved that they are one person', async () => {
+  // The names of two leads do not say whether they are one person, so a merge has no card at all.
+  it('a dismissed pair of leads names both, and a merge has no card for anybody', async () => {
     const { inboxLeadId, inboxOtherLeadId, inboxSuggestionId: id } = w.a.ids;
-    const both = await cardOf(owner, 'inbox.leads.merge', {
-      keepId: inboxLeadId,
-      mergeId: inboxOtherLeadId,
-      strangersConfirmed: true,
-    });
-    const [kept, merged] = [shownAt(both, 'keepId'), shownAt(both, 'mergeId')];
-    expect(kept).toMatch(/\S/);
-    expect(merged).toMatch(/\S/);
-    expect(kept).not.toBe(merged);
-    expect(shownAt(both, 'strangersConfirmed')).toBe(true);
-    const suggested = await cardOf(owner, 'inbox.leads.suggestions.accept', {
-      id,
-      keepId: inboxLeadId,
-    });
-    expect(String(shownAt(suggested, 'suggestion')).split(' / ').sort()).toEqual(
-      [kept, merged].sort(),
-    );
+    const nameOf = async (leadId: string) =>
+      shownAt(await cardOf(owner, 'inbox.leads.markRead', { leadId }), 'lead');
+    const names = [await nameOf(inboxLeadId), await nameOf(inboxOtherLeadId)];
+    for (const name of names) expect(name).toMatch(/\S/);
+    expect(names[0]).not.toBe(names[1]);
+    const dismissed = await cardOf(owner, 'inbox.leads.suggestions.dismiss', { id });
+    expect(String(shownAt(dismissed, 'suggestion')).split(' / ').sort()).toEqual(names.sort());
     // Who may read neither lead is told no name.
+    expect(await cardOf(limited, 'inbox.leads.suggestions.dismiss', { id })).toEqual(HIDDEN);
+    const pair = { keepId: inboxLeadId, mergeId: inboxOtherLeadId };
     for (const [path, input] of [
-      ['inbox.leads.suggestions.dismiss', { id }],
-      ['inbox.leads.merge', { keepId: inboxLeadId, mergeId: inboxOtherLeadId }],
+      ['inbox.leads.merge', pair],
+      ['inbox.leads.merge', { ...pair, strangersConfirmed: true }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId }],
+      ['inbox.leads.suggestions.accept', { id, keepId: inboxLeadId, strangersConfirmed: true }],
     ] as const) {
-      expect(await cardOf(limited, path, input), path).toEqual(HIDDEN);
+      for (const who of [owner, limited])
+        expect(await cardOf(who, path, input), path).toEqual(HIDDEN);
     }
   });
 

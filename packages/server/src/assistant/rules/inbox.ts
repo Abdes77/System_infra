@@ -236,13 +236,9 @@ defineRules('inbox', {
       rowsGrounds(output.items.flatMap((item) => item.leads)),
     ),
   },
-  // That two people nobody proved to be one are merged all the same is a line of the card.
   'leads.suggestions.accept': {
-    class: 'always',
-    about: 'Merges the two leads of a suggestion into the one that is kept. It cannot be undone.',
-    words: ['duplicates', 'merge', 'same person'],
-    repeat: 'safe',
-    ids: { id: 'suggestion', keepId: 'lead' },
+    class: 'never',
+    why: 'It joins two customers for good; no card here can show whether they are one person.',
   },
   'leads.suggestions.dismiss': {
     class: 'always',
@@ -252,11 +248,8 @@ defineRules('inbox', {
     ids: { id: 'suggestion' },
   },
   'leads.merge': {
-    class: 'always',
-    about: 'Merges one lead into another, which is kept. It cannot be undone.',
-    words: ['duplicates', 'join', 'same person'],
-    repeat: 'safe',
-    ids: { keepId: 'lead', mergeId: 'lead' },
+    class: 'never',
+    why: 'It joins two customers for good; no card here can show whether they are one person.',
   },
   'whatsapp.templates.list': {
     class: 'read',

@@ -2,8 +2,19 @@
 // record the default of a field that was not sent (records.md §6.8), so a required field with a
 // default, as the CRM lead's `status`, is not asked of a new row. The dry run says what the import
 // then does; a sent empty value and an unknown option are refused by both.
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { ValidationError } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { purgeTenant, withConn } from '@erp/db/testing';
+import type { TypePolicy } from '@erp/records';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  actor,
+  byId,
+  documentWorld,
+  fieldOf,
+  typeByKey,
+} from '../../../records/test/documents/support.ts';
+import { dryRowOf, importEntities, writeRow } from '../../src/procedures/csv-import.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 
@@ -71,4 +82,61 @@ describe('the dry run of a CSV import and defaults', () => {
     // `name` is required and has no default.
     expect(await both('email\r\nann@example.test\r\n')).toEqual(refused('name', 'required'));
   });
+});
+
+// The merge of main into TINB4: the dry run fills defaults and leaves out system fields, as the
+// store does. A published configuration takes no default on a system field, so the schema is made
+// here and the rows go through `writeRow`, which the import calls for each row of a file.
+describe('the dry run of a document table and defaults', () => {
+  const tenants: Parameters<typeof documentWorld>[0] = [];
+  afterAll(async () => {
+    for (const { tenantId } of tenants) await purgeTenant(tenantId);
+  }, 60_000);
+
+  it('the default of an ordinary field counts, that of a system field does not', async () => {
+    const w = await documentWorld(tenants, (schema) => {
+      const invoice = typeByKey(schema, 'invoice');
+      Object.assign(fieldOf(invoice, 'note'), {
+        required: true,
+        defaultValue: { formula: '"Thanks"' },
+      });
+      // No option of `kind`: a dry run that counted it would refuse the row.
+      fieldOf(invoice, 'kind').defaultValue = { formula: '"nonsense"' };
+    });
+    const allowed = { allow: true };
+    const rule: TypePolicy = {
+      read: allowed,
+      create: allowed,
+      update: allowed,
+      delete: allowed,
+      hidden: [],
+      readonly: [],
+    };
+    const locked = new Set<string>();
+    const entities = await importEntities(w.db, w.invoice, [], locked, true);
+    const dry = dryRowOf({ schema: w.schema, actor }, w.invoice, rule, locked, entities);
+    /** What the dry run answers, then what the real create answers, for a row with this id. */
+    const run = async (id: string, sent: Record<string, unknown>) => {
+      const row = { id, values: byId(w.invoice, { legal_entity: w.entity, ...sent }) };
+      const out: unknown[] = [];
+      for (const options of [{ dry }, {}]) {
+        out.push(
+          await writeRow(w.store, w.invoice, 'create', row, options).catch((error: unknown) => {
+            if (error instanceof ValidationError) return error.issues;
+            throw error;
+          }),
+        );
+      }
+      return out;
+    };
+
+    const id = newId();
+    expect(await run(id, {})).toEqual(['created', 'created']);
+    const values = (await w.store.get(w.invoice.id, id))?.values;
+    expect(values?.[fieldOf(w.invoice, 'note').id]).toBe('Thanks');
+    expect(values?.[fieldOf(w.invoice, 'kind').id]).toBe('invoice');
+    // The control: `note` is asked for, and a sent empty value takes no default.
+    const refused = [{ path: fieldOf(w.invoice, 'note').id, code: 'required' }];
+    expect(await run(newId(), { note: null })).toEqual([refused, refused]);
+  }, 60_000);
 });

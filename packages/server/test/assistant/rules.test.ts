@@ -492,6 +492,17 @@ describe('the rows whose second call does more than the first', () => {
     expect(ruleOf('knowledge.profile.update')?.class).toBe('always');
   });
 
+  // No card can show whether two leads are one person, and a merge is not undone.
+  it('leave the merging of leads to people', () => {
+    for (const path of ['inbox.leads.merge', 'inbox.leads.suggestions.accept']) {
+      expect(ruleOf(path), path).toEqual({
+        class: 'never',
+        why: 'It joins two customers for good; no card here can show whether they are one person.',
+      });
+    }
+    expect(ruleOf('inbox.leads.suggestions.dismiss')?.class).toBe('always');
+  });
+
   // The handler refuses a report's file (`report_not_attachable`).
   it('say that only a printed file can be attached to a record', () => {
     const rule = ruleOf('print.outputAttach');

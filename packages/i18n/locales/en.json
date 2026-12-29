@@ -4302,10 +4302,8 @@
           "assessNow": "Assess a lead now",
           "suggestions": {
             "list": "List leads that may be the same person",
-            "accept": "Merge two suggested leads",
             "dismiss": "Dismiss a suggested pair of leads"
-          },
-          "merge": "Merge two leads"
+          }
         },
         "test": {
           "receive": "Receive a test message"
@@ -4793,10 +4791,6 @@
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
       "periodOpens": "This lock no longer stops what is dated after that day",
-      "keepId": "Lead that is kept",
-      "mergeId": "Lead that is merged into it",
-      "strangersConfirmed": "Merge although nobody proved that they are one person",
-      "peopleKey": "People on the two leads",
       "map": "Fields"
     },
     "statement": {
