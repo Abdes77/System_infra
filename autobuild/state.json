@@ -3,7 +3,7 @@
   "status": "paused",
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "016VpDmmUF5iWgtTYHNWcpMu",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TUP5S09",
     "phase": "review",
