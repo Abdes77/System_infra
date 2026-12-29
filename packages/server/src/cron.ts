@@ -5,11 +5,13 @@ import { type OutboxHandler, platformApi, processOutbox } from '@erp/db';
 import { adsManagersJob } from './advertising/transport/managers-job.ts';
 import { applyPolicy, applySsoRequired } from './auth/index.ts';
 import { billingAdvanceJob } from './billing/advance-job.ts';
+import { meterReportJob } from './billing/meter-job.ts';
 import { domainRecheckJob } from './custom-domains.ts';
 import { domainDeactivated, domainExpired, domainFailing } from './domain-events.ts';
 import { emailDailyJob } from './email/daily.ts';
 import { feedExpireJob } from './feed/expire-job.ts';
 import { fxFetchJob } from './money/fx-fetch.ts';
+import { doorCleanJob } from './sites/door/clean-job.ts';
 import { SSO_METHOD } from './sso/connections.ts';
 import { staffAccessStarted } from './staff-access.ts';
 import { usageSweepJob } from './usage-sweep.ts';
@@ -23,6 +25,11 @@ export interface Budget {
 
 export interface CronJob {
   name: string;
+  /**
+   * True when the work is the deployment's and `run` ignores its tenant: such a job also runs, once
+   * and with an empty id, in a call whose sweep visited no tenant (a region without an active one).
+   */
+  perDeployment?: boolean;
   run(tenantId: string, budget: Budget): Promise<void>;
 }
 
@@ -90,6 +97,8 @@ export const jobs: readonly CronJob[] = [
   domainRecheckJob(),
   emailDailyJob(),
   billingAdvanceJob(),
+  meterReportJob(),
+  doorCleanJob(),
   feedExpireJob(),
   adsManagersJob(),
   // The rates fetch stays the last entry (packages/server/test/money/fx-fetch.test.ts).

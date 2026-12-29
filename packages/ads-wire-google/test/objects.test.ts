@@ -33,7 +33,7 @@ const bodyOf = <I>(operation: WireOperation<I, unknown>, input: I) => {
   return jsonBody(request) as { query: string; pageToken?: string };
 };
 const parse = <I, O>(operation: WireOperation<I, O>, input: I, results: unknown[], more = {}) =>
-  operation.parse(CONTEXT, input, answered({ results, ...more }));
+  operation.parse(CONTEXT, input, answered({ fieldMask: 'customer.id', results, ...more }));
 const valueIn = <I, O>(operation: WireOperation<I, O>, input: I, results: unknown[]): O => {
   const answer = parse(operation, input, results);
   if (!answer.ok) throw new Error(answer.error.message);
@@ -224,7 +224,11 @@ describe('a list in pages', () => {
     const first = listObjects.parse(
       CONTEXT,
       list('keyword'),
-      answered({ results: rowsOf('keyword', 1), nextPageToken: 'ExamplePageToken0002' }),
+      answered({
+        fieldMask: 'customer.id',
+        results: rowsOf('keyword', 1),
+        nextPageToken: 'ExamplePageToken0002',
+      }),
     );
     const nextCursor = cursor('keyword', 'ExamplePageToken0002');
     expect(first).toMatchObject({ ok: true, value: { nextCursor } });
@@ -517,7 +521,11 @@ describe('what the spending guard counts', () => {
   });
 
   it('results that is no list is an error', () => {
-    const answer = listObjects.parse(CONTEXT, list('campaign'), answered({ results: {} }));
+    const answer = listObjects.parse(
+      CONTEXT,
+      list('campaign'),
+      answered({ fieldMask: 'customer.id', results: {} }),
+    );
     expect(answer).toEqual(unreadable(': results is not a list'));
   });
 

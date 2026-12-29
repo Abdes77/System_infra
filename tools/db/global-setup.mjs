@@ -8,10 +8,13 @@ import { join, resolve } from 'node:path';
 import { lockedSql, psql, root, TEST_LOCKS } from './lib.mjs';
 import {
   deleteClosedTestTenants,
+  deleteOldTestRows,
   pruneTestTenants,
+  SETUP_OLD_ROWS,
   testPlatformDatabase,
 } from './prune-test-tenants.mjs';
 import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import { databaseReport, diskWaits } from './throwaway.mjs';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
@@ -271,6 +274,26 @@ export async function deleteStaleTestTenants(options = SETUP_DELETE) {
   }
 }
 
+/**
+ * Deletes the old rows of earlier runs that outlive their tenants (`deleteOldTestRows`), within
+ * the setup's cutoff and limit; returns how many. Like the tenants: a refusal or a failure is
+ * logged and the run goes on.
+ */
+export async function deleteOldRows(options = SETUP_OLD_ROWS) {
+  try {
+    const { deleted, busy } = await deleteOldTestRows({
+      ...options,
+      onError: (table, error) =>
+        console.warn(`global setup: old rows of ${table} not deleted: ${error?.message ?? error}`),
+    });
+    if (busy) console.warn('global setup: another process is deleting old test rows');
+    return deleted;
+  } catch (error) {
+    console.warn(`global setup: old test rows not deleted: ${error?.message ?? error}`);
+    return 0;
+  }
+}
+
 /** Scratch templates: this checkout's (`erp_tpl_<16 hex>`) and a build in progress (`…_new_<pid>`). */
 const TEMPLATE_NAME = /^erp_tpl_[0-9a-f]{16}(_new_[0-9]+)?$/;
 
@@ -353,6 +376,15 @@ async function claimTestDatabases(target, atEnd) {
   }
 }
 
+/** Says at the end of a run how the database fared; a report that fails never fails the run. */
+function reportDatabase(waitsBefore) {
+  try {
+    console.log(`global setup: ${databaseReport(waitsBefore)}`);
+  } catch (error) {
+    console.warn(`global setup: no report of the database: ${error?.message ?? error}`);
+  }
+}
+
 /** The setup's work, once per process: what it gives the projects. */
 async function prepare(atEnd) {
   const started = Date.now();
@@ -361,6 +393,8 @@ async function prepare(atEnd) {
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   await claimTestDatabases(target, atEnd);
+  const waitsBefore = diskWaits();
+  atEnd(() => reportDatabase(waitsBefore));
   // Three targets at the same time: each has databases of its own, platform and tenant; the
   // migrator's locks are advisory locks, which count per database, and the roles, all that the
   // targets share, are there already (ensure.mjs).
@@ -392,11 +426,13 @@ async function prepare(atEnd) {
   }
   const staleTenantsClosed = pruneTestTenants(testPlatformDatabase());
   const staleTenantsDeleted = await deleteStaleTestTenants();
+  // After the tenants: the rows of a tenant deleted just now have no tenant any more.
+  const oldRowsDeleted = await deleteOldRows();
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   console.log(
-    `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
+    `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants, ${oldRowsDeleted} old rows)`,
   );
-  return { staleTenantsClosed, staleTenantsDeleted, migrationsStartedAt };
+  return { staleTenantsClosed, staleTenantsDeleted, oldRowsDeleted, migrationsStartedAt };
 }
 
 /**

@@ -319,9 +319,12 @@ export async function supportLink(tenantId: string, userId: string): Promise<str
   );
   expect(second.status, await second.clone().text()).toBe(200);
   const cookie = withCookies(second, withCookies(first));
+  const me = await adminPost('/api/rpc/staff/me', { json: {} }, cookie);
+  expect(me.status).toBe(200);
+  const { staffId } = ((await me.json()) as { json: { staffId: string } }).json;
   const started = await adminPost(
     '/api/rpc/support/start',
-    { json: { tenantId, userId, reason: 'E2E: the device copy is wiped' } },
+    { json: { staffId, tenantId, userId, reason: 'E2E: the device copy is wiped' } },
     cookie,
   );
   expect(started.status, await started.clone().text()).toBe(200);

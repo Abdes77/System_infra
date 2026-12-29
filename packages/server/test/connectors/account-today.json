@@ -1,0 +1,1762 @@
+{
+  "connectors": {
+    "http": {
+      "host": "api.today.example.test",
+      "policy": {
+        "hosts": ["api.today.example.test"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "the same settings": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "another path": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "another host": {
+          "status": 422,
+          "issues": [
+            {
+              "path": "secrets.token",
+              "code": "secrets_required"
+            },
+            {
+              "path": "secrets.username",
+              "code": "secrets_required"
+            }
+          ],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "another host, each secret given or cleared": {
+          "status": 200,
+          "issues": [],
+          "host": "other.today.example.test",
+          "kept": [],
+          "oauthRow": false
+        },
+        "another way of sending": {
+          "status": 422,
+          "issues": [
+            {
+              "path": "secrets.token",
+              "code": "secrets_required"
+            },
+            {
+              "path": "secrets.username",
+              "code": "secrets_required"
+            }
+          ],
+          "host": "api.today.example.test",
+          "kept": ["token", "username"],
+          "oauthRow": false
+        },
+        "one secret given again": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["username"],
+          "oauthRow": false
+        },
+        "one secret cleared": {
+          "status": 200,
+          "issues": [],
+          "host": "api.today.example.test",
+          "kept": ["username"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "http",
+        "nameKey": "connectors:http.name",
+        "enabled": true,
+        "hosts": {
+          "fromSetting": "baseUrl"
+        },
+        "settings": [
+          {
+            "name": "baseUrl",
+            "type": "url",
+            "labelKey": "connectors:http.settings.baseUrl",
+            "required": true,
+            "max": 2048
+          },
+          {
+            "name": "auth",
+            "type": "choice",
+            "labelKey": "connectors:http.settings.auth",
+            "required": true,
+            "options": ["none", "bearer", "basic", "header"]
+          },
+          {
+            "name": "authHeader",
+            "type": "text",
+            "labelKey": "connectors:http.settings.authHeader",
+            "requiredWhen": {
+              "field": "auth",
+              "equals": "header"
+            },
+            "max": 64,
+            "pattern": "[A-Za-z0-9!#$%&'*+.^_`|~-]+"
+          }
+        ],
+        "secrets": [
+          {
+            "name": "token",
+            "labelKey": "connectors:http.secrets.token"
+          },
+          {
+            "name": "username",
+            "labelKey": "connectors:http.secrets.username"
+          },
+          {
+            "name": "password",
+            "labelKey": "connectors:http.secrets.password"
+          }
+        ],
+        "operations": [
+          {
+            "key": "request",
+            "labelKey": "connectors:http.operations.request.label",
+            "input": [
+              {
+                "name": "method",
+                "type": "choice",
+                "labelKey": "connectors:http.operations.request.method",
+                "required": true,
+                "options": ["GET", "POST", "PUT", "PATCH", "DELETE"]
+              },
+              {
+                "name": "path",
+                "type": "text",
+                "labelKey": "connectors:http.operations.request.path",
+                "max": 2048
+              },
+              {
+                "name": "query",
+                "type": "json",
+                "labelKey": "connectors:http.operations.request.query"
+              },
+              {
+                "name": "body",
+                "type": "json",
+                "labelKey": "connectors:http.operations.request.body"
+              },
+              {
+                "name": "headers",
+                "type": "json",
+                "labelKey": "connectors:http.operations.request.headers"
+              }
+            ],
+            "output": "declared"
+          }
+        ]
+      },
+      "staff": {
+        "key": "http",
+        "feature": "connectors.http",
+        "nameKey": "connectors:http.name",
+        "hosts": {
+          "fromSetting": "baseUrl"
+        },
+        "operations": [
+          {
+            "key": "request",
+            "labelKey": "connectors:http.operations.request.label"
+          }
+        ]
+      }
+    },
+    "slack": {
+      "host": "hooks.slack.com",
+      "policy": {
+        "hosts": ["hooks.slack.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "hooks.slack.com",
+          "kept": ["webhookPath"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "hooks.slack.com",
+          "kept": ["webhookPath"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "slack",
+        "nameKey": "connectors:slack.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["hooks.slack.com"]
+        },
+        "settings": [],
+        "secrets": [
+          {
+            "name": "webhookPath",
+            "labelKey": "connectors:slack.secrets.webhookPath"
+          }
+        ],
+        "operations": [
+          {
+            "key": "post_message",
+            "labelKey": "connectors:slack.operations.post_message.label",
+            "input": [
+              {
+                "name": "text",
+                "type": "text",
+                "labelKey": "connectors:slack.operations.post_message.text",
+                "required": true,
+                "max": 40000
+              }
+            ],
+            "output": []
+          }
+        ]
+      },
+      "staff": {
+        "key": "slack",
+        "feature": "connectors.slack",
+        "nameKey": "connectors:slack.name",
+        "hosts": {
+          "fixed": ["hooks.slack.com"]
+        },
+        "operations": [
+          {
+            "key": "post_message",
+            "labelKey": "connectors:slack.operations.post_message.label"
+          }
+        ]
+      }
+    },
+    "calendly": {
+      "host": "api.calendly.com",
+      "policy": {
+        "hosts": ["api.calendly.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "api.calendly.com",
+          "kept": ["token"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "api.calendly.com",
+          "kept": ["token"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "calendly",
+        "nameKey": "connectors:calendly.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["api.calendly.com"]
+        },
+        "settings": [],
+        "secrets": [
+          {
+            "name": "token",
+            "labelKey": "connectors:calendly.secrets.token"
+          }
+        ],
+        "operations": [
+          {
+            "key": "current_user",
+            "labelKey": "connectors:calendly.operations.current_user.label",
+            "input": [],
+            "output": [
+              {
+                "name": "userUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.userUri"
+              },
+              {
+                "name": "organizationUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.organizationUri"
+              },
+              {
+                "name": "schedulingUrl",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.schedulingUrl"
+              },
+              {
+                "name": "timezone",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.timezone"
+              }
+            ]
+          },
+          {
+            "key": "event_types",
+            "labelKey": "connectors:calendly.operations.event_types.label",
+            "input": [
+              {
+                "name": "userUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.userUri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/users/[A-Za-z0-9_-]+$"
+              }
+            ],
+            "output": []
+          },
+          {
+            "key": "scheduling_link",
+            "labelKey": "connectors:calendly.operations.scheduling_link.label",
+            "input": [
+              {
+                "name": "eventTypeUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.eventTypeUri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/event_types/[A-Za-z0-9_-]+$"
+              }
+            ],
+            "output": [
+              {
+                "name": "bookingUrl",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.bookingUrl"
+              }
+            ]
+          },
+          {
+            "key": "webhook_delete",
+            "labelKey": "connectors:calendly.operations.webhook_delete.label",
+            "input": [
+              {
+                "name": "uri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.uri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/webhook_subscriptions/[A-Za-z0-9_-]+$"
+              }
+            ],
+            "output": []
+          },
+          {
+            "key": "webhook_get",
+            "labelKey": "connectors:calendly.operations.webhook_get.label",
+            "input": [
+              {
+                "name": "uri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.uri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/webhook_subscriptions/[A-Za-z0-9_-]+$"
+              }
+            ],
+            "output": [
+              {
+                "name": "uri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.uri"
+              },
+              {
+                "name": "state",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.state"
+              },
+              {
+                "name": "callbackUrl",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.callbackUrl"
+              }
+            ]
+          },
+          {
+            "key": "webhook_subscribe",
+            "labelKey": "connectors:calendly.operations.webhook_subscribe.label",
+            "input": [
+              {
+                "name": "url",
+                "type": "url",
+                "labelKey": "connectors:calendly.operations.fields.url",
+                "required": true,
+                "max": 2048
+              },
+              {
+                "name": "organizationUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.organizationUri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/organizations/[A-Za-z0-9_-]+$"
+              },
+              {
+                "name": "userUri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.userUri",
+                "required": true,
+                "max": 2048,
+                "pattern": "^https://api\\.calendly\\.com/users/[A-Za-z0-9_-]+$"
+              },
+              {
+                "name": "signingKey",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.signingKey",
+                "required": true,
+                "max": 256
+              }
+            ],
+            "output": [
+              {
+                "name": "uri",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.uri"
+              },
+              {
+                "name": "state",
+                "type": "text",
+                "labelKey": "connectors:calendly.operations.fields.state"
+              }
+            ]
+          }
+        ]
+      },
+      "staff": {
+        "key": "calendly",
+        "feature": "schedule.calendly",
+        "nameKey": "connectors:calendly.name",
+        "hosts": {
+          "fixed": ["api.calendly.com"]
+        },
+        "operations": [
+          {
+            "key": "current_user",
+            "labelKey": "connectors:calendly.operations.current_user.label"
+          },
+          {
+            "key": "event_types",
+            "labelKey": "connectors:calendly.operations.event_types.label"
+          },
+          {
+            "key": "scheduling_link",
+            "labelKey": "connectors:calendly.operations.scheduling_link.label"
+          },
+          {
+            "key": "webhook_delete",
+            "labelKey": "connectors:calendly.operations.webhook_delete.label"
+          },
+          {
+            "key": "webhook_get",
+            "labelKey": "connectors:calendly.operations.webhook_get.label"
+          },
+          {
+            "key": "webhook_subscribe",
+            "labelKey": "connectors:calendly.operations.webhook_subscribe.label"
+          }
+        ]
+      }
+    },
+    "whatsapp_cloud": {
+      "host": "graph.facebook.com",
+      "policy": {
+        "hosts": ["graph.facebook.com", "lookaside.fbsbx.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["accessToken"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["accessToken"],
+          "oauthRow": false
+        },
+        "another phoneNumberId": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["accessToken"],
+          "oauthRow": false
+        },
+        "another businessAccountId": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["accessToken"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "whatsapp_cloud",
+        "nameKey": "connectors:whatsapp_cloud.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["graph.facebook.com", "lookaside.fbsbx.com"]
+        },
+        "settings": [
+          {
+            "name": "phoneNumberId",
+            "type": "text",
+            "labelKey": "connectors:whatsapp_cloud.settings.phoneNumberId",
+            "required": true,
+            "max": 30,
+            "pattern": "[0-9]{1,30}"
+          },
+          {
+            "name": "businessAccountId",
+            "type": "text",
+            "labelKey": "connectors:whatsapp_cloud.settings.businessAccountId",
+            "required": true,
+            "max": 30,
+            "pattern": "[0-9]{1,30}"
+          }
+        ],
+        "secrets": [
+          {
+            "name": "accessToken",
+            "labelKey": "connectors:whatsapp_cloud.secrets.accessToken"
+          }
+        ],
+        "operations": [
+          {
+            "key": "account_check",
+            "labelKey": "connectors:whatsapp_cloud.operations.account_check.label",
+            "input": [],
+            "output": [
+              {
+                "name": "count",
+                "type": "number",
+                "labelKey": "connectors:whatsapp_cloud.operations.account_check.count"
+              }
+            ]
+          },
+          {
+            "key": "mark_read",
+            "labelKey": "connectors:whatsapp_cloud.operations.mark_read.label",
+            "input": [
+              {
+                "name": "messageId",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.mark_read.messageId",
+                "required": true,
+                "max": 256
+              },
+              {
+                "name": "typing",
+                "type": "boolean",
+                "labelKey": "connectors:whatsapp_cloud.operations.mark_read.typing"
+              }
+            ],
+            "output": [
+              {
+                "name": "success",
+                "type": "boolean",
+                "labelKey": "connectors:whatsapp_cloud.operations.mark_read.success"
+              }
+            ]
+          },
+          {
+            "key": "media_download",
+            "labelKey": "connectors:whatsapp_cloud.operations.media_download.label",
+            "input": [
+              {
+                "name": "url",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_download.url",
+                "required": true,
+                "max": 4096
+              }
+            ],
+            "output": [
+              {
+                "name": "size",
+                "type": "number",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_download.size"
+              }
+            ]
+          },
+          {
+            "key": "media_info",
+            "labelKey": "connectors:whatsapp_cloud.operations.media_info.label",
+            "input": [
+              {
+                "name": "mediaId",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_info.mediaId",
+                "required": true,
+                "max": 200
+              }
+            ],
+            "output": [
+              {
+                "name": "url",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_info.url"
+              },
+              {
+                "name": "mimeType",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_info.mimeType"
+              },
+              {
+                "name": "fileSize",
+                "type": "number",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_info.fileSize"
+              },
+              {
+                "name": "sha256",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.media_info.sha256"
+              }
+            ]
+          },
+          {
+            "key": "send_message",
+            "labelKey": "connectors:whatsapp_cloud.operations.send_message.label",
+            "input": [
+              {
+                "name": "message",
+                "type": "json",
+                "labelKey": "connectors:whatsapp_cloud.operations.send_message.message",
+                "required": true
+              }
+            ],
+            "output": [
+              {
+                "name": "messageId",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.send_message.messageId"
+              }
+            ]
+          },
+          {
+            "key": "templates_list",
+            "labelKey": "connectors:whatsapp_cloud.operations.templates_list.label",
+            "input": [
+              {
+                "name": "after",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.templates_list.after",
+                "max": 512
+              }
+            ],
+            "output": [
+              {
+                "name": "after",
+                "type": "text",
+                "labelKey": "connectors:whatsapp_cloud.operations.templates_list.after"
+              }
+            ]
+          }
+        ]
+      },
+      "staff": {
+        "key": "whatsapp_cloud",
+        "feature": "inbox.whatsapp",
+        "nameKey": "connectors:whatsapp_cloud.name",
+        "hosts": {
+          "fixed": ["graph.facebook.com", "lookaside.fbsbx.com"]
+        },
+        "operations": [
+          {
+            "key": "account_check",
+            "labelKey": "connectors:whatsapp_cloud.operations.account_check.label"
+          },
+          {
+            "key": "mark_read",
+            "labelKey": "connectors:whatsapp_cloud.operations.mark_read.label"
+          },
+          {
+            "key": "media_download",
+            "labelKey": "connectors:whatsapp_cloud.operations.media_download.label"
+          },
+          {
+            "key": "media_info",
+            "labelKey": "connectors:whatsapp_cloud.operations.media_info.label"
+          },
+          {
+            "key": "send_message",
+            "labelKey": "connectors:whatsapp_cloud.operations.send_message.label"
+          },
+          {
+            "key": "templates_list",
+            "labelKey": "connectors:whatsapp_cloud.operations.templates_list.label"
+          }
+        ]
+      }
+    },
+    "meta_messaging": {
+      "host": "graph.facebook.com",
+      "policy": {
+        "hosts": ["graph.facebook.com", "*.fbcdn.net", "*.fbsbx.com", "*.cdninstagram.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["pageAccessToken"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["pageAccessToken"],
+          "oauthRow": false
+        },
+        "another pageId": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["pageAccessToken"],
+          "oauthRow": false
+        },
+        "an instagramAccountId": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["pageAccessToken"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "meta_messaging",
+        "nameKey": "connectors:meta_messaging.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["graph.facebook.com", "*.fbcdn.net", "*.fbsbx.com", "*.cdninstagram.com"]
+        },
+        "settings": [
+          {
+            "name": "pageId",
+            "type": "text",
+            "labelKey": "connectors:meta_messaging.settings.pageId",
+            "required": true,
+            "max": 30,
+            "pattern": "[0-9]{1,30}"
+          },
+          {
+            "name": "instagramAccountId",
+            "type": "text",
+            "labelKey": "connectors:meta_messaging.settings.instagramAccountId",
+            "max": 30,
+            "pattern": "[0-9]{1,30}"
+          }
+        ],
+        "secrets": [
+          {
+            "name": "pageAccessToken",
+            "labelKey": "connectors:meta_messaging.secrets.pageAccessToken"
+          }
+        ],
+        "operations": [
+          {
+            "key": "account_check",
+            "labelKey": "connectors:meta_messaging.operations.account_check.label",
+            "input": [],
+            "output": [
+              {
+                "name": "pageId",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.account_check.pageId"
+              },
+              {
+                "name": "name",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.account_check.name"
+              },
+              {
+                "name": "instagramAccountId",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.account_check.instagramAccountId"
+              },
+              {
+                "name": "instagramUsername",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.account_check.instagramUsername"
+              }
+            ]
+          },
+          {
+            "key": "media_download",
+            "labelKey": "connectors:meta_messaging.operations.media_download.label",
+            "input": [
+              {
+                "name": "url",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.media_download.url",
+                "required": true,
+                "max": 4096
+              }
+            ],
+            "output": [
+              {
+                "name": "size",
+                "type": "number",
+                "labelKey": "connectors:meta_messaging.operations.media_download.size"
+              }
+            ]
+          },
+          {
+            "key": "send_message",
+            "labelKey": "connectors:meta_messaging.operations.send_message.label",
+            "input": [
+              {
+                "name": "recipientId",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.send_message.recipientId",
+                "required": true,
+                "max": 30,
+                "pattern": "[0-9]{1,30}"
+              },
+              {
+                "name": "message",
+                "type": "json",
+                "labelKey": "connectors:meta_messaging.operations.send_message.message"
+              },
+              {
+                "name": "senderAction",
+                "type": "choice",
+                "labelKey": "connectors:meta_messaging.operations.send_message.senderAction",
+                "options": ["typing_on", "typing_off", "mark_seen"]
+              },
+              {
+                "name": "humanAgent",
+                "type": "boolean",
+                "labelKey": "connectors:meta_messaging.operations.send_message.humanAgent"
+              }
+            ],
+            "output": [
+              {
+                "name": "messageId",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.send_message.messageId"
+              }
+            ]
+          },
+          {
+            "key": "user_profile",
+            "labelKey": "connectors:meta_messaging.operations.user_profile.label",
+            "input": [
+              {
+                "name": "userId",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.user_profile.userId",
+                "required": true,
+                "max": 30,
+                "pattern": "[0-9]{1,30}"
+              },
+              {
+                "name": "platform",
+                "type": "choice",
+                "labelKey": "connectors:meta_messaging.operations.user_profile.platform",
+                "required": true,
+                "options": ["messenger", "instagram"]
+              }
+            ],
+            "output": [
+              {
+                "name": "name",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.user_profile.name"
+              },
+              {
+                "name": "username",
+                "type": "text",
+                "labelKey": "connectors:meta_messaging.operations.user_profile.username"
+              }
+            ]
+          }
+        ]
+      },
+      "staff": {
+        "key": "meta_messaging",
+        "feature": "inbox.meta",
+        "nameKey": "connectors:meta_messaging.name",
+        "hosts": {
+          "fixed": ["graph.facebook.com", "*.fbcdn.net", "*.fbsbx.com", "*.cdninstagram.com"]
+        },
+        "operations": [
+          {
+            "key": "account_check",
+            "labelKey": "connectors:meta_messaging.operations.account_check.label"
+          },
+          {
+            "key": "media_download",
+            "labelKey": "connectors:meta_messaging.operations.media_download.label"
+          },
+          {
+            "key": "send_message",
+            "labelKey": "connectors:meta_messaging.operations.send_message.label"
+          },
+          {
+            "key": "user_profile",
+            "labelKey": "connectors:meta_messaging.operations.user_profile.label"
+          }
+        ]
+      }
+    },
+    "google_calendar": {
+      "host": "www.googleapis.com",
+      "policy": {
+        "hosts": ["www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "www.googleapis.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "www.googleapis.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "google_calendar",
+        "nameKey": "connectors:google_calendar.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com"]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": [
+          {
+            "key": "create_event",
+            "labelKey": "connectors:google_calendar.operations.create_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "bookingId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.bookingId",
+                "required": true,
+                "max": 36
+              },
+              {
+                "name": "title",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.title",
+                "required": true,
+                "max": 1024
+              },
+              {
+                "name": "description",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.description",
+                "required": true,
+                "max": 8192
+              },
+              {
+                "name": "location",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.location",
+                "required": false,
+                "max": 1024
+              },
+              {
+                "name": "start",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.start",
+                "required": true
+              },
+              {
+                "name": "end",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.end",
+                "required": true
+              },
+              {
+                "name": "timeZone",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.timeZone",
+                "required": true
+              }
+            ],
+            "output": [
+              {
+                "name": "id",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.eventId"
+              }
+            ]
+          },
+          {
+            "key": "delete_event",
+            "labelKey": "connectors:google_calendar.operations.delete_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "eventId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.eventId",
+                "required": true,
+                "max": 1024
+              }
+            ],
+            "output": []
+          },
+          {
+            "key": "free_busy",
+            "labelKey": "connectors:google_calendar.operations.free_busy.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "timeMin",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.timeMin",
+                "required": true
+              },
+              {
+                "name": "timeMax",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.timeMax",
+                "required": true
+              },
+              {
+                "name": "pageToken",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.pageToken",
+                "required": false,
+                "max": 2048
+              }
+            ],
+            "output": [
+              {
+                "name": "nextPageToken",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.nextPageToken"
+              }
+            ]
+          },
+          {
+            "key": "get_event",
+            "labelKey": "connectors:google_calendar.operations.get_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "eventId",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.eventId",
+                "required": true,
+                "max": 1024
+              }
+            ],
+            "output": [
+              {
+                "name": "id",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.eventId"
+              },
+              {
+                "name": "status",
+                "type": "text",
+                "labelKey": "connectors:google_calendar.operations.fields.status"
+              }
+            ]
+          },
+          {
+            "key": "list_calendars",
+            "labelKey": "connectors:google_calendar.operations.list_calendars.label",
+            "input": [],
+            "output": []
+          }
+        ]
+      },
+      "staff": {
+        "key": "google_calendar",
+        "feature": "schedule.calendars",
+        "nameKey": "connectors:google_calendar.name",
+        "hosts": {
+          "fixed": ["www.googleapis.com", "oauth2.googleapis.com", "accounts.google.com"]
+        },
+        "operations": [
+          {
+            "key": "create_event",
+            "labelKey": "connectors:google_calendar.operations.create_event.label"
+          },
+          {
+            "key": "delete_event",
+            "labelKey": "connectors:google_calendar.operations.delete_event.label"
+          },
+          {
+            "key": "free_busy",
+            "labelKey": "connectors:google_calendar.operations.free_busy.label"
+          },
+          {
+            "key": "get_event",
+            "labelKey": "connectors:google_calendar.operations.get_event.label"
+          },
+          {
+            "key": "list_calendars",
+            "labelKey": "connectors:google_calendar.operations.list_calendars.label"
+          }
+        ]
+      }
+    },
+    "microsoft_calendar": {
+      "host": "graph.microsoft.com",
+      "policy": {
+        "hosts": ["graph.microsoft.com", "login.microsoftonline.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.microsoft.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.microsoft.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "microsoft_calendar",
+        "nameKey": "connectors:microsoft_calendar.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["graph.microsoft.com", "login.microsoftonline.com"]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": [
+          {
+            "key": "create_event",
+            "labelKey": "connectors:microsoft_calendar.operations.create_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "bookingId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.bookingId",
+                "required": true,
+                "max": 36
+              },
+              {
+                "name": "title",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.title",
+                "required": true,
+                "max": 1024
+              },
+              {
+                "name": "description",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.description",
+                "required": true,
+                "max": 8192
+              },
+              {
+                "name": "location",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.location",
+                "required": false,
+                "max": 1024
+              },
+              {
+                "name": "start",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.start",
+                "required": true
+              },
+              {
+                "name": "end",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.end",
+                "required": true
+              },
+              {
+                "name": "timeZone",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.timeZone",
+                "required": true
+              }
+            ],
+            "output": [
+              {
+                "name": "id",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.eventId"
+              }
+            ]
+          },
+          {
+            "key": "delete_event",
+            "labelKey": "connectors:microsoft_calendar.operations.delete_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "eventId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.eventId",
+                "required": true,
+                "max": 1024
+              }
+            ],
+            "output": []
+          },
+          {
+            "key": "free_busy",
+            "labelKey": "connectors:microsoft_calendar.operations.free_busy.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "timeMin",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.timeMin",
+                "required": true
+              },
+              {
+                "name": "timeMax",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.timeMax",
+                "required": true
+              },
+              {
+                "name": "pageToken",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.pageToken",
+                "required": false,
+                "max": 2048
+              }
+            ],
+            "output": [
+              {
+                "name": "nextPageToken",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.nextPageToken"
+              }
+            ]
+          },
+          {
+            "key": "get_event",
+            "labelKey": "connectors:microsoft_calendar.operations.get_event.label",
+            "input": [
+              {
+                "name": "calendarId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.calendarId",
+                "required": true,
+                "max": 500
+              },
+              {
+                "name": "eventId",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.eventId",
+                "required": true,
+                "max": 1024
+              }
+            ],
+            "output": [
+              {
+                "name": "id",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.eventId"
+              },
+              {
+                "name": "status",
+                "type": "text",
+                "labelKey": "connectors:microsoft_calendar.operations.fields.status"
+              }
+            ]
+          },
+          {
+            "key": "list_calendars",
+            "labelKey": "connectors:microsoft_calendar.operations.list_calendars.label",
+            "input": [],
+            "output": []
+          }
+        ]
+      },
+      "staff": {
+        "key": "microsoft_calendar",
+        "feature": "schedule.calendars",
+        "nameKey": "connectors:microsoft_calendar.name",
+        "hosts": {
+          "fixed": ["graph.microsoft.com", "login.microsoftonline.com"]
+        },
+        "operations": [
+          {
+            "key": "create_event",
+            "labelKey": "connectors:microsoft_calendar.operations.create_event.label"
+          },
+          {
+            "key": "delete_event",
+            "labelKey": "connectors:microsoft_calendar.operations.delete_event.label"
+          },
+          {
+            "key": "free_busy",
+            "labelKey": "connectors:microsoft_calendar.operations.free_busy.label"
+          },
+          {
+            "key": "get_event",
+            "labelKey": "connectors:microsoft_calendar.operations.get_event.label"
+          },
+          {
+            "key": "list_calendars",
+            "labelKey": "connectors:microsoft_calendar.operations.list_calendars.label"
+          }
+        ]
+      }
+    },
+    "pipedrive": {
+      "host": "api.pipedrive.com",
+      "policy": {
+        "hosts": ["api.pipedrive.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "api.pipedrive.com",
+          "kept": ["token"],
+          "oauthRow": false
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "api.pipedrive.com",
+          "kept": ["token"],
+          "oauthRow": false
+        }
+      },
+      "types": {
+        "key": "pipedrive",
+        "nameKey": "connectors:pipedrive.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["api.pipedrive.com"]
+        },
+        "settings": [],
+        "secrets": [
+          {
+            "name": "token",
+            "labelKey": "connectors:pipedrive.secrets.token"
+          }
+        ],
+        "operations": [
+          {
+            "key": "current_user",
+            "labelKey": "connectors:pipedrive.operations.current_user.label",
+            "input": [],
+            "output": []
+          }
+        ]
+      },
+      "staff": {
+        "key": "pipedrive",
+        "feature": "intake.pipedrive",
+        "nameKey": "connectors:pipedrive.name",
+        "hosts": {
+          "fixed": ["api.pipedrive.com"]
+        },
+        "operations": [
+          {
+            "key": "current_user",
+            "labelKey": "connectors:pipedrive.operations.current_user.label"
+          },
+          {
+            "key": "import_account",
+            "labelKey": "connectors:pipedrive.operations.import_account.label"
+          },
+          {
+            "key": "import_fields",
+            "labelKey": "connectors:pipedrive.operations.import_fields.label"
+          },
+          {
+            "key": "import_files",
+            "labelKey": "connectors:pipedrive.operations.import_files.label"
+          },
+          {
+            "key": "import_page",
+            "labelKey": "connectors:pipedrive.operations.import_page.label"
+          },
+          {
+            "key": "import_page_v1",
+            "labelKey": "connectors:pipedrive.operations.import_page_v1.label"
+          },
+          {
+            "key": "import_pipelines",
+            "labelKey": "connectors:pipedrive.operations.import_pipelines.label"
+          },
+          {
+            "key": "import_users",
+            "labelKey": "connectors:pipedrive.operations.import_users.label"
+          }
+        ]
+      }
+    },
+    "google_ads": {
+      "host": "googleads.googleapis.com",
+      "policy": {
+        "hosts": [
+          "googleads.googleapis.com",
+          "datamanager.googleapis.com",
+          "oauth2.googleapis.com",
+          "accounts.google.com"
+        ],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "googleads.googleapis.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "googleads.googleapis.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "google_ads",
+        "nameKey": "connectors:google_ads.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": [
+            "googleads.googleapis.com",
+            "datamanager.googleapis.com",
+            "oauth2.googleapis.com",
+            "accounts.google.com"
+          ]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": []
+      },
+      "staff": {
+        "key": "google_ads",
+        "feature": "advertising.google",
+        "nameKey": "connectors:google_ads.name",
+        "hosts": {
+          "fixed": [
+            "googleads.googleapis.com",
+            "datamanager.googleapis.com",
+            "oauth2.googleapis.com",
+            "accounts.google.com"
+          ]
+        },
+        "operations": []
+      }
+    },
+    "meta_ads": {
+      "host": "graph.facebook.com",
+      "policy": {
+        "hosts": ["graph.facebook.com", "www.facebook.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "graph.facebook.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "meta_ads",
+        "nameKey": "connectors:meta_ads.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["graph.facebook.com", "www.facebook.com"]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": []
+      },
+      "staff": {
+        "key": "meta_ads",
+        "feature": "advertising.meta",
+        "nameKey": "connectors:meta_ads.name",
+        "hosts": {
+          "fixed": ["graph.facebook.com", "www.facebook.com"]
+        },
+        "operations": []
+      }
+    },
+    "microsoft_ads": {
+      "host": "campaign.api.bingads.microsoft.com",
+      "policy": {
+        "hosts": [
+          "campaign.api.bingads.microsoft.com",
+          "reporting.api.bingads.microsoft.com",
+          "clientcenter.api.bingads.microsoft.com",
+          "login.microsoftonline.com"
+        ],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "campaign.api.bingads.microsoft.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "campaign.api.bingads.microsoft.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "microsoft_ads",
+        "nameKey": "connectors:microsoft_ads.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": [
+            "campaign.api.bingads.microsoft.com",
+            "reporting.api.bingads.microsoft.com",
+            "clientcenter.api.bingads.microsoft.com",
+            "login.microsoftonline.com"
+          ]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": []
+      },
+      "staff": {
+        "key": "microsoft_ads",
+        "feature": "advertising.microsoft",
+        "nameKey": "connectors:microsoft_ads.name",
+        "hosts": {
+          "fixed": [
+            "campaign.api.bingads.microsoft.com",
+            "reporting.api.bingads.microsoft.com",
+            "clientcenter.api.bingads.microsoft.com",
+            "login.microsoftonline.com"
+          ]
+        },
+        "operations": []
+      }
+    },
+    "tiktok_ads": {
+      "host": "business-api.tiktok.com",
+      "policy": {
+        "hosts": ["business-api.tiktok.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "business-api.tiktok.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "business-api.tiktok.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "tiktok_ads",
+        "nameKey": "connectors:tiktok_ads.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["business-api.tiktok.com"]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": []
+      },
+      "staff": {
+        "key": "tiktok_ads",
+        "feature": "advertising.tiktok",
+        "nameKey": "connectors:tiktok_ads.name",
+        "hosts": {
+          "fixed": ["business-api.tiktok.com"]
+        },
+        "operations": []
+      }
+    },
+    "linkedin_ads": {
+      "host": "api.linkedin.com",
+      "policy": {
+        "hosts": ["api.linkedin.com", "www.linkedin.com"],
+        "ports": [443]
+      },
+      "updates": {
+        "another name": {
+          "status": 200,
+          "issues": [],
+          "host": "api.linkedin.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        },
+        "switched off": {
+          "status": 200,
+          "issues": [],
+          "host": "api.linkedin.com",
+          "kept": ["oauthAccessToken", "oauthRefreshToken"],
+          "oauthRow": true
+        }
+      },
+      "types": {
+        "key": "linkedin_ads",
+        "nameKey": "connectors:linkedin_ads.name",
+        "enabled": true,
+        "hosts": {
+          "fixed": ["api.linkedin.com", "www.linkedin.com"]
+        },
+        "settings": [],
+        "secrets": [],
+        "operations": []
+      },
+      "staff": {
+        "key": "linkedin_ads",
+        "feature": "advertising.linkedin",
+        "nameKey": "connectors:linkedin_ads.name",
+        "hosts": {
+          "fixed": ["api.linkedin.com", "www.linkedin.com"]
+        },
+        "operations": []
+      }
+    }
+  },
+  "signedIn": {
+    "another name": {
+      "status": 200,
+      "issues": [],
+      "host": "api.timpvhs01.example.test",
+      "kept": ["oauthAccessToken", "oauthRefreshToken"],
+      "oauthRow": true
+    },
+    "switched off": {
+      "status": 200,
+      "issues": [],
+      "host": "api.timpvhs01.example.test",
+      "kept": ["oauthAccessToken", "oauthRefreshToken"],
+      "oauthRow": true
+    },
+    "another tenantId": {
+      "status": 200,
+      "issues": [],
+      "host": "api.timpvhs01.example.test",
+      "kept": ["oauthAccessToken", "oauthRefreshToken"],
+      "oauthRow": true
+    },
+    "another way of sending": {
+      "status": 200,
+      "issues": [],
+      "host": "api.timpvhs01.example.test",
+      "kept": [],
+      "oauthRow": false
+    }
+  }
+}

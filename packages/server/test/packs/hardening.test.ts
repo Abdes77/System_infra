@@ -21,8 +21,8 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import * as server from '../../src/index.ts';
@@ -47,6 +47,13 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, DEAL, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const V0 = FIXTURE_PACKS.xa.version;
 const actor = { userId: newId(), staffId: null, requestId: 'test.packs.hardening' };

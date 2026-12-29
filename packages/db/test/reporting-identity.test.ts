@@ -23,6 +23,7 @@ import type { TenantReadTx, TestTenant } from '../src/contract.ts';
 import { getTenantDb, reportingState } from '../src/index.ts';
 import type * as TenantDbModule from '../src/tenant-db.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -30,6 +31,14 @@ import {
   reportingStandInEnv,
   setReportingProbeForTests,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Side = 'main' | 'copy';
 /** Which side refuses the identifier and with which SQLSTATE; the sides that were asked for it. */

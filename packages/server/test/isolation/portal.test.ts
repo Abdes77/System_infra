@@ -512,6 +512,7 @@ describe("portalUsers.* of A never reaches B's portal users or records", () => {
         'portalUsers.enable',
         'portalUsers.remove',
         'portalUsers.resendInvitation',
+        'portalUsers.resetSignIn',
         'portalUsers.sessionsEnd',
         'portalUsers.update',
       ].sort(),
@@ -977,7 +978,7 @@ describe("B's rows of the portal tables never reach A", () => {
     const entries = procedureInputs.filter(
       ([path]) => path.startsWith('portalSettings.') || path.startsWith('portalUsers.'),
     );
-    expect(entries.length).toBe(10);
+    expect(entries.length).toBe(11);
     const answers: [string, Answer][] = [];
     for (const [path, entry] of entries) {
       await refresh(w.a);
@@ -1309,7 +1310,13 @@ describe('the ceiling of portal users never crosses tenants (T20C)', () => {
     // B has more portal users than A's ceiling and invites, under its own.
     expect((await invite(b)).status).toBe(200);
     const ofA = await itemsOf(a);
-    expect(ofA.users).toEqual({ key: 'portal.users', used: 2, limit: 2, period: 'now' });
+    expect(ofA.users).toEqual({
+      key: 'portal.users',
+      used: 2,
+      limit: 2,
+      period: 'now',
+      billedBeyond: false,
+    });
     for (const secret of b.secrets) expect(ofA.text).not.toContain(secret);
     // The control: B's own status shows B's count and B's ceiling.
     expect((await itemsOf(b)).users).toEqual({
@@ -1317,6 +1324,7 @@ describe('the ceiling of portal users never crosses tenants (T20C)', () => {
       used: 8,
       limit: 1000,
       period: 'now',
+      billedBeyond: false,
     });
     // A is still at its ceiling.
     expect((await invite(a)).status).toBe(402);

@@ -239,8 +239,8 @@ describe('limits.status and the ceilings of the portal', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const { items } = res.data as { items: { key: string }[] };
     expect(items.slice(-2)).toEqual([
-      { key: 'portal.users', used: 2, limit: 3, period: 'now' },
-      { key: 'portal.links', used: null, limit: 7, period: 'now' },
+      { key: 'portal.users', used: 2, limit: 3, period: 'now', billedBeyond: false },
+      { key: 'portal.links', used: null, limit: 7, period: 'now', billedBeyond: false },
     ]);
   });
 });

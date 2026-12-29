@@ -9,9 +9,9 @@
 // alert and address, never for `info`, never without `ALERT_EMAILS`, again after a failure, with
 // the link `/alerts?id=<id>`, as platform mail without a tenant.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { readFakeInboxSince, sendEmail } from '@erp/server/adapters';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type AlertCondition,
   type AlertParamKind,
@@ -28,6 +28,13 @@ import {
   resolveAlert,
 } from '../../src/fleet/alerts.ts';
 import { alertText } from '../../src/fleet/text.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CODE = `test_${SUFFIX}`;

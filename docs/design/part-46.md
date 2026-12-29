@@ -127,7 +127,7 @@ takes or returns a secret or a link that works by itself (`connections.create`, 
 `inbox.channels.create`, `.update`, `workflowHooks.create`, `.rotate`, `files.download`, `print.outputDownload`,
 `files.upload*`); mass data in one call (`records.exportCsv`, `.importCsv`, `.importStart`,
 `config.resolved`, `changes.since`); `ai.*`, `assistant.*`, `assistantFiles.*`, `voice.*` and `aiBuilder.propose` themselves;
-every procedure that is not of scope `tenant`. `screens.check`, `screens.sharedGet` and `screens.sharedList` are `read`.
+every procedure that is not of scope `tenant`. `screens.check` and `screens.sharedList` are `read`; `screens.sharedGet` is `never`, because it notes who opened the link (F-55; docs/DECISIONS.md, TAS5 merge of main c235e15c7).
 So the assistant cannot change its own switch.
 *Reason for `never`:* "every existing action is a tool" is the goal; a password typed into a chat, a
 self-working link shown to a model, and a changed switch are where it would harm. The user still
@@ -537,12 +537,12 @@ needs the grant and two yeses.
 
 ## 6. Frozen contract clauses changed
 
-`docs/contracts/permissions.md`, new clause after the last of section 5 (5.5 is T13D's), by TAS8: "**5.6** The assistant. The
+`docs/contracts/permissions.md`, new clause after the last of section 5 (5.5 is T13D's, 5.6 is T21C's), by TAS8: "**5.7** The assistant. The
 assistant runs a procedure only through the gate of the request path and with the context of the signed-in user. Each procedure has one
 class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access,
 money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a
 confirmation only when the user switched asking off, nothing reacts to it, and it is either literally in the user's own message or one record
-taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards." TAS5 adds "**5.7** A shared
+taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards." TAS5 adds "**5.8** A shared
 screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption, text or typed filter value written
 for the sender." Each with its `- CONTRACT` line. No other frozen file changes; `ProcedureMeta` stays.
 

@@ -1,6 +1,7 @@
 // The shell's settings (owner, 17 and 18 December 2026; autobuild/designs/vanyre/BRIEF.md section
 // 6): which navigation a workspace shows on a desktop and on a phone, the side menu, the bottom
-// bar or both, and the members who have a choice of their own. Declared on the module settings
+// bar or both, and the members who have a choice of their own; and, for staff only, whether modules
+// that are not in the plan are shown with a lock. Declared on the module settings
 // registry (design part 37, M6): the workspace's values are stored and audited by
 // `settings.module.set`, and `me.get` answers the navigation in force for the member
 // (`navigation.ts`). This file imports nothing but `@erp/settings-registry`.
@@ -15,6 +16,9 @@ export const SHELL_MODULE = 'shell';
 export const NAVIGATION_DESKTOP = 'navigation.desktop';
 export const NAVIGATION_MOBILE = 'navigation.mobile';
 export const NAVIGATION_MEMBERS = 'navigation.members';
+/** Whether a module that is not in the plan is shown with a lock (`locks.ts`), or not at all. */
+export const MODULES_LOCKED = 'modules.locked';
+export type LockedModules = 'show' | 'hide';
 /** The most members that can have a choice of their own (a setting's value has a size limit). */
 export const NAVIGATION_MEMBERS_MAX = 100;
 
@@ -78,5 +82,18 @@ export const shellSettings = defineModule(SHELL_MODULE, [
     tenantEditable: true,
     labelKey: 'shell:navigation.members',
     helpKey: 'shell:navigation.membersHelp',
+  }),
+  defineSetting({
+    module: SHELL_MODULE,
+    key: MODULES_LOCKED,
+    field: f.choice([
+      { value: 'show', labelKey: 'shell:modules.show' },
+      { value: 'hide', labelKey: 'shell:modules.hide' },
+    ]),
+    default: 'show',
+    // Staff decide it for a plan or a preset; no workspace has a value of its own.
+    scopes: ['preset'],
+    labelKey: 'shell:modules.locked',
+    helpKey: 'shell:modules.lockedHelp',
   }),
 ]);

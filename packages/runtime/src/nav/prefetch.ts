@@ -6,9 +6,17 @@
 // record type does not have is refused by the record store, and would warm a key no block reads.
 // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
-import { type BlockNode, type DataNeed, knownSort, loadBlock, migrateNode } from '@erp/blocks';
+import {
+  type BlockNode,
+  blockShown,
+  type DataNeed,
+  knownSort,
+  loadBlock,
+  migrateNode,
+} from '@erp/blocks';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
 import { readAhead } from '../data/ahead.ts';
+import { queryOf, refusedWithin } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
 import { isVisible } from '../render/BlockTree.tsx';
@@ -71,6 +79,9 @@ function prefetchNeed(
   }
   const had = client.getQueryData(options.queryKey) !== undefined;
   const staleTime = PREFETCH_STALE_MS;
+  // A refusal is as fresh as an answer: not asked again at every hover.
+  const known = queryOf(client, options.queryKey);
+  if (known && refusedWithin(known, staleTime)) return undefined;
   const read = (
     need.kind === 'list'
       ? client.prefetchInfiniteQuery({
@@ -108,10 +119,14 @@ function startPage(
       page: readParams(page.params, where.query),
       vars: initialVars(page.vars),
     };
+    const view = { features: me.features, recordTypes: rt.config.recordTypes };
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
       return (
-        def !== undefined && me.features.includes(def.feature) && isVisible(node.visibleWhen, scope)
+        def !== undefined &&
+        me.features.includes(def.feature) &&
+        isVisible(node.visibleWhen, scope) &&
+        blockShown(def, node, view)
       );
     };
     for (const node of nodesOf(page.root, draws)) {

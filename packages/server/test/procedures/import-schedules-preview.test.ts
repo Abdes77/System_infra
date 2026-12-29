@@ -6,9 +6,9 @@ import { type ImportDefinition, importDefinitionSchema } from '@erp/api-contract
 import type { ConfigObject } from '@erp/config';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { testApp } from '../../src/testing.ts';
@@ -16,6 +16,13 @@ import { DOWN_HOST, HOST, type OutsideServer, startServer, tag } from '../dataso
 import { actor, onRows, type SourceWorkspace, sourceWorkspace } from '../datasources/workspace.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import type { Member } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const word = tag();
 const TOKEN = `tok-planted-preview-${word}`;

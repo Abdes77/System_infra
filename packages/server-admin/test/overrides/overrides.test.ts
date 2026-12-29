@@ -225,6 +225,53 @@ describe('plan and limits', () => {
     }
   });
 
+  it('an AI allowance raised for a while, used and lowered again, by an override, the plan and its limit: the use is noted inside it at each change (T06DR03)', async () => {
+    const { tenantId } = await crmWorkspace();
+    const planKey = unique('plan');
+    const month = new Date().toISOString().slice(0, 8);
+    const sql = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const use = (value: number) =>
+      sql(
+        `insert into platform.usage_daily (tenant_id, day, metric, value)
+         values ($1::uuid, $2::date, 'ai_tokens', $3::int8)
+         on conflict (tenant_id, day, metric) do update set value = excluded.value`,
+        [tenantId, `${month}01`, value],
+      );
+    const row = async () =>
+      (
+        await sql(
+          `select allowance::int as allowance, owed::int as owed from platform.meter_reports
+            where tenant_id = $1::uuid`,
+          [tenantId],
+        )
+      )[0];
+    const done = async (path: string, input: Record<string, unknown>) => {
+      const res = await call(path, input);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    };
+    await sql(
+      `insert into platform.plans (key, name, limits)
+       values ($1, 'Billed beyond', '{"ai.overage": 1, "ai.tokens_month": 100}')`,
+      [planKey],
+    );
+    const { planKey: before } = await get(tenantId);
+    await done('overrides.setPlan', { tenantId, planKey });
+    expect(await row()).toEqual({ allowance: 100, owed: 0 });
+    const key = 'ai.tokens_month';
+    await done('overrides.setLimit', { tenantId, key, value: 1000 });
+    await use(900);
+    await done('overrides.setLimit', { tenantId, key, value: null });
+    expect(await row()).toEqual({ allowance: 100, owed: 0 });
+    await done('plans.setLimit', { key: planKey, limitKey: key, value: 2000 });
+    await use(1900);
+    await done('plans.setLimit', { key: planKey, limitKey: key, value: 100 });
+    expect(await row()).toEqual({ allowance: 100, owed: 0 });
+    await use(1930);
+    await done('overrides.setPlan', { tenantId, planKey: before });
+    expect(await row()).toEqual({ allowance: null, owed: 30 });
+  });
+
   it('sets a limit above 2 GiB: a storage.bytes quota of 10 GiB is kept whole (T06CS04)', async () => {
     const key = 'storage.bytes';
     const value = 10_737_418_240;
@@ -769,18 +816,23 @@ describe('the tenant configuration edited by staff', () => {
         ops,
       });
     };
-    const featureOffAt = (res: { status: number; data: unknown }, index: number) => {
+    /** Refused at one operation; the issue names the key it needs, which staff may switch on. */
+    const featureOffAt = (res: { status: number; data: unknown }, index: number, key: string) => {
       expect(res.status, JSON.stringify(res.data)).toBe(422);
       expect(res.data).toMatchObject({
-        data: { issues: [{ path: `ops.${index}`, code: 'feature_off' }] },
+        data: { issues: [{ path: `ops.${index}`, code: 'feature_off', message: key }] },
       });
     };
     try {
       // The plan holds no workflow key.
-      featureOffAt(await apply([field('x_staff_before_wf'), workflow(record)]), 1);
+      featureOffAt(
+        await apply([field('x_staff_before_wf'), workflow(record)]),
+        1,
+        'workflows.core',
+      );
       expect((await setFeature(ws.tenantId, 'workflows.core', true)).status).toBe(200);
       // `workflows.core` alone: a schedule trigger still needs its own key.
-      featureOffAt(await apply([workflow(schedule)]), 0);
+      featureOffAt(await apply([workflow(schedule)]), 0, 'workflows.schedule');
       const applied = await apply([workflow(record)]);
       expect(applied.status, JSON.stringify(applied.data)).toBe(200);
       const discard = await call('tenantConfig.draftDiscard', {
