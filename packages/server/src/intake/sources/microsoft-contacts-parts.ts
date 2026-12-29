@@ -291,7 +291,10 @@ const contactsPlace = z
     lost: z.literal(true).optional(),
     /** The walk left folders out: the list is not every folder of the address book. */
     cut: z.literal(true).optional(),
-    /** Who answered before the walk from another folder than the default one: judged at its end. */
+    /**
+     * Who answered before the walk from another folder than the default one: judged at its end. After
+     * the walk: who is asked for once more at the end of the read, unless a page names them before.
+     */
     held: z
       .array(ID)
       .min(1)
@@ -548,17 +551,27 @@ export const readPlace = (text: unknown): Place | null => readText(contactsPlace
 export const readGroupPlace = (text: unknown): GroupPlace | null => readText(groupPlace, text);
 export const readMark = (text: unknown): Mark | null => readText(markShape, text);
 
+/** The place without any token of changes. */
+const withoutTokens = (place: Place): Place => ({
+  ...place,
+  token: null,
+  folders: place.folders.map(([id, token]): Folder => [id, token === false ? false : null]),
+  lost: true,
+});
+
 /**
  * The cursor of a place. One over the limit loses all tokens of changes, and `lost` keeps them out
- * for the rest of the read.
+ * for the rest of the read. After the walk `held` goes first when that is enough, and when nothing
+ * else is: it may stand beside a full `q` then, and without it a deletion is missed, no more.
  */
 export function writePlace(place: Place): { text: string; lost: boolean } {
-  if (place.lost !== true) {
-    const text = JSON.stringify(place);
-    if (text.length <= MAX_TEXT_CHARS) return { text, lost: false };
+  const { held: _held, ...bare } = place;
+  const less = place.s === 'rest' || place.s === 'end' ? bare : place;
+  for (const at of [...(place.lost ? [] : [place, less]), withoutTokens(place)]) {
+    const text = JSON.stringify(at);
+    if (text.length <= MAX_TEXT_CHARS) return { text, lost: at.lost === true };
   }
-  const folders = place.folders.map(([id, token]): Folder => [id, token === false ? false : null]);
-  return { text: JSON.stringify({ ...place, token: null, folders, lost: true }), lost: true };
+  return { text: JSON.stringify(withoutTokens(less)), lost: true };
 }
 
 /** `null`: over the limit. */

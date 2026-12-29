@@ -822,6 +822,27 @@ describe('limits', () => {
     expect(readPlace(text)?.held).toEqual(held);
   });
 
+  it('after the walk, people held beside a full `q` go before a token does', () => {
+    const q = Array.from({ length: 19 }, (_, i) => `${i}`.padStart(500, 'q'));
+    const held = Array.from({ length: 19 }, (_, i) => `${i}`.padStart(500, 'h'));
+    const ids = Array.from({ length: 200 }, (_, i) => `${i}`.padStart(150, 'a'));
+    const at = addFolders(place({ home: 'h' }), rowsOf(ids))?.place as Place;
+    const folders = at.folders.map(([id]): Place['folders'][number] => [id, 't'.repeat(50)]);
+    const bare: Place = { ...at, folders, s: 'rest', n: 200, token: 't', q };
+    expect(writePlace({ ...bare, held })).toEqual({ text: JSON.stringify(bare), lost: false });
+    const small = held.slice(0, 1);
+    expect(readPlace(writePlace({ ...bare, held: small }).text)).toEqual({ ...bare, held: small });
+    // At the bounds of everything it is still one the runner takes.
+    const long = Array.from({ length: 200 }, (_, i) => `${i}`.padStart(190, 'a'));
+    const full = addFolders(place({ home: 'h'.repeat(500) }), rowsOf(long))?.place as Place;
+    const n = full.folders.length;
+    const last: Place = { ...full, s: 'rest', n, p: 'p'.repeat(8_192), lost: true, q, held };
+    const { text } = writePlace(last);
+    expect(text.length).toBeLessThanOrEqual(60_000);
+    expect(readPlace(text)).toMatchObject({ q, lost: true });
+    expect(readPlace(text)?.held).toBeUndefined();
+  });
+
   it('gives no group place over 60,000 characters', () => {
     const ids = Array.from({ length: 200 }, () => 'g'.repeat(400));
     expect(writeGroupPlace({ v: 1, ids, n: 0 })).toBeNull();

@@ -2912,6 +2912,156 @@ describe('H17 folders left out of the list', () => {
     },
   );
 
+  it('a folder of the list that answers 404 in the walk: who is held is named all the same, once', async () => {
+    const vendor = vendorOf(early(named(3, 10), [['bin', 'deleteditems']]));
+    const lists = vendor.import_folders as NonNullable<Vendor['import_folders']>;
+    vendor.import_folders = (input) => (input.folder === 'f1-xxxxxxx' ? 404 : lists(input));
+    const r = await drain(vendor);
+    expect([r.code, r.deleted, codes(r)]).toEqual([null, ['bin'], ['folder_gone']]);
+  });
+
+  /** `box`, with `rows` for the first page of a folder and `then` just before it is asked for. */
+  const withRows = (
+    box: Box,
+    rows: Record<string, () => JsonObject[]>,
+    then: Record<string, () => void> = {},
+    delta = 'd',
+  ): { vendor: Vendor; persons: string[] } => {
+    const say = vendorOf(box);
+    const persons: string[] = [];
+    const vendor: Vendor = {
+      ...say,
+      import_page: (input) => {
+        const folder = String(input.folder);
+        if (input.skip_token === undefined) then[folder]?.();
+        const said = say.import_page?.(input) as { rows: Json[]; delta?: string };
+        const more = input.skip_token === undefined ? (rows[folder]?.() ?? []) : [];
+        return {
+          ...said,
+          rows: [...more, ...said.rows],
+          ...(said.delta !== undefined && { delta }),
+        };
+      },
+      import_person: (input) => {
+        persons.push(String(input.person));
+        return say.import_person?.(input) as Said;
+      },
+    };
+    return { vendor, persons };
+  };
+  const inFolder = (box: Box, folder: string) => () =>
+    [...box.people]
+      .filter(([, at]) => at === folder)
+      .map(([id, parentFolderId]) => whole(id, { parentFolderId }));
+
+  it('folders left out: a row, then held, then deleted before the folder is read: named', async () => {
+    const folders = named(201, 10);
+    const [first, second] = folders as [string, string];
+    const who: [string, string][] = [
+      ['gone', first],
+      ['lives', second],
+      ['out', folders.at(-1) as string],
+      ['bin', 'deleteditems'],
+    ];
+    const box = early(folders, []);
+    // The first page of the default folder gives them as rows, the second says that they left.
+    box.left[HOME] = [[], who.map(([id]) => id), []];
+    for (const [id, at] of who) box.people.set(id, at);
+    const { vendor, persons } = withRows(
+      box,
+      {
+        [HOME]: () => who.map(([id]) => whole(id, { parentFolderId: HOME })),
+        [second]: inFolder(box, second),
+      },
+      { [first]: () => box.people.delete('gone') },
+    );
+    const r = await drain(vendor);
+    expect([r.code, r.deleted, codes(r)]).toEqual([null, ['gone'], ['too_many_folders']]);
+    expect(r.ids).toEqual(['gone', 'lives', 'out', 'bin', 'lives']);
+    // Whom a page gave in between is not asked for again.
+    expect(persons.filter((id) => id === 'lives')).toHaveLength(1);
+  });
+
+  it('the last look believes no 404 alone: who answers again is not named, and the read is not done', async () => {
+    const folders = named(201, 10);
+    const { vendor, persons } = withRows(early(folders, [['held', folders[0]]]), {});
+    const person = vendor.import_person as NonNullable<Vendor['import_person']>;
+    vendor.import_person = (input) => {
+      const said = person(input);
+      return persons.length === 2 ? 404 : said;
+    };
+    const r = await drain(vendor);
+    expect([r.code, r.deleted, persons.length]).toEqual(['unavailable', [], 3]);
+  });
+
+  it.each([
+    ['whole', 0, 'd'],
+    ['whole, all tokens dropped', 0, 'd'.repeat(8_000)],
+    ['of changes, the folder new', 3, 'd'],
+  ])(
+    'a read %s: a row of a folder still to be read, deleted before that: named, and nobody alive',
+    async (_what, before, delta) => {
+      const folders = named(10, 10);
+      const [first, later] = [folders[0], folders[8]] as [string, string];
+      const calm = { folders: folders.slice(0, before), people: new Map(), left: {} };
+      const mark = before === 0 ? null : (await drain(vendorOf(calm))).mark;
+      const left = ['gone', 'moved', 'lives', 'bin'];
+      const box: Box = {
+        folders,
+        people: new Map(left.map((id) => [id, later])),
+        left: { [first]: [left] },
+      };
+      const { vendor, persons } = withRows(
+        box,
+        { [later]: inFolder(box, later) },
+        {
+          [later]: () => {
+            box.people.delete('gone');
+            // Into a folder made after the walk; from here it looks like the one in Deleted Items.
+            box.people.set('moved', 'made-later');
+            box.people.set('bin', 'deleteditems');
+          },
+        },
+        delta,
+      );
+      const r = await drain(vendor, { mark });
+      expect([r.code, r.deleted, r.ids]).toEqual([null, ['gone'], [...left, 'lives']]);
+      expect(codes(r)).toEqual(delta === 'd' ? [] : ['changes_not_kept']);
+      expect(persons.filter((id) => id === 'lives')).toHaveLength(1);
+    },
+  );
+
+  it.each([
+    ['held', 1, null],
+    ['more than are held', 80, 'cursor_expired'],
+  ])(
+    'the id of the default folder is taken back, with %s (%i): nobody alive is named',
+    async (_what, count, code) => {
+      const who = Array.from({ length: count }, (_, i) => `${i}-`.padEnd(150, 'x'));
+      const people = new Map([...who, 'late'].map((id) => [id, 'true-home']));
+      const vendor = vendorOf({ folders: named(2, 10), people, left: {} });
+      vendor.import_home = () => ({ rows: [] });
+      const pages = vendor.import_page as NonNullable<Vendor['import_page']>;
+      vendor.import_page = (input) => {
+        if (input.folder !== undefined) return pages(input);
+        // The first page names another folder than the last.
+        const half = Math.ceil(count / 2);
+        if (input.skip_token === undefined) {
+          const odd = whole('odd', { parentFolderId: 'elsewhere' });
+          return { rows: [odd, ...who.slice(0, half).map(removed)], next: 's1' };
+        }
+        return input.skip_token === 's1'
+          ? { rows: who.slice(half).map(removed), next: 's2' }
+          : { rows: [whole('late', { parentFolderId: 'true-home' })], delta: 'd' };
+      };
+      const r = await drain(vendor);
+      expect(r.code).toBe(code);
+      if (code !== null) return;
+      expect([r.deleted, r.ids]).toEqual([[], ['odd', 'late']]);
+      expect(codes(r)).toEqual(['default_folder_unknown']);
+    },
+  );
+
   /**
    * A mailbox that keeps a log: a folder's token is a place in it, and a read from there names who is
    * in the folder now and who left it. `haunted`: also its first read names everybody who ever left.

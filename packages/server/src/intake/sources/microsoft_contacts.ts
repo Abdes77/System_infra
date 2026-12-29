@@ -38,9 +38,16 @@
 // the list is whole. When folders were left out (`cut` in the place) the two look the same, and the
 // person is neither a row nor deleted. In a whole read the default folder comes before the walk, and
 // nobody knows by then whether folders will be left out: the place holds such people (`held`) until
-// the walk is over, which then names all of them as deleted, or nobody when it left folders out. Only
-// one for whom `held` has no room is named at once (`out`), and a walk that leaves folders out after
-// that ends the read, for everything to be read anew.
+// the walk is over, which then names all of them as deleted, or nobody when it left folders out or
+// when the default folder's id was taken back meanwhile: they may live in that one. Only one for whom
+// `held` has no room is named at once (`out`), and either of the two after that ends the read, for
+// everything to be read anew.
+//
+// Whoever is held after the walk is asked for once more at the end of the read, unless a page said
+// something of them before: those the walk could not judge, and those a lookup handed on as a row of
+// a folder still to be read and in no mark. When one of them is deleted before that folder is read,
+// it never says so, for its token is younger. Only a proven 404 counts there, and nothing is said of
+// whoever answers: the list is as old as the walk, and where they are now is the next read's to say.
 //
 // Known limits: people who did not change keep the old name of a renamed folder until the next whole
 // read; a person moved during a read into a folder made after its walk is `deleted` until the next
@@ -276,8 +283,11 @@ function contactsPage(
   rows: readonly Made[],
   notices: SourceNotice[],
   gone: readonly string[] = [],
+  ahead: string | null = null,
 ): Result<SourcePage> {
   let to = release(step, [...rows.map((row) => row.id), ...gone]);
+  // Without room it is as if the person had not been noted: a deletion may be missed, no more.
+  if (ahead !== null) to = hold(to, ahead) ?? to;
   let deleted = gone;
   const walked = from.s === 'top' || from.s === 'sub';
   // The walk of a read of changes ends before the default folder. Nobody says which people were in
@@ -285,14 +295,18 @@ function contactsPage(
   if (walked && to.s === 'first' && lostFolder(since, to)) return failed('cursor_expired');
   // The walk is over: whoever was held is in no folder of a list that is whole, or nobody can tell.
   // One in a folder of the list is a row when that folder is read, which is later.
-  if (walked && to.held !== undefined && (to.s === 'rest' || to.s === 'end')) {
-    if (to.cut !== true) deleted = [...gone, ...to.held];
-    to = release(to, to.held);
+  if (walked && (to.s === 'rest' || to.s === 'end')) {
+    // Whoever was named before for want of room may live in the default folder, now unknown.
+    if (to.home === null && to.out === true) return failed('cursor_expired');
+    if (to.held !== undefined && to.cut !== true && to.home !== null) {
+      deleted = [...gone, ...to.held];
+      to = release(to, to.held);
+    }
   }
   if ((walked || from.s === 'first') && (to.s === 'rest' || to.s === 'end') && to.home === null) {
     notices.push(notice('default_folder_unknown'));
   }
-  if (to.s !== 'end' || to.q !== undefined) {
+  if (to.s !== 'end' || to.q !== undefined || to.held !== undefined) {
     return pageOf(q, PEOPLE_FIELDS, rows, { cursor: writePlace(to).text, deleted, notices });
   }
   const mark = markOf(to);
@@ -746,9 +760,38 @@ async function lookUp(
   const { q: _q, gone: _gone, ...without } = kept;
   const to: Place = { ...without, ...(left.length > 0 && { q: left }) };
   const token = place.folders.find(([id]) => id === folder)?.[1];
-  if (rows.length > 0 && token === null && !inMark(since, folder ?? '')) to.ahead = true;
+  const ahead = rows.length > 0 && token === null && !inMark(since, folder ?? '');
+  if (ahead) to.ahead = true;
   notices.push(...people.value.notices);
-  return contactsPage(q, since, place, to, people.value.rows, notices, deleted);
+  const { rows: given } = people.value;
+  return contactsPage(q, since, place, to, given, notices, deleted, ahead ? first : null);
+}
+
+/** At the end of the read, one page of asking for those still held, at most three calls. */
+async function lastLook(
+  ctx: SourceContext,
+  q: ReadQuery,
+  since: Since,
+  place: Place,
+  held: readonly string[],
+): Promise<Result<SourcePage>> {
+  const there: string[] = [];
+  const gone: string[] = [];
+  for (const id of held.slice(0, 3)) {
+    const input = { person: id };
+    const answer = await call(ctx, 'import_person', input);
+    if (!answer.ok) {
+      if (answer.status !== 404) return answer;
+      // The proof takes two calls more, so this one is the first of the next page.
+      if (there.length > 0) break;
+      const proof = await stillGone(ctx, place.home, 'import_person', input);
+      if (!proof.ok) return proof;
+      gone.push(id);
+      break;
+    }
+    there.push(id);
+  }
+  return contactsPage(q, since, place, release(place, there), [], [], gone);
 }
 
 const START: Place = { v: 1, s: 'first', home: null, token: null, folders: [] };
@@ -782,7 +825,10 @@ async function readContacts(ctx: SourceContext, q: ReadQuery): Promise<Result<So
   const place = readPlace(q.cursor);
   if (place === null) return failed('cursor_expired');
   if (place.q !== undefined && place.q.length > 0) return lookUp(ctx, q, since, place, place.q);
-  if (place.s === 'end') return failed('cursor_expired');
+  if (place.s === 'end') {
+    const { held } = place;
+    return held ? lastLook(ctx, q, since, place, held) : failed('cursor_expired');
+  }
   if (place.s === 'first') return defaultPage(ctx, q, since, place);
   return place.s === 'rest' ? folderPeople(ctx, q, since, place) : folderList(ctx, q, since, place);
 }

@@ -15218,9 +15218,17 @@ The person stays with the caller as the last read had them, also one who really 
 is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
 left out: whoever answers from another folder then waits in the place (`held`) for the end of the walk, unless a page
 says something of them before. With the list whole, the page that ends the walk names all of them as `deleted` (one in a
-listed folder comes as a row later, when that folder is read); with folders left out, it names nobody. `held` takes 1,000
-people and 10,000 characters, about 65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if the
-walk leaves folders out after that, the read is `cursor_expired`, not `done`.
+listed folder comes as a row later, when that folder is read); with folders left out, or when the default folder's id was
+taken back meanwhile (they may live in that one), it names nobody. `held` takes 1,000 people and 10,000 characters, about
+65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if one of the two happens after that, the
+read is `cursor_expired`, not `done`.
+
+**The last look.** Two kinds of people are held to the end of the read: those the walk could not judge, and those a lookup
+gave as a row of a folder that is still to be read and in no mark. When one of them is deleted before that folder is read,
+the folder never says so, for its token is younger than the deletion. A page that says something of them releases them,
+which is what the folder's own read does with everybody who is still there. Whoever is left after the last folder is asked
+for once more, three people a page: a proven 404 is `deleted`, and of whoever answers, from whatever folder, nothing is
+said. The list of folders is old by then, so a folder outside it may be a new one.
 
 **A 404 alone is never believed.** Microsoft also answers 404 when the mailbox is moving, has lost its licence or is not
 there. What answers 404 is gone only when, after that and on the same page, the mailbox itself answered 200, and the
@@ -15250,13 +15258,14 @@ up. One mark, given at the end, holds the default folder's id, its token and the
 folder. Both say (`me`) when the default folder's token came from `/me/contacts/delta`: it goes back there only, also
 when the id is known by then. The cursor of groups holds the place in their list and the ids of one page of it. The
 place also holds the folder whose 404 is to be asked for once more (`gone`), that folders were left out (`cut`), who waits
-for the end of the walk (`held`) and that this list was full (`out`). Both hold ids, numbers, codes, fixed words
+for the end of the walk or of the read (`held`) and that this list was full (`out`). Both hold ids, numbers, codes, fixed words
 and Microsoft's tokens only, **never a text of the customer** (a folder's name is asked for again each time).
 
 Bounds: 200 folders besides the default one and 40,000 characters of their list (more is `too_many_folders`); 5
 folders above; 10,000 characters of ids to look up (more is `too_large`: the runner asks for smaller pages, and stops
 when one row a page is still too much); an id 500 characters, a token 8,192; a cursor and a mark 60,000. A cursor that
-would be longer drops all tokens of changes. A mark is then, or when a folder has no token or it would be too long,
+would be longer drops all tokens of changes; after the walk it drops `held` instead when that is enough, and as well when
+the tokens are not. A mark is then, or when a folder has no token or it would be too long,
 `{ "v": 1, "none": true }`: **no start for changes is kept**, the notice `changes_not_kept` says so, and the next read of
 changes answers `cursor_expired` before any request.
 
@@ -15380,6 +15389,13 @@ From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/mi
   who is deleted later in a folder that was left out: no read of changes names them. Only a whole read without that
   notice shows who is there. When folders are left out and the default folder names more people who live elsewhere than
   `held` takes, in every whole read, each of these ends as `cursor_expired`. More than 6,000 pages in a row that find only such people stop the read as `bad_answer`.
+- The last look misses some who are deleted, and names nobody alive for it. Whoever was moved to Deleted Items and still
+  answers from there looks the same as one in a new folder. Whoever finds `held` full is not asked for, nor is anybody when
+  `held` had to go for the cursor to fit. In a whole read whose default folder is unknown, a lookup before the walk gives a
+  person as a row without knowing the folder, so nobody is held. Only a whole read shows these.
+- In a read of changes the walk comes first, so nobody is held for its end. When neither the mark nor `import_home` knows
+  the default folder, its first page names one and a later page takes that back, somebody looked up in between who lives in
+  the true one is named as `deleted`.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
   not reach a source.
