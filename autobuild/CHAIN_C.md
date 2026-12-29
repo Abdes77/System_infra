@@ -22,7 +22,7 @@ differences below. Where the two disagree, this file wins.
 
 ## Differences
 
-1. **The chain session** is `session_01Mqro979HbLfCbgtLjGDPkD`. The `chain_session` of
+1. **The chain session** is `session_01Mqro98Kq7gDPnuSxgDeFSm` (since 29 December 2026). The `chain_session` of
    `autobuild/tracks.json` belongs to another account and cannot be reached: send it nothing.
 2. **Only your own branch.** Push to no other branch. Do not change `autobuild/tracks.json`, the
    build tooling (`autobuild/ab.mjs`, `RULES.md`, `ORCHESTRATOR.md`, `PLANNING.md`, `kit/`), or any
@@ -1577,6 +1577,43 @@ the worker pool before repairs 7 showed the emptied-table statistics (corrected 
   itself, not by an agent it started (the agent hangs on a permission prompt).
 - **Not proven, not done.** Nothing of chain C is open in the lane. The idle sessions of TUI17
   and of the keeper's repairs 2, 3 and 6 (all in main) are not archived yet.
+
+### 29 December, 21:16 to 21:30 UTC: the new chain session starts, twelve places full
+
+- **The chain session is session_01Mqro98Kq7gDPnuSxgDeFSm**, on Opus at medium effort; its hourly
+  check-in is `trig_01XPrvbnkfkczQVD3yvbPkuJ`, minute 16. Board: beat with 12 places, orders read
+  to 1008. Usage of the third account 1 percent at 21:22 UTC (five-hour window 4 percent).
+- **Eleven track sessions started beside TADY, each claimed first.** Every one has the rules of
+  the entry above in its first message, makes its own check-in, opens no pull request and reports
+  "ready" to the chain session. In the owner's order (372, 904):
+
+  | Track | Session | Branch | Start | State at the start |
+  | --- | --- | --- | --- | --- |
+  | T18L | session_01Mqro96LKLFhCFeRvy1z3Lg | `claude/final-build-t18l` | 17c2ac02e7 | 13 of 28; the review of S07b is owed |
+  | T16C | session_01Mqro97bVgFszEXjvfxTy61 | `claude/final-build-t16c` | cad6aace08 | 7 of 27; next S02b (patch); S16 on waits for T15I |
+  | T17O | session_01Mqro954xaXdSgQhhWey1LC | `claude/final-build-t17o` | 821a6b1bdb | 3 of 23; next S02 |
+  | TAS12 | session_01Mqro98c7eiTciyfvSs1cYu | `claude/final-build-tas12` | main 261b64f3a5 | new, about 6 steps |
+  | TADS | session_01Mqro96hoeoyKAAsdkKqPfW | `claude/final-build-tads-e-c` | 44d8f0c1b8 | 22 of 77; the review of S07d is owed; eight tracks wait for it |
+  | TADM | session_01Mqro95ZhURtHqgm8rmfFqK | `claude/final-build-tadm-e-c` | eee2dc076b | 28 of 79; about 12 steps free without TADS |
+  | TPO10 | session_01Mqro96gZFDdbFDJTUhNpPS | `claude/final-build-tpo10-f-c` | ebc7a4a2ad | 18 of 19 |
+  | TPO11 | session_01Mqro975rDquw39nKztGj6Z | `claude/final-build-tpo11-c` | 7914f499c1 | 12 of 16 |
+  | TPO1 | session_01Mqro97itfdWDXCJWcYSQbU | `claude/final-build-tpo1-c` | 960c0e2b8c | 6 of 34 |
+  | TIP1 | session_01Mqro95PmBS38Td8vx5LuRr | `claude/final-build-tip1-c` | 5539bb0a88 | 15 of 16; TIP8 and many others wait for it |
+  | TIP10 | session_01Mqro95h5DyKhWk1rccZrkk | `claude/final-build-tip10-c` | aeff61dda4 | 6 of 10 |
+
+  TADY goes on in session_01Mqro97h7X2dv59y2fK62er (27 of 29 by its state file).
+- **Decided: no screens track.** All of them run in chain A or wait; `next` offered none.
+- **Decided: the parked money tracks first**, although `next` cannot offer them (chain C holds
+  their claims): what they waited for of T15D is in main since 25 December. T18A and T18R stay
+  parked: both need the whole of T18L, T18A also T15I. TADC stays parked: it needs TADI, which
+  needs TADS.
+- **Decided: of what chains E and F left, only tracks with steps that can be built now.** TADI,
+  TADP, TADV, TADO, TADT2 have none before TADS or TADM; TAB6 waits for TAB3; TIP8 waits for TIP1.
+  TADF2, TADQ and TADR have one to four free steps and are next in reserve.
+- **Decided: fresh sessions for T18L, T16C and T17O**, not the archived ones, whose conversations
+  were long; everything of theirs was pushed.
+- **A copy needs no push of the chain session:** the track session is created with the old
+  branch's head as `source_revision` and the copy as `outcome_branch`, and makes the branch itself.
 
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
