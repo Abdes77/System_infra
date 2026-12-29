@@ -6,7 +6,14 @@
 // of a job that `settles` (`account.ts`) from `settling_tenants`, asked for only then. Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
 // keeps a second job away while an earlier run for that tenant still waits or runs.
-import { type PlatformApi, platformApi } from '@erp/db';
+import {
+  appRegionProblem,
+  type PlatformApi,
+  platformApi,
+  servesDatabase,
+  sweepLocalTenants,
+} from '@erp/db';
+
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
 import { accountDecision, accountOpen, goesOn, jobFeatures } from './account.ts';
 import { accountOf, registeredSchedules, type ScheduleDef } from './registry.ts';
@@ -80,8 +87,9 @@ let missingLogged = false;
 
 /**
  * One page of active tenant ids for `databaseId`, ascending, after `after`. New code can run
- * before platform migration 3022 is applied, and no schedule may stop for it: when `database_tenants` does not exist the page comes from `sweep_tenants`, which
- * also names tenants of other databases (the caller drops them). Any other error is thrown.
+ * before platform migration 3022 is applied, and no schedule may stop for it: when
+ * `database_tenants` does not exist the page comes from `sweepLocalTenants`, which also names the
+ * tenants of the region's other databases (the caller drops them). Any other error is thrown.
  */
 async function tenantPage(
   api: PlatformApi,
@@ -95,10 +103,10 @@ async function tenantPage(
     if (!missingLogged) {
       missingLogged = true;
       console.warn(
-        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.database_tenants', using: 'platform_api.sweep_tenants' })}`,
+        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.database_tenants', using: 'platform_api.sweep_region_tenants' })}`,
       );
     }
-    return api.sweep_tenants(after, TENANT_PAGE);
+    return sweepLocalTenants(after, TENANT_PAGE, { api });
   }
 }
 
@@ -223,8 +231,11 @@ const settles = (job: ScheduleDef['job']): boolean =>
 /**
  * Claims the due schedules of this process (or `scheduleNames`, a subset of them) and sends one
  * queue job per active tenant of the queue's database that has the job's feature (and per closed
- * one, for a job that `settles`). A row this
- * process did not register is never claimed.
+ * one, for a job that `settles`). A row this process did not register is never claimed. Throws,
+ * before it claims anything, while `APP_REGION` is unfit (`appRegionProblem`): such a process serves
+ * no tenant, and a schedule it claimed would be lost for the tenants of the region. For the same
+ * reason it claims nothing in the queue of a database another region's deployment serves
+ * (`servesDatabase`); the closed tenants, too, are asked for by that database alone.
  */
 export async function runSchedules(
   queue: Queue,
@@ -233,12 +244,14 @@ export async function runSchedules(
   const counts: ScheduleCounts = { claimed: 0, sent: 0, waiting: 0 };
   const scope = inScope(options);
   if (scope.length === 0) return counts;
+  const problem = appRegionProblem();
+  if (problem) throw new Error(problem);
   const byName = new Map(scope.map((s) => [s.name, s]));
   // Whether anything is due is asked first and changes nothing; the tenants are read next and
   // the claim comes last (review G, G5). A claim before the read lost the run when the platform
   // was away at that moment: the schedule had moved on a whole interval, a daily job a day.
   const due = await queue.dueSchedules([...byName.keys()]);
-  if (due.length === 0) return counts;
+  if (due.length === 0 || !(await servesDatabase(queue.databaseId))) return counts;
   const tenants = await tenantsOf(
     queue.databaseId,
     options.tenantIds ? new Set(options.tenantIds) : null,
