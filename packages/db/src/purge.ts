@@ -9,9 +9,17 @@
 // read once more (`tenantStatement`). `env` names the connection variables (default the process
 // environment), as `purgeTenantData` takes them.
 // `closeTenantToChanges` comes before all of it: from then on nobody writes for the tenant.
+// `closeTenantUnless` is the same for a deletion that some rows of the tenant stop.
 // `tenantRowsLeft` is the proof at the end: which tables still hold a row of the tenant.
+import type { TenantReadTx } from './contract.ts';
 import type { Env } from './env.ts';
-import { databaseIdOf, openTenantPool, tenantStatement } from './tenant-db.ts';
+import {
+  databaseIdOf,
+  openTenantPool,
+  poolAfterAuthFailure,
+  type Sql,
+  tenantStatement,
+} from './tenant-db.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -91,6 +99,105 @@ export async function closeTenantToChanges(tenantId: string, env?: Env): Promise
     [tenantId, `${CLOSE_WRITES_WAIT_MS}ms`],
   );
   return row?.closed === true;
+}
+
+/**
+ * The most one statement of `closeTenantUnless` may take, and the most its transaction may stand idle
+ * (also while `keep` does something else, or its process is frozen): it holds the tenant's hosting lock whole.
+ */
+export const CLOSE_STATEMENT_MS = 10_000;
+
+/** Ends the transaction of `closeTenantUnless`, so that it closes nothing. */
+class KeptOpen extends Error {}
+
+/** Ends the transaction of `provedOpen`, so that it writes nothing. */
+class FoundOpen extends Error {}
+
+/**
+ * `closeTenantUnless` failed with `cause`, and the tenant's database proved afterwards that the
+ * tenant is open: nothing was closed. Any other error of it leaves that unknown.
+ */
+export class TenantNotClosedError extends Error {
+  constructor(tenantId: string, cause: unknown) {
+    super(`tenant ${tenantId} could not be closed to changes and is still open`, { cause });
+    this.name = 'TenantNotClosedError';
+  }
+}
+
+/** The limits of the current transaction, for the statements after this one. */
+const closeLimits = (tx: Pick<Sql, 'unsafe'>) =>
+  tx.unsafe(
+    `select set_config('lock_timeout', $1, true), set_config('statement_timeout', $2, true),
+            set_config('idle_in_transaction_session_timeout', $2, true)`,
+    [`${CLOSE_WRITES_WAIT_MS}ms`, `${CLOSE_STATEMENT_MS}ms`],
+  );
+
+/**
+ * Whether the tenant's database lets a write of the tenant in now, asked as every write asks
+ * (`hosting.enter`) in a transaction that is always rolled back. It waits for the lock that a closing
+ * holds until it ended, so one whose commit is under way is decided first. A refusal, or no answer: false.
+ */
+async function provedOpen(tenantId: string, databaseId: string, env?: Env): Promise<boolean> {
+  try {
+    const sql = await openTenantPool(databaseId, 'admin', env);
+    await sql.begin(async (tx) => {
+      await closeLimits(tx);
+      await tx.unsafe('select hosting.enter($1::uuid, $2, true)', [tenantId, databaseId]);
+      throw new FoundOpen();
+    });
+  } catch (failure) {
+    return failure instanceof FoundOpen;
+  }
+  return false;
+}
+
+/**
+ * `closeTenantToChanges` for a deletion that rows of the tenant may still stop: in one transaction it
+ * closes, then asks `keep`, which reads (only reads) the tenant's rows as they will stay, with every
+ * write that was under way. True from `keep`, or a throw anywhere, undoes the closing: no process ever
+ * saw it, and the tenant is as it was. The closing commits right after `keep` said no, so what must still
+ * hold then is checked at its end. The answer: whether the tenant is closed now. A database that
+ * holds the tenant no longer (`hosting.enter`) throws: its rows would say nothing.
+ * After a failure the caller has to know whether the closing was committed, as the answer of the commit
+ * may be what was lost. So the database is asked (`provedOpen`): `TenantNotClosedError` when the tenant is
+ * open; the failure itself when it is closed, or when nothing proves the one or the other.
+ */
+export async function closeTenantUnless(
+  tenantId: string,
+  keep: (tx: Pick<TenantReadTx, 'query' | 'tenantId'>) => Promise<boolean>,
+  env?: Env,
+): Promise<boolean> {
+  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
+    throw new TypeError('closeTenantUnless: the tenant id must be a UUID');
+  }
+  const databaseId = await databaseIdOf(tenantId, 'admin', env);
+  const run = (sql: Sql) =>
+    sql.begin(async (tx) => {
+      await closeLimits(tx);
+      await tx.unsafe('select tenant_fn.close_tenant_writes($1::uuid)', [tenantId]);
+      await tx.unsafe('set transaction read only');
+      // Sets `app.tenant_id` too, for the rows that `keep` reads.
+      await tx.unsafe('select hosting.enter($1::uuid, $2, false)', [tenantId, databaseId]);
+      const query = (async (text: string, params: readonly unknown[] = []) => [
+        ...(await tx.unsafe(text, params as never[])),
+      ]) as unknown as TenantReadTx['query'];
+      if (await keep({ tenantId, query })) throw new KeptOpen();
+    });
+  try {
+    const sql = await openTenantPool(databaseId, 'admin', env);
+    await run(sql).catch(async (failure: unknown) => {
+      const again = await poolAfterAuthFailure(sql, failure, databaseId, 'admin', env);
+      if (!again) throw failure;
+      await run(again);
+    });
+  } catch (failure) {
+    if (failure instanceof KeptOpen) return false;
+    if (await provedOpen(tenantId, databaseId, env)) {
+      throw new TenantNotClosedError(tenantId, failure);
+    }
+    throw failure;
+  }
+  return true;
 }
 
 /** The most `tenantRowsLeft` waits for the tenant's writes under way (and for any one table). */

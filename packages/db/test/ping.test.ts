@@ -116,6 +116,25 @@ async function relay(): Promise<{
   };
 }
 
+// The assistant asks for this word at every action, on the pool every request uses (TAS8S11r).
+describe('assistant_mode', () => {
+  it('F-46: a read that takes too long is cancelled and gives its connection back', async () => {
+    const proxy = await relay();
+    const api = platformApi('client', envFor(proxy.url));
+    const word = await api.assistant_mode();
+    proxy.hold(true);
+    const started = Date.now();
+    await expect(api.assistant_mode()).rejects.toThrow(/did not answer within 4000 ms/);
+    expect(Date.now() - started).toBeLessThan(6000);
+    // The server was asked to stop, so the connection can be used again.
+    await proxy.cancelServed();
+    proxy.hold(false);
+    const slow = proxy.lastQueryConn();
+    await expect(api.assistant_mode()).resolves.toBe(word);
+    expect(proxy.lastQueryConn()).toBe(slow);
+  }, 20_000);
+});
+
 // Every request of the personal layer asks for the switch, on the pool every request uses (TUP5S03).
 describe('personal_switch', () => {
   it('a read that takes longer than 4 s is cancelled and gives its connection back', async () => {

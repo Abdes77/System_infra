@@ -493,6 +493,28 @@ export const finderRemovals = platformSchema.table(
 );
 
 /**
+ * The assistant's stop for everyone (track TAS8, migration 4601): one row at most, set by staff.
+ * erp_client reads only its mode, through `platform_api.assistant_mode()`.
+ */
+export const assistantSwitch = platformSchema.table(
+  'assistant_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    mode: text('mode').notNull().default('on'),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [
+    check('assistant_switch_id_check', sql`${t.id} = 1`),
+    check(
+      'assistant_switch_mode_check',
+      sql`${t.mode} in ('on', 'ask_always', 'read_only', 'off')`,
+    ),
+  ],
+);
+
+/**
  * The stop of the personal layer for everyone (track TUP5, migration 4701): one row at most, set by
  * staff. erp_client reads only its four values, through `platform_api.personal_switch()`.
  */

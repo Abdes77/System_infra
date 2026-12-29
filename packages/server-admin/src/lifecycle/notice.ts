@@ -12,6 +12,10 @@
 // which the deletion judges them. A send around midnight UTC names the later day. A failed send changes nothing but `progress.noticeTriedAt`:
 // the next hour tries again, and the day moves with it. Those never tried go first, then the one
 // tried longest ago, so addresses that are always refused never fill every run and hide others.
+// Right before the send the tenant's own database is asked for posted financial documents
+// (`postedDocuments`): with one nobody is told, and the deletion ends `cancelled` with
+// `posted_documents`, the hold of `auto.ts`. No answer: no email this hour, like a failed send, nor for the
+// other tenants of a database that hangs or cannot be reached (`posted-asks.ts`).
 // When no email can leave this process (`canSendEmail`) nothing is sent or marked.
 // A tenant without a billing user, or whose user has no usable address (`canBeToldSql`), gets no
 // email and is not deleted by itself: the hourly part makes no operation for it (`auto.ts`), and one
@@ -34,7 +38,13 @@ import { canBeToldSql, userEmail } from '../auth/tenant-data.ts';
 import { workspaceOrigin } from '../procedures/support.ts';
 import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from './delete.ts';
 import en from './locales/en.json' with { type: 'json' };
-import { type LifecyclePartContext, readDatabaseNow, switchedOffSql } from './operations.ts';
+import {
+  type LifecyclePartContext,
+  POSTED_DOCUMENTS,
+  readDatabaseNow,
+  switchedOffSql,
+} from './operations.ts';
+import { type PostedAsks, postedAsks } from './posted-asks.ts';
 
 /** The time a send needs at least; with less left the rest waits for the next hour. */
 const SEND_RESERVE_MS = 3_000;
@@ -75,6 +85,8 @@ export interface NoticeReport {
   failed: number;
   /** Left alone because the address went away between the query and the send. */
   noBillingUser: number;
+  /** Deletions ended because the tenant has a posted financial document. */
+  withheld: number;
   /** Notices left for the next hour because the budget ended. */
   stopped: boolean;
 }
@@ -82,6 +94,7 @@ export interface NoticeReport {
 type Pending = {
   id: string;
   tenant_id: string;
+  database_id: string;
   not_before: string;
   name: string;
   subdomain: string;
@@ -105,14 +118,21 @@ function deletionDay(notBefore: Date, now: Date): Date {
 export async function sendDeletionNotices(
   ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds' | 'databaseNow'>,
   deps: NoticeDeps = {},
+  asks: PostedAsks = postedAsks(),
 ): Promise<NoticeReport> {
   const db = deps.db ?? authDb('admin');
   const send = deps.send ?? sendEmail;
   const databaseNow = ctx.databaseNow ?? (() => readDatabaseNow(db));
-  const report: NoticeReport = { sent: 0, failed: 0, noBillingUser: 0, stopped: false };
+  const report: NoticeReport = {
+    sent: 0,
+    failed: 0,
+    noBillingUser: 0,
+    withheld: 0,
+    stopped: false,
+  };
   if (!canSendEmail()) return report;
   const pending = await db.query<Pending>(
-    `select o.id::text as id, o.tenant_id::text as tenant_id,
+    `select o.id::text as id, o.tenant_id::text as tenant_id, t.database_id,
             to_char(o.not_before at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as not_before,
             t.name, t.subdomain, b.billing_user_id::text as billing_user_id,
             coalesce(r.audit_keep_years, $3)::int as years
@@ -130,6 +150,16 @@ export async function sendDeletionNotices(
       limit ${NOTICE_BATCH}`,
     [ctx.tenantIds ? [...ctx.tenantIds] : null, AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS],
   );
+  // Tried in vain: it goes behind the others, and the next hour tries again.
+  const later = async (id: string): Promise<void> => {
+    report.failed += 1;
+    await db.query(
+      `update platform.tenant_operations
+          set progress = progress || jsonb_build_object('noticeTriedAt', $2::text)
+        where id = $1::uuid and notice_sent_at is null`,
+      [id, ctx.now.toISOString()],
+    );
+  };
   for (const op of pending) {
     if (ctx.left() < SEND_RESERVE_MS) {
       report.stopped = true;
@@ -138,6 +168,34 @@ export async function sendDeletionNotices(
     const email = op.billing_user_id ? await userEmail(db, op.billing_user_id) : null;
     if (!plausibleAddress(email)) {
       report.noBillingUser += 1;
+      continue;
+    }
+    // Behind the others too, so that they never fill every run.
+    if (asks.failed(op.database_id)) {
+      await later(op.id);
+      continue;
+    }
+    let posted: boolean;
+    try {
+      posted = await asks.ask(op.tenant_id, op.database_id, ctx.left());
+    } catch (error) {
+      console.error(
+        `lifecycle: posted_documents.unreadable tenant ${op.tenant_id} ${scrubError(error)}`,
+      );
+      await later(op.id);
+      continue;
+    }
+    if (posted) {
+      // Not one that staff took over meanwhile.
+      const ended = await db.query(
+        `update platform.tenant_operations
+            set state = 'cancelled', error_code = $2, finished_at = now()
+          where id = $1::uuid and state = 'queued' and requested_by is null and reason = $3
+            and notice_sent_at is null
+        returning id`,
+        [op.id, POSTED_DOCUMENTS, AUTOMATIC_REASON],
+      );
+      report.withheld += ended.length;
       continue;
     }
     // The day the mail names; the deletion is moved to it when the mail went.
@@ -160,14 +218,8 @@ export async function sendDeletionNotices(
         idempotencyKey: `lifecycle-notice:${op.id}`,
       });
     } catch (error) {
-      report.failed += 1;
       console.error(`lifecycle: notice.send_failed operation ${op.id} ${scrubError(error)}`);
-      await db.query(
-        `update platform.tenant_operations
-            set progress = progress || jsonb_build_object('noticeTriedAt', $2::text)
-          where id = $1::uuid and notice_sent_at is null`,
-        [op.id, ctx.now.toISOString()],
-      );
+      await later(op.id);
       continue;
     }
     // Read after the send: the 7 days begin when the mail has gone.

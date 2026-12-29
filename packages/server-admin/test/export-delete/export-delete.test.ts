@@ -68,6 +68,11 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/**
+ * TIMPS1: what an import staged, of kind `transient`: read again from the customer's own files or
+ * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
+ */
+const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
@@ -426,6 +431,7 @@ describe('tenant export and deletion', () => {
     const left = [
       ...DERIVED,
       ...STAGE,
+      ...STAGING,
       ...MOVE_NOTES,
       ...TOTALS,
       ...SPEAKERS_OWN,
