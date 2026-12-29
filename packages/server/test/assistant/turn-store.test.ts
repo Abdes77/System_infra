@@ -363,6 +363,26 @@ describe('the lease', () => {
     expect(await insertTurn(user.db, user.actor, newTurn())).toHaveProperty('lease.leaseId');
   });
 
+  it('is given without room to a turn that is being counted, which nobody can take for so long', async () => {
+    const user = someone();
+    expect(await insertTurn(user.db, user.actor, newTurn({ counting: true }))).toMatchObject({
+      waits: false,
+      row: { attempts: 1 },
+    });
+    for (let i = 0; i < 2; i += 1) await leasedTurn(user);
+    const fourth = await insertTurn(user.db, user.actor, newTurn({ counting: true }));
+    expect(fourth).toMatchObject({ waits: true, lease: { turnId: fourth.row.id } });
+    expect(await takeLease(user.db, user.actor, fourth.row.id)).toEqual({ none: 'held' });
+    // Given back it is a turn that waits, as one that was stored without a lease.
+    await releaseTurn(user.db, user.actor, fourth.lease as Lease, nothingLeft({ unused: true }));
+    expect(await takeLease(user.db, user.actor, fourth.row.id)).toEqual({ none: 'room' });
+    expect(await readTurn(user.db, user.userId, fourth.row.id)).toMatchObject({
+      state: 'working',
+      attempts: 0,
+      leaseId: null,
+    });
+  });
+
   it('is not given again at once for turns that were cancelled: their model may still run', async () => {
     const user = someone();
     const three = await Promise.all([1, 2, 3].map(() => leasedTurn(user)));

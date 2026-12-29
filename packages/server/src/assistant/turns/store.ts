@@ -484,6 +484,11 @@ export interface NewTurn {
   /** Entries the turn begins with (TAS1S06c). */
   calls?: readonly NewCall[];
   accessDigest: string;
+  /**
+   * The turn is still to be counted: it gets its lease also when there is no room (`waits`), so that
+   * no call can take it before; the caller then gives the lease back or ends the turn.
+   */
+  counting?: boolean;
 }
 
 const numbered = (calls: readonly NewCall[], after: number): TurnCall[] =>
@@ -496,21 +501,24 @@ const numbered = (calls: readonly NewCall[], after: number): TurnCall[] =>
 
 /**
  * Stores a turn of the actor with its first lease, or without one when `TURNS_AT_ONCE` of their
- * turns are being worked on. An id that is stored already is left as it is and answered with
- * `created: false` and no lease; the id comes from the browser, so another user's is
- * `NotFoundError`, as an unknown one. Whose the `conversationId` is is not looked at here: the
- * caller has checked it. First `calls` that are too large are `TurnFullError`.
+ * turns are being worked on; `waits` says that there was no room, also when `counting` gave a lease
+ * all the same. An id that is stored already is left as it is and answered with `created: false` and
+ * no lease; the id comes from the browser, so another user's is `NotFoundError`, as an unknown one.
+ * Whose the `conversationId` is is not looked at here: the caller has checked it. First `calls` that
+ * are too large are `TurnFullError`.
  */
 export async function insertTurn(
   db: TenantDb,
   actor: TurnActor,
   turn: NewTurn,
-): Promise<{ row: TurnRow; lease: Lease | null; created: boolean }> {
+): Promise<{ row: TurnRow; lease: Lease | null; created: boolean; waits: boolean }> {
   const { userId } = actor;
+  let waits = false;
   const calls = numbered(turn.calls ?? [], 0);
   const row = await commitTurn(db, actor, 'start', turn.id, async (tx) => {
     if (!(await fits(tx, null, calls, []))) throw new TurnFullError();
-    const leaseId = (await lockUser(tx, userId)) ? newId() : null;
+    waits = !(await lockUser(tx, userId));
+    const leaseId = waits && !turn.counting ? null : newId();
     const [raw] = await send<RawTurn>(
       tx,
       `insert into tenant.assistant_turns as t
@@ -541,10 +549,10 @@ export async function insertTurn(
     );
     return raw ? rowOf(raw) : null;
   });
-  if (row) return { row, lease: leaseOf(row), created: true };
+  if (row) return { row, lease: leaseOf(row), created: true, waits };
   const stored = await readTurn(db, userId, turn.id);
   if (!stored) throw unknownTurn();
-  return { row: stored, lease: null, created: false };
+  return { row: stored, lease: null, created: false, waits: false };
 }
 
 /** The lease a call has just been given with `row`. */

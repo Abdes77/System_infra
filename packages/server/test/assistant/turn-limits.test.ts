@@ -17,7 +17,7 @@ import { testApp } from '../../src/testing.ts';
 import { grant } from '../ai/support.ts';
 import { sql } from '../auth/support.ts';
 import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
-import { asOwner, leasedTurn, type TurnUser } from './turns-support.ts';
+import { asOwner, leasedTurn, leaseOver, type TurnUser } from './turns-support.ts';
 
 /** The mode staff set for everyone; the stored row is one for all test files. */
 vi.mock('../../src/assistant/mode.ts', async (importOriginal) => ({
@@ -412,7 +412,38 @@ describe('at the same moment', () => {
     expect(await conversations()).toMatchObject({ all: was.all + 1 });
   });
 
-  it('a `continue` that takes a turn before its count is refused: the turn ends, and gives no answer', async () => {
+  it.each([
+    ['refused', 200],
+    ['given', 0],
+  ])(
+    'a `continue` while a turn without room is counted asks no model; the count is %s',
+    async (_, turns) => {
+      await used(userKey(), turns);
+      for (let i = 0; i < 3; i += 1) await leasedTurn(user);
+      const [seen, input] = [model(), message()];
+      let early: Reply | undefined;
+      counting.before = async () => {
+        if (early) return;
+        await freePlaces(input.turnId);
+        early = await call('continue', { turnId: input.turnId });
+      };
+      const sent = await call('send', input);
+      expect(early?.data.state).toBe('working');
+      expect(seen.asked).toBe(0);
+      const later = await call('continue', { turnId: input.turnId });
+      if (turns > 0) {
+        expect(issueOf(sent)).toEqual(refusedAs('user_day'));
+        expect(later.data).toMatchObject({ state: 'failed', code: 'user_day' });
+        expect(seen.asked).toBe(0);
+        return;
+      }
+      expect(sent.data).toMatchObject({ state: 'working', retryAfterMs: 5_000 });
+      expect(later.data.state).toBe('done');
+      expect([seen.asked, await counts()]).toEqual([1, [1, 1]]);
+    },
+  );
+
+  it('a `continue` that takes a turn whose count outlasts its lease and is refused: the turn ends, and gives no answer', async () => {
     await used(userKey(), 200);
     for (let i = 0; i < 3; i += 1) await leasedTurn(user);
     const [from, was, input] = [usage.length, await conversations(), message()];
@@ -427,6 +458,7 @@ describe('at the same moment', () => {
     let early: Promise<Reply> | undefined;
     counting.before = async () => {
       await freePlaces(input.turnId);
+      await leaseOver(user, input.turnId);
       early = call('continue', { turnId: input.turnId });
       await vi.waitFor(() => expect(seen.asked).toBe(1), { timeout: 10_000 });
     };

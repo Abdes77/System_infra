@@ -15627,6 +15627,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TAS1S04c: `ai_turns_unmetered` is counted beside every estimate of the assistant (`countCut`), whatever cut the step: our own end, its time or a broken connection. For the assistant it says how many figures are estimates; for every other caller, as before, how many turns the figures lack.
 - TAS1S04c: while the store of the counters is down the turn itself does not know that it was not counted; no save without asking exists yet, and TAS1S08's own count (`savesKey`) throws in the same case and then asks.
 - TAS1S04c: `packages/db/test/platform/limits-zero.test.ts` read every key of `FAIR_USE` as one whose stored 0 migration `0646` takes out. The two new keys are younger than it: their 0 always meant "none", so the test now wants it to stay. The migration is applied and is not changed.
+- TAS1S04c, a correction of the second line above (review): a new turn is held by its `send` while it is counted, also when the user has no room (`counting` of `insertTurn`), and is given back when it has to wait. So a `continue` beside the `send` finds it `held` and no request to the model is made before the count. What `startTurn` does about a lost lease stays for a count that lasts longer than the lease (40 seconds).
 
 ## Final build, track TIMPVA
 

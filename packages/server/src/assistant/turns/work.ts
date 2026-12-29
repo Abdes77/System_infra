@@ -99,9 +99,10 @@ const rowNow = async (ctx: TenantContext, row: TurnRow): Promise<TurnRow> =>
 /**
  * Stores the turn of a message and gives it its first lease (null when the user has no room). The same
  * message again answers what is there, a stored answer also after the row is gone, and is not counted:
- * no lease then, so nothing of it is run. `counted` counts a new one; what it refuses ends the turn as
- * `failed` with that code, also when a `continue` took it in the meantime (it found no room and then
- * there was some): that call then loses it. An id that is not the user's to ask is `NotFoundError`.
+ * no lease then, so nothing of it is run. `counted` counts a new one, which is held for so long, with
+ * or without room: no `continue` may ask the model for it before. What it refuses ends the turn as
+ * `failed` with that code, also when a `continue` took it because the count outlasted the lease: that
+ * call then loses it. An id that is not the user's to ask is `NotFoundError`.
  */
 export async function startTurn(
   ctx: TenantContext,
@@ -119,7 +120,7 @@ export async function startTurn(
     const message = await messageOf(ctx, asked);
     return { answer: { turnId, conversationId: at, state: 'done', progress: [], message } };
   }
-  const { row, lease, created } = await insertTurn(ctx.db, actorOf(ctx), {
+  const { row, lease, created, waits } = await insertTurn(ctx.db, actorOf(ctx), {
     id: turnId,
     conversationId,
     text,
@@ -127,10 +128,15 @@ export async function startTurn(
     typed: typed ?? null,
     place: placeOf(place),
     accessDigest: digestOf(ctx),
+    counting: true,
   });
   if (!created) return { row, lease };
   const refused = await counted();
-  if (refused === null) return { row, lease };
+  if (refused === null) {
+    if (!waits || !lease) return { row, lease };
+    await giveBackUnused(ctx, { row, lease });
+    return { row: await rowNow(ctx, row), lease: null };
+  }
   let held = lease;
   for (let tries = 1; ; tries += 1) {
     try {
