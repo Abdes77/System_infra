@@ -1,0 +1,3035 @@
+diff --git a/docs/BLOCKS.md b/docs/BLOCKS.md
+index 7c911aac1b..0ff4bcdfca 100644
+--- a/docs/BLOCKS.md
++++ b/docs/BLOCKS.md
+@@ -18,7 +18,8 @@ packages/blocks/test/<type>/   unit tests
+ Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
+ `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
+ `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
+-`meetings`, `module_panels`, `print.button`, `print.document`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
++`meetings`, `module_panels`, `print.button`, `print.document`, `report.export`, `report.params`,
++`report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+ every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
+ no literal text), so a new block passes it before anything else.
+ 
+@@ -203,6 +204,23 @@ groups and, with `totalRow`, the foot. The formula parser is loaded only when th
+ `building`. A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
+ that count is empty there. Money is never converted: each currency stands for itself, as in the file.
+ 
++`report.params` (feature `reports.pages`) is the bar of one to eight items, each over one page variable
++(a period: two). It sets nothing when it opens: the page starts with its variables and the initial
++periods (`withInitialPeriods`), and "Reset" puts those back, also in a bar that is drawn again later
++(`start.ts`). An item is left out when the page does not declare its variable, or the person does not see
++its type or field. A period sets both variables in one go; `report/period.ts` says which choice two dates
++are today. A date that is half typed or a start after the end sets nothing, and the error names the period
++that still applies. A text and a number are set 400 ms after the last key, or when the field is left. On
++the phone the fields fold behind "Filters" with the number that is set.
++
++An empty variable is null, and a filter compares with null: `eq` then finds the records without a value.
++For "nothing chosen: all" write `or` of `empty` over the variable and `eq`, as `e2e/fixtures/gallery/report.json`.
++
++`report.export` (feature `reports.export`) sends every variable of the page as it is, empty ones too
++(`useReports`), and follows the file with `useOutputs`; it needs no `print.templates`. A ready file is
++downloaded once by itself. Texts of refusals and failures: `reports:error.*` by code (`texts.ts`), an unknown
++one reads as `renderer_failed`. A job belongs to the person who pressed: it is dropped when another signs in.
++
+ ## Inner print blocks
+ 
+ The thirteen blocks inside a template (`print.text` to `print.pageNumber`, without `print.document`
+diff --git a/e2e/fixtures/gallery/README.md b/e2e/fixtures/gallery/README.md
+index cbc90b37bf..967f9e32ec 100644
+--- a/e2e/fixtures/gallery/README.md
++++ b/e2e/fixtures/gallery/README.md
+@@ -33,3 +33,5 @@ page shows the subject, HTML and text of the e-mail for the record, without send
+ 
+ `report.json` (feature `reports.pages`) has a `report.table` of the items by status with a total row and a
+ calculated column. Its page variables `from` and `to` bound the due date; both start empty: all items.
++A `report.params` above it sets the period and the status (`status`, empty: every status), and a
++`report.export` under it (feature `reports.export`) makes the PDF and the spreadsheet of what is shown.
+diff --git a/e2e/fixtures/gallery/report.json b/e2e/fixtures/gallery/report.json
+index 354685b926..692f877080 100644
+--- a/e2e/fixtures/gallery/report.json
++++ b/e2e/fixtures/gallery/report.json
+@@ -2,7 +2,11 @@
+   "title": { "en": "Report" },
+   "feature": "reports.pages",
+   "params": [],
+-  "vars": [{ "name": "from", "type": "date" }, { "name": "to", "type": "date" }],
++  "vars": [
++    { "name": "from", "type": "date" },
++    { "name": "to", "type": "date" },
++    { "name": "status", "type": "text" }
++  ],
+   "root": {
+     "id": "01a2c202-6b68-771f-bc88-646872d1c15b",
+     "type": "text",
+@@ -11,6 +15,29 @@
+       "text": { "en": "The items by status, as the PDF and the spreadsheet show them." }
+     },
+     "children": [
++      {
++        "id": "01a2c36f-f85c-753d-9551-8a1ae9742447",
++        "type": "report.params",
++        "v": 1,
++        "settings": {
++          "items": [
++            {
++              "kind": "period",
++              "fromVar": "from",
++              "toVar": "to",
++              "initial": "none",
++              "label": { "en": "Due" }
++            },
++            {
++              "kind": "choice",
++              "var": "status",
++              "typeId": "$id:x_item",
++              "fieldId": "$id:x_status",
++              "label": { "en": "Status" }
++            }
++          ]
++        }
++      },
+       {
+         "id": "01a2c202-6b68-7720-8854-87026b7d7fbb",
+         "type": "report.table",
+@@ -18,6 +45,20 @@
+         "settings": {
+           "typeId": "$id:x_item",
+           "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
++          "filter": {
++            "v": 1,
++            "root": {
++              "op": "or",
++              "args": [
++                { "op": "empty", "arg": { "var": "vars.status" } },
++                {
++                  "op": "eq",
++                  "left": { "field": "$id:x_status" },
++                  "right": { "var": "vars.status" }
++                }
++              ]
++            }
++          },
+           "groupBy": { "field": "$id:x_status" },
+           "measures": [
+             { "key": "items", "fn": "count", "label": { "en": "Items" } },
+@@ -37,6 +78,12 @@
+           "limit": 100,
+           "title": { "en": "Items by status" }
+         }
++      },
++      {
++        "id": "01a2c36f-f85c-753e-9198-c461193c63a5",
++        "type": "report.export",
++        "v": 1,
++        "settings": { "formats": ["pdf", "xlsx"], "paper": "A4" }
+       }
+     ]
+   }
+diff --git a/packages/blocks/src/blocks/report.export/Component.tsx b/packages/blocks/src/blocks/report.export/Component.tsx
+new file mode 100644
+index 0000000000..6e97c7267d
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.export/Component.tsx
+@@ -0,0 +1,163 @@
++// The export buttons of a report page: a press asks for the page as it is now, with every variable
++// it declares, empty ones too. The state stands beside the buttons while the file is made; a file
++// that is ready is downloaded once by itself, then by "Download" or from "My files".
++import { useTranslation } from '@erp/i18n';
++import { Button } from '@erp/ui';
++import { useEffect, useRef, useState } from 'react';
++import type { BlockProps } from '../../contract.ts';
++import {
++  type BlockDataError,
++  type OutputsRuntime,
++  useOutputs,
++  usePageScope,
++  useReports,
++} from '../../hooks.ts';
++import type { ExportSettings } from './settings.ts';
++import { downloadErrorKey, failureKey, refusalKey } from './texts.ts';
++
++type Format = ExportSettings['formats'][number];
++type Reports = NonNullable<ReturnType<typeof useReports>>;
++
++/** The file asked for last. `refusal` is the catalog key of a refused request: there is no file. */
++interface Job {
++  userId: string | null;
++  format: Format;
++  outputId: string | null;
++  refusal: string | null;
++}
++
++export default function ReportExportBlock(props: BlockProps<ExportSettings>) {
++  const reports = useReports();
++  const outputs = useOutputs();
++  return reports && outputs ? <Export {...props} reports={reports} outputs={outputs} /> : null;
++}
++
++function Export({
++  id,
++  settings,
++  reports,
++  outputs,
++}: BlockProps<ExportSettings> & { reports: Reports; outputs: OutputsRuntime }) {
++  const { t, i18n } = useTranslation(['reports', 'print']);
++  const userId = usePageScope().scope.user.id;
++  const [last, setLast] = useState<Job | null>(null);
++  const [refused, setRefused] = useState<{ outputId: string; key: string } | null>(null);
++  const buttons = useRef<Partial<Record<Format, HTMLButtonElement | null>>>({});
++  const downloaded = useRef<string | null>(null);
++  /** The request on its way. A ref, not state: a second press arrives before the next drawing. */
++  const asking = useRef<Job | null>(null);
++
++  // What one person asked for is not followed, shown or downloaded for the next.
++  const job = last?.userId === userId ? last : null;
++  const outputId = job?.outputId ?? null;
++  const { output, error } = outputs.useOutput(outputId);
++  const ready = output?.state === 'done';
++
++  let problem = job?.refusal ?? null;
++  if (problem === null && outputId !== null && !ready) {
++    if (output?.state === 'failed' || output?.state === 'expired') {
++      problem = failureKey(output.error, i18n);
++    } else if (error) problem = failureKey(error.code, i18n);
++  }
++  const making = job !== null && problem === null && !ready;
++
++  const download = (file: string) => {
++    setRefused(null);
++    outputs.download(file).catch((e: BlockDataError) => {
++      setRefused({ outputId: file, key: downloadErrorKey(e) });
++    });
++  };
++  // Once per file, without a press.
++  useEffect(() => {
++    if (!ready || outputId === null || downloaded.current === outputId) return;
++    downloaded.current = outputId;
++    download(outputId);
++  });
++
++  // A button that is off loses the focus: it comes back with the button, unless it went elsewhere.
++  const format = job?.format;
++  useEffect(() => {
++    if (making || !format) return;
++    const at = document.activeElement;
++    if (at === null || at === document.body)
++      buttons.current[format]?.focus({ preventScroll: true });
++  }, [making, format]);
++
++  const press = (next: Format) => {
++    if (making || asking.current?.userId === userId) return;
++    const asked: Job = { userId, format: next, outputId: null, refusal: null };
++    asking.current = asked;
++    setRefused(null);
++    setLast(asked);
++    const settle = (result: Partial<Job>) => {
++      // The next person has asked for a file of their own meanwhile.
++      if (asking.current !== asked) return;
++      asking.current = null;
++      setLast({ ...asked, ...result });
++    };
++    reports.exportPage({ format: next }).then(
++      (made) => settle({ outputId: made.outputId }),
++      (e: BlockDataError) => settle({ refusal: refusalKey(e, i18n) }),
++    );
++  };
++
++  const state = ready ? 'done' : output?.state === 'running' ? 'running' : 'queued';
++  const alert = problem ?? (refused && refused.outputId === outputId ? refused.key : null);
++  const notices = ready ? output.notices : [];
++
++  return (
++    <div data-slot="report-export-block" data-block-id={id} className="flex flex-col gap-2">
++      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
++        <div className="flex flex-wrap gap-2 max-sm:w-full">
++          {settings.formats.map((to) => (
++            <Button
++              key={to}
++              ref={(button) => {
++                buttons.current[to] = button;
++              }}
++              type="button"
++              variant="outline"
++              className="max-sm:h-11 max-sm:grow"
++              disabled={making}
++              onClick={() => press(to)}
++            >
++              {t(`reports:export.${to}`)}
++            </Button>
++          ))}
++        </div>
++        {/* Both regions stay in the page, so a reader hears what is put into them. */}
++        <p role="status" className="text-sm text-muted-foreground empty:hidden">
++          {job && problem === null ? t(`reports:export.${state}`) : null}
++        </p>
++        <p role="alert" className="text-sm text-destructive empty:hidden">
++          {alert ? t(alert) : null}
++        </p>
++        {ready && outputId !== null ? (
++          <div className="flex flex-wrap items-center gap-3">
++            <Button
++              type="button"
++              variant="outline"
++              className="max-sm:h-11"
++              onClick={() => download(outputId)}
++            >
++              {t('print:files.download')}
++            </Button>
++            <a
++              href="/outputs"
++              className="inline-flex items-center text-sm font-semibold text-primary underline-offset-4 hover:underline max-sm:min-h-11"
++            >
++              {t('print:myFiles')}
++            </a>
++          </div>
++        ) : null}
++      </div>
++      {notices.length > 0 ? (
++        <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
++          {notices.map((notice) => (
++            <li key={notice.key}>{t(notice.key, { count: notice.count })}</li>
++          ))}
++        </ul>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/blocks/report.export/definition.ts b/packages/blocks/src/blocks/report.export/definition.ts
+new file mode 100644
+index 0000000000..b44ce15352
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.export/definition.ts
+@@ -0,0 +1,13 @@
++// The export of a report page (QU10.12): the page as it is now as PDF or spreadsheet.
++import { exportSettingsDef } from '@erp/print/report/settings';
++import { defineBlock } from '../../contract.ts';
++import type { ExportSettings } from './settings.ts';
++
++export const reportExportBlock = defineBlock<ExportSettings>({
++  type: 'report.export',
++  version: exportSettingsDef.version,
++  feature: 'reports.export',
++  settings: exportSettingsDef.settings,
++  migrate: exportSettingsDef.migrate,
++  component: () => import('./Component.tsx'),
++});
+diff --git a/packages/blocks/src/blocks/report.export/settings.ts b/packages/blocks/src/blocks/report.export/settings.ts
+new file mode 100644
+index 0000000000..882baca2b6
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.export/settings.ts
+@@ -0,0 +1,3 @@
++// The settings of the export buttons: the half that `@erp/print` keeps. The paper and its direction
++// are read by the server when it makes the PDF.
++export { type ExportSettings, exportSettings } from '@erp/print/report/settings';
+diff --git a/packages/blocks/src/blocks/report.export/texts.ts b/packages/blocks/src/blocks/report.export/texts.ts
+new file mode 100644
+index 0000000000..0c701701df
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.export/texts.ts
+@@ -0,0 +1,30 @@
++// The catalog keys of what went wrong with an export, by code: the server's own message never shows.
++import type { useTranslation } from '@erp/i18n';
++import type { BlockDataError } from '../../hooks.ts';
++
++type I18n = Pick<ReturnType<typeof useTranslation>['i18n'], 'exists' | 't'>;
++
++const known = (key: string, i18n: I18n): string =>
++  // A key that holds further keys (`error.vars`) is no text.
++  /^[a-zA-Z_]+(\.[a-z_]+)?$/.test(key) &&
++  i18n.exists(`reports:error.${key}`) &&
++  typeof i18n.t(`reports:error.${key}`, { returnObjects: true }) === 'string'
++    ? `reports:error.${key}`
++    : 'reports:error.renderer_failed';
++
++/** A request that was refused: by its first issue (`vars.from` `invalid` is `vars.invalid`). */
++export function refusalKey(error: BlockDataError, i18n: I18n): string {
++  const issue = error.issues?.[0];
++  return known(issue ? `${issue.path.split('.')[0]}.${issue.code}` : error.code, i18n);
++}
++
++/** A file that could not be made, or was not ready in time. */
++export const failureKey = (code: string | null, i18n: I18n): string => known(code ?? '', i18n);
++
++/** A finished file that was not given: the words of "My files" for the same refusals. */
++export function downloadErrorKey(error: BlockDataError): string {
++  const code = error.issues?.[0]?.code ?? error.code;
++  if (code === 'FORBIDDEN' || code === 'NOT_FOUND') return 'print:files.notAvailable';
++  if (code === 'print_stale') return 'print:files.stale';
++  return 'print:files.downloadFailed';
++}
+diff --git a/packages/blocks/src/blocks/report.params/Component.tsx b/packages/blocks/src/blocks/report.params/Component.tsx
+new file mode 100644
+index 0000000000..3f73f4312b
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/Component.tsx
+@@ -0,0 +1,145 @@
++// The parameter bar of a report page. It never sets a variable by itself: the start values are the
++// page's own (its variables and the initial periods), and "Reset" puts them back. It says nothing
++// about a change, since the blocks that follow it speak for themselves.
++import { text as pickText } from '@erp/i18n';
++import type { ScopeValue } from '@erp/records/expr';
++import { Button } from '@erp/ui';
++import { useId, useRef, useState } from 'react';
++import type { BlockProps } from '../../contract.ts';
++import { RecordSearch } from '../../document/RecordSearch.tsx';
++import { hasPeople, usePageScope } from '../../hooks.ts';
++import { useReportPage } from '../../report/context.ts';
++import { dateIn } from '../../report/period.ts';
++import { isShown, namesOf, optionsOf } from './items.ts';
++import { PeriodItem } from './PeriodItem.tsx';
++import type { ParamsItem, ParamsSettings } from './settings.ts';
++import { startValues } from './start.ts';
++import { ValueItem } from './ValueItem.tsx';
++
++const isSet = (value: unknown): boolean => value !== null && value !== undefined && value !== '';
++
++export default function ReportParamsBlock({ id, settings }: BlockProps<ParamsSettings>) {
++  const pageScope = usePageScope();
++  const { i18n, scope, recordTypes } = useReportPage();
++  const people = hasPeople();
++  const fold = useId();
++  const bar = useRef<HTMLElement>(null);
++  const [start] = useState(() => startValues(pageScope));
++  const [open, setOpen] = useState(false);
++  /** The items whose field holds something that was not set, by their place. */
++  const [wrong, setWrong] = useState<readonly number[]>([]);
++  /** Counts the resets: the fields are drawn anew and forget what was typed. */
++  const [round, setRound] = useState(0);
++
++  const vars = scope.vars ?? {};
++  const items = settings.items
++    .map((item, at) => ({ item, at }))
++    .filter(({ item }) => isShown(item, { vars, recordTypes, people }));
++  if (items.length === 0) return null;
++
++  const { t } = i18n;
++  const set = (name: string, value: ScopeValue) => pageScope.setVariable(name, value);
++  const names = items.flatMap(({ item }) => namesOf(item));
++  const changed =
++    wrong.length > 0 || names.some((name) => (vars[name] ?? null) !== (start[name] ?? null));
++  const used = items.filter(({ item }) => namesOf(item).some((name) => isSet(vars[name]))).length;
++
++  const reset = () => {
++    // The button goes: the focus stays with the bar.
++    bar.current?.focus();
++    for (const name of names) set(name, start[name] ?? null);
++    setWrong([]);
++    setRound((n) => n + 1);
++  };
++
++  const field = (item: ParamsItem, at: number) => {
++    const label =
++      (item.label && pickText(item.label, i18n.language)) || t(`reports:params.${item.kind}`);
++    const onWrong = (is: boolean) =>
++      setWrong((all) =>
++        all.includes(at) === is ? all : is ? [...all, at] : all.filter((n) => n !== at),
++      );
++    if (item.kind === 'period') {
++      return (
++        <PeriodItem
++          label={label}
++          value={{ from: dateIn(vars[item.fromVar]), to: dateIn(vars[item.toVar]) }}
++          initial={item.initial}
++          onChange={({ from, to }) => {
++            set(item.fromVar, from);
++            set(item.toVar, to);
++          }}
++          onWrong={onWrong}
++        />
++      );
++    }
++    const held = vars[item.var];
++    if (item.kind === 'record') {
++      return (
++        <div className="w-full sm:w-72">
++          <RecordSearch
++            typeId={item.typeId}
++            recordTypes={recordTypes}
++            value={typeof held === 'string' && held !== '' ? held : null}
++            onChange={(value) => set(item.var, value)}
++            label={label}
++          />
++        </div>
++      );
++    }
++    return (
++      <ValueItem
++        label={label}
++        kind={item.kind}
++        options={item.kind === 'choice' ? optionsOf(item, recordTypes) : undefined}
++        value={typeof held === 'string' || typeof held === 'number' ? held : null}
++        onChange={(value) => set(item.var, value)}
++        onWrong={onWrong}
++      />
++    );
++  };
++
++  return (
++    <search
++      ref={bar}
++      tabIndex={-1}
++      aria-label={t('reports:params.filters')}
++      data-slot="report-params-block"
++      data-block-id={id}
++      className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4.5 outline-none max-sm:p-3"
++    >
++      <Button
++        type="button"
++        variant="outline"
++        className="h-11 w-full sm:hidden"
++        aria-expanded={open}
++        aria-controls={fold}
++        onClick={() => setOpen(!open)}
++      >
++        {used > 0 ? t('reports:params.filtersSet', { number: used }) : t('reports:params.filters')}
++      </Button>
++      <div
++        id={fold}
++        data-slot="report-params-fields"
++        className={`flex flex-wrap items-start gap-3 ${open ? '' : 'max-sm:hidden'}`}
++      >
++        {items.map(({ item, at }) => (
++          <div key={`${round}-${at}`} className="max-sm:w-full">
++            {field(item, at)}
++          </div>
++        ))}
++        {changed ? (
++          <Button
++            type="button"
++            variant="outline"
++            // Level with the fields, whose labels stand above them.
++            className="max-sm:h-11 max-sm:w-full sm:mt-6.5"
++            onClick={reset}
++          >
++            {t('reports:params.reset')}
++          </Button>
++        ) : null}
++      </div>
++    </search>
++  );
++}
+diff --git a/packages/blocks/src/blocks/report.params/PeriodItem.tsx b/packages/blocks/src/blocks/report.params/PeriodItem.tsx
+new file mode 100644
+index 0000000000..30b4c8dc75
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/PeriodItem.tsx
+@@ -0,0 +1,153 @@
++// The period of the bar: one of the seven, "All time" or two dates. Both variables are set in one
++// go, so the blocks ask once. A date that does not fit sets nothing; the error says which period
++// still applies, and an export sends that one.
++import { useTranslation } from '@erp/i18n';
++import { REPORT_PERIODS, type ReportPeriod } from '@erp/print/report/settings';
++import { Input } from '@erp/ui';
++import { useEffect, useId, useRef, useState } from 'react';
++import {
++  ALL_TIME,
++  choiceOf,
++  datesOf,
++  isWhole,
++  type Period,
++  periodText,
++} from '../../report/period.ts';
++import { FIELD, Label, SELECT } from './look.tsx';
++
++export interface PeriodItemProps {
++  label: string;
++  /** The dates the page has now. */
++  value: Period;
++  initial: ReportPeriod;
++  onChange(period: Period): void;
++  /** Whether the fields hold a date that was not set. */
++  onWrong(wrong: boolean): void;
++}
++
++/** What stands in a date field: `half` when it is no date to the end. */
++interface Day {
++  text: string;
++  half: boolean;
++}
++type Draft = Record<keyof Period, Day>;
++
++const dayOf = (text: string | null): Day => ({ text: text ?? '', half: false });
++
++function readDay({ value, validity }: HTMLInputElement): Day {
++  // A date typed in part has no value: only the browser's check tells it from an empty field.
++  return { text: value, half: validity.badInput || (value !== '' && !isWhole(value)) };
++}
++
++function problemOf({ from, to }: Draft): 'wrongDate' | 'wrongOrder' | null {
++  if (from.half || to.half) return 'wrongDate';
++  return from.text !== '' && to.text !== '' && from.text > to.text ? 'wrongOrder' : null;
++}
++
++export function PeriodItem({ label, value, initial, onChange, onWrong }: PeriodItemProps) {
++  const { t, i18n } = useTranslation('reports');
++  const id = useId();
++  const [chosen, setChosen] = useState<ReportPeriod | null>(null);
++  /** "Own dates" was chosen: it stays, also while the dates happen to be those of a period. */
++  const [own, setOwn] = useState(false);
++  const [draft, setDraft] = useState<Draft | null>(null);
++  const mine = useRef(value);
++
++  // Another bar or an action set the dates: they are shown, whatever stood here.
++  const { from, to } = value;
++  useEffect(() => {
++    if (from === mine.current.from && to === mine.current.to) return;
++    mine.current = { from, to };
++    setOwn(false);
++    setDraft(null);
++    onWrong(false);
++  }, [from, to]);
++
++  const set = (next: Period) => {
++    mine.current = next;
++    onChange(next);
++  };
++  const choose = (choice: ReportPeriod | 'own') => {
++    setDraft(null);
++    onWrong(false);
++    setOwn(choice === 'own');
++    if (choice === 'own') return;
++    setChosen(choice);
++    set(choice === 'none' ? ALL_TIME : datesOf(choice));
++  };
++
++  const shown: Draft = draft ?? { from: dayOf(from), to: dayOf(to) };
++  const edit = (which: keyof Period, input: HTMLInputElement) => {
++    const day = readDay(input);
++    if (day.text === shown[which].text && day.half === shown[which].half) return;
++    const next = { ...shown, [which]: day };
++    setOwn(true);
++    setDraft(next);
++    const wrong = problemOf(next) !== null;
++    onWrong(wrong);
++    if (!wrong) set({ from: next.from.text || null, to: next.to.text || null });
++  };
++
++  const choice = own ? 'own' : choiceOf(value, [chosen, initial]);
++  const problem = choice === 'own' ? problemOf(shown) : null;
++  const dateField = (which: keyof Period) => {
++    const invalid = problem === 'wrongOrder' || (problem !== null && shown[which].half);
++    return (
++      <div className="flex w-full flex-col gap-1.5 sm:w-40">
++        <Label htmlFor={`${id}-${which}`}>{t(`params.${which}Date`)}</Label>
++        <Input
++          id={`${id}-${which}`}
++          type="date"
++          className={FIELD}
++          value={shown[which].text}
++          aria-invalid={invalid || undefined}
++          aria-describedby={invalid ? `${id}-problem` : undefined}
++          onChange={(event) => edit(which, event.currentTarget)}
++          // A date typed in part into an empty field tells nothing until it is left.
++          onBlur={(event) => edit(which, event.currentTarget)}
++        />
++      </div>
++    );
++  };
++
++  return (
++    // biome-ignore lint/a11y/useSemanticElements: a fieldset draws its legend outside the row
++    <div
++      role="group"
++      aria-label={label}
++      data-slot="report-params-period"
++      className="flex w-full flex-col gap-1.5 sm:w-auto"
++    >
++      <div className="flex flex-wrap gap-2">
++        <div className="flex w-full flex-col gap-1.5 sm:w-48">
++          <Label htmlFor={id}>{label}</Label>
++          <select
++            id={id}
++            className={SELECT}
++            value={choice}
++            onChange={(event) => choose(event.target.value as ReportPeriod | 'own')}
++          >
++            {[...REPORT_PERIODS, 'own'].map((option) => (
++              <option key={option} value={option}>
++                {t(`params.periods.${option}`)}
++              </option>
++            ))}
++          </select>
++        </div>
++        {choice === 'own' ? (
++          <>
++            {dateField('from')}
++            {dateField('to')}
++          </>
++        ) : null}
++      </div>
++      {problem ? (
++        <p id={`${id}-problem`} role="alert" className="text-xs text-destructive">
++          {t(`params.${problem}`, {
++            period: periodText(value, i18n.language, (key, vars) => t(key, vars ?? {})),
++          })}
++        </p>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/blocks/report.params/ValueItem.tsx b/packages/blocks/src/blocks/report.params/ValueItem.tsx
+new file mode 100644
+index 0000000000..e20879d423
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/ValueItem.tsx
+@@ -0,0 +1,140 @@
++// The items of the bar that set one variable through `FieldInput`: a choice and a person at once, a
++// text and a number once the typing pauses. A value the model refuses sets nothing.
++import { useTranslation } from '@erp/i18n';
++import { Input } from '@erp/ui';
++import { useEffect, useId, useRef, useState } from 'react';
++import { FieldInput } from '../../fields/FieldInput.tsx';
++import type { WidgetField } from '../../fields/format.ts';
++import { usePeopleNamesState } from '../../hooks.ts';
++import { FIELD, FIELD_INPUT, Label } from './look.tsx';
++
++/** How long after the last key a text or a number is set. */
++export const TYPING_WAIT_MS = 400;
++
++type Value = string | number | null;
++
++export interface ValueItemProps {
++  label: string;
++  kind: 'choice' | 'user' | 'text' | 'number';
++  options?: WidgetField['options'];
++  value: Value;
++  onChange(value: Value): void;
++  /** Whether the field holds something that was not set. */
++  onWrong(wrong: boolean): void;
++}
++
++const BOX = 'flex w-full flex-col gap-1.5 sm:w-60';
++
++export function ValueItem(props: ValueItemProps) {
++  return props.kind === 'user' ? <PersonItem {...props} /> : <TypedItem {...props} />;
++}
++
++const fieldOf = (kind: ValueItemProps['kind'], options: WidgetField['options']): WidgetField => ({
++  id: kind,
++  key: kind,
++  type: kind,
++  ...(options ? { options } : {}),
++});
++
++function TypedItem({ label, kind, options, value, onChange, onWrong }: ValueItemProps) {
++  const id = useId();
++  const waits = kind === 'text' || kind === 'number';
++  /** What the field gave last; `due`: it is not set yet. */
++  const [held, setHeld] = useState<{ value: Value; due: boolean } | null>(null);
++  const mine = useRef(value);
++
++  const set = (next: Value) => {
++    mine.current = next;
++    setHeld({ value: next, due: false });
++    onChange(next);
++  };
++  const due = held?.due ? held : null;
++  const settle = () => {
++    if (due) set(due.value);
++  };
++  useEffect(() => {
++    if (!due) return;
++    const timer = setTimeout(settle, TYPING_WAIT_MS);
++    return () => clearTimeout(timer);
++  }, [due]);
++  // Another bar or an action set the variable: its value is shown, whatever was typed here.
++  useEffect(() => {
++    if (value === mine.current) return;
++    mine.current = value;
++    setHeld(null);
++    onWrong(false);
++  }, [value]);
++
++  return (
++    // biome-ignore lint/a11y/noStaticElementInteractions: hears the keys of the field inside it
++    <div
++      className={`${BOX} ${FIELD_INPUT}`}
++      // Whoever leaves the field, by a press on an export button too, waits for nothing.
++      onBlur={settle}
++      onKeyDown={(event) => {
++        if (event.key === 'Enter' && !event.nativeEvent.isComposing) settle();
++      }}
++    >
++      <Label htmlFor={id}>{label}</Label>
++      <FieldInput
++        id={id}
++        field={fieldOf(kind, options)}
++        value={held ? held.value : value}
++        onChange={(next) => {
++          onWrong(false);
++          if (waits) setHeld({ value: next as Value, due: true });
++          else set(next as Value);
++        }}
++        onIssue={(code) => {
++          if (code === null) return;
++          onWrong(true);
++          setHeld((last) => last && { ...last, due: false });
++        }}
++      />
++    </div>
++  );
++}
++
++function PersonItem({ label, kind, value, onChange }: ValueItemProps) {
++  const { t } = useTranslation('records');
++  const id = useId();
++  const box = useRef<HTMLDivElement>(null);
++  const [round, setRound] = useState(0);
++  // The field is off until the name of the person the page starts with is here.
++  const { status } = usePeopleNamesState(typeof value === 'string' ? [value] : []);
++  const [ready, setReady] = useState(status !== 'pending');
++  useEffect(() => {
++    if (status !== 'pending') setReady(true);
++  }, [status]);
++
++  // The picker of the forms leaves its list open when it is left; here it would cover the figures.
++  useEffect(() => {
++    const away = ({ target }: Event) => {
++      const list = box.current?.querySelector('[role="listbox"]');
++      if (list && !box.current?.contains(target as Node)) setRound((n) => n + 1);
++    };
++    document.addEventListener('focusin', away);
++    document.addEventListener('pointerdown', away);
++    return () => {
++      document.removeEventListener('focusin', away);
++      document.removeEventListener('pointerdown', away);
++    };
++  }, []);
++
++  return (
++    <div ref={box} className={`${BOX} ${FIELD_INPUT}`}>
++      <Label htmlFor={id}>{label}</Label>
++      {ready ? (
++        <FieldInput
++          key={round}
++          id={id}
++          field={fieldOf(kind, undefined)}
++          value={value}
++          onChange={(next) => onChange(next as Value)}
++        />
++      ) : (
++        <Input id={id} disabled className={FIELD} placeholder={t('user.loading')} />
++      )}
++    </div>
++  );
++}
+diff --git a/packages/blocks/src/blocks/report.params/definition.ts b/packages/blocks/src/blocks/report.params/definition.ts
+new file mode 100644
+index 0000000000..73f695eb90
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/definition.ts
+@@ -0,0 +1,14 @@
++// The parameter bar of a report page (QU10.9): each item sets one or two variables of the page, and
++// every block that reads them follows.
++import { paramsSettingsDef } from '@erp/print/report/settings';
++import { defineBlock } from '../../contract.ts';
++import type { ParamsSettings } from './settings.ts';
++
++export const reportParamsBlock = defineBlock<ParamsSettings>({
++  type: 'report.params',
++  version: paramsSettingsDef.version,
++  feature: 'reports.pages',
++  settings: paramsSettingsDef.settings,
++  migrate: paramsSettingsDef.migrate,
++  component: () => import('./Component.tsx'),
++});
+diff --git a/packages/blocks/src/blocks/report.params/items.ts b/packages/blocks/src/blocks/report.params/items.ts
+new file mode 100644
+index 0000000000..0b5adfd5bd
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/items.ts
+@@ -0,0 +1,42 @@
++// Which items of the bar this person gets on this page, and the variables an item sets.
++import type { ResolvedRecordType } from '@erp/config';
++import { type ReportField, reportField } from '@erp/print/report/screen';
++import type { Scope } from '../../contract.ts';
++import type { ParamsItem } from './settings.ts';
++
++export const namesOf = (item: ParamsItem): string[] =>
++  item.kind === 'period' ? [item.fromVar, item.toVar] : [item.var];
++
++/** The options of a choice item's field; undefined when the person does not see it or it has none. */
++export function optionsOf(
++  item: Extract<ParamsItem, { kind: 'choice' }>,
++  recordTypes: readonly ResolvedRecordType[],
++): ReportField['options'] {
++  return reportField(recordTypes, item.typeId, item.fieldId)?.options;
++}
++
++/**
++ * Whether the item is drawn: the page declares each of its variables (`vars` holds every declared
++ * one, empty ones as null) and the person sees its record type and field. Nothing is said about one
++ * that is not. Without a people lookup there is nobody to choose.
++ */
++export function isShown(
++  item: ParamsItem,
++  {
++    vars,
++    recordTypes,
++    people,
++  }: { vars: Scope['vars']; recordTypes: readonly ResolvedRecordType[]; people: boolean },
++): boolean {
++  if (!namesOf(item).every((name) => vars !== undefined && Object.hasOwn(vars, name))) return false;
++  switch (item.kind) {
++    case 'record':
++      return recordTypes.some((type) => type.id === item.typeId);
++    case 'choice':
++      return optionsOf(item, recordTypes) !== undefined;
++    case 'user':
++      return people;
++    default:
++      return true;
++  }
++}
+diff --git a/packages/blocks/src/blocks/report.params/look.tsx b/packages/blocks/src/blocks/report.params/look.tsx
+new file mode 100644
+index 0000000000..2611df8295
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/look.tsx
+@@ -0,0 +1,15 @@
++// The look the fields of the bar share: 36 px high, 44 px with text of 16 px on the phone.
++import { Label as UiLabel } from '@erp/ui';
++import type { ComponentProps } from 'react';
++
++export const FIELD = 'max-sm:h-11 max-sm:text-base';
++
++export const SELECT = `h-9 w-full min-w-0 rounded-md border border-input bg-card px-3 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 ${FIELD}`;
++
++/** The same for the controls of `FieldInput`, which take no class of their own. */
++export const FIELD_INPUT =
++  '[&_input]:h-9 [&_input]:bg-card [&_select]:h-9 [&_select]:bg-card max-sm:[&_input]:h-11 max-sm:[&_input]:text-base max-sm:[&_select]:h-11 max-sm:[&_select]:text-base';
++
++export const Label = (props: ComponentProps<typeof UiLabel>) => (
++  <UiLabel className="leading-5" {...props} />
++);
+diff --git a/packages/blocks/src/blocks/report.params/settings.ts b/packages/blocks/src/blocks/report.params/settings.ts
+new file mode 100644
+index 0000000000..022c04df67
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/settings.ts
+@@ -0,0 +1,7 @@
++// The settings of the parameter bar: the half that `@erp/print` keeps without the printing code, so
++// the bar, its printed values and the form that edits it can never differ.
++export {
++  type ParamsItem,
++  type ParamsSettings,
++  paramsSettings,
++} from '@erp/print/report/settings';
+diff --git a/packages/blocks/src/blocks/report.params/start.ts b/packages/blocks/src/blocks/report.params/start.ts
+new file mode 100644
+index 0000000000..083d6e9652
+--- /dev/null
++++ b/packages/blocks/src/blocks/report.params/start.ts
+@@ -0,0 +1,22 @@
++// The values the variables of an open page started with, for "Reset". The page has them when its
++// first bar is drawn; a bar that is drawn again later (in a tab that was left and opened) finds them
++// here instead of taking the values chosen meanwhile for the start.
++import type { ScopeValue } from '@erp/records/expr';
++import type { PageScope } from '../../hooks.ts';
++
++type Vars = Readonly<Record<string, ScopeValue>>;
++
++/**
++ * By the function that sets the variables of one open page: it is new for each page that is opened,
++ * and what is kept goes with it. The person is kept beside it, so nobody gets another's values.
++ */
++const starts = new WeakMap<PageScope['setVariable'], { userId: unknown; vars: Vars }>();
++
++export function startValues({ scope, setVariable }: PageScope): Vars {
++  const userId = scope.user.id;
++  const known = starts.get(setVariable);
++  if (known && known.userId === userId) return known.vars;
++  const vars = scope.vars ?? {};
++  starts.set(setVariable, { userId, vars });
++  return vars;
++}
+diff --git a/packages/blocks/src/report/period.ts b/packages/blocks/src/report/period.ts
+new file mode 100644
+index 0000000000..a44d729db6
+--- /dev/null
++++ b/packages/blocks/src/report/period.ts
+@@ -0,0 +1,64 @@
++// The period of a parameter bar: which choice two dates are today, whether a typed date is whole,
++// and a period in words. The dates themselves are those of `@erp/print/report/periods`, which the
++// start of a page and the file read too. Loaded only with a bar that is drawn.
++import { dayIn, dayMs, periodOf } from '@erp/print/report/periods';
++import { REPORT_PERIODS, type ReportPeriod } from '@erp/print/report/settings';
++import { formatDate } from '../fields/format.ts';
++import { reportTimeZone } from './context.ts';
++
++/** Two dates `YYYY-MM-DD`, both inclusive; null: open on that side. */
++export interface Period {
++  from: string | null;
++  to: string | null;
++}
++
++export const ALL_TIME: Period = { from: null, to: null };
++
++/** The day it is now where the browser is, as the start of the page reads it. */
++export const today = (): string => dayIn(new Date().toISOString(), reportTimeZone());
++
++/** The dates of a chosen period today; "All time" (`none`) has none. */
++export const datesOf = (period: ReportPeriod): Period => periodOf(period, today()) ?? ALL_TIME;
++
++/**
++ * The choice the two dates are today, else `own`. On some days two choices have the same dates (on
++ * 31 December the last 12 months are this year): the first of `prefer` that fits goes first.
++ */
++export function choiceOf(
++  { from, to }: Period,
++  prefer: readonly (ReportPeriod | null)[],
++): ReportPeriod | 'own' {
++  const fits = (period: ReportPeriod | null): period is ReportPeriod => {
++    if (period === null) return false;
++    const dates = datesOf(period);
++    return dates.from === from && dates.to === to;
++  };
++  return [...prefer, ...REPORT_PERIODS].find(fits) ?? 'own';
++}
++
++/** The date a variable holds; anything that is no real date counts as none, as in the blocks. */
++export const dateIn = (value: unknown): string | null =>
++  dayMs(value) === null ? null : (value as string);
++
++/**
++ * Whether a date field holds a date to the end. While a year is typed the browser gives the years
++ * 0002, 0020 and 0202 on the way to 2026: a year before 1000 is not finished.
++ */
++export const isWhole = (text: string): boolean => dayMs(text) !== null && text >= '1000';
++
++/** The period in words, for the sentence that says which one still applies. */
++export function periodText(
++  { from, to }: Period,
++  lang: string,
++  t: (key: string, vars?: Record<string, string>) => string,
++): string {
++  if (from === null && to === null) return t('reports:params.periods.none');
++  if (from === null) return t('reports:params.until', { date: formatDate(to as string, lang) });
++  if (to === null) return t('reports:params.since', { date: formatDate(from, lang) });
++  try {
++    const format = new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' });
++    return format.formatRange(dayMs(from) as number, dayMs(to) as number);
++  } catch {
++    return `${from} – ${to}`;
++  }
++}
+diff --git a/packages/blocks/src/standard.ts b/packages/blocks/src/standard.ts
+index b2285bb3a9..711b12edd2 100644
+--- a/packages/blocks/src/standard.ts
++++ b/packages/blocks/src/standard.ts
+@@ -16,6 +16,8 @@ import { meetingsBlock } from './blocks/meetings/definition.ts';
+ import { modulePanelsBlock } from './blocks/module_panels/definition.ts';
+ import { printButtonBlock } from './blocks/print.button/definition.ts';
+ import { printDocumentBlock } from './blocks/print.document/definition.ts';
++import { reportExportBlock } from './blocks/report.export/definition.ts';
++import { reportParamsBlock } from './blocks/report.params/definition.ts';
+ import { reportTableBlock } from './blocks/report.table/definition.ts';
+ import { tabsBlock } from './blocks/tabs/definition.ts';
+ import { textBlock } from './blocks/text/definition.ts';
+@@ -43,4 +45,6 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
+   registry.register(emailDocumentBlock);
+   registry.register(modulePanelsBlock);
+   registry.register(reportTableBlock);
++  registry.register(reportParamsBlock);
++  registry.register(reportExportBlock);
+ }
+diff --git a/packages/blocks/test/page-rest.test.ts b/packages/blocks/test/page-rest.test.ts
+index cc3b205228..1716f56b52 100644
+--- a/packages/blocks/test/page-rest.test.ts
++++ b/packages/blocks/test/page-rest.test.ts
+@@ -45,6 +45,9 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
+   module_panels: 'content',
+   'print.button': 'content',
+   'print.document': 'content',
++  // Its buttons; the fields of its items.
++  'report.export': 'content',
++  'report.params': 'content',
+   // Its figures, or that there are none.
+   'report.table': 'content',
+   tabs: 'layout',
+diff --git a/packages/blocks/test/report/export.test.tsx b/packages/blocks/test/report/export.test.tsx
+new file mode 100644
+index 0000000000..4e99df08ee
+--- /dev/null
++++ b/packages/blocks/test/report/export.test.tsx
+@@ -0,0 +1,366 @@
++// `report.export` on the page (QU10.12, QU10.14): what is sent is what the page shows, every state,
++// every refusal and failure by its text, one download by itself, and nothing for the next person.
++import { readFileSync } from 'node:fs';
++import type { BlockNode } from '@erp/config';
++import { act } from 'react';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { withInitialPeriods } from '../../../print/src/report/periods.ts';
++import { REPORT_FAILURE_CODES } from '../../../server/src/jobs/reports-export.ts';
++import { REPORTS_EXPORT_REFUSALS } from '../../../server/src/procedures/reports.ts';
++import type { BlockDataError } from '../../src';
++import { reportExportBlock } from '../../src/blocks/report.export/definition.ts';
++import { reportParamsBlock } from '../../src/blocks/report.params/definition.ts';
++import { i18n } from '../contract/helpers.tsx';
++import {
++  at,
++  button,
++  exporting,
++  field,
++  type OpenedPage,
++  openPage,
++  PAGE_ID,
++  type PageOptions,
++  params,
++  period,
++  press,
++  type,
++  type Vars,
++} from './page.tsx';
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
++const errors = en.reports.error as Record<string, string | Record<string, string>>;
++const say = en.reports.export as Record<string, string>;
++
++let page: OpenedPage;
++const open = async (nodes: BlockNode[] = [exporting()], options: PageOptions = {}) => {
++  page = await openPage(nodes, options);
++  return page;
++};
++beforeAll(async () => {
++  await reportExportBlock.component();
++  await reportParamsBlock.component();
++});
++afterEach(async () => {
++  page?.view.unmount();
++  document.body.innerHTML = '';
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  await i18n.changeLanguage('en');
++});
++
++const status = () => page.host.querySelector('[role="status"]')?.textContent;
++const alertText = () =>
++  page.host.querySelector('[data-slot="report-export-block"] [role="alert"]')?.textContent;
++const pdf = () => button(page.host, 'Export PDF');
++const xlsx = () => button(page.host, 'Export spreadsheet');
++const refusal = (code: string, path?: string, issue?: string): BlockDataError => ({
++  code,
++  message: 'server words that never show',
++  ...(path && issue ? { issues: [{ path, code: issue }] } : {}),
++});
++
++describe('what is sent', () => {
++  const DATES = { from: null, to: null };
++  const nodes = () => [params(period()), exporting()];
++  /** The variables of the export, and that the file starts from no others than the page has. */
++  const sent = async (): Promise<Vars> => {
++    await press(xlsx());
++    const input = page.exportPage.mock.lastCall?.[0];
++    expect(input).toMatchObject({ pageId: PAGE_ID, format: 'xlsx' });
++    const vars = input?.vars as Vars;
++    expect(vars).toEqual(page.vars());
++    const root = { id: PAGE_ID, type: 'text', v: 1, settings: {}, children: nodes() } as BlockNode;
++    const declared = { ...DATES, ...vars };
++    expect(withInitialPeriods(root, declared, '2026-12-29', Object.keys(vars))).toEqual(vars);
++    return vars;
++  };
++
++  it('is the period the page shows, all time as two empty dates, and cleared dates too', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open(nodes(), { vars: { ...DATES, word: null, n: 0, on: false } });
++    const rest = { word: null, n: 0, on: false };
++    expect(await sent()).toEqual({ from: '2026-12-01', to: '2026-12-31', ...rest });
++    await page.answer('o1', { state: 'done' });
++    await type(field(page.host, 'Period'), 'none');
++    expect(await sent()).toEqual({ ...DATES, ...rest });
++    await page.answer('o2', { state: 'done' });
++    await type(field(page.host, 'Period'), 'lastYear');
++    await type(field(page.host, 'Period'), 'own');
++    await type(field(page.host, 'From'), '');
++    expect(await sent()).toEqual({ from: null, to: '2025-12-31', ...rest });
++  });
++
++  it('is the period the error of a wrong date says is still shown', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open(nodes(), { vars: DATES });
++    await type(field(page.host, 'Period'), 'own');
++    await type(field(page.host, 'From'), '2027-03-01');
++    expect(page.host.querySelector('search [role="alert"]')?.textContent).toMatch(
++      /Still shown: December 1\s–\s31, 2026$/,
++    );
++    expect(await sent()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
++  });
++
++  it('is the text that was typed a moment before the press', async () => {
++    await open([params({ kind: 'text', var: 'word' }), exporting()], { vars: { word: null } });
++    const word = field(page.host, 'Text');
++    await act(async () => word.focus());
++    await type(word, 'now');
++    // A press moves the focus first.
++    await act(async () => pdf().focus());
++    await press(pdf());
++    expect(page.exportPage.mock.lastCall?.[0].vars).toEqual({ word: 'now' });
++  });
++
++  it.each([
++    ['one', { from: null }],
++    ['both', {}],
++  ])('names no variable the page does not declare (%s of a period)', async (_n, vars) => {
++    at('2026-12-29T12:00:00.000Z');
++    await open(nodes(), { vars });
++    expect(page.host.querySelector('search')).toBeNull();
++    await press(pdf());
++    expect(page.exportPage.mock.lastCall?.[0].vars).toEqual(vars);
++  });
++});
++
++describe('the buttons', () => {
++  it('are the formats of the settings, in their order, both plain', async () => {
++    await open([exporting(['xlsx', 'pdf'])]);
++    const all = [...page.host.querySelectorAll('button')];
++    expect(all.map((b) => b.textContent)).toEqual(['Export spreadsheet', 'Export PDF']);
++    expect(all.map((b) => b.dataset.variant)).toEqual(['outline', 'outline']);
++    page.view.unmount();
++    await open([exporting(['pdf'])]);
++    expect([...page.host.querySelectorAll('button')].map((b) => b.textContent)).toEqual([
++      'Export PDF',
++    ]);
++    await press(pdf());
++    expect(page.exportPage.mock.lastCall?.[0].format).toBe('pdf');
++  });
++
++  it.each(['reports', 'outputs'] as const)('are absent without %s in the runtime', async (no) => {
++    await open([exporting()], { without: [no] });
++    expect(page.host.textContent).toBe('');
++  });
++});
++
++describe('the states', () => {
++  it('are waiting, being made and ready; the file is downloaded once by itself', async () => {
++    await open();
++    expect(status()).toBe('');
++    await press(pdf());
++    expect(status()).toBe(say.queued);
++    expect([pdf().disabled, xlsx().disabled]).toEqual([true, true]);
++    await page.answer('o1', { state: 'running' });
++    expect(status()).toBe(say.running);
++    expect([pdf().disabled, xlsx().disabled]).toEqual([true, true]);
++    expect(page.host.querySelector('a')).toBeNull();
++    expect(page.download).not.toHaveBeenCalled();
++    await page.answer('o1', { state: 'done' });
++    expect(status()).toBe(say.done);
++    expect([pdf().disabled, xlsx().disabled]).toEqual([false, false]);
++    expect(page.download.mock.calls).toEqual([['o1']]);
++    await page.answer('o1', { state: 'done', size: 5 });
++    expect(page.download).toHaveBeenCalledTimes(1);
++    const link = page.host.querySelector('a');
++    expect([link?.textContent, link?.getAttribute('href')]).toEqual(['My files', '/outputs']);
++    await press(button(page.host, 'Download'));
++    expect(page.download.mock.calls).toEqual([['o1'], ['o1']]);
++  });
++
++  it('ask once for two presses at the same moment', async () => {
++    await open();
++    await act(async () => {
++      pdf().click();
++      xlsx().click();
++    });
++    expect(page.exportPage).toHaveBeenCalledTimes(1);
++  });
++
++  it('a second export starts anew, and only its own file is downloaded', async () => {
++    await open();
++    await press(pdf());
++    await page.answer('o1', { state: 'done', notices: [notice('reports:notice.tooSlow', 1)] });
++    await press(xlsx());
++    expect(status()).toBe(say.queued);
++    expect(page.host.querySelector('ul')).toBeNull();
++    expect(button(page.host, 'Download')).toBeUndefined();
++    await page.answer('o2', { state: 'done', format: 'xlsx' });
++    expect(page.download.mock.calls).toEqual([['o1'], ['o2']]);
++  });
++
++  it('gives the focus back to the button, unless the person went on', async () => {
++    await open([params({ kind: 'text', var: 'word' }), exporting()], { vars: { word: null } });
++    await act(async () => pdf().focus());
++    await press(pdf());
++    await act(async () => (document.activeElement as HTMLElement | null)?.blur());
++    await page.answer('o1', { state: 'done' });
++    expect(document.activeElement).toBe(pdf());
++    await press(pdf());
++    await act(async () => field(page.host, 'Text').focus());
++    await page.answer('o2', { state: 'done' });
++    expect(document.activeElement).toBe(field(page.host, 'Text'));
++  });
++
++  const notice = (k: string, count: number) => ({ key: k, count, strictProblems: [] });
++  it('names what the file leaves out, under the state', async () => {
++    await open();
++    await press(pdf());
++    await page.answer('o1', {
++      state: 'done',
++      notices: [notice('reports:notice.firstRows', 1), notice('reports:notice.refused', 2)],
++    });
++    expect([...page.host.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
++      '1 list shows its first rows only',
++      '2 parts could not be read and are left empty',
++    ]);
++  });
++
++  it('stands in regions a reader hears, and names no side of the screen', async () => {
++    await open();
++    expect(page.host.querySelectorAll('[role="status"], [role="alert"]')).toHaveLength(2);
++    await press(pdf());
++    await page.answer('o1', { state: 'done' });
++    expect(page.host.innerHTML).not.toMatch(/[\s":](?:left|right|ml|mr|pl|pr)-/);
++  });
++});
++
++describe('a refusal and a failure', () => {
++  it.each(REPORTS_EXPORT_REFUSALS.map(({ path, code }) => [`${path} ${code}`, path, code]))(
++    'says the text of %s',
++    async (_name, path, code) => {
++      await open();
++      page.exportPage.mockRejectedValueOnce(refusal('VALIDATION', path.replace('*', 'from'), code));
++      await press(pdf());
++      const text = (errors[path.split('.')[0] as string] as Record<string, string>)[code];
++      expect(text).toEqual(expect.any(String));
++      expect(alertText()).toBe(text);
++      expect(status()).toBe('');
++      expect([pdf().disabled, xlsx().disabled]).toEqual([false, false]);
++      // Nothing was made, so nothing is followed; the next press asks again.
++      expect(page.followed.every((id) => id === null)).toBe(true);
++      await press(pdf());
++      expect(alertText()).toBe('');
++      expect(status()).toBe(say.queued);
++    },
++  );
++
++  it.each([...REPORT_FAILURE_CODES])('says the text of %s', async (code) => {
++    await open();
++    await press(pdf());
++    await page.answer('o1', { state: 'failed', error: code });
++    expect(errors[code]).toEqual(expect.any(String));
++    expect(alertText()).toBe(errors[code]);
++    expect(pdf().disabled).toBe(false);
++    expect(page.download).not.toHaveBeenCalled();
++    expect(button(page.host, 'Download')).toBeUndefined();
++  });
++
++  it.each([
++    ['a new code', refusal('VALIDATION', 'pageId', 'brand_new')],
++    ['a new path', refusal('VALIDATION', 'format', 'invalid')],
++    ['a group of texts', refusal('vars')],
++    ['no session', refusal('UNAUTHENTICATED')],
++    ['not found', refusal('NOT_FOUND')],
++  ])('reads as "could not be made" for %s, never as the words of the server', async (_n, error) => {
++    await open();
++    page.exportPage.mockRejectedValueOnce(error);
++    await press(pdf());
++    expect(alertText()).toBe(errors.renderer_failed);
++    expect(page.host.textContent).not.toContain('server words');
++  });
++
++  it('says so when the file was not ready in time, when asking failed, and when it is gone', async () => {
++    await open();
++    await press(pdf());
++    await page.answer('o1', { state: 'running' }, refusal('print_timeout'));
++    expect(alertText()).toBe(errors.print_timeout);
++    expect(pdf().disabled).toBe(false);
++    await page.answer('o1', { state: 'expired' });
++    expect(alertText()).toBe(errors.renderer_failed);
++    await page.answer('o1', { state: 'failed', error: null });
++    expect(alertText()).toBe(errors.renderer_failed);
++  });
++
++  it.each([
++    ['print_stale', refusal('VALIDATION', 'outputId', 'print_stale'), 'stale'],
++    ['a file that is not theirs', refusal('NOT_FOUND'), 'notAvailable'],
++    ['anything else', refusal('OFFLINE'), 'downloadFailed'],
++  ])('a refused download says why and can be tried again: %s', async (_name, error, text) => {
++    await open();
++    page.download.mockRejectedValueOnce(error);
++    await press(pdf());
++    await page.answer('o1', { state: 'done' });
++    expect(status()).toBe(say.done);
++    expect(alertText()).toBe(en.print.files[text]);
++    await press(button(page.host, 'Download'));
++    expect(page.download).toHaveBeenCalledTimes(2);
++    expect(alertText()).toBe('');
++  });
++});
++
++describe('leaving and signing in', () => {
++  it('leaves the file in the making: nothing is downloaded once the page is left', async () => {
++    await open();
++    await press(pdf());
++    await page.show(false);
++    await page.answer('o1', { state: 'done' });
++    expect(page.download).not.toHaveBeenCalled();
++    // Back on the page: no old file starts to download.
++    await page.show(true);
++    expect(page.download).not.toHaveBeenCalled();
++    expect(status()).toBe('');
++  });
++
++  it('a request answered after the page was left changes nothing', async () => {
++    await open();
++    let answer = (_: { outputId: string }) => {};
++    page.exportPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
++    await press(pdf());
++    await page.show(false);
++    await act(async () => answer({ outputId: 'late' }));
++    expect(page.followed).not.toContain('late');
++  });
++
++  it('follows, shows and downloads nothing for the next person', async () => {
++    await open();
++    await press(pdf());
++    await page.signIn('u2');
++    page.followed.length = 0;
++    expect(status()).toBe('');
++    expect(pdf().disabled).toBe(false);
++    await page.answer('o1', { state: 'done' });
++    expect(page.followed.every((id) => id === null)).toBe(true);
++    expect(page.download).not.toHaveBeenCalled();
++    expect(button(page.host, 'Download')).toBeUndefined();
++  });
++
++  it('drops the answer of a request the person before made', async () => {
++    await open();
++    let answer = (_: { outputId: string }) => {};
++    page.exportPage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
++    await press(pdf());
++    await page.signIn('u2');
++    // The next person waits for nobody.
++    await press(xlsx());
++    expect(page.exportPage).toHaveBeenCalledTimes(2);
++    await page.answer('o1', { state: 'running' });
++    await act(async () => answer({ outputId: 'late' }));
++    await page.answer('late', { state: 'done' });
++    expect(page.followed).not.toContain('late');
++    expect(status()).toBe(say.running);
++    expect(page.download).not.toHaveBeenCalled();
++    await page.answer('o1', { state: 'done' });
++    expect(page.download.mock.calls).toEqual([['o1']]);
++  });
++
++  it('downloads through the runtime, whose refusal for somebody else is said', async () => {
++    await open();
++    // `createOutputsRuntime` refuses so once somebody else is signed in.
++    page.download.mockRejectedValueOnce(refusal('UNAUTHENTICATED'));
++    await press(pdf());
++    await page.answer('o1', { state: 'done' });
++    expect(alertText()).toBe(en.print.files.downloadFailed);
++  });
++});
+diff --git a/packages/blocks/test/report/page.tsx b/packages/blocks/test/report/page.tsx
+new file mode 100644
+index 0000000000..dad8f51425
+--- /dev/null
++++ b/packages/blocks/test/report/page.tsx
+@@ -0,0 +1,282 @@
++// An open report page for the tests of the parameter bar and the export: real variables that start as
++// `initialVars` of the runtime starts them, blocks through `BlockBoundary`, and files the test moves on.
++import type { BlockNode, ResolvedRecordType } from '@erp/config';
++import type { Scope, ScopeValue } from '@erp/records/expr';
++import { act, useMemo, useState, useSyncExternalStore } from 'react';
++import { vi } from 'vitest';
++import { dayIn, withInitialPeriods } from '../../../print/src/report/periods.ts';
++import { REPORT_TYPES } from '../../../print/test/report/fixtures.ts';
++import {
++  BlockBoundary,
++  type BlockDataError,
++  type BlockRuntime,
++  BlockRuntimeContext,
++  createRegistry,
++  type LoadStatus,
++  type OutputsRuntime,
++  type PageScope,
++  type PrintOutputInfo,
++  type RecordsState,
++  type ReportsRuntime,
++  registerStandardBlocks,
++} from '../../src';
++import { reportTimeZone } from '../../src/report/context.ts';
++import { type Mounted, mount } from '../contract/helpers.tsx';
++import { node } from './helpers.tsx';
++
++export const PAGE_ID = '0190a2c4-0000-7000-8000-0000000000ea';
++export type Vars = Record<string, ScopeValue>;
++
++interface Followed {
++  status: LoadStatus;
++  output: PrintOutputInfo | null;
++  error: BlockDataError | null;
++}
++
++export const file = (id: string, more: Partial<PrintOutputInfo> = {}): PrintOutputInfo => ({
++  id,
++  source: 'report',
++  format: 'pdf',
++  state: 'queued',
++  title: 'Report',
++  createdAt: '2026-12-29T00:00:00.000Z',
++  finishedAt: null,
++  expiresAt: '2027-01-05T00:00:00.000Z',
++  size: null,
++  error: null,
++  notices: [],
++  attached: false,
++  ...more,
++});
++
++export interface PageOptions {
++  /** The declared variables with their `initial` values. */
++  vars?: Vars;
++  recordTypes?: ResolvedRecordType[];
++  /** The rows a record search finds, and every name. */
++  rows?: { id: string }[];
++  labels?: Record<string, string>;
++  people?: Record<string, string>;
++  namesStatus?: LoadStatus;
++  /** Without a people lookup, exports or files. */
++  without?: ('people' | 'reports' | 'outputs')[];
++  /** Whether the blocks are drawn at the start; `page.show` changes it. */
++  shown?: boolean;
++}
++
++export async function openPage(nodes: BlockNode[], options: PageOptions = {}) {
++  const registry = createRegistry();
++  registerStandardBlocks(registry);
++  const files = new Map<string, Followed>();
++  const listeners = new Set<() => void>();
++  const subscribe = (listener: () => void) => {
++    listeners.add(listener);
++    return () => listeners.delete(listener);
++  };
++  let made = 0;
++  const exportPage = vi.fn<ReportsRuntime['exportPage']>(async () => ({ outputId: `o${++made}` }));
++  const download = vi.fn<OutputsRuntime['download']>(async () => {});
++  /** The variables of each drawing: one entry per time the blocks would ask. */
++  const seen: Vars[] = [];
++  const followed: (string | null)[] = [];
++  let namesStatus: LoadStatus = options.namesStatus ?? 'success';
++  let userId = 'u1';
++  let shown = options.shown ?? true;
++  let setVariable: PageScope['setVariable'] = () => {};
++
++  const useNamesState = (ids: readonly string[]) => {
++    const status = useSyncExternalStore(subscribe, () => namesStatus);
++    const all = status === 'pending' ? {} : (options.people ?? {});
++    return {
++      status,
++      names: Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id))),
++    };
++  };
++  const unused = (): never => {
++    throw new Error('not used by these blocks');
++  };
++  const rows = (options.rows ?? []) as RecordsState['rows'];
++  const useRecords = vi.fn<BlockRuntime['useRecords']>(() => ({
++    status: 'success',
++    rows,
++    error: null,
++    hasMore: false,
++    loadMore: () => {},
++    refetch: () => {},
++  }));
++  const without = new Set(options.without);
++  const runtime: Omit<BlockRuntime, 'usePageScope'> = {
++    features: ['core', 'reports.pages', 'reports.export'],
++    useRecords,
++    useRecord: unused,
++    useTotals: unused,
++    useAction: unused,
++    useLabels: (_typeId, ids) => ({
++      status: 'success',
++      labels: Object.fromEntries(
++        Object.entries(options.labels ?? {}).filter(([id]) => ids.includes(id)),
++      ),
++    }),
++    ...(without.has('people')
++      ? {}
++      : {
++          people: {
++            usePeople: (query) => ({
++              status: 'success',
++              people: Object.entries(options.people ?? {})
++                .filter(([, name]) => query && name.toLowerCase().startsWith(query.toLowerCase()))
++                .map(([id, name]) => ({ id, name })),
++            }),
++            useNames: (ids) => useNamesState(ids).names,
++            useNamesState,
++          },
++        }),
++    ...(without.has('reports') ? {} : { reports: { exportPage } }),
++    ...(without.has('outputs')
++      ? {}
++      : {
++          outputs: {
++            useOutput: (id) => {
++              followed.push(id);
++              return useSyncExternalStore(subscribe, () =>
++                id === null ? NOTHING : (files.get(id) ?? WAITING),
++              );
++            },
++            download,
++          },
++        }),
++  };
++
++  function Page() {
++    const [vars, setVars] = useState<Vars>(() =>
++      withInitialPeriods(
++        { id: PAGE_ID, type: 'text', v: 1, settings: {}, children: nodes } as BlockNode,
++        options.vars ?? {},
++        dayIn(new Date().toISOString(), reportTimeZone()),
++      ),
++    );
++    // One function for as long as the page is open, as in the runtime.
++    const [set] = useState<PageScope['setVariable']>(() => (name: string, value: ScopeValue) => {
++      if (!Object.hasOwn(options.vars ?? {}, name)) throw new Error(`no variable ${name}`);
++      setVars((prev) => (Object.is(prev[name], value) ? prev : { ...prev, [name]: value }));
++    });
++    setVariable = set;
++    const who = useSyncExternalStore(subscribe, () => userId);
++    const drawn = useSyncExternalStore(subscribe, () => shown);
++    const pageScope = useMemo<PageScope>(() => {
++      const scope: Scope = { user: { id: who }, now: new Date().toISOString(), page: {}, vars };
++      seen.push(vars);
++      const recordTypes = options.recordTypes ?? REPORT_TYPES;
++      return { pageId: PAGE_ID, scope, recordTypes, setVariable: set };
++    }, [vars, who, set]);
++    const value = useMemo<BlockRuntime>(
++      () => ({ ...runtime, usePageScope: () => pageScope }),
++      [pageScope],
++    );
++    return (
++      <BlockRuntimeContext.Provider value={value}>
++        {drawn ? nodes.map((n, i) => <BlockBoundary key={i} registry={registry} node={n} />) : null}
++      </BlockRuntimeContext.Provider>
++    );
++  }
++
++  const view: Mounted = mount();
++  await view.render(<Page />);
++  const tell = () =>
++    act(async () => {
++      for (const listener of [...listeners]) listener();
++    });
++  return {
++    host: view.host,
++    view,
++    seen,
++    followed,
++    exportPage,
++    download,
++    useRecords,
++    vars: () => seen.at(-1) as Vars,
++    /** An action or another block sets a variable. */
++    set: (values: Vars) =>
++      act(async () => {
++        for (const [name, value] of Object.entries(values)) setVariable(name, value);
++      }),
++    show: async (is: boolean) => {
++      shown = is;
++      await tell();
++    },
++    signIn: async (id: string) => {
++      userId = id;
++      await tell();
++    },
++    names: async (status: LoadStatus) => {
++      namesStatus = status;
++      await tell();
++    },
++    /** What the next poll answers; `queryError` is a failed question. */
++    answer: async (id: string, next: Partial<PrintOutputInfo>, queryError?: BlockDataError) => {
++      files.set(id, {
++        status: queryError ? 'error' : 'success',
++        output: file(id, next),
++        error: queryError ?? null,
++      });
++      await tell();
++    },
++  };
++}
++const NOTHING: Followed = { status: 'success', output: null, error: null };
++const WAITING: Followed = { status: 'pending', output: null, error: null };
++
++export type OpenedPage = Awaited<ReturnType<typeof openPage>>;
++export const params = (...items: unknown[]) => node('report.params', { items });
++export const exporting = (formats: string[] = ['pdf', 'xlsx']) =>
++  node('report.export', { formats });
++export const period = (more: Record<string, unknown> = {}) => ({
++  kind: 'period',
++  fromVar: 'from',
++  toVar: 'to',
++  initial: 'thisMonth',
++  ...more,
++});
++
++// ---------- what a person does ----------
++
++/** The control a label names. */
++export function field<T extends HTMLElement = HTMLInputElement>(host: ParentNode, name: string): T {
++  const label = [...host.querySelectorAll('label')].find((l) => l.textContent === name);
++  const control = label && document.getElementById(label.htmlFor);
++  if (!control) throw new Error(`no field ${name}`);
++  return control as T;
++}
++export const button = (host: ParentNode, name: string) =>
++  [...host.querySelectorAll('button')].find((b) => b.textContent === name) as HTMLButtonElement;
++
++/** Types into a field or chooses in a select; `bad`: the browser says the date is not whole. */
++export async function type(control: HTMLElement, value: string, bad = false): Promise<void> {
++  const input = control as HTMLInputElement;
++  Object.defineProperty(input, 'validity', { configurable: true, value: { badInput: bad } });
++  const proto = Object.getPrototypeOf(input) as object;
++  await act(async () => {
++    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(input, value);
++    input.dispatchEvent(new Event('input', { bubbles: true }));
++    input.dispatchEvent(new Event('change', { bubbles: true }));
++  });
++}
++export const press = (control: HTMLElement) =>
++  act(async () => {
++    control.click();
++  });
++export const key = (control: HTMLElement, name: string) =>
++  act(async () => {
++    control.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
++  });
++
++/** The browser in `timeZone`, at `now`; undone by `vi.restoreAllMocks` and `vi.useRealTimers`. */
++export function at(now: string, timeZone = 'UTC'): void {
++  vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
++  const real = Intl.DateTimeFormat.prototype.resolvedOptions;
++  vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (
++    this: Intl.DateTimeFormat,
++  ) {
++    return { ...real.call(this), timeZone };
++  });
++}
+diff --git a/packages/blocks/test/report/params.test.tsx b/packages/blocks/test/report/params.test.tsx
+new file mode 100644
+index 0000000000..a68d625a19
+--- /dev/null
++++ b/packages/blocks/test/report/params.test.tsx
+@@ -0,0 +1,662 @@
++// `report.params` on the page (QU10.9, QU10.14): what each item sets and shows, the periods on hard
++// days, a date that does not fit, two bars over one variable, "Reset", the wait after typing, the
++// phone's fold, and what the bar leaves out without a word.
++import { act } from 'react';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { COMPANY } from '../../../print/test/blocks/fake-ctx.ts';
++import { ACME_ID, D, DEAL, DEAL_TYPE, GLOBEX, OPEN } from '../../../print/test/report/fixtures.ts';
++import { reportParamsBlock } from '../../src/blocks/report.params/definition.ts';
++import { choiceOf, datesOf, isWhole, periodText } from '../../src/report/period.ts';
++import { i18n } from '../contract/helpers.tsx';
++import {
++  at,
++  button,
++  field,
++  key,
++  type OpenedPage,
++  openPage,
++  type PageOptions,
++  params,
++  period,
++  press,
++  type,
++} from './page.tsx';
++
++let page: OpenedPage;
++const open = async (items: unknown[], options: PageOptions = {}) => {
++  page = await openPage([params(...items)], options);
++  return page;
++};
++beforeAll(async () => {
++  await reportParamsBlock.component();
++});
++afterEach(async () => {
++  page?.view.unmount();
++  document.body.innerHTML = '';
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  await i18n.changeLanguage('en');
++});
++
++const DATES = { from: null, to: null };
++const select = (name = 'Period') => field<HTMLSelectElement>(page.host, name);
++const alertText = () => page.host.querySelector('[role="alert"]')?.textContent ?? '';
++const optionsOf = (el: HTMLSelectElement) => [...el.options].map((o) => o.textContent);
++const ann = 'a0000000-0000-4000-8000-000000000001';
++const bo = 'a0000000-0000-4000-8000-000000000002';
++
++describe('a period', () => {
++  it('offers the seven periods, all time and own dates, and starts with the one of the page', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    expect(optionsOf(select())).toEqual([
++      'This month',
++      'Last month',
++      'This quarter',
++      'Last quarter',
++      'This year',
++      'Last year',
++      'Last 12 months',
++      'All time',
++      'Own dates',
++    ]);
++    expect(select().value).toBe('thisMonth');
++    expect(page.vars()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
++    // The bar itself set nothing: the page was drawn with one set of variables.
++    expect(page.seen).toHaveLength(1);
++    expect(page.host.querySelector('input')).toBeNull();
++  });
++
++  it('sets both variables in one go, so the blocks ask once', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'lastYear');
++    expect(page.seen).toEqual([
++      { from: '2026-12-01', to: '2026-12-31' },
++      { from: '2025-01-01', to: '2025-12-31' },
++    ]);
++    await type(select(), 'none');
++    expect(page.seen).toHaveLength(3);
++    expect(page.vars()).toEqual(DATES);
++    expect(select().value).toBe('none');
++  });
++
++  // By day: this month, last month, this quarter, last quarter, this year, last year, last 12 months.
++  const DAYS: [string, string, string[]][] = [
++    [
++      '1 March 2026 in UTC',
++      '2026-03-01T12:00:00.000Z|UTC',
++      [
++        '2026-03-01 2026-03-31',
++        '2026-02-01 2026-02-28',
++        '2026-01-01 2026-03-31',
++        '2025-10-01 2025-12-31',
++        '2026-01-01 2026-12-31',
++        '2025-01-01 2025-12-31',
++        '2025-03-02 2026-03-01',
++      ],
++    ],
++    [
++      '29 February 2028, where it is still that day (New York)',
++      '2028-03-01T02:00:00.000Z|America/New_York',
++      [
++        '2028-02-01 2028-02-29',
++        '2028-01-01 2028-01-31',
++        '2028-01-01 2028-03-31',
++        '2027-10-01 2027-12-31',
++        '2028-01-01 2028-12-31',
++        '2027-01-01 2027-12-31',
++        '2027-03-01 2028-02-29',
++      ],
++    ],
++    [
++      '1 March 2028 at the same instant (Tokyo)',
++      '2028-03-01T02:00:00.000Z|Asia/Tokyo',
++      [
++        '2028-03-01 2028-03-31',
++        '2028-02-01 2028-02-29',
++        '2028-01-01 2028-03-31',
++        '2027-10-01 2027-12-31',
++        '2028-01-01 2028-12-31',
++        '2027-01-01 2027-12-31',
++        '2027-03-02 2028-03-01',
++      ],
++    ],
++    [
++      '31 December 2026, where it is still that day (New York)',
++      '2027-01-01T02:00:00.000Z|America/New_York',
++      [
++        '2026-12-01 2026-12-31',
++        '2026-11-01 2026-11-30',
++        '2026-10-01 2026-12-31',
++        '2026-07-01 2026-09-30',
++        '2026-01-01 2026-12-31',
++        '2025-01-01 2025-12-31',
++        '2026-01-01 2026-12-31',
++      ],
++    ],
++    [
++      '1 January 2027 at the same instant (Tokyo)',
++      '2027-01-01T02:00:00.000Z|Asia/Tokyo',
++      [
++        '2027-01-01 2027-01-31',
++        '2026-12-01 2026-12-31',
++        '2027-01-01 2027-03-31',
++        '2026-10-01 2026-12-31',
++        '2027-01-01 2027-12-31',
++        '2026-01-01 2026-12-31',
++        '2026-01-02 2027-01-01',
++      ],
++    ],
++  ];
++  it.each(DAYS)('has its dates on %s and stays chosen', async (_day, when, expected) => {
++    const [now, zone] = when.split('|') as [string, string];
++    at(now, zone);
++    await open([period({ initial: 'none' })], { vars: DATES });
++    expect(select().value).toBe('none');
++    const choices = [...select().options].slice(0, 7).map((o) => o.value);
++    for (const [i, choice] of choices.entries()) {
++      await type(select(), choice);
++      expect(`${page.vars().from} ${page.vars().to}`, choice).toBe(expected[i]);
++      // On 31 December "Last 12 months" and "This year" have the same dates.
++      expect(select().value).toBe(choice);
++    }
++  });
++
++  it('is shown by the dates the page has: the initial period first, else the first that fits', async () => {
++    at('2026-12-31T12:00:00.000Z');
++    await open([period({ initial: 'last12Months' })], { vars: DATES });
++    expect(select().value).toBe('last12Months');
++    await page.set({ from: '2026-12-01' });
++    expect(select().value).toBe('thisMonth');
++    await page.set({ from: '2026-12-02' });
++    expect(select().value).toBe('own');
++    expect(field(page.host, 'From').value).toBe('2026-12-02');
++    await page.set({ from: '2026-01-01' });
++    expect(select().value).toBe('last12Months');
++    // One date alone is own dates; a text that is no date is none, as for the blocks.
++    await page.set({ from: null });
++    expect(select().value).toBe('own');
++    await page.set({ to: 'soon' });
++    expect(select().value).toBe('none');
++  });
++});
++
++describe('own dates', () => {
++  it('start from the dates shown, set each whole date and stay while they fit a period', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'own');
++    expect(page.seen).toHaveLength(1);
++    expect(field(page.host, 'From').value).toBe('2026-12-01');
++    await type(field(page.host, 'From'), '2026-11-01');
++    expect(page.vars()).toEqual({ from: '2026-11-01', to: '2026-12-31' });
++    await type(field(page.host, 'To'), '2026-11-30');
++    // Last month by its dates, but the fields stay for whoever is typing.
++    expect(page.vars()).toEqual({ from: '2026-11-01', to: '2026-11-30' });
++    expect(select().value).toBe('own');
++    expect(alertText()).toBe('');
++  });
++
++  it('may be open on one side or on both', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'own');
++    await type(field(page.host, 'From'), '');
++    expect(page.vars()).toEqual({ from: null, to: '2026-12-31' });
++    await type(field(page.host, 'To'), '');
++    expect(page.vars()).toEqual(DATES);
++    expect(alertText()).toBe('');
++  });
++
++  it('set nothing while the start is after the end; the error names the period that applies', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'own');
++    const [from, to] = [field(page.host, 'From'), field(page.host, 'To')];
++    await type(from, '2027-02-01');
++    expect(page.seen).toHaveLength(1);
++    expect(from.value).toBe('2027-02-01');
++    expect(alertText()).toMatch(
++      /^The start is after the end\. Still shown: December 1\s–\s31, 2026$/,
++    );
++    for (const input of [from, to]) {
++      expect(input.getAttribute('aria-invalid')).toBe('true');
++      const error = document.getElementById(input.getAttribute('aria-describedby') ?? '');
++      expect(error?.textContent).toBe(alertText());
++    }
++    // The other date makes it fit: both are set together.
++    await type(to, '2027-02-28');
++    expect(page.seen).toHaveLength(2);
++    expect(page.vars()).toEqual({ from: '2027-02-01', to: '2027-02-28' });
++    expect(alertText()).toBe('');
++    expect(from.hasAttribute('aria-invalid')).toBe(false);
++  });
++
++  it('set nothing for half a date, for a year in the making, and for one left half typed', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period({ initial: 'none' })], { vars: { from: '2026-12-05', to: null } });
++    const [from, to] = [field(page.host, 'From'), field(page.host, 'To')];
++    const still = 'This date is not complete. Still shown: from Dec 5, 2026';
++    await type(from, '', true);
++    expect(alertText()).toBe(still);
++    expect([from, to].map((i) => i.getAttribute('aria-invalid'))).toEqual(['true', null]);
++    for (const year of ['0002', '0020', '0202']) {
++      await type(from, `${year}-12-05`);
++      expect(alertText(), year).toBe(still);
++    }
++    expect(page.seen).toHaveLength(1);
++    await type(from, '2026-12-05');
++    expect(alertText()).toBe('');
++    // An empty field half filled gives no event until it is left.
++    Object.defineProperty(to, 'validity', { configurable: true, value: { badInput: true } });
++    await act(async () => {
++      to.focus();
++      to.blur();
++    });
++    expect(alertText()).toBe(still);
++    expect(page.vars()).toEqual({ from: '2026-12-05', to: null });
++  });
++
++  it('give way when another period is chosen or the page sets the dates', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'own');
++    await type(field(page.host, 'From'), '2027-02-01');
++    await type(select(), 'thisMonth');
++    expect(alertText()).toBe('');
++    expect(button(page.host, 'Reset')).toBeUndefined();
++    await type(select(), 'own');
++    await type(field(page.host, 'From'), '2027-02-01');
++    await page.set({ from: '2025-01-01', to: '2025-12-31' });
++    expect(alertText()).toBe('');
++    expect(select().value).toBe('lastYear');
++  });
++});
++
++describe('the words of a period', () => {
++  const t = (k: string, vars?: Record<string, string>) => i18n.t(k, vars ?? {});
++  it('are one phrase, open ends and all time too, in the language of the page', () => {
++    const whole = { from: '2026-12-01', to: '2026-12-31' };
++    expect(periodText(whole, 'de', t)).toMatch(/^1\.\s?–\s?31\. Dezember 2026$/);
++    expect(periodText({ from: null, to: '2026-12-31' }, 'en', t)).toBe('until Dec 31, 2026');
++    expect(periodText({ from: null, to: null }, 'en', t)).toBe('All time');
++    expect(periodText(whole, 'no language', t)).toBe('2026-12-01 – 2026-12-31');
++  });
++  it('fit no choice for other dates, and a whole date is a real one', () => {
++    at('2026-12-29T12:00:00.000Z');
++    expect(choiceOf({ from: '2026-12-01', to: null }, [])).toBe('own');
++    expect(choiceOf(datesOf('last12Months'), [null, 'thisYear'])).toBe('last12Months');
++    expect(['2026-02-30', '0999-01-01', '12026-01-01', '', '2026-02-28'].map(isWhole)).toEqual([
++      false,
++      false,
++      false,
++      false,
++      true,
++    ]);
++  });
++});
++
++describe('the other items', () => {
++  const ITEMS = [
++    { kind: 'choice', var: 'stage', typeId: DEAL, fieldId: D.stage },
++    { kind: 'record', var: 'company', typeId: COMPANY },
++    { kind: 'user', var: 'owner' },
++    { kind: 'text', var: 'word' },
++    { kind: 'number', var: 'least', label: { en: 'At least' } },
++  ];
++  const vars = { stage: null, company: null, owner: null, word: null, least: null };
++  const people = { [ann]: 'Ann Smith', [bo]: 'Bo Li' };
++  const labels = { [ACME_ID]: 'Acme B.V.' };
++
++  it('stand in a region "Filters" with a label each: the item own, else the catalog', async () => {
++    await open(ITEMS, { vars, people });
++    const bar = page.host.querySelector('search');
++    expect(bar?.getAttribute('aria-label')).toBe('Filters');
++    const names = [...page.host.querySelectorAll('label')].map((l) => l.textContent);
++    expect(names).toEqual(['Choice', 'Record', 'Person', 'Text', 'At least']);
++    for (const name of names) expect(field(page.host, name as string)).toBeTruthy();
++    // A change is told by the blocks that follow, not by the bar.
++    expect(bar?.querySelector('[role="status"]:not(:empty), [aria-live]')).toBeNull();
++  });
++
++  it('a choice is set and cleared', async () => {
++    await open(ITEMS, { vars });
++    const choice = field<HTMLSelectElement>(page.host, 'Choice');
++    expect(optionsOf(choice)).toEqual(['None', 'Open', 'Won', 'Lost']);
++    await type(choice, OPEN);
++    expect(page.vars()).toEqual({ ...vars, stage: OPEN });
++    await type(choice, '');
++    expect(page.vars()).toEqual(vars);
++  });
++
++  it('a record is searched by name, chosen with the keyboard and cleared', async () => {
++    await open(ITEMS, { vars, rows: [{ id: GLOBEX }, { id: ACME_ID }], labels });
++    const record = field(page.host, 'Record');
++    await type(record, 'Ac');
++    const query = page.useRecords.mock.lastCall?.[0] as { typeId: string };
++    expect(query.typeId).toBe(COMPANY);
++    // A record without a name the person may read shows the words, never the id.
++    const shown = [...page.host.querySelectorAll('[role="option"]')].map((o) => o.textContent);
++    expect(shown[1]).toBe('Acme B.V.');
++    expect(page.host.textContent).not.toContain(GLOBEX);
++    await key(record, 'ArrowDown');
++    await key(record, 'Enter');
++    expect(page.vars().company).toBe(ACME_ID);
++    expect(record.value).toBe('Acme B.V.');
++    await press(button(page.host, 'Clear'));
++    expect(page.vars()).toEqual(vars);
++  });
++
++  it('a colleague is searched, chosen with the keyboard and cleared', async () => {
++    await open(ITEMS, { vars, people });
++    const person = field(page.host, 'Person');
++    await act(async () => person.focus());
++    await type(person, 'bo');
++    await key(person, 'Enter');
++    expect(page.vars().owner).toBe(bo);
++    expect(field(page.host, 'Person').placeholder).toBe('Bo Li');
++    await press(button(page.host, 'Clear person'));
++    expect(page.vars()).toEqual(vars);
++  });
++
++  it('the list of colleagues closes when the field is left', async () => {
++    await open(ITEMS, { vars, people });
++    await act(async () => field(page.host, 'Person').focus());
++    await type(field(page.host, 'Person'), 'a');
++    expect(page.host.querySelector('[data-type="user"] [role="listbox"]')).not.toBeNull();
++    await act(async () => field(page.host, 'Text').focus());
++    expect(page.host.querySelector('[data-type="user"] [role="listbox"]')).toBeNull();
++    expect(document.activeElement).toBe(field(page.host, 'Text'));
++  });
++
++  it('the field of a colleague is off until the name it starts with is here', async () => {
++    await open(ITEMS, { vars: { ...vars, owner: ann }, people, namesStatus: 'pending' });
++    expect(field(page.host, 'Person').disabled).toBe(true);
++    expect(page.host.textContent).not.toContain('Former member');
++    await page.names('success');
++    expect(field(page.host, 'Person').disabled).toBe(false);
++    expect(field(page.host, 'Person').placeholder).toBe('Ann Smith');
++    // A later name on its way does not take the field away.
++    await page.names('pending');
++    expect(field(page.host, 'Person').disabled).toBe(false);
++  });
++
++  it('a number takes what is a number; anything else sets nothing and says so', async () => {
++    await open(ITEMS, { vars });
++    const least = field(page.host, 'At least');
++    await type(least, '12.5');
++    await key(least, 'Enter');
++    expect(page.vars().least).toBe(12.5);
++    await type(least, '12.5x');
++    await key(least, 'Enter');
++    expect(alertText()).toBe('This value has the wrong kind.');
++    expect(least.value).toBe('12.5x');
++    expect(page.vars().least).toBe(12.5);
++    await type(least, '0');
++    await key(least, 'Enter');
++    expect(page.vars().least).toBe(0);
++    await type(least, '');
++    await key(least, 'Enter');
++    expect(page.vars()).toEqual(vars);
++    expect(alertText()).toBe('');
++  });
++});
++
++describe('the wait after typing', () => {
++  const ITEMS = [
++    { kind: 'text', var: 'word' },
++    { kind: 'number', var: 'least' },
++  ];
++  const vars = { word: null, least: null };
++  const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
++
++  it('is 400 ms after the last key, for a text and for a number', async () => {
++    await open(ITEMS, { vars });
++    vi.useFakeTimers();
++    for (const [name, variable, typed, value] of [
++      ['Text', 'word', ['a', 'ab', 'abc'], 'abc'],
++      ['Number', 'least', ['1', '12'], 12],
++    ] as const) {
++      const before = page.seen.length;
++      for (const text of typed) {
++        await wait(399);
++        await type(field(page.host, name), text);
++      }
++      await wait(399);
++      expect(page.seen).toHaveLength(before);
++      await wait(1);
++      expect(page.vars()[variable]).toBe(value);
++      expect(page.seen).toHaveLength(before + 1);
++      expect(field(page.host, name).value).toBe(typed.at(-1));
++      await wait(5000);
++      expect(page.seen).toHaveLength(before + 1);
++    }
++  });
++
++  it('ends when the field is left or Enter is pressed, and is not asked twice', async () => {
++    await open(ITEMS, { vars });
++    vi.useFakeTimers();
++    const text = field(page.host, 'Text');
++    await act(async () => text.focus());
++    await type(text, 'left');
++    await act(async () => text.blur());
++    expect(page.vars().word).toBe('left');
++    await type(text, 'enter');
++    await key(text, 'Enter');
++    expect(page.vars().word).toBe('enter');
++    await wait(1000);
++    expect(page.seen).toHaveLength(3);
++  });
++
++  it('is dropped by a refused value, by another value of the page, and with the bar', async () => {
++    await open(ITEMS, { vars });
++    vi.useFakeTimers();
++    await type(field(page.host, 'Number'), '12');
++    await type(field(page.host, 'Number'), '12x');
++    await wait(1000);
++    expect(page.vars()).toEqual(vars);
++    expect(field(page.host, 'Number').value).toBe('12x');
++    await type(field(page.host, 'Text'), 'mine');
++    await page.set({ word: 'theirs' });
++    await wait(1000);
++    expect(page.vars().word).toBe('theirs');
++    expect(field(page.host, 'Text').value).toBe('theirs');
++    await type(field(page.host, 'Text'), 'late');
++    await page.show(false);
++    await wait(1000);
++    expect(page.vars().word).toBe('theirs');
++  });
++});
++
++describe('two bars over one variable', () => {
++  it('show the same, also when one of them holds a date that does not fit', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    page = await openPage(
++      [
++        params(period(), { kind: 'text', var: 'word' }),
++        params(period(), { kind: 'text', var: 'word' }),
++      ],
++      { vars: { ...DATES, word: null } },
++    );
++    const [first, second] = [...page.host.querySelectorAll('search')] as [HTMLElement, HTMLElement];
++    const chosen = (bar: HTMLElement) => field<HTMLSelectElement>(bar, 'Period');
++    await type(chosen(first), 'lastYear');
++    expect(chosen(second).value).toBe('lastYear');
++    await type(chosen(second), 'own');
++    await type(field(second, 'From'), '2026-06-01');
++    expect(second.querySelector('[role="alert"]')).not.toBeNull();
++    expect(chosen(first).value).toBe('lastYear');
++    await type(chosen(first), 'thisQuarter');
++    expect(chosen(second).value).toBe('thisQuarter');
++    expect(second.querySelector('[role="alert"]')).toBeNull();
++    await type(field(first, 'Text'), 'both');
++    await key(field(first, 'Text'), 'Enter');
++    expect(field(second, 'Text').value).toBe('both');
++    // "Reset" in either puts back what the page started with.
++    await press(button(second, 'Reset'));
++    expect(page.vars()).toEqual({ from: '2026-12-01', to: '2026-12-31', word: null });
++    expect(button(first, 'Reset')).toBeUndefined();
++    expect(field(first, 'Text').value).toBe('');
++  });
++});
++
++describe('"Reset"', () => {
++  it('shows when something differs, puts back the values of the page and keeps the focus', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period(), { kind: 'text', var: 'word' }], {
++      vars: { ...DATES, word: 'start', other: 'x' },
++    });
++    expect(button(page.host, 'Reset')).toBeUndefined();
++    await type(select(), 'none');
++    await type(field(page.host, 'Text'), '');
++    await key(field(page.host, 'Text'), 'Enter');
++    await page.set({ other: 'y' });
++    const before = page.seen.length;
++    await press(button(page.host, 'Reset'));
++    expect(page.seen).toHaveLength(before + 1);
++    expect(page.vars()).toEqual({
++      from: '2026-12-01',
++      to: '2026-12-31',
++      word: 'start',
++      other: 'y',
++    });
++    expect(field(page.host, 'Text').value).toBe('start');
++    expect(button(page.host, 'Reset')).toBeUndefined();
++    expect(document.activeElement).toBe(page.host.querySelector('search'));
++  });
++
++  it('clears a date and a number that were never set', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period(), { kind: 'number', var: 'n' }], { vars: { ...DATES, n: null } });
++    await type(select(), 'own');
++    await type(field(page.host, 'From'), '', true);
++    await press(button(page.host, 'Reset'));
++    expect(alertText()).toBe('');
++    expect(select().value).toBe('thisMonth');
++    await type(field(page.host, 'Number'), 'x');
++    await press(button(page.host, 'Reset'));
++    expect(field(page.host, 'Number').value).toBe('');
++    expect(button(page.host, 'Reset')).toBeUndefined();
++    expect(page.seen).toHaveLength(1);
++  });
++
++  it('knows the start of the page when the bar is drawn again, for the same person only', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period()], { vars: DATES });
++    await type(select(), 'lastYear');
++    // The tab with the bar is left and opened again.
++    await page.show(false);
++    await page.show(true);
++    expect(select().value).toBe('lastYear');
++    await press(button(page.host, 'Reset'));
++    expect(page.vars()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
++    await type(select(), 'lastYear');
++    await page.show(false);
++    await page.signIn('u2');
++    await page.show(true);
++    expect(button(page.host, 'Reset')).toBeUndefined();
++  });
++});
++
++describe('what is left out', () => {
++  it('is an item whose type or field the person does not see, or that has nothing to choose', async () => {
++    await open(
++      [
++        { kind: 'choice', var: 'a', typeId: DEAL, fieldId: D.margin, label: { en: 'Secret' } },
++        { kind: 'choice', var: 'a', typeId: DEAL, fieldId: D.name, label: { en: 'Free' } },
++        { kind: 'record', var: 'a', typeId: COMPANY, label: { en: 'Firm' } },
++        { kind: 'user', var: 'a' },
++        { kind: 'text', var: 'a' },
++      ],
++      { vars: { a: null }, recordTypes: [DEAL_TYPE], without: ['people'] },
++    );
++    expect([...page.host.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['Text']);
++    expect(page.host.innerHTML).not.toMatch(/Secret|Firm/);
++  });
++
++  it('is an item one of whose variables the page does not declare; no variable is ever set', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open(
++      [
++        period(),
++        period({ toVar: 'nope', label: { en: 'Half' } }),
++        period({ fromVar: 'no', toVar: 'nope', label: { en: 'None of it' } }),
++        { kind: 'text', var: 'toString' },
++      ],
++      { vars: DATES },
++    );
++    expect([...page.host.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['Period']);
++    expect(page.vars()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
++    // "Reset" sets the variables of the drawn items alone (the page of this test throws at others).
++    await type(select(), 'none');
++    await press(button(page.host, 'Reset'));
++    expect(page.vars()).toEqual({ from: '2026-12-01', to: '2026-12-31' });
++  });
++
++  it('is the whole bar when no item is left', async () => {
++    await open([{ kind: 'text', var: 'a' }], { vars: {} });
++    expect(page.host.querySelector('[data-slot="report-params-block"]')).toBeNull();
++    expect(page.host.textContent).toBe('');
++  });
++});
++
++describe('the phone, the keyboard and right to left', () => {
++  it('stands behind "Filters" with the number of items that are set', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period(), { kind: 'text', var: 'word' }], { vars: { ...DATES, word: null } });
++    const fold = button(page.host, 'Filters (1)');
++    const fields = document.getElementById(fold.getAttribute('aria-controls') ?? '') as HTMLElement;
++    // Only the phone folds: the button is not there on a wide screen, and the fields always are.
++    expect(fold.className).toContain('sm:hidden');
++    expect(fold.getAttribute('aria-expanded')).toBe('false');
++    expect(fields.className).toContain('max-sm:hidden');
++    await press(fold);
++    expect(fold.getAttribute('aria-expanded')).toBe('true');
++    expect(fields.className).not.toContain('max-sm:hidden');
++    await type(field(page.host, 'Text'), 'x');
++    await key(field(page.host, 'Text'), 'Enter');
++    expect(fold.textContent).toBe('Filters (2)');
++    await type(select(), 'none');
++    await type(field(page.host, 'Text'), '');
++    await key(field(page.host, 'Text'), 'Enter');
++    expect(fold.textContent).toBe('Filters');
++  });
++
++  it('is reached in the order it is read; the two dates belong to the period', async () => {
++    at('2026-12-29T12:00:00.000Z');
++    await open([period({ label: { en: 'When' } }), { kind: 'text', var: 'word' }], {
++      vars: { ...DATES, word: null },
++    });
++    await type(select('When'), 'own');
++    await type(field(page.host, 'To'), '');
++    const stops = [...page.host.querySelectorAll<HTMLElement>('button, select, input')];
++    expect(stops.map((el) => el.textContent?.slice(0, 7) || el.id)).toEqual([
++      'Filters',
++      'This mo',
++      field(page.host, 'From').id,
++      field(page.host, 'To').id,
++      field(page.host, 'Text').id,
++      'Reset',
++    ]);
++    expect(stops.every((el) => el.tabIndex === 0)).toBe(true);
++    expect(field(page.host, 'From').closest('[role="group"]')?.getAttribute('aria-label')).toBe(
++      'When',
++    );
++  });
++
++  it('names no side of the screen, so it turns with the language', async () => {
++    document.documentElement.dir = 'rtl';
++    await i18n.changeLanguage('ar-XB');
++    await open(
++      [period(), { kind: 'record', var: 'r', typeId: COMPANY }, { kind: 'number', var: 'n' }],
++      {
++        vars: { from: '2026-12-05', to: null, r: null, n: null },
++      },
++    );
++    expect(page.host.innerHTML).not.toMatch(
++      /[\s":](?:left|right|ml|mr|pl|pr|rounded-l|rounded-r|border-l|border-r)-/,
++    );
++    document.documentElement.dir = '';
++  });
++});
+diff --git a/packages/builder/test/forms/settings-form.test.tsx b/packages/builder/test/forms/settings-form.test.tsx
+index 261134d4c2..b0565aa190 100644
+--- a/packages/builder/test/forms/settings-form.test.tsx
++++ b/packages/builder/test/forms/settings-form.test.tsx
+@@ -91,6 +91,13 @@ const SAMPLES: Record<string, Settings> = {
+   inboxConversation: { leadId: { var: 'page.lead' } },
+   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
+   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
++  'report.export': { formats: ['pdf', 'xlsx'], paper: 'A4' },
++  'report.params': {
++    items: [
++      { kind: 'period', fromVar: 'from', toVar: 'to', initial: 'thisMonth' },
++      { kind: 'choice', var: 'status', typeId: TYPE, fieldId: STATUS },
++    ],
++  },
+   'report.table': {
+     typeId: TYPE,
+     groupBy: { field: STATUS },
+@@ -184,6 +191,14 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
+     await setValue(byLabel(h, 'Place'), 'sale');
+     return (s) => s.on;
+   },
++  'report.export': async (h) => {
++    await setValue(byLabel(h, 'Paper'), 'Letter');
++    return (s) => s.paper;
++  },
++  'report.params': async (h) => {
++    await setValue(byLabel(h, 'Initial period'), 'lastYear');
++    return (s) => (s.items as Settings[])[0]?.initial;
++  },
+   'report.table': async (h) => {
+     await setValue(byLabel(h, 'Most rows'), '20');
+     return (s) => s.limit;
+@@ -209,6 +224,8 @@ const EXPECTED: Record<string, unknown> = {
+   inboxConversation: { var: 'page.other' },
+   meetings: { var: 'page.other' },
+   module_panels: 'sale',
++  'report.export': 'Letter',
++  'report.params': 'lastYear',
+   'report.table': 20,
+ };
+ 
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 2c73bd5062..b4e46909d0 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1381,7 +1381,9 @@
+         "module_panels": "⟦Ŕéçöŕð þáñéļš⟧",
+         "datasource.table": "⟦Ţáƀļé öƒ öüţšíðé ðáţá⟧",
+         "report": {
+-          "table": "⟦Ŕéþöŕţ ţáƀļé⟧"
++          "params": "⟦Ŕéþöŕţ ƒíļţéŕš⟧",
++          "table": "⟦Ŕéþöŕţ ţáƀļé⟧",
++          "export": "⟦Ŕéþöŕţ éẋþöŕţ⟧"
+         }
+       },
+       "limit": "⟦Å þáĝé ĥöļðš áţ ɱöšţ {{nodes}} ƀļöçķš, {{depth}} ļéṽéļš ðééþ.⟧",
+@@ -3942,7 +3944,27 @@
+       "choice": "⟦Çĥöíçé⟧",
+       "user": "⟦Þéŕšöñ⟧",
+       "text": "⟦Ţéẋţ⟧",
+-      "number": "⟦Ñüɱƀéŕ⟧"
++      "number": "⟦Ñüɱƀéŕ⟧",
++      "filters": "⟦Ƒíļţéŕš⟧",
++      "filtersSet": "⟦Ƒíļţéŕš ({{number}})⟧",
++      "reset": "⟦Ŕéšéţ⟧",
++      "fromDate": "⟦Ƒŕöɱ⟧",
++      "toDate": "⟦Ţö⟧",
++      "periods": {
++        "thisMonth": "⟦Ţĥíš ɱöñţĥ⟧",
++        "lastMonth": "⟦Ļášţ ɱöñţĥ⟧",
++        "thisQuarter": "⟦Ţĥíš ɋüáŕţéŕ⟧",
++        "lastQuarter": "⟦Ļášţ ɋüáŕţéŕ⟧",
++        "thisYear": "⟦Ţĥíš ýéáŕ⟧",
++        "lastYear": "⟦Ļášţ ýéáŕ⟧",
++        "last12Months": "⟦Ļášţ 12 ɱöñţĥš⟧",
++        "none": "⟦Åļļ ţíɱé⟧",
++        "own": "⟦Öŵñ ðáţéš⟧"
++      },
++      "since": "⟦ƒŕöɱ {{date}}⟧",
++      "until": "⟦üñţíļ {{date}}⟧",
++      "wrongOrder": "⟦Ţĥé šţáŕţ íš áƒţéŕ ţĥé éñð. Šţíļļ šĥöŵñ: {{period}}⟧",
++      "wrongDate": "⟦Ţĥíš ðáţé íš ñöţ çöɱþļéţé. Šţíļļ šĥöŵñ: {{period}}⟧"
+     },
+     "screen": {
+       "loading": "⟦Ļöáðíñĝ…⟧",
+@@ -4014,6 +4036,7 @@
+       "pdf": "⟦Éẋþöŕţ ÞÐƑ⟧",
+       "xlsx": "⟦Éẋþöŕţ šþŕéáðšĥééţ⟧",
+       "queued": "⟦Ţĥé éẋþöŕţ íš ŵáíţíñĝ ţö šţáŕţ.⟧",
++      "running": "⟦Ţĥé éẋþöŕţ íš ƀéíñĝ ɱáðé.⟧",
+       "done": "⟦Ţĥé éẋþöŕţ íš ŕéáðý.⟧",
+       "failed": "⟦Ţĥé éẋþöŕţ ƒáíļéð.⟧"
+     }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 6de77d0ed6..e09890e410 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1381,7 +1381,9 @@
+         "module_panels": "Record panels",
+         "datasource.table": "Table of outside data",
+         "report": {
+-          "table": "Report table"
++          "params": "Report filters",
++          "table": "Report table",
++          "export": "Report export"
+         }
+       },
+       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
+@@ -3942,7 +3944,27 @@
+       "choice": "Choice",
+       "user": "Person",
+       "text": "Text",
+-      "number": "Number"
++      "number": "Number",
++      "filters": "Filters",
++      "filtersSet": "Filters ({{number}})",
++      "reset": "Reset",
++      "fromDate": "From",
++      "toDate": "To",
++      "periods": {
++        "thisMonth": "This month",
++        "lastMonth": "Last month",
++        "thisQuarter": "This quarter",
++        "lastQuarter": "Last quarter",
++        "thisYear": "This year",
++        "lastYear": "Last year",
++        "last12Months": "Last 12 months",
++        "none": "All time",
++        "own": "Own dates"
++      },
++      "since": "from {{date}}",
++      "until": "until {{date}}",
++      "wrongOrder": "The start is after the end. Still shown: {{period}}",
++      "wrongDate": "This date is not complete. Still shown: {{period}}"
+     },
+     "screen": {
+       "loading": "Loading…",
+@@ -4014,6 +4036,7 @@
+       "pdf": "Export PDF",
+       "xlsx": "Export spreadsheet",
+       "queued": "The export is waiting to start.",
++      "running": "The export is being made.",
+       "done": "The export is ready.",
+       "failed": "The export failed."
+     }
+diff --git a/packages/print/src/report/periods.ts b/packages/print/src/report/periods.ts
+index 0b0bc1d431..6c2b5bdbb9 100644
+--- a/packages/print/src/report/periods.ts
++++ b/packages/print/src/report/periods.ts
+@@ -152,15 +152,16 @@ const isPeriod = (value: unknown): value is ReportPeriod =>
+ /** `NAME_PATTERN` of `@erp/config`, whose entry brings zod; the entry's test holds them equal. */
+ export const VARIABLE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+ 
+-const isUnset = (vars: Vars, name: string): boolean => {
+-  const value = Object.hasOwn(vars, name) ? vars[name] : undefined;
+-  return value === null || value === undefined;
+-};
++/** Whether the page declares the variable and it is empty; a name `vars` does not hold is not declared. */
++const isEmpty = (vars: Vars, name: string): boolean =>
++  Object.hasOwn(vars, name) && (vars[name] ?? null) === null;
+ 
+ /**
+  * The page variables with the initial period of every period item of every `report.params` of
+  * the page set, for an item whose two variables are **both** null (spec default: the initial
+- * period applies only then). The settings are read as stored; anything that is not a period item
++ * period applies only then). `vars` holds every variable the page declares, empty ones as null: an
++ * item that names one it does not hold is passed over, since no block may set it and an export that
++ * sent it would be refused. The settings are read as stored; anything that is not a period item
+  * with two variable names and a known period is passed over. `vars` itself is not changed.
+  *
+  * `sent` are the names of the variables a request gave (an export): an item one of whose two
+@@ -184,7 +185,7 @@ export function withInitialPeriods(
+         if (typeof fromVar !== 'string' || typeof toVar !== 'string') continue;
+         if (!VARIABLE_NAME.test(fromVar) || !VARIABLE_NAME.test(toVar)) continue;
+         if (sent.includes(fromVar) || sent.includes(toVar)) continue;
+-        if (!isUnset(out, fromVar) || !isUnset(out, toVar)) continue;
++        if (!isEmpty(out, fromVar) || !isEmpty(out, toVar)) continue;
+         const period = periodOf(initial, today);
+         if (!period) continue;
+         out[fromVar] = period.from;
+diff --git a/packages/print/test/report/periods-entry.test.ts b/packages/print/test/report/periods-entry.test.ts
+index c70932096e..863927ac0e 100644
+--- a/packages/print/test/report/periods-entry.test.ts
++++ b/packages/print/test/report/periods-entry.test.ts
+@@ -35,7 +35,10 @@ describe('@erp/print/report/periods', () => {
+       const items = [{ kind: 'period', fromVar: 'from', toVar: 'to', initial }];
+       const root = { id: 'n', type: 'report.params', v: 1, settings: { items } };
+       const period = periods.periodOf(initial, '2026-05-15');
+-      expect(periods.withInitialPeriods(root, {}, '2026-05-15'), initial).toEqual(period ?? {});
++      // Every name the page declares is there, empty ones as null.
++      const vars = { from: null, to: null };
++      const started = periods.withInitialPeriods(root, vars, '2026-05-15');
++      expect(started, initial).toEqual(period ?? vars);
+       expect(period === null, initial).toBe(initial === 'none');
+     }
+   });
+diff --git a/packages/print/test/report/range.test.ts b/packages/print/test/report/range.test.ts
+index 2d3b166c78..1abbd5b100 100644
+--- a/packages/print/test/report/range.test.ts
++++ b/packages/print/test/report/range.test.ts
+@@ -341,11 +341,18 @@ describe('withInitialPeriods', () => {
+     expect(vars.from).toBeNull();
+   });
+ 
+-  it('counts a missing variable as null', () => {
+-    expect(withInitialPeriods(page(params([period('thisYear')])), {}, '2026-05-15')).toEqual({
+-      from: '2026-01-01',
+-      to: '2026-12-31',
+-    });
++  it('passes over a period one of whose variables the page does not declare', () => {
++    const root = page(params([period('thisYear'), period('lastYear', 'a', 'b')]));
++    const lastYear = { a: '2025-01-01', b: '2025-12-31' };
++    expect(withInitialPeriods(root, {}, '2026-05-15')).toEqual({});
++    const ones: Record<string, null>[] = [{ from: null }, { to: null }];
++    for (const one of ones) {
++      const vars = { ...one, a: null, b: null };
++      expect(withInitialPeriods(root, vars, '2026-05-15')).toEqual({ ...one, ...lastYear });
++    }
++    // Not declared either when another object up the chain has the name.
++    const inherited = Object.create({ from: null, to: null });
++    expect(Object.keys(withInitialPeriods(root, inherited, '2026-05-15'))).toEqual([]);
+   });
+ 
+   it('keeps the variables when either is set', () => {
+diff --git a/packages/runtime/test/render/initial-vars.test.tsx b/packages/runtime/test/render/initial-vars.test.tsx
+index 3b2fdd017e..6936f8252a 100644
+--- a/packages/runtime/test/render/initial-vars.test.tsx
++++ b/packages/runtime/test/render/initial-vars.test.tsx
+@@ -151,6 +151,16 @@ describe('initialVars', () => {
+       to: null,
+     });
+   });
++
++  it('holds the declared variables alone, whatever the bar names', () => {
++    const [from, , status] = VARS;
++    const bar = { root: node('stack', {}, { children: [params()] }) };
++    const vars = (declared: unknown[]) =>
++      initialVars({ ...bar, vars: declared as typeof VARS }, at);
++    expect(vars([])).toEqual({});
++    expect(vars([status])).toEqual({ status: 'open' });
++    expect(vars([from, status])).toEqual({ from: null, status: 'open' });
++  });
+ });
+ 
+ describe('a report page on the last day of a month', () => {
+diff --git a/packages/server/src/ai/block-catalogue.json b/packages/server/src/ai/block-catalogue.json
+index d646296003..db38c74d80 100644
+--- a/packages/server/src/ai/block-catalogue.json
++++ b/packages/server/src/ai/block-catalogue.json
+@@ -2246,6 +2246,301 @@
+       ]
+     }
+   },
++  {
++    "type": "report.export",
++    "feature": "reports.export",
++    "version": 1,
++    "title": "Report export",
++    "settings": {
++      "$schema": "https://json-schema.org/draft/2020-12/schema",
++      "type": "object",
++      "properties": {
++        "formats": {
++          "minItems": 1,
++          "maxItems": 2,
++          "type": "array",
++          "items": {
++            "type": "string",
++            "enum": [
++              "pdf",
++              "xlsx"
++            ]
++          },
++          "title": "Formats",
++          "x-label": "records:report.export.settings.formats"
++        },
++        "paper": {
++          "title": "Paper",
++          "x-label": "records:report.export.settings.paper",
++          "type": "string",
++          "enum": [
++            "A4",
++            "Letter"
++          ]
++        },
++        "orientation": {
++          "title": "Orientation",
++          "x-label": "records:report.export.settings.orientation",
++          "type": "string",
++          "enum": [
++            "portrait",
++            "landscape"
++          ]
++        }
++      },
++      "required": [
++        "formats"
++      ]
++    }
++  },
++  {
++    "type": "report.params",
++    "feature": "reports.pages",
++    "version": 1,
++    "title": "Report filters",
++    "settings": {
++      "$schema": "https://json-schema.org/draft/2020-12/schema",
++      "type": "object",
++      "properties": {
++        "items": {
++          "minItems": 1,
++          "maxItems": 8,
++          "type": "array",
++          "items": {
++            "oneOf": [
++              {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "const": "period",
++                    "title": "Kind",
++                    "x-label": "records:report.params.settings.items.kind"
++                  },
++                  "fromVar": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "From variable",
++                    "x-label": "records:report.params.settings.items.fromVar",
++                    "x-widget": "variable"
++                  },
++                  "toVar": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "To variable",
++                    "x-label": "records:report.params.settings.items.toVar",
++                    "x-widget": "variable"
++                  },
++                  "label": {
++                    "title": "Label",
++                    "x-label": "records:report.params.settings.items.label",
++                    "type": "object",
++                    "propertyNames": {
++                      "type": "string",
++                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
++                    },
++                    "additionalProperties": {
++                      "type": "string"
++                    }
++                  },
++                  "initial": {
++                    "type": "string",
++                    "enum": [
++                      "thisMonth",
++                      "lastMonth",
++                      "thisQuarter",
++                      "lastQuarter",
++                      "thisYear",
++                      "lastYear",
++                      "last12Months",
++                      "none"
++                    ],
++                    "title": "Initial period",
++                    "x-label": "records:report.params.settings.items.initial"
++                  }
++                },
++                "required": [
++                  "kind",
++                  "fromVar",
++                  "toVar",
++                  "initial"
++                ]
++              },
++              {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "const": "record",
++                    "title": "Kind",
++                    "x-label": "records:report.params.settings.items.kind"
++                  },
++                  "var": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "Variable",
++                    "x-label": "records:report.params.settings.items.var",
++                    "x-widget": "variable"
++                  },
++                  "typeId": {
++                    "type": "string",
++                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
++                    "title": "Record type",
++                    "x-label": "records:report.params.settings.items.typeId",
++                    "x-widget": "recordType"
++                  },
++                  "label": {
++                    "title": "Label",
++                    "x-label": "records:report.params.settings.items.label",
++                    "type": "object",
++                    "propertyNames": {
++                      "type": "string",
++                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
++                    },
++                    "additionalProperties": {
++                      "type": "string"
++                    }
++                  }
++                },
++                "required": [
++                  "kind",
++                  "var",
++                  "typeId"
++                ]
++              },
++              {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "const": "choice",
++                    "title": "Kind",
++                    "x-label": "records:report.params.settings.items.kind"
++                  },
++                  "var": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "Variable",
++                    "x-label": "records:report.params.settings.items.var",
++                    "x-widget": "variable"
++                  },
++                  "typeId": {
++                    "type": "string",
++                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
++                    "title": "Record type",
++                    "x-label": "records:report.params.settings.items.typeId",
++                    "x-widget": "recordType"
++                  },
++                  "fieldId": {
++                    "type": "string",
++                    "minLength": 1,
++                    "maxLength": 64,
++                    "title": "Field",
++                    "x-label": "records:report.params.settings.items.fieldId",
++                    "x-widget": "field"
++                  },
++                  "label": {
++                    "title": "Label",
++                    "x-label": "records:report.params.settings.items.label",
++                    "type": "object",
++                    "propertyNames": {
++                      "type": "string",
++                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
++                    },
++                    "additionalProperties": {
++                      "type": "string"
++                    }
++                  }
++                },
++                "required": [
++                  "kind",
++                  "var",
++                  "typeId",
++                  "fieldId"
++                ]
++              },
++              {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "const": "user",
++                    "title": "Kind",
++                    "x-label": "records:report.params.settings.items.kind"
++                  },
++                  "var": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "Variable",
++                    "x-label": "records:report.params.settings.items.var",
++                    "x-widget": "variable"
++                  },
++                  "label": {
++                    "title": "Label",
++                    "x-label": "records:report.params.settings.items.label",
++                    "type": "object",
++                    "propertyNames": {
++                      "type": "string",
++                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
++                    },
++                    "additionalProperties": {
++                      "type": "string"
++                    }
++                  }
++                },
++                "required": [
++                  "kind",
++                  "var"
++                ]
++              },
++              {
++                "type": "object",
++                "properties": {
++                  "kind": {
++                    "type": "string",
++                    "enum": [
++                      "text",
++                      "number"
++                    ],
++                    "title": "Kind",
++                    "x-label": "records:report.params.settings.items.kind"
++                  },
++                  "var": {
++                    "type": "string",
++                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
++                    "title": "Variable",
++                    "x-label": "records:report.params.settings.items.var",
++                    "x-widget": "variable"
++                  },
++                  "label": {
++                    "title": "Label",
++                    "x-label": "records:report.params.settings.items.label",
++                    "type": "object",
++                    "propertyNames": {
++                      "type": "string",
++                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
++                    },
++                    "additionalProperties": {
++                      "type": "string"
++                    }
++                  }
++                },
++                "required": [
++                  "kind",
++                  "var"
++                ]
++              }
++            ]
++          },
++          "title": "Parameters",
++          "x-label": "records:report.params.settings.items"
++        }
++      },
++      "required": [
++        "items"
++      ]
++    }
++  },
+   {
+     "type": "report.table",
+     "feature": "reports.pages",
+diff --git a/packages/server/test/reports/page-and-file.test.ts b/packages/server/test/reports/page-and-file.test.ts
+index e5bd5b1799..92e7cea011 100644
+--- a/packages/server/test/reports/page-and-file.test.ts
++++ b/packages/server/test/reports/page-and-file.test.ts
+@@ -131,6 +131,7 @@ const EMPTY = newId();
+ const DROPPED = newId();
+ const NO_BLOCK = newId();
+ const NAMED = newId();
++const UNDECLARED = newId();
+ 
+ const count = { key: 'n', fn: 'count' };
+ const exporting = () => block('report.export', { formats: ['pdf', 'xlsx'] });
+@@ -292,6 +293,26 @@ function pages(): ConfigObject[] {
+         { name: 'person', type: 'id' },
+       ],
+     ),
++    // Its bar names variables the page does not declare: one of a period, and both of another.
++    reportPage(UNDECLARED, 'x_paf_undeclared', 'Names too many', [
++      block('report.params', {
++        items: [
++          { kind: 'period', fromVar: 'from', toVar: 'until', initial: 'thisYear' },
++          { kind: 'period', fromVar: 'since', toVar: 'until', initial: 'lastYear' },
++        ],
++      }),
++      block('report.table', {
++        ...byStage,
++        title: { en: 'Half' },
++        range: { fieldId: F.range, fromVar: 'from', toVar: 'until' },
++      }),
++      block('report.table', {
++        ...byStage,
++        title: { en: 'Neither' },
++        range: { fieldId: F.range, fromVar: 'since', toVar: 'until' },
++      }),
++      exporting(),
++    ]),
+   ];
+ }
+ 
+@@ -586,6 +607,33 @@ describe('the page and the file of one person', () => {
+   });
+ });
+ 
++describe('a bar that names variables the page does not declare', () => {
++  it('goes through, and the file has the rows of the page', async () => {
++    await become(ROLES.none);
++    const seen = await pageOf(UNDECLARED);
++    // The page starts with no name it does not declare, so it sends none either.
++    expect(seen.vars).toEqual({ from: null, to: null });
++    const file = await workbookOf(UNDECLARED, seen.vars);
++    expect(file.sheets.map(tableOf)).toEqual(seen.sheets.map(tableOf));
++    // No period applies to either table: the deal of 2020 counts in both.
++    for (const name of ['Half', 'Neither']) {
++      const sheet = file.sheets.find((s) => s.name === name);
++      expect(sheet && tableOf(sheet).rows.slice(1), name).toEqual([
++        ['Lead', '2'],
++        ['Won', '1'],
++      ]);
++    }
++    // A name that is sent all the same is refused, as before.
++    const res = await app.as(ws.mover.session, ws.host).call('reports.export', {
++      pageId: UNDECLARED,
++      format: 'xlsx',
++      vars: { ...seen.vars, until: null },
++    });
++    expect(res.status).toBe(422);
++    expect(JSON.stringify(res.data)).toContain('vars.until');
++  });
++});
++
+ describe('nothing left to show', () => {
+   it('is a workbook of one empty sheet and a PDF, both with the title of the page', async () => {
+     await become(ALL_HIDDEN);
+diff --git a/tools/ai/test/block-catalogue.test.ts b/tools/ai/test/block-catalogue.test.ts
+index d61970fdf6..4759e6d682 100644
+--- a/tools/ai/test/block-catalogue.test.ts
++++ b/tools/ai/test/block-catalogue.test.ts
+@@ -36,13 +36,15 @@ const STANDARD = [
+   'print.text',
+   'print.totals',
+   'print.value',
++  'report.export',
++  'report.params',
+   'report.table',
+   'tabs',
+   'text',
+ ];
+ 
+ describe('block catalogue', () => {
+-  it('holds the 20 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
++  it('holds the 22 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
+     const list = buildCatalogue();
+     expect(list.map((e) => e.type)).toEqual(STANDARD);
+     for (const e of list) {
+@@ -57,6 +59,8 @@ describe('block catalogue', () => {
+     expect(list.find((e) => e.type === 'print.field')?.title).toBe('Field');
+     expect(list.find((e) => e.type === 'email.document')?.title).toBe('E-mail');
+     expect(list.find((e) => e.type === 'report.table')?.title).toBe('Report table');
++    expect(list.find((e) => e.type === 'report.params')?.title).toBe('Report filters');
++    expect(list.find((e) => e.type === 'report.export')?.title).toBe('Report export');
+   });
+ 
+   it('names the child lists of a block with slots', () => {

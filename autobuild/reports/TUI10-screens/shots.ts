@@ -91,6 +91,35 @@ export const shots: Record<string, Shot> = {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
     },
   },
+  // Own dates that do not fit: the error names what is still shown, and "Reset" stands beside it.
+  'report-filters': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const fold = page.getByRole('button', { name: /^Filters/ });
+      if (await fold.isVisible()) await fold.click();
+      const bar = page.getByRole('search', { name: 'Filters' });
+      await bar.getByLabel('Status').selectOption({ label: 'Open' });
+      const period = bar.getByRole('group', { name: 'Due' });
+      await period.getByRole('combobox', { name: 'Due' }).selectOption('thisYear');
+      await period.getByRole('combobox', { name: 'Due' }).selectOption('own');
+      await period.getByLabel('From', { exact: true }).fill('2030-02-01');
+      await expect(period.getByRole('alert')).toContainText('Still shown:');
+      await expect(bar.getByRole('button', { name: 'Reset' })).toBeVisible();
+      await expect(page.locator('[data-slot="report-loading"]')).toHaveCount(0);
+    },
+  },
+  // A spreadsheet that is ready, made by the job of the running stack.
+  'report-export': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      const block = page.locator('[data-slot="report-export-block"]');
+      await block.getByRole('button', { name: 'Export spreadsheet' }).click();
+      await expect(block.getByRole('link', { name: 'My files' })).toBeVisible({ timeout: 60_000 });
+      await block.scrollIntoViewIfNeeded();
+    },
+  },
   files: { user: 'admin@gallery.test', open: showFiles },
   'files-empty': {
     user: 'member@gallery.test',

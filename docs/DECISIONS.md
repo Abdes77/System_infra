@@ -15827,6 +15827,16 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10S12: the issue that `toDataError` now keeps of a `QUERY_LIMIT` is not read as a refusal by the inbox and the meetings (`toRefusal`) and not stored with a queued change (`classify`): both go on by the error's code, as before.
 - TUI10S12: `reports:*` of the screen catalog takes over the words of the paper catalog for chart, comparison and parameters too, so that S13 to S15 add only texts of the screen; a test keeps the two catalogs equal.
 - TUI10S12: while the names of a later answer are on their way a table that stands already stays (its scroll and focus), and a name that is not here yet reads "Loading…"; the skeleton is for the first time only (review).
+- TUI10S13: `withInitialPeriods` passes over a period one of whose variables is no own member of `vars`; page, prefetch and file give it every declared name. The case of `packages/print/test/report/range.test.ts` that started from `{}` ("counts a missing variable as null") pinned the old reading, which put names into the variables that `reports.export` refuses, and says the opposite now; `periods-entry.test.ts` beside it starts from the two declared names for the same reason.
+- TUI10S13: on days when two choices have the same dates (31 December: this year and the last 12 months) the select shows the one chosen last, else the initial period, else the first in the list.
+- TUI10S13: "Own dates" stays chosen while its fields are used, also when the dates are those of a period, so that the fields do not vanish under the hands; a date set from elsewhere ends it.
+- TUI10S13: an own period may be open on one side; a cleared date is empty, not wrong. A year before 1000 counts as half a date: the browser gives 0002, 0020 and 0202 on the way to 2026.
+- TUI10S13: the start values for "Reset" are kept beside the page's own `setVariable` function (a `WeakMap`, with the user id), because a bar in a tab is drawn anew each time the tab opens and would take the chosen values for the start.
+- TUI10S13: the number at "Filters" counts the items that have a value, not those that differ from the start.
+- TUI10S13: a person item is left out without a people lookup, and a choice item whose field has no options: there is nothing to choose.
+- TUI10S13: a text or number typed less than 400 ms ago is set when the field is left, so an export sends what stands in the field.
+- TUI10S13: a finished file that is not given is told in the words of "My files" (`print:files.*`), since `reports:error.*` has none for a download.
+- TUI10S13a: replaces TUI10S13 (blocked on 29 December 2026): the builder form widget `union` moves from TUI10S16 into the step that needs it, so that the assertion of `settings-form.test.tsx` (no JSON fallback) stays as it is. Two files of `packages/builder/src/forms` leave its protect list for this; no check changed but that all of `packages/builder/test/forms` runs.
 
 ## Merge of main 5067f0a71 into TUI10 (29 December 2026)
 
