@@ -305,7 +305,7 @@ describe('without keeping', () => {
     await last(fake.asked).resolve({ answer: 'Yes.', stopped: 'done' });
     expect(lines()).toEqual(['You:First?', 'Assistant:Yes.']);
     expect(page.host.textContent).toContain(
-      'This conversation is not kept: it ends when you leave this page.',
+      'This conversation is not kept: it ends at the latest when you reload or close this page.',
     );
     await act(async () => now().startNew());
     await send('Second?');

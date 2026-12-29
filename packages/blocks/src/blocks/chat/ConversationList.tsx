@@ -12,9 +12,10 @@ import {
   DialogTitle,
   Skeleton,
 } from '@erp/ui';
-import { type KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { formatDateTime } from '../../fields/format.ts';
 import type { ConversationItem } from '../../hooks.ts';
+import { focusIsLost } from './focus.ts';
 import type { ConversationView } from './useConversation.ts';
 import { useConversations } from './useConversations.ts';
 
@@ -33,6 +34,7 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   const [deleting, setDeleting] = useState(false);
   const [failed, setFailed] = useState(false);
   const [landed, setLanded] = useState<{ id: string | undefined } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   const panelId = useId();
   const metaId = useId();
   const toggle = useRef<HTMLButtonElement>(null);
@@ -47,7 +49,7 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   // The last "Load more" takes its button with it: the focus goes to the first entry it brought,
   // or to "New conversation" when it brought none.
   useEffect(() => {
-    if (landed === null || document.activeElement !== document.body) return;
+    if (landed === null || !focusIsLost(root.current)) return;
     const entry = landed.id === undefined ? undefined : entries.current.get(landed.id);
     (entry ?? newButton.current)?.focus();
   }, [landed]);
@@ -56,6 +58,40 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   useEffect(() => {
     if (failed) deleteButton.current?.focus();
   }, [failed]);
+
+  // Another place (the panel of "Ask", `/chat`, another tab) may have added to what the server
+  // keeps: a list that is opened reads its first page again, and so does one left open once
+  // somebody comes back to the chat.
+  const { readAgain } = list;
+  useEffect(() => {
+    if (!open) return;
+    readAgain();
+    const chat = root.current?.closest('[data-slot="chat-block"]');
+    const comes = (event: Event) => {
+      const from = (event as FocusEvent).relatedTarget;
+      if (!(from instanceof Node && chat?.contains(from))) readAgain();
+    };
+    chat?.addEventListener('focusin', comes);
+    return () => chat?.removeEventListener('focusin', comes);
+  }, [open, readAgain]);
+
+  // Escape closes the open list and nothing around it. A drawer or window that holds the chat
+  // listens on the document while the event goes down, so it is stopped one step earlier, on the
+  // window; in one, Escape from anywhere in it is the list's first.
+  useEffect(() => {
+    if (!open) return;
+    const stop = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
+      const around = root.current?.closest('[role="dialog"]') ?? root.current;
+      if (!(event.target instanceof Node && around?.contains(event.target))) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      toggle.current?.focus();
+    };
+    window.addEventListener('keydown', stop, true);
+    return () => window.removeEventListener('keydown', stop, true);
+  }, [open]);
 
   /** Closes the panel of a narrow block; true when it was open. */
   const closePanel = () => {
@@ -71,13 +107,6 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
     if (item.id === view.id && view.status !== 'error') view.reread().catch(() => {});
     else view.open(item.id);
     if (closePanel()) toggle.current?.focus();
-  };
-  const escapePanel = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || !open) return;
-    event.preventDefault();
-    event.stopPropagation();
-    setOpen(false);
-    toggle.current?.focus();
   };
   const loadMore = async () => {
     const added = await list.loadMore();
@@ -110,9 +139,8 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
   };
 
   return (
-    <div data-slot="conversation-list" className="min-w-0 @3xl:w-64 @3xl:shrink-0">
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: Escape from anything in the panel. */}
-      <div className="flex flex-col gap-2" onKeyDown={escapePanel}>
+    <div ref={root} data-slot="conversation-list" className="min-w-0 @3xl:w-64 @3xl:shrink-0">
+      <div className="flex flex-col gap-2">
         <Button
           ref={toggle}
           variant="outline"

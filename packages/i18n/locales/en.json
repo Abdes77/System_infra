@@ -809,6 +809,7 @@
         "gone": "This conversation no longer exists. Start a new one.",
         "withheld": "This answer uses records you may no longer read, so it is not shown.",
         "notKept": "This conversation is not kept: it ends when you leave this page.",
+        "notSaved": "This conversation is not kept: it ends at the latest when you reload or close this page.",
         "loading": "Loading the conversation…",
         "loadFailed": "The conversation could not be loaded.",
         "retry": "Try again",

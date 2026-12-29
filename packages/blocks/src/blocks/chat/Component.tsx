@@ -7,6 +7,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { useAsk } from '../../hooks.ts';
 import { ConversationList } from './ConversationList.tsx';
+import { focusIsLost } from './focus.ts';
 import { Messages } from './Messages.tsx';
 import type { ChatSettings } from './settings.ts';
 import { useConversation } from './useConversation.ts';
@@ -33,7 +34,7 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
   // The input comes and goes with the state; the focus is not lost with it.
   useEffect(() => {
     if (!asks) {
-      if (document.activeElement === document.body) wayOn.current?.focus();
+      if (focusIsLost(wayOn.current)) wayOn.current?.focus();
     } else if (toInput.current) {
       input.current?.focus();
     }
@@ -147,7 +148,7 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
             </div>
           )}
           {view.kept ? null : (
-            <p className="text-muted-foreground text-xs">{t('chat.history.notKept')}</p>
+            <p className="text-muted-foreground text-xs">{t('chat.history.notSaved')}</p>
           )}
           <p role="status" className="sr-only">
             {said}

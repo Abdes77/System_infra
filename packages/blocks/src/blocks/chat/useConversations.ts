@@ -20,6 +20,8 @@ interface Listed {
 export interface ConversationsView extends Listed {
   /** The first page could not be read: reads it again. */
   retry(): void;
+  /** Reads the first page again; what is shown stays until it is there. */
+  readAgain(): void;
   /**
    * Reads the page after those shown, or the first one anew when the server refuses the cursor;
    * resolves with what it added.
@@ -119,6 +121,7 @@ export function useConversations({
     items: listed.items.filter((i) => !deleted.has(i.id) && !(state === 'gone' && i.id === id)),
     loadingMore,
     moreFailed,
+    readAgain: read,
     retry() {
       setListed((old) => ({ ...old, status: 'loading' }));
       void read();

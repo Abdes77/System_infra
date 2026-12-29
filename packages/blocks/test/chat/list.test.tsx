@@ -331,6 +331,57 @@ describe('the list of conversations', () => {
     expect(toggle?.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(toggle);
   });
+
+  it('Escape of the page around the list, or while a word is composed, leaves it open', async () => {
+    await listed([item(1)]);
+    const toggle = named('Conversations');
+    await click(toggle);
+    await escapeKey(q('input'));
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => {
+      named('Talk 1')?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true }),
+      );
+    });
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('reads its first page again when it is opened, and when somebody comes back to it', async () => {
+    await listed([item(2), item(3)], 'after-3');
+    const toggle = named('Conversations');
+    let reads = fake.listed.length;
+    await click(toggle);
+    expect(fake.listed.length).toBeGreaterThan(reads);
+    expect(last(fake.listed).input).toBeUndefined();
+    // What is shown stays until the answer is there, and when there is none.
+    expect(titles()).toEqual(['Talk 2', 'Talk 3']);
+    await last(fake.listed).fail('TENANT_MOVING');
+    expect(titles()).toEqual(['Talk 2', 'Talk 3']);
+
+    reads = fake.listed.length;
+    await act(async () => named('Talk 2')?.focus());
+    await act(async () => q('input')?.focus());
+    // One reading for coming in, none for a step inside.
+    expect(fake.listed).toHaveLength(reads + 1);
+    await last(fake.listed).resolve({ items: [item(1), item(2), item(3)], nextCursor: 'after-3' });
+    expect(titles()).toEqual(['Talk 1', 'Talk 2', 'Talk 3']);
+
+    // A closed list is not read for it.
+    await click(toggle);
+    reads = fake.listed.length;
+    await act(async () => q('input')?.blur());
+    await act(async () => q('input')?.focus());
+    expect(fake.listed).toHaveLength(reads);
+  });
+
+  it('takes the focus back from a drawer around it that took it when "Load more" went', async () => {
+    await listed([item(1)], 'after-1');
+    await click(named('Load more'));
+    page.host.tabIndex = -1;
+    await act(async () => page.host.focus());
+    await last(fake.listed).resolve({ items: [item(2)], nextCursor: null });
+    expect(document.activeElement).toBe(named('Talk 2'));
+  });
 });
 
 describe('where nothing is kept', () => {

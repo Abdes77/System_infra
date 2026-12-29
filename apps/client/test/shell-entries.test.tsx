@@ -24,6 +24,8 @@ const fake = vi.hoisted(() => ({
   counts: {} as Record<string, number>,
   /** The error code the next `ai.converse` fails with. */
   converseError: undefined as string | undefined,
+  /** The titles of the kept conversations, newest first. */
+  conversations: [] as string[],
 }));
 
 function fakeApi(): unknown {
@@ -73,14 +75,12 @@ function fakeApi(): unknown {
         };
       case 'ai.conversationList':
         return {
-          items: [
-            {
-              id: 'c1',
-              title: 'How many deals?',
-              updatedAt: '2026-12-01T10:00:00.000Z',
-              closed: false,
-            },
-          ],
+          items: fake.conversations.map((title, n) => ({
+            id: `c${fake.conversations.length - n}`,
+            title,
+            updatedAt: '2026-12-01T10:00:00.000Z',
+            closed: false,
+          })),
           nextCursor: null,
         };
       case 'connections.list':
@@ -189,6 +189,7 @@ const moduleOf = (over: Record<string, unknown> = {}) => ({
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
   shell: { domain: { about: string }; modules: Record<string, string> };
+  records: { chat: { history: { notSaved: string } } };
 };
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
@@ -273,6 +274,7 @@ beforeEach(() => {
   fake.navigation = [];
   fake.counts = {};
   fake.converseError = undefined;
+  fake.conversations = ['How many deals?'];
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
   vi.stubGlobal(
@@ -504,6 +506,162 @@ describe('the "Ask" button', () => {
     await press(wayOn as HTMLElement);
     await until(() => expect(document.activeElement).toBe(input()));
     expect(input()).not.toBeNull();
+  });
+
+  describe('as the chat behaves on its page', () => {
+    const block = () => panel()?.querySelector<HTMLElement>('[data-slot="chat-block"]');
+    const toggle = () => block()?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    const isListed = () => toggle()?.getAttribute('aria-expanded') === 'true';
+    const question = () =>
+      document.querySelector<HTMLElement>('[data-slot="conversation-delete-dialog"]');
+    const named = (name: string, root: ParentNode | null | undefined = panel()) =>
+      [...(root?.querySelectorAll('button') ?? [])].find(
+        (b) => (b.getAttribute('aria-label') ?? b.textContent) === name,
+      );
+    const titles = () => [...(block()?.querySelectorAll('li bdi') ?? [])].map((b) => b.textContent);
+    const focusOn = (el: HTMLElement | null | undefined) => act(async () => el?.focus());
+    const pressEscape = async () => {
+      await act(async () => {
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      });
+      await settle();
+    };
+    /** The open panel of somebody whose conversations are kept, or are not. */
+    async function openPanel(kept = true) {
+      fake.me = meOf({
+        features: ['core', 'connectors.core', 'ai.chat', ...(kept ? ['ai.history'] : [])],
+        shell: shellOf({ ask: true }),
+      });
+      const app = await mountApp('/');
+      await press(askButton(app.host));
+      await until(() => expect(input()).not.toBeNull());
+      await until(() => expect(document.activeElement).toBe(input()));
+      return app;
+    }
+
+    it.each([
+      ['the question', () => input()],
+      ['an entry', () => named('How many deals?', block())],
+      ['the close button', () => named('Close')],
+    ])('Escape on %s closes the open list only, the next one the panel', async (_name, from) => {
+      const app = await openPanel();
+      await press(toggle());
+      expect(isListed()).toBe(true);
+      await focusOn(from());
+      expect(document.activeElement).toBe(from());
+      await pressEscape();
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(false);
+      expect(document.activeElement).toBe(toggle());
+      await pressEscape();
+      expect(panel()).toBeNull();
+      await until(() => expect(document.activeElement).toBe(askButton(app.host)));
+    });
+
+    it('Escape on the question before a delete closes that only, then the list, then the panel', async () => {
+      await openPanel();
+      await press(toggle());
+      const opener = named('Delete: How many deals?');
+      await focusOn(opener);
+      await press(opener);
+      expect(question()).not.toBeNull();
+      await pressEscape();
+      expect(question()).toBeNull();
+      expect(isListed()).toBe(true);
+      await until(() => expect(document.activeElement).toBe(opener));
+      await pressEscape();
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(false);
+      await pressEscape();
+      expect(panel()).toBeNull();
+    });
+
+    it('a record opened over the panel closes alone, and the panel has the focus where it was', async () => {
+      fake.pages = [
+        {
+          id: 'deal',
+          key: 'deal',
+          title: { en: 'Deal' },
+          params: [],
+          vars: [],
+          root: { id: 'b1', type: 'text', v: 1, settings: { text: { en: 'A deal' } } },
+        },
+      ];
+      fake.navigation = [
+        { id: 'n1', key: 'deal', label: { en: 'Deal' }, pageId: 'deal', children: [] },
+      ];
+      const app = await openPanel();
+      await press(toggle());
+      const from = named('How many deals?', block());
+      await focusOn(from);
+      await app.go('/settings?drawer=deal');
+      const drawer = () => document.querySelector('[data-slot="drawer-page"]');
+      expect(drawer()).not.toBeNull();
+      expect(panel()?.contains(document.activeElement)).toBe(false);
+      await pressEscape();
+      expect(drawer()).toBeNull();
+      expect(panel()).not.toBeNull();
+      expect(isListed()).toBe(true);
+      await until(() => expect(document.activeElement).toBe(from));
+    });
+
+    it.each([
+      ['is full', 'CONVERSATION_FULL'],
+      ['is closed', 'CONVERSATION_CLOSED'],
+      ['is gone', 'NOT_FOUND'],
+    ])(
+      'a conversation that %s while the panel has the focus gives it to the way on',
+      async (_name, code) => {
+        await openPanel();
+        fake.converseError = code;
+        await act(async () => {
+          const field = input() as HTMLInputElement;
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+            field,
+            'A',
+          );
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        // Drawn as in a browser, where what watches the drawer comes before the effects of the chat.
+        const at = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+        at.IS_REACT_ACT_ENVIRONMENT = false;
+        try {
+          input()?.form?.requestSubmit();
+          await until(() => expect(input()).toBeNull());
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        } finally {
+          at.IS_REACT_ACT_ENVIRONMENT = true;
+        }
+        const wayOn = panel()?.querySelector('[data-slot="chat-way-on"] button');
+        expect(wayOn?.textContent).toBe('New conversation');
+        expect(document.activeElement).toBe(wayOn);
+      },
+    );
+
+    it('says of a chat that is not kept only what is true here too', async () => {
+      await openPanel(false);
+      expect(block()?.textContent).toContain(en.records.chat.history.notSaved);
+      expect(block()?.textContent).not.toContain('when you leave this page');
+    });
+
+    it('a list opened anew holds what was added elsewhere, by its button or with the panel', async () => {
+      const app = await openPanel();
+      await press(toggle());
+      expect(titles()).toEqual(['How many deals?']);
+      await press(toggle());
+      fake.conversations = ['Asked on the page', 'How many deals?'];
+      await press(toggle());
+      expect(titles()).toEqual(['Asked on the page', 'How many deals?']);
+
+      await press(named('Close'));
+      expect(panel()).toBeNull();
+      fake.conversations = ['Asked later', 'Asked on the page', 'How many deals?'];
+      await press(askButton(app.host));
+      expect(isListed()).toBe(true);
+      expect(titles()).toEqual(['Asked later', 'Asked on the page', 'How many deals?']);
+    });
   });
 
   it('says when the chat could not be loaded, and tries again with the next press', async () => {

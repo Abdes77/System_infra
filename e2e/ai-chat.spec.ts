@@ -219,8 +219,7 @@ test('a person keeps, opens again and deletes a conversation, and reads its answ
     await expect(answer).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
-    // Where the focus is now is not checked: the drawer does not give it back yet, a fault of the
-    // shared shell that is reported to track TUI01 (autobuild/handoff/TUI16/drawer-focus.patch).
+    await expect(answer.locator('a[data-slot="record-chip"]')).toBeFocused();
   });
 
   const hostile = chat.answers.nth(1);
