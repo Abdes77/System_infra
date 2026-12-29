@@ -1083,6 +1083,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TPO1: chain c, since 2026-12-29T21:20Z
 - TPO10: chain c, since 2026-12-29T21:19Z
 - TPO11: chain c, since 2026-12-29T21:20Z
+- TPREP1: chain d, since 2026-12-29T21:31Z
 - TS10B: chain a, since 2026-12-29T16:05Z
 - TS6B: chain a, since 2026-12-29T12:11Z
 - TS6D: chain a, since 2026-12-29T12:21Z
