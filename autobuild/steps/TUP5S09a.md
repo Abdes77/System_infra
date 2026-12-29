@@ -101,3 +101,12 @@ The limit of the self-test is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a w
 - `main` read K1 in 251 s and K2 in 108 s on that state, both "missed on time, complete run passed": the rule for that (section "After the fourth merge") stands. No limit is raised.
 - Least counts now: the browser suite 217, the a11y suite 34 (tools/accept/suites.json). `main` has two checks more, `url-can-parse` and `job-account`: read the counts of the self-test in tools/checks/index.json and tools/checks/fixtures; a smaller number than before is never right.
 - **All five readings of tools/kpi/personal.mjs are stale**: `personal-sweep.ts` (its account) and `tools/kpi/personal/shared.mjs` are among their sources. TUP5S10a read KUP4 alone again (1.9 ms, 20 and 20 statements), before this merge. KUP7, KUP8, KUP13 and QUIET have **never run** with its changed `kpiEnv()` (`NODE_ENV: 'test'`, also for the migration `onDatabase` starts): when one ends without a reading, look there first. KUP13 is the one to look at: the schedules of jobs changed (packages/jobs/src/schedules.ts). For KUP4 (TUP5S10a counted 20 and 20 on `main` d6a2ca746 too), `main` may have changed the number of statements of `config.resolved` and `me.get` once more: red by the number only means both numbers are written down, and the constant is not touched.
+
+## After the seventh and eighth merge of main (29 December 2026; wins over the text above)
+
+`main` 5067f0a71 was merged as ea1307453f (reports/TUP5M5.md; TUP5S09's review made the full verify on it, 7,167 s), `main` 6e466b920 as bc32cd4bb5 (reports/TUP5M6.md); TUP5S09c then repaired `pnpm rehearse:restore`. This step makes the first full verify on that tree. `origin/main` has gone on since: say so and go on; the last merge is made when the pull request is at the head of the lane.
+
+- **K1 must see 156 tables**, not 141: `main`'s own reading is 155 of 155 (autobuild/kpi.json, until this step runs), and this track adds `personal_users`. With 155 the new table was not looked at: `STATUS: BLOCKED`.
+- All five readings of tools/kpi/personal.mjs are older than these merges; the gate takes them again. The other remarks of the section before (K1 and K2 missed only on time, statements of KUP4) stand.
+- packages/server/test/sites/door/counters.test.ts was red by time between 22:30 and 23:00 UTC; its repair came with order 994. Red there in that half hour only: run it alone after 23:00, write both runs down.
+- Wait for the full verify with the waiting command of the gate note; it takes about two hours.

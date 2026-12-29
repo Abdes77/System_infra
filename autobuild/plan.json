@@ -1445,6 +1445,100 @@
       "skip_verify": true
     },
     {
+      "id": "TUP5S09c",
+      "title": "The restore rehearsal knows the table the export leaves out",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A repair of a few lines in one script, already tried and written down (autobuild/reports/TUP5M6.md); the opus review checks that no assertion of the rehearsal got weaker.",
+      "depends_on": [
+        "TUP5S09"
+      ],
+      "covers": [
+        "Q47.13"
+      ],
+      "checks": [
+        "node autobuild/steps/tup5-checks.mjs surface",
+        {
+          "cmd": "pnpm rehearse:restore",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm rehearse:tenant-restore",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/whole.ts",
+        "packages/server/test/isolation/platform-api.test.ts",
+        "tools/checks/lib.mjs",
+        "tools/checks/frozen.mjs",
+        "tools/checks/run.mjs",
+        "tools/kpi/lib.mjs",
+        "tools/kpi/jobs.mjs",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "e2e",
+        "templates",
+        ".github",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/perf",
+        "packages/db/online",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/records.md",
+        "autobuild/UI_DEFERRED.md",
+        "packages/jobs/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages",
+        "apps",
+        "tools/checks",
+        "tools/kpi",
+        "docs/contracts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUP5S09a",
       "title": "Acceptance, first half: full verify, browser suite, K1, K2, the track's KPIs",
       "milestone": "M4",
@@ -1453,7 +1547,8 @@
       "effort": "medium",
       "why": "Runs named commands one after another and writes down what they print; the gate runs the suites itself, so there is no judgement to review. Apart from the documents, because a corrected sentence would make the full verify stale.",
       "depends_on": [
-        "TUP5S09"
+        "TUP5S09",
+        "TUP5S09c"
       ],
       "covers": [
         "Q47.2",

@@ -367,7 +367,7 @@ function surface() {
     [/^(e2e|templates|\.github)\//, 'the track adds no browser test, no template and no workflow'],
     [/^packages\/[^/]+\/test\/contract\//, 'no frozen test changes; a change the work needs is reported, not made'],
     [/^docs\/contracts\/(?!configuration\.md$|permissions\.md$)/, 'only configuration.md and permissions.md change'],
-    [/^tools\/(accept|perf|rehearse)\/|^tools\/verify\.mjs$/, 'no limit, floor or gate is changed'],
+    [/^tools\/(accept|perf)\/|^tools\/rehearse\/(?!restore\.mjs$)|^tools\/verify\.mjs$/, 'no limit, floor or gate is changed (of the rehearsals only restore.mjs, by TUP5S09c)'],
     [/^tools\/checks\/(?!personal-tables\.mjs$|index\.json$|fixtures\/personal-tables\/|test\/personal-tables\.test\.ts$)/, 'the one new check is personal-tables'],
     [/^tools\/kpi\/(?!personal\.mjs$|personal\/|test\/personal[^/]*\.test\.ts$)/, "the track's measures stand in tools/kpi/personal.mjs and tools/kpi/personal/"],
     [/(^|\/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|biome\.json|vitest\.config\.ts|playwright[^/]*\.config\.ts)$/, 'no dependency and no test setting is changed'],
