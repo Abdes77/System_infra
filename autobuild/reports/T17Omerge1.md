@@ -49,5 +49,6 @@ Folders: `packages/server/test/{purchasing,billing}`, `packages/api-contract/tes
 
 ## Not verified
 
-- The full `pnpm verify`, the browser suites, the KPIs and the rest of the isolation and permission suites were not run.
-- The correction of `1700` and the changed isolation test have had no independent review; it is required (tenant isolation) and listed in `autobuild/FABLE_OWED.md`.
+- The correction of `1700` and the changed isolation test: reviewed and approved (`T17Omerge1.review.md`); the second look listed in `autobuild/FABLE_OWED.md` is still open.
+- **No full `pnpm verify` of the merge ran to its end.** One was started and stopped by the orchestrator after 60 minutes, with 1,890 of about 3,300 files done: typecheck and lint exit 0, one test failed, and the orchestrator had started a second test run beside it by mistake, so its result could not count. The failed test is main's `packages/server-admin/test/export-delete/export-delete.test.ts` "refuses to export or delete a tenant another region serves" (5,005 ms, its limit is 5 s; it ended before the second run was started). The file passes alone twice, 26 of 26. Its cause was not looked for. The full run of T17OS02 is the first that covers the merged code.
+- The browser suites, the KPIs and the rest of the isolation and permission suites were not run.
