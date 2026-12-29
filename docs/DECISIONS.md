@@ -16508,3 +16508,12 @@ The corrections of the payment events after their required review (R14c), decide
 - CONTRACT 2026-12-29 | file: `docs/contracts/permissions.md` | sha256: 41d8bd721de864e8a7a25752ee4d7c4bc8648f39bd19d85cdb4d4f3cca7b89d0 | merge of: e843b018375ca9961616ef4a9f3910f3e5b82e6522176a3c2669c316eb91a36d, 9e639797ebc868292c786e9d4dd8a0249cbb1c3ecb402644ce6c39a316d4a6a9
 
 - TS7B merge of main (261b64f3a, TVSP2, 29 December 2026): 25 test files of this track (regions, tenants, standby, local stack) start and end with fresh modules, as main's 500 did, and run in `node-fresh`. In a process of their own stay `registry/touch.test.ts` (writes a global), the four files of the isolation suite, `request-path.test.ts` (main's list) and the two slow ones. `vitest.config.ts` is main's, unchanged. `tools/test/count-baseline.json` is main's with the entries of the files run here put in: a whole run did not fit before the push; none of main's titles is gone.
+
+## TIP10S07: the pretended camera and the browser test under the hosted headers (29 December 2026)
+
+- TIP10S07: `e2e/code-reader.spec.ts` builds and serves a page of its own (`e2e/code-reader-page.ts`, `.tmp/code-reader-page/`), because no screen has the reader yet and the stack of `pnpm test:e2e` sends no content policy. When TIP6 has a screen with the reader, this file stays: it is the only browser test under all the headers of the hosted client.
+- TIP10S07: that page loads the reader by `import()` in an effect and not by `React.lazy`: React holds back what a `Suspense` waited for by 0.3 s, and Playwright then looks again only 0.5 s later, which cost the file 3 s of its 15.
+- TIP10S07: after `takeAway()` the pretended camera answers `NotFoundError` until the next `show()`, as a camera that was pulled out does; `refuse()` answers `NotAllowedError` until then. The brief left open what comes after.
+- TIP10S07: a headless Chromium hides no page (a minimised window stays `visible`), so the test sets `document.visibilityState` and sends `visibilitychange` itself. So the browser's own event is not proven here; it needs a browser with a window or a phone.
+- TIP10S07: the PNG file of a drawn picture is written by a few lines on Node's `zlib` (`e2e/camera.ts`). The installed packages do not fit: `png-js` only reads, `@jsquash/png` is WebAssembly for the server's pictures.
+- TIP10S07: a sandboxed frame gets no camera in Chromium whatever our header says (`SecurityError`, also with `camera=*`); the rows of the test say so, and `docs/THREAT_MODEL.md` (CAM-4) does not count it as the header's work.
