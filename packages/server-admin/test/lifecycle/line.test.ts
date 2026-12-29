@@ -1918,7 +1918,9 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
       await expectUntouched(w);
       expect(await removalBegun(w.id, authDb('admin'))).toBe(false);
       await endMove();
-      expect((await go(w)).state).toBe('done');
+      // The wait is over by the database's clock too.
+      const later = at((runs + 1) * HOUR);
+      expect((await go(w, {}, { databaseNow: async () => later })).state).toBe('done');
       await expectEnd(w, 'done', null);
     },
   );

@@ -44,6 +44,17 @@ All 22 are resolved.
 - **Speed of the copy**: the look for rows above the snapshot is one statement for all tables, and the pace reads no count of
   active backends when there is no limit on them. No check does less.
 
+## Tests corrected
+
+- **Queue stand-ins without `databaseId`** (`tenant-payments/look.test.ts`, `payments-rig.ts`, `workflows/failed-for-good.test.ts`,
+  `background/records-formula-failed.test.ts`). A real `Queue` always has it, and `runJob` leaves an event alone whose tenant lives
+  in another database than its queue, so every run was `skipped`. The stand-ins say `main` now.
+- **OpenID Connect in `hosting/signin-moving.test.ts`**: main lets a new person in only with an address the provider confirms. The
+  person of the case has `emailVerified: true`, as in main's own tests.
+- **`tenant-payments/accounts.test.ts`**: the helper that stops a call before its commit also stopped the new question whether the
+  workspace takes writes, so before the account was made. It passes over that question, and one case now also expects the account.
+- The cases over every table in `packages/db/test/copy` have their set-up in `beforeEach`; no limit and no assertion changed.
+
 ## New tables
 
 All 22 are in `packages/db/src/copy/policies.ts`; main brings no table without a policy.
@@ -78,9 +89,10 @@ main changes both without a time a round could see.
 | `pnpm lint`, `pnpm check` | exit 0, exit 0 |
 | `pnpm test packages/db/test/{copy,write-path,migrate} packages/jobs/test` | 65 files passed, 1 skipped; 1,093 tests passed, 3 skipped. Before the last cases in `schedule`, `clean` and `line` were written |
 | `pnpm test packages/db/test/copy/{schedule,clean}.test.ts` | 2 files, 79 tests passed, with the last cases |
-| `packages/server/test/{hosting,voice,tenant-payments}` | running |
-| `packages/db/test/{generated,registry,hosting,contract,lifecycle}`, snapshot, `tools/db`, `tools/checks/test`, `packages/i18n` | left |
-| `packages/server-admin/test/{lifecycle,export-delete,tenant-access,experiments,restore,logs}`, `hosting-refusal` | left |
+| `packages/server/test/{hosting,voice,tenant-payments}` | first run: 187 tests red in 6 files, 923 passed. Causes under "Tests corrected"; repaired, the second run is left |
+| `packages/db/test/{generated,registry,hosting,contract,lifecycle}`, snapshot, `tools/db`, `tools/checks/test`, `packages/i18n` | 75 files passed, 1 red; 2,820 tests passed, 1 red: "keeps both windows" of `tools/db/test/move.test.ts` ran 5,548 ms of its 5,000. Its set-up now stands before the case; the second run is left |
+| `packages/server-admin/test/{lifecycle,export-delete,tenant-access}`, `hosting-refusal` | 25 files passed, 1 red; 560 tests passed, 1 red: a new case of `line.test.ts` held the database's clock still after the wait. Corrected; the second run is left |
+| `packages/server-admin/test/{experiments,restore,logs}` | running |
 | `packages/server/test/{sso,scim,auth,network,request-path}` | left |
 | `packages/server/test/{isolation,billing-stage,assistant,limits,procedures,feed}` | left |
 | `pnpm kpi:k1 --gate` | left |
@@ -122,6 +134,11 @@ No brief was changed. What report 4 lists for a brief still holds unless it is c
   it. Removing it was refused, so it is still there. It does no harm.
 - `autobuild/state.json` had a changed `watchdog` value before this work began. It is the orchestrator's and went into the commit with
   `git add -A`.
+
+- An automatic deletion that waited for a move is due again by the clock of the process, and is asked at its line by the clock of the
+  database. Is that one behind, it ends `cancelled` `not_due` and is announced anew: nothing is lost, only time. Not repaired.
+- The lines `<claude-code-hint …>` in test logs are written by the package `stripe` when it finds itself run by a coding agent.
+  They are not this product's and no test failed for them.
 
 ## Not verified
 
