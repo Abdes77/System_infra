@@ -12,19 +12,18 @@
   {
     "id": "test:e2e",
     "command": "pnpm test:e2e",
-    "result": "fail",
-    "exitCode": null,
-    "seconds": 2400.1,
-    "at": "2026-12-25T20:20:08.268Z",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 2142.7,
+    "at": "2026-12-29T23:49:11.589Z",
     "counts": {
-      "passed": 0,
+      "passed": 237,
       "failed": 0,
       "flaky": 0,
       "skipped": 0,
       "didNotRun": 0
     },
-    "timedOut": true,
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n  ✓  215 [chromium] › e2e/two-users.spec.ts:561:1 › the same role: once the shell knows, no entry of the first person is served (5.4s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2aeb7-e4ae-754c-8727-fe81767d77d7\",\"key\":\"db.concurrent\"}\n  ✓  216 [chromium] › e2e/two-users.spec.ts:572:1 › the preview of the builder: another role, then a preview of the second person (4.1s)\n  ✓  217 [chromium] › e2e/two-users.spec.ts:625:3 › with the change feed › another role: an answer of the feed gives the tab to the second person (4.2s)\n  ✓  218 [chromium] › e2e/two-users.spec.ts:636:3 › with the change feed › the same role: a navigation after 30 s gives the tab to the second person (3.3s)\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"totals.sync\"],\"claimed\":2,\"sent\":0,\"waiting\":0}\n  ✓  219 [chromium] › e2e/two-users.spec.ts:649:3 › with the change feed › the same role: a tab left alone learns by the poll of 300 s (20.6s)\n  ✓  220 [chromium] › e2e/two-users.spec.ts:658:1 › the staff console: another staff member signs in, and nothing of the first is painted (2.1s)\n ELIFECYCLE  Command failed.\n\ntimed out after 2400 s"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\",\"inbox.sweep\",\"schedule.calendars.sync\",\"totals.sync\"],\"claimed\":4,\"sent\":1,\"waiting\":0}\n  ✓  236 [chromium] › e2e/inbox.spec.ts:40:1 › a customer is answered and a meeting is booked (9.3s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n  ✓  237 [chromium] › e2e/inbox.spec.ts:159:3 › on a phone › a long conversation on a phone (4.0s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c414-a5fd-756c-8b81-ce6ad4262df6\",\"key\":\"db.concurrent\"}\n\n  237 passed (35.4m)"
   },
   {
     "id": "test:a11y",
