@@ -241,6 +241,7 @@ describe('the grant, the feature, the step-up and the version', () => {
         },
         isDefault: true,
         version: 0,
+        editable: true,
         available: { methods: ALL_FIRST, secondFactor: true, ssoRequired: false },
       },
     });
@@ -316,21 +317,23 @@ describe('validation', () => {
     expect(await versionOf()).toBe(0);
   });
 
-  it('second_factor_unavailable: required while no authenticator is deployed and no passkey accepted', async () => {
+  it('second_factor_unavailable: required while no authenticator is deployed, also with passkeys', async () => {
     const admin = ws.members.admin.session.cookie;
     vi.stubEnv('SIGNIN_METHODS', 'password,passkey');
     try {
       expect(
         await issuesOf(policy({ methods: ['email-code', 'password'], secondFactor: 'required' })),
       ).toEqual(['second_factor_unavailable']);
-      // With a passkey accepted it can be required (the caller signed in with one).
+      // Passkeys alone do not do (J-3): whoever has none yet could not get in to add one.
       await setSession(admin, { methods: ['passkey'] });
-      const ok = await asAdmin('signin.policySet', {
-        policy: policy({ methods: ['email-code', 'passkey'], secondFactor: 'required' }),
-        version: 0,
-        dryRun: true,
+      for (const methods of [['email-code', 'passkey'], ['passkey']]) {
+        expect(await issuesOf(policy({ methods, secondFactor: 'required' }))).toEqual([
+          'second_factor_unavailable',
+        ]);
+      }
+      expect((await asAdmin('signin.policyGet')).data).toMatchObject({
+        available: { secondFactor: false },
       });
-      expect(ok.status, JSON.stringify(ok.data)).toBe(200);
     } finally {
       vi.stubEnv('SIGNIN_METHODS', BUILT.join(','));
       await setSession(admin, { methods: ['email-code'] });

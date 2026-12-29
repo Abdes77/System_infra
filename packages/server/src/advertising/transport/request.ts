@@ -34,6 +34,16 @@ const RESTLI_METHODS: Readonly<Record<string, string>> = {
   BATCH_CREATE: 'POST',
   DELETE: 'DELETE',
 };
+/**
+ * By these two LinkedIn reads a request: the version of its API and that of its notation. The look at
+ * the account (`accounts.ts`) reads it by the same two, so only the values the wire writes go out.
+ * They stand here a second time on purpose: `platforms/linkedin/door.test.ts` holds them equal to the
+ * wire, so a new version of the wire is seen there first.
+ */
+export const LINKEDIN_HEADERS = {
+  'linkedin-version': '202611',
+  'x-restli-protocol-version': '2.0.0',
+} as const;
 const PLACEHOLDER_START = '{{secret:';
 const PLACEHOLDER = /\{\{secret:([A-Za-z]+)\}\}/g;
 
@@ -145,6 +155,7 @@ export function checkRequest(
 
   checkHeaders(platform, request);
   checkPlaceholders(platform, at, request);
+  if (platform === 'linkedin') checkLinkedinHeaders(at, request);
   if (platform === 'meta') checkMetaMembers(at, request.body);
   // No wire writes a query for Google, whose servers also read system parameters there.
   if (platform === 'google' && at.query !== null) refuse('query');
@@ -185,6 +196,15 @@ function checkHeaders(platform: BuiltAdsPlatform, request: WireRequest): void {
         RESTLI_METHODS[value] === request.method;
       if (!fits) refuse('method override');
     }
+  }
+}
+
+/** `LINKEDIN_HEADERS` exactly, after `checkHeaders`: none is there twice. An upload may have none. */
+function checkLinkedinHeaders(at: AddressParts, { headers }: WireRequest): void {
+  const sent = new Map(Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]));
+  for (const [name, right] of Object.entries(LINKEDIN_HEADERS)) {
+    const value = sent.get(name);
+    if (value === undefined ? !isUpload(at) : value !== right) refuse('version');
   }
 }
 

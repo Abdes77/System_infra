@@ -12,6 +12,7 @@ import { Alert, AlertDescription, Button } from '@erp/ui';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { api, bindSchedule, errorCode, meQuery, queryClient } from '../../api';
+import { type OwnWork, ownWork } from '../../own-api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -157,10 +158,10 @@ function useBottomBarHeight(): number {
 }
 
 /** Keeps the cached settings no older than what was just read. */
-const cache = (read: Settings) => queryClient.setQueryData<Settings>(KEY, read);
-const readSettings = async (): Promise<Settings> => {
-  const read = await getSettings();
-  cache(read);
+const keep = ({ cache }: OwnWork, read: Settings) => cache.setQueryData<Settings>(KEY, read);
+const readSettings = async (work: OwnWork): Promise<Settings> => {
+  const read = await work.ask(getSettings);
+  keep(work, read);
   return read;
 };
 
@@ -178,27 +179,29 @@ const AT_ONCE = { networkMode: 'always' } as const;
  * else it is not known. At a conflict they are read too, for the version may have moved without
  * anybody else's save: a bind, or an earlier save of this page that had no answer. `mine` holds the
  * rules (`keyOf`) this page read or sent; when it is those that are stored, the save goes out once
- * more with the version just read.
+ * more with the version just read. All of it is `work` of the member who pressed: once somebody else
+ * is signed in nothing more is sent, and no answer is kept.
  */
 async function save(
+  work: OwnWork,
   rules: ScheduleRules,
   expectedVersion: number,
   mine: readonly string[],
 ): Promise<Saved> {
   try {
-    const read = await answered(() => api.schedule.settings.set({ rules, expectedVersion }));
-    cache(read);
+    const read = await answered(() => work.api.schedule.settings.set({ rules, expectedVersion }));
+    keep(work, read);
     return { kind: 'saved', read };
   } catch (error) {
     const code = errorCode(error);
     if (code === 'CONFLICT') {
-      const read = await getSettings().catch(() => null);
+      const read = await work.ask(getSettings).catch(() => null);
       if (read && sameRules(read.rules, rules)) {
-        cache(read);
+        keep(work, read);
         return { kind: 'saved', read };
       }
       if (read && read.version > expectedVersion && mine.includes(keyOf(formOf(read.rules)))) {
-        return save(rules, read.version, []);
+        return save(work, rules, read.version, []);
       }
       return { kind: 'conflict' };
     }
@@ -212,20 +215,23 @@ async function save(
           .filter((p) => p !== null),
       };
     }
-    const read = await readSettings().catch(() => null);
+    const read = await readSettings(work).catch(() => null);
     if (read && sameRules(read.rules, rules)) return { kind: 'saved', read };
     return { kind: 'unknown', read };
   }
 }
 
 /** Only the Calendly part changes: the rules and the version a save sends stay as they are. */
-const cacheCalendly = (calendly: Settings['calendly']) => {
+const cacheCalendly = ({ cache }: OwnWork, calendly: Settings['calendly']) => {
+  if (!cache.mine()) return;
   calendlyChanges += 1;
-  queryClient.setQueryData<Settings>(KEY, (old) => old && { ...old, calendly });
+  cache.setQueryData<Settings>(KEY, (old) => old && { ...old, calendly });
 };
 
 function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
   const { t } = useTranslation('meetings');
+  // The shell draws the page anew for another user: this is the member's who sees it now.
+  const [work] = useState(ownWork);
   const [held, setHeld] = useState<Held>(() => heldOf(settings));
   const [submitted, setSubmitted] = useState(false);
   const [refused, setRefused] = useState<Problem[]>([]);
@@ -274,14 +280,14 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
       mutationFn: async ({ rules }: { rules: ScheduleRules; sent: Form }) => {
         let { version } = held;
         if (versionBehind.current) {
-          const read = await readSettings().catch(() => null);
+          const read = await readSettings(work).catch(() => null);
           if (read) {
             // Only the version may move: rules somebody else saved meanwhile stay a conflict.
             if (keyOf(formOf(read.rules)) === keyOf(held.base)) version = read.version;
             versionBehind.current = false;
           }
         }
-        return save(rules, version, [keyOf(held.base), ...unanswered.current]);
+        return save(work, rules, version, [keyOf(held.base), ...unanswered.current]);
       },
       onSuccess: (result, { rules, sent }) => {
         if (result.kind === 'saved') {
@@ -316,7 +322,7 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
     {
       ...AT_ONCE,
       onSettled: settled,
-      mutationFn: readSettings,
+      mutationFn: () => readSettings(work),
       onSuccess: (read) => {
         unanswered.current = [];
         setHeld(heldOf(read));
@@ -338,12 +344,12 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
         let answer: Awaited<ReturnType<typeof bindSchedule>> | null = null;
         let error: unknown;
         try {
-          answer = await bindSchedule();
+          answer = await work.ask(() => bindSchedule());
         } catch (e) {
           error = e;
         }
         // Read in both cases: a bind raises the version, and a lost answer may have bound.
-        const read = await readSettings().catch(() => null);
+        const read = await readSettings(work).catch(() => null);
         return { answer, error, read };
       },
       onSuccess: ({ answer, error, read }) => {
@@ -352,7 +358,7 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
           versionBehind.current = true;
           // Without a read the answer still says how it stands.
           if (answer) {
-            queryClient.setQueryData<Settings>(
+            work.cache.setQueryData<Settings>(
               KEY,
               (old) => old && { ...old, binding: answer.binding },
             );
@@ -506,7 +512,11 @@ function SchedulingForm({ me, settings }: { me: PageMe; settings: Settings }) {
         </div>
       </form>
       {me.features.includes('schedule.calendly') ? (
-        <Calendly me={me} calendly={settings.calendly} onState={cacheCalendly} />
+        <Calendly
+          me={me}
+          calendly={settings.calendly}
+          onState={(state) => cacheCalendly(work, state)}
+        />
       ) : null}
       <LeaveGuard dirty={dirty} />
     </section>

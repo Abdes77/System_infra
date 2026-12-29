@@ -54,6 +54,11 @@ const TypeScope = createContext<string | undefined>(undefined);
 export const TypeScopeProvider = TypeScope.Provider;
 export const useTypeScope = (): string | undefined => useContext(TypeScope);
 
+/** The place the nearest object above chose (`on`), such as the page of a customer. */
+const PlaceScope = createContext<string | undefined>(undefined);
+export const PlaceScopeProvider = PlaceScope.Provider;
+export const usePlaceScope = (): string | undefined => useContext(PlaceScope);
+
 /** The data source the form's settings name (`dataSourceId`): its parameters and columns. */
 const DataSourceScope = createContext<string | undefined>(undefined);
 export const DataSourceScopeProvider = DataSourceScope.Provider;

@@ -130,7 +130,7 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
               >
                 {t(`chat.${ended ?? 'history.loadFailed'}`)}
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div data-slot="chat-way-on" className="flex flex-wrap gap-2">
                 {ended === null ? (
                   <Button ref={wayOn} variant="outline" onClick={openAgain}>
                     {t('chat.history.retry')}

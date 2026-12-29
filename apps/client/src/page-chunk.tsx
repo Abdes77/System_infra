@@ -28,7 +28,10 @@ type DepsOf<M> = M extends { loadData: (me: PageMe, client: QueryClient, deps: i
 
 /** A page that is its own chunk; `load` is what its route's loader awaits. */
 export type PageChunk<P extends object, D = undefined> = ((props: P) => ReactElement | null) & {
-  load: (deps?: D) => Promise<void>;
+  /** With `allow`, the data is loaded only when it answers true, asked once the chunk is there. */
+  load: (deps?: D, allow?: () => Promise<boolean>) => Promise<void>;
+  /** For a component that needs the module's exports before it draws the page: suspends. */
+  ready: () => void;
 };
 
 /**
@@ -84,8 +87,9 @@ export function pageChunk<P extends object>(
     );
     return loading;
   };
-  const load = async (deps?: unknown): Promise<void> => {
+  const load = async (deps?: unknown, allow?: () => Promise<boolean>): Promise<void> => {
     await loadChunk();
+    if (allow && !(await allow())) return;
     if (!loadData) return;
     const me = cachedMe();
     if (me) await loadData(me, queryClient, deps);
@@ -94,7 +98,10 @@ export function pageChunk<P extends object>(
     if (!Loaded) use(loadChunk());
     return Loaded ? <Loaded {...props} /> : null;
   }
-  return Object.assign(ChunkPage, { load });
+  const ready = () => {
+    if (!Loaded) use(loadChunk());
+  };
+  return Object.assign(ChunkPage, { load, ready });
 }
 
 /**

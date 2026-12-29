@@ -19,12 +19,13 @@ const STANDARD = [
   'inboxLeads',
   'list',
   'meetings',
+  'module_panels',
   'tabs',
   'text',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 15 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 16 standard types, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {

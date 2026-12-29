@@ -77,6 +77,19 @@ const me = () => ({
   billingAlert: null,
   locked: false,
   support: null,
+  // The entries as the server answers them (packages/server/test/shell/entries.test.ts).
+  shell: {
+    user: [
+      ...(fake.features.includes('ai.chat')
+        ? [{ key: 'chat', labelKey: 'shell:chat.menu', to: '/chat' }]
+        : []),
+      { key: 'builder', labelKey: 'shell:builder', to: '/builder' },
+    ],
+    settings: [],
+    menu: [],
+    numbers: [],
+    ask: fake.features.includes('ai.chat'),
+  },
 });
 
 /** The fake `api`: every `api.<group>.<procedure>(input)` is noted, then answers. */
@@ -235,7 +248,8 @@ afterEach(async () => {
 describe('the page /chat', () => {
   it('shows the chat block under its heading, with its code loaded before the page', async () => {
     const app = await mountApp('/p/start');
-    expect(app.heading()).toBe('Start');
+    // The code of the page's block is real and loads when it is first asked for.
+    await vi.waitFor(() => expect(app.heading()).toBe('Start'), { timeout: 5000 });
     let empty = 0;
     const observer = new MutationObserver(() => {
       if (app.host.querySelector('[data-slot="block-loading"]')) empty += 1;
