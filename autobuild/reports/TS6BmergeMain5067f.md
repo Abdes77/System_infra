@@ -99,6 +99,8 @@ Expected red by time or date: `lifecycle/stack.slow.test.ts` in the last week of
 
 ## Briefs still to come: what no longer fits
 
+Corrected since in the briefs themselves (commit `TS6B: the briefs follow the joined tree`); the list stays as the record. Not seen when it was written: of C17 the half (c), `pnpm db:versions --gate` once more in job `deploy`, main left to this track (ORCHESTRATOR_NOTES.md, "Main 5067f0a71, joined during TS6BS14b").
+
 - **TS6BS14c.** The lines of its table moved: `health/facts.ts` 182, 183, 188, 210; `server-admin/src/app.ts` 414, 417; `fleet/alert-rules.ts` 120, 140, 141. `health.ts`, `rollouts/gate.ts`, `procedures/jobs.ts` and `routes/cron.ts` are as named, and there is no new place that opens a queue. `packages/db/migrations/tenant/3011_queue_figures.sql` is still free. `queue.ts` has a new function, `dueSchedules`, for whoever holds the queue's login. Clauses 1.4 and 1.7 of tenancy.md have more text of main's (tables of T15D; `close_tenant_writes`): the added words go beside it, and the record line starts from 1e698245.
 - **TS6BS14d.** Its paths are all there. The new ring belongs in no step of `ci.yml`; the test "job migrate gives each step its own secrets" holds that.
 - **TS6BS15.** The sums are unchanged: core 12,596 of 12,600 s, all 15,851 of 16,200 s, 112 suites. `minPassed` is 217 (`test:e2e`) and 34 (`test:a11y`). The baseline of "not worse than before" is main's `kpi.json` of 5067f0a71 (K1 there: 4280 cases, 141 tables, 331 procedures, 74 jobs), not that of b069e2035.

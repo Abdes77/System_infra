@@ -77,7 +77,7 @@
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
-      "target": "not worse than before this track (main at b069e2035)",
+      "target": "not worse than before this track (main at b069e2035), nor than main at 5067f0a71, which is joined",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
       "step": "TS6BS15"
     },
@@ -1028,7 +1028,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14c packages/db/test/jobs-roles.test.ts packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts packages/db/test/queue-lag.test.ts packages/db/test/queue-figures.test.ts packages/db/test/security/definer-functions.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/regions/guard.test.ts packages/server/test/health/queue-lag.test.ts packages/server/test/health/readiness.test.ts packages/server/test/health/ready-route.test.ts packages/server/test/isolation/health-ready.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/background/cron-drain.test.ts packages/server/test/background/cron-drain-default.test.ts packages/server-admin/test/jobs.test.ts packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14c packages/db/test/jobs-roles.test.ts packages/db/test/queue.test.ts packages/db/test/queue-tables.test.ts packages/db/test/queue-lag.test.ts packages/db/test/queue-figures.test.ts packages/db/test/security/definer-functions.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/write-path/exports.test.ts packages/db/test/regions/guard.test.ts packages/server/test/health/queue-lag.test.ts packages/server/test/health/readiness.test.ts packages/server/test/health/ready-route.test.ts packages/server/test/isolation/health-ready.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/background/cron-drain.test.ts packages/server/test/background/cron-drain-default.test.ts packages/server-admin/test/jobs.test.ts packages/server-admin/test/cron/cron.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/health.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/fleet/tick.test.ts packages/server-admin/test/fleet/databases.test.ts packages/server-admin/test/rollouts/tick.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/fleet.test.ts",
           "timeout_s": 2400
         }
       ],
@@ -1066,7 +1066,7 @@
         "node autobuild/steps/ts6b-checks.mjs ci",
         "node autobuild/steps/ts6b-checks.mjs hourly",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14d packages/db/test/registry/seal.test.ts packages/db/test/registry/registry.test.ts packages/db/test/registry/dispatch.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/registry/grants.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/client-functions.test.ts tools/db/databases.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/jobs/test/registry-databases.test.ts packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts packages/jobs/test/drain.test.ts packages/server/test/isolation/registry-worker.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/health/ready-route.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/jobs.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14d packages/db/test/registry/seal.test.ts packages/db/test/registry/registry.test.ts packages/db/test/registry/dispatch.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/registry/grants.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/regions/guard.test.ts packages/server/test/isolation/client-functions.test.ts tools/db/databases.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/jobs/test/registry-databases.test.ts packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts packages/jobs/test/drain.test.ts packages/server/test/isolation/registry-worker.test.ts packages/server/test/isolation/dispatch-role.test.ts packages/server/test/health/ready-route.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/asleep.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts packages/server-admin/test/jobs.test.ts packages/jobs/test/region-databases.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/server/test/health/readiness.test.ts tools/deploy/test/region-env.test.ts tools/standby/test/no-leak.test.ts",
           "timeout_s": 2400
         }
       ],
@@ -1090,7 +1090,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only the cheap parts, so no review.",
+      "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (full pnpm verify, strict run, readings, caps) and repeats only K1, K2, the split runs, the files of the two new suites and the cheap parts, so no review.",
       "depends_on": [
         "TS6BS14d"
       ],
@@ -1125,6 +1125,10 @@
           "timeout_s": 600
         },
         "node autobuild/steps/ts6b-checks.mjs suites",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/targets.slow.test.ts packages/db/test/migrate/all.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/db/test/hosts/*.test.ts tools/neon-mock/test/*.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts",
+          "timeout_s": 1800
+        },
         "node tools/accept/run.mjs --floor",
         "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
         {
@@ -1132,7 +1136,7 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/regions packages/server/test/regions packages/jobs/test/region-loops.test.ts packages/jobs/test/region-databases.test.ts packages/server-admin/test/tenants tools/regions/test tools/standby/test/regions.test.ts tools/standby/test/migrate.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/regions packages/server/test/regions packages/jobs/test/region-loops.test.ts packages/jobs/test/region-databases.test.ts packages/server-admin/test/tenants tools/regions/test tools/standby/test/regions.test.ts tools/standby/test/migrate.test.ts packages/db/test/jobs-roles.test.ts packages/db/test/queue-figures.test.ts packages/db/test/security packages/jobs/test/registry-databases.test.ts packages/jobs/test/sleep.test.ts packages/jobs/test/sleep-others.test.ts packages/jobs/test/drain.test.ts packages/server/test/health/queue-lag.test.ts packages/server/test/health/readiness.test.ts packages/server-admin/test/jobs.test.ts packages/server-admin/test/rollouts/gate.test.ts packages/server-admin/test/rollouts/tick.test.ts tools/deploy/test/region-env.test.ts tools/standby/test/no-leak.test.ts",
           "timeout_s": 1500
         },
         {
