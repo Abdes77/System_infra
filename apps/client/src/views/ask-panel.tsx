@@ -40,7 +40,7 @@ export function AskPanel({ registry, open, onClose }: AskPanelProps) {
   // conversation that takes no more questions has no input.
   useEffect(() => {
     const definition = registry.get(CHAT.type);
-    if (!open || !definition || home.querySelector('[data-slot="chat-block"]')) return;
+    if (!open || !definition || home.querySelector(`[data-block-id="${CHAT.id}"]`)) return;
     let current = true;
     void loadBlock(definition).then(() => {
       if (current) setChat({ ...CHAT });
