@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T03:32:33Z",
-  "runner": "01LiNex3pji4HERxwXibVezg",
+  "runner": "016VpDmkeaQk1P8XREQY5huu",
   "lean": true,
   "current": {
     "id": "TUI16S08a",
     "phase": "build",
     "attempt": 1,
     "base": "570f9bf75ade91996f4b509ca060cd54700284ee",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T12:29:44Z"
   },
   "steps": {
@@ -139,8 +139,8 @@
     "TUI16S15",
     "TUI16S16"
   ],
-  "watchdog": "trig_0157sAhsAnf1Rk7GPwy6fvmJ",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T03:32:36Z",
-  "taken_over_at": "2026-12-24T21:53:58Z",
+  "taken_over_at": "2026-12-29T12:38:25Z",
   "reason": "parked for the weekly limit, chain session's order; see autobuild/handoff/TUI16/HANDOVER.md"
 }
