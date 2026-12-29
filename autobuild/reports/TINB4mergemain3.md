@@ -1,6 +1,5 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-(Provisional: everything below is done; only the full `pnpm verify` is still running. The first line changes with its result.)
 
 # TINB4: second merge of main (3e7bada168) and the first tests of both merges
 
@@ -72,3 +71,7 @@ SHARED WITH TEVL2: none in this merge: `extractLeadFacts`, `assessLead`, the lea
 Deviations: none from the order.
 
 Skipped: the inbox browser tests and `pnpm test:a11y` of the earlier report's list, point 8, which this order did not name.
+
+The second full run, on the merge before the repairs of its review (84778f4dd1): 144,355 passed, 86 skipped, 0 failed; `review-order41` green. The repairs' own tests are in `TINB4mergemain3.repair.md`; the next full run is TINB4S08g's.
+
+Verify: exit 0 in 7008 s

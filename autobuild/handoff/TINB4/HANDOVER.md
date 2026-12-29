@@ -5,7 +5,7 @@ Branch `claude/final-build-tinb4-e-f` (chain F, copy of chain E's `claude/final-
 ## 29 December 2026, 20:35 UTC: chain A has the track (this section wins over the older notes)
 - Branch `claude/final-build-tinb4-e-f-a` (push only here), chain session `session_016VpDmofqeEMTHahKnhzyj4`, check-in `trig_01P1cPKEBdK54t2o34kumEiN`.
 - Done: S08i with its gate (19 of 23); main 44bf6a0d12 and then main 3e7bada168 merged, the second reviewed blind (`autobuild/reports/TINB4mergemain3.review.md`), its findings R1 to R3 repaired (`TINB4mergemain3.repair.md`); the corrected briefs and plan of `next/` applied; commit 6aaa9b1a4 (CRM import profiles) was already in the tree.
-- Open: the full verify of the merge (started 19:59 UTC, before the repairs) and the database tests the repair report lists. Then S08g, S08j, S09, S10, S11, the closing. Main is merged once more only at the closing.
+- The full verify of the merge: exit 0 in 7,008 s (144,355 passed); the repairs' own tests: 6,701 passed. Then S08g, S08j, S09, S10, S11, the closing. Main is merged once more only at the closing.
 - Nobody but the session waits for a full verify (`START_29DEC.md`, last section; `TINB4-common.md` section 1). It takes about two hours on this container.
 
 ## To go on

@@ -66,3 +66,5 @@ New or changed cases first, if time is short:
 ```
 pnpm test packages/server/test/assistant/card.test.ts packages/server/test/assistant/rules.test.ts packages/server/test/assistant/texts.test.ts packages/server/test/csv/csv-dry-defaults.test.ts
 ```
+
+Run by the session on 29 December, 22:11 UTC, after the full verify: the owed database tests together, 157 files, 6,701 passed, 0 failed, 0 skipped (exit 0).
