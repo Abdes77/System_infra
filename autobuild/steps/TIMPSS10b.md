@@ -23,6 +23,7 @@ One test goes the way a person goes, only through the API and the real jobs: fil
 - **KIMP7**: the test counts each decision the person takes from the file to the finished preview; at most 3. What counts as a decision stands in a comment: a call that carries a choice, not a start.
 - **Silence**: a published workflow and a webhook subscription on every record write; 0 runs and 0 deliveries from the import; both for one ordinary save beside it.
 - **The person's choice**: a second, smaller load with `setsOff: ['workflows', 'webhooks']`: exactly one run and one delivery for each record. The option is changed back after the start; the run keeps its copy.
+- **Both modes**: the second load brings new rows and changed ones of the same table; the test reads from `tenant.imports` that the new went as `create`, the changed as `upsert`.
 - What S11 needs to go the same way (the workbook, the people, the fingerprint of the workspace) stands in `path-support.ts`; S11 imports it and changes nothing there.
 
 ## Done when

@@ -6,7 +6,10 @@ In paths, `S` is `packages/server/src`, `T` is `packages/server/test`. "The gate
 ## Facts that differ from the design
 
 - The ledger's version column is `written_version`, null until settled. Never pass it as `expectedVersion`.
-- Migrations 4000 to 4006 are used up. None is planned. If one is truly needed: `STATUS: BLOCKED` with the reason.
+- Migrations 4000 to 4006 are used up and TIMPS2 has 4007. None is planned here. If one is truly needed it is 4008: `STATUS: BLOCKED` with the reason.
+- **C4 is changed: two modes, not always `upsert`.** A new row (pass 1, no link) goes to T06C as `mode: 'create'` with the `id` column; an update (a linked row, and every row of pass 2) as `mode: 'upsert'`. `upsert` calls `store.get`, which answers `forbidden` for every row to a role that may create but not read. So a batch holds one action.
+- **C11's hash** is not that of the handed cells: `contentHash` is always taken over the row prepared for a **create**, both passes, whatever the action (S03).
+- A plan never names a type the person may neither read nor create, nor a reference to a type they may not read: `targetsFor` leaves both out, and `checkPlan` refuses.
 - TIMPS2 (undo) builds beside us. Never make or change `intake/undo.ts`, `jobs/intake-undo.ts`, `contract/intake/undo.ts`, `procedures/intake/undo.ts`, `T/intake/loaded-run.ts`, `T/intake/undo*.test.ts`,
   `packages/records/src/store/links.ts`, `matrix/part-40-undo.test.ts`. In shared lists add lines, reorder nothing.
 - No line of T06C changes: `procedures/csv.ts`, `procedures/csv-import.ts`, `jobs/records-import*.ts`, `imports/**`. No frozen clause (`docs/contracts`, `**/test/contract/**`) changes. If one seems needed: `STATUS: BLOCKED`, name the clause.

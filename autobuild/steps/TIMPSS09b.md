@@ -24,7 +24,7 @@ A person starts a load, follows it and gets its report through the API; every at
 
 ## Done when
 
-- `pnpm test packages/server/test/intake/load-procedures.test.ts packages/server/test/intake/report.test.ts` passes: each refusal of `load.start` as the API answers it, with the names in the two `confirm_…` answers; KIMP1b over **every** file of the fixtures, the four sums exact per table; more than 100 refused rows, each with its reason;
+- `pnpm test packages/server/test/intake/load-procedures.test.ts packages/server/test/intake/report.test.ts` passes: each refusal of `load.start` as the API answers it, with the names in the two `confirm_…` answers; KIMP1b over **every** file of the fixtures, the four sums exact per table; more than 100 refused rows, each with its reason; a role that may create but not read loads new rows;
   the skipped file corrected, sent again and loaded: its rows are records once, the others `unchanged`
 - `node autobuild/steps/timps-gate.mjs cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14` and `… matrix preview load` pass
 - `pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract` passes; `node tools/checks/quota-sites.mjs` passes

@@ -79,3 +79,24 @@ In a made-up repository with a stand-in `pnpm` and database helper: 104 calls, g
 - `red`, `cases`, `matrix`: half of case 16 missing, passing or failing for another reason, a red case of TIMPS1, 99 and 0 matrix tests, no report, wrong arguments. `report`, `owed`, `undo`, `untouched`, `deleted`, `switched`: one good and one bad each.
 
 Not tried: a real `pnpm verify`, the real prune and vacuum, and the real vitest output of files that do not exist yet.
+
+## Corrections after TIMPSS01
+
+S01 compared the plan with the code (`reports/TIMPSS01.md`, `reports/TIMPSS01.review.md`). Changed in the briefs, 29 December 2026:
+
+| What S01 found | Where it stands now |
+| --- | --- |
+| `upsert` refuses every row to a role that may create but not read (tried with the real job) | C4 changed: new rows `create`, updates `upsert`, one action a batch. `_common.md`, SPEC "Decisions", S02 (matrix, case 4), S04, S06, S07, S08, S09b, S10, S10b, S11, S12a; DECISIONS by S13a |
+| A `create` with an id that exists | `id_taken`, read in `write.ts` and `system-fields.ts`. History first, then the errors; never `upsert`. S06, S07, S08 |
+| Pass 2 is an update; the dry check would judge it as a create | S03 (role without update), S04 (`exists: true`) |
+| An ending without a code; errors are entries, not rows | S07 (`code: null`), S08b (`import_failed`) |
+| F5: which ends still write; a restore that takes import and ledger away | S07: rule and test; the limit is stated in SPEC, S07 and S13a |
+| `writeImport` cannot be used, `prepareImport` judges no bytes | S06; `row_too_large` in S03; S12a |
+| Lines of a document of the same import; `legalEntity` | S04 |
+| `checkQuota` with 0 rows; needs `limits.enforce` | S08a |
+| No event after a cancel, `expired`, `restored`; `records.csv` off strands an import | S08, S08b |
+| `def.subject` has no version; no other noisy reader | S07a |
+| Migrations | none planned; if needed 4008 (TIMPS2 has 4007) |
+| The hash of the handed cells makes the same file again an `update` that clears defaults | the row as a create, plus the dropped columns: S03, S04, S07, S08, S12a, SPEC "Decisions" |
+
+No file changed its owner; `timps-gate.mjs` and `plan.json` are unchanged.

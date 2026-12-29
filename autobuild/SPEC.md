@@ -3,7 +3,7 @@
 Part 40 (`docs/design/part-40.md`), the last of three tracks of the intake core. The detailed
 design is `docs/design/part-40-core.md` ("the design" below; section numbers are its). This track
 shows what an import would do, writes the records through T06C's import job, and reports every
-row. Step ids are `TIMPSS01` to `TIMPSS13`. No migration, no online
+row. Step ids are `TIMPSS01` to `TIMPSS13`. No migration (if one is needed: 4008; TIMPS2 has 4007), no online
 step. Branch `claude/final-build-timps`. Needs: TIMPS1 in `main` (T06C is there); TIMPS2 in `main` before
 step S11 (it builds at the same time). The chain rules are `autobuild/CHAIN.md` with the
 differences of `autobuild/CHAIN_D.md`.
@@ -23,7 +23,7 @@ differences of `autobuild/CHAIN_D.md`.
 - TIMPS1 made `settleRun` (5.4); this track adds the errors of an import to it.
 - `pnpm verify` takes 3,000 to 3,480 s on this machine.
 - T06C has grown since the design (`match_field_id`, `schedule_id`, `started_by_staff`, legal entities, document tables, a
-  version on a line, `imports/start.ts`); S01 compares.
+  version on a line, `imports/start.ts`); S01 compared it: `autobuild/reports/TIMPSS01.md`.
 
 ## Requirements
 
@@ -38,8 +38,8 @@ differences of `autobuild/CHAIN_D.md`.
   whose company, status and source have no field, and a table of products no type fits, finds each
   of them named with its counts, and `load.start` refuses until the person confirms `leaveOut` where
   something new would be needed, and names each unused column and each unmapped table.
-- **Q40.134 Hand-over.** Batches of at most 1,000 rows as C2, C3 and 5.4, written in one
-  transaction with their ledger rows. T06C's real job reads them in the tests, never a copy of it.
+- **Q40.134 Hand-over.** Batches of at most 1,000 rows as C2, C3 and 5.4, one action a batch (new
+  rows `create`, updates `upsert`; "Decisions"), written in one transaction with their ledger rows. T06C's real job reads them in the tests, never a copy of it.
 - **Q40.135 Load.** `intake.load.start` with the refusals of 5.4 in that order; the job as 5.4:
   settle, stop, prepare, hand over; self references in a second pass. Settling is a commit of its
   own before the next batch is prepared (between batches the load yields, 4.5: an export queued
@@ -48,7 +48,8 @@ differences of `autobuild/CHAIN_D.md`.
 - **Q40.136 Every row ends once.** Each row ends as created, updated, unchanged or skipped with a
   reason, also past T06C's first 100 errors (C9), also after a stop at any point. A run that ends
   `internal`, `stalled` or `restored` in the middle of a batch leaves no written row without its
-  link: the next preview creates none of them again and undo finds them all. How an import ended is
+  link: the next preview creates none of them again and undo finds them all; the one exception is an
+  import that a restore took away together with its ledger rows ("Decisions"). How an import ended is
   read from its row, never from the event's topic.
 - **Q40.137 Never over a person's work.** C11, with both values of `onChangedHere`; an edit made
   between hand-over and write is counted as `changed_during`.
@@ -106,7 +107,7 @@ None. If one seems needed, stop and report.
 
 ## Decisions taken by default
 
-C2 to C4, C8 to C14 of the design, with their reasons there.
+C2 to C4, C8 to C14 of the design, with their reasons there; C4 as changed under "Decisions".
 
 ## Two pull requests
 
@@ -154,12 +155,17 @@ Ruling (board order 159): only steps that own **different** files, each reviewed
 
 ## Decisions
 
+- **C4 changed after S01: new rows as `create`, updates as `upsert`.** Both with the `id` column; a batch holds one action. `upsert` reads each record first, which refuses every row to a role that may create but not read, while `records.create` takes it. The design is protected, so the change stands here and, by S13a, in docs/DECISIONS.md.
+- **Exactly once under `create`.** The command id does it, as before: T06C skips one that is in the command log, and settling asks the history, which forgets nothing. A `create` whose id exists is `id_taken`: written if the history knows the command, else refused for good; never tried as `upsert`. Proved in S06 (the same batch twice), S07 (`id_taken`), S08 (stops between write and settling) and KIMP4.
+- **Lost rights.** The right to create lost between two batches ends the run `plan_refused`, also when the role may still update. `records.csv` switched off during a load ends it `imports_off`.
+- **A row too large.** A row whose cells pass 5 MB (`IMPORT_MAX_BYTES`) is skipped as `row_too_large`, in the preview and the load.
+- **A known limit.** A restore to a moment before a hand-over takes the import and its ledger rows away. What the slice at work writes after it (at most the rest of one batch) has no link and is not quiet, and the next import creates it again.
 - **Unused columns and tables.** `load.start` refuses (`confirm_columns`) while a filled column that no plan field reads, or a table with rows that no plan object takes, is neither settled (`plan_settled`; `column: null` settles a table) nor named in the confirmation. `leaveOut` covers only what would need something new.
 - **A preview is used once.** `load.start` clears `preview_run_id`.
 - **Order of refusals.** A `previewRunId` that is no run of the caller's project is `NOT_FOUND`; one that is, but is not the project's `preview_run_id`, is `preview_outdated`.
 - **Quota.** `checkQuota` with the rows to create, in `load.start` alone. No `meta.quota`, no line in `QUOTA_SITES`: the gate would refuse a full workspace before every other answer, also for a load that only updates. `records.importStart` differs on purpose.
 - **Support sessions** may not start a load. The run has no place for the staff member, and records would name only the person.
-- **The hash** covers both passes, is worked out with the run's own plan and options, and is null whenever that is not certain. A null hash makes the next import write; it never says `unchanged` wrongly.
+- **The hash** (C11) is taken over the row as prepared for a create, whatever the action, not over the handed cells: so the same file again is `unchanged` and a default stays. When another cell of the row changes, the update sends the empty cell too, which clears the default (C10) and is counted in `clears`. The names of the columns dropped for an issue belong to it, for a dropped value and an empty cell look alike in a create but not in an update. It covers both passes, is worked out with the run's own plan and options, and is null whenever that is not certain. A null hash makes the next import write; it never says `unchanged` wrongly.
 - **C9 without a counter.** A batch that ended `done` and settled nothing closes its open rows as `refused`, reason `not_written`, in the same commit.
 - **`rows_gone`**: staging belongs to a load while no later preview, load or collect of the project has begun and its tables are `ready`.
 - **`linked_other_type`.** A row whose link names a record of another type than the plan now does is skipped. **`clears`**: the counts and examples say which fields an update would empty.

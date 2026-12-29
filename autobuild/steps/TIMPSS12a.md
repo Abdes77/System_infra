@@ -23,11 +23,11 @@ Somebody who did not see the work has tried to break the rights and the isolatio
 Examine, by trying and not only by reading:
 
 1. Whose rights a batch is written with, and when they are read: role, field, membership, a role given and taken between batches, a support session, an API key, a configuration preview.
-2. The insert into `tenant.imports` against `importStart`: list each refusal of one and where the other has it.
-3. Ids: a source that chooses them (case 6), equal ids in two projects, two workspaces, a command id that is known (TIMPS1-F3).
+2. The insert into `tenant.imports` against `importStart`: list each refusal of one and where the other has it, the 5 MB of `importStart` too; and both modes: does `create` or `upsert` give a role a write that `records.create` or `records.update` refuses?
+3. Ids: a source that chooses them (case 6), equal ids in two projects, two workspaces, a command id that is known (TIMPS1-F3), a record id that is taken (`id_taken`).
 4. Settling reads without a person's rights: does any answer, audit entry, event, error or notice carry what it read?
 5. Cases 4, 5, 7, 16, 17; two people, one type, one moment; a forged event of each topic the load listens to.
-6. Empty cells and defaults, cleared fields, unused columns and unmapped tables: is there a way to write or drop something the confirmation did not name? Can a link's hash belong to cells that were never written?
+6. Empty cells and defaults, cleared fields, unused columns and unmapped tables: is there a way to write or drop something the confirmation did not name? Can a link's hash belong to a row that was never written, or say `unchanged` where an update would change something (it is taken over the row as a create)?
 7. Exactly once: each commit, each end, the sweep and a turn at the same moment.
 
 Remove `ready.ts`, both ready folders and `TIMPS_CASES`: every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.

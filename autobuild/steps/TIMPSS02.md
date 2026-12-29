@@ -29,12 +29,13 @@ The attack cases of preview, load and report, and the permission matrix over the
 - **Each case and each matrix test makes the owner's valid call first**, through `okOf(answer, '<path>')`, so that today's failure reads `intake.…: expected 404 to be 200`. The gate asks for the 404 and the path.
 - `preview.ts`: **7** link to a record the person cannot read any more, one deleted, and the same as a reference: `record_gone` / `reference_gone`, answers alike; **13** `preview.get` shows no field or record hidden since the run;
   **16** `preview.start` under a configuration preview and under "as other roles": `FORBIDDEN`, no run.
-- `load.ts`: **2** a forged `records.import.done|fail|cancel` that names an import of another project, another member and another workspace; **4** the role loses a field, then the right to create, between two batches;
+- `load.ts`: **2** a forged `records.import.done|fail|cancel` that names an import of another project, another member and another workspace; **4** the role loses a field, then (a run of its own) the right to create while it keeps read and update, between two batches: `failed` with `plan_refused`, no later row;
   **5** the person leaves during a load; **6** `sourceId` cells that are ids of records of this and another workspace; **16** `load.start`, also in a support session; **17** two members import the same type at once; **18** a restore to a moment inside a load, then a new
   preview creates nothing that is there (through the restore's hook `intake.stop`; the undo half is TIMPS2's).
 - `report.ts`: **14** no cell of the skipped-rows file is run by a spreadsheet; also the header, and values starting with `=`, `+`, `-`, `@`, tab and carriage return.
-- **Matrix**, titles `TIMPS matrix preview: …` and `TIMPS matrix load: …`: roles with every mix of read, create and update on a type (all, own, none), a field hidden, a field read-only, on both storage settings. The oracle says what `records.create` and `records.update` give that role;
-  the outcome of a preview row and of a loaded row must equal it. It is written from the design and permissions.md, never from the code under test. Known to be odd: `mayImport` lets a person `upsert` who may update a type but neither read nor create it.
+- **Matrix**, titles `TIMPS matrix preview: …` and `TIMPS matrix load: …`: roles with every mix of read, create and update on a type (all, own, none), **create without read among them**, new and linked rows, a field hidden, a field read-only, on both storage settings. The oracle says what `records.create` and `records.update` give that role;
+  the outcome of a preview row and of a loaded row must equal it. It is written from the design and permissions.md, never from the code under test.
+  Create without read: a new row is `create` and becomes a record; a linked one is `record_gone`. Read without create: a new row is skipped as `forbidden`, the linked ones go on. A role for which the plan itself is refused (neither read nor create, though it may update) gets `VALIDATION` from `preview.start`: that counts as refused.
 
 ## Done when
 

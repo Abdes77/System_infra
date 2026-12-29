@@ -21,7 +21,7 @@ What an import writes sets off nothing the person did not choose, webhooks inclu
 ## Interfaces
 
 - **TIMPS1-F3.** A `handed` row must not make another version of its record quiet for good. Narrow the mark (a new row's own version is 1; for an update nothing but the version the write claimed), or prove by test that a person cannot use such an id. Say which and why; the record's history stays the truth.
-- **Webhooks.** `webhooks.fanout` asks `isQuiet(ctx.db, written, 'webhooks')` for `record.*` events before it queues a delivery, as `workflows.trigger` does. Any other noisy reader that S01 found: its reason in the report, or the same line (`Outside Owns:`).
+- **Webhooks.** `webhooks.fanout` asks `isQuiet(ctx.db, written, 'webhooks')` for `record.*` events after `wantedBy` and before its commit, as `workflows.trigger` does. `def.subject` gives no version: take type, id and version from `event.payload`. S01 found no other noisy reader; `webhooks.deliver` only sends rows the fan-out made.
 
 ## Done when
 

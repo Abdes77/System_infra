@@ -26,6 +26,7 @@ The import of S10b is undone and the workspace is as before it, nothing in it no
 - Then with things in the way: one imported record edited by hand, one that a record outside the run points at, one update of a record that was there before. Kept with their reasons, or restored.
 - The real ledger of a load, not TIMPS2's made-up one: compare `loaded-run.ts` with a real run, column by column, and report the differences.
 - **Load and undo at once**: an undo while an older run of the project is not settled; a load after an undo that was cut off; a restore inside an undo, then a preview; two people.
+- **A load by a role that may create but not read**, then undo: which records stay, with which reason, and nothing without one. A row refused as `id_taken` has no link: undo never touches the record that has the id.
 - **The mark**: with undo's ids in the tree, can a person's own change become quiet? **The notices**: one a run, whichever kind.
 - **A preview after an undo**: an undone row is new again, never `unchanged`; the `rows_gone` rule still holds with a run of kind `undo` between.
 - Join by hand what git joined by itself: `RUN_JOBS`, `intake/jobs.ts`, the notice kinds (once each), the isolation lists.
