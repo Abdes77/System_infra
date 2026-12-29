@@ -40,7 +40,31 @@ Tests of ours removed (10), both for code that is gone:
 
 ## Undo blocks
 
-BLOCKS
+467 files start and end with fresh modules now (`node-fresh`), 43 put back what they change (32 in `node` or `node-fresh`, 11 in `browser`): the same two blocks as TVSP2S06, put in by a script that reads the detector of `vitest.config.ts`.
+
+| Project | Before this step | Now |
+| --- | --- | --- |
+| `node` | 1,141 | 1,166 |
+| `node-fresh` | 220 | 691 |
+| `node-isolated` | 750 | 250 |
+| `browser` | 792 | 803 |
+| `browser-isolated` | 317 | 306 |
+
+The list of files: `git show --stat 1e19d166a`.
+
+Left in a process of their own, and why:
+
+- frozen contract (4): `db/test/contract/resolve-tenant.test.ts`, `db/test/contract/write-path.test.ts`, `records/test/contract/storage-layout.test.ts`, `server/test/contract/auth-routes.test.ts`
+- writes a global (27): `db/test/migrate/multi.test.ts`, `db/test/registry/touch.test.ts`, `script-sandbox/test/examples.test.ts`, `script-sdk/test/entries.test.ts`, `script-sdk/test/runtime.test.ts`, `script-sdk/test/workerd.test.ts`, `server/test/auth/after-answer.test.ts`, `server/test/finance/hardening.test.ts`, `server/test/webhooks/fanout.test.ts`, `server/test/webhooks/flood.test.ts`, `server/test/workflows/triggers.test.ts`, `tools/bundle/test/blocks-side-effects.test.ts`, `tools/bundle/test/ui-side-effects.test.ts`, `tools/db/global-setup.test.ts`, `tools/db/prune-test-tenants.test.ts`, `tools/seed/crm-seed.test.ts`, `tools/seed/gallery.test.ts`, `tools/seed/inbox-demo.test.ts`, `tools/seed/order.test.ts`, `tools/seed/storage.test.ts`, `tools/seed/urls.test.ts`, `tools/seed/value-for.test.ts`, `tools/standby/test/no-leak.test.ts`, `ads-wire-linkedin/test/imports.test.ts`, `blocks/test/calendar/model.test.ts`, `intake-docs/test/email.test.ts`, `intake-docs/test/fresh.test.ts`
+- a case near its 5 s limit (47): `jobs/test/registry-databases.test.ts`, `jobs/test/sleep.test.ts`, `server-admin/test/restore/commit-order.test.ts`, `server-admin/test/restore/confirmed-access.test.ts`, `server-admin/test/restore/import-schedules.test.ts`, `server-admin/test/restore/intake.test.ts`, `server-admin/test/restore/knowledge-order.test.ts`, `server-admin/test/restore/record-version.test.ts`, `server-admin/test/restore/stays-done.test.ts`, `server-admin/test/restore/voice.test.ts`, `server-admin/test/revenue/deletion.test.ts`, `server-admin/test/totals-lifecycle.test.ts`, `server/test/adapters/tax-provider-config.test.ts`, `server/test/advertising/transport/discovery.test.ts`, `server/test/advertising/transport/managed.test.ts`, `server/test/advertising/transport/managers.test.ts`, `server/test/assistant-files/for-model.test.ts`, `server/test/assistant-files/readers.test.ts`, `server/test/assistant/reactions.test.ts`, `server/test/billing/clock-model.test.ts`, `server/test/billing/meter.test.ts`, `server/test/connectors/oauth-changed-token.test.ts`, `server/test/connectors/oauth-waits.test.ts`, `server/test/experiments/tenant-figures-tick.test.ts`, `server/test/finance/documents-flow.test.ts`, `server/test/import-schedules/fire.test.ts`, `server/test/import-schedules/leak.test.ts`, `server/test/import-schedules/match.test.ts`, `server/test/inbox/ai/knowledge.test.ts`, `server/test/intake/collect.test.ts`, `server/test/intake/sources/airtable-harden.test.ts`, `server/test/intake/sources/airtable-signin-harden.test.ts`, `server/test/intake/sources/jobber-harden.test.ts`, `server/test/intake/sources/jobber.test.ts`, `server/test/intake/sources/monday-harden.test.ts`, `server/test/intake/sources/monday-subitems.test.ts`, `server/test/jobs/accounts.test.ts`, `server/test/kept-files/cuts.test.ts`, `server/test/network/harden.test.ts`, `server/test/sites/door/table.test.ts`, `server/test/tenant-payments/hook.test.ts`, `server/test/tenant-payments/look.test.ts`, `server/test/tenant-payments/open.test.ts`, `server/test/tenant-payments/refunds.test.ts`, `server/test/webhooks/once.test.ts`, `tools/kpi/test/totals.test.ts`, `tools/kpi/test/workers.test.ts`
+- adds process listeners (8): `jobs/test/report.test.ts`, `jobs/test/worker-lanes.test.ts`, `server-admin/test/report/api-report.test.ts`, `server/test/assistant/screens.test.ts`, `server/test/intake/ai-map.test.ts`, `server/test/tenant-payments/transport.test.ts`, `tools/kpi/test/gate.test.ts`, `tools/test/ads-manager-sign-in.test.ts`
+- starts processes near its 5 s limit (2): `server-admin/test/gate/entry.test.ts`, `server/test/request-path/request-path.test.ts`
+- reads module state (1): `server/test/auth/adapter-functions.test.ts`
+- adds process listeners + changes the working directory + writes a global (1): `tools/test/vitest-projects.test.ts`
+- browser: module state (no fresh kind there) (42): `apps/admin/test/template-source.test.ts`, `apps/client/test/data-in-other-user.test.ts`, `apps/client/test/design-swaps.test.ts`, `apps/client/test/sw-navigate.test.ts`, `ads-wire-google/test/attacks.test.ts`, `ads-wire-google/test/lead-hook.test.ts`, `ads-wire-linkedin/test/currencies.test.ts`, `ads/test/calendar.test.ts`, `ads/test/diff-create.test.ts`, `ads/test/hard-limit.test.ts`, `ads/test/kad1/watchdog-faults.test.ts`, `ads/test/later.test.ts`, `ads/test/months.test.ts`, `automations/test/cases/define.run.test.ts`, `automations/test/define.test.ts`, `blocks/test/chat/markup.test.ts`, `blocks/test/panels.test.ts`, `finder/test/fixed.node.test.ts`, `finder/test/fixed.test.ts`, `finder/test/law.node.test.ts`, `finder/test/law.test.ts`, `formula/test/check.test.ts`, `formula/test/corpus-browser.test.ts`, `formula/test/dates-functions.test.ts`, `formula/test/eval.test.ts`, `formula/test/limits.test.ts`, `formula/test/registry.test.ts`, `formula/test/zone-cache.test.ts`, `intake-docs/test/doors.test.ts`, `intake-docs/test/host.test.ts`, `intake-docs/test/imports.test.ts`, `intake-docs/test/limits.test.ts`, `intake-docs/test/parent.test.ts`, `intake-docs/test/pdf-lines.test.ts`, `runtime/test/assistant/files.test.ts`, `runtime/test/feed-tabs.test.ts`, `runtime/test/meetings/not-loaded.test.ts`, `runtime/test/nav/ahead-names.test.ts`, `runtime/test/offline/harden.test.ts`, `runtime/test/offline/replay.test.ts`, `units/test/testing/stand-in.test.ts`, `workflow/test/registry.test.ts`
+- isolation or permission suite (162): never shared.
+- uses the page (260): one page per worker.
+- `server-admin/test/intake-profiles/locks.test.ts`: has an `envBefore` of its own; it can still be moved.
 
 ## Shards
 
@@ -52,7 +76,17 @@ What this cannot repair: the same shard took 846 s in one run of main and 624 s 
 
 ## Checks
 
-CHECKS
+| What | Result |
+| --- | --- |
+| `typecheck`, `lint` on this tree; `check` on the merge | ok; `check` failed first on `json-types`, repaired, that check alone ran again |
+| `tools/db`, `tools/test`, `tools/checks` tests on the merge | 1,015 passed |
+| The 467 files with fresh modules, together, two workers | 12,691 passed, 1 failed, 1,343 s; the failure repaired, see below |
+| The files that put back what they change: 30 in `node` (one worker, two workers), 11 in `browser` (one worker) | 1,141 passed twice; 930 passed |
+| `shards.test.ts`, `shard-split.test.ts`, `vitest-projects.test.ts` | 99 passed |
+
+Two causes found by running the files together:
+1. **A worker with fresh modules got slower with every file** (step 06's design, unnoticed with 228 files). The first try was stopped after 41 minutes, unfinished, with 4 GB in one worker; a profile showed 41 % of the time in Node's list of `AsyncLocalStorage` objects and 28 % in garbage collection. `closeConnections` ends both causes now, with two new cases. The same run then took 22 minutes and printed no listener warning.
+2. **`api-keys/usage.test.ts`** counted one use over `db.concurrent`: our `crmWorkspace` signed five members in at once, more than main's cap of 4 on a tenant's work at the same time. Two at a time now.
 
 ## Not proven
 
@@ -61,4 +95,8 @@ CHECKS
 
 ## Open
 
-OPEN
+1. The count baseline is not refreshed yet (step 4).
+2. The new `node-fresh` files have not all run in one single worker.
+3. `contractToJson` runs three times each time the server loads (`middleware/rpc.ts`, `api-keys/stage.ts`, `portal/rpc.ts`), 0.13 to 0.2 s each here. Every fresh and every isolated server file pays it. The repair would be in the request path of sign-in, so it was left alone.
+4. The seven files under `tools/seed` could share a worker again if `inbox-demo.mjs` did not set `globalThis.Date`.
+5. `node-fresh` in `browser` does not exist: 42 browser files with module state stay in a process of their own.

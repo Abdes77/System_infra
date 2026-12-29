@@ -46,6 +46,7 @@ const envBefore = vi.hoisted(() => {
 afterAll(async () => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   restoreProcessEnv(envBefore);
   await closeConnections();
   vi.resetModules();
