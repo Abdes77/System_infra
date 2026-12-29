@@ -62,16 +62,20 @@ function currentOpener(opener: Opener): HTMLElement | null {
   return found?.tagName === opener.element.tagName ? found : null;
 }
 
+/** Without what is in the window: what opened the window itself. */
+const underWindow = (openers: Opener[]) => openers.filter((o) => o.layer !== 'window');
+
 /**
  * Gives the focus back when a window or the drawer closes; the result is its `onCloseAutoFocus`.
  * Neither has a trigger element: while it is closed the element that has the focus is noted (a
  * click on a button focuses it before the action runs). A pointer press notes the focusable element
  * pressed too: some browsers (Safari) do not focus a button on a click, and the opener would
  * otherwise be an element focused long before. A press on what cannot take the focus leaves nothing
- * noted, for the same reason.
+ * noted in its layer, for the same reason.
  *
  * The drawer can be opened from the window, and Escape closes the window first: the window's own
- * opener is then kept behind the element in the window, for when that is gone.
+ * opener is then kept behind the element in the window for as long as the window is open, for when
+ * that element is gone. While the window is open nothing under it gets the focus.
  */
 export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   /** The newest first. */
@@ -79,8 +83,8 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   useEffect(() => {
     if (isOpen) return;
     const note = (noted: Opener) => {
-      const under = noted.layer === 'window' ? openers.current : [];
-      openers.current = [noted, ...under.filter((o) => o.layer !== 'window')];
+      const under = noted.layer === 'window' ? underWindow(openers.current) : [];
+      openers.current = [noted, ...under];
     };
     const onFocus = (event: FocusEvent) => {
       const noted = describeOpener(event.target);
@@ -90,7 +94,10 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
       const target = event.target instanceof Element ? event.target.closest(FOCUSABLE) : null;
       const noted = describeOpener(target);
       if (noted) note(noted);
-      else openers.current = [];
+      else {
+        const inWindow = event.target instanceof Element && layerOf(event.target) === 'window';
+        openers.current = inWindow ? underWindow(openers.current) : [];
+      }
     };
     document.addEventListener('focusin', onFocus);
     document.addEventListener('pointerdown', onPress, true);
@@ -101,10 +108,11 @@ export function useFocusReturn(isOpen: boolean): (event: Event) => void {
   }, [isOpen]);
   return useCallback((event) => {
     const noted = openers.current;
-    openers.current = [];
+    const openWindow = document.querySelector(WINDOW);
+    openers.current = openWindow ? underWindow(noted) : [];
     for (const opener of noted) {
       const el = currentOpener(opener);
-      if (!el) continue;
+      if (!el || (openWindow && !openWindow.contains(el))) continue;
       event.preventDefault();
       el.focus();
       return;

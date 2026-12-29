@@ -86,6 +86,12 @@ const pressEscape = async () => {
   });
   await quiet();
 };
+/** A press on what cannot take the focus: a browser takes the focus away from where it was. */
+const pressEmpty = (layer: Element | null) =>
+  act(async () => {
+    layer?.querySelector('h2')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    (focused() as HTMLElement | null)?.blur();
+  });
 const closeOf = (layer: Element | null) =>
   click([...(layer?.querySelectorAll('button') ?? [])].find((b) => b.textContent === 'Close'));
 
@@ -153,6 +159,50 @@ describe('the focus after the drawer', () => {
     await pressEscape();
     expect(at.href()).toBe('/p/start?drawer=side');
     expect(drawer()?.contains(focused())).toBe(true);
+    await pressEscape();
+    expect(at.href()).toBe('/p/start');
+    expect(focused()).toBe(opener);
+  });
+
+  it('a press on an empty place in the window keeps what opened the window', async () => {
+    const at = await mount('/p/start');
+    const opener = await press('Open window');
+    await pressEmpty(modal());
+    await press('Drawer over it');
+    await pressEscape();
+    expect(at.href()).toBe('/p/start?drawer=side');
+    await pressEscape();
+    expect(at.href()).toBe('/p/start');
+    expect(focused()).toBe(opener);
+  });
+
+  it('a drawer closed over the window gives nothing to the page under the window', async () => {
+    const at = await mount('/p/start');
+    const opener = await press('Open window');
+    await pressEmpty(modal());
+    // What cannot take the focus opens the drawer, as a press on it would.
+    await at.go('/p/start?modal=window&drawer=side');
+    const given: EventTarget[] = [];
+    opener?.addEventListener('focus', () => given.push(opener));
+    await closeOf(drawer());
+    await quiet();
+    expect(at.href()).toBe('/p/start?modal=window');
+    expect(given).toEqual([]);
+    // The window still knows its own opener.
+    await closeOf(modal());
+    await quiet();
+    expect(focused()).toBe(opener);
+  });
+
+  it('a second drawer over the same window still leaves the focus to what opened the window', async () => {
+    const at = await mount('/p/start');
+    const opener = await press('Open window');
+    await press('Drawer over it');
+    await closeOf(drawer());
+    await quiet();
+    await press('Drawer over it');
+    await pressEscape();
+    expect(at.href()).toBe('/p/start?drawer=side');
     await pressEscape();
     expect(at.href()).toBe('/p/start');
     expect(focused()).toBe(opener);
