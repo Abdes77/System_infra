@@ -26,15 +26,21 @@ planner compares every name here with the code as merged; where a detail differs
 
 - **Q31.90 The queue.** After Meta's signature is proven, the control plane's deployment handles the units
   it serves as today. A unit of a tenant that another region serves is written, sealed (the box the
-  platform uses for secrets, a key of its own), to the platform table `region_relay` (region, id, sealed
-  unit with its `object`, tries, next try, created), and Meta gets `200` when that and the own units are
+  platform uses for secrets, a key of its own), to the platform table `region_relay` (region, id, tenant,
+  account, sealed unit with its `object`, tries, next try, created), and Meta gets `200` when that and the own units are
   done. So Meta's answer does not wait for a region, and a region that is down for hours cannot make Meta
   switch off the one webhook every company in Europe depends on. A write that fails is `503`. The table
   belongs to no client role; access only by functions, as the other platform tables of part 31.
+  Deleting a tenant removes its waiting units.
 - **Q31.91 The relay.** A sender in the cron's list of the control plane, and at once after the write (as
   `regionSyncNow`), sends the units of a region in signed envelopes (kind `inbox.meta`) to
   `POST /api/internal/region/inbox` of that region. **A unit goes to the region of its own tenant and to
-  no other**; the region is looked up again at every try, so a company that moved meanwhile is found. Each
+  no other**; the region is looked up again at every try, so a company that moved meanwhile is found. **When the region is now the control plane's own**, the
+  unit is handled in place by the same function (there is no receiver there); when the account's route is gone at this
+  look-up, the unit is removed. **The units of one account go in the order they were written**, also in place: one
+  that waits holds back the later ones of its account and of no other (a Messenger `unblock` handled before its older
+  `block` would leave the channel in `error`; a person's reply handled before the customer's first message would not
+  hold the AI). Both cases are tests. Each
   try has an envelope id of its own. An envelope stays under the size limit of `@erp/regions` with all its
   wrapping; a single unit that does not fit is cut between its messages and statuses, and one message that
   still does not fit is sent with the larger limit this track adds to `sendEnvelope` and the receiver.
@@ -42,8 +48,9 @@ planner compares every name here with the code as merged; where a detail differs
   envelope with `expectTo = appRegion()`, and hands the units to the same function that handles them today
   (taken out of the route; nothing written twice). It looks every account up again itself and trusts no
   tenant id of the message. It answers for each unit: `done`, `not_served` or `again`. Only `done` removes a
-  unit from the queue; `not_served` (a company that is moving, a copy that is behind) and `again` stay and
-  are tried later. It never sends a unit on. The id of an envelope is recorded only after its units are
+  unit from the queue; `not_served` (the tenant's database is another region's, or the region's copy does not
+  know the tenant or the account yet) and `again` (a failure) stay and are tried later. What is dropped in the EU
+  today for a reason that is not the region (a paused or disabled channel, a missing feature) is `done`. It never sends a unit on. The id of an envelope is recorded only after its units are
   handled: a receiver killed half-way gets them again, and the provider ids keep a message from being staged
   twice.
 - **Q31.97 Nothing lost without a word.** Tries with back-off up to one hour apart; a unit no region takes
@@ -55,6 +62,9 @@ planner compares every name here with the code as merged; where a detail differs
   that serves the tenant, never by the EU.
 - **Q31.94 Seen by staff.** Log `region.relay_failed {region, entries, code}` without account, tenant
   name or text; an alert rule when a region refused or did not answer for 5 minutes.
+- **Q31.99 Late signals.** A signal that arrives after days must not undo a newer state: `connection_revoked`
+  gets the check of its time that the others have (`markConnectionRevoked` passes no `notBefore` today), so that a
+  channel connected again meanwhile stays as it is.
 - **Q31.98 Meta's values in the region.** The region's project needs `META_APP_ID` (without it an echo of our own
   answer counts as an answer by a person and stops the AI) and `META_APP_SECRET` where sending uses it. A
   region that takes units without them refuses with `again` and says so in its readiness; a test proves the
@@ -70,7 +80,7 @@ planner compares every name here with the code as merged; where a detail differs
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KRG12 relay | 1,000 bodies, among them WhatsApp entries that hold numbers of both regions; the region fails 20 % of the time, is away for 24 hours of the test's clock, and is killed 5 times between staging and answer; 20 companies move meanwhile: 0 lost, 0 twice, 0 units in a region that does not serve their tenant, 0 units left | `pnpm test packages/server/test/regions/meta-relay.test.ts` on the target `regions` |
+| KRG12 relay | 1,000 bodies, among them WhatsApp entries that hold numbers of both regions; the region fails 20 % of the time, is away for 24 hours of the test's clock, and is killed 5 times between staging and answer; 20 companies move meanwhile, in both directions: 0 lost, 0 twice, 0 units in a region that does not serve their tenant, 0 units left | `pnpm test packages/server/test/regions/meta-relay.test.ts` on the target `regions` |
 | KINB4 (webhook answer) | not worse than at the start, also while a region is away | its own command |
 | K1 isolation | 0 leaks | `pnpm kpi:k1 --gate` |
 
@@ -104,7 +114,7 @@ app there is. If Meta or the law asks for one later, the region's own address al
 | TS7GS01 | What Meta's documents say about repeats and switching off; the units' own function, out of the route, no change of behaviour | opus, medium | opus, medium | Q31.92 |
 | TS7GS02 | The queue: migration, functions, sealing, the webhook's answer | opus, high | opus, high | Q31.90 |
 | TS7GS03 | The receiver of a region, its answer per unit, Meta's values | opus, high | opus, high | Q31.92, Q31.98 |
-| TS7GS04 | The sender: look-up at every try, envelopes and sizes, back-off, the end after 7 days | opus, high | opus, high | Q31.91, Q31.97 |
+| TS7GS04 | The sender: look-up at every try, envelopes and sizes, back-off, the end after 7 days | opus, high | opus, high | Q31.91, Q31.97, Q31.99 |
 | TS7GS05 | Media, logs, the alert, the staff page, the table of the other providers | opus, medium | opus, medium | Q31.93, Q31.94, Q31.96, Q31.97 |
 | TS7GS06 | Harden: mixed bodies, forged and repeated envelopes, a dead region, a moving company; the security review of the track (tenant isolation) | opus, high | fable, high | KRG12, K1 |
 | TS7GS07 | Acceptance, documents, the opening list | opus, medium | none | Q31.95 |
