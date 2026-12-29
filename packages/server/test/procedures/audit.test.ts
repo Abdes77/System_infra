@@ -592,6 +592,32 @@ describe('audit.list: record values outside the plain record writes', () => {
     expect(none).toEqual({ typeId: DEAL, fields: [] });
   });
 
+  it('the row of a stored document file: {} without the document, never its size and hash', async () => {
+    const rowOf = (documentId: string) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: 'finance.document.render',
+      kind: 'document_render',
+      detail: {
+        typeId: DEAL,
+        documentId,
+        kind: 'pdf',
+        fileId: newId(),
+        bytes: 4,
+        sha256: sha256('file'),
+      },
+    });
+    const details = [rowOf(won), rowOf(lead)];
+    const [wonRow, leadRow] = await seedRows(details);
+    const shown = details.map(({ detail: { bytes, sha256: hash, ...rest } }) => rest);
+    const seen = await walk({ objectKind: 'document_render' }, 100, ws.members.admin);
+    expect(seen.find((i) => i.id === wonRow)?.detail).toEqual(shown[0]);
+    expect(seen.find((i) => i.id === leadRow)?.detail).toEqual(shown[1]);
+    await asRole(NARROW, async (detailOf) => {
+      expect(await detailOf('finance.document.render', wonRow)).toEqual(shown[0]);
+      expect(await detailOf('finance.document.render', leadRow)).toEqual({});
+    });
+  });
+
   it('gives {} for a record outside the read rule and a booking of an unreadable type', async () => {
     await setUserRoles(ws.db, seedActor, ws.mover.userId, [NARROW]);
     try {
@@ -1269,6 +1295,36 @@ describe('audit.list: counts of records', () => {
       await asRole(NARROW, async (narrow) => {
         expect(await narrow(action, conversationId), action).toEqual(exchange);
       });
+    }
+  });
+
+  it('the records an import of another system wrote, for who reads all of every type', async () => {
+    const [projectId, runId] = [newId(), newId()];
+    // As `settleRun` of `intake/settle.ts` and `jobs/intake-sweep.ts` write them.
+    const seeds = [
+      ['intake.run.settle', 'intake_run', runId, { projectId, runId }, { written: 9, refused: 2 }],
+      ['intake.run.clear_ledger', 'intake_run', runId, {}, { writes: 9 }],
+      [
+        'intake.project.delete',
+        'intake_project',
+        projectId,
+        { runs: 3, projects: 1 },
+        { links: 9 },
+      ],
+    ] as const;
+    await seedRows(
+      seeds.map(([action, kind, object, rest, counted]) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action,
+        kind,
+        object,
+        detail: { ...rest, ...counted },
+      })),
+    );
+    for (const [action, , , rest, counted] of seeds) {
+      const detailOf = async (member: Member) => (await walk({ action }, 10, member))[0]?.detail;
+      expect(await detailOf(ws.members.admin), action).toEqual({ ...rest, ...counted });
+      expect(await detailOf(auditor), action).toEqual(rest);
     }
   });
 

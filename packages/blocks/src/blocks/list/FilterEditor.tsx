@@ -5,16 +5,24 @@ import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  type CombinatorSelectorProps,
   type Field,
+  type FieldSelectorProps,
+  type OperatorSelectorProps,
   QueryBuilder,
   type RuleGroupType,
   ValueEditor,
   type ValueEditorProps,
   ValueSelector,
-  type ValueSelectorProps,
 } from 'react-querybuilder';
-import { FieldInput } from '../../fields/index.ts';
-import { type FilterField, type FilterOp, filterToExpr, operatorsOf } from './filter.ts';
+import { decimalSign, FieldInput, moneyWithTwoReadings, named } from '../../fields/index.ts';
+import {
+  type FilterField,
+  type FilterGroup,
+  type FilterOp,
+  filterToExpr,
+  operatorsOf,
+} from './filter.ts';
 import type { ListField } from './query.ts';
 
 /** How long the editor waits after the last change before the list asks the server. */
@@ -40,10 +48,14 @@ function inputTypeOf(type: ListField['field']['type']): string {
   }
 }
 
+const VALUE = {
+  plain: named<ValueEditorProps>(ValueEditor),
+};
+
 /** The value of a unit rule is chosen from the tree of units; every other value as before. */
 function FilterValue(props: ValueEditorProps) {
   const widget = (props.fieldData as { unitField?: ListField['field'] }).unitField;
-  if (!widget) return <ValueEditor {...props} />;
+  if (!widget) return <VALUE.plain {...props} />;
   if (props.operator === 'empty' || props.operator === 'notEmpty') return null;
   return (
     <FieldInput
@@ -55,22 +67,12 @@ function FilterValue(props: ValueEditorProps) {
   );
 }
 
-/** A select of a rule with a label of its own: a title alone does not name it well enough. */
-function LabelledSelector(props: ValueSelectorProps) {
-  return (
-    // biome-ignore lint/a11y/noLabelWithoutControl: the select of `ValueSelector` is inside it
-    <label className="contents">
-      <span className="sr-only">{props.title}</span>
-      <ValueSelector {...props} />
-    </label>
-  );
-}
-
+/** Every control says its name to a screen reader: a title alone does not name it well enough. */
 const CONTROLS = {
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
   valueEditor: FilterValue,
-  combinatorSelector: LabelledSelector,
-  fieldSelector: LabelledSelector,
-  operatorSelector: LabelledSelector,
 };
 
 export function FilterEditor({ fields, onChange }: FilterEditorProps) {
@@ -124,7 +126,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
   const latest = useRef(onChange);
   latest.current = onChange;
   useEffect(() => {
-    const expr = filterToExpr(query, filterFields);
+    const expr = filterToExpr(query, filterFields, lang);
     const key = JSON.stringify(expr);
     if (key === sent.current) return;
     const timer = setTimeout(() => {
@@ -132,7 +134,7 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
       latest.current(expr);
     }, FILTER_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [query, filterFields]);
+  }, [query, filterFields, lang]);
 
   const translations = useMemo(
     () => ({
@@ -163,9 +165,14 @@ export function FilterEditor({ fields, onChange }: FilterEditorProps) {
         query={query}
         onQueryChange={setQuery}
         combinators={combinators}
-        translations={translations}
         controlElements={CONTROLS}
+        translations={translations}
       />
+      {moneyWithTwoReadings(query as FilterGroup, filterFields, lang) ? (
+        <p role="alert" className="text-destructive text-xs">
+          {t('field.twoReadings', { sign: decimalSign(lang) })}
+        </p>
+      ) : null}
       {query.rules.length > 0 ? (
         <div>
           <button

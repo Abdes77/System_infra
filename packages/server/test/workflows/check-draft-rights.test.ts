@@ -3,7 +3,8 @@
 // wherever the draft has it and whatever formula the draft gave it, with and without the feature
 // `builder`, and is answered byte for byte like one that does not exist. A record type that stands
 // only in the draft is known by the rule of `formulas.check`: to a holder of `config.edit.data`
-// where `builder` is on. `../procedures/formulas-draft-types.test.ts` tests `draftPolicy` itself.
+// where `builder` is on; a field that stands only in the draft, to a member where `builder` is on.
+// `../procedures/formulas-draft-types.test.ts` tests `draftPolicy` itself.
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
@@ -350,6 +351,10 @@ const SHOWN: [Who, string, string][] = [
   ['flow', DEAL_NEW, 'x_deal_new'],
   ['model', DEAL_NEW, 'x_deal_new'],
 ];
+/** The fields no published version holds: told only to who reads the draft in the builder, and to staff. */
+const DRAFT_ONLY: readonly string[] = [OVER_MOVED, OVER_REWRITTEN, DEAL_NEW];
+const isShown = (who: Who, fieldId: string, on: boolean) =>
+  on || who === 'staff' || !DRAFT_ONLY.includes(fieldId);
 
 describe.each([
   ['on', true],
@@ -373,7 +378,21 @@ describe.each([
     });
   });
 
-  it.each(SHOWN)('%s: the field %s (%s) is known', async (who, fieldId, key) => {
+  const shown = SHOWN.filter(([who, fieldId]) => isShown(who, fieldId, on));
+  const untold = SHOWN.filter(([who, fieldId]) => !isShown(who, fieldId, on));
+  it('tells the fields that stand only in the draft with the builder alone', () => {
+    expect(untold).toHaveLength(on ? 0 : 4);
+  });
+
+  // As `formulas.check` answers (TUI05-F1, TUI05-F2).
+  it.for(untold)(
+    '%s: the field %s (%s) of the draft does not exist',
+    async ([who, fieldId, key]) => {
+      await withBuilder(on, (options) => expectNoField(SESSIONS[who](), fieldId, key, options));
+    },
+  );
+
+  it.each(shown)('%s: the field %s (%s) is known', async (who, fieldId, key) => {
     await withBuilder(on, async (options) => {
       const ask = (body: Flow) => check(SESSIONS[who](), body, options);
       expect(await ask({ fields: [STAGE, fieldId], when: `${key} > 0` })).toEqual(NO_ISSUES);

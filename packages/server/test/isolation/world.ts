@@ -31,7 +31,9 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06).
+// its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
+// intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
+// with its bytes in the store, a staged table and a ledger.
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -621,8 +623,8 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
   };
 }
 
-/** The workflow rows of a tenant (T08ES03), each from its row factory with the world's ids. */
-async function seedWorkflowRows(
+/** Rows of a tenant, each from its row factory with the values given (T08ES03). */
+export async function seedWorkflowRows(
   tenantId: string,
   rows: { table: string; values: Record<string, unknown> }[],
 ): Promise<void> {
@@ -1561,6 +1563,13 @@ async function buildTenant(
       },
     },
   ]);
+  const intake = await seedIntake({
+    tenantId: seeded.tenantId,
+    subdomain: sentinel,
+    ownerId: user(ownerEmail),
+    sharedTypeId: shared.sharedTypeId,
+    recordId,
+  });
   // A paused scheduled import of the owner (T09FS07b) over the connection above.
   const importScheduleId = newId();
   const outside = await readConnection(db, connection.id);
@@ -1752,6 +1761,7 @@ async function buildTenant(
     reportPdfOutputId,
     reportXlsxOutputId,
     importId,
+    ...intake,
     offlineDeviceId,
     scheduleBookingId: schedule.bookingId,
     scheduleSlotId: schedule.slotId,
@@ -1856,6 +1866,11 @@ async function buildTenant(
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
       ids.importId,
+      ids.intakeProjectId,
+      ids.intakeRunId,
+      ids.intakeSourceId,
+      ids.intakeFileId,
+      ids.intakeObjectKey,
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
@@ -2042,6 +2057,161 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/** The ids of a tenant's intake project and of what stands in it. */
+export type IntakeIds = Pick<
+  TenantIds,
+  'intakeProjectId' | 'intakeRunId' | 'intakeSourceId' | 'intakeFileId' | 'intakeObjectKey'
+>;
+/** The tenant whose intake project `seedIntake` writes: its owner, and the record it "imported". */
+export type IntakeHome = Pick<
+  TenantIds,
+  'tenantId' | 'subdomain' | 'ownerId' | 'sharedTypeId' | 'recordId'
+>;
+
+/** The file of a tenant's intake project: one person whose name carries the sentinel. */
+export const intakeCsv = (sentinel: string): Uint8Array =>
+  new TextEncoder().encode(`Id,Name\n1,${sentinel} person\n`);
+
+/**
+ * The intake project of a tenant (TIMPS1S03; docs/design/part-40-core.md section 3), plain rows as
+ * the import will write them: the project of the owner named after the sentinel, a finished
+ * `collect` run, one uploaded source with its `file_objects` row (kind `intake_source`) and its
+ * bytes in the active store (size and hash are theirs), one table with one staged row, a key, a page of
+ * what the source says about itself, the link of that row to `recordId` and its ledger row.
+ *
+ * With `ids` it puts the project of those ids back as it was: every row of the project and of its
+ * runs goes first, those a call or a job added too, then the rows and the bytes are written again.
+ */
+export async function seedIntake(
+  home: IntakeHome,
+  ids: IntakeIds = {
+    intakeProjectId: newId(),
+    intakeRunId: newId(),
+    intakeSourceId: newId(),
+    intakeFileId: newId(),
+    intakeObjectKey: `${home.subdomain} contacts`,
+  },
+): Promise<IntakeIds> {
+  const { tenantId, subdomain } = home;
+  const {
+    intakeProjectId: project,
+    intakeRunId: run,
+    intakeSourceId: source,
+    intakeFileId: file,
+    intakeObjectKey: objectKey,
+  } = ids;
+  const person = `${subdomain} person`;
+  const bytes = intakeCsv(subdomain);
+  const sha256 = (data: string | Uint8Array) => createHash('sha256').update(data).digest('hex');
+  const name = `${subdomain} contacts.csv`;
+  const cells = ['1', person];
+  const now = new Date().toISOString();
+  const object = { project_id: project, object_no: 1 };
+  const link = { source_object: objectKey, source_key: 'i:1', run_id: run };
+  const record = { type_id: home.sharedTypeId, record_id: home.recordId };
+  const rows: [string, Record<string, unknown>][] = [
+    [
+      'intake_projects',
+      { id: project, name: `${subdomain} project`, owner_user_id: home.ownerId, state: 'open' },
+    ],
+    [
+      'intake_runs',
+      {
+        id: run,
+        project_id: project,
+        kind: 'collect',
+        state: 'done',
+        counts: { objects: { [objectKey]: { rows: 1 } } },
+        started_at: now,
+        finished_at: now,
+      },
+    ],
+    [
+      'file_objects',
+      {
+        id: file,
+        kind: 'intake_source',
+        name,
+        content_type: 'text/csv',
+        size: bytes.byteLength,
+        sha256: sha256(bytes),
+        status: 'scanning',
+        uploaded_by: home.ownerId,
+      },
+    ],
+    [
+      'intake_sources',
+      {
+        id: source,
+        project_id: project,
+        file_id: file,
+        name,
+        size: bytes.byteLength,
+        state: 'uploaded',
+      },
+    ],
+    [
+      'intake_objects',
+      {
+        ...object,
+        object_key: objectKey,
+        source_id: source,
+        name: objectKey,
+        columns: ['Id', 'Name'],
+        signature: sha256('id\nname'),
+        rows: 1,
+        bytes: JSON.stringify(cells).length,
+        state: 'ready',
+      },
+    ],
+    ['intake_rows', { ...object, row_no: 1, cells }],
+    ['intake_keys', { ...object, column_no: 1, key_hash: sha256(person), row_no: 1 }],
+    ['intake_source_info', { project_id: project, run_id: run, items: [{ name: person }] }],
+    ['intake_links', { ...link, ...record, project_id: project, record_version: 1 }],
+    ['intake_writes', { ...link, ...record, command_id: newId(), object_no: 1, row_no: 1 }],
+  ];
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `delete from tenant.intake_writes where run_id = $1::uuid or run_id in
+         (select id from tenant.intake_runs where project_id = $2::uuid)`,
+      [run, project],
+    );
+    await c.query(
+      `delete from tenant.file_objects where kind = 'intake_source' and (id = $1::uuid or id in
+         (select file_id from tenant.intake_sources where project_id = $2::uuid))`,
+      [file, project],
+    );
+    for (const table of [
+      'intake_links',
+      'intake_source_info',
+      'intake_keys',
+      'intake_rows',
+      'intake_objects',
+      'intake_sources',
+      'intake_runs',
+    ]) {
+      await c.query(`delete from tenant.${table} where project_id = $1::uuid`, [project]);
+    }
+    await c.query('delete from tenant.intake_projects where id = $1::uuid', [project]);
+    for (const [table, values] of rows) {
+      const row = { ...tenantRows[table]?.(tenantId).row, ...values, tenant_id: tenantId };
+      const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
+      await c.query(text, params);
+    }
+    await c.query('commit');
+  });
+  await objectStore()?.write({ tenantId, fileId: file, contentType: 'text/csv', bytes });
+  return {
+    intakeProjectId: project,
+    intakeRunId: run,
+    intakeSourceId: source,
+    intakeFileId: file,
+    intakeObjectKey: objectKey,
+  };
 }
 
 /**

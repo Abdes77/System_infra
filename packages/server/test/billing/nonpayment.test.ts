@@ -215,11 +215,18 @@ describe('payment restores access', () => {
       ]),
     );
     // A second failed invoice changes nothing about the running clock but drops cached state.
-    await rig.mock.renew(sub, 'failed');
+    const second = await rig.mock.renew(sub, 'failed');
     expect((await meOf(contact, app)).locked).toBe(true);
     expect((await app.as(member, host).call('config.resolved')).status).toBe(402);
 
-    await rig.mock.renew(sub, 'paid');
+    // The customer pays every invoice that failed, the newest first. At Stripe a paid renewal
+    // would pay its own invoice only: the older ones stay open, and while one is, the workspace
+    // stays shut.
+    await rig.mock.payInvoice(second.id);
+    expect((await meOf(contact, app)).locked).toBe(true);
+    const open = await rig.stripe.invoices.list({ subscription: sub, status: 'open', limit: 100 });
+    expect(open.data.length).toBeGreaterThan(0);
+    for (const invoice of open.data) await rig.mock.payInvoice(invoice.id as string);
     // No waiting for the 30 s cache of the tenant state.
     expect(await meOf(contact, app)).toMatchObject({ locked: false, billingAlert: null });
     expect((await app.as(member, host).call('config.resolved')).status).toBe(200);

@@ -1,5 +1,15 @@
 {
   "slack": {
     "testMessage": "Test message from your workspace: this Slack connection works."
+  },
+  "monday": {
+    "fields": {
+      "id": "Item ID",
+      "name": "Name",
+      "created_at": "Created",
+      "updated_at": "Last updated",
+      "group": "Group",
+      "parent_item": "Parent item"
+    }
   }
 }

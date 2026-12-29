@@ -12,6 +12,9 @@
 // payments costs one look at Stripe a day for each payment of the last three days and each whose
 // refunds may still change (one is under way, the last was made less than 30 days ago, or one of
 // ours changed in the last three days), 25 of them a run, and a run follows while there are more.
+//
+// All four go on for a workspace that does not pay us (`account: 'records'`): they record what the
+// provider says, give money back that was asked for and tell the admins; none takes a payment.
 import { defineJob, defineSchedule, jobByName } from '@erp/jobs';
 import { lookAgain, lookDaily, sendRefund } from './look.ts';
 import { PAYMENTS_TELL_JOB, tellJob } from './notices.ts';
@@ -29,6 +32,7 @@ export function registerPaymentJobs(): void {
       name: PAYMENTS_LOOK_JOB,
       queue: 'automation',
       feature: 'core',
+      account: 'records',
       handler: async (ctx) => {
         // The id alone, and it is looked up among the payments of the run's own tenant.
         const { paymentId } = (ctx.event?.payload ?? {}) as { paymentId?: unknown };
@@ -41,6 +45,7 @@ export function registerPaymentJobs(): void {
       name: PAYMENTS_REFUND_JOB,
       queue: 'automation',
       feature: 'core',
+      account: 'records',
       handler: async (ctx) => {
         // As above: an id of the run's own tenant, or none.
         const { refundId } = (ctx.event?.payload ?? {}) as { refundId?: unknown };
@@ -53,6 +58,7 @@ export function registerPaymentJobs(): void {
       name: PAYMENTS_TELL_JOB,
       queue: 'interactive',
       feature: 'core',
+      account: 'records',
       handler: (ctx) => tellJob(ctx),
     });
   }
@@ -61,6 +67,7 @@ export function registerPaymentJobs(): void {
       name: PAYMENTS_DAILY_JOB,
       queue: 'automation',
       feature: 'core',
+      account: 'records',
       handler: (ctx) => lookDaily(ctx),
     });
     defineSchedule({ name: PAYMENTS_DAILY_JOB, job: daily, everySeconds: DAILY_EVERY_SECONDS });

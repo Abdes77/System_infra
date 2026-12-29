@@ -10,7 +10,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ErrorList } from '../forms/parts.tsx';
 import { ConditionLines, LineOptions, wordsOfLines } from './ConditionLines.tsx';
 import { ConditionWords, ReachAll, WordsVariables } from './ConditionWords.tsx';
-import { fromLines, toLines } from './model.ts';
+import { fromLines, linesIn, toLines } from './model.ts';
 import type {
   ConditionChange,
   ConditionField,
@@ -43,6 +43,8 @@ type View =
 
 const NONE: readonly ConditionVariable[] = [];
 const keyOf = (value: Expr | undefined): string => JSON.stringify(value) ?? '';
+const keyOfChange = (c: ConditionChange): string =>
+  c.status === 'complete' ? keyOf(c.value) : c.status;
 const reasonOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function ConditionEditor({
@@ -57,14 +59,15 @@ export function ConditionEditor({
   readOnly = false,
   errors = [],
 }: ConditionEditorProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
   const legend = useId();
   const refused = useId();
   const failed = useId();
   const lineOptions = useMemo(() => ({ names }), [names]);
 
   const load = (): View => {
-    const lines = toLines(value, fields, variables);
+    const lines = toLines(value, fields, variables, lang);
     return lines ? { kind: 'lines', lines } : { kind: 'kept' };
   };
   const [view, setView] = useState<View>(load);
@@ -76,15 +79,25 @@ export function ConditionEditor({
     variables.map((v) => v.name),
   ]);
   const key = keyOf(value);
-  const seen = useRef({ key, shape });
+  const seen = useRef({ key, shape, lang });
   const sent = useRef(key);
   useEffect(() => {
     const before = seen.current;
-    seen.current = { key, shape };
-    if (before.shape === shape && (before.key === key || key === sent.current)) return;
-    sent.current = key;
-    setView(load());
-  }, [key, shape]);
+    seen.current = { key, shape, lang };
+    if (before.shape !== shape || (before.key !== key && key !== sent.current)) {
+      sent.current = key;
+      setView(load());
+      return;
+    }
+    if (before.lang === lang || view.kind !== 'lines') return;
+    // Another language: the amounts are written with its decimal sign. A text that stays as it was
+    // typed may be readable now, or no longer; the caller hears of that.
+    const lines = linesIn(view.lines, fields, before.lang, lang);
+    setView({ kind: 'lines', lines });
+    const { change } = read(lines);
+    const was = fromLines(view.lines, fields, variables, before.lang);
+    if (keyOfChange(change) !== keyOfChange(was)) emit(change);
+  }, [key, shape, lang]);
 
   const refusal = (expr: Expr): string | undefined => {
     try {
@@ -102,7 +115,7 @@ export function ConditionEditor({
 
   /** What the lines stand for, and why the caller's check refuses it. */
   const read = (lines: Lines): { change: ConditionChange; reason?: string | undefined } => {
-    const change = fromLines(lines, fields, variables);
+    const change = fromLines(lines, fields, variables, lang);
     if (change.status !== 'complete') return { change };
     const reason = refusal(change.value);
     return reason === undefined

@@ -13,7 +13,8 @@ export interface BeyondInput {
 }
 
 /**
- * True for a tenant with an allowance (`ai.tokens_month`), `ai.overage` = 1, the billing state
+ * True for a tenant with an allowance above 0 (`ai.tokens_month`; 0 allows none, and the meter bills
+ * nothing beyond it: `platform.meter_allowance` of 0670), `ai.overage` = 1, the billing state
  * `active` and a subscription the meter job can report for (`meter_subscribed`: the one `meter_due`
  * would take, with a customer and an id at Stripe). It is read last, and only when the rest
  * holds: a tenant whose subscription ended is `active` too, and there is nothing to bill it on.
@@ -23,7 +24,7 @@ export async function billedBeyondOf(
   deps: Pick<BillingDeps, 'platform'> = {},
 ): Promise<boolean> {
   const fair = fairUseOf(tenant.limits);
-  if (fair.aiTokensMonth === null || fair.aiOverage !== 1) return false;
+  if (!fair.aiTokensMonth || fair.aiOverage !== 1) return false;
   if (tenant.billing.state !== 'active') return false;
   return (deps.platform ?? platformApi()).meter_subscribed(tenant.tenantId);
 }

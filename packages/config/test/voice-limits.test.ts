@@ -15,8 +15,12 @@ describe('voiceDaySecondsOf', () => {
     expect(voiceDaySecondsOf({ [KEY]: 1 })).toBe(1);
   });
 
-  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1e300, '9', null, true])(
-    'a value of %s is not a positive whole number: the default',
+  it('a value of 0 allows none', () => {
+    expect(voiceDaySecondsOf({ [KEY]: 0 })).toBe(0);
+  });
+
+  it.each([-3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 1e300, '9', null, true])(
+    'a value of %s is no limit value: the default',
     (bad) => {
       expect(voiceDaySecondsOf({ [KEY]: bad } as never)).toBe(1800);
     },

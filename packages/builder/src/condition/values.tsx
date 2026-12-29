@@ -318,6 +318,7 @@ function Single(props: ValueProps & { label: string }) {
       <Named title={label}>
         <select
           aria-label={label}
+          title={label}
           className={select}
           value={String(value ?? '')}
           onChange={(e) => onValue(e.target.value === '' ? '' : e.target.value === 'true')}
@@ -334,6 +335,7 @@ function Single(props: ValueProps & { label: string }) {
       <Named title={label}>
         <select
           aria-label={label}
+          title={label}
           className={select}
           value={raw}
           onChange={(e) => onValue(e.target.value)}
@@ -374,6 +376,7 @@ function Single(props: ValueProps & { label: string }) {
         <Input
           type={kind}
           aria-label={label}
+          title={label}
           aria-describedby={idKind ? hint : undefined}
           className={cn('h-9 w-auto max-w-full', className)}
           {...(field.type === 'money' ? { placeholder: t('condition.moneyExample') } : {})}

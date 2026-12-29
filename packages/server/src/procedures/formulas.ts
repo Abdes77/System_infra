@@ -32,6 +32,7 @@ import {
   formulaMode,
   planFormula,
   plansOf,
+  postingRule,
 } from '@erp/records/formula/server';
 import {
   type AccessPolicy,
@@ -45,7 +46,7 @@ import { callerHolder } from '../workflows/caller-holder.ts';
 import { draftPolicy } from '../workflows/draft-policy.ts';
 import { hiddenFor } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
-import { draftWithLayers } from './builder.ts';
+import { draftStackOf } from './builder.ts';
 import { mapped } from './records.ts';
 import { visibleSchema } from './workflows.ts';
 
@@ -155,7 +156,8 @@ const whole = (code: 'invalid_setting', formula: string): CheckIssue => ({
  */
 export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): FormulaCheckAnswer {
   const { typeId, formula, purpose, fieldType } = input;
-  if (!schema.types.some((t) => t.id === typeId)) throw new NotFoundError('unknown record type');
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type) throw new NotFoundError('unknown record type');
   let expect: FType | undefined;
   if (purpose === 'computed' && fieldType !== undefined) {
     // Design 2.20: a computed field's type is its result type, one of six.
@@ -181,10 +183,13 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     for (const typePlans of plansOf(schema).types.values()) {
       for (const [fieldId, c] of typePlans.computed) modes.set(fieldId, c.mode);
     }
-    const readsReadField = [...fieldsRead(plan)].some((id) => modes.get(id) === 'read');
+    const reads = [...fieldsRead(plan)];
+    const posting = postingRule(type, reads);
+    const readsReadField = posting.readsLater || reads.some((id) => modes.get(id) === 'read');
     const mode = formulaMode(plan, {
       ...(input.stored === undefined ? {} : { stored: input.stored }),
       readsReadField,
+      neverStored: posting.neverStored,
     });
     if (mode === null)
       return { ok: false, resultType: plan.type, issues: [whole('invalid_setting', formula)] };
@@ -341,12 +346,12 @@ interface StateRow {
 }
 
 export const formulas = {
-  // Reads the draft through the caller's tenant handle and the published stack of the same
+  // Reads the draft (`draftStackOf`) and the published stack, both by the id of the caller's
   // tenant; nothing of another tenant is read, whatever ids the input carries.
   check: impl.formulas.check.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const found = await draftWithLayers(t.db);
+      const found = await draftStackOf(t.db);
       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
       const holder = await callerHolder(t);

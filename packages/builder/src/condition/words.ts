@@ -268,12 +268,13 @@ function literalWords(
   field: Field | undefined,
   names: ConditionNames,
   t: Translate,
+  lang: string,
 ): string {
   if (value === null) return word(t, 'hidden.record');
   if (typeof value === 'boolean') return word(t, value ? 'value.yes' : 'value.no');
   if (typeof value === 'number') return String(value);
   if (typeof value === 'object') {
-    return `${minorToMajor(value.amount, value.currency)} ${value.currency}`;
+    return `${minorToMajor(value.amount, value.currency, lang)} ${value.currency}`;
   }
   return textOf(value, field, names, t);
 }
@@ -286,15 +287,22 @@ function operandWords(
   field: Field | undefined,
   names: ConditionNames,
   t: Translate,
+  lang: string,
 ): string {
   if ('field' in operand) return fieldName(operand.field, names, t);
   if ('var' in operand) return own(names.variables, operand.var) ?? word(t, 'gone.variable');
-  return literalWords(operand.value, field, names, t);
+  return literalWords(operand.value, field, names, t, lang);
 }
 
-function lineWords(line: LineNode, negated: boolean, names: ConditionNames, t: Translate): string {
+function lineWords(
+  line: LineNode,
+  negated: boolean,
+  names: ConditionNames,
+  t: Translate,
+  lang: string,
+): string {
   const field = fieldOf(line, names.fields);
-  const say = (operand: WordsValue) => operandWords(operand, field, names, t);
+  const say = (operand: WordsValue) => operandWords(operand, field, names, t, lang);
   let rest = line.values;
   let subject: string;
   if (line.field !== null) subject = fieldName(line.field, names, t);
@@ -323,22 +331,30 @@ function isJoined(node: WordsNode): boolean {
   return node.items.length === 1 && only ? isJoined(only) : node.items.length > 1;
 }
 
-/** One sentence for a summary or an `aria-label`. It never holds a raw id. */
-export function sentenceOf(node: WordsNode, names: ConditionNames, t: Translate): string {
+/**
+ * One sentence for a summary or an `aria-label`. It never holds a raw id. An amount is written with
+ * the decimal sign of `lang`, the language of `t`.
+ */
+export function sentenceOf(
+  node: WordsNode,
+  names: ConditionNames,
+  t: Translate,
+  lang = 'en',
+): string {
   switch (node.kind) {
     case 'unknown':
       return word(t, 'sentence.unknown');
     case 'line':
-      return lineWords(node, false, names, t);
+      return lineWords(node, false, names, t, lang);
     case 'not':
       // "is not empty" is its own operator.
       return node.item.kind === 'line' && node.item.op === 'empty'
-        ? lineWords(node.item, true, names, t)
-        : word(t, 'sentence.not', { what: sentenceOf(node.item, names, t) });
+        ? lineWords(node.item, true, names, t, lang)
+        : word(t, 'sentence.not', { what: sentenceOf(node.item, names, t, lang) });
     default: {
       const joint = node.kind === 'all' ? 'sentence.and' : 'sentence.or';
       const parts = node.items.map((item) => {
-        const what = sentenceOf(item, names, t);
+        const what = sentenceOf(item, names, t, lang);
         return node.items.length > 1 && isJoined(item) ? word(t, 'sentence.group', { what }) : what;
       });
       if (parts.length === 0) {

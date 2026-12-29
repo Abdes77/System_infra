@@ -51,12 +51,12 @@ function isDay(day: string): boolean {
   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day;
 }
 
-function literal(field: ConditionField, raw: unknown): Literal | undefined {
+function literal(field: ConditionField, raw: unknown, lang: string): Literal | undefined {
   if (field.type === 'date' || field.type === 'dateTime') {
     const text = typeof raw === 'string' ? raw.trim() : '';
     if (!isDay(text.slice(0, 10))) return undefined;
   }
-  return literalOf(ruleField(field), raw);
+  return literalOf(ruleField(field), raw, lang);
 }
 
 /** The variable a line's value names, if the caller knows it and it fits the field. */
@@ -87,6 +87,7 @@ function inEntries(
   field: ConditionField,
   raw: unknown,
   variables: Variables,
+  lang: string,
 ): Operand[] | undefined {
   if (!Array.isArray(raw) || raw.length === 0) return undefined;
   const out: Operand[] = [];
@@ -96,7 +97,7 @@ function inEntries(
       if (!variable) return undefined;
       out.push({ var: variable.name });
     } else {
-      const value = literal(field, entry);
+      const value = literal(field, entry, lang);
       if (value === undefined) return undefined;
       out.push({ value });
     }
@@ -110,6 +111,7 @@ function single(
   op: string,
   raw: unknown,
   variables: Variables,
+  lang: string,
 ): Operand | undefined {
   if (isObject(raw) && 'var' in raw) {
     const variable = variableOf(field, raw, variables);
@@ -118,12 +120,12 @@ function single(
       variable?.kind === 'value' && WITH_VARIABLE.has(op) && !(op === 'ne' && variable.mayBeEmpty);
     return usable ? { var: variable.name } : undefined;
   }
-  const value = literal(field, raw);
+  const value = literal(field, raw, lang);
   return value === undefined ? undefined : { value };
 }
 
 /** The comparison a line stands for; `null` while it is unfinished. */
-function lineNode(line: Line, fields: Fields, variables: Variables): ExprNode | null {
+function lineNode(line: Line, fields: Fields, variables: Variables, lang: string): ExprNode | null {
   const field = fields.get(line.field);
   if (!field) return null;
   const op = line.operator;
@@ -133,10 +135,10 @@ function lineNode(line: Line, fields: Fields, variables: Variables): ExprNode | 
   if (!(FIELD_TYPES[field.type].ops as readonly string[]).includes(op)) return null;
   if (op === 'in' || op === 'hasAny' || op === 'hasAll') {
     const right =
-      op === 'in' ? inEntries(field, line.value, variables) : idEntries(field, line.value);
+      op === 'in' ? inEntries(field, line.value, variables, lang) : idEntries(field, line.value);
     return right ? ({ op, left, right } as ExprNode) : null;
   }
-  const right = COMPARE.has(op) ? single(field, op, line.value, variables) : undefined;
+  const right = COMPARE.has(op) ? single(field, op, line.value, variables, lang) : undefined;
   return right ? ({ op, left, right } as ExprNode) : null;
 }
 
@@ -147,6 +149,7 @@ function groupNode(
   group: Lines,
   fields: Fields,
   variables: Variables,
+  lang: string,
 ): { node: ExprNode | null; open: number } {
   const args: ExprNode[] = [];
   let open = 0;
@@ -157,8 +160,8 @@ function groupNode(
     }
     const part =
       'rules' in rule
-        ? groupNode(rule, fields, variables)
-        : { node: lineNode(rule, fields, variables), open: 0 };
+        ? groupNode(rule, fields, variables, lang)
+        : { node: lineNode(rule, fields, variables, lang), open: 0 };
     open += part.node === null && part.open === 0 ? 1 : part.open;
     if (part.node) args.push(part.node);
   }
@@ -199,17 +202,22 @@ function engineTakes(expr: Expr): boolean {
 const byKey = <T>(items: readonly T[], key: (item: T) => string): Map<string, T> =>
   new Map(items.map((item) => [key(item), item]));
 
-/** The condition the lines stand for, or that it is not finished: never a smaller one. */
+/**
+ * The condition the lines stand for, or that it is not finished: never a smaller one. An amount is
+ * read, and by `toLines` written, with the decimal sign of `lang`.
+ */
 export function fromLines(
   lines: Lines,
   fields: readonly ConditionField[],
   variables: readonly ConditionVariable[],
+  lang = 'en',
 ): ConditionChange {
   if (!hasLine(lines)) return { status: 'empty' };
   const { node, open } = groupNode(
     lines,
     byKey(fields, (f) => f.id),
     byKey(variables, (v) => v.name),
+    lang,
   );
   if (!node) return { status: 'incomplete', open };
   const value: Expr = { v: 1, root: node };
@@ -220,27 +228,27 @@ export function fromLines(
 // ---------- the way back ----------
 
 /** What a line holds for a stored operand; `undefined` for one a line has no place for. */
-function held(field: FieldTypeKey, operand: unknown): unknown {
+function held(field: FieldTypeKey, operand: unknown, lang: string): unknown {
   if (!isObject(operand)) return undefined;
   if (typeof operand.var === 'string') return { var: operand.var };
   const value = operand.value;
   if (isObject(value)) {
     return typeof value.amount === 'number' && typeof value.currency === 'string'
-      ? rawOf({ id: '', type: field }, value as { amount: number; currency: string })
+      ? rawOf({ id: '', type: field }, value as { amount: number; currency: string }, lang)
       : undefined;
   }
   // A date and time stays the whole instant: `rawOf` cuts it to the text of another time zone.
   return value;
 }
 
-function read(node: unknown, fields: Fields, depth: number): Line | Lines | null {
+function read(node: unknown, fields: Fields, depth: number, lang: string): Line | Lines | null {
   if (!isObject(node) || depth > READ_DEPTH) return null;
   const op = node.op;
   if (op === 'and' || op === 'or') {
     if (!Array.isArray(node.args)) return null;
     const rules: Lines['rules'] = [];
     for (const arg of node.args) {
-      const rule = read(arg, fields, depth + 1);
+      const rule = read(arg, fields, depth + 1, lang);
       if (!rule) return null;
       rules.push(rule);
     }
@@ -249,10 +257,10 @@ function read(node: unknown, fields: Fields, depth: number): Line | Lines | null
   if (op === 'not') {
     const arg = node.arg;
     if (isObject(arg) && arg.op === 'empty') {
-      const line = read(arg, fields, depth + 1) as Line | null;
+      const line = read(arg, fields, depth + 1, lang) as Line | null;
       return line && { ...line, operator: 'notEmpty' };
     }
-    const inner = read(arg, fields, depth + 1);
+    const inner = read(arg, fields, depth + 1, lang);
     if (!inner) return null;
     return 'rules' in inner && !inner.not
       ? { ...inner, not: true }
@@ -266,10 +274,10 @@ function read(node: unknown, fields: Fields, depth: number): Line | Lines | null
   if (op === 'empty') return { field: field.id, operator: op };
   if (op === 'in' || op === 'hasAny' || op === 'hasAll') {
     if (!Array.isArray(node.right)) return null;
-    const value = node.right.map((entry) => held(field.type, entry));
+    const value = node.right.map((entry) => held(field.type, entry, lang));
     return value.includes(undefined) ? null : { field: field.id, operator: op, value };
   }
-  const value = held(field.type, node.right);
+  const value = held(field.type, node.right, lang);
   return value === undefined ? null : { field: field.id, operator: op, value };
 }
 
@@ -293,6 +301,7 @@ export function toLines(
   expr: unknown,
   fields: readonly ConditionField[],
   variables: readonly ConditionVariable[],
+  lang = 'en',
 ): Lines | null {
   if (expr === undefined) return { combinator: 'and', rules: [] };
   if (!isObject(expr)) return null;
@@ -300,11 +309,38 @@ export function toLines(
     expr.root,
     byKey(fields, (f) => f.id),
     1,
+    lang,
   );
   if (!root) return null;
   const lines: Lines = 'rules' in root ? root : { combinator: 'and', rules: [root] };
-  const back = fromLines(lines, fields, variables);
+  const back = fromLines(lines, fields, variables, lang);
   return back.status === 'complete' && same(back.value, expr) ? lines : null;
+}
+
+/** The same lines with every amount that can be read in `from` written as `to` writes it. */
+export function linesIn(
+  lines: Lines,
+  fields: readonly ConditionField[],
+  from: string,
+  to: string,
+): Lines {
+  const money = byKey(
+    fields.filter((f) => f.type === 'money'),
+    (f) => f.id,
+  );
+  const written = (field: ConditionField, raw: unknown): unknown => {
+    if (Array.isArray(raw)) return raw.map((entry) => written(field, entry));
+    const value = typeof raw === 'string' ? literal(field, raw, from) : undefined;
+    return value === undefined ? raw : rawOf(ruleField(field), value, to);
+  };
+  return {
+    ...lines,
+    rules: lines.rules.map((rule) => {
+      if ('rules' in rule) return linesIn(rule, fields, from, to);
+      const field = money.get(rule.field);
+      return field ? { ...rule, value: written(field, rule.value) } : rule;
+    }),
+  };
 }
 
 // ---------- the variables of a role condition ----------

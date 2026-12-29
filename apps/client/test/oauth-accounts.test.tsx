@@ -110,6 +110,7 @@ const status = (over: Record<string, unknown> = {}) => ({
   refreshedAt: null,
   refreshFailedAt: null,
   refreshFailedCode: null,
+  unreachableSince: null,
   ...over,
 });
 const at = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -272,6 +273,15 @@ describe('the state of an account', () => {
     expect(buttonIn('c2')?.textContent).toBe(words.again);
   });
 
+  it('a vendor away for a day: says so and that we go on, with no sign-in to make', async () => {
+    fake.statuses = {
+      c1: connected({ expiresAt: at(-1), unreachableSince: '2026-03-05T10:00:00.000Z' }),
+    };
+    await mount();
+    expect(lines()).toEqual([say(words.account.unreachable).replace('{{day}}', 'Mar 5, 2026')]);
+    expect(buttonIn()).toBeNull();
+  });
+
   it('client credentials: the state in words, never a button', async () => {
     const cc = { flow: 'client_credentials' };
     fake.items = ['c1', 'c2', 'c3', 'c4'].map((id) => connection(id, id));
@@ -326,6 +336,7 @@ describe('the state of an account', () => {
     ].map((code) => [code, words.reason[code]]),
     ['oauth_invalid_grant', words.reason.refused],
     ['oauth_vendor_error', words.reason.refused],
+    ['oauth_refresh_refused', words.reason.refused],
     ['timeout', words.reason.unreachable],
     ['host_blocked', words.reason.unreachable],
     ['something_new', general],

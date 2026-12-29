@@ -14,8 +14,9 @@
 // (design 2.26), also where the draft moved such a field to a type they read, or rewrote the
 // formula that made it hidden (`draftPolicy`, as `formulas.check` asks it; step TUI05S11c). A
 // record type that stands only in the draft is known to a holder of `config.edit.data` where the
-// feature `builder` is on. A template workflow the tenant did not change, and staff's work, are
-// exempt (as publishing exempts them): they are checked against the whole draft schema.
+// feature `builder` is on, and a field that no published version holds only with that feature. A
+// template workflow the tenant did not change, and staff's work, are exempt (as publishing exempts
+// them): they are checked against the whole draft schema.
 //
 // The run history and the button (T08ES11; design 2.32, 2.36, 2.40, 4.5). `list`, `runs`,
 // `runGet`, `cancel` and `retry` need the same grant as `check`; `start` any member. Every read is
@@ -682,6 +683,8 @@ export async function startButton(
         ...(input.recordId !== undefined ? { recordId: input.recordId } : {}),
       },
       startedBy: t.user.id,
+      // A button pressed in a support session: the run writes with the staff id too.
+      startedByStaff: t.actor.staffId ?? null,
       depth: 1,
     },
     // The tenant's state as this request read it: its features, limits and billing stage.

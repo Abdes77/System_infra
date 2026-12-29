@@ -228,19 +228,33 @@ const SERVICES = {
     options: HEALTH,
   },
 };
-const RELEASES = { group: 'release-${{ github.ref }}', 'cancel-in-progress': 'false' };
+const RELEASES = {
+  group: 'release-${{ github.ref }}',
+  'cancel-in-progress': 'false',
+  queue: 'max',
+};
+/** Whether this commit may go live (tools/deploy/release.mjs), and the steps that wait for its yes. */
+const ASK = step('Ask whether a newer commit is live', 'node tools/deploy/release.mjs ask', {
+  ...GATED,
+  id: 'release',
+  env: {
+    GITHUB_TOKEN: '${{ github.token }}',
+    ROLLBACK_TO: '${{ vars.RELEASE_ROLLBACK_TO }}',
+  },
+});
+const ASKED = { if: "steps.release.outputs.go == 'true'" };
 /** The first step of a job that needs the migrator secret: without it the job does nothing. */
 const migratorGate = (what: string) =>
   `|\nif [ -n "$${HOSTED}" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "${HOSTED} is not set: ${what} skipped"; fi`;
-const deployApp = (app: string) =>
-  step(
-    `Deploy the ${app} app`,
-    `|
-pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
-pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
-pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"`,
-    { ...GATED, env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) } },
-  );
+const VERCEL = 'pnpm dlx vercel@68.9.0';
+const BUILD = `${VERCEL} pull --yes --environment=production --token="$VERCEL_TOKEN"
+${VERCEL} build --prod --token="$VERCEL_TOKEN"`;
+const PUT = `${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
+const hosting = (name: string, app: string, run: string) =>
+  step(name, run, {
+    ...ASKED,
+    env: { VERCEL_PROJECT_ID: secret(`VERCEL_${app.toUpperCase()}_PROJECT_ID`) },
+  });
 
 const BROWSER_CACHE = {
   path: '~/.cache/ms-playwright',
@@ -255,10 +269,38 @@ done
 echo "::error::${what}: failed three times"
 exit 1`;
 
+/** The steps that bring Chromium to a job, the same in both jobs that run a browser. */
+const PREPARE_BROWSER: Tree[] = [
+  step(
+    'Read the version of Playwright',
+    `|
+version=$(node -p "require('@playwright/test/package.json').version")
+echo "version=$version" >> "$GITHUB_OUTPUT"`,
+    { id: 'playwright' },
+  ),
+  { uses: ACTIONS.restore, with: BROWSER_CACHE },
+  step(
+    'Install the system packages of Chromium',
+    threeTries(
+      'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
+      'System packages of Chromium',
+    ),
+  ),
+  step(
+    'Install Chromium for Playwright',
+    threeTries(
+      'timeout --kill-after=10 240 pnpm exec playwright install chromium',
+      'Download of Chromium',
+    ),
+  ),
+  { uses: ACTIONS.save, with: BROWSER_CACHE },
+];
+
 /** Every key and value of ci.yml. A change of the workflow is a change here, for a reviewer to read. */
 const CI_REVIEWED: Tree = {
   name: 'ci',
   on: { push: { branches: '[main]' }, pull_request: null },
+  permissions: { contents: 'read' },
   jobs: {
     static: {
       ...MACHINE,
@@ -316,41 +358,38 @@ const CI_REVIEWED: Tree = {
       env: { ...PG_ENV, E2E_BROWSER: 'bundled' },
       steps: [
         ...start({}),
-        step(
-          'Read the version of Playwright',
-          `|
-version=$(node -p "require('@playwright/test/package.json').version")
-echo "version=$version" >> "$GITHUB_OUTPUT"`,
-          { id: 'playwright' },
-        ),
-        { uses: ACTIONS.restore, with: BROWSER_CACHE },
-        step(
-          'Install the system packages of Chromium',
-          threeTries(
-            'sudo env "PATH=$PATH" timeout --kill-after=10 240 node_modules/.bin/playwright install-deps chromium',
-            'System packages of Chromium',
-          ),
-        ),
-        step(
-          'Install Chromium for Playwright',
-          threeTries(
-            'timeout --kill-after=10 240 pnpm exec playwright install chromium',
-            'Download of Chromium',
-          ),
-        ),
-        { uses: ACTIONS.save, with: BROWSER_CACHE },
+        ...PREPARE_BROWSER,
         SETUP,
         step('Browser suite', 'node tools/e2e/shard.mjs ${{ matrix.shard }}/3'),
       ],
     },
+    'second-factor': {
+      ...MACHINE,
+      'timeout-minutes': '30',
+      concurrency: {
+        group: 'second-factor-${{ github.ref }}',
+        'cancel-in-progress': "${{ github.ref != 'refs/heads/main' }}",
+      },
+      services: SERVICES,
+      env: { ...PG_ENV, E2E_BROWSER: 'bundled' },
+      steps: [
+        ...start({}),
+        ...PREPARE_BROWSER,
+        SETUP,
+        step('Second-factor suite', 'pnpm test:second-factor'),
+      ],
+    },
     e2e: {
-      needs: 'browser',
+      needs: '[browser, second-factor]',
       if: 'always()',
       ...MACHINE,
       'timeout-minutes': '5',
       steps: [
-        step('Every part passed', 'test "$BROWSER" = success', {
-          env: { BROWSER: '${{ needs.browser.result }}' },
+        step('Every part passed', 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success', {
+          env: {
+            BROWSER: '${{ needs.browser.result }}',
+            SECOND_FACTOR: '${{ needs.second-factor.result }}',
+          },
         }),
       ],
     },
@@ -358,7 +397,11 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       needs: 'verify',
       if: RELEASE,
       ...MACHINE,
-      outputs: { ran: '${{ steps.gate.outputs.run }}' },
+      outputs: {
+        ran: '${{ steps.release.outputs.go }}',
+        overtaken: '${{ steps.release.outputs.overtaken }}',
+      },
+      permissions: { contents: 'read', deployments: 'read' },
       concurrency: RELEASES,
       env: {
         [HOSTED]: secret(HOSTED),
@@ -369,28 +412,33 @@ echo "version=$version" >> "$GITHUB_OUTPUT"`,
       },
       steps: [
         step('Check the secret', migratorGate('migration'), { id: 'gate' }),
-        ...start({}, GATED),
-        step('Migrate the hosted database', 'pnpm standby:migrate', GATED),
+        ...start({ with: { 'persist-credentials': 'false' } }, GATED),
+        ASK,
+        step('Migrate the hosted database', 'pnpm standby:migrate', ASKED),
       ],
     },
     deploy: {
       needs: '[verify, e2e, migrate]',
       if: RELEASE,
       ...MACHINE,
+      permissions: { contents: 'read', deployments: 'write' },
       concurrency: RELEASES,
       env: {
-        VERCEL_TOKEN: secret('VERCEL_TOKEN'),
+        VERCEL_TOKEN: secret('RELEASE_VERCEL_TOKEN'),
         VERCEL_ORG_ID: secret('VERCEL_ORG_ID'),
         VERCEL_CLIENT_PROJECT_ID: secret('VERCEL_CLIENT_PROJECT_ID'),
         VERCEL_ADMIN_PROJECT_ID: secret('VERCEL_ADMIN_PROJECT_ID'),
         MIGRATED: '${{ needs.migrate.outputs.ran }}',
+        OVERTAKEN: '${{ needs.migrate.outputs.overtaken }}',
       },
       steps: [
         step(
           'Check the secrets and the migration',
           `|
 if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_CLIENT_PROJECT_ID" ] || [ -z "$VERCEL_ADMIN_PROJECT_ID" ]; then
-  echo "A Vercel secret is not set: deployment skipped"
+  echo "::notice::A Vercel secret is not set (RELEASE_VERCEL_TOKEN and three ids, docs/HUMAN_TODO.md 10.2): deployment skipped"
+elif [ "$OVERTAKEN" = "true" ]; then
+  echo "::notice::A newer commit was noted as released before this one (see job migrate): deployment skipped"
 elif [ "$MIGRATED" != "true" ]; then
   echo "The migration did not run (needs.migrate.outputs.ran is not true): refusing to deploy before it"
   exit 1
@@ -399,9 +447,24 @@ else
 fi`,
           { id: 'gate' },
         ),
-        ...start({ with: { ref: '${{ github.sha }}' } }, GATED),
-        deployApp('client'),
-        deployApp('admin'),
+        ...start({ with: { ref: '${{ github.sha }}', 'persist-credentials': 'false' } }, GATED),
+        ASK,
+        hosting('Build the client app', 'client', `|\n${BUILD}`),
+        step('Note the release', 'node tools/deploy/release.mjs record', {
+          ...ASKED,
+          id: 'record',
+          env: ASK.env,
+        }),
+        hosting('Deploy the client app', 'client', PUT),
+        hosting('Deploy the admin app', 'admin', `|\n${BUILD}\n${PUT}`),
+        step('Note how the release ended', 'node tools/deploy/release.mjs end', {
+          if: "always() && steps.record.outputs.id != ''",
+          env: {
+            GITHUB_TOKEN: '${{ github.token }}',
+            DEPLOYMENT_ID: '${{ steps.record.outputs.id }}',
+            JOB_STATUS: '${{ job.status }}',
+          },
+        }),
       ],
     },
   },
@@ -585,11 +648,14 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
   'e2e always runs, needs every part and wants their success': (ci) => {
     const { needs, if: when, steps } = jobsOf(ci).e2e as Job;
     return (
-      needs === 'browser' &&
+      needs === '[browser, second-factor]' &&
       when === 'always()' &&
       steps.length === 1 &&
-      steps[0]?.run === 'test "$BROWSER" = success' &&
-      isDeepStrictEqual(steps[0]?.env, { BROWSER: '${{ needs.browser.result }}' })
+      steps[0]?.run === 'test "$BROWSER" = success && test "$SECOND_FACTOR" = success' &&
+      isDeepStrictEqual(steps[0]?.env, {
+        BROWSER: '${{ needs.browser.result }}',
+        SECOND_FACTOR: '${{ needs.second-factor.result }}',
+      })
     );
   },
   'static runs every phase of verify but the tests': (ci) =>
@@ -602,18 +668,28 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     runsEveryShard(jobsOf(ci).tests as Job, 'node tools/verify.mjs --only test --shard'),
   'browser runs shard 1 to n of n': (ci) =>
     runsEveryShard(jobsOf(ci).browser as Job, 'node tools/e2e/shard.mjs'),
-  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
-  'each step that prepares the browser bounds its tries': (ci) => {
-    const steps = (jobsOf(ci).browser as Job).steps.filter((s) =>
-      /playwright install/.test(String(s.run)),
-    );
+  // It is the only job that opens the page of the second factor.
+  'second-factor runs its suite last, whole and without a condition': (ci) => {
+    const job = jobsOf(ci)['second-factor'] as Job;
     return (
-      steps.length === 2 &&
-      steps.every((s) =>
-        /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
-      )
+      job.steps.at(-1)?.run === 'pnpm test:second-factor' &&
+      !('strategy' in job) &&
+      [job, ...job.steps].every((part) => !('if' in part) && !('continue-on-error' in part))
     );
   },
+  // A hanging download is cut and tried again, so that it does not take the minutes of the suite.
+  'each step that prepares the browser bounds its tries': (ci) =>
+    ['browser', 'second-factor'].every((name) => {
+      const steps = (jobsOf(ci)[name] as Job).steps.filter((s) =>
+        /playwright install/.test(String(s.run)),
+      );
+      return (
+        steps.length === 2 &&
+        steps.every((s) =>
+          /^\|\nfor try in 1 2 3; do\n {2}if .*\btimeout .* 240 /.test(String(s.run)),
+        )
+      );
+    }),
   // A tag can be moved to other code, which would then run with the secrets of a release.
   'every action is pinned to a commit': (ci, hourly, finder) =>
     [ci, hourly, finder].every((w) =>
@@ -627,7 +703,7 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
     ),
   // They run the code of a pull request.
   'no secret in a job before migrate': (ci) =>
-    ['static', 'tests', 'verify', 'browser', 'e2e'].every(
+    ['static', 'tests', 'verify', 'browser', 'second-factor', 'e2e'].every(
       (j) => jobsOf(ci)[j] && !/\bsecrets\b/.test(text(jobsOf(ci)[j])),
     ),
   // One group for all would cancel other pull requests, one for the parts of a run each other; a
@@ -642,6 +718,18 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       text(cancel).includes("!= 'refs/heads/main'")
     );
   },
+  // The group of `browser` would let the two jobs of one run cancel each other.
+  'the group of second-factor is its own, names github.ref, and main is not cancelled': (ci) => {
+    const { group, 'cancel-in-progress': cancel } = (jobsOf(ci)['second-factor'] as Job)
+      .concurrency as Tree;
+    return (
+      group === 'second-factor-${{ github.ref }}' &&
+      Object.entries(jobsOf(ci)).every(
+        ([name, j]) => name === 'second-factor' || j.concurrency?.group !== group,
+      ) &&
+      text(cancel).includes("!= 'refs/heads/main'")
+    );
+  },
   // `always()` or `!cancelled()` would release a commit whose tests failed.
   'a release only from main, one at a time, after everything before it succeeded': (ci) => {
     const { migrate, deploy } = jobsOf(ci) as { migrate: Job; deploy: Job };
@@ -653,12 +741,94 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       deploy.needs === '[verify, e2e, migrate]'
     );
   },
+  // By default GitHub keeps one waiting job per group and cancels it for the next that comes: a
+  // late `deploy` of an older push would end the `migrate` of a newer one.
+  'no job of a release that waits is cancelled by another': (ci) =>
+    ['migrate', 'deploy'].every((j) => {
+      const group = jobsOf(ci)[j]?.concurrency as Tree | undefined;
+      return group?.queue === 'max' && group['cancel-in-progress'] === 'false';
+    }),
+  // A late or repeated run of an older push would put its code over a newer release.
+  'migrate and deploy ask whether a newer commit is live, and wait for the answer': (ci) => {
+    const { migrate, deploy } = jobsOf(ci) as { migrate: Job; deploy: Job };
+    return (
+      isDeepStrictEqual(migrate.outputs, {
+        ran: '${{ steps.release.outputs.go }}',
+        overtaken: '${{ steps.release.outputs.overtaken }}',
+      }) &&
+      [migrate, deploy].every(({ steps }) => {
+        const asks = steps.findIndex((s) => isDeepStrictEqual(s, ASK));
+        const acts = steps.filter((s) => /standby:migrate|vercel@/.test(String(s.run)));
+        return (
+          asks >= 0 &&
+          acts.length > 0 &&
+          acts.every((s) => s.if === ASKED.if && steps.indexOf(s) > asks)
+        );
+      })
+    );
+  },
+  // What is noted later would leave a deployment unseen, what is noted earlier one that never was.
+  'deploy notes the release right before its first deploy command': (ci) => {
+    const { steps, permissions } = jobsOf(ci).deploy as Job;
+    const first = steps.findIndex((s) => /vercel@\S+ deploy\b/.test(String(s.run)));
+    const note = steps[first - 1];
+    return (
+      note?.run === 'node tools/deploy/release.mjs record' &&
+      note.if === ASKED.if &&
+      String(steps[first]?.run).startsWith(`${VERCEL} deploy `) &&
+      isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
+    );
+  },
+  // The list of deployments decides what may go live, so one job alone may write it.
+  'every job may only read the repository, and deploy alone writes deployments': (...files) =>
+    files.every((w) => {
+      const given = Object.entries(jobsOf(w)).flatMap(([job, { permissions }]) =>
+        permissions === undefined ? [] : [[job, permissions]],
+      );
+      return (
+        isDeepStrictEqual(w.permissions, { contents: 'read' }) &&
+        isDeepStrictEqual(
+          Object.fromEntries(given),
+          w === files[0]
+            ? {
+                migrate: { contents: 'read', deployments: 'read' },
+                deploy: { contents: 'read', deployments: 'write' },
+              }
+            : {},
+        )
+      );
+    }),
+  // A run is repeated with the workflow file of its own commit. The files from before the question
+  // read `VERCEL_TOKEN`: as long as no secret has that name, their job `deploy` skips itself.
+  'the hosting token has a name that no older workflow file reads': (...files) =>
+    jobsOf(files[0]).deploy?.env?.VERCEL_TOKEN === secret('RELEASE_VERCEL_TOKEN') &&
+    files.every((w) => !/secrets\W+VERCEL_TOKEN\b/.test(text(w))),
+  // The installation and the build run code of others, which could note a release itself.
+  'the token that notes a release is given to the steps of release.mjs only': (ci) =>
+    ['migrate', 'deploy'].every((j) => {
+      const { steps, ...job } = jobsOf(ci)[j] as Job;
+      const token = /github\.token|GITHUB_TOKEN/;
+      return (
+        !token.test(text(job)) &&
+        // A checkout keeps the token in .git/config unless it is told not to.
+        steps.every(
+          (s) =>
+            !text(s.uses).includes('checkout') ||
+            (s.with as Tree)?.['persist-credentials'] === 'false',
+        ) &&
+        steps.every(
+          (s) =>
+            !token.test(text(s)) ||
+            /^node tools\/deploy\/release\.mjs (ask|record|end)$/.test(String(s.run)),
+        )
+      );
+    }),
   'deploy checks out the commit that was tested': (ci) =>
     isDeepStrictEqual(
       (jobsOf(ci).deploy as Job).steps
         .filter((s) => text(s.uses).includes('checkout'))
         .map((s) => s.with),
-      [{ ref: '${{ github.sha }}' }],
+      [{ ref: '${{ github.sha }}', 'persist-credentials': 'false' }],
     ),
   'deploy refuses to run when the migration did not': (ci) => {
     const { env, steps } = jobsOf(ci).deploy as Job;
@@ -842,6 +1012,10 @@ describe('the copies', () => {
     ['browser:', '    strategy:', '    if: false\n    strategy:'],
     ['browser:', LIMIT, '    needs: static\n    timeout-minutes'],
     ['browser:', 'pnpm db:setup\n', 'pnpm db:setup || true\n'],
+    ['second-factor:', 'pnpm test:second-factor\n', 'pnpm test:second-factor || true\n'],
+    ['second-factor:', 'pnpm test:second-factor\n', 'pnpm test:second-factor --list\n'],
+    ['second-factor:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
+    ['second-factor:', '      E2E_BROWSER: bundled\n', ''],
     ['e2e:', LIMIT, '    continue-on-error: true\n    timeout-minutes'],
     ['e2e:', 'if: always()', 'if: always()\u00a0'],
     ['migrate:', `${ACTIONS.checkout}\n`, `${ACTIONS.checkout}\n        with:\n          ref: x\n`],
@@ -900,8 +1074,12 @@ describe('the copies', () => {
     ['verify always', 'verify:', 'needs.tests.result', 'needs.static.result'],
     ['e2e always', 'e2e:', '    if: always()\n', ''],
     ['e2e always', 'e2e:', 'if: always()', 'if: ${{ !cancelled() }}'],
-    ['e2e always', 'e2e:', 'needs: browser', 'needs: static'],
+    ['e2e always', 'e2e:', '[browser, second-factor]', '[static, second-factor]'],
+    ['e2e always', 'e2e:', '[browser, second-factor]', 'browser'],
     ['e2e always', 'e2e:', 'test "$BROWSER" = success', 'true'],
+    ['e2e always', 'e2e:', ' && test "$SECOND_FACTOR" = success', ''],
+    ['e2e always', 'e2e:', '"$SECOND_FACTOR" = success', '"$SECOND_FACTOR" != failure'],
+    ['e2e always', 'e2e:', 'needs.second-factor.result', 'needs.browser.result'],
     ['e2e always', 'e2e:', '"$BROWSER" = success', '"$BROWSER" != failure'],
     ['e2e always', 'e2e:', 'needs.browser.result', 'needs.static.result'],
     ['static runs', 'static:', '--only lint', '--only check'],
@@ -926,15 +1104,53 @@ describe('the copies', () => {
     ['browser runs', 'browser:', '    strategy:', '    continue-on-error: true\n    strategy:'],
     ['browser runs', 'browser:', '/3\n', '/3\n        continue-on-error: true\n'],
     ['browser runs', 'browser:', '/3\n', '/3\n        if: matrix.shard != 2\n'],
+    ['second-factor runs', 'second-factor:', 'pnpm test:second-factor\n', 'pnpm test:pwa\n'],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm test:second-factor\n',
+      'pnpm test:second-factor\n      - run: a\n',
+    ],
+    ['second-factor runs', 'second-factor:', LIMIT, '    if: false\n    timeout-minutes'],
+    [
+      'second-factor runs',
+      'second-factor:',
+      LIMIT,
+      '    continue-on-error: true\n    timeout-minutes',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      LIMIT,
+      '    strategy:\n      matrix:\n        a: [1]\n    timeout-minutes',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm test:second-factor\n',
+      'pnpm test:second-factor\n        continue-on-error: true\n',
+    ],
+    [
+      'second-factor runs',
+      'second-factor:',
+      'pnpm db:setup\n',
+      'pnpm db:setup\n        if: false\n',
+    ],
     ['every action', 'tests:', ACTIONS.pnpm, 'pnpm/action-setup@v4'],
     ['every action', 'deploy:', ACTIONS.checkout, 'actions/checkout@main'],
     ['every action', 'browser:', ACTIONS.save, ACTIONS.save.slice(0, -1)],
     ['each step', 'browser:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
     ['each step', 'browser:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['each step', 'second-factor:', 'timeout --kill-after=10 240 pnpm', 'pnpm'],
+    ['each step', 'second-factor:', 'timeout --kill-after=10 240 node_modules', 'node_modules'],
+    ['no secret', 'second-factor:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['no secret', 'browser:', '      PGHOST', '      A: ${{ secrets.A }}\n      PGHOST'],
     ['the concurrency group', 'browser:', '${{ github.ref }}-', ''],
     ['the concurrency group', 'browser:', '-${{ matrix.shard }}', ''],
     ['the concurrency group', 'browser:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
+    ['the group of second', 'second-factor:', '-${{ github.ref }}', ''],
+    ['the group of second', 'second-factor:', 'group: second-factor-', 'group: e2e-'],
+    ['the group of second', 'second-factor:', "${{ github.ref != 'refs/heads/main' }}", 'true'],
     ['a release only', 'migrate:', '    if: ', '    if: always() && '],
     ['a release only', 'deploy:', '    if: ', '    if: always() && '],
     ['a release only', 'migrate:', 'needs: verify', 'needs: static'],
@@ -942,6 +1158,40 @@ describe('the copies', () => {
     ['a release only', 'deploy:', 'group: release-', 'group: deploy-'],
     ['deploy checks out', 'deploy:', 'github.sha', 'github.ref'],
     ['deploy refuses', 'deploy:', 'exit 1', 'exit 0'],
+    ['no job of a release', 'migrate:', '      queue: max\n', ''],
+    ['no job of a release', 'deploy:', 'queue: max', 'queue: single'],
+    ['migrate and deploy ask', 'migrate:', 'release.mjs ask', 'release.mjs end'],
+    [
+      'migrate and deploy ask',
+      'migrate:',
+      'steps.release.outputs.go }}',
+      'steps.gate.outputs.run }}',
+    ],
+    ['migrate and deploy ask', 'Migrate the hosted', ASKED.if, GATED.if],
+    ['migrate and deploy ask', 'deploy:', 'release.mjs ask', 'release.mjs ask || true'],
+    ['migrate and deploy ask', 'Deploy the admin', ASKED.if, GATED.if],
+    ['deploy notes', 'deploy:', 'release.mjs record', 'release.mjs ask'],
+    ['deploy notes', 'Note the release', ASKED.if, GATED.if],
+    ['deploy notes', 'deploy:', 'deployments: write', 'deployments: read'],
+    [
+      'the token',
+      'Deploy the admin',
+      '        env:\n',
+      '        env:\n          A: ${{ github.token }}\n',
+    ],
+    ['every job may only', 'on:', 'permissions:\n  contents: read\n', ''],
+    ['every job may only', 'on:', 'contents: read', 'contents: write'],
+    ['every job may only', 'tests:', '    strategy:', '    permissions: write-all\n    strategy:'],
+    ['every job may only', 'migrate:', 'deployments: read', 'deployments: write'],
+    ['the hosting token', 'deploy:', 'secrets.RELEASE_VERCEL_TOKEN', 'secrets.VERCEL_TOKEN'],
+    [
+      'the hosting token',
+      'deploy:',
+      'RELEASE_VERCEL_TOKEN }}',
+      "RELEASE_VERCEL_TOKEN || secrets['VERCEL_TOKEN'] }}",
+    ],
+    ['the token', 'migrate:', 'persist-credentials: false', 'fetch-depth: 1'],
+    ['the token', 'deploy:', '    env:\n', '    env:\n      GITHUB_TOKEN: ${{ github.token }}\n'],
   ])('ci.yml: "%s ..." is broken, after "%s", by %j changed to %j', (rule, after, from, to) => {
     const found = faults(change(CI, after, from, to), GENERATED);
     expect(found.filter((f) => f.startsWith(rule))).toHaveLength(1);
@@ -1060,6 +1310,33 @@ describe('the copies', () => {
     }
   });
 
+  it.each([
+    [{}, 0, true],
+    [{ OVERTAKEN: 'true', MIGRATED: 'false' }, 0, false],
+    [{ MIGRATED: '' }, 1, false],
+    [{ MIGRATED: 'false' }, 1, false],
+    [{ VERCEL_TOKEN: '', MIGRATED: '' }, 0, false],
+  ])('let the first step of deploy answer %o with exit code %i and run %s', (env, code, run) => {
+    const dir = mkdtempSync(join(tmpdir(), 'ci-gate-'));
+    roots.push(dir);
+    const command = String(jobsOf(parse(CI)).deploy?.steps[0]?.run).replace(/^\|\n/, '');
+    const { status } = spawnSync('bash', ['-e', '-c', command], {
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: join(dir, 'out'),
+        VERCEL_TOKEN: 'x',
+        VERCEL_ORG_ID: 'x',
+        VERCEL_CLIENT_PROJECT_ID: 'x',
+        VERCEL_ADMIN_PROJECT_ID: 'x',
+        MIGRATED: 'true',
+        OVERTAKEN: 'false',
+        ...env,
+      },
+    });
+    expect(status).toBe(code);
+    expect(readdirSync(dir)).toEqual(run ? ['out'] : []);
+  });
+
   it.each(['Install the system packages of Chromium', 'Install Chromium for Playwright'])(
     'cut a hanging try of "%s", make it again, and fail after three',
     (name) => {
@@ -1091,13 +1368,18 @@ describe('the copies', () => {
     },
   );
 
-  it('let the step of e2e pass only when every part of the browser suite is a success', () => {
+  it('let the step of e2e pass only when both browser suites are a success', () => {
     const command = String(jobsOf(parse(CI)).e2e?.steps[0]?.run);
-    for (const BROWSER of ['success', 'failure', 'cancelled', 'skipped', '']) {
-      const { status } = spawnSync('bash', ['-e', '-c', command], {
-        env: { PATH: process.env.PATH, BROWSER },
-      });
-      expect(status === 0, `browser ${BROWSER}`).toBe(BROWSER === 'success');
+    const results = ['success', 'failure', 'cancelled', 'skipped', ''];
+    for (const BROWSER of results) {
+      for (const SECOND_FACTOR of results) {
+        const { status } = spawnSync('bash', ['-e', '-c', command], {
+          env: { PATH: process.env.PATH, BROWSER, SECOND_FACTOR },
+        });
+        expect(status === 0, `browser ${BROWSER}, second-factor ${SECOND_FACTOR}`).toBe(
+          BROWSER === 'success' && SECOND_FACTOR === 'success',
+        );
+      }
     }
   });
 });

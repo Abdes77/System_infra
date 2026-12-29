@@ -26,6 +26,13 @@ export function usesStripeMock(): boolean {
   return !process.env.STRIPE_SECRET_KEY && isLocal();
 }
 
+/**
+ * One call to Stripe gives up after this time and is repeated at most twice, so it ends below the
+ * 30 seconds a hosted function may run (`maxDuration`, tools/build/functions.mjs). Without it the
+ * library waits 80 seconds, the function is killed first, and a payment event stays claimed.
+ */
+const PATIENCE = { timeout: 8_000, maxNetworkRetries: 2 } as const;
+
 export interface StripeClientOptions {
   /** The secret key; default STRIPE_SECRET_KEY. */
   key?: string;
@@ -50,7 +57,7 @@ class NoKeyHttpClient extends Stripe.HttpClient {
 export function createStripeClient(options: StripeClientOptions = {}): Stripe {
   const key =
     options.mockUrl === undefined ? (options.key ?? process.env.STRIPE_SECRET_KEY ?? '') : '';
-  if (key) return new Stripe(key, { maxNetworkRetries: 2, telemetry: false });
+  if (key) return new Stripe(key, { ...PATIENCE, telemetry: false });
   if (!isLocal() && options.mockUrl === undefined) {
     // Nothing leaves the process: every request fails with STRIPE_SECRET_KEY named.
     return new Stripe(MOCK_KEY, {
@@ -65,6 +72,7 @@ export function createStripeClient(options: StripeClientOptions = {}): Stripe {
     host: url.hostname,
     port: Number(url.port || (protocol === 'https' ? 443 : 80)),
     protocol,
+    timeout: PATIENCE.timeout,
     maxNetworkRetries: 0,
     telemetry: false,
   });
