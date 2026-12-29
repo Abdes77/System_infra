@@ -68,6 +68,8 @@ afterAll(async () => {
 const wrap = vi.hoisted(() => ({
   /** Holds the next change of this action open, applied and not committed. */
   hold: null as { action: string; until: (pid: number) => Promise<void> } | null,
+  /** Runs once, before the next change of this action reads the ledger settings. */
+  between: null as { action: string; run: () => Promise<void> } | null,
 }));
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
@@ -83,13 +85,28 @@ vi.mock('@erp/db', async (importOriginal) => {
         params as never,
       )) as TenantWriteTx['query'],
   });
+  /** An install reads the settings after the accounts of the pack and before the mapped ones. */
+  const withBetween = (tx: TenantWriteTx, action: string): TenantWriteTx => ({
+    tenantId: tx.tenantId,
+    storage: tx.storage,
+    query: (async (text: string, params?: unknown[]) => {
+      const { between } = wrap;
+      if (between?.action === action && text.includes('from tenant.ledger_settings')) {
+        wrap.between = null;
+        await between.run();
+      }
+      return tx.query(text, params as never);
+    }) as TenantWriteTx['query'],
+  });
   return {
     ...real,
     commitChange: <T>(db: TenantDb, change: Change<T>) =>
       real.commitChange(db, {
         ...change,
         apply: async (tx: TenantWriteTx) => {
-          const result = await change.apply(change.action === 'record.create' ? withPack(tx) : tx);
+          const result = await change.apply(
+            change.action === 'record.create' ? withPack(tx) : withBetween(tx, change.action),
+          );
           const { hold } = wrap;
           if (hold?.action === change.action) {
             wrap.hold = null;
@@ -124,6 +141,7 @@ afterEach(() => {
   usePackRegistryForTests(null);
   usePackAppliersForTests(null);
   wrap.hold = null;
+  wrap.between = null;
 });
 afterAll(async () => {
   for (const t of tenants) await purgeTenant(t.tenantId);
@@ -395,6 +413,21 @@ describe('applying a pack', () => {
     expect((await packStatus(f, legalEntityId)).status).toBe('ready');
   });
 
+  it('changes nothing of a chart at the pack version when another part is the reason', async () => {
+    const f = await fresh();
+    const legalEntityId = await applied(f.ctx);
+    const { bank } = (await ledgerSettings(f.ctx, legalEntityId)).accounts;
+    await remove(f, bank as string);
+    const before = await trace(f);
+    usePackAppliersForTests([...packAppliers(), { part: 'later', apply: async () => {} }]);
+    const { parts } = await applyPack(f.ctx, { legalEntityId });
+    expect(Object.keys(parts).sort()).toEqual(['chart', 'later']);
+    const after = await trace(f);
+    for (const key of ['accounts', 'settings', 'history']) {
+      expect(after?.[key], key).toEqual(before?.[key]);
+    }
+  });
+
   it('leaves nothing of the chart when a later applier fails', async () => {
     const f = await fresh();
     const legalEntityId = await entity(f.ctx, 'SE');
@@ -491,6 +524,25 @@ describe('what a person made or chose', () => {
     const settings = await ledgerSettings(f.ctx, legalEntityId);
     expect(settings.accounts).toEqual({ ...before, bank: await idOf(f, '1930') });
     expect(settings.version).toBe(2);
+  });
+
+  it('an account removed while an install reads comes back, and the role points at the new one', async () => {
+    const f = await fresh();
+    const legalEntityId = await applied(f.ctx);
+    const before = (await ledgerSettings(f.ctx, legalEntityId)).accounts;
+    wrap.between = {
+      action: 'ledger.chart.install',
+      run: () => remove(f, before.bank as string),
+    };
+    const done = await install(f.ctx, legalEntityId);
+    expect(wrap.between).toBeNull();
+    expect(done).toMatchObject({ added: ['1930'], rolesSet: ['bank'] });
+    const back = await idOf(f, '1930');
+    expect(back).not.toBe(before.bank);
+    expect((await ledgerSettings(f.ctx, legalEntityId)).accounts).toEqual({
+      ...before,
+      bank: back,
+    });
   });
 
   it('a role they mapped stays, a role they cleared is set again', async () => {
@@ -640,6 +692,7 @@ describe('who may install a chart, and for which entity', () => {
       { types: {} },
       own({ allow: false }),
       own({ allow: true, when: { v: 1, root: node } }),
+      own({ allow: true, via: [{ field: at.number }] }),
       { ...own({ allow: false }), all: everything },
     ];
     for (const policy of refused) {
