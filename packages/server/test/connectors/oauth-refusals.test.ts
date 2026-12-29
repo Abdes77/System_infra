@@ -257,6 +257,27 @@ describe('LinkedIn’s invalid_request', () => {
   });
 });
 
+describe('LinkedIn’s own words for a dead token', () => {
+  const DEAD = 'The provided authorization grant or refresh token is invalid, expired or revoked';
+  const REFUSED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  it.each([
+    [DEAD, REFUSED],
+    [`${DEAD}.`, REFUSED],
+    ['A required parameter "refresh_token" is missing', PAUSED],
+    [`${DEAD} or not`, PAUSED],
+  ])('%s', async (error_description, result) => {
+    const def = getConnector('linkedin_ads') as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error: 'invalid_request', error_description });
+    expect(await refresh(id, def)).toEqual(result);
+  });
+  it('are nobody else’s', async () => {
+    const id = await connected();
+    answer = json(400, { error: 'invalid_request', error_description: DEAD });
+    expect(await refresh(id)).toEqual(PAUSED);
+  });
+});
+
 describe('LinkedIn’s invalid_request, for a day', () => {
   const def = () => getConnector('linkedin_ads') as ConnectorDef;
   const platform = (sql: string) => withConn('migrator', 'platform', (c) => c.query(sql));
@@ -530,7 +551,9 @@ describe('a dead token', () => {
 describe('the scopes of a refresh answer', () => {
   it('never hold a token or the client secret, in the row, the audit log or the status', async () => {
     const id = await connected();
-    const planted = ['new-access-token', 'new-refresh-token', 'old-refresh-token', CLIENT_SECRET];
+    const basic = Buffer.from(`client-id:${encodeURIComponent(CLIENT_SECRET)}`).toString('base64');
+    const tokens = ['new-access-token', 'new-refresh-token', 'old-refresh-token'];
+    const planted = [...tokens, CLIENT_SECRET, basic];
     const scope = [
       'me.read',
       ...planted.flatMap((s) => [s, `token:${s}`, encodeURIComponent(s)]),
@@ -546,6 +569,19 @@ describe('the scopes of a refresh answer', () => {
     for (const secret of planted) {
       expect(text).not.toContain(secret);
       expect(text).not.toContain(encodeURIComponent(secret));
+    }
+  });
+
+  it('nor does an error that repeats the client secret become a code of ours', async () => {
+    const id = await connected();
+    const name = oneDef.oauth?.clientSecretEnv ?? '';
+    vi.stubEnv(name, 'planted_secret_of_small_letters');
+    try {
+      answer = json(400, { error: 'planted_secret_of_small_letters' });
+      expect(await refresh(id)).toEqual(PAUSED);
+      expect((await rowOf(id))?.refresh_refused_code).toBe('oauth_vendor_error');
+    } finally {
+      vi.stubEnv(name, CLIENT_SECRET);
     }
   });
 

@@ -26,6 +26,7 @@ import {
   type SchemaView,
   UNIQUE_BUILD_JOB,
 } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const COMMANDS_SWEEP_JOB = 'records.commands.sweep';
@@ -42,6 +43,9 @@ export async function sweepCommandLog(ctx: JobContext): Promise<void> {
 }
 
 export const LINKS_APPLY_JOB = 'records.links.apply';
+// Never a reason to ask before a save: the job applies the delete rules and takes
+// `record.deleted` only, which no save writes.
+registerRecordReaction(LINKS_APPLY_JOB, async () => false);
 /** The pointing records handled per call of `applyDeleteRules`. */
 export const LINKS_APPLY_PAGE = 200;
 /** The work of one run: well within the runner's time limit of 20 seconds. */

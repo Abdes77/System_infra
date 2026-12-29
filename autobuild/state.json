@@ -201,7 +201,7 @@
     "TUI04S18",
     "TUI04S19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
   "runner_started_at": "2026-12-23T21:42:22Z",
   "taken_over_at": "2026-12-29T12:17:26Z",
   "reason": "merge of main after S06"

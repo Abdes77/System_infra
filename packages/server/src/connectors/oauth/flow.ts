@@ -116,6 +116,22 @@ export function oauthClient(def: ConnectorDef): OAuthClient | null {
   return { id, secret };
 }
 
+/** The proof of a client in a `basic` header: RFC 6749 2.3.1, form-encoded, a colon, base64. */
+const basicProof = (id: string, secret: string): string =>
+  Buffer.from(`${formEncode(id)}:${formEncode(secret)}`, 'utf8').toString('base64');
+
+/**
+ * Every value that stands for the client's secret in a request: the secret, as a form sends it, and
+ * in the header of a `basic` client. Only to be cleaned from what comes back, so the secret counts
+ * also while the rest of the client is not configured; none when it is empty.
+ */
+export function clientSecretValues(def: ConnectorDef): string[] {
+  if (def.oauth === undefined) return [];
+  const id = process.env[def.oauth.clientIdEnv] ?? '';
+  const secret = process.env[def.oauth.clientSecretEnv] ?? '';
+  return secret.trim() === '' ? [] : [secret, formEncode(secret), basicProof(id, secret)];
+}
+
 /**
  * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
  * one space, then the extras, then the dialect's members from the environment.
@@ -180,9 +196,7 @@ function formPost(
   const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
   const secrets: Record<string, string> = {};
   if ((o.clientAuth ?? 'basic') === 'basic') {
-    // RFC 6749 2.3.1: id and secret form-encoded, joined by a colon, then base64.
-    const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
-    secrets.oauthClientBasic = Buffer.from(pair, 'utf8').toString('base64');
+    secrets.oauthClientBasic = basicProof(client.id, client.secret);
     headers.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);
@@ -384,7 +398,7 @@ function readTiktokAnswer(status: number, answer: Record<string, unknown>): Toke
 /** The longest `scope` text taken from an answer. */
 const MAX_SCOPE_TEXT = 4096;
 
-/** A secret shorter than this is no secret, and would be found in every scope. */
+/** A secret shorter than this is not looked for inside a scope, only as a whole one. */
 const MIN_SECRET = 8;
 
 /**
@@ -401,19 +415,28 @@ function scopesOf(texts: readonly string[], secrets: readonly string[]): string[
     .flatMap((text) =>
       forms.reduce((rest, form) => rest.replaceAll(form, '\u0000'), text).split(' '),
     )
-    .filter((scope) => scope !== '' && !scope.includes('\u0000'))
+    .filter((scope) => scope !== '' && !scope.includes('\u0000') && !secrets.includes(scope))
     .slice(0, MAX_SCOPES);
 }
 
 /** What the caller of `readTokenAnswer` knows beside the answer. */
 export interface TokenAnswerContext {
-  /** What was sent to the vendor and must not come back in a scope: refresh token, client secret. */
+  /**
+   * What must not come back in a scope or as an error: the code or the refresh token that was sent,
+   * the access token held until now, and what stands for the client's secret (`clientSecretValues`).
+   */
   sent?: readonly string[];
   /**
    * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
-   * can read loses only the scopes (the ones held stay), never the new tokens.
+   * can read loses only the scopes (the ones held stay), an `expires_in` nobody can read gives the
+   * default lifetime, and an empty or unusable `refresh_token` counts as none sent (the one held
+   * stays). A `token_type` other than Bearer is taken as Bearer, the only way we send a token: the
+   * vendor gave that to this very sign-in before, and if it means it, the next call is refused while
+   * the connection still holds what it needs. Never are the new tokens lost for any of these.
    */
   refresh?: boolean;
+  /** What the vendor's `error_description` says, word for word, of a token that is dead. */
+  deadWords?: readonly string[];
 }
 
 /**
@@ -426,7 +449,7 @@ export function readTokenAnswer(
   now: Date,
   requested: readonly string[] = [],
   dialect?: OAuthDialect,
-  { sent = [], refresh: refreshing = false }: TokenAnswerContext = {},
+  { sent = [], refresh: refreshing = false, deadWords = [] }: TokenAnswerContext = {},
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -438,18 +461,31 @@ export function readTokenAnswer(
   const answer = body as Record<string, unknown>;
   if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
-    return { ok: false, code: vendorErrorCode(answer.error) };
+    const words = answer.error_description;
+    if (typeof words === 'string' && deadWords.includes(words.trim().replace(/\.$/, ''))) {
+      return { ok: false, code: 'oauth_invalid_grant' };
+    }
+    const code = vendorErrorCode(answer.error);
+    // A code is stored and shown: one that repeats what was sent is no code.
+    const repeats = sent.some((value) => value.length >= MIN_SECRET && code.includes(value));
+    return { ok: false, code: repeats ? vendorErrorCode(null) : code };
   }
   if (res.status < 200 || res.status > 299) return BAD;
   const type = answer.token_type;
-  if (type !== undefined && type !== null) {
+  if (type !== undefined && type !== null && !refreshing) {
     if (typeof type !== 'string' || type.toLowerCase() !== 'bearer') return BAD;
   }
   if (!tokenOk(answer.access_token)) return BAD;
-  const refresh = answer.refresh_token;
-  if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
-  const lifetime = lifetimeOf(answer.expires_in);
-  if (lifetime === 'bad') return BAD;
+  let refresh = answer.refresh_token;
+  if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) {
+    if (!refreshing) return BAD;
+    refresh = null;
+  }
+  let lifetime = lifetimeOf(answer.expires_in);
+  if (lifetime === 'bad') {
+    if (!refreshing) return BAD;
+    lifetime = DEFAULT_LIFETIME_SECONDS;
+  }
   const secrets = [answer.access_token, ...(refresh ? [refresh as string] : []), ...sent];
   let scopes = scopesOf(requested, secrets);
   const { scope } = answer;
@@ -468,13 +504,14 @@ export function readTokenAnswer(
       if (named.length > 0 || all.length === 0) scopes = named;
     } else if (!refreshing) return BAD;
   }
-  const hasRefresh = typeof refresh === 'string';
-  const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);
+  // An unusable refresh token is still the word of a vendor whose tokens end.
+  const ends = (answer.refresh_token ?? null) !== null;
+  const seconds = lifetime ?? (ends ? DEFAULT_LIFETIME_SECONDS : null);
   return {
     ok: true,
     tokens: {
       accessToken: answer.access_token,
-      ...(hasRefresh ? { refreshToken: refresh } : {}),
+      ...(typeof refresh === 'string' ? { refreshToken: refresh } : {}),
       expiresAt: seconds === null ? null : new Date(now.getTime() + seconds * 1000),
       scopes,
     },
