@@ -47,14 +47,17 @@ Admin's own `issuesOf` and the functions of the same name in packages/blocks (`d
 
 ## Commands
 
-While you build, run only this step's own tests. May run together in one call: `pnpm test packages/ui apps/client` (no database, about 140 s) beside `pnpm typecheck` and `pnpm lint`. The browser suite (about 135 s) alone.
+While you build, run only this step's own tests. May run together in one call: `bash autobuild/steps/tblk1.sh lanes 'pnpm test packages/ui apps/client' 'pnpm typecheck && pnpm lint'` (no database, about 160 s). The browser suite (about 135 s) alone.
 Never together: two commands of the browser stack (ports 3000 and up, database `erp_e2e`: `pnpm test:e2e`, `test:a11y`), two that write
 `apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`), and anything beside a full verify.
 `pg_ctlcluster 16 main start` first if PostgreSQL is down.
 
-Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S03`. It runs in the background (up to an hour); give the
+Give long calls `timeout: 600000`. A call that is cut off does not stop the verify below.
+
+Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S03`. It runs in the background (up to 75 minutes); give the
 same command again until it shows `VERIFY-END`, and edit nothing meanwhile. With `exit 0` the report gets the line `Verify: exit 0 in <n> s`. After a
-repair the same with `--new`. A test of another subject that fails: run it alone, then verify once more; if it fails again, `STATUS: BLOCKED` with
+repair the same command starts a new run by itself (it compares the content of the code, not its times); a run that was cut off too. A test of another subject that
+fails: run it alone, then verify once more with `--new`; if it fails again, `STATUS: BLOCKED` with
 both outputs. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
 A line the gate looks for in the report (`Verify:`, and those named under "Done when") starts at the first column, without markup.
 

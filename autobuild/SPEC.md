@@ -33,7 +33,7 @@ Words: a *view* here is a module view (a named read a module registers), never t
 | --- | --- | --- |
 | KB1 hand-coded screens | every screen of `main` has a line; the figure is printed | `node tools/checks/blocks-first.mjs --count` |
 | The check finds what it is for | every fixture (a new address, a block without settings, `inboxLeads`-like and `x.lines`-like names, a panel, a `…_settings` table, a dead line, a raised ceiling, a new line to convert that does not name `TBLK12` with `added`) is found; `calendar`, a redirect, a new `stays` line with its reason, and a new line for `TBLK12` with `added` are not | `pnpm check:selftest` |
-| KB4 cost | shell at most 2 kB larger, no request more | `pnpm kpi:k6 --gate` |
+| KB4 cost | shell at most 2 kB larger, no request more | `pnpm kpi:k6 --gate`, `pnpm test packages/runtime/test/modules/cost.test.tsx` |
 
 ## What changes for people using the app
 
@@ -59,13 +59,13 @@ Any module view or operation (`TBLK2`, `TBLK3`), any converted screen, page part
 | --- | --- | --- | --- | --- | --- | --- |
 | TBLK1S01 | The check | build | `tools/checks/blocks-first.mjs`, fixtures, line in `index.json`, the allow file with every screen of today and the expected ones. `node tools/checks/blocks-first.mjs`, `pnpm check:selftest` | opus, high | opus, high | Q60.1, Q60.3 |
 | TBLK1S02 | Only down, and the figure | build | comparison with `origin/main`, `--count`, `--blocks`, the line in `progressText` with its test. `pnpm check:selftest`, `node autobuild/coord.mjs progress` | sonnet, medium | opus, high | Q60.2, Q60.4 |
-| TBLK1S03 | One `problemOf` | build | `packages/ui/src/problem.ts`, tests with every code of the seven copies, the copies removed. `pnpm test packages/ui apps/client`, `pnpm test:e2e e2e/members.spec.ts e2e/org-units.spec.ts` | sonnet, medium | opus, high | Q60.5 |
-| TBLK1S04 | Shared page parts | build | `packages/ui/src/components/page-parts/`, export, client on it. `pnpm test packages/ui apps/client`, `pnpm test:e2e e2e/email-settings.spec.ts` | sonnet, medium | opus, high | Q60.6 |
+| TBLK1S03 | One `problemOf` | build | `packages/ui/src/problem.ts`, tests with every code of the seven copies, the copies removed. `pnpm test packages/ui apps/client`, `pnpm test:e2e e2e/members.spec.ts e2e/org-units.spec.ts` | opus, high | opus, high | Q60.5 |
+| TBLK1S04 | Shared page parts | build | `packages/ui/src/components/page-parts/`, export, client on it. `pnpm test packages/ui apps/client`, `pnpm test:e2e e2e/email-settings.spec.ts` | opus, high | opus, high | Q60.6 |
 | TBLK1S05 | The package of names | build | `packages/module-registry/`, its line in `.dependency-cruiser.cjs`, tests of each refused declaration. `pnpm test packages/module-registry`, `pnpm check:imports` | opus, high | opus, high | Q60.7 |
 | TBLK1S06 | The catalogue and its check | build | `modules:catalogue`, both files, check `module-catalogue` with fixtures. `pnpm modules:catalogue`, `pnpm check:selftest` | opus, high | opus, high | Q60.8 |
 | TBLK1S07 | The seam and the key | build | `ModulesAccess`, hooks, `RuntimeApi.call`, the walker in both apps, `blocks.general`, frozen cases. `pnpm test packages/blocks packages/runtime apps/client apps/admin`, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q60.9, Q60.10 |
-| TBLK1S08 | Integration | integrate | everything together; a trial branch that adds a hand-coded address and is refused. `pnpm verify` | opus, medium | opus, high | all |
-| TBLK1S09 | Acceptance | accept | `pnpm accept:run --only verify,check:selftest,frozen:reviewed,kpi:k6 --strict`; `pnpm test:e2e`, `pnpm test:a11y` | sonnet, medium | none | all |
-| TBLK1S10 | Documents | docs | `docs/HOWTO.md` ("Hand-coded screens: the list and its check", "Name a module's view or operation"), `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md` | sonnet, medium | sonnet, medium | all |
+| TBLK1S08 | Integration | integrate | everything together; a trial branch that adds a hand-coded address and is refused. `pnpm verify` | opus, high | opus, high | all |
+| TBLK1S09 | Acceptance | accept | one full `pnpm verify`; `pnpm accept:run` with `test:e2e`, `test:a11y`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:k3`, `kpi:k4`, `kpi:k6`, `kpi:k7` | sonnet, medium | none | all |
+| TBLK1S10 | Documents | docs | `docs/HOWTO.md` ("Hand-coded screens: the list and its check", "Name a module's view or operation"), `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md` | sonnet, medium | opus, high | all |
 
 Order: S01, S02; beside them S03, S04; S05, S06, S07 in order; S08 to S10.

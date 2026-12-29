@@ -25,8 +25,9 @@ builds on. TBLK1S06 uses it for the catalogue.
 
 - In a repository root: the merge base of `HEAD` and `origin/main`, then the file there. When `HEAD` holds main (after a merge, on GitHub's pull request) that is `origin/main` itself. When main has
   moved on, a track is compared with the main it holds, so that another track's conversion does not turn it red before it merges main; the merge gate still compares with the newest (DECISIONS line:
-  the spec says "above that of `origin/main`"). No network, never a fetch.
-- `unknown`, never an exception: no ref `origin/main`, no common commit or a missing object (**this checkout is a shallow clone**, others have no remote at all), no git. The check then says
+  the spec says "above that of `origin/main`"). No network, never a fetch. When the ceiling is above that of the current `origin/main` but not above the merge base's, the check passes and prints a warning with both figures per kind,
+  and that the merge gate will refuse it until main is merged and the ceiling set.
+- `unknown`, never an exception: no ref `origin/main`, no common commit or a missing object (a checkout may be a shallow clone or have no remote at all), no git. The check then says
   `not compared with main (<why>)` and passes.
 - A root that is not a repository's top folder (a fixture sits inside this one: never read this repository's main for it): the file `main/<path>` under the root is main's version when it exists, else `unknown`.
 
@@ -47,7 +48,8 @@ when there are any. Both exit 0 and judge nothing. `node tools/checks/blocks-fir
 ## Done when
 
 - fixtures: a ceiling above main's; a new line to convert that names `TBLK9`; one that names `TBLK12` without `added`; one with both after TBLK12 is archived
-- blocks-first.test.ts, in temporary git repositories it makes itself: main without the file; the same file; a lower ceiling; the exception; a new `stays` line; main moved on; no `origin/main`; a
+- blocks-first.test.ts: the output of `--count` and of `--count --blocks` on a small root, written out; and, in temporary git repositories it makes itself: main without the file; the same file; a lower ceiling; the exception; a new `stays` line; main moved on
+  (with a lower ceiling there: passes, with the warning and both figures); no `origin/main`; a
   shallow clone without a common commit: each passes, with "not compared with main" in the last two
 - coord.test.ts: the line with the figure, and no line and no error when the file is missing
 - `node tools/checks/blocks-first.mjs --count --blocks` exits 0 in under 3 s; its output stands in the report under `Count:`
@@ -61,9 +63,12 @@ Never together: two commands of the browser stack (ports 3000 and up, database `
 `apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`), and anything beside a full verify.
 `pg_ctlcluster 16 main start` first if PostgreSQL is down.
 
-Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S02`. It runs in the background (up to an hour); give the
+Give long calls `timeout: 600000`. A call that is cut off does not stop the verify below.
+
+Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S02`. It runs in the background (up to 75 minutes); give the
 same command again until it shows `VERIFY-END`, and edit nothing meanwhile. With `exit 0` the report gets the line `Verify: exit 0 in <n> s`. After a
-repair the same with `--new`. A test of another subject that fails: run it alone, then verify once more; if it fails again, `STATUS: BLOCKED` with
+repair the same command starts a new run by itself (it compares the content of the code, not its times); a run that was cut off too. A test of another subject that
+fails: run it alone, then verify once more with `--new`; if it fails again, `STATUS: BLOCKED` with
 both outputs. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
 A line the gate looks for in the report (`Verify:`, and those named under "Done when") starts at the first column, without markup.
 

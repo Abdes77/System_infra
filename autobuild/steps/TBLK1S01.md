@@ -42,7 +42,7 @@ slash at the end), the block type, `<on> <key>` of a panel, the table's name. Ke
 - **Judging.** Each fails with its own sentence: a finding without a line; a line without a finding (unless `expected`); a reason under 20 characters; neither or both of `track` and
   `stays`; a name twice; a `ceiling` that is not, per kind, the number of lines with `track` (lines with `stays` are outside; `expected` lines with `track` count);
   an `expected` whose track has a folder in `autobuild/archive/` while the screen does not exist. An `expected` line whose screen exists is an ordinary line.
-- Under 2 s on the repository; a fixture under 0.6 s (load `tsx` only when the root has the files that need it). `check:selftest` has 60 s for all and takes 29 s today.
+- Under 2 s on the repository; a fixture under 0.6 s (load `tsx` only when the root has the files that need it). `check:selftest` has 70 s for all (`tools/accept/suites.json`; the number is not changed) and takes 29 s today.
 
 ## The first list (counted by hand on 29 December 2026; where the check finds something else, the check is right and the report says so)
 
@@ -59,13 +59,15 @@ Write each reason yourself, from design section 2 and the tracks' rows in sectio
 - **expected** (address from the track's spec or its branch; track that converts it in brackets). Client: TUI02 `/settings/network`, `/settings/audit-log`, `/settings/access-explain`;
   TUI08 `/settings/modules/$module` [TBLK4], `/settings/modules`, `/settings/usage`; TUI18 `/settings/channels`, `/settings/knowledge`, `/settings/ai-replies`; TUI10 `/outputs`;
   TAS5 `/settings/shared`; TUP5 `/settings/personal`; TPREP1 `/settings/checklists`; TPREP4 `/settings/links`; TSAL15 `/settings/contacts`; TPO1 `/settings/post-channels`;
-  TFIG1 `/settings/report-schedules` [all others TBLK12]; TUI16 `/chat` and TAS5 `/shared/$shareId` [stays: the assistant and its chat].
+  TFIG1 `/settings/report-schedules`; TUI04 `/approvals`, `/approvals/$id`, `/settings/workflows`, `/settings/workflows/runs` [all others TBLK12]; TUI16 `/chat` and TAS5 `/shared/$shareId` [stays: the assistant and its chat].
   Admin [all TBLK11]: TUI08 `/billing-policies`, `/limits`, `/setting-presets`, `/trials`; TUI19 `/alerts`, `/catalogue`, `/upgrades/waves`, `/upgrades/waves/$rolloutId`,
   `/upgrades/change-sets`, `/upgrades/change-sets/$changeSetId`; TBUY6 `/operations/stops`; TAB6 `/text-tests`; TADY `/money`, `/money/$tenantId`; TSI1 `/automations`,
-  `/automations/$key/$number`; TUP5 `/personal-switch`.
+  `/automations/$key/$number`; TUP5 `/personal-switch`; TPO1 `/posts`.
+  Blocks (read on the branch): TUI10 `print.document`, `print.button`, `email.document` [stays: general blocks named for what they do; `print` and `email` are also first words of feature keys].
+  Tables (read on the branches) [all TBLK12]: T15I `invoicing_settings`, T18L `ledger_settings`, TADS `ads_settings`, TADC `ads_result_settings`.
 - No line for tracks whose spec names no address yet (TUI03, TUI07, TUI20, TUI23, TUI24): they use the door of Q60.2 (`"track": "TBLK12", "added": "<track>"`).
 
-By this count the ceiling is route 64 (30 stand today, 34 are planned), block 3, panel 0, table 13, and 15 lines stay today.
+By this count the ceiling is route 69 (30 stand today, 39 are planned), block 3, panel 0, table 17 (13 stand today, 4 are planned), and 15 lines stay today.
 
 ## Done when
 
@@ -83,9 +85,12 @@ Never together: two commands of the browser stack (ports 3000 and up, database `
 `apps/client/dist` (`pnpm bundle:report`, `pnpm kpi:k6`), two `node tools/verify.mjs --only ...` (each empties `.tmp/verify`), and anything beside a full verify.
 `pg_ctlcluster 16 main start` first if PostgreSQL is down.
 
-Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S01`. It runs in the background (up to an hour); give the
+Give long calls `timeout: 600000`. A call that is cut off does not stop the verify below.
+
+Last, when every code file is final, one full verify: `bash autobuild/steps/tblk1.sh verify TBLK1S01`. It runs in the background (up to 75 minutes); give the
 same command again until it shows `VERIFY-END`, and edit nothing meanwhile. With `exit 0` the report gets the line `Verify: exit 0 in <n> s`. After a
-repair the same with `--new`. A test of another subject that fails: run it alone, then verify once more; if it fails again, `STATUS: BLOCKED` with
+repair the same command starts a new run by itself (it compares the content of the code, not its times); a run that was cut off too. A test of another subject that
+fails: run it alone, then verify once more with `--new`; if it fails again, `STATUS: BLOCKED` with
 both outputs. Never raise a limit, and never skip, loosen, narrow or repeat less of a test or a check.
 A line the gate looks for in the report (`Verify:`, and those named under "Done when") starts at the first column, without markup.
 

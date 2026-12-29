@@ -27,7 +27,7 @@ Short sentences, plain words, no history of how it was built. Every command and 
 ## Done when
 
 - the three titles stand exactly once in their files and every path and command named in the new text exists
-- the report has `For the chain session:` with what the other running tracks must do when they merge main (a line for each coded screen) and what design section 11 or docs/HOWTO.md says that no longer fits
+- the report has `For the chain session:` with: TBLK2S11 (Fable) must also read apps/client/src/module-call.ts, apps/admin/src/module-call.ts and their wiring in apps/client/src/api.ts, because design section 5 has that review examine that no string of the configuration becomes a procedure except through the catalogue; and with what the other running tracks must do when they merge main (a line for each coded screen) and what design section 11 or docs/HOWTO.md says that no longer fits
 - only lines were added to docs/DECISIONS.md, and no line of another track is changed in the other files
 - `node tools/verify.mjs --only check` exits 0 (nothing else runs here: no code changes, so no full verify; TBLK1S09 ran it on this code)
 
