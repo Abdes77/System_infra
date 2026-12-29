@@ -574,3 +574,9 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - The sentence in docs/design/part-46.md about where documents are read: written on this branch; reaches main with chain D's next records pull request.
 - Order 484 (Google's country surcharges come on top of an account budget) belongs in TADA's brief when TADA goes on: put it into the start message of its session.
 - Next acts: TIMPUR's "spec ready": bring its catalog entry into main through the lane, then claim it; the money review of 232; land 234 or 232, whichever is green first.
+
+### 24.4 Log
+
+- 21:50 UTC, 29 December. TIMPUR: spec ready (065cd6e219, taken into this branch); its catalog entry goes to main with chain D's records pull request, opened once 234 has landed (a pull request that waits in the lane is not pushed to, and this branch is). Then claim TIMPUR. Asked of the coordinator on the board: the line for api.vercel.com in egress-allow.json; S10 and S11 wait for it. Its new call drawCuts replaces cutBands, wholeImage and cropPlace: TIMPU3 and TIMPU are told.
+- 234 is expected to be pushed about 23:30 UTC and lands before 232. TUI08's merge stands on chain F's join (claude/chain-f-repairs-14b, 39d638f83c; three commits more than main and 232, no PDF in them), which nobody has reviewed: the money review covers it too.
+- TWS1 also builds the staff setting of order 977 (the website of a company that does not pay).
