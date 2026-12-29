@@ -538,3 +538,39 @@ Lane: chain A is keeper of main since 29 December (995). Chains B, E and F are a
 6. The lane: 234 when its nine jobs and K1 are green on a head that holds main; 232 as soon as TUI08 reports ready. Whichever is ready first lands first; the other merges main once more.
 7. Fill the free places from next, each after its claim, source_revision the full commit id, model opus.
 8. Owed by the chain session: the ONE collected owner question on vendors' API terms (board 507) as a QUESTION FOR THE OWNER line; the sentence for docs/design/part-46.md line 612; board 484 into TADA's brief; D12 is answered yes (976): plan the outside reader as a track of part 40 (host.ts, intake.documents stays off until it is switched on as a step of its own).
+
+## 24. State of the new chain session (session_01Mqro99bdfY6PbkSeyZdbo5, from 21:27 UTC, 29 December)
+
+Check-in: trig_01T24TA7UHy36tEBZRBnENwp, minute 20. The old one (trig_01CAPWsVxz7S9ezmAHGCC3Nn) is off. Board line 1012 written; orders read to 1012. Main is 4117a99956.
+
+### 24.1 The 14 places
+
+| Track | Session | Branch (start) | What it does now |
+|---|---|---|---|
+| TIMPVG + TIMPVM (234, 238) | session_01Mqro9795BWwa9cvmtVTBKp | claude/final-build-timpvg | merges main, sources: ['import']; writes PR_BODY.md for the bundle |
+| TUI08 (232) | session_01Mqro97SAawujznrhY568RP | claude/final-build-tui08 | merges main; the join with chain F's payment events needs an independent money review, arranged here when it reports the commit |
+| TWS1 | session_01Mqro98ShsW5JcpgVULimLH | claude/final-build-tws1 | 10 of 20, builds on |
+| TWS11 | session_01Mqro99hSRPHaixRZornZFd | claude/final-build-tws11 | 14 of 28, builds on |
+| TIMPS2 | session_01Mqro96TAbErEy1Fmwaqvmn | claude/final-build-timps2 (main) | new |
+| TIMPC | session_01Mqro96Lnrfpbmp6mnL7drF | claude/final-build-timpc (main) | new |
+| TIMPU3 | session_01Mqro963Z2RUtXHcKLGBV13 | claude/final-build-timpu3 (main) | new |
+| TIMPS | session_01Mqro94x5LaWcbWrp9BeANg | claude/final-build-timps (main) | early: S11 waits for TIMPS2 in main |
+| TIMPU | session_01Mqro95Fyd13YuDFmZJbw8j | claude/final-build-timpu (main) | early: S01 to S05; from S06 waits for TIMPS |
+| TIMPUR (new, not in the catalog yet) | session_01Mqro991g19JJS2SYsFTR8r | claude/final-build-timpur (main) | the document reader outside the server (order 976): first its spec and catalog entry, then the build against a stand-in |
+| TADR | session_01Mqro97TBcawWycJcLUFwe1 | claude/final-build-tadr-d (chain E's 3d90d18d49) | the free steps from 01d's review on; the rest waits for TADS, TADM |
+| TADQ | session_01Mqro987is2h5Jmp7RnschL | claude/final-build-tadq-d (chain E's 3e0c037c97) | closes S06 only, then parks for TADS: its place is then free |
+| TIP8 | session_01Mqro97LF9DHkkWMMnYEmSh | claude/final-build-tip8-d (chain F's 7ef94e76af) | review of the draft plan, then builds; TIP1 is chain C's, not in main |
+| TPREP1 | session_01Mqro95wTv83u2RCH5zTywY | claude/final-build-tprep1 (main) | new |
+
+Archived: TUI05, TIMPS1, TIMPU2, TUP5, repairs 3, TLFC.
+
+### 24.2 Looked at and not started, with the reason
+
+TADI and TADV: no step is free before TADS is in main (their own hand-overs). TAB6: waits for TAB3. TADP: its free half is done, waits for TADS. TADO: its free steps are done, waits for TADM. TADT2: waits for TADM and TADR. TADA: its free half is done, waits for TADS. So TIP8 and TPREP1 (group 6) were started although groups 4 and 5 have tracks on the list of next: none of those can build a step today (order 372, no place stays idle). When TADS or TADM lands (chain C), these come first for every free place.
+
+### 24.3 What was owed
+
+- Vendors' API terms (board 507): no question is asked. The owner answered 12.TIMP-1 on 26 December (order 984): the eight connections are paused, keys off, TIMPVO, TIMPVS, TIMPVZ and TIMPVT held.
+- The sentence in docs/design/part-46.md about where documents are read: written on this branch; reaches main with chain D's next records pull request.
+- Order 484 (Google's country surcharges come on top of an account budget) belongs in TADA's brief when TADA goes on: put it into the start message of its session.
+- Next acts: TIMPUR's "spec ready": bring its catalog entry into main through the lane, then claim it; the money review of 232; land 234 or 232, whichever is green first.
