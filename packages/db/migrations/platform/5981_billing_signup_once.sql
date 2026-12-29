@@ -7,7 +7,8 @@
 --    one Checkout session whose address was handed out (its Stripe id, never its address), a hash of
 --    what it was made for, and a version that every change raises.
 -- 2. An event of Stripe is recorded (`billing_events`) once it was applied, no longer before:
---    `billing_event_state` says whether it was, `billing_event_done` records it. A row written before
+--    `billing_event_state` says whether it was, `billing_event_done` records it with the end of the claim
+--    of its run (0647) and the note of the invoice, all in one step. A row written before
 --    this release, or by an old server beside a new one, counts as applied.
 -- 3. An old event that comes late must not turn a newer state back. `billing_subscription_marks`
 --    keeps, for a Stripe subscription, the time of the newest event applied and a hash of the row
@@ -178,11 +179,15 @@ as $fn$
     from platform.billing_subscription_state(p_subscription_id) s
 $fn$;
 
--- After an event was applied: records it; true the first time. `p_event_at` is given for an event
+-- After an event was applied: `billing_event_finish` (0647) for one that leaves a note. The claim of the
+-- run `p_token` ends, the event is recorded and the note is written, as one step: were the note a step of
+-- its own, a failure between the two would lose it for ever, since the event is done and never comes again.
+-- False, and nothing written, when `p_token` does not hold the claim. `p_event_at` is given for an event
 -- about the subscription itself, also one of a subscription no tenant has yet: what comes later and is
--- older is then known to be. `p_paid_invoice_id` is given for a paid invoice.
+-- older is then known to be. `p_paid_invoice_id` is given for a paid or voided invoice.
 create function platform_api.billing_event_done(
   p_event_id pg_catalog.text,
+  p_token pg_catalog.uuid,
   p_subscription_id pg_catalog.text,
   p_event_at pg_catalog.timestamptz,
   p_paid_invoice_id pg_catalog.text
@@ -192,6 +197,11 @@ security definer
 set search_path = pg_catalog, platform, pg_temp
 as $fn$
 begin
+  delete from platform.billing_event_claims c
+   where c.event_id = p_event_id and c.token = p_token;
+  if not found then
+    return false;
+  end if;
   if p_subscription_id is not null and (p_event_at is not null or p_paid_invoice_id is not null) then
     insert into platform.billing_subscription_marks as m
       (stripe_subscription_id, newest_event_at, paid_invoice_id)
@@ -203,7 +213,7 @@ begin
   insert into platform.billing_events (event_id, received_at)
   values (p_event_id, now())
   on conflict (event_id) do nothing;
-  return found;
+  return true;
 end;
 $fn$;
 
@@ -287,6 +297,12 @@ begin
   on conflict (stripe_subscription_id) do update
     set newest_event_at = greatest(m.newest_event_at, excluded.newest_event_at),
         row_state = excluded.row_state;
+  -- The workspace runs on it, whichever event made it so: a trace that calls it a second one, or an alert
+  -- that it belongs to nobody, is over (5980), in the same step. Else staff would go on being told to
+  -- cancel the only subscription.
+  if v_current then
+    perform platform_api.billing_duplicate_settle(v_sub, 'kept');
+  end if;
   return 'saved';
 end;
 $fn$;
@@ -304,6 +320,9 @@ $fn$;
 
 -- `billing_set_past_due` (0090: a clock that runs keeps its start, null stops it), only while the clock
 -- is still as of `p_seen`; it is then known as of `p_as_of`. False: another write came first.
+-- The rows of the tenant, of its billing and of its overrides are taken in this order, that of the staff
+-- (tenant-lock.ts), and before the clock is written: that write takes the lock of the AI meter (0670), which
+-- comes last, and then the overrides row (5985), for which a change of a limit would wait the other way round.
 create function platform_api.billing_clock_save(
   p_tenant_id pg_catalog.uuid,
   p_since pg_catalog.timestamptz,
@@ -317,8 +336,10 @@ as $fn$
 declare
   v_at pg_catalog.timestamptz;
 begin
+  perform 1 from platform.tenants t where t.id = p_tenant_id for no key update;
   select b.clock_event_at into v_at
     from platform.tenant_billing b where b.tenant_id = p_tenant_id for update;
+  perform 1 from platform.tenant_overrides o where o.tenant_id = p_tenant_id for update;
   if v_at is distinct from p_seen then
     return false;
   end if;
@@ -388,7 +409,7 @@ revoke all on function platform_api.billing_event_state(
   pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz
 ) from public;
 revoke all on function platform_api.billing_event_done(
-  pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.text
+  pg_catalog.text, pg_catalog.uuid, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.text
 ) from public;
 revoke all on function platform_api.billing_subscription_save(
   pg_catalog.jsonb, pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.bool
@@ -412,7 +433,7 @@ grant execute on function platform_api.billing_event_state(
   pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz
 ) to erp_client, erp_admin;
 grant execute on function platform_api.billing_event_done(
-  pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.text
+  pg_catalog.text, pg_catalog.uuid, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.text
 ) to erp_client, erp_admin;
 grant execute on function platform_api.billing_subscription_save(
   pg_catalog.jsonb, pg_catalog.text, pg_catalog.text, pg_catalog.timestamptz, pg_catalog.bool

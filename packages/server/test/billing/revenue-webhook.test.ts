@@ -170,13 +170,14 @@ describe('the order of storing and marking', () => {
         seen.push('billing_event_begin');
         return real.billing_event_begin(id, token);
       },
-      async billing_event_finish(id, token) {
-        seen.push(`billing_event_finish with ${(await stored(renewal.id)).length} row`);
-        return real.billing_event_finish(id, token);
+      // A paid invoice ends its claim and leaves its note in this one step.
+      async billing_event_done(id, token, about) {
+        seen.push(`billing_event_done with ${(await stored(renewal.id)).length} row`);
+        return real.billing_event_done(id, token, about);
       },
     };
     expect(await onBillingEvent(renewal.event, { ...deps(), platform })).toBe(true);
-    expect(seen).toEqual(['billing_event_begin', 'revenue_put', 'billing_event_finish with 1 row']);
+    expect(seen).toEqual(['billing_event_begin', 'revenue_put', 'billing_event_done with 1 row']);
     expect(await stored(renewal.id)).toMatchObject([
       {
         source: 'invoice',

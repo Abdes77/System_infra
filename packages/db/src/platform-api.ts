@@ -806,17 +806,19 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         paidInvoiceId: r.paid_invoice_id as string | null,
       };
     },
-    async billing_event_done(eventId, about) {
+    async billing_event_done(eventId, token, about) {
       const r = await first(
-        'select platform_api.billing_event_done($1::text, $2::text, $3::timestamptz, $4::text) as first',
+        `select platform_api.billing_event_done(
+           $1::text, $2::uuid, $3::text, $4::timestamptz, $5::text) as ok`,
         [
           eventId,
+          token,
           about?.subscriptionId ?? null,
           about?.eventAt ? iso(about.eventAt) : null,
           about?.paidInvoiceId ?? null,
         ],
       );
-      return (r as Row).first as boolean;
+      return (r as Row).ok as boolean;
     },
     async billing_event_older(eventId, subscriptionId, eventAt) {
       const r = await first(

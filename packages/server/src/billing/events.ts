@@ -13,8 +13,8 @@
 // The end of the claim (`billing_event_finish`) records the event; a failure frees it at once
 // (`billing_event_release`), and a run whose process died is taken over after the 300 seconds. Both act
 // only for the token that holds the claim: a run that was taken over is told 409 too, since only the other
-// one can say whether the event gets done. What is noted beside the record (`billing_event_done`: the
-// invoice that was paid) comes after it, and may be lost: it only spares a question. An event about a
+// one can say whether the event gets done. An event that leaves a note (`billing_event_done`: the invoice
+// that was paid or voided) ends its claim, is recorded and noted in one step. An event about a
 // subscription is recorded with the state that was read (`billing_event_applied`), refused when that
 // changed; so its record stands whoever holds the claim.
 // So two deliveries of one event no longer work at the same moment; an event can still be applied twice,
@@ -111,7 +111,9 @@
 // Stripe is asked nothing. The rules are the table of docs/DECISIONS.md, "Chain F repairs 24":
 //   debt         an own subscription's invoice that is open and was tried, or is past its due date; or one
 //                written off for any reason but `user_forgiven`; or, while the subscription is overdue, its
-//                newest one still being a draft (Stripe leaves those of an `unpaid` one so).
+//                newest one still being a draft (Stripe leaves those of an `unpaid` one so). Not that draft
+//                once the workspace runs on another subscription that was paid (`isLeftBehind`): nobody will
+//                be asked to pay it, and only staff could end the clock. An open one is owed all the same.
 //   the end      settles nothing: a debt of a subscription that ended counts, and starts the clock, until
 //                the workspace came back: until it runs on one that was paid.
 //   never began  a subscription whose first payment never came (`incomplete`) is no own one: a declined
@@ -559,8 +561,6 @@ async function attachPaid(
     // session of the tenant attached a moment ago is seen here, and this one is not kept.
     const saved = await keepSubscription(api, deps, tenantId, sub, token, bought);
     if (saved === 'saved') {
-      // A trace of an earlier delivery whose cancel failed, while the other subscription ended since.
-      await api.billing_duplicate_settle(sub.id, 'kept');
       // The workspace may have come back with the clock of the one that ended, and the payment event of
       // this one may be late or lost: from here on it is judged by this subscription.
       await changeClock({ api, deps, at: new Date() }, tenantId, null, 'settled');
@@ -836,12 +836,14 @@ function isDebt(invoice: Stripe.Invoice): boolean {
  * read (`anyOf`), and while it is overdue also whether its newest one is a draft: an `unpaid` one owes for
  * those, and Stripe lists them as neither. `paidNow` is the invoice whose payment is the occasion: the list
  * can lag behind the events, so while it still shows that one as owed the event is not done (it throws, and
- * Stripe repeats it).
+ * Stripe repeats it). `leftBehind`: the draft of one the workspace no longer runs on is no debt; nobody will
+ * be asked to pay it.
  */
 async function hasDebt(
   deps: BillingDeps,
   { id: subscription, status: now, latest_invoice }: Stripe.Subscription,
   paidNow: string | null,
+  leftBehind: () => Promise<boolean>,
 ): Promise<boolean> {
   const { invoices } = deps.stripe ?? stripeClient();
   const owed = (status: 'open' | 'uncollectible') =>
@@ -858,7 +860,8 @@ async function hasDebt(
     newest !== null &&
     newest !== paidNow &&
     OVERDUE.has(now) &&
-    (await invoices.retrieve(newest, {}, EVENT_READ)).status === 'draft';
+    (await invoices.retrieve(newest, {}, EVENT_READ)).status === 'draft' &&
+    !(await leftBehind());
   return (await Promise.all([owed('open'), owed('uncollectible'), draft()])).includes(true);
 }
 
@@ -901,6 +904,21 @@ async function cameBack(deps: BillingDeps, live: Stripe.Subscription[]): Promise
 }
 
 /**
+ * Whether the workspace no longer runs on a subscription of its own that has not ended: Stripe gave up on
+ * charging it (`unpaid`, `paused`), and the workspace runs on another one that was paid.
+ */
+const isLeftBehind = async (
+  deps: BillingDeps,
+  sub: Stripe.Subscription,
+  live: Stripe.Subscription[],
+): Promise<boolean> =>
+  !isCurrent(sub) &&
+  (await cameBack(
+    deps,
+    live.filter((other) => other.id !== sub.id && isCurrent(other)),
+  ));
+
+/**
  * Whether it is proven, at Stripe now, that the workspace owes nothing: no invoice of its own
  * subscriptions is a debt. The clock is of the workspace, so the payment of one says nothing about the debt
  * of another. A debt of one that ended counts until the workspace came back. The event was only the
@@ -914,7 +932,11 @@ async function nothingOwed(
   const own = await ownSubscriptions(deps, tenantId);
   if (!own) return false;
   const oneHasDebt = async (subs: Stripe.Subscription[]) =>
-    (await Promise.all(subs.map((sub) => hasDebt(deps, sub, paidNow)))).includes(true);
+    (
+      await Promise.all(
+        subs.map((sub) => hasDebt(deps, sub, paidNow, () => isLeftBehind(deps, sub, own.live))),
+      )
+    ).includes(true);
   const [live, ended] = await Promise.all([oneHasDebt(own.live), oneHasDebt(own.ended)]);
   return !live && (!ended || (await cameBack(deps, own.live)));
 }
@@ -924,7 +946,8 @@ async function nothingOwed(
  * does not say that the subscription already reads `past_due` when `invoice.payment_failed` is sent, and an
  * event can do its work late (a repeat after a failure, a claim that could not be written). So no run, the
  * first neither, rests on what the event shows or on its time: it is owed when the subscription is overdue
- * at Stripe now, or when the invoice itself, read again, is a debt. The end of a subscription settles
+ * at Stripe now, unless the workspace runs on another one that was paid (`isLeftBehind`), or when the invoice
+ * itself, read again, is a debt. The end of a subscription settles
  * nothing, so a failure read after it counts too, unless the workspace came back (`cameBack`): it is judged
  * by the one it runs on then. One whose first payment never came starts no clock.
  */
@@ -935,7 +958,11 @@ async function failureOwed(
 ): Promise<boolean> {
   const sub = await ownNow(deps, subscriptionId);
   if (!sub || NEVER_BEGAN.has(sub.status)) return false;
-  if (OVERDUE.has(sub.status)) return true;
+  if (OVERDUE.has(sub.status)) {
+    if (isCurrent(sub)) return true;
+    const own = await ownSubscriptions(deps, tenantId);
+    if (!own || !(await isLeftBehind(deps, sub, own.live))) return true;
+  }
   if (!id) return false;
   const { invoices } = deps.stripe ?? stripeClient();
   if (!isDebt(await invoices.retrieve(id, {}, EVENT_READ))) return false;
@@ -1164,12 +1191,12 @@ function subscriptionOf(event: Stripe.Event): string | null {
   }
 }
 
-/** What is noted beside the record of an event (`billing_event_done`). */
-type EventNote = Parameters<PlatformApi['billing_event_done']>[1];
+/** What is noted with the record of an event (`billing_event_done`). */
+type EventNote = Parameters<PlatformApi['billing_event_done']>[2];
 
 /**
  * Applies an event that was not applied before. Answers whether it was recorded here, with the state of
- * the subscription it is about, and then whether it was applied now; else what to note once it is recorded.
+ * the subscription it is about, and then whether it was applied now; else what to note with the record.
  */
 async function applyEvent(
   applying: Applying,
@@ -1266,7 +1293,7 @@ async function keepRevenue(
  *
  * One run at a time (finding TS7E-F5, migration 0647): the run takes the event under a token of its own
  * (`billing_event_begin`) before it looks at anything, records it when the work is done
- * (`billing_event_finish`) and frees the event when the work throws (`billing_event_release`). A repeat
+ * (`billing_event_finish`, with a note `billing_event_done`) and frees the event when the work throws (`billing_event_release`). A repeat
  * beside a running run throws `BillingEventBusy`; a run whose process died is taken over after 300
  * seconds, and can then neither finish nor free the event under the run that holds it: it is refused as busy
  * too, unless it recorded the event with the state it read (see the head comment).
@@ -1291,7 +1318,10 @@ export async function onBillingEvent(
     const outcome = state.applied
       ? { recorded: false }
       : await applyEvent({ api, deps, at, state }, event, subscriptionId);
-    const finished = await api.billing_event_finish(event.id, claim);
+    const note = 'note' in outcome ? outcome.note : undefined;
+    const finished = note
+      ? await api.billing_event_done(event.id, claim, note)
+      : await api.billing_event_finish(event.id, claim);
     if ('recorded' in outcome) {
       applied = outcome.recorded;
     } else {
@@ -1302,7 +1332,6 @@ export async function onBillingEvent(
         throw new BillingEventBusy();
       }
       applied = true;
-      if (outcome.note) await api.billing_event_done(event.id, outcome.note);
     }
   } catch (error) {
     // Another run holds the event: nothing failed, and nothing of that run is touched.

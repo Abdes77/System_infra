@@ -641,11 +641,13 @@ export interface PlatformApi {
     eventAt: Date,
   ): Promise<BillingEventState>;
   /**
-   * Records an event that was applied: true the first time. `eventAt` is given for an event about the
-   * subscription itself, `paidInvoiceId` for a paid or voided invoice of it.
+   * `billing_event_finish` with a note, in one step: `eventAt` is given for an event about the
+   * subscription itself, `paidInvoiceId` for a paid or voided invoice of it. False, and nothing written,
+   * when `token` does not hold the claim.
    */
   billing_event_done(
     eventId: string,
+    token: string,
     about?: { subscriptionId: string | null; eventAt?: Date; paidInvoiceId?: string | null },
   ): Promise<boolean>;
   /**

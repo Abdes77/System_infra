@@ -511,6 +511,7 @@ export const functions: PlatformInputs = {
         id: 'subscriptionId',
         swap: FOREIGN,
       },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
       { type: 'text', value: () => null },
       { type: 'timestamptz', value: () => null },
       { type: 'text', value: () => null },

@@ -183,10 +183,35 @@ describe('billing_unprovisioned', () => {
 });
 
 describe('billing_event_state and billing_event_done', () => {
+  /** A run that takes the event, does its work and leaves the note. */
+  const done = async (about: Parameters<ReturnType<typeof api>['billing_event_done']>[2]) => {
+    const [event, run] = [stripeId('evt'), uuid()];
+    expect(await api().billing_event_begin(event, run)).toBe('run');
+    expect(await api().billing_event_done(event, run, about)).toBe(true);
+  };
+
+  it('ends the claim, records the event and notes the invoice in one step, only for the run that holds it', async () => {
+    const [event, sub, run] = [stripeId('evt'), stripeId('sub'), uuid()];
+    const about = { subscriptionId: sub, paidInvoiceId: 'in_noted' };
+    const stateNow = async () => {
+      const { applied, paidInvoiceId } = await api().billing_event_state(event, sub, at(0));
+      return { applied, paidInvoiceId };
+    };
+    await api().billing_event_begin(event, run);
+    expect(await api().billing_event_done(event, uuid(), about)).toBe(false);
+    expect(await stateNow()).toEqual({ applied: false, paidInvoiceId: null });
+    expect(await api().billing_event_begin(event, uuid())).toBe('busy');
+    expect(await api().billing_event_done(event, run, about)).toBe(true);
+    expect(await stateNow()).toEqual({ applied: true, paidInvoiceId: 'in_noted' });
+    expect(await api().billing_event_begin(event, uuid())).toBe('done');
+  });
+
   it('records an event once, and an event recorded by the function before counts', async () => {
     const [one, two] = [stripeId('evt'), stripeId('evt')];
     expect((await api().billing_event_state(one, null, at(0))).applied).toBe(false);
-    const first = await Promise.all([1, 2, 3].map(() => api().billing_event_done(one)));
+    const run = uuid();
+    await api().billing_event_begin(one, run);
+    const first = await Promise.all([1, 2, 3].map(() => api().billing_event_done(one, run)));
     expect(first.filter(Boolean)).toHaveLength(1);
     expect((await api().billing_event_state(one, null, at(0))).applied).toBe(true);
     await api().billing_event_once(two);
@@ -199,13 +224,13 @@ describe('billing_event_state and billing_event_done', () => {
       (await api().billing_event_state('', sub, when)).believed;
     expect(await believed(at(-9999))).toBe(true);
     const time = at(-60);
-    await api().billing_event_done(stripeId('evt'), { subscriptionId: sub, eventAt: time });
+    await done({ subscriptionId: sub, eventAt: time });
     // An older one later does not turn the mark back.
-    await api().billing_event_done(stripeId('evt'), { subscriptionId: sub, eventAt: at(-600) });
+    await done({ subscriptionId: sub, eventAt: at(-600) });
     expect(await believed(new Date(time.getTime() - 1000))).toBe(false);
     expect(await believed(time)).toBe(false);
     expect(await believed(new Date(time.getTime() + 1000))).toBe(true);
-    await api().billing_event_done(stripeId('evt'), { subscriptionId: sub, paidInvoiceId: 'in_1' });
+    await done({ subscriptionId: sub, paidInvoiceId: 'in_1' });
     expect((await api().billing_event_state('', sub, at(0))).paidInvoiceId).toBe('in_1');
   });
 
@@ -274,6 +299,31 @@ describe('billing_subscription_save', () => {
     // It is not taken for a second one either when it was unpaid for a time.
     expect(await save(row(t, staffs, 'unpaid', 4), null, true)).toBe('saved');
     expect(await save(row(t, staffs, 'active', 4), null, true)).toBe('saved');
+  });
+
+  it('a trace that calls it a second one is over once the workspace runs on it, and not before', async () => {
+    const t = await tenant();
+    const [a, b] = [stripeId('sub'), stripeId('sub')];
+    const traceOf = async () =>
+      (
+        await sql(
+          `select params ->> 'state' as state, resolved_at is not null as resolved
+             from platform.alerts where key = $1`,
+          [`billing_duplicate:${b}`],
+        )
+      )[0];
+    expect(await save(row(t, a))).toBe('saved');
+    expect(await api().billing_duplicate_open(t, b, null)).not.toBeNull();
+    const open = { state: 'not_cancelled_yet', resolved: false };
+    expect(await save(row(t, b))).toBe('second');
+    expect(await save(row(t, b, 'canceled', 1), null, true)).toBe('saved');
+    expect(await traceOf()).toEqual(open);
+    await sql('delete from auth.subscription where stripe_subscription_id = $1', [b]);
+    expect(await save(row(t, a, 'canceled'))).toBe('saved');
+    expect(await traceOf()).toEqual(open);
+    expect(await save(row(t, b))).toBe('saved');
+    expect(await traceOf()).toEqual({ state: 'kept', resolved: true });
+    await sql('delete from platform.alerts where subject_id = $1', [t]);
   });
 
   it('an ended one stays ended, and another tenant’s is refused', async () => {
@@ -387,6 +437,35 @@ describe('billing_clock_at and billing_clock_save', () => {
     expect(second).toBe(false);
     expect(await sinceOf(t)).toEqual(failedAt);
   });
+
+  // Only a workspace whose AI use is billed takes that lock; staff who change a limit hold the row first.
+  it.each(['tenants', 'tenant_billing', 'tenant_overrides'])(
+    'waits for the row of %s before it takes the lock of the AI meter',
+    async (table) => {
+      const t = await tenant();
+      await sql(
+        `insert into platform.tenant_overrides (tenant_id, limits, grace_until)
+         values ($1::uuid, '{"ai.overage": 1, "ai.tokens_month": 1000}'::jsonb, now())`,
+        [t],
+      );
+      await api().billing_clock_save(t, at(-60), await api().billing_clock_at(t), at(-60));
+      const seen = await api().billing_clock_at(t);
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('begin');
+        const key = table === 'tenants' ? 'id' : 'tenant_id';
+        await c.query(`select 1 from platform.${table} where ${key} = $1::uuid for update`, [t]);
+        const saved = api().billing_clock_save(t, null, seen, at(1));
+        await new Promise((go) => setTimeout(go, 300));
+        await c.query("set local lock_timeout = '2s'");
+        await c.query(
+          `select pg_advisory_xact_lock(hashtextextended('platform.meter_reports:open', 0))`,
+        );
+        await c.query('commit');
+        expect(await saved).toBe(true);
+      });
+      expect(await sinceOf(t)).toBeNull();
+    },
+  );
 
   it('an unknown tenant: no time, and TENANT_NOT_FOUND', async () => {
     expect(await api().billing_clock_at(uuid())).toBeNull();

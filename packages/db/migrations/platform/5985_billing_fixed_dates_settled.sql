@@ -29,7 +29,8 @@
 --    does a shut date that had passed when it was given to a trial that still runs (no read-only days).
 --
 -- Locks: the row of `tenant_billing`, then that of `tenant_overrides`, the order of `trials.extend` and of
--- the deletion of a customer; `overrides.setStage` takes the second alone. The updates of the trigger name
+-- the deletion of a customer. The write of the clock may take the lock of the AI meter before this trigger
+-- runs (0670), so `billing_clock_save` (5981) takes both rows before it writes; `overrides.setStage` takes the second alone. The updates of the trigger name
 -- no date in their condition: so they wait for a change of staff that is not committed yet, and see the
 -- date it brings. They add no row for a customer without one: the lock on `tenants` that needs would come
 -- after `tenant_billing`, against `trials.extend`.

@@ -1027,6 +1027,32 @@ describe('the net: a second paid subscription', () => {
     ]);
   });
 
+  it.each(['invoice.paid', 'customer.subscription.updated'] as const)(
+    'the same, told by %s before its Checkout: it gets the row, and the alert is over',
+    async (type) => {
+      const { t, kept, second, invoice } = await paidTwice(true);
+      await rig.hold(() => rig.stripe.subscriptions.cancel(kept));
+      const cancel = vi.spyOn(rig.stripe.subscriptions, 'cancel');
+      const paid = [...rig.mock.state.invoices.values()].find((one) => one.id === invoice);
+      const { metadata } = atStripe(second);
+      const details = { subscription: second, metadata };
+      const parent = { type: 'subscription_details', subscription_details: details };
+      expect(await deliver(buildEvent('invoice.paid', { ...paid, parent }))).toBe(200);
+      if (type !== 'invoice.paid') {
+        expect(await deliver(buildEvent(type, atStripe(second)))).toBe(200);
+      }
+      expect(cancel).not.toHaveBeenCalled();
+      expect(charging(t.tenantId)).toEqual([second]);
+      expect(await currentOf(t.tenantId)).toEqual([second]);
+      expect(await traces(t.tenantId)).toEqual([
+        expect.objectContaining({
+          resolved: true,
+          params: expect.objectContaining({ state: 'kept' }),
+        }),
+      ]);
+    },
+  );
+
   it('the kept subscription is paid while it is looked up: the older answer does not end it, and the other is cancelled', async () => {
     const { t, kept, second, event } = await paidTwice(true);
     atStripe(kept).status = 'unpaid';

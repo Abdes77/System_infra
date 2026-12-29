@@ -31,6 +31,7 @@ vi.spyOn(stripe.invoices, 'list').mockImplementation((async (params: {
 }) => ({
   data: (params.status === 'open' ? (owes.get(params.subscription) ?? []) : []).map((one) => ({
     ...one,
+    status: 'open',
     attempted: true,
     due_date: null,
     amount_remaining: 4500,
@@ -88,11 +89,16 @@ async function customer(): Promise<{ tenantId: string; sub: string }> {
   );
   return { tenantId, sub };
 }
-/** The event of a renewal that failed or was paid, `seconds` from now by Stripe's time. */
+/**
+ * A renewal that fails or is paid at Stripe now, and its event, `seconds` from now by Stripe's time. The
+ * invoice of a failed one stays open there; a payment settles what is open.
+ */
 function renewal(sub: string, outcome: 'failed' | 'paid', seconds: number): { id: string } {
   stripeSays.set(sub, outcome === 'paid' ? 'active' : 'past_due');
   const id = crypto.randomUUID().replaceAll('-', '');
   const invoice = { id: `in_${id}`, object: 'invoice', customer: null, subscription: sub };
+  if (outcome === 'paid') owes.delete(sub);
+  else owes.set(sub, [...(owes.get(sub) ?? []), { id: invoice.id }]);
   return {
     id: `evt_${id}`,
     object: 'event',
@@ -187,10 +193,10 @@ describe('a customer who was given fixed dates', () => {
     await pass(tenantId, 30);
     const { graceUntil, shutUntil } = await billingOf(tenantId);
     const dates = { graceUntil, shutUntil };
+    const extra = renewal(sub, 'paid', -200);
     owes.set(sub, [{ id: 'in_main' }]);
-    await deliver(renewal(sub, 'paid', -200));
+    await deliver(extra);
     expect(await billingOf(tenantId)).toMatchObject({ ...dates, stage: 'shut' });
-    owes.delete(sub);
     await deliver(renewal(sub, 'paid', -100));
     expect(await billingOf(tenantId)).toMatchObject({
       stage: 'ok',

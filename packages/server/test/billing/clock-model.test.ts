@@ -148,9 +148,11 @@ class World {
         { subscriptionId, token }: { subscriptionId: string; token: string | null },
       ) => (token !== null && token !== this.token(subscriptionId) ? 'changed' : 'first'),
       billing_event_done: async (
-        _: string,
+        id: string,
+        _token: string,
         note: { subscriptionId?: string | null; paidInvoiceId?: string | null },
       ) => {
+        this.events.set(id, 'done');
         if (note.subscriptionId) this.paidLast.set(note.subscriptionId, note.paidInvoiceId ?? null);
         return true;
       },
@@ -232,12 +234,22 @@ const leftAgain = (w: World) => {
   );
 };
 
+/** Stripe gave up on `sub`, and the workspace runs on another one that was paid: its status owes nothing. */
+const leftBehind = (w: World, sub: Sub) =>
+  sub.status === 'unpaid' &&
+  ownOf(w).some(
+    (s) =>
+      s.id !== sub.id &&
+      RUNS_ON.includes(s.status) &&
+      s.invoices.some((i) => i.status === 'paid' && i.total > 0),
+  );
+
 /** Whether the clock runs after one event about `sub` (and `invoice`) in a world as it is now. */
 function clockAfter(w: World, type: string, sub: Sub, invoice?: Invoice): boolean {
   const runs = w.clock !== null;
   if (!w.rows.has(sub.id)) return runs;
   if (type === 'invoice.payment_failed' && !neverRan(sub)) {
-    if (['past_due', 'unpaid'].includes(sub.status)) return true;
+    if (['past_due', 'unpaid'].includes(sub.status) && !leftBehind(w, sub)) return true;
     if (invoice && owes(invoice) && (!isOver(sub) || !back(w))) return true;
   }
   return runs && owed(w);

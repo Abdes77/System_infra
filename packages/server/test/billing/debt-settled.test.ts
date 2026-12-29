@@ -458,6 +458,63 @@ describe('the subscription has ended', () => {
   );
 });
 
+describe('Stripe gave up on the subscription (`unpaid`), and its newest invoice is a draft', () => {
+  /** The customer paid the open invoice since; nobody will be asked to pay the draft. */
+  async function givenUp() {
+    const made = await overdue();
+    const draft = await invoice(made, { status: 'draft' });
+    says(made.sub, 'unpaid').latest_invoice = draft;
+    const updated = {
+      ...buildEvent('customer.subscription.updated', subscriptionAt(rig, made.sub)),
+      created: nowSeconds() + 1,
+    };
+    expect(await rig.post(updated)).toBe(200);
+    return made;
+  }
+  /** Buys another one, whose events are delivered; answers its id. */
+  async function buyAnother({ tenantId, email, customer }: Customer): Promise<string> {
+    const session = await workspaceSession(rig, { tenantId, email }, customer);
+    await paySession(rig, session);
+    expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
+    return sessionAt(rig, session).subscription as string;
+  }
+
+  it('the workspace bought another and paid it: the draft holds no clock, and none starts for it', async () => {
+    const made = await givenUp();
+    expect(await rig.post(pay(made.owed, -30))).toBe(200);
+    expect(await clockOf(made.tenantId), 'nothing else runs').toEqual(made.since);
+    const another = await buyAnother(made);
+    expect(await clockOf(made.tenantId)).toBeNull();
+    // A failure of the old one, told late: its invoice is paid.
+    const other = await invoice(made, { status: 'paid' });
+    expect(await rig.post(eventOf(other, 'payment_failed', 2))).toBe(200);
+    expect(await clockOf(made.tenantId)).toBeNull();
+    expect(await rig.post(pay(await invoice(made, {}, another), 30))).toBe(200);
+    expect(await clockOf(made.tenantId)).toBeNull();
+  });
+
+  it('it bought another and paid it, but the open invoice of the old one not: still owed', async () => {
+    const made = await givenUp();
+    const another = await buyAnother(made);
+    expect(await clockOf(made.tenantId)).toEqual(made.since);
+    expect(await rig.post(pay(await invoice(made, {}, another), 30))).toBe(200);
+    expect(await clockOf(made.tenantId)).toEqual(made.since);
+    expect(await rig.post(pay(made.owed, 40))).toBe(200);
+    expect(await clockOf(made.tenantId)).toBeNull();
+  });
+
+  it('it runs on another one that nobody paid: the clock stays', async () => {
+    const made = await givenUp();
+    const another = await buyAnother(made);
+    for (const one of rig.mock.state.invoices.values()) {
+      const { parent } = one as unknown as Stripe.Invoice;
+      if (parent?.subscription_details?.subscription === another) Object.assign(one, { total: 0 });
+    }
+    expect(await rig.post(pay(made.owed, 40))).toBe(200);
+    expect(await clockOf(made.tenantId)).toEqual(made.since);
+  });
+});
+
 describe('the workspace runs on more than one subscription', () => {
   /** An overdue workspace, and a subscription that staff made by hand beside the one it bought. */
   async function besideOverdue(sameCustomer: boolean) {

@@ -590,20 +590,24 @@ nothing is owed (`nothingOwed` in `packages/server/src/billing/events.ts`). It i
 at one written off, at a failed payment that is not owed any more, when a subscription is active again, and when one of several has ended. What staff look at in Stripe, and do there, is item 1.TUI08-8 of
 `docs/HUMAN_TODO.md`. The states in which a customer who paid stays read-only:
 
-- an older invoice whose payment was tried, or whose due date has passed, is still open; or Stripe wrote one off
-  ("uncollectible") by itself after its last try since this debt began. Void it, or have it paid. (One that staff wrote off
-  by hand holds nothing up, because Stripe then says that it was forgiven.)
-- the subscription is `unpaid` or `past_due` for a newer invoice than the paid one, often a draft: finalize it, then pay or void it;
-- the payment was a one-off invoice, and an ended subscription of the same customer still has an open one: void
-  that, or wait for the next payment of the present subscription, which asks about this subscription only;
-- the workspace runs on more than one subscription (staff made one in Stripe beside the one it bought; it may
-  belong to another customer there) and one of the others is owed for. The days until read-only are counted for
-  the workspace, so all of its current subscriptions must be paid, whichever the customer paid now. The query
-  below lists them. Have the open invoice of the other one paid, or void it; or, when it is not wanted any more,
-  cancel that subscription in Stripe: once it has ended, its debt holds nothing up, and the workspace opens by itself
-  if the rest is paid (its old invoice stays open in Stripe until you void it);
+- an older invoice of one of the workspace's subscriptions is still open after a try, or its due date has passed. Void it, or
+  have it paid;
+- one of them was written off ("uncollectible"). Only one that staff forgave by hand is no debt (Stripe then gives the reason
+  `user_forgiven`), however long ago it was: forgive it in Stripe, or have it paid;
+- the subscription is `unpaid` or `past_due`, and its newest invoice is a draft: finalize it, then pay or void it. When the
+  workspace bought another subscription since and paid it, the draft of the `unpaid` one holds nothing up; an open invoice of it does;
+- the payment was a one-off invoice, which belongs to no subscription: it settles nothing by itself. Void what it stands for, or
+  mark that invoice as paid;
+- the workspace has more than one subscription (staff made one in Stripe beside the one it bought; it may belong to another
+  customer there) and one of the others is owed for. The days until read-only are counted for the workspace, so whatever its own
+  subscriptions owe must be settled, whichever the customer paid now. The query below lists those it runs on. Have the open invoice of the
+  other one paid, or void it;
+- a subscription that has ended still has an open invoice. The end settles nothing: void or forgive that invoice, or have it
+  paid. It holds nothing up once the workspace runs on another subscription that was paid (a trial whose first invoice was
+  nothing is not paid yet);
 - a bank debit of another open invoice is still under way: it opens when that money has arrived;
-- the paid invoice belongs to another customer at Stripe than the workspace: mark the original one as paid, or void it;
+- the paid invoice belongs to a subscription that is not the workspace's (it has no row here): mark the workspace's own invoice
+  as paid, or void it;
 - the event failed: Stripe did not answer, or the key may not read invoices or subscriptions (403). Stripe sends it again for
   three days. After that, repair the cause and send it again from Stripe (Developers, Webhooks). The query for such
   events is under "Release migrations 5980 and 5981". An event that was applied, but found something owed, does nothing
@@ -620,7 +624,7 @@ select stripe_subscription_id, stripe_customer_id, status, seats, period_end
  where reference_id = '<tenant id>' and status in ('active', 'trialing', 'past_due');
 ```
 
-A row whose subscription has ended in Stripe, or that Stripe does not know, holds nothing up. One of another Stripe
+A row whose subscription Stripe does not know holds nothing up. One of another Stripe
 account does (Stripe finds neither it nor its customer): then each payment event fails, and Claude Code repairs the row.
 
 Until it is found, a later lock date ("Extend a tenant's grace period", above) opens the workspace at once; it is cleared by

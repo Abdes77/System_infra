@@ -156,7 +156,9 @@ describe('billing_event_older', () => {
 
     // The function of 5981 keeps a time and no id.
     const { sub: timed } = await subscription();
-    await api().billing_event_done(stripeId('evt'), { subscriptionId: timed, eventAt: at(-20) });
+    const [event, run] = [stripeId('evt'), uuid()];
+    await api().billing_event_begin(event, run);
+    await api().billing_event_done(event, run, { subscriptionId: timed, eventAt: at(-20) });
     expect(await older(timed, -30)).toBe(false);
   });
 

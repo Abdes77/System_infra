@@ -3548,7 +3548,7 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
   failed payment is owed there (`failureOwed`), and it is cleared only by proof that nothing is owed
   (`nothingOwed`): no invoice of the workspace's own subscriptions is open after an attempt or past its
   due date, none was written off by Stripe itself, and none that is overdue has a draft as its newest
-  invoice. The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
+  invoice (but for an `unpaid` one the workspace left behind: it runs on another that was paid). The table of the rules is in `docs/DECISIONS.md`, "Chain F repairs 24", with the lines "TUI08
   merge (29 December 2026)". Own is a subscription with a row here; the first row is made only for one
   that runs and names the workspace in its metadata, while the workspace runs on no other; an invoice
   without a subscription is none of the clock's. The clock is written over the state that was read
@@ -3559,12 +3559,12 @@ of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per h
 - Inside its claim a payment event is applied first and recorded after (TUI08S12c, migration
   `platform/5981_billing_signup_once.sql`; the head comment of `packages/server/src/billing/events.ts`
   is the design, with a table of every kind of event). `billing_event_state` says whether the id is in
-  `platform.billing_events`; `billing_event_done` puts it there once the event was applied, so a failure
+  `platform.billing_events`; the end of the claim puts it there once the event was applied, so a failure
   is delivered again by Stripe. Applying twice is harmless for every kind. No time of an event decides
   about the clock: every failed payment, the first run too, asks Stripe what is owed now.
   `tenant_billing.clock_event_at` tells a save that the clock changed since it was read. The end of the
-  claim (`billing_event_finish`) records the event, then `billing_event_done` notes the invoice that was
-  paid; an event about a subscription is recorded by `billing_event_applied` with the state that was read.
+  claim (`billing_event_finish`) records the event; for an invoice that was paid or voided
+  `billing_event_done` does both and notes that invoice, in one step; an event about a subscription is recorded by `billing_event_applied` with the state that was read.
   `billing_subscription_save` and `billing_clock_save` write only over the state that was read, and the
   first keeps one current subscription per workspace. An id recorded before that release counts as applied.
 - The order of the events of a subscription (TUI08S13b, migration `platform/5983_billing_event_order.sql`).
