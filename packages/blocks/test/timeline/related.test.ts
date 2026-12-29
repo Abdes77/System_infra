@@ -35,8 +35,16 @@ describe('visibleRelated', () => {
     ['a hidden date field', { dateFieldId: HIDDEN }],
     ['a date field that is no date', { dateFieldId: CALL_TITLE }],
     ['a hidden title field', { titleFieldId: HIDDEN }],
+    ['a field that is no reference', { fieldId: CALL_TITLE }],
   ])('leaves out %s', (_, over) => {
     expect(visible([callSource(), callSource(over)]).map((s) => s.index)).toEqual([0]);
+  });
+
+  it('leaves out a source whose field holds several references', () => {
+    const type = callType();
+    const field = type.fields.find((f) => f.id === CALL_DEAL);
+    Object.assign(field as object, { type: 'multiReference' });
+    expect(visible([callSource()], [type])).toEqual([]);
   });
 
   it('leaves out a type the user may not read', () => {

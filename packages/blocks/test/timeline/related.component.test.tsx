@@ -21,6 +21,7 @@ import {
   refusal,
   type TimelineRuntime,
   timelineRuntime,
+  withRates,
 } from './helpers.tsx';
 import {
   CALL,
@@ -46,10 +47,10 @@ afterEach(async () => {
 });
 
 const emit = vi.fn();
-async function show(rt: TimelineRuntime, settings: object = {}) {
+async function show(rt: TimelineRuntime, settings: object = {}, runtime = rt.runtime()) {
   m ??= mount();
   await m.render(
-    <BlockRuntimeContext.Provider value={rt.runtime()}>
+    <BlockRuntimeContext.Provider value={runtime}>
       <BlockBoundary
         registry={registry}
         emit={emit}
@@ -111,6 +112,19 @@ describe('a related entry', () => {
     });
     expect(h.querySelector('[data-slot="timeline-title"]')?.textContent).toBe('Call');
     expect(h.querySelector('time')?.textContent).toBe('Dec 15, 2026');
+  });
+
+  it('shows an amount as title as it is stored, without a converted one', async () => {
+    const call = callType();
+    Object.assign(call.fields.find((f) => f.id === CALL_TITLE) as object, { type: 'money' });
+    const row = callRow('rec-1', '2026-12-15T09:00:00.000Z');
+    const values = { ...row.values, [CALL_TITLE]: { amount: 1050, currency: 'EUR' } };
+    const rt = timelineRuntime({
+      types: types(call),
+      records: { [CALL_DEAL]: recordsFeed([{ ...row, values }]) },
+    });
+    const h = await show(rt, { related: [callSource()] }, withRates(rt.runtime()).runtime);
+    expect(h.querySelector('[data-slot="timeline-title"]')?.textContent).toBe('€10.50');
   });
 
   it('shows a field type nobody here knows as plain text', async () => {
@@ -215,6 +229,34 @@ describe('sources', () => {
     expect(ids(h)).toEqual(['c1', 'related-1-rec-2']);
     await click(failed(h)[0]?.querySelector('button'));
     expect(records.refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the loaded records of a source that is refused later, until it is read again', async () => {
+    const records = recordsFeed([callRow('rec-1', '2026-12-15T09:00:00.000Z')]);
+    const rt = timelineRuntime({
+      types: types(),
+      comments: [comment('c1', 1)],
+      records: { [CALL_DEAL]: records },
+    });
+    const related = [callSource()];
+    expect(ids(await show(rt, { related }))).toContain('related-0-rec-1');
+    // A server that is away for a moment takes nothing away.
+    records.error = refusal('INTERNAL');
+    const h = await show(rt, { related });
+    expect(ids(h)).toContain('related-0-rec-1');
+    expect(failed(h)).toHaveLength(1);
+    records.error = refusal('FORBIDDEN');
+    await show(rt, { related });
+    expect(ids(h)).toEqual(['c1']);
+    expect(failed(h)).toHaveLength(1);
+    // Another failure after the refusal does not give them back.
+    records.error = refusal('INTERNAL');
+    await show(rt, { related });
+    expect(ids(h)).toEqual(['c1']);
+    records.error = null;
+    await show(rt, { related });
+    expect(ids(h)).toContain('related-0-rec-1');
+    expect(failed(h)).toHaveLength(0);
   });
 
   it('loads the next page of the one feed the merge names', async () => {

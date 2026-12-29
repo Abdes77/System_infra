@@ -1600,7 +1600,10 @@
                 "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
                 "title": "Field that points at the record",
                 "x-label": "records:timeline.settings.relatedFieldId",
-                "x-widget": "field"
+                "x-widget": "field",
+                "x-field-types": [
+                  "reference"
+                ]
               },
               "dateFieldId": {
                 "type": "string",
@@ -1618,8 +1621,7 @@
                 "x-label": "records:timeline.settings.relatedTitleFieldId",
                 "x-widget": "field",
                 "type": "string",
-                "minLength": 1,
-                "maxLength": 64
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
               }
             },
             "required": [

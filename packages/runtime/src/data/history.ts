@@ -62,9 +62,9 @@ const NOTHING: HistoryState = Object.freeze({
 const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
 
 /**
- * The state a block sees from the infinite query's result; `reading` is false for a null id. The
- * query keeps its pages when a later read is refused: once the record is not the user's to read,
- * the values in them are not shown either (`useRecord` gives no row then).
+ * The state a block sees from the infinite query's result; `reading` is false for a null id. A
+ * refusal takes the pages out of the cache (`followRefusals`); once the record is not the user's to
+ * read, nothing of them is shown here either (`useRecord` gives no row then).
  */
 export function historyState(
   q: {

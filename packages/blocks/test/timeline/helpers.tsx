@@ -9,6 +9,7 @@ import type {
   BlockDataError,
   BlockRuntime,
   HistoryEntry,
+  MoneyState,
   PageScope,
   Person,
   RecordsQuery,
@@ -322,4 +323,24 @@ export function timelineRuntime(
     }),
   };
   return out;
+}
+
+/** The same runtime in a workspace whose base currency is SEK, with a rate for EUR. */
+export function withRates(runtime: BlockRuntime) {
+  const useMoney = vi.fn(
+    (): MoneyState => ({
+      status: 'ready',
+      context: {
+        entities: [],
+        defaultEntityId: RECORD,
+        baseCurrency: 'SEK',
+        currencies: ['SEK', 'EUR'],
+      },
+      rates: { base: 'SEK', day: '2026-12-15', rates: { EUR: { rate: '11', stale: false } } },
+    }),
+  );
+  return {
+    runtime: { ...runtime, hasMoneyRates: true, useMoney } satisfies BlockRuntime,
+    useMoney,
+  };
 }

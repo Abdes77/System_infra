@@ -4,6 +4,7 @@
 import {
   type ComputedState,
   type DataSourceRowsState,
+  type HistoryState,
   type LabelsState,
   type PeopleState,
   type RecordsState,
@@ -14,6 +15,7 @@ import {
   usePeople,
   usePeopleNames,
   useRecord,
+  useRecordHistory,
   useRecords,
   useTimeline,
   useTotals,
@@ -76,7 +78,7 @@ function makeApi(): RuntimeApi {
     me: {
       get: vi.fn(async () => ({
         ...meOf(),
-        features: ['core', 'records.comments', 'datasources.core'],
+        features: ['core', 'records.comments', 'records.history', 'datasources.core'],
       })),
     },
     records: {
@@ -87,6 +89,7 @@ function makeApi(): RuntimeApi {
       labels: calls.labels,
       computed: calls.computed,
       search: calls.search,
+      history: calls.history,
     },
     formulas: { plans: vi.fn(async () => ({ types: {} })) },
     people: { list: calls.people },
@@ -107,6 +110,17 @@ beforeEach(() => {
     timeline: () => ({
       entries: [comment('c1', '2026-01-01T00:00:00.000Z')],
       nextCursor: null,
+    }),
+    history: () => ({
+      entries: [
+        {
+          version: 1,
+          at: '2026-01-01T00:00:00.000Z',
+          action: 'update',
+          actor: { userId: 'u2', staff: false, system: false },
+          changes: { title: ['Secret', 'Other'] },
+        },
+      ],
     }),
     source: () => ({
       columns: [{ key: 'x', type: 'text' }],
@@ -190,6 +204,18 @@ const READERS: Reader[] = [
     use: () => {
       const s: TimelineState = useTimeline('task', 'a');
       return { shows: s.entries.length > 0, status: s.status, code: codeOf(s.error) };
+    },
+  },
+  {
+    name: 'useRecordHistory',
+    asks: 'history',
+    use: () => {
+      const s = useRecordHistory('task', 'a') as HistoryState;
+      return {
+        shows: s.entries.length > 0,
+        status: s.error ? 'error' : s.isLoading ? 'pending' : 'success',
+        code: codeOf(s.error),
+      };
     },
   },
   {
@@ -339,7 +365,14 @@ describe('what was read about the same thing', () => {
   }
 
   it('a refused record leaves nothing of its type that is off screen, search hits included', async () => {
-    let names = ['useRecords', 'useLabels', 'useComputed', 'useTimeline', 'a query of a view'];
+    let names = [
+      'useRecords',
+      'useLabels',
+      'useComputed',
+      'useTimeline',
+      'useRecordHistory',
+      'a query of a view',
+    ];
     const host = document.createElement('div');
     const root = createRoot(host);
     const client = createRuntimeQueryClient();
@@ -355,7 +388,7 @@ describe('what was read about the same thing', () => {
       );
     await draw();
     await flush();
-    expect(holds(client, 'Secret').length).toBe(3);
+    expect(holds(client, 'Secret').length).toBe(4);
     names = ['useRecord'];
     says.get = refuse('NOT_FOUND');
     await draw();

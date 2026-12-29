@@ -45,7 +45,7 @@ describe('timeline block definition', () => {
       events: false,
       compose: false,
       pageSize: 5,
-      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: 'x_status' }],
+      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: RECORD }],
       add: [{ label: { en: 'Log a call' }, typeId: DEAL, value: 'call' }],
     };
     expect(timelineBlock.settings.parse(full)).toEqual(full);
@@ -65,6 +65,10 @@ describe('timeline block definition', () => {
     { related: Array(6).fill({ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD }) },
     { related: [{ typeId: DEAL, fieldId: RECORD }] },
     { related: [{ typeId: 'x_deal', fieldId: RECORD, dateFieldId: RECORD }] },
+    // A system field: no source could ever show it.
+    {
+      related: [{ typeId: DEAL, fieldId: RECORD, dateFieldId: RECORD, titleFieldId: 'createdAt' }],
+    },
     { add: Array(6).fill({ label: { en: 'Add' }, typeId: DEAL }) },
     { add: [{ typeId: DEAL }] },
   ])('refuses %j', (wrong) => {

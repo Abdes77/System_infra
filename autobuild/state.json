@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:02:25Z",
   "runner": "016VpDmnWH9V2jx8GB2vMHzy",
   "lean": false,
-  "current": {
-    "id": "TUI09S10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ee79d025f61cb8ab1a32e8b5bdfa74d884ba3328",
-    "issued": false,
-    "issued_at": "2026-12-25T11:17:44Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "d6a32bc0c75adb3cbf7c1afc569c3499806b0235"
-  },
+  "current": null,
   "steps": {
     "TUI09S01": {
       "status": "done",
@@ -91,8 +81,25 @@
       "review": "applied"
     },
     "TUI09S10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T14:39:00Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied",
+      "review_changed_protected": [
+        "packages/blocks/src/blocks/form/money.tsx",
+        "packages/blocks/src/blocks/list/Component.tsx",
+        "packages/blocks/src/blocks/list/CreateButton.tsx",
+        "packages/blocks/src/blocks/list/CsvTools.tsx",
+        "packages/blocks/src/blocks/list/settings.ts",
+        "packages/blocks/src/blocks/tabs/Component.tsx",
+        "packages/blocks/src/fields/FieldValue.tsx",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/runtime/src/data/history.ts",
+        "packages/runtime/src/data/timeline.ts",
+        "tools/ai/test/block-catalogue.test.ts"
+      ]
     },
     "TUI09S11": {
       "status": "todo",
@@ -181,6 +188,5 @@
   ],
   "watchdog": "trig_016dDFkB6pq9AeGUAYis8Frh",
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-29T12:17:15Z",
-  "reason": "parked until 31 December 21:00 UTC: S10 owes one full verify, see autobuild/handoff/TUI09/HANDOVER.md"
+  "taken_over_at": "2026-12-29T12:17:15Z"
 }

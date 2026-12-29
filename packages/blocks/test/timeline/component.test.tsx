@@ -37,6 +37,7 @@ import {
   type TimelineRuntime,
   timelineRuntime,
   VALUE,
+  withRates,
 } from './helpers.tsx';
 
 const registry = createRegistry();
@@ -496,6 +497,28 @@ describe('changes', () => {
       ['—', 'Acme Ltd'],
     ]);
     expect(e.querySelector(`[data-field="${VALUE}"]`)?.textContent).toMatch(/^Value/);
+  });
+
+  it("shows an old amount as it was stored, not converted at today's rate", async () => {
+    const rt = timelineRuntime({
+      changes: [
+        change(2, 1, {
+          changes: {
+            [VALUE]: [
+              { amount: 100000, currency: 'EUR' },
+              { amount: 1050, currency: 'EUR' },
+            ],
+          },
+        }),
+      ],
+    });
+    const { runtime, useMoney } = withRates(rt.runtime());
+    m ??= mount();
+    await m.render(block(runtime));
+    const e = entry(m.host, 'version-2');
+    expect(values(e)).toEqual([['€1,000.00', '€10.50']]);
+    expect(e.querySelector('[data-slot="money-converted"]')).toBeNull();
+    expect(useMoney).not.toHaveBeenCalled();
   });
 
   it('names a long text and shows neither value', async () => {

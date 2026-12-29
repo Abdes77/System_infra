@@ -65,9 +65,12 @@ function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelate
   const records = useRecords(query);
   const standing = useStanding(records.error, records.status === 'pending');
   const failed = records.status === 'error';
+  // The rows of a refused read are not the user's to see any more, whether or not the runtime still
+  // hands them on (that of `packages/runtime` does not).
+  const rows = standing === 'gone' ? [] : records.rows;
   const loaded: Source = {
     // A failed source has no further page to wait for: it would cut off the other feeds.
-    ...relatedFeed({ rows: records.rows, hasMore: !failed && records.hasMore }, source),
+    ...relatedFeed({ rows, hasMore: !failed && records.hasMore }, source),
     // A related type that may not be read is one failed line: the record itself is still there.
     standing: standing === 'gone' ? 'failed' : standing,
     failedText: t('timeline.failed.related', {

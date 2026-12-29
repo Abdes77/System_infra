@@ -13281,6 +13281,9 @@ Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.
 - TUI09S10: The record's label of a related entry is read by `useLabels` per shown entry, as a reference value is (one call for all rows would pass the 200 ids of `records.labels` after a few "Load more"); until it answers the button says "Open".
 - TUI09S10: `add` emits `value: null` when the button names none; `fieldId` and `dateFieldId` are custom field ids, as the calendar's.
 - TUI09S10: No browser spec of its own: the brief owns none and no page of a template or the gallery has `related` or `add` yet (TUI09S13 sets them on the CRM pages).
+- TUI09S10 (review): `related[].fieldId` is a `reference` field and `titleFieldId` a custom field: `eq` on a `multiReference` is refused by the server and a system field is not among the fields of a type, so either would only lose the source.
+- TUI09S10 (review): A related source that is refused after it was read hides its loaded entries until a read succeeds, as the comments do; `useRecords` keeps the rows.
+- TUI09 (merge): the timeline shows an amount as it was stored, without the value in the base currency that `FieldValue` shows by default since TUI06S05: today's rate says nothing of an old field change. The title of a related record goes the same way, as on a board card; design part 14 names only the money input and the detail block for the converted amount.
 
 ## Final build, track TIMPL1
 

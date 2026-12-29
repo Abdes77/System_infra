@@ -16,7 +16,8 @@ export interface VisibleRelated {
 
 /**
  * The sources whose type may be read and whose reference, date (a date or date-time field) and, when
- * named, title field the user has.
+ * named, title field the user has. A field of several references is none: the server refuses `eq` on
+ * it, so the source would only ever say that it failed.
  */
 export function visibleRelated(
   settings: Pick<TimelineSettings, 'related'>,
@@ -28,7 +29,8 @@ export function visibleRelated(
     const fieldOf = (id: string) => type.fields.find((f) => f.id === id);
     const date = fieldOf(source.dateFieldId);
     const title = source.titleFieldId === undefined ? undefined : fieldOf(source.titleFieldId);
-    if (!fieldOf(source.fieldId) || (date?.type !== 'date' && date?.type !== 'dateTime')) return [];
+    if (fieldOf(source.fieldId)?.type !== 'reference') return [];
+    if (date?.type !== 'date' && date?.type !== 'dateTime') return [];
     if (source.titleFieldId !== undefined && !title) return [];
     return [
       {

@@ -143,7 +143,10 @@ function plainText(value: StoredValue): string {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-/** One old or new value. A type nobody here knows yet shows as plain text. */
+/**
+ * An old or new value, or the title of a related record. A type nobody here knows yet shows as plain
+ * text. An amount stands as it was stored: today's exchange rate says nothing of what it was then.
+ */
 function Value({ field, value }: { field: WidgetField; value: StoredValue | null }) {
   const { t, i18n } = useTranslation('records');
   const empty = value === null || value === undefined || (Array.isArray(value) && !value.length);
@@ -165,7 +168,7 @@ function Value({ field, value }: { field: WidgetField; value: StoredValue | null
     case 'user':
     case 'orgUnit':
     case 'legalEntity':
-      return <FieldValue field={field} value={value} />;
+      return <FieldValue field={field} value={value} converted={false} />;
     case 'multiReference':
       return (
         <span
