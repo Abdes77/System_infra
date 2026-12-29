@@ -49,7 +49,8 @@ export type LifecycleErrorCode =
   | 'not_cancellable'
   | 'not_closed'
   | 'not_found'
-  | 'posted_unreadable';
+  | 'posted_unreadable'
+  | 'refunds_unreadable';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
 export class LifecycleError extends Error {

@@ -218,6 +218,9 @@ describe('no record data in a staff answer', () => {
       'recordTypeMoves.cancel': { tenantId, typeId: newId() },
       'recordTypeMoves.retry': { tenantId, typeId: newId() },
       // Writes refused without a write: no record type of that id, no rollup of those ids.
+      // Refused: the tenant is not closed.
+      'payments.refunds.open': { tenantId },
+      'payments.refunds.cancel': { tenantId, refundId: newId(), reason: 'x' },
       'totalsRollups.tenant': { tenantId },
       'totalsRollups.create': {
         tenantId,
@@ -228,6 +231,7 @@ describe('no record data in a staff answer', () => {
       },
       'totalsRollups.rebuild': { tenantId, rollupId: newId() },
       'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
+      'reporting.status': undefined,
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},

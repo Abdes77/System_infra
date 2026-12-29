@@ -111,6 +111,7 @@ const KEYS = [
   'finance.periods',
   'assistant.voice',
   'intake.monday',
+  'intake.documents',
   'personal.layout',
   'personal.fields',
   'personal.pages',

@@ -1206,6 +1206,34 @@ const totalsRollups = {
     .output(z.object({ ok: z.literal(true) })),
 };
 
+// The reporting copies (docs/design/part-32.md 2.13 and 4, "Staff"; track TS9C): what this staff
+// process sees of the copy of each tenant database. Database ids, numbers, times and a fixed word
+// only: no URL, no host, no error text, nothing of a tenant.
+export const reportingStatusSchema = z.object({
+  /** One entry per tenant database of the platform, `main` first, then by id. */
+  databases: z.array(
+    z.object({
+      id: z.string(),
+      /** Whether this process has a reporting copy set for the database. */
+      configured: z.boolean(),
+      /** Whether reads of reports and exports may use the copy now. */
+      usable: z.boolean(),
+      /** Seconds the copy is behind the database itself; null when not known. */
+      lagSeconds: z.number().nullable(),
+      /** ISO time up to which the copy's data reaches; null when `lagSeconds` is null. */
+      asOf: z.string().nullable(),
+      /** Why the copy is not used; null when it is. */
+      reason: z.enum(['not_configured', 'lag', 'error']).nullable(),
+    }),
+  ),
+});
+export type ReportingStatus = z.infer<typeof reportingStatusSchema>;
+
+const reporting = {
+  /** Whether each tenant database has a reporting copy, how far it is behind and why it is not used. */
+  status: adminProcedure('jobs.read').output(reportingStatusSchema),
+};
+
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
 // (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
 // only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
@@ -2423,6 +2451,58 @@ const experiments = {
     .output(experimentSwitchSchema),
 };
 
+/**
+ * A refund of a closed tenant's own payments that was asked for and not settled (track TWS9-F1). No
+ * person, no payer and no name: the amount, its age and the code are what staff decide by.
+ */
+export const openRefundSchema = z.object({
+  id: z.string(),
+  amountMinor: z.number().int(),
+  currency: z.string(),
+  askedAt: z.string(),
+  /** `refund_stuck`: unknown for 7 days; `account_closed`: nobody will ever know; null: under way. */
+  code: z.string().nullable(),
+});
+export type OpenRefund = z.infer<typeof openRefundSchema>;
+
+// The refunds a deletion waits for (track TWS9-F1; docs/ARCHITECTURE.md, "Tenant payments"). Both open
+// the tenant's database, so its own log gets a row; both only for a `closed` tenant, else `CONFLICT`
+// `not_closed`, and `CONFLICT` `deletion_running` while its deletion works (not while it waits).
+const payments = {
+  refunds: {
+    /** The oldest 100 and how many there are. */
+    open: adminProcedure('payments.refunds')
+      .input(tenantId)
+      .output(z.object({ refunds: z.array(openRefundSchema), total: z.number().int() })),
+    /**
+     * Cancels such a refund, with a `reason` of 1 to 500 characters (else `VALIDATION`) that stands in the
+     * staff audit log and in the tenant's own. `SIGNIN_REQUIRED` `fresh` for a sign-in older than 15
+     * minutes. The provider is asked first: a refund it has is settled as it stands there (`settled`),
+     * not cancelled, and so is one that was settled meanwhile. When it cannot be asked, or has the refund
+     * and an earlier deletion of the tenant keeps every job from storing that (`cannot_settle`), `CONFLICT`
+     * `provider_unasked` with the code in `fields`, and nothing is changed; `withoutProvider: true` then
+     * cancels all the same: only for staff who looked at the provider themselves.
+     */
+    cancel: adminProcedure('payments.refunds')
+      .input(
+        z.object({
+          tenantId: z.string(),
+          refundId: z.string(),
+          reason: z.string(),
+          withoutProvider: z.boolean().optional(),
+        }),
+      )
+      .output(
+        z.object({
+          /** `settling`: the provider has it, and a job stores it within a minute. */
+          outcome: z.enum(['cancelled', 'settled', 'settling']),
+          state: z.enum(['asked', 'done', 'failed']),
+          code: z.string().nullable(),
+        }),
+      ),
+  },
+};
+
 export const adminContract = {
   staff,
   staffRoles,
@@ -2440,6 +2520,7 @@ export const adminContract = {
   recordStorage,
   recordTypeMoves: recordTypeMovesContract,
   totalsRollups,
+  reporting,
   emailOps,
   connectorTypes,
   jobs,
@@ -2460,5 +2541,6 @@ export const adminContract = {
   experiments,
   finder,
   advertisingManagers,
+  payments,
 };
 export type AdminContract = typeof adminContract;

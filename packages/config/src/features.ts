@@ -523,6 +523,11 @@ export const FEATURES = [
       "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.documents',
+    description:
+      'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
+  {
     key: 'personal.layout',
     description:
       "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",

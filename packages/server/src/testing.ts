@@ -96,6 +96,7 @@ export interface PortalTestApp {
 // `advertising.text` of part 41 (ad texts) is off unless granted: a test grants it by override.
 // `lifecycle.auto_delete` of part 11 (the automatic deletion) is off unless granted: a test grants it by override.
 // `finance.periods` of part 15 (period locks) likewise.
+// `intake.documents` (tables out of documents, TIMPU2) is off unless granted: a test grants it by override.
 export const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&

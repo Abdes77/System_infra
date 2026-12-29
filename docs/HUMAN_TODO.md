@@ -254,6 +254,15 @@ was promoted, the variable must be changed.
    - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
      (`docs/RUNBOOK.md`, "Reporting copy").
 
+2.**TS9C-1** (from TS9CS12, track TS9C; optional, nothing waits for it) **Let staff see the reporting
+copy.** When you make the copy of 2.TS9A-1, also set these in the admin project, if staff should see
+its state: `REPORTING_TENANT_DATABASE_URL` (the same value as in the client project) and
+`CLIENT_TENANT_DATABASE_URL` (the pooled `erp_client` URL of the database itself, item 3.2); each
+database its own pair, with `_<ID>` for a further one; and `REPORTING_MAX_LAG_SECONDS` if the client
+has it. Redeploy the admin project (`docs/RUNBOOK.md`, "Is the reporting copy used?").
+   - Confirm: `reporting.status` on the staff API (no screen yet) shows `usable` true for each database
+     with a copy.
+
 2.T11F-1 (from T11FS17, track T11F) **A bucket for retained data and exports** (**owner**: the only new work of this track): an S3 bucket in Frankfurt (`eu-central-1`), private with "block all public access" on; the AWS account of part 3's file storage (item 2.11) may hold it. Set on the bucket:
    - a lifecycle rule "abort incomplete multipart uploads after 1 day";
    - no versioning, or old versions removed within about four months, so that deleted data leaves the last copy after about four months (B4);
@@ -1447,6 +1456,9 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 12.TIMP-4 (after item 5.5, the AI key) **Run the live AI evaluations of the import**: `pnpm ai:eval --task intake.map --live`, later `--task intake.extract --live`. Without a model key their figures are marked "not live".
    - Confirm: the reports are under `docs/ai-eval/`, and `intake.ai` is switched on only after them.
    - If answers of `intake.map` take over 20 s, lower `MAX_COLUMNS_ASKED` first (12, to 8; `packages/server/src/intake/ai-map-request.ts`: shorter answers, more calls); after the run `node tools/kpi/intake-map.mjs --step <id> --report <file>` writes KIMP2.
+   - For `intake.extract`, first the sizes of the pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts --live` (half `tune`); set `LIMITS` by hand if it says so, then run the evaluation once. After it `node tools/kpi/intake-extract.mjs --step <id> --report <file>` writes KIMP33.
+   - Estimated cost, calculated and not measured: 25 to 40 US dollars for 3 repeats of the whole design's set (pictures of track TIMPU3 included).
+   - On the EU route these model ids do not work for `intake.extract` (`docs/RUNBOOK.md`, "Model ids for reading documents"): `eu.anthropic.claude-opus-5-6`, `eu.anthropic.claude-sonnet-5-6`, `eu.anthropic.claude-opus-4-8`, `eu.anthropic.claude-opus-4-7`, `eu.anthropic.claude-sonnet-4-6`, `eu.anthropic.claude-haiku-4-5-20251001-v1:0`, and any id the SDK does not know.
 12.TIMP-5 **The vendors' documentation sites cannot be reached from the build machines.** Before a connection is switched on, someone who can open them checks what its note marks as not read at the source, or the live check of 12.TIMP-3 proves it.
    - Confirm: the open points of the vendor's note are ticked or corrected.
 12.TIMP-6 (Claude, before `intake.files` is switched on for customers) **Check the files of an import once with a real export bundle** (12.TIMP-2) and the live scanner (item 2.13); for each connected platform, download one file with the test account.
@@ -1457,6 +1469,7 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: both sentences are in the published notice.
    - For the privacy note, mapping a file: column names (and table names and the kinds of columns) and at most 5 example values a column go to the AI provider, with counts and formats read off them; 20 whole rows a sheet only if an administrator allows it (`rows`); nothing of the cells with `names`; nothing at all when switched off. The administrator's setting `ai.sends` is the import core's (TIMPS1) and not built yet.
 12.TIMP-9 (replaced on 24 December 2026 by 12.TIMP-11) **Decide how hostile documents are read.** Answered on 22 December 2026 on a description that was too strong (a document that took the process over could read the server's files and keys where a suitable program part lay on the disk: tried with made-up ones, and it worked), so the answer switches nothing on; the narrower process of step TIMPU1S15 is in `main`, nothing in a running server uses it, it closes this in JavaScript only, and it changes nothing of the answer (`docs/DECISIONS.md`, "Part 40, reading documents: D12 corrected"). `intake.documents` stays off.
+   - The code of track TIMPU2 (rows out of a document's text) asks the model only when `intake.documents` is on (and `intake.ai` too), so until then no document is sent.
 12.TIMP-11 (**owner**) **Say yes or no to the document reader outside the server** (question D12 of `docs/OPEN_QUESTIONS.md`; design `docs/design/part-40.md`, section 15). With a yes there are two things to do: say it in the chat, and approve the Vercel Pro plan if that is not done yet (20 US dollars a month, the same approval that `docs/ACCOUNTS.md` waits for). No new account and no new key from you. Claude then builds the reader and tries it with made-up documents. Your yes does not switch document reading on: it stays off; only after every part of that trial has passed may it be switched on, as a step of its own. Without a yes nothing is rented or set up. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
 12.TIMP-12 (Claude, not the owner; only after a yes to 12.TIMP-11, as part of the trial of `docs/design/part-40.md`, 15.8, and before `intake.documents` is switched on for anybody) **Try the limits of time and memory of a reading on the real host**, with made-up documents: one that never ends and one that fills the memory, each while the server is there. Section 15.8 names the end of a machine when the server is gone, but not these two.
@@ -1520,7 +1533,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - (from TWS9) The notices to a tenant's admins are mails from the platform unless the tenant has the notification centre: set `RESEND_API_KEY` and `EMAIL_FROM` in the worker too.
    - (from TWS9) `payments.tenant` stays **off for every tenant** until both functions in `packages/server/src/tenant-payments/seams.ts` are the real ones and that change had its independent review. `countStranger` is filled; `isActiveSiteAddress` is not (track TWS1), so no payment can start yet.
    - (from TWS9) The hosting company's own request log shows paths, and the token of a pay address is part of the path. Check who may read the logs of the project `client`, and give it to nobody who does not need it.
-   - (from TWS9) **Close or delete no workspace with payments in production** until the follow-up of finding TWS9-F1 is in `main`: a refund that was asked for before the workspace is closed is never sent today. Until then send such a refund first, or make it by hand in the tenant's Stripe account.
+   - (from TWS9) Set `STRIPE_CONNECT_SECRET_KEY` in the project `admin` too: staff who cancel a refund of a closed workspace have Stripe asked first (`docs/RUNBOOK.md`, "A deletion waits for refunds"). A deletion waits for open refunds by itself, so workspaces with payments may be deleted, by hand or automatically. What still holds for `lifecycle.auto_delete`: 12.T11F-2, about invoices and other documents.
    - (from TWS9) The live check is `pnpm test:live payments` with `LIVE_STRIPE_CONNECT_ACCOUNT`, and a second run with `LIVE_STRIPE_CONNECT_SESSIONS` (the line "from TWS9S01b" above says how). Nothing was compared with the real Stripe. Tick each when seen:
      - [ ] the smallest amount of each currency (`packages/server/src/tenant-payments/amounts.ts`, written from memory) against Stripe's page
      - [ ] Stripe accepts that it takes the losses for the accounts of this platform

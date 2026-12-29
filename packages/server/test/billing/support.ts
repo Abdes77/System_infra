@@ -39,6 +39,7 @@ export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 // `totals.rollups` (stored totals, part 32) is granted by override.
 // `advertising.text` (ad texts, part 41) is granted by override.
 // `finance.periods` (period locks, part 15) likewise.
+// `intake.documents` (tables out of documents, TIMPU2) is granted by override.
 export const PLAN_FEATURES = FEATURE_KEYS.filter(
   (k) =>
     k !== 'admin.core' &&
