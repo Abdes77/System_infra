@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADRS02a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "97a1470ff099c5ea5488df1ea165f6c252d49a54",
     "issued": false,
-    "issued_at": "2026-12-29T21:42:48Z",
-    "idle": 0
+    "issued_at": "2026-12-29T21:43:04Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADRS01a": {
